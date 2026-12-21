@@ -17,7 +17,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, AuthzCast}
+import testkit.{AppDbSpec, AuthzCast, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -32,38 +32,50 @@ import scala.jdk.CollectionConverters._
   */
 class RoundReassignAuthorizationSpec extends AppDbSpec {
 
-  private val contestId = 10L
+  /** The example's contests and files: the cast on the contests the database assigns (another contest's admin and
+    * juror among them), and six page ids, files 1-6 (`files(0)`: file 1).
+    */
+  private final case class Ctx(cast: AuthzCast, files: Seq[Long]) {
+    def contestId: Long = cast.contest
+    def email(name: String): String = cast.email(name)
+  }
 
-  private val cast = AuthzCast(contestId, other = 20, jurors = Seq("juror", "juror2", "newjuror"),
-    inactive = AuthzCast.Inactive.NoRole(), others = Seq("admin", "jury"))
+  private def newCtx(): Ctx = {
+    val Seq(contest, other) = newContests(2).map(_.getId)
+    Ctx(
+      AuthzCast(contest, other, jurors = Seq("juror", "juror2", "newjuror"), inactive = AuthzCast.Inactive.NoRole(),
+        others = Seq("admin", "jury"), tag = Unique.tag()),
+      Unique.pageIds(6))
+  }
 
-  /** Contest 10: an open round of one juror per file: files 1-3 the juror's, 4-6 juror2's; an inactive
-    * member in the round with no files; a contest juror outside it; its organizer and admin. Contest 20
+  /** The contest: an open round of one juror per file: files 1-3 the juror's, 4-6 juror2's; an inactive
+    * member in the round with no files; a contest juror outside it; its organizer and admin. The other contest
     * with its admin, a juror and a round of theirs. Root.
     */
-  private def setUp(): (Round, Round, Map[String, User]) = {
-    createContests(contestId, 20)
-    TestData.insertImages((1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
-    val users = cast.create().byName
+  private def setUp()(implicit ctx: Ctx): (Round, Round, Map[String, User]) = {
+    val contestId = ctx.contestId
+    TestData.insertImages(ctx.files.map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
+    val users = ctx.cast.create().byName
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, distribution = 1, active = true))
     TestData.addRoundUsers(round,
       Seq("juror", "juror2", "inactive").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
-    Seq(1L, 2L, 3L).foreach(p => TestData.insertVote(p, 0, users("juror").getId, round.getId))
-    Seq(4L, 5L, 6L).foreach(p => TestData.insertVote(p, 0, users("juror2").getId, round.getId))
-    val other = TestData.insertRound(Round(None, 1, Some("O"), 20, distribution = 1, active = true))
+    ctx.files.take(3).foreach(p => TestData.insertVote(p, 0, users("juror").getId, round.getId))
+    ctx.files.drop(3).foreach(p => TestData.insertVote(p, 0, users("juror2").getId, round.getId))
+    val other = TestData.insertRound(Round(None, 1, Some("O"), ctx.cast.other, distribution = 1, active = true))
     TestData.addRoundUsers(other, Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
-    TestData.insertVote(1, 0, users("other-juror").getId, other.getId)
+    TestData.insertVote(ctx.files.head, 0, users("other-juror").getId, other.getId)
     (round, other, users)
   }
 
   private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)],
-      contest: Option[Long] = None) =
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(cast, email, contest).withCSRFToken
+      contest: Option[Long] = None)(implicit ctx: Ctx) =
+    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(ctx.cast, email, contest).withCSRFToken
 
-  private def post(app: Application, email: Option[String], path: String, body: (String, String)*): Future[Result] =
+  private def post(app: Application, email: Option[String], path: String, body: (String, String)*)(implicit
+      ctx: Ctx): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
-  private def get(app: Application, email: Option[String], path: String): Future[Result] =
+  private def get(app: Application, email: Option[String], path: String)(implicit ctx: Ctx): Future[Result] =
     route(app, request(GET, email, path, Nil)).get
 
   /** The POST's address, also the old page's. */
@@ -87,16 +99,18 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
   private def active(r: Long, u: User): Option[Boolean] = RoundUser.byRoundId(r).find(_.userId == u.getId).map(_.active)
 
-  /** A running round `number` of contest 10 with each file to `distribution` jurors (0: every juror): the
+  /** A running round `number` of the contest with each file to `distribution` jurors (0: every juror): the
     * juror, active with unrated files 1 and 2, and `others` (key -> active) with no file.
     */
-  private def lone(users: Map[String, User], number: Int, distribution: Int, others: (String, Boolean)*): Long = {
+  private def lone(users: Map[String, User], number: Int, distribution: Int, others: (String, Boolean)*)(implicit
+      ctx: Ctx): Long = {
     val rd =
-      TestData.insertRound(Round(None, number, Some(s"R$number"), contestId, distribution = distribution, active = true))
+      TestData.insertRound(
+        Round(None, number, Some(s"R$number"), ctx.contestId, distribution = distribution, active = true))
     TestData.addRoundUsers(rd,
       RoundUser(rd.getId, users("juror").getId, "jury", active = true) +:
         others.map { case (k, on) => RoundUser(rd.getId, users(k).getId, "jury", active = on) })
-    Seq(1L, 2L).foreach(p => TestData.insertVote(p, 0, users("juror").getId, rd.getId))
+    ctx.files.take(2).foreach(p => TestData.insertVote(p, 0, users("juror").getId, rd.getId))
     rd.getId
   }
 
@@ -104,14 +118,15 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "show its contest's admin and root the juror's files, the receivers ticked, the figures and the form" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
         val juryBefore = jury(r)
-        val admin = get(app, Some("admin@example.com"), page(r, users("juror")))
+        val admin = get(app, Some(ctx.email("admin")), page(r, users("juror")))
         val body = contentAsString(admin)
-        val root = get(app, Some("root@example.com"), page(r, users("juror")))
+        val root = get(app, Some(ctx.email("root")), page(r, users("juror")))
         // a preview with other ticks (picked): still only a page
-        val picked = contentAsString(get(app, Some("admin@example.com"),
+        val picked = contentAsString(get(app, Some(ctx.email("admin")),
           s"${page(r, users("juror"))}&picked=1&receiver=${users("inactive").getId}"))
         // the GETs queue nothing and change no juror's state or file
         (rebalanceJobs() === 0) and (jury(r) === juryBefore) and (files(r, users("juror")) === 3) and
@@ -131,40 +146,43 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "be refused to its organizer, a juror, an inactive membership, another contest's admin (also for another contest's round); 404s; login when signed out (the page and the old address)" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, other, users) = setUp()
         val r = round.getId
         // a member of the contest with no role: in the round, a juror's row; refused the page
-        val noRole = member("norole@example.com", User.NO_ROLE, contestId)
+        val noRole = member(ctx.email("norole"), User.NO_ROLE, ctx.contestId)
         Seq((r: Long, u: User) => page(r, u), (r: Long, u: User) => s"${path(r)}?juror=${u.getId}").map { at =>
           val signedOut = route(app,
             FakeRequest(GET, at(r, users("juror")))
               .withHeaders("X-Requested-With" -> "XMLHttpRequest"))
             .get
-          (status(get(app, Some("organizer@example.com"), at(r, users("juror")))) === FORBIDDEN) and
-            (status(get(app, Some("juror@example.com"), at(r, users("juror")))) === FORBIDDEN) and
+          (status(get(app, Some(ctx.email("organizer")), at(r, users("juror")))) === FORBIDDEN) and
+            (status(get(app, Some(ctx.email("juror")), at(r, users("juror")))) === FORBIDDEN) and
             (status(get(app, Some(noRole.email), at(r, users("juror")))) === FORBIDDEN) and
-            (status(get(app, Some("other-admin@example.com"), at(r, users("juror")))) === FORBIDDEN) and
-            (status(get(app, Some("admin@example.com"), at(other.getId, users("other-juror")))) === FORBIDDEN) and
-            (status(get(app, Some("admin@example.com"), at(99999L, users("juror")))) === NOT_FOUND) and
+            (status(get(app, Some(ctx.email("other-admin")), at(r, users("juror")))) === FORBIDDEN) and
+            (status(get(app, Some(ctx.email("admin")), at(other.getId, users("other-juror")))) === FORBIDDEN) and
+            // 99999: a round id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
+            (status(get(app, Some(ctx.email("admin")), at(99999L, users("juror")))) === NOT_FOUND) and
             (status(get(app, None, at(r, users("juror")))) === SEE_OTHER) and (status(signedOut) === UNAUTHORIZED)
         }.reduce(_ and _) and
           // a juror id not in the round: the page's 404, also after the old address's redirect
-          (status(get(app, Some("admin@example.com"), page(r, users("newjuror")))) === NOT_FOUND) and
-          (status(get(app, Some("admin@example.com"), page(r, users("other-juror")))) === NOT_FOUND) and
-          (redirectLocation(get(app, Some("admin@example.com"), s"${path(r)}?juror=${users("newjuror").getId}")) must
+          (status(get(app, Some(ctx.email("admin")), page(r, users("newjuror")))) === NOT_FOUND) and
+          (status(get(app, Some(ctx.email("admin")), page(r, users("other-juror")))) === NOT_FOUND) and
+          (redirectLocation(get(app, Some(ctx.email("admin")), s"${path(r)}?juror=${users("newjuror").getId}")) must
             beSome(page(r, users("newjuror")) + "#round-jurors-reassign"))
       }
     }
 
     "say there is nothing to reassign, with no receivers and no form, for a juror with no unrated file" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
         // juror2: files 4 and 5 rated, file 6 deleted on Commons (an unrated vote the Unrated column counts,
         // but a reassign doesn't move)
-        sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id IN (4, 5)".update()
-        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 6".update()
-        val result = get(app, Some("admin@example.com"), page(r, users("juror2")))
+        sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id IN (${ctx.files(3)}, ${ctx.files(4)})".update()
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = ${ctx.files(5)}".update()
+        val result = get(app, Some(ctx.email("admin")), page(r, users("juror2")))
         val body = contentAsString(result)
         (status(result) === OK) and (body must contain("round-juror-reassign-refused")) and
           (body must contain("nothing to reassign")) and (body must contain("data-unrated=\"0\"")) and
@@ -176,6 +194,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "say there is nobody to reassign to, with no receivers and no form, when too few other jurors could take the files" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (_, _, users) = setUp()
         // N = 1 and N = 0, the juror alone; N = 1, the other juror without an active jury membership (inactive:
         // no role in the contest) or with a deleted account; N = 0, the only other juror stopped or deleted; N = 2,
@@ -190,9 +209,9 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
           lone(users, 8, 2, "juror2" -> true) -> "each file goes to 2 jurors, and fewer than 2 other jurors")
         sql"UPDATE users SET deleted_at = NOW() WHERE id = ${users("newjuror").getId}".update()
         rounds.map { case (r, why) =>
-          val result = get(app, Some("admin@example.com"), page(r, users("juror")))
+          val result = get(app, Some(ctx.email("admin")), page(r, users("juror")))
           val body = contentAsString(result)
-          val table = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
+          val table = contentAsString(get(app, Some(ctx.email("admin")), jurorsPage(r)))
           (status(result) aka s"round $r" must_=== OK) and (body must contain("round-juror-reassign-refused")) and
             (body must contain("be reassigned: " + why)) and (body must contain("data-unrated=\"2\"")) and
             (body must not(contain("round-juror-reassign-form"))) and
@@ -206,13 +225,14 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "link Reassign files… when enough other jurors could take the files: N = 1 a stopped one, N = 2 two" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (_, _, users) = setUp()
         val stoppedOther = lone(users, 2, 1, "juror2" -> false)
         val two = lone(users, 3, 2, "juror2" -> true, "newjuror" -> false)
         Seq(stoppedOther, two).map { r =>
-          val table = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
-          val stat = contentAsString(get(app, Some("admin@example.com"), s"/roundstat/$r"))
-          val body = contentAsString(get(app, Some("admin@example.com"), page(r, users("juror"))))
+          val table = contentAsString(get(app, Some(ctx.email("admin")), jurorsPage(r)))
+          val stat = contentAsString(get(app, Some(ctx.email("admin")), s"/roundstat/$r"))
+          val body = contentAsString(get(app, Some(ctx.email("admin")), page(r, users("juror"))))
           (table aka s"round $r" must contain(s"""href="${page(r, users("juror"))}#round-jurors-reassign"""")) and
             // the statistics no longer link the jury's changes (part 2, task 6)
             (stat must contain(users("juror").email)) and (stat must not(contain("?reassign="))) and
@@ -224,9 +244,10 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "say the round must be started first, with no form, when it isn't running" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         TestData.setRoundActive(round.getId, active = false)
-        val result = get(app, Some("admin@example.com"), page(round.getId, users("juror")))
+        val result = get(app, Some(ctx.email("admin")), page(round.getId, users("juror")))
         val d = Jsoup.parse(contentAsString(result))
         (status(result) === OK) and
           (d.select("#round-jurors-reassign #round-juror-reassign-locked").text must contain("start it first")) and
@@ -239,18 +260,19 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "move the juror's unrated files to the receivers and stop the juror, without switching the session's contest" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
         val result = route(app,
-          request(POST, Some("root@example.com"), path(r),
+          request(POST, Some(ctx.email("root")), path(r),
             Seq("juror" -> users("juror").getId.toString,
               "jury" -> jury(r), "receiver[]" -> users("juror2").getId.toString),
-            contest = Some(20L)))
+            contest = Some(ctx.cast.other)))
           .get
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(
           s"${jurorsPage(r)}#round-jurors-jurors")) and
           (flash(result).get("success") must beSome(contain("3"))) and
-          (session(result).get(Secured.CurrentContestId) must not(beSome(contestId.toString))) and
+          (session(result).get(Secured.CurrentContestId) must not(beSome(ctx.contestId.toString))) and
           (files(r, users("juror")) === 0) and (files(r, users("juror2")) === 6) and
           (active(r, users("juror")) must beSome(false)) and
           (Round.findById(r).map(r => r.active -> r.freezeCount) must beSome(true -> 0)) and
@@ -260,13 +282,14 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "land on the page's jurors whatever origin is posted, keeping the filter; its preview's forms keep the filter, no origin" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
-        val opened = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
+        val opened = Jsoup.parse(contentAsString(get(app, Some(ctx.email("admin")),
           page(r, users("juror")) + "&from=form&type=binary")))
         val choose = opened.select("#round-juror-reassign-choose input[type=hidden]").asScala
           .map(i => i.attr("name") -> i.attr("value")).toSet
-        val result = post(app, Some("admin@example.com"), path(r), "juror" -> users("juror").getId.toString,
+        val result = post(app, Some(ctx.email("admin")), path(r), "juror" -> users("juror").getId.toString,
           "jury" -> jury(r), "receiver[]" -> users("juror2").getId.toString, "from" -> "form", "type" -> "binary")
         (opened.getElementById("round-juror-reassign-cancel").attr(
           "href") === s"${jurorsPage(r)}?type=binary#round-jurors-jurors") and
@@ -280,10 +303,11 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "refuse a juror with no unrated file, queueing nothing and leaving the juror running" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
         sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND jury_id = ${users("juror2").getId}".update()
-        val result = post(app, Some("admin@example.com"), path(r), "juror" -> users("juror2").getId.toString,
+        val result = post(app, Some(ctx.email("admin")), path(r), "juror" -> users("juror2").getId.toString,
           "jury" -> jury(r), "receiver[]" -> users("juror").getId.toString)
         (status(result) === CONFLICT) and (contentAsString(result) must contain("nothing to reassign")) and
           (contentAsString(result) must not(contain("round-juror-reassign-form"))) and
@@ -295,12 +319,13 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "refuse a juror too few other jurors could take files from, queueing nothing and leaving the juror running" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (_, _, users) = setUp()
         // each file to every juror (nothing is given: the juror's unrated rows would only be removed), alone
         // or with the only other juror stopped; one juror per file, alone
         val refused = Seq(lone(users, 2, 0), lone(users, 3, 0, "juror2" -> false), lone(users, 4, 1)).map { r =>
           val result =
-            post(app, Some("admin@example.com"), path(r), "juror" -> users("juror").getId.toString, "jury" -> jury(r),
+            post(app, Some(ctx.email("admin")), path(r), "juror" -> users("juror").getId.toString, "jury" -> jury(r),
               "receiver[]" -> users("juror2").getId.toString)
           (status(result) aka s"round $r" must_=== CONFLICT) and
             (contentAsString(result) must contain("be reassigned: ")) and
@@ -314,17 +339,18 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "be refused to its organizer, a juror, another contest's admin, with nothing queued; a juror not in the round 404" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, other, users) = setUp()
         val r = round.getId
         val body = Seq("juror" -> users("juror").getId.toString, "jury" -> jury(r),
           "receiver[]" -> users("juror2").getId.toString)
-        val denied = Seq("organizer@example.com", "juror@example.com", "other-admin@example.com").map { e =>
+        val denied = Seq(ctx.email("organizer"), ctx.email("juror"), ctx.email("other-admin")).map { e =>
           status(post(app, Some(e), path(r), body: _*)) === FORBIDDEN
         }.reduce(_ and _)
         val otherRound =
-          post(app, Some("admin@example.com"), path(other.getId), "juror" -> users("other-juror").getId.toString,
+          post(app, Some(ctx.email("admin")), path(other.getId), "juror" -> users("other-juror").getId.toString,
             "jury" -> jury(other.getId))
-        val notInRound = post(app, Some("admin@example.com"), path(r), "juror" -> users("newjuror").getId.toString,
+        val notInRound = post(app, Some(ctx.email("admin")), path(r), "juror" -> users("newjuror").getId.toString,
           "jury" -> jury(r), "receiver[]" -> users("juror2").getId.toString)
         denied and (status(otherRound) === FORBIDDEN) and (status(notInRound) === NOT_FOUND) and
           (rebalanceJobs() === 0) and (files(r, users("juror")) === 3)
@@ -333,9 +359,10 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "refuse a receiver of another contest, a non-member, an inactive member, none ticked, a round not running, a changed jury" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
-        def send(receivers: String*) = post(app, Some("admin@example.com"), path(r),
+        def send(receivers: String*) = post(app, Some(ctx.email("admin")), path(r),
           (Seq("juror" -> users("juror").getId.toString, "jury" -> jury(r)) ++ receivers.map("receiver[]" -> _)): _*)
         val refused = Seq(users("other-juror"), users("organizer"), users("inactive")).map { u =>
           val result = send(users("juror2").getId.toString, u.getId.toString)
@@ -343,7 +370,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         }.reduce(_ and _)
         val none = send()
         val stale =
-          post(app, Some("admin@example.com"), path(r), "juror" -> users("juror").getId.toString, "jury" -> "1|",
+          post(app, Some(ctx.email("admin")), path(r), "juror" -> users("juror").getId.toString, "jury" -> "1|",
             "receiver[]" -> users("juror2").getId.toString)
         // both refused for their own reasons before the round is stopped below
         status(none)
@@ -364,6 +391,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "need the CSRF token; JSON 401 or the login page signed out" in {
       withCsrfApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
         val sessionToken = token(app)
@@ -371,7 +399,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
           route(app,
             FakeRequest(POST, path(r))
               .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+              .withSession(Secured.UserName -> ctx.email("admin"), Secured.CurrentContestId -> ctx.contestId.toString,
                 "csrfToken" -> sessionToken)
               .withFormUrlEncodedBody(body: _*))
             .get
@@ -395,12 +423,14 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "say what was removed in a round where every file goes to every juror" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (_, _, users) = setUp()
-        val all = TestData.insertRound(Round(None, 2, Some("All"), contestId, distribution = 0, active = true))
+        val all = TestData.insertRound(Round(None, 2, Some("All"), ctx.contestId, distribution = 0, active = true))
         TestData.addRoundUsers(all,
           Seq("juror", "juror2").map(k => RoundUser(all.getId, users(k).getId, "jury", active = true)))
-        Seq("juror", "juror2").foreach(k => Seq(1L, 2L).foreach(p => TestData.insertVote(p, 0, users(k).getId, all.getId)))
-        val result = post(app, Some("admin@example.com"), path(all.getId), "juror" -> users("juror").getId.toString,
+        Seq("juror", "juror2").foreach(k =>
+          ctx.files.take(2).foreach(p => TestData.insertVote(p, 0, users(k).getId, all.getId)))
+        val result = post(app, Some(ctx.email("admin")), path(all.getId), "juror" -> users("juror").getId.toString,
           "jury" -> jury(all.getId))
         (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome(
           contain("2 unrated files were removed"))) and
@@ -412,12 +442,13 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "on Cancel of a reassign stopped part-way, say to run it again for the rest" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
         val st = ReassignState(phase = "move", stopped = true, movedAny = true,
           given = Map(users("juror2").getId.toString -> 2L))
         val id = JobJdbc.insert(
-          NewJob(RoundRebalanceHandler.Kind, Some(contestId), Some("round"),
+          NewJob(RoundRebalanceHandler.Kind, Some(ctx.contestId), Some("round"),
             Some(r), Some(RoundDistributionHandler.dedupeKey(r)),
             params = Json.obj("roundId" -> r, "from" -> users("juror").getId,
               "receivers" -> Seq(users("juror2").getId), "by" -> users("admin").getId),
@@ -425,7 +456,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
           owner = None)
         JobJdbc.update(id, JobStatus.Failed, Json.toJsObject(st),
           Progress(), Some(JobError("job.error.reference", reference = Some("ref")).encode))
-        val result = post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel")
+        val result = post(app, Some(ctx.email("admin")), s"/admin/jobs/$id/cancel")
         (status(result) === SEE_OTHER) and
           (flash(result).get("success") must beSome(contain("Run “Reassign files…” again to move the rest"))) and
           (flash(result).get("success") must beSome(
@@ -439,19 +470,20 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "link Reassign files… only for a juror with unrated files a reassign moves (in, not deleted; or set aside)" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
         val table = jurorsPage(r)
         def link(u: User) = s"""href="${page(r, u)}#round-jurors-reassign""""
         // juror2: files 4 and 5 rated, file 6 deleted on Commons (still in the Unrated column)
-        sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id IN (4, 5)".update()
-        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 6".update()
-        val before = contentAsString(get(app, Some("admin@example.com"), table))
+        sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id IN (${ctx.files(3)}, ${ctx.files(4)})".update()
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = ${ctx.files(5)}".update()
+        val before = contentAsString(get(app, Some(ctx.email("admin")), table))
         val jurorsBefore = RoundReassign.reassignableJurors(Round.findById(r).get)
         // an unrated row of juror2's set aside: a reassign hands it on too
-        sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (6, ${users("juror2").getId}, $r, 0)".update()
-        val aside = contentAsString(get(app, Some("admin@example.com"), table))
-        val stat = contentAsString(get(app, Some("admin@example.com"), s"/roundstat/$r"))
+        sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${ctx.files(5)}, ${users("juror2").getId}, $r, 0)".update()
+        val aside = contentAsString(get(app, Some(ctx.email("admin")), table))
+        val stat = contentAsString(get(app, Some(ctx.email("admin")), s"/roundstat/$r"))
         (before must contain(link(users("juror")))) and (stat must not(contain("?reassign="))) and
           (before must not(contain(link(users("juror2"))))) and
           (before must contain(users("juror2").email)) and
@@ -463,20 +495,21 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
 
     "link Reassign files… on the page only, while the round runs; show the waiting files on the statistics, to its organizer too" in {
       testDbApp { app =>
+        implicit val ctx: Ctx = newCtx()
         val (round, _, users) = setUp()
         val r = round.getId
         val stat = s"/roundstat/$r"
         val link = "?reassign="
-        val admin = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
-        val adminStat = contentAsString(get(app, Some("admin@example.com"), stat))
-        val organizer = contentAsString(get(app, Some("organizer@example.com"), stat))
+        val admin = contentAsString(get(app, Some(ctx.email("admin")), jurorsPage(r)))
+        val adminStat = contentAsString(get(app, Some(ctx.email("admin")), stat))
+        val organizer = contentAsString(get(app, Some(ctx.email("organizer")), stat))
         // a file waiting: juror2's row of file 6 removed
-        sql"DELETE FROM vote WHERE round_id = $r AND page_id = 6".update()
-        val waiting = contentAsString(get(app, Some("organizer@example.com"), stat))
-        val form = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/rules"))
+        sql"DELETE FROM vote WHERE round_id = $r AND page_id = ${ctx.files(5)}".update()
+        val waiting = contentAsString(get(app, Some(ctx.email("organizer")), stat))
+        val form = contentAsString(get(app, Some(ctx.email("admin")), s"/admin/rounds/$r/rules"))
         TestData.setRoundActive(r, active = false)
-        val stopped = contentAsString(get(app, Some("admin@example.com"), stat))
-        val stoppedPage = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
+        val stopped = contentAsString(get(app, Some(ctx.email("admin")), stat))
+        val stoppedPage = contentAsString(get(app, Some(ctx.email("admin")), jurorsPage(r)))
         (stopped must not(contain("round-waiting"))) and
           (admin must contain(link)) and (adminStat must not(contain(link))) and (organizer must not(contain(link))) and
           (adminStat must not(contain("round-waiting"))) and

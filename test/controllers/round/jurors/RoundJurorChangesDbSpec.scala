@@ -8,7 +8,7 @@ import scalikejdbc.{AutoSession, DBSession}
 import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{DbSpec, LogCapture}
+import testkit.{DbSpec, LogCapture, Unique}
 
 /** A round closed by creating the next round, or stopped through `setCurrentRound`, by an account that judges it,
   * without the Play app: a `contest_change` entry of the round's kind and a WARN line on `security.authz` (ids only);
@@ -72,12 +72,12 @@ private[jurors] object RoundJurorChangesFixture extends TestDb {
     */
   def fixture(): Fixture = {
     SharedTestDb.truncateAll()
-    val c = createContests(10).head
-    val images = (1 to 20).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None))
+    val c = newContest()
+    val images = Unique.pageIds(20).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, None))
     addContestFiles(c.getId, images)
     def user(name: String, role: String) =
       TestData.createAccount(
-        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = c.id))
+        User(name, Unique.email(name.toLowerCase.replace(" ", "")), None, Set(role), contestId = c.id))
     val juror = user("Juror One", "jury")
     val adminJ = user("Admin Juror", "admin")
     val admin = user("Admin Only", "admin")

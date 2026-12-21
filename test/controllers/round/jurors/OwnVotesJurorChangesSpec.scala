@@ -20,6 +20,7 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.TestPasswords
+import testkit.Unique
 import views.HelpLinksCheck
 
 import java.util.regex.{Matcher, Pattern}
@@ -44,61 +45,70 @@ import scala.jdk.CollectionConverters._
   */
 class OwnVotesJurorChangesSpec extends AppDbSpec {
 
-  private val contestId = 10L
-
+  /** `files`: the contest's 11 files' page ids, in order: [[file]] the n-th (from 1), [[number]] a page id's n. */
   private case class Fx(admin: User, judge: User, juror1: User, juror2: User, candidate: User, root: User,
-      all: Round, shares: Round, rated: Round)
+      all: Round, shares: Round, rated: Round, contestId: Long, files: Seq[Long]) {
+    def file(n: Int): Long = files(n - 1)
+    def number(pageId: Long): Int = files.indexOf(pageId) + 1
+  }
 
-  private def member(name: String, role: String): User =
-    TestData.createAccount(User(name, s"$name@example.com", None, Set(role), Some(TestPasswords.secretHash),
+  private def member(name: String, role: String, contestId: Long): User =
+    TestData.createAccount(User(name, Unique.email(name), None, Set(role), Some(TestPasswords.secretHash),
       Some(contestId)))
 
   private def setUp(): Fx = {
-    createContests(contestId)
-    TestData.insertImages((1L to 11L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
-    val admin = member("admin", "admin")
+    val contestId = newContest().getId
+    val files = Unique.pageIds(11)
+    def p(n: Int): Long = files(n - 1)
+    TestData.insertImages(files.zipWithIndex.map { case (id, i) =>
+      Image(id, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(s"12-345-${i + 1}"))
+    })
+    val admin = member("admin", "admin", contestId)
     // an admin of the contest with a row among each round's jurors and files of their own
-    val judge = member("judge", "admin")
-    val juror1 = member("juror1", "jury")
-    val juror2 = member("juror2", "jury")
+    val judge = member("judge", "admin", contestId)
+    val juror1 = member("juror1", "jury", contestId)
+    val juror2 = member("juror2", "jury", contestId)
     // a juror of the contest in none of its rounds: the one to add
-    val candidate = member("candidate", "jury")
-    val root = TestData.createAccount(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+    val candidate = member("candidate", "jury", contestId)
+    val root = TestData.createAccount(User("root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("hash")))
     def round(number: Int, name: String, distribution: Int, rates: Rates): Round = {
       val r = TestData.insertRound(
         Round(None, number, Some(name), contestId, distribution = distribution, rates = rates, active = true))
       TestData.addRoundUsers(r, Seq(juror1, juror2, judge).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
       roundDao.findById(r.getId).get
     }
-    def give(r: Round, u: User, rates: (Long, Int)*): Unit =
-      rates.foreach { case (page, rate) => TestData.insertVote(page, rate, u.getId, r.getId) }
+    // the files by number (from 1), each with its rate
+    def give(r: Round, u: User, rates: (Int, Int)*): Unit =
+      rates.foreach { case (n, rate) => TestData.insertVote(p(n), rate, u.getId, r.getId) }
     val all = round(1, "All", 0, Round.binaryRound)
-    give(all, juror1, (1L to 8L).map(p => p -> (if (p <= 2) 1 else if (p == 3) -1 else 0)): _*)
-    give(all, juror2, (1L to 8L).map(p => p -> (if (p == 1) 1 else 0)): _*)
-    give(all, judge, (1L to 8L).map(p => p -> (if (p == 8) 1 else 0)): _*)
+    give(all, juror1, (1 to 8).map(n => n -> (if (n <= 2) 1 else if (n == 3) -1 else 0)): _*)
+    give(all, juror2, (1 to 8).map(n => n -> (if (n == 1) 1 else 0)): _*)
+    give(all, judge, (1 to 8).map(n => n -> (if (n == 8) 1 else 0)): _*)
     val shares = round(2, "Shares", 1, Round.binaryRound)
-    give(shares, juror1, 1L -> 1, 2L -> 0, 3L -> 0)
-    give(shares, juror2, 4L -> -1, 5L -> 0, 6L -> 0)
-    give(shares, judge, 7L -> 1, 8L -> 0)
-    sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (9, 10)".update()
-    sql"""INSERT INTO round_image (round_id, page_id, status) VALUES (${shares.getId}, 9, 'deleted'),
-          (${shares.getId}, 10, 'deleted'), (${shares.getId}, 11, 'in')""".update()
-    sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (9, ${juror1.getId}, ${shares.getId}, 1),
-          (10, ${juror1.getId}, ${shares.getId}, 0)""".update()
+    give(shares, juror1, 1 -> 1, 2 -> 0, 3 -> 0)
+    give(shares, juror2, 4 -> -1, 5 -> 0, 6 -> 0)
+    give(shares, judge, 7 -> 1, 8 -> 0)
+    sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (${p(9)}, ${p(10)})".update()
+    sql"""INSERT INTO round_image (round_id, page_id, status) VALUES (${shares.getId}, ${p(9)}, 'deleted'),
+          (${shares.getId}, ${p(10)}, 'deleted'), (${shares.getId}, ${p(11)}, 'in')""".update()
+    sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${p(9)}, ${juror1.getId}, ${shares.getId}, 1),
+          (${p(10)}, ${juror1.getId}, ${shares.getId}, 0)""".update()
     val rated = round(3, "Rated", 0, Round.ratesById(5))
-    give(rated, juror1, 1L -> 4, 2L -> 5, 3L -> 0)
-    give(rated, juror2, 1L -> 0, 2L -> 0, 3L -> 0)
-    give(rated, judge, 1L -> 0, 2L -> 0, 3L -> 3)
-    Fx(admin, judge, juror1, juror2, candidate, root, all, shares, rated)
+    give(rated, juror1, 1 -> 4, 2 -> 5, 3 -> 0)
+    give(rated, juror2, 1 -> 0, 2 -> 0, 3 -> 0)
+    give(rated, judge, 1 -> 0, 2 -> 0, 3 -> 3)
+    Fx(admin, judge, juror1, juror2, candidate, root, all, shares, rated, contestId, files)
   }
 
-  private def signed[A](request: FakeRequest[A], user: User): FakeRequest[A] =
-    request.signedInAs(user, Some(contestId))
+  private def signed[A](request: FakeRequest[A], user: User)(implicit fx: Fx): FakeRequest[A] =
+    request.signedInAs(user, Some(fx.contestId))
 
-  private def get(app: Application, user: User, path: String, flash: Seq[(String, String)] = Nil): Future[Result] =
+  private def get(app: Application, user: User, path: String, flash: Seq[(String, String)] = Nil)(implicit
+      fx: Fx): Future[Result] =
     route(app, signed(FakeRequest(GET, path), user).withFlash(flash: _*).withCSRFToken).get
 
-  private def post(app: Application, user: User, path: String, body: Seq[(String, String)]): Future[Result] =
+  private def post(app: Application, user: User, path: String, body: Seq[(String, String)])(implicit
+      fx: Fx): Future[Result] =
     route(app, signed(FakeRequest(POST, path).withFormUrlEncodedBody(body: _*), user).withCSRFToken).get
 
   private def doc(result: Future[Result]): Document = Jsoup.parse(contentAsString(result))
@@ -146,7 +156,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   /** The job's status as its poll answers `user`: the HTTP status and, answered, the job's status, progress and its
     * details' counts (the files each receiver or donor gave or got as their sum; no account's or round's id).
     */
-  private def jobSeen(app: Application, user: User, id: Long): String = {
+  private def jobSeen(app: Application, user: User, id: Long)(implicit fx: Fx): String = {
     val result = get(app, user, s"/admin/jobs/$id")
     if (status(result) != OK) status(result).toString
     else {
@@ -162,9 +172,9 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   }
 
   /** A `round_rebalance` job of the round, running as its row says (never run here). */
-  private def jobRow(r: Round, by: User, params: JsObject, state: JsObject, progress: Progress): Long = {
+  private def jobRow(r: Round, by: User, params: JsObject, state: JsObject, progress: Progress)(implicit fx: Fx): Long = {
     val id = JobJdbc.insert(
-      NewJob(RoundRebalanceHandler.Kind, Some(contestId), Some(RoundDistributionHandler.SubjectType), r.id,
+      NewJob(RoundRebalanceHandler.Kind, Some(fx.contestId), Some(RoundDistributionHandler.SubjectType), r.id,
         Some(RoundDistributionHandler.dedupeKey(r.getId)), params = params, state = state, progress = progress,
         createdBy = by.id),
       owner = None)
@@ -179,7 +189,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   }
 
   /** The user as a session in the contest has them ([[Secured.sessionUser]]). */
-  private def sessionOf(user: User): User = Secured.withSeries(User.findById(user.getId).get, Some(contestId.toString))
+  private def sessionOf(user: User)(implicit fx: Fx): User =
+    Secured.withSeries(User.findById(user.getId).get, Some(fx.contestId.toString))
 
   private val AddShown = "#round-juror-add-figures, #round-juror-add-refused, #round-juror-add-locked"
   private val ReassignShown =
@@ -191,6 +202,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     */
   private def walk(app: Application, fx: Fx, viewer: User): Map[String, String] = {
     import fx._
+    implicit val inFx: Fx = fx
     val seen = Map.newBuilder[String, String]
     def see(name: String, text: String): Unit = seen += name -> text
 
@@ -335,9 +347,9 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     JobJdbc.latestBySubjects(kind, RoundDistributionHandler.SubjectType, Seq(r.getId)).get(r.getId).map(_.id)
 
   /** A failed job of `kind` on the round as stored (never run), asked by `by`. */
-  private def failedRow(by: User, r: Round, kind: String, params: JsObject): Long =
+  private def failedRow(by: User, r: Round, kind: String, params: JsObject)(implicit fx: Fx): Long =
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_by)
-          VALUES ($kind, $contestId, ${RoundDistributionHandler.SubjectType}, ${r.getId}, 'failed', ${Json.stringify(params)},
+          VALUES ($kind, ${fx.contestId}, ${RoundDistributionHandler.SubjectType}, ${r.getId}, 'failed', ${Json.stringify(params)},
             '{}', ${by.getId})""".updateAndReturnGeneratedKey()
 
   /** What each of the six changes shows `walker`'s viewer of the open rounds, in the order an admin meets them, and
@@ -346,24 +358,27 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     */
   private def administer(app: Application, fx: Fx, walker: Walker): Map[String, String] = {
     import fx._
+    implicit val inFx: Fx = fx
     val viewer = walker.viewer(fx)
     inJudgesPlace(fx, walker.judging(fx))
     val seen = Map.newBuilder[String, String]
     def see(name: String, text: String): Unit = seen += name -> text
     // given out by a fill (not added by hand, which a change of the source keeps)
     sql"UPDATE round_image SET added_how = ${RoundImageJdbc.AddedHow.Fill} WHERE round_id = ${all.getId}".update()
-    sql"UPDATE images SET width = 3000, height = 2000 WHERE page_id IN (1, 2, 3, 8)".update()
-    sql"UPDATE images SET author = 'Board member' WHERE page_id = 4".update()
-    addToContestCategory(contestId, ImageJdbc.findByPageIds(1L to 8L).values.toSeq)
-    TestData.createAccount(User("board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
+    sql"UPDATE images SET width = 3000, height = 2000 WHERE page_id IN (${file(1)}, ${file(2)}, ${file(3)}, ${file(8)})".update()
+    sql"UPDATE images SET author = 'Board member' WHERE page_id = ${file(4)}".update()
+    addToContestCategory(contestId, ImageJdbc.findByPageIds(files.take(8)).values.toSeq)
+    TestData.createAccount(User("board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
       wikiAccount = Some("Board member")))
     val fresh = TestData.insertRound(
       Round(None, 4, Some("Fresh"), contestId, distribution = 0, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(fresh,
       Seq(juror1, juror2, walker.judging(fx)).map(u => RoundUser(fresh.getId, u.getId, "jury", active = true)))
     Seq(juror1, juror2, walker.judging(fx)).foreach(u =>
-      (1L to 3L).foreach(p => TestData.insertVote(p, 0, u.getId, fresh.getId)))
-    def inRound(r: Round) = RoundImageJdbc.pageIds(r.getId, RoundImageJdbc.Status.In).sorted.mkString(",")
+      (1 to 3).foreach(n => TestData.insertVote(file(n), 0, u.getId, fresh.getId)))
+    // the files by number, as the expectations name them
+    def inRound(r: Round) =
+      RoundImageJdbc.pageIds(r.getId, RoundImageJdbc.Status.In).sorted.map(number).mkString(",")
 
     // the jurors per file's effect on the scores of the yes/no `all` and the rated `rated`, before anything changes
     // them: how many files with a grade above 0 a trim or a fill moves, shown to a judge as to any admin (the
@@ -444,11 +459,11 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       answered(post(app, viewer, s"/admin/rounds/${shares.getId}/conflicts/disqualify", Seq("all" -> "true"))))
     see("coi: job",
       latestOf(RoundConflictsHandler.Kind, shares).fold(Absent)(jobSeen(app, viewer, _)))
-    see("coi: disqualified", RoundImageJdbc.disqualified(shares.getId).map(_.pageId).mkString(","))
+    see("coi: disqualified", RoundImageJdbc.disqualified(shares.getId).map(d => number(d.pageId)).mkString(","))
 
     // 5. those jobs failed: their poll, Cancel and Retry, and the pages that draw them (the Rounds page, the Disqualified tab);
     // asked by another admin, whose name the change log's entries then show to each walker alike
-    val other = member("other", "admin")
+    val other = member("other", "admin", contestId)
     val failed = Seq(
       "source edit" -> failedRow(other, fresh, RoundMembershipHandler.Kind,
         Json.obj("roundId" -> fresh.getId,
@@ -683,7 +698,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
     "get a juror's unrated files by ticking themself as the receiver, and read the reassign's counts in the contest's change log" in {
       testDbApp { app =>
-        val fx = setUp()
+        implicit val fx: Fx = setUp()
         import fx._
         TestData.addMembership(root.getId, contestId, User.JURY_ROLE)
         TestData.addRoundUsers(shares, Seq(RoundUser(shares.getId, root.getId, "jury", active = true)))
@@ -700,9 +715,9 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
           (textOf(preview, ReassignShown) must startWith("2 unrated files → 1 juror: root +2.")) and
           (confirmed must startWith("303 juror1's files in round “Shares” reassigned: 3 given")) and
           // the files juror1 had and had not voted on: now root's own
-          (before must beEmpty) and (pages(shares, root) === Seq(2L, 3L)) and
-          (pages(shares, root, aside = true) === Seq(10L)) and
-          (pages(shares, juror1) === Seq(1L)) and
+          (before must beEmpty) and (pages(shares, root) === Seq(file(2), file(3))) and
+          (pages(shares, root, aside = true) === Seq(file(10))) and
+          (pages(shares, juror1) === Seq(file(1))) and
           (log must contain("Round 2: juror1; Files moved: 3; Files left waiting for a juror: 0"))
       }
     }

@@ -34,7 +34,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
       readApp { implicit app =>
         val contest = fixture.contest
         val page = doc(route(app,
-          request(GET, "admin@example.com", s"/admin/rounds/new?contestId=${contest.getId}",
+          request(GET, fixture.cut.admin, s"/admin/rounds/new?contestId=${contest.getId}",
             Nil))
           .get)
         (page.select("input[name=topImages][type=number]").size === 0) and
@@ -60,7 +60,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
       readApp { implicit app =>
         val (contest, prev) = (fixture.contest, fixture.prev)
         val result =
-          preview(app, "admin@example.com", newRound(contest, prev).filterNot(_._1.startsWith("previousRound")): _*)
+          preview(app, fixture.cut.admin, newRound(contest, prev).filterNot(_._1.startsWith("previousRound")): _*)
         val page = doc(result)
         (status(result) === OK) and (page.select("select#topImages").size === 0) and
           (page.select("#topImages_help").text === "Choose the previous rounds first.") and
@@ -73,7 +73,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         val (contest, prev) = (fixture.contest, fixture.prev)
         val binary = fixture.binary
         val result =
-          preview(app, "admin@example.com", newRound(contest, prev, "previousRound[1]" -> binary.getId.toString): _*)
+          preview(app, fixture.cut.admin, newRound(contest, prev, "previousRound[1]" -> binary.getId.toString): _*)
         val page = doc(result)
         (status(result) === OK) and (page.select("select#topImages").size === 0) and
           (page.select("#top-n-form-invalid").text must startWith(
@@ -88,7 +88,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         val (contest, prev) = (fixture.contest, fixture.prev)
         // the previous round can't also be left out (V95): refused, its message translated, as a save shows it
         val result =
-          preview(app, "admin@example.com", newRound(contest, prev, "excludeRounds[0]" -> prev.getId.toString): _*)
+          preview(app, fixture.cut.admin, newRound(contest, prev, "excludeRounds[0]" -> prev.getId.toString): _*)
         val page = doc(result)
         (status(result) === OK) and (page.select("select#topImages").size === 0) and
           (page.select("#top-n-form-invalid span").text ===
@@ -100,8 +100,9 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
       readApp { implicit app =>
         val (contest, prev) = (fixture.contest, fixture.prev)
         val elsewhere = fixture.elsewhere
-        val other = preview(app, "admin@example.com", newRound(contest, prev, "id" -> elsewhere.getId.toString): _*)
-        val missing = preview(app, "admin@example.com", newRound(contest, prev, "id" -> "999999"): _*)
+        val other = preview(app, fixture.cut.admin, newRound(contest, prev, "id" -> elsewhere.getId.toString): _*)
+        // 999999: an id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
+        val missing = preview(app, fixture.cut.admin, newRound(contest, prev, "id" -> "999999"): _*)
         (status(other) === FORBIDDEN) and ((contentAsJson(other) \ "error").as[String] === "forbidden") and
           (contentAsString(other) must not(contain("topImages"))) and
           (status(missing) === NOT_FOUND) and ((contentAsJson(missing) \ "error").as[String] === "round_not_found")
@@ -120,10 +121,10 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
           FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
             .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
           .get
-        val organizer = preview(app, "organizer@example.com", body: _*)
-        (status(preview(app, "organizer@example.com", body: _*)) === FORBIDDEN) and
-          (status(preview(app, "juror1@example.com", body: _*)) === FORBIDDEN) and
-          (status(preview(app, "other-admin@example.com", body: _*)) === FORBIDDEN) and
+        val organizer = preview(app, fixture.cut.organizer, body: _*)
+        (status(preview(app, fixture.cut.organizer, body: _*)) === FORBIDDEN) and
+          (status(preview(app, fixture.cut.juror1, body: _*)) === FORBIDDEN) and
+          (status(preview(app, fixture.cut.otherAdmin, body: _*)) === FORBIDDEN) and
           (status(signedOut) === UNAUTHORIZED) and (status(script) === UNAUTHORIZED) and
           ((contentAsJson(script) \ "error").as[String] === "unauthenticated") and
           ((contentAsJson(organizer) \ "error").as[String] === "forbidden") and
@@ -139,10 +140,10 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         val (contest, prev) = (fixture.contest, fixture.prev)
         val stored = fixture.stored
         val page = doc(route(app,
-          request(GET, "admin@example.com",
+          request(GET, fixture.cut.admin,
             s"/admin/rounds/${stored.getId}/rules", Nil))
           .get)
-        val sent = preview(app, "admin@example.com",
+        val sent = preview(app, fixture.cut.admin,
           newRound(contest, prev, "id" -> stored.getId.toString,
             "number" -> "2"): _*)
         (page.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "3") and
@@ -158,7 +159,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         val (contest, prev) = (fixture.contest, fixture.prev)
         val both = fixture.both
         val page = doc(route(app,
-          request(GET, "admin@example.com",
+          request(GET, fixture.cut.admin,
             s"/admin/rounds/${both.getId}/rules", Nil))
           .get)
         (page.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "5") and
@@ -180,13 +181,13 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
     "show the divider after file N, named as the control names it, only at a cut" in {
       readApp { implicit app =>
         val prev = fixture.prev
-        val at4 = doc(byRate(app, "admin@example.com", prev, "?sort=rate&cut=4"))
-        val inTie = doc(byRate(app, "admin@example.com", prev, "?sort=rate&cut=3"))
-        val text = doc(byRate(app, "admin@example.com", prev, "?sort=rate&cut=zz%3Cscript%3E"))
+        val at4 = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=4"))
+        val inTie = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=3"))
+        val text = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=zz%3Cscript%3E"))
         (divider(at4) === Some("Cut: top 4 · score ≥ 8.0" -> 4)) and
           (at4.select("li.wlx-cut-divider[data-file-anchor=cut]").size === 1) and
           (divider(inTie) must beNone) and (divider(text) must beNone) and
-          (contentAsString(byRate(app, "admin@example.com", prev, "?sort=rate&cut=zz%3Cscript%3E")) must not(
+          (contentAsString(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=zz%3Cscript%3E")) must not(
             contain("zz<script>")))
       }
     }
@@ -197,14 +198,14 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         // the fixture's 20 files more, places 9 to 28
         // 8 + 10 files score at least 4: the cut 18 is on page 2, its 3rd file
         val url = CutPicker.viewUrl(prev.getId, None, 18)
-        val page2 = doc(route(app, request(GET, "admin@example.com", url.stripSuffix("#cut"), Nil)).get)
-        val page1 = doc(byRate(app, "admin@example.com", prev, "?sort=rate&cut=18"))
+        val page2 = doc(route(app, request(GET, fixture.cut.admin, url.stripSuffix("#cut"), Nil)).get)
+        val page1 = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=18"))
         val next = page1.selectFirst("#pagenav a[rel=next]").attr("href")
         val previous = page2.selectFirst("#pagenav a[rel=prev]").attr("href")
         val jump = page1.selectFirst("#pagenav form.pager-jump").attr("data-page-url")
-        val invalid = doc(byRate(app, "admin@example.com", prev, "?sort=rate&cut=zz%3Cscript%3E"))
+        val invalid = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=zz%3Cscript%3E"))
         val invalidNext = invalid.selectFirst("#pagenav a[rel=next]").attr("href")
-        val returned = doc(route(app, request(GET, "admin@example.com", next, Nil)).get)
+        val returned = doc(route(app, request(GET, fixture.cut.admin, next, Nil)).get)
         (url must contain("/page/2?")) and (divider(page2).map(_._2) === Some(3)) and
           (divider(page2).map(_._1) === Some("Cut: top 18 · score ≥ 4.0")) and (divider(page1) must beNone) and
           (next must contain("cut=18")) and (previous must contain("cut=18")) and
@@ -216,11 +217,11 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
     "leave the view's authorization as it is" in {
       readApp { implicit app =>
         val prev = fixture.prev
-        forall(Seq("admin@example.com", "organizer@example.com", "juror1@example.com", "other-admin@example.com")) {
+        forall(Seq(fixture.cut.admin, fixture.cut.organizer, fixture.cut.juror1, fixture.cut.otherAdmin)) {
           email =>
             (email -> status(byRate(app, email, prev, "?sort=rate&cut=4"))) ===
               (email -> status(byRate(app, email, prev, "?sort=rate")))
-        } and (doc(byRate(app, "juror1@example.com", prev, "?sort=rate&cut=4")).select(
+        } and (doc(byRate(app, fixture.cut.juror1, prev, "?sort=rate&cut=4")).select(
           "li.wlx-cut-divider, li.gallerybox").size === 0)
       }
     }

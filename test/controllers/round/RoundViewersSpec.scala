@@ -9,7 +9,7 @@ import services.distribution.RoundDistributionHandler
 import services.distribution.{RoundMembershipHandler, RoundReassign, RoundRebalanceHandler}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.TestData
-import testkit.{DbSpec, RoundPhaseFixtures}
+import testkit.{DbSpec, RoundPhaseFixtures, Unique}
 
 /** Who a session's user is to a round (`flow.Viewer`), decided in the round's own contest whatever contest the
   * session is in, and the facts `flow.RoundActions` asks for beside the round's phase. Neither adds a permission:
@@ -36,9 +36,8 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
     "be none for a juror of the contest who does not judge the round" in {
       val c = phaseContest()
       val r = roundIn(c, Phase.Open)
-      val third =
-        TestData.createAccount(
-          User("third@example.com", "third@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+      val thirdEmail = Unique.email("third")
+      val third = TestData.createAccount(User(thirdEmail, thirdEmail, None, Set("jury"), Some("hash"), c.contest.id))
       viewer(c, third, r) must beNone
     }
     "be none for an admin, an organizer and a juror of another contest" in {
@@ -86,7 +85,8 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       val other = phaseContest("WLE", "Nepal")
       val r = roundIn(c, Phase.Open)
       def series(project: String, country: String, of: PhaseContest) = {
-        val id = ContestSeries.createSeriesTx(s"$project in $country", Some(project.toLowerCase), Some(country), None,
+        val id = ContestSeries.createSeriesTx(Unique.name(s"$project in $country"), Some(project.toLowerCase),
+          Some(country), None,
           c.root.getId).toOption.get
         ContestSeries.setSeries(of.id, Some(id), c.root.getId, None) must beRight
         id
@@ -97,8 +97,8 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
         TestData.removeMembership(u.getId, of.id)
         u
       }
-      val here = seriesAdmin("series.here@example.com", c, series("WLM", "Ukraine", c))
-      val there = seriesAdmin("series.there@example.com", other, series("WLE", "Nepal", other))
+      val here = seriesAdmin(Unique.email("series.here"), c, series("WLM", "Ukraine", c))
+      val there = seriesAdmin(Unique.email("series.there"), other, series("WLE", "Nepal", other))
       val raw = sessionOf(here, c.id)
       // the session's user as it is: no real role; as the round pages' actions see it (derived = true): an admin
       RoundViewers.of(raw, r) must beNone

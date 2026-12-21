@@ -11,8 +11,8 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
-import testkit.AppDbSpec
 import testkit.TestData
+import testkit.{AppDbSpec, Unique}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -31,15 +31,26 @@ class RoundAuthorFilterSpec extends AppDbSpec {
   private val M = "07-101-0001"
 
   private case class Fixture(contest: ContestJury, round: Round, juror: User, juror2: User, organizer: User,
-      admin: User, otherOrganizer: User, root: User) {
+      admin: User, otherOrganizer: User, root: User, base: Long) {
     def list(view: String, user: Long, query: String = ""): String =
       s"/$view/round/${round.getId}/user/$user/page/1$query"
     def gallery(user: Long, query: String = ""): String = list("gallery", user, query)
-    def large(user: Long, pageId: Long, query: String = ""): String =
-      s"/large/round/${round.getId}/user/$user/pageid/$pageId$query"
+
+    /** File `n`'s large view. */
+    def large(user: Long, n: Long, query: String = ""): String =
+      s"/large/round/${round.getId}/user/$user/pageid/${p(n)}$query"
+
+    /** The page id of file `n` (1 to 7): `base + n`, from page ids [[Unique]] allocated for the example. */
+    def p(n: Long): Long = base + n
+
+    /** The file number of a page id. */
+    def n(pageId: Long): Long = pageId - base
+
+    /** File `n`'s title, `File:Image<page id>.jpg`, as the pages and the CSV show it, without its namespace. */
+    def title(n: Long): String = s"Image${p(n)}.jpg"
   }
 
-  /** A contest of monuments with an open yes/no round. Authors: 1, 2, 3 and 7 by [[A]], 4 by
+  /** A contest of monuments with an open yes/no round, its files 1 to 7 ([[Fixture.p]]). Authors: 1, 2, 3 and 7 by [[A]], 4 by
     * "o'brien" (another author: case counts), 5 by "Ivan", 6 by nobody. Monument [[M]] (a row in
     * the monument list): 1, 2, 4, 5, 7; 3 of 07-101-0002. The juror's votes: 1 unrated, 2 selected,
     * 3, 4, 5, 6 unrated; the second juror's: 1 and 7 unrated. A comment on 3 in the contest. The
@@ -47,10 +58,10 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     * its own.
     */
   private def fixture(): Fixture = {
-    implicit val contest: ContestJury = createContests(10).head
-    val other = createContests(20).head
+    implicit val contest: ContestJury = newContest()
+    val other = newContest()
     def user(name: String, role: String, c: Option[ContestJury] = Some(contest)) =
-      TestData.createAccount(User(name, s"$name@example.com", None, Set(role), contestId = c.flatMap(_.id)))
+      TestData.createAccount(User(name, Unique.email(name), None, Set(role), contestId = c.flatMap(_.id)))
     val (juror, juror2) = (user("juror", "jury"), user("juror2", "jury"))
     val (organizer, admin) = (user("organizer", "organizer"), user("admin", "admin"))
     val otherOrganizer = user("orgb", "organizer", Some(other))
@@ -59,8 +70,10 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
     val authors = Map(1L -> A, 2L -> A, 3L -> A, 7L -> A, 4L -> "o'brien", 5L -> "Ivan")
     val monuments = Map(1L -> M, 2L -> M, 4L -> M, 5L -> M, 7L -> M, 3L -> "07-101-0002")
+    val base = Unique.pageIds(7).head - 1
     val images = (1L to 7L).map(id =>
-      id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id), author = authors.get(id))).toMap
+      id -> Image(base + id, s"File:Image${base + id}.jpg", None, None, 640, 480, monuments.get(id),
+        author = authors.get(id))).toMap
     TestData.insertImages(images.values.toSeq.sortBy(_.pageId))
     val round =
       TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
@@ -69,8 +82,8 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     TestData.insertVotes(
       votes(juror, 1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0) ++ votes(juror2, 1L -> 0, 7L -> 0))
     TestData.addToContestCategory(contest.getId, images.values.toSeq.sortBy(_.pageId))
-    TestData.insertComment(juror.getId, "juror", round.getId, contest.id, 3L, "a comment")
-    Fixture(contest, round, juror, juror2, organizer, admin, otherOrganizer, root)
+    TestData.insertComment(juror.getId, "juror", round.getId, contest.id, base + 3, "a comment")
+    Fixture(contest, round, juror, juror2, organizer, admin, otherOrganizer, root, base)
   }
 
   private def get(path: String, user: User, script: Boolean = false)(implicit app: Application): Future[Result] =
@@ -87,14 +100,14 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     contentAsString(result)
   }
 
-  /** The files a list page shows, by the large views it links, in order. */
-  private def files(page: String): List[Long] =
-    """/large/round/\d+/user/\d+/(?:region/[^/]+/)?pageid/(\d+)""".r.findAllMatchIn(page).map(_.group(1).toLong)
-      .toList.distinct
+  /** The files a list page shows (by number), by the large views it links, in order. */
+  private def files(page: String)(implicit f: Fixture): List[Long] =
+    """/large/round/\d+/user/\d+/(?:region/[^/]+/)?pageid/(\d+)""".r.findAllMatchIn(page)
+      .map(m => f.n(m.group(1).toLong)).toList.distinct
 
-  /** The files a file list shows, by their titles. */
-  private def rows(page: String): List[Long] =
-    """File:Image(\d+)\.jpg""".r.findAllMatchIn(page).map(_.group(1).toLong).toList.distinct
+  /** The files a file list shows (by number), by their titles. */
+  private def rows(page: String)(implicit f: Fixture): List[Long] =
+    """File:Image(\d+)\.jpg""".r.findAllMatchIn(page).map(m => f.n(m.group(1).toLong)).toList.distinct
 
   private def href(page: String, id: String): Option[String] =
     Option(Jsoup.parse(page).getElementById(id)).map(_.attr("href"))
@@ -115,7 +128,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
     "list only the author's files under a chip, in the gallery, by rate, file list, comments report and CSV" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         val body = page(f.gallery(f.juror.getId, s"?$Q&sort=file"), f.organizer)
         files(body) === List(1L, 2L, 3L)
         // a chip in the bar's filter group: the name (whole in its title, cut if long), no count
@@ -141,15 +154,15 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         // the CSV of the list
         val csv = contentAsString(get(s"/query?module=csv&user=0&round=${f.round.getId}&$Q", f.organizer))(
           defaultAwaitTimeout, app.materializer)
-        csv must contain("Image1.jpg")
-        csv must not(contain("Image5.jpg"))
-        csv must not(contain("Image4.jpg"))
+        csv must contain(f.title(1))
+        csv must not(contain(f.title(5)))
+        csv must not(contain(f.title(4)))
       }
     }
 
     "keep it in the filter menu, and combine with the monument and comments filters" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         // the organizers' filter menu of a juror's votes (no counts: a juror's own tabs, which
         // count within it, are RoundListAuthorSpec's: a staff list is never a juror's own)
         val ofJuror = page(f.gallery(f.juror.getId, s"?$Q&sort=file"), f.organizer)
@@ -177,7 +190,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
     "show the large view's chip, move and stay within it, and link the author's list from the author card" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         val body = page(f.large(0, 2L, s"?$Q&sort=file"), f.organizer)
         val doc = Jsoup.parse(body)
         doc.selectFirst("#author-filter").text must contain("Author: O'Brien")
@@ -201,7 +214,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
     "link a round's file list and authors list to the round's list of the author, the contest's to the contest files" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         val fileList = Jsoup.parse(page(f.list("filelist", 0, "?sort=rate"), f.organizer))
         val obrien = fileList.select("td.file-author a.author-round-files").asScala.find(_.text == A).get
         obrien.attr("href") must startWith(f.list("filelist", 0, s"?$Q&sort="))
@@ -227,7 +240,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
     "keep it for the contest's admin and root, and refuse another contest's organizer as without it" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         files(page(f.gallery(0, s"?$Q"), f.admin)).sorted === List(1L, 2L, 3L, 7L)
         files(page(f.gallery(0, s"?$Q"), f.root)).sorted === List(1L, 2L, 3L, 7L)
         status(get(f.gallery(0, s"?$Q"), f.otherOrganizer)) === FORBIDDEN
@@ -245,7 +258,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
     "be ignored in every list: the same files as without it, and no author in the page" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         val u = f.juror.getId
         foreach(Seq("gallery", "byrate", "filelist", "comments")) { view =>
           val plain = page(f.list(view, u, "?sort=file"), f.juror)
@@ -265,7 +278,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
     "be ignored in the large view, its moves and its votes, which go on by paths without it" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         val u = f.juror.getId
         val large = page(f.large(u, 2L, s"?$Q&sort=file"), f.juror)
         noAuthor(large)
@@ -275,16 +288,16 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         status(get(f.large(u, 5L, s"?$Q&sort=file"), f.juror)) === OK
         // the vote form, its field naming the page's rating, the round's (every vote names it)
         val vote = route(app,
-          FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/2/select/-1?$Q&sort=file")
+          FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/${f.p(2)}/select/-1?$Q&sort=file")
             .withSession(Secured.UserName -> f.juror.email)
             .withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
           .get
         redirectLocation(vote) must beSome(f.large(u, 4L, "?sort=file"))
-        VoteJdbc.findBy(2L, u, f.round.getId).map(_.rate) must beSome(-1)
+        VoteJdbc.findBy(f.p(2), u, f.round.getId).map(_.rate) must beSome(-1)
         // a comment's way back
         val comment = route(app,
           FakeRequest(POST,
-            s"/comment/region/all/pageid/2?round=${f.round.getId}&user=$u&$Q&sort=file")
+            s"/comment/region/all/pageid/${f.p(2)}?round=${f.round.getId}&user=$u&$Q&sort=file")
             .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody("id" -> "0",
               "text" -> "hi").withCSRFToken)
           .get
@@ -294,20 +307,20 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
     "be ignored in their CSV of their own votes" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         def csv(query: String) = {
           val result = get(s"/query?module=csv&user=${f.juror.getId}&round=${f.round.getId}$query", f.juror)
           status(result) === OK
           contentAsString(result)(defaultAwaitTimeout, app.materializer)
         }
         val plain = csv("")
-        (plain must contain("Image5.jpg")) and (csv(s"&$Q") === plain) and (csv(s"&$Q") must not(contain("Brien")))
+        (plain must contain(f.title(5))) and (csv(s"&$Q") === plain) and (csv(s"&$Q") must not(contain("Brien")))
       }
     }
 
     "be ignored for an organizer of another contest who is a juror of this one, in this contest's round" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         // the other contest's organizer, a juror here too (their session's contest is the other one)
         val u = f.otherOrganizer
         TestData.addMembership(u.getId, f.contest.getId, "jury") must beTrue
@@ -315,7 +328,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         val authors = Map(1L -> A, 2L -> A, 5L -> "Ivan")
         TestData.insertVotes(Seq(1L, 2L, 5L).map(id =>
           Vote(
-            Image(id, s"File:Image$id.jpg", None, None, 640, 480, if (id == 3L) Some("07-101-0002") else Some(M),
+            Image(f.p(id), s"File:${f.title(id)}", None, None, 640, 480, if (id == 3L) Some("07-101-0002") else Some(M),
               author = authors.get(id)),
             u, f.round, 0)))
         val plain = page(f.gallery(u.getId, "?sort=file"), u)
@@ -330,7 +343,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
     "refuse another juror's list and all the jurors' as without it" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        implicit val f: Fixture = fixture()
         status(get(f.gallery(f.juror2.getId, s"?$Q"), f.juror)) === FORBIDDEN
         status(get(f.gallery(0, s"?$Q"), f.juror)) === FORBIDDEN
         status(get(f.large(f.juror2.getId, 7L, s"?$Q"), f.juror)) === FORBIDDEN

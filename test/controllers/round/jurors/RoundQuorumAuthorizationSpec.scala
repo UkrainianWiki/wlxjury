@@ -47,12 +47,12 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val f = setUp()
         val r = f.round.getId
         // juror3 paused: their open tasks stay theirs
-        sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = (SELECT id FROM users WHERE email = 'juror3@example.com')"
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = (SELECT id FROM users WHERE email = ${f.cast.email("juror3")})"
           .update()
-        val all = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(0))))
-        val one = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1))))
+        val all = contentAsString(get(app, f, Some(f.cast.email("admin")), page(r, Some(0))))
+        val one = contentAsString(get(app, f, Some(f.cast.email("admin")), page(r, Some(1))))
         require(Round.setActiveGuarded(r, active = false))
-        val stopped = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1))))
+        val stopped = contentAsString(get(app, f, Some(f.cast.email("admin")), page(r, Some(1))))
         (all must contain("Give each file to all jurors")) and (all must not(contain("Every file to all jurors"))) and
           (one must contain("Change to 1 juror per file")) and (one must contain("The number changed: click")) and
           (one must not(contain("The ticks changed"))) and
@@ -68,7 +68,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        val result = post(app, f, Some("admin@example.com"), r, body(f.round, 1))
+        val result = post(app, f, Some(f.cast.email("admin")), r, body(f.round, 1))
         // back to the page's jurors per file
         (status(result) === SEE_OTHER) and (distribution(r) === 1) and (rebalanceJobs() === 1L) and
           (redirectLocation(result) must beSome(page(r) + "#round-jurors-per-file")) and
@@ -84,8 +84,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val f = setUp()
         val r = f.round.getId
         val opened = Jsoup.parse(
-          contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1)) + "&from=form&status=active")))
-        val result = post(app, f, Some("admin@example.com"), r, body(f.round, 1), query = "?from=form&status=active")
+          contentAsString(get(app, f, Some(f.cast.email("admin")), page(r, Some(1)) + "&from=form&status=active")))
+        val result = post(app, f, Some(f.cast.email("admin")), r, body(f.round, 1), query = "?from=form&status=active")
         (opened.getElementById("round-quorum-form").attr("action") === s"/admin/rounds/$r/quorum?status=active") and
           (opened.select("#round-quorum-form input[name=from]").attr("value") === "2") and
           (opened.select("#round-quorum-choose input[type=hidden]").asScala.map(i =>
@@ -101,10 +101,10 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
     "let a series admin change it from their start year on, and not below it (the page is for those who administer the round)" in {
       testDbApp { app =>
         val f = setUp()
-        val oldPage = get(app, f, Some("series@example.com"), page(f.oldRound.getId, Some(1)), contest = Some(f.old))
+        val oldPage = get(app, f, Some(f.cast.email("series")), page(f.oldRound.getId, Some(1)), contest = Some(f.old))
         val oldPost =
-          post(app, f, Some("series@example.com"), f.oldRound.getId, body(f.oldRound, 1), contest = Some(f.old))
-        val nowPost = post(app, f, Some("series@example.com"), f.round.getId, body(f.round, 1), contest = Some(f.now))
+          post(app, f, Some(f.cast.email("series")), f.oldRound.getId, body(f.oldRound, 1), contest = Some(f.old))
+        val nowPost = post(app, f, Some(f.cast.email("series")), f.round.getId, body(f.round, 1), contest = Some(f.now))
         (status(oldPage) === FORBIDDEN) and
           (status(oldPost) === FORBIDDEN) and (distribution(f.oldRound.getId) === f.oldRound.distribution) and
           (status(nowPost) === SEE_OTHER) and (distribution(f.round.getId) === 1)
@@ -117,7 +117,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val r = f.round.getId
         val shownAt2 = body(f.round, 1)
         sql"UPDATE round SET distribution = 3 WHERE id = $r".update()
-        val result = post(app, f, Some("admin@example.com"), r, shownAt2)
+        val result = post(app, f, Some(f.cast.email("admin")), r, shownAt2)
         val page = contentAsString(result)
         (status(result) === CONFLICT) and (page must contain("name=\"from\" value=\"3\"")) and
           (page must contain("data-distribution=\"3\"")) and (rebalanceJobs() === 0L) and (distribution(r) === 3)
@@ -129,17 +129,17 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val f = setUp()
         val r = f.round.getId
         // each answered before the next change of the round or its contest
-        val stale = post(app, f, Some("admin@example.com"), r,
+        val stale = post(app, f, Some(f.cast.email("admin")), r,
           body(f.round, 1).map {
             case ("outcome", _) => "outcome" -> "9:9:9:9:9"
             case other          => other
           })
         val (staleStatus, stalePage) = (status(stale), contentAsString(stale))
         sql"UPDATE contest_jury SET retired_at = NOW() WHERE id = ${f.now}".update()
-        val retired = status(post(app, f, Some("admin@example.com"), r, body(f.round, 1)))
+        val retired = status(post(app, f, Some(f.cast.email("admin")), r, body(f.round, 1)))
         sql"UPDATE contest_jury SET retired_at = NULL WHERE id = ${f.now}".update()
         DB.localTx { implicit s => Round.setStatus(r, Round.Status.Finalized) }
-        val finished = post(app, f, Some("admin@example.com"), r, body(f.round, 1))
+        val finished = post(app, f, Some(f.cast.email("admin")), r, body(f.round, 1))
         (staleStatus === CONFLICT) and (stalePage must contain("round-quorum-notice")) and
           (retired must beOneOf(CONFLICT, FORBIDDEN)) and (status(finished) === CONFLICT) and
           (contentAsString(finished) must contain("round-quorum-refused")) and
@@ -156,7 +156,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
           route(app,
             FakeRequest(POST, old(r))
               .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.now.toString,
+              .withSession(Secured.UserName -> f.cast.email("admin"), Secured.CurrentContestId -> f.now.toString,
                 "csrfToken" -> sessionToken)
               .withFormUrlEncodedBody(fields: _*))
             .get
@@ -174,7 +174,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        val juring = Seq("admin-juror@example.com" -> "admin", "organizer-juror@example.com" -> "organizer").map {
+        val juring = Seq(f.cast.email("admin-juror") -> "admin", f.cast.email("organizer-juror") -> "organizer").map {
           case (e, role) =>
             val u = member(e, role, f.now)
             sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
@@ -203,18 +203,18 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        status(post(app, f, Some("admin@example.com"), r, body(f.round, 1))) must_=== SEE_OTHER
+        status(post(app, f, Some(f.cast.email("admin")), r, body(f.round, 1))) must_=== SEE_OTHER
         val job = sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().get
-        val u = member("admin-juror@example.com", "admin", f.now)
+        val u = member(f.cast.email("admin-juror"), "admin", f.now)
         sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
         def jobPost(action: String) =
           route(app,
-            FakeRequest(POST, s"/admin/jobs/$job/$action").withSession(Secured.UserName -> "admin-juror@example.com",
+            FakeRequest(POST, s"/admin/jobs/$job/$action").withSession(Secured.UserName -> f.cast.email("admin-juror"),
               Secured.CurrentContestId -> f.now.toString).withCSRFToken)
             .get
-        (status(get(app, f, Some("admin-juror@example.com"), s"/admin/jobs/$job")) === OK) and
+        (status(get(app, f, Some(f.cast.email("admin-juror")), s"/admin/jobs/$job")) === OK) and
           (status(jobPost("cancel")) === SEE_OTHER) and (status(jobPost("retry")) === SEE_OTHER) and
-          (status(get(app, f, Some("admin@example.com"), s"/admin/jobs/$job")) === OK)
+          (status(get(app, f, Some(f.cast.email("admin")), s"/admin/jobs/$job")) === OK)
       }
     }
   }
@@ -225,14 +225,14 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        Seq("admin-juror@example.com" -> "admin", "organizer-juror@example.com" -> "organizer").foreach {
+        Seq(f.cast.email("admin-juror") -> "admin", f.cast.email("organizer-juror") -> "organizer").foreach {
           case (e, role) =>
             val u = member(e, role, f.now)
             sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
         }
-        val adminJuror = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/roundstat/$r"))
-        val organizerJuror = contentAsString(get(app, f, Some("organizer-juror@example.com"), s"/roundstat/$r"))
-        val adminJurorPage = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/admin/rounds/$r/jurors"))
+        val adminJuror = contentAsString(get(app, f, Some(f.cast.email("admin-juror")), s"/roundstat/$r"))
+        val organizerJuror = contentAsString(get(app, f, Some(f.cast.email("organizer-juror")), s"/roundstat/$r"))
+        val adminJurorPage = contentAsString(get(app, f, Some(f.cast.email("admin-juror")), s"/admin/rounds/$r/jurors"))
         (adminJurorPage must not(contain("round-quorum-locked"))) and
           (adminJurorPage must contain("round-quorum-choose")) and
           Seq(adminJuror, organizerJuror).map(b =>
@@ -249,13 +249,13 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        val u = member("admin-juror@example.com", "admin", f.now)
+        val u = member(f.cast.email("admin-juror"), "admin", f.now)
         sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
-        val admin = get(app, f, Some("admin@example.com"), form(r, f.now))
-        val root = get(app, f, Some("root@example.com"), form(r, f.now), contest = Some(f.now))
-        val adminJuror = get(app, f, Some("admin-juror@example.com"), form(r, f.now))
-        val jurorsAdmin = contentAsString(get(app, f, Some("admin@example.com"), s"/admin/rounds/$r/jurors"))
-        val jurorsAdminJuror = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/admin/rounds/$r/jurors"))
+        val admin = get(app, f, Some(f.cast.email("admin")), form(r, f.now))
+        val root = get(app, f, Some(f.cast.email("root")), form(r, f.now), contest = Some(f.now))
+        val adminJuror = get(app, f, Some(f.cast.email("admin-juror")), form(r, f.now))
+        val jurorsAdmin = contentAsString(get(app, f, Some(f.cast.email("admin")), s"/admin/rounds/$r/jurors"))
+        val jurorsAdminJuror = contentAsString(get(app, f, Some(f.cast.email("admin-juror")), s"/admin/rounds/$r/jurors"))
         forall(Seq(admin, root, adminJuror)) { p =>
           (status(p) === OK) and (contentAsString(p) must not(contain(FormLink))) and
             (contentAsString(p) must not(contain("id=\"distribution_field\"")))
@@ -270,14 +270,15 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        val two = member("two-admin@example.com", "admin", f.now)
+        val two = member(f.cast.email("two-admin"), "admin", f.now)
         UserContestJdbc.createMembership(two.getId, f.other, User.ADMIN_ROLE)
         sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${two.getId}, 'jury', TRUE)".update()
-        val formPage = get(app, f, Some("two-admin@example.com"), form(r, f.now), contest = Some(f.other))
-        val stats = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r", contest = Some(f.other))
-        val quorum = get(app, f, Some("two-admin@example.com"), old(r, Some(1)), contest = Some(f.other))
-        val jurors = contentAsString(get(app, f, Some("two-admin@example.com"), page(r, Some(1)), contest = Some(f.other)))
-        val posted = post(app, f, Some("two-admin@example.com"), r, body(f.round, 1), contest = Some(f.other))
+        val formPage = get(app, f, Some(f.cast.email("two-admin")), form(r, f.now), contest = Some(f.other))
+        val stats = get(app, f, Some(f.cast.email("two-admin")), s"/roundstat/$r", contest = Some(f.other))
+        val quorum = get(app, f, Some(f.cast.email("two-admin")), old(r, Some(1)), contest = Some(f.other))
+        val jurors =
+          contentAsString(get(app, f, Some(f.cast.email("two-admin")), page(r, Some(1)), contest = Some(f.other)))
+        val posted = post(app, f, Some(f.cast.email("two-admin")), r, body(f.round, 1), contest = Some(f.other))
         (status(formPage) === OK) and (contentAsString(formPage) must not(contain(FormLink))) and
           (contentAsString(formPage) must not(contain("You are a juror of this round"))) and
           (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-line")) and
@@ -296,7 +297,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val f = setUp()
         val r = f.round.getId
         DB.localTx { implicit s => Round.setStatus(r, Round.Status.Finalized) }
-        val finished = get(app, f, Some("admin@example.com"), form(r, f.now))
+        val finished = get(app, f, Some(f.cast.email("admin")), form(r, f.now))
         (status(finished) === OK) and (contentAsString(finished) must not(contain(FormLink))) and
           (contentAsString(finished) must not(contain("You are a juror of this round")))
       }

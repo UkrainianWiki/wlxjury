@@ -194,7 +194,8 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
       val open = stored(roundIn(c, Phase.Open))
       val user = builderUser(c.admin, c.id)
       val fresh = Round(None, 0, None, contestId = c.id)
-      val gone = open.copy(id = Some(open.getId + 1000))
+      // 999999: a round id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
+      val gone = open.copy(id = Some(999999L))
       val created = RoundController.formHeader(fresh, None, user, filter, None)
       val edited = RoundController.formHeader(open, Some(open), user, filter, Some(RoundPhases.reading(open)))
       (created.map(h => (h.round, h.tabs.map(_.step))) must beSome((None, Seq(Some(1), Some(2), Some(3))))) and

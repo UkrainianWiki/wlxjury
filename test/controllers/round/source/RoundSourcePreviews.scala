@@ -3,6 +3,7 @@ package round.source
 
 import db.scalikejdbc._
 import org.apache.pekko.util.ByteString
+import org.intracer.wmua.ContestJury
 import org.intracer.wmua.Image
 import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
@@ -14,10 +15,10 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.SourcePreview
 import services.imports.{FakeCommonsSource, FakeFile}
-import testkit.AuthzCast
 import testkit.SignIn._
 import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles, member}
+import testkit.TestData.{addToContestCategory, member}
+import testkit.{AuthzCast, Unique}
 
 import scala.concurrent.Future
 
@@ -27,49 +28,85 @@ private[source] object RoundSourcePreviews extends TestDb {
   // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
   private implicit val s: DBSession = AutoSession
 
-  val contestId = 10L
-
-  val cast = AuthzCast(contestId, other = 20, inactive = AuthzCast.Inactive.NoRole())
-
-  /** Contest 10: files 1-2 small, 3-6 large; a distributed round and a round in review; its juror,
-    * organizer, admin and a member with no role; contest 20's admin and round; contest 30, retired, with its
-    * admin (a membership that opens nothing, [[UserContest.opens]]) and a distributed round; root.
+  /** A setUp's files, their page ids allocated before the app starts ([[Unique.pageIds]]: the fake Commons of an
+    * example lists them): the n-th, from 1, `File:Image<page id>.jpg`; 1-6 stored, 1-2 small, 3-6 large; the 7th
+    * ([[missing]]) on Commons only, not stored.
     */
-  def setUp(): (Round, Round, Round) = {
-    val contests = createContests(contestId, 20, 30)
-    val imgs =
-      createFiles(1L to 2L, 1000, 800)(i => s"14-101-$i") ++ createFiles(3L to 6L, 3000, 2000)(i => s"14-101-$i")
+  final case class Files(ids: Seq[Long]) {
+    def id(n: Int): Long = ids(n - 1)
+    def title(n: Int): String = s"File:Image${id(n)}.jpg"
+    def stored: Seq[Long] = ids.take(6)
+
+    /** The file Commons has and the contest doesn't. */
+    def missing: Long = id(7)
+
+    /** The n-th file as Commons has it. */
+    def image(n: Int): Image = Image(id(n), title(n), None, None, 3000, 2000, Some(s"14-101-$n"))
+
+    /** Commons for a list's lookup: the contest's files and the missing one. */
+    def commons: FakeCommonsSource = new FakeCommonsSource((1 to 7).map(n => FakeFile(image(n))))
+  }
+
+  /** The page ids of a setUp's files ([[Files]]). */
+  def previewFiles(): Files = Files(Unique.pageIds(7))
+
+  /** What [[setUp]] built: its cast, the contest, the other contest, the retired one, the files and the rounds. */
+  final case class Previews(cast: AuthzCast, contest: ContestJury, otherContest: ContestJury, retired: ContestJury,
+      files: Files, open: Round, review: Round, other: Round) {
+    def contestId: Long = contest.getId
+    def email(name: String): String = cast.email(name)
+    def rounds: (Round, Round, Round) = (open, review, other)
+
+    /** The retired contest's distributed round. */
+    def retiredRound: Round = Round.findByContest(retired.getId).head
+  }
+
+  /** The contest: files 1-2 small, 3-6 large; a distributed round and a round in review; its juror,
+    * organizer, admin and a member with no role; another contest's admin and round; a retired contest with its
+    * admin (a membership that opens nothing, [[UserContest.opens]]) and a distributed round; root. Each contest takes
+    * the id the database assigns, the cast's emails a tag of the example's own (testing practices §1.9a).
+    */
+  def setUp(files: Files = previewFiles()): Previews = {
+    val Seq(contest, otherContest, retired) = newContests(3)
+    val contestId = contest.getId
+    val cast = AuthzCast(contestId, other = otherContest.getId, inactive = AuthzCast.Inactive.NoRole(),
+      tag = Unique.tag())
+    val imgs = (1 to 6).map { n =>
+      val (w, h) = if (n <= 2) (1000, 800) else (3000, 2000)
+      Image(files.id(n), files.title(n), None, None, w, h, Some(s"14-101-$n"))
+    }
+    ImageJdbc.batchInsert(imgs)
     addToContestCategory(contestId, imgs)
     val juror = cast.create().juror
     val service = TestRoundServices.roundService()
     val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
     val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
       review = true).round
-    val other = TestData.insertRound(Round(None, 1, Some("O"), contests(1).getId, active = false))
-    val retiredJuror = member("retired-juror@example.com", "jury", contestId = 30)
-    member("retired-admin@example.com", "admin", contestId = 30)
-    service.createNewRound(Round(None, 0, Some("Retired"), 30L, active = true), Seq(retiredJuror.getId))
-    DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 30".update())
-    (open, review, other)
+    val other = TestData.insertRound(Round(None, 1, Some("O"), otherContest.getId, active = false))
+    val retiredJuror = member(cast.email("retired-juror"), "jury", contestId = retired.getId)
+    member(cast.email("retired-admin"), "admin", contestId = retired.getId)
+    service.createNewRound(Round(None, 0, Some("Retired"), retired.getId, active = true), Seq(retiredJuror.getId))
+    sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${retired.getId}".update()
+    Previews(cast, contest, otherContest, retired, files, open, review, other)
   }
 
-  /** Contest 30's distributed round (its contest retired). */
-  def retiredRound: Round = Round.findByContest(30L).head
-
-  def cutList(app: Application, email: String, contest: Long, r: Long, flag: Boolean): Future[Result] =
+  def cutList(app: Application, email: String, contest: Long, r: Long, flag: Boolean)(implicit
+      f: Previews): Future[Result] =
     post(app, Some(email), "/admin/rounds/cut-list",
       Seq("contest" -> contest.toString, "id" -> r.toString) ++ (if (flag) Seq("sourcePreview" -> "true") else Nil): _*)
 
-  def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) = {
+  def request(method: String, email: Option[String], path: String, body: Seq[(String, String)])(implicit
+      f: Previews) = {
     // the retired contest's members sign in to theirs
-    val retired = Option.when(email.exists(_.startsWith("retired-")))(30L)
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(cast, email, retired).withCSRFToken
+    val retired = Option.when(email.exists(_.startsWith("retired-")))(f.retired.getId)
+    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(f.cast, email, retired).withCSRFToken
   }
 
-  def get(app: Application, email: Option[String], path: String): Future[Result] =
+  def get(app: Application, email: Option[String], path: String)(implicit f: Previews): Future[Result] =
     route(app, request(GET, email, path, Nil)).get
 
-  def post(app: Application, email: Option[String], path: String, body: (String, String)*): Future[Result] =
+  def post(app: Application, email: Option[String], path: String, body: (String, String)*)(implicit
+      f: Previews): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
   /** File rules: its Which files of a round given out is the source edit page's form since task B5 of
@@ -81,7 +118,7 @@ private[source] object RoundSourcePreviews extends TestDb {
   /** Whether File rules offers `email` the round's Which files form (task B5: the source edit page's form, posting to the
     * preview): the page opens, with the preview's submit.
     */
-  def offered(app: Application, email: String, r: Long): Boolean = {
+  def offered(app: Application, email: String, r: Long)(implicit f: Previews): Boolean = {
     val result = get(app, Some(email), edit(r))
     status(result) == OK && contentAsString(result).contains("round-source-preview-submit")
   }
@@ -90,10 +127,6 @@ private[source] object RoundSourcePreviews extends TestDb {
   /** The form's filters as a browser posts them: all contest files, at least 1 Mpx. */
   val narrowed = Seq("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "1", "minSize" -> "No",
     "mediaType" -> MediaType.All, "sourcePreview" -> "true")
-
-  /** Commons for a list's lookup: the contest's files and file 100, which is not stored. */
-  def commons = new FakeCommonsSource(((1L to 6L) :+ 100L).map(i =>
-    FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))))
 
   /** The form's filters with a file list as the source. */
   def listed(list: String): Seq[(String, String)] =
@@ -121,10 +154,10 @@ private[source] object RoundSourcePreviews extends TestDb {
 
   /** The source edit page's POST as multipart, with its CSV file (if any), as `email` (None: signed out). */
   def postMultipart(app: Application, email: Option[String], path: String, fields: Seq[(String, String)],
-      file: Option[Array[Byte]]): Future[Result] = {
+      file: Option[Array[Byte]])(implicit f: Previews): Future[Result] = {
     val r = FakeRequest(POST, path).withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary")
     route(app,
-      email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contestId.toString))
+      email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> f.contestId.toString))
         .withCSRFToken,
       multipart(fields, file)).get
   }
@@ -146,13 +179,13 @@ private[source] object RoundSourcePreviews extends TestDb {
   def messages(app: Application): Messages =
     app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
-  /** [[RoundSourcePreviewReadSpec]]'s fixture: [[setUp]]'s, and an admin of contest 10 who is also an admin of the
-    * retired contest 30 (`dual-admin`).
+  /** [[RoundSourcePreviewReadSpec]]'s fixture: [[setUp]]'s, and an admin of the contest who is also an admin of the
+    * retired contest (`dual-admin`).
     */
-  def buildRead(): (Round, Round, Round) = {
-    val rounds = setUp()
-    val dual = member("dual-admin@example.com", "admin", contestId)
-    TestData.addMembership(dual.getId, 30L, "admin")
-    rounds
+  def buildRead(): Previews = {
+    val f = setUp()
+    val dual = member(f.email("dual-admin"), "admin", f.contestId)
+    TestData.addMembership(dual.getId, f.retired.getId, "admin")
+    f
   }
 }

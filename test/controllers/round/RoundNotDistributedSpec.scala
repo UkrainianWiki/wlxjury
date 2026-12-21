@@ -26,11 +26,8 @@ import scala.jdk.CollectionConverters._
 class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 4 files in its category, two jurors, an organizer and an admin. */
-  private def setUp(): ContestJury =
-    phaseContest(files = 4, smallFiles = 0, plain = true, adminJuror = false, root = false).contest
-
-  private def admin = User.findByEmail("admin@example.com").head
-  private def jurorIds = Seq("juror1", "juror2").flatMap(j => User.findByEmail(s"$j@example.com").flatMap(_.id))
+  private def setUp(): PhaseContest =
+    phaseContest(files = 4, smallFiles = 0, adminJuror = false, root = false)
 
   /** A round held in review, its files matched (its fill runs inline), no juror: step 3 of its setup. */
   private def inReview(contest: ContestJury, name: String): Round = {
@@ -39,9 +36,9 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** A round open to its jurors: held in review, then distributed to both jurors. */
-  private def open(contest: ContestJury): Round = {
-    val r = inReview(contest, "Open")
-    TestRoundServices.roundService().distributeReviewed(r.getId, admin.id, jurors = Some(jurorIds))
+  private def open(c: PhaseContest): Round = {
+    val r = inReview(c.contest, "Open")
+    TestRoundServices.roundService().distributeReviewed(r.getId, c.admin.id, jurors = Some(c.jurors.map(_.getId)))
     roundDao.findById(r.getId).get
   }
 
@@ -66,10 +63,10 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "say it has no votes in place of the jurors' table, without a link: its files are the header's tab; link no gallery or file list" in {
       testDbApp { implicit app =>
-        val contest = setUp()
-        val round = inReview(contest, "Semi")
+        val c = setUp()
+        val round = inReview(c.contest, "Semi")
         val r = round.getId
-        val stat = page(app, "admin@example.com", s"/roundstat/$r")
+        val stat = page(app, c.admin.email, s"/roundstat/$r")
         (stat.select("table.wlx-stat-table").size === 0) and
           (text(
             stat.selectFirst(
@@ -87,9 +84,9 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "give its organizer the same line, and the matching files as the header's tab" in {
       testDbApp { implicit app =>
-        val contest = setUp()
-        val r = inReview(contest, "Semi").getId
-        val stat = page(app, "organizer@example.com", s"/roundstat/$r")
+        val c = setUp()
+        val r = inReview(c.contest, "Semi").getId
+        val stat = page(app, c.organizer.email, s"/roundstat/$r")
         (text(
           stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
           (stat.select("#round-setup-state-link").size === 0) and
@@ -105,28 +102,28 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "go to Matching files for its admin and organizer, and stay refused to a juror" in {
       testDbApp { implicit app =>
-        val contest = setUp()
-        val r = inReview(contest, "Semi").getId
+        val c = setUp()
+        val r = inReview(c.contest, "Semi").getId
         foreach(
-          for (email <- Seq("admin@example.com", "organizer@example.com"); path <- voteViews(r)) yield email -> path) {
+          for (email <- Seq(c.admin.email, c.organizer.email); path <- voteViews(r)) yield email -> path) {
           case (email, path) =>
             val result = get(app, email, path)
             (status(result) aka s"$email $path" must_== SEE_OTHER) and
               (redirectLocation(result) must beSome(s"/admin/rounds/$r/files"))
         } and foreach(voteViews(r)) { path =>
-          status(get(app, "juror1@example.com", path)) aka path must_== FORBIDDEN
+          status(get(app, c.jurors.head.email, path)) aka path must_== FORBIDDEN
         }
       }
     }
 
     "be linked nowhere: the galleries' round menu points to Matching files, its comments report has no view menu" in {
       testDbApp { implicit app =>
-        val contest = setUp()
-        val opened = open(contest)
-        val semi = inReview(contest, "Semi")
-        val gallery = page(app, "admin@example.com", s"/byrate/round/${opened.getId}/user/0/page/1")
+        val c = setUp()
+        val opened = open(c)
+        val semi = inReview(c.contest, "Semi")
+        val gallery = page(app, c.admin.email, s"/byrate/round/${opened.getId}/user/0/page/1")
         val menu = gallery.select("#round-menu a.dropdown-item").asScala.map(_.attr("href")).toList
-        val report = page(app, "admin@example.com", s"/comments/round/${semi.getId}/user/0/page/1")
+        val report = page(app, c.admin.email, s"/comments/round/${semi.getId}/user/0/page/1")
         (menu must contain(s"/admin/rounds/${semi.getId}/files")) and
           (menu.exists(_.startsWith(s"/byrate/round/${opened.getId}/")) must beTrue) and
           (voteLinks(gallery, semi.getId) === 0) and
@@ -139,14 +136,14 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "keep its jurors' table with its links, and its galleries" in {
       testDbApp { implicit app =>
-        val contest = setUp()
-        val r = open(contest).getId
-        val stat = page(app, "admin@example.com", s"/roundstat/$r")
+        val c = setUp()
+        val r = open(c).getId
+        val stat = page(app, c.admin.email, s"/roundstat/$r")
         (stat.select("table.wlx-stat-table").size === 1) and
           (stat.select("#round-not-distributed").size === 0) and
           (stat.select(s"a[href^='/byrate/round/$r/user/0/page/1']").size must be_>=(1)) and
           (stat.select(s"a[href^='/filelist/round/$r/user/0/page/1']").size must be_>=(1)) and
-          foreach(voteViews(r)) { path => status(get(app, "admin@example.com", path)) aka path must_== OK }
+          foreach(voteViews(r)) { path => status(get(app, c.admin.email, path)) aka path must_== OK }
       }
     }
   }

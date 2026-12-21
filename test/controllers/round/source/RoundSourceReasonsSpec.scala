@@ -14,7 +14,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, CsvRows}
+import testkit.{AppDbSpec, CsvRows, Unique}
 
 import scala.jdk.CollectionConverters._
 
@@ -25,47 +25,52 @@ import scala.jdk.CollectionConverters._
   */
 class RoundSourceReasonsSpec extends AppDbSpec {
 
-  /** 101 eligible; 102 under 1 Mpx; 103 by the contest's board member (a conflict of interest); 104 under 1 Mpx,
-    * its reason cleared below as a version written before V124 has none.
+  /** Of the page ids given (an example's own, [[Unique.pageIds]]): the 1st eligible; the 2nd under 1 Mpx; the 3rd by
+    * the contest's board member (a conflict of interest); the 4th under 1 Mpx, its reason cleared below as a version
+    * written before V124 has none.
     */
-  private val files = Seq(
-    FakeFile(Image(101L, "File:One.jpg", None, None, 2000, 1600)),
-    FakeFile(Image(102L, "File:Small.jpg", None, None, 100, 80)),
-    FakeFile(Image(103L, "File:Three.jpg", None, None, 2000, 1600),
+  private def filesOf(ids: Seq[Long]) = Seq(
+    FakeFile(Image(ids(0), "File:One.jpg", None, None, 2000, 1600)),
+    FakeFile(Image(ids(1), "File:Small.jpg", None, None, 100, 80)),
+    FakeFile(Image(ids(2), "File:Three.jpg", None, None, 2000, 1600),
       text = Some("{{Information|author=[[User:Board_member|Board member]]}}")),
-    FakeFile(Image(104L, "File:Old.jpg", None, None, 100, 80)))
+    FakeFile(Image(ids(3), "File:Old.jpg", None, None, 100, 80)))
 
   "a list round's not-eligible files" should {
 
     "say why on Matching files' List lines tab and in the summaries, a conflict of interest to those who see the round's conflicts, " +
       "and stay hidden from everyone else" in {
+        val ids = Unique.pageIds(4)
+        val files = filesOf(ids)
         testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
           val contest = TestData.insertContest(None, "WLE", 2026, "Nepal")
           val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
           TestDb.setSource(contest.getId, Some("Category:Contest"))
           val admin =
-            TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+            TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
           val organizer =
-            TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+            TestData.createAccount(User("Org", Unique.email("org"), None, Set("organizer"), contestId = contest.id))
+          val rootEmail = Unique.email("root")
           val root =
-            TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"),
-              isRoot = true))
+            TestData.createAccount(User(rootEmail, rootEmail, None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true))
           // a series admin of the contest's series, with no membership of it: an admin there by a derived role
           val seriesId =
-            ContestSeries.createSeriesTx("WLE in Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
+            ContestSeries.createSeriesTx(Unique.name("WLE in Nepal"), Some("wle"), Some("Nepal"), None,
+              root.getId).toOption.get
           ContestSeries.setSeries(contest.getId, Some(seriesId), root.getId, None) must beRight
+          val seriesEmail = Unique.email("series")
           val seriesAdmin =
-            TestData.createAccount(User("series@example.com", "series@example.com", None, Set("organizer"), Some("hash"),
-              contest.id))
+            TestData.createAccount(User(seriesEmail, seriesEmail, None, Set("organizer"), Some("hash"), contest.id))
           SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
           TestData.removeMembership(seriesAdmin.getId, contest.getId)
-          val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+          val juror =
+            TestData.createAccount(User("Jury", Unique.email("jury"), None, Set("jury"), contestId = contest.id))
           val outsider =
-            TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+            TestData.createAccount(User("Other", Unique.email("other"), None, Set("admin"), contestId = other.id))
           val inactive =
-            TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
+            TestData.createAccount(User("Former", Unique.email("former"), None, Set("admin"), contestId = other.id))
           TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
-          TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+          TestData.createAccount(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
             wikiAccount = Some("Board_member")))
           val fields = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
             "rates" -> "1", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> "all", "sourceMode" -> "list",
@@ -79,7 +84,7 @@ class RoundSourceReasonsSpec extends AppDbSpec {
           val round = Round.findByContest(contest.getId).head
           val sourceId = DistributionSource.currentList(round.getId).get
           // as a version written before V124: no reason
-          sql"UPDATE round_source_file SET reason = NULL WHERE page_id = 104".update()
+          sql"UPDATE round_source_file SET reason = NULL WHERE page_id = ${ids(3)}".update()
           val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
           // Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before), the version named
           val link = s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId"

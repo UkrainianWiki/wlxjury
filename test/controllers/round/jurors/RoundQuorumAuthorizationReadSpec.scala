@@ -38,7 +38,7 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
     */
   override protected def buildFixture(app: Application): Fixture = {
     val f = setUp()
-    val two = member("two-admin@example.com", "admin", f.now)
+    val two = member(f.cast.email("two-admin"), "admin", f.now)
     UserContestJdbc.createMembership(two.getId, f.other, User.ADMIN_ROLE)
     f
   }
@@ -52,11 +52,11 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
         val f = fixture
         val r = f.round.getId
         val (jobs, changes) = (rebalanceJobs(), changeCount)
-        val admin = get(app, f, Some("admin@example.com"), page(r, Some(1)))
-        val organizerOld = get(app, f, Some("organizer@example.com"), old(r, Some(1)))
-        val organizer = get(app, f, Some("organizer@example.com"), page(r, Some(1)))
-        val root = get(app, f, Some("root@example.com"), page(r, Some(3)), contest = Some(f.now))
-        val form = get(app, f, Some("admin@example.com"), page(r))
+        val admin = get(app, f, Some(f.cast.email("admin")), page(r, Some(1)))
+        val organizerOld = get(app, f, Some(f.cast.email("organizer")), old(r, Some(1)))
+        val organizer = get(app, f, Some(f.cast.email("organizer")), page(r, Some(1)))
+        val root = get(app, f, Some(f.cast.email("root")), page(r, Some(3)), contest = Some(f.now))
+        val form = get(app, f, Some(f.cast.email("admin")), page(r))
         (status(admin) === OK) and (contentAsString(admin) must contain("round-quorum-figures")) and
           (contentAsString(admin) must contain("round-quorum-form")) and
           (status(organizerOld) === SEE_OTHER) and
@@ -74,13 +74,14 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
         val f = fixture
         val r = f.round.getId
         Seq((r: Long, to: Option[Int]) => page(r, to), (r: Long, to: Option[Int]) => old(r, to)).map { at =>
-          val refused = Seq("juror1@example.com", "inactive@example.com", "other-admin@example.com")
+          val refused = Seq(f.cast.email("juror1"), f.cast.email("inactive"), f.cast.email("other-admin"))
             .map(e => e -> status(get(app, f, Some(e), at(r, Some(1)))))
           // another contest's round under one's own contest
-          val otherRound = status(get(app, f, Some("admin@example.com"), at(f.otherRound.getId, Some(1))))
+          val otherRound = status(get(app, f, Some(f.cast.email("admin")), at(f.otherRound.getId, Some(1))))
           val signedOut = get(app, f, None, at(r, None))
+          // 99999: a round id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
           (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (otherRound === FORBIDDEN) and
-            (status(get(app, f, Some("admin@example.com"), at(99999L, None))) === NOT_FOUND) and
+            (status(get(app, f, Some(f.cast.email("admin")), at(99999L, None))) === NOT_FOUND) and
             (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue)
         }.reduce(_ and _)
       }
@@ -94,10 +95,10 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
         val f = fixture
         val r = f.round.getId
         // 4 files, 3 jurors, 2 per file, nothing rated
-        val lowerHtml = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1))))
+        val lowerHtml = contentAsString(get(app, f, Some(f.cast.email("admin")), page(r, Some(1))))
         val lower = Jsoup.parse(lowerHtml)
-        val raise = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(3)))))
-        val all = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(0)))))
+        val raise = Jsoup.parse(contentAsString(get(app, f, Some(f.cast.email("admin")), page(r, Some(3)))))
+        val all = Jsoup.parse(contentAsString(get(app, f, Some(f.cast.email("admin")), page(r, Some(0)))))
         def summary(d: Document) = d.select("#round-quorum-summary > li").asScala.map(_.id).toSeq
         val (summaryAt, tableAt) =
           (lowerHtml.indexOf("id=\"round-quorum-summary\""), lowerHtml.indexOf("id=\"round-quorum-files\""))
@@ -129,9 +130,9 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
         val r = f.round.getId
         val b = body(f.round, 1)
         val refused =
-          Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
+          Seq(f.cast.email("organizer"), f.cast.email("juror1"), f.cast.email("other-admin"), f.cast.email("inactive"))
             .map(e => e -> status(post(app, f, Some(e), r, b)))
-        val otherRound = status(post(app, f, Some("admin@example.com"), f.otherRound.getId, body(f.otherRound, 1)))
+        val otherRound = status(post(app, f, Some(f.cast.email("admin")), f.otherRound.getId, body(f.otherRound, 1)))
         val signedOut = post(app, f, None, r, b)
         (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (otherRound === FORBIDDEN) and
           (status(signedOut) === SEE_OTHER) and (rebalanceJobs() === 0L) and (distribution(r) === 2)
@@ -145,9 +146,9 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
       readApp { app =>
         val f = fixture
         val r = f.round.getId
-        val admin = contentAsString(get(app, f, Some("admin@example.com"), s"/roundstat/$r"))
-        val organizer = contentAsString(get(app, f, Some("organizer@example.com"), s"/roundstat/$r"))
-        val juror = contentAsString(get(app, f, Some("juror1@example.com"), s"/roundstat/$r"))
+        val admin = contentAsString(get(app, f, Some(f.cast.email("admin")), s"/roundstat/$r"))
+        val organizer = contentAsString(get(app, f, Some(f.cast.email("organizer")), s"/roundstat/$r"))
+        val juror = contentAsString(get(app, f, Some(f.cast.email("juror1")), s"/roundstat/$r"))
         (admin must contain("round-quorum-line")) and (organizer must contain("round-quorum-line")) and
           (juror must not(contain("round-quorum-line"))) and
           Seq(admin, organizer, juror).map(b =>
@@ -165,8 +166,8 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
       readApp { app =>
         val f = fixture
         val r = f.round.getId
-        val doc = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), form(r, f.now))))
-        val stat = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), s"/roundstat/$r")))
+        val doc = Jsoup.parse(contentAsString(get(app, f, Some(f.cast.email("admin")), form(r, f.now))))
+        val stat = Jsoup.parse(contentAsString(get(app, f, Some(f.cast.email("admin")), s"/roundstat/$r")))
         (doc.select("select[name=distribution], #distribution_field").size === 0) and
           (stat.select("#round-quorum-line").attr("data-distribution") === f.round.distribution.toString) and
           (doc.text must not(contain("this number changes on its own page")))
@@ -177,10 +178,10 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
       readApp { app =>
         val f = fixture
         val r = f.round.getId
-        // two-admin@example.com, an admin of both contests: the fixture's
-        val formPage = get(app, f, Some("two-admin@example.com"), form(r, f.now), contest = Some(f.other))
-        val stats = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r", contest = Some(f.other))
-        val jurors = get(app, f, Some("two-admin@example.com"), s"/admin/rounds/$r/jurors", contest = Some(f.other))
+        // two-admin, an admin of both contests: the fixture's
+        val formPage = get(app, f, Some(f.cast.email("two-admin")), form(r, f.now), contest = Some(f.other))
+        val stats = get(app, f, Some(f.cast.email("two-admin")), s"/roundstat/$r", contest = Some(f.other))
+        val jurors = get(app, f, Some(f.cast.email("two-admin")), s"/admin/rounds/$r/jurors", contest = Some(f.other))
         // "Jurors and voting" (where the round form's panel's table went): no false reason, whatever the session's
         // contest
         (status(formPage) === OK) and (contentAsString(formPage) must not(contain(FormLink))) and
@@ -199,11 +200,11 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
         val f = fixture
         val r = f.round.getId
         val refused =
-          Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
+          Seq(f.cast.email("organizer"), f.cast.email("juror1"), f.cast.email("other-admin"), f.cast.email("inactive"))
             .map(e => e -> get(app, f, Some(e), form(r, f.now)))
         val signedOut = get(app, f, None, form(r, f.now))
         // an organizer's File rules is Round info's content since design D's step 5: it opens, with no form and no link
-        (refused.filter(x => status(x._2) == OK).map(_._1) === Seq("organizer@example.com")) and
+        (refused.filter(x => status(x._2) == OK).map(_._1) === Seq(f.cast.email("organizer"))) and
           (refused.filter(x => contentAsString(x._2).contains(FormLink)) must beEmpty) and
           (contentAsString(refused.head._2) must not(contain("id=\"round-form\""))) and
           (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue)

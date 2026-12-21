@@ -4,8 +4,8 @@ package round.files.list
 import db.scalikejdbc._
 import org.intracer.wmua._
 import play.api.test.FakeRequest
-import testkit.DbSpec
 import testkit.TestData
+import testkit.{DbSpec, Unique}
 
 /** A round list's monument filter ([[RoundList.monument]], `monument=`; the round filters
   * proposal v4, PR-2): only the files of one monument id exactly, in the viewer's list, carried by
@@ -17,7 +17,17 @@ class RoundListMonumentSpec extends DbSpec {
   /** A monument id that would break SQL built as text. */
   private val M = "07-101-0'0\"1"
 
-  private case class Fixture(round: Round, juror: User, juror2: User)
+  /** The round, its jurors and its files' numbering: file `n` (1 to 10) is at page id `base + n`, from page ids
+    * [[Unique]] allocated for the example (so in the same order).
+    */
+  private case class Fixture(round: Round, juror: User, juror2: User, base: Long) {
+
+    /** The page id of file `n`. */
+    def p(n: Long): Long = base + n
+
+    /** The file number of a page id. */
+    def n(pageId: Long): Long = pageId - base
+  }
 
   /** A yes/no round. The juror's files: 1 selected, 2 unrated, 3 rejected and 6 unrated of
     * monument M; 4 unrated of 07-101-0002; 5 selected of 14-101-0001; 8 selected and 9 unrated of
@@ -29,22 +39,24 @@ class RoundListMonumentSpec extends DbSpec {
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = Round.binaryRound, active = true,
       specialNomination = specialNomination))
     def juror(name: String) =
-      TestData.createAccount(User(name, s"$name@example.com", None, Set("jury"), contestId = contest.id))
+      TestData.createAccount(User(name, Unique.email(name), None, Set("jury"), contestId = contest.id))
     val (j1, j2) = (juror("juror1"), juror("juror2"))
     val monuments = Map(1L -> M, 2L -> M, 3L -> M, 6L -> M, 7L -> M, 4L -> "07-101-0002", 5L -> "14-101-0001",
       8L -> "07-101-0003", 9L -> "07-101-0003")
-    val images =
-      (1L to 10L).map(id => id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id))).toMap
+    val base = Unique.pageIds(10).head - 1
+    val images = (1L to 10L).map(id =>
+      id -> Image(base + id, s"File:Image${base + id}.jpg", None, None, 640, 480, monuments.get(id))).toMap
     TestData.insertImages(images.values.toSeq.sortBy(_.pageId))
     // each vote with its file's monument id, as the distribution writes it (vote.monument_id, V48)
     def votes(user: User, rates: (Long, Int)*) =
       TestData.insertVotes(rates.map { case (pageId, rate) => Vote(images(pageId), user, round, rate) })
     votes(j1, 1L -> 1, 2L -> 0, 3L -> -1, 4L -> 0, 5L -> 1, 6L -> 0, 8L -> 1, 9L -> 0, 10L -> 0)
     votes(j2, 2L -> 1, 3L -> 0, 7L -> 0)
-    Fixture(round, j1, j2)
+    Fixture(round, j1, j2, base)
   }
 
-  private def ids(files: Seq[ImageWithRating]): Seq[Long] = files.map(_.pageId)
+  /** The files by number. */
+  private def ids(files: Seq[ImageWithRating])(implicit f: Fixture): Seq[Long] = files.map(i => f.n(i.pageId))
 
   private def juror(f: Fixture, filter: VoteFilter = VoteFilter.All, order: ListOrder = ListOrder.FileOrder) =
     RoundList(f.round, f.juror.getId, filter = filter, order = order)
@@ -52,7 +64,7 @@ class RoundListMonumentSpec extends DbSpec {
   "a juror's list of one monument" should {
 
     "list only their files of it, counted, with their tabs and region counts within it" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val list = juror(f).withMonument(Some(M))
       ids(list.files(Pager(1, 0))) === Seq(1L, 2L, 3L, 6L)
       list.count() === 4
@@ -66,22 +78,22 @@ class RoundListMonumentSpec extends DbSpec {
     }
 
     "place a file within it, keyed, and none outside it" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val list = juror(f).withMonument(Some(M))
       list.query.keyed must beTrue
-      list.position(6L) must beSome(3)
-      list.position(4L) must beNone
-      list.around(4L) must beNone
-      val hood = list.around(6L).get
+      list.position(f.p(6)) must beSome(3)
+      list.position(f.p(4)) must beNone
+      list.around(f.p(4)) must beNone
+      val hood = list.around(f.p(6)).get
       ids(hood.files) === Seq(2L, 3L, 6L)
       // the monument's last file goes on to the one before it
-      hood.next.map(_.pageId) must beSome(3L)
+      hood.next.map(i => f.n(i.pageId)) must beSome(3L)
       // a vote that takes a file off the selected tab of the monument: out of the list
-      list.withFilter(VoteFilter.Rate(1)).voteMoved(1L, 0, -1) must beSome(MovedVote(1L, out = true, -1))
+      list.withFilter(VoteFilter.Rate(1)).voteMoved(f.p(1), 0, -1) must beSome(MovedVote(f.p(1), out = true, -1))
     }
 
     "be read from the votes, never round_image's counts" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       RoundList(f.round, 0, countsRead = true).withMonument(Some(M)).countsQuery must beNone
     }
   }
@@ -89,7 +101,7 @@ class RoundListMonumentSpec extends DbSpec {
   "all the jurors' list of one monument" should {
 
     "list every juror's files of it, counted and ranked" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val list = RoundList(f.round, 0).withMonument(Some(M))
       ids(list.withOrder(ListOrder.FileOrder).files(Pager(1, 0))) === Seq(1L, 2L, 3L, 6L, 7L)
       list.count() === 5
@@ -101,7 +113,7 @@ class RoundListMonumentSpec extends DbSpec {
   "the statements of the monument filter" should {
 
     "bind the monument id: byRegionStat, regionCounts and regionRateCounts, a juror's and all the jurors'" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val ofJuror = juror(f).withMonument(Some(M)).query
       val ofAll = RoundList(f.round, 0).withMonument(Some(M)).query
       ofJuror.byRegionStat() === Map("07" -> None)
@@ -120,7 +132,7 @@ class RoundListMonumentSpec extends DbSpec {
     }
 
     "count without the filter as before" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val q = juror(f).query
       q.regionRateCounts().values.sum === 9
       q.regionCounts() === Map("07" -> 7, "14" -> 1)
@@ -128,7 +140,7 @@ class RoundListMonumentSpec extends DbSpec {
     }
 
     "give a juror's tabs within it in a round of sub-regions (Віа Регіа), which has no juror counts" in {
-      val f = fixture(Some("Віа Регіа"))
+      implicit val f: Fixture = fixture(Some("Віа Регіа"))
       val list = juror(f).withMonument(Some(M))
       list.jurorCounts() must beNone
       list.tabCounts().map(_.rates) must beSome(Map(1 -> 1, 0 -> 2, -1 -> 1))
@@ -139,8 +151,8 @@ class RoundListMonumentSpec extends DbSpec {
   "the large view's monument line" should {
 
     "link the list with the monument while it has another file, else no link (the card leaves the gallery out)" in {
-      val f = fixture()
-      def file(id: Long) = juror(f).files(Pager(1, 0)).find(_.pageId == id).get
+      implicit val f: Fixture = fixture()
+      def file(n: Long) = juror(f).files(Pager(1, 0)).find(_.pageId == f.p(n)).get
       val all = juror(f)
       all.monumentLine(file(1L)) must beSome(MonumentLine(M, 4, Some(all.withMonument(Some(M)).pageUrl(1))))
       // the only file of its monument, in the list
@@ -157,7 +169,7 @@ class RoundListMonumentSpec extends DbSpec {
     }
 
     "keep the list's viewer, view, tab and order in its link" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val list = RoundList(f.round, f.juror.getId, filter = VoteFilter.Unrated, order = ListOrder.LatestVote,
         view = GalleryView.ByRate, comments = true)
       list.withMonument(Some(M)).pageUrl(1) ===
