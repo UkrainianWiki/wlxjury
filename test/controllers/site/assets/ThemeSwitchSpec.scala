@@ -91,7 +91,8 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
         status(theme) === status(switch)
         redirectLocation(theme) === redirectLocation(switch)
         themeCookie(theme) must beNone
-        User.findAll().flatMap(_.theme) must beEmpty
+        // signed out, no account's theme is stored: none of the example's
+        Seq(w.email, w.otherEmail, w.rootEmail, w.loneEmail).flatMap(themeOf) must beEmpty
       }
     }
 

@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.AuthorNormalizeHandler
 import testkit.AppDbSpec
+import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.member
@@ -22,7 +23,11 @@ import scala.concurrent.Future
   * page, and its job's status to them as JSON. Nothing is queued when refused. The files
   * hold only links (no credit template): the job asks Commons nothing.
   */
-class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
+class AuthorNormalizeAuthorizationSpec extends AppDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "normalizing the authors is one root-wide job with no contest, the rounds page shows its latest run, " +
+      "and the examples count every job of its kind"
 
   /** The example's contest, file and accounts: the ids the database assigns, unique emails and page id. */
   private final case class World(contestId: Long, pageId: Long, juror: String, organizer: String, admin: String,

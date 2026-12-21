@@ -150,13 +150,14 @@ class IdentityLinkerSpec extends DbSpec {
     "never create an account for an uninvited email or wiki user" in {
       val t = Unique.tag()
       user(s"alice$t@example.com")
-      val before = User.count()
 
       IdentityLinker.resolve(google(s"g-1$t", s"stranger$t@example.com")) === Left(LinkError.NoAccount)
       IdentityLinker.resolve(wikimedia(s"9$t", s"Stranger$t", Some(s"stranger$t@example.org"), confirmed = true)) ===
         Left(LinkError.NoAccount)
-      User.count() === before
+      // no account under any value the sign-ins carried (other examples' accounts stay, testing practices §2.1a)
       User.findByEmail(s"stranger$t@example.com") must beEmpty
+      User.findByEmail(s"stranger$t@example.org") must beEmpty
+      User.findByAccount(s"Stranger$t") must beEmpty
       UserIdentityJdbc.find("google", s"g-1$t") must beNone
       UserIdentityJdbc.find("wikimedia", s"9$t") must beNone
     }

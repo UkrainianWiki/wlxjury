@@ -264,7 +264,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
         (key(
           fx.edits.applySourceEdit(admin, other, pv.id, Some("keep"), "Why")) === RoundMembershipHandler.PreviewKey) and
         (rows(r) === before) and
-        (sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.int(1)).single() must beSome(0))
+        (sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND contest_id = ${contest.getId}".map(
+          _.int(1)).single() must beSome(0))
     }
 
     "refuse, writing nothing: a busy round, one not editable, a stale preview (newer, changed settings), no jury" in {
@@ -304,7 +305,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       (busy === RoundMembershipHandler.BusyKey) and (finalized === RoundMembershipHandler.NotEditableKey) and
         (noJury === RoundMembershipHandler.JuryKey) and (changed === RoundMembershipHandler.StaleKey) and
         (newer === RoundMembershipHandler.StaleKey) and ((rows(r), votes(r), round(r).minMpx) === before) and
-        (sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.int(1)).single() must beSome(0))
+        (sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND contest_id = ${contest.getId}".map(
+          _.int(1)).single() must beSome(0))
     }
 
     "refuse while a round it leaves out is being distributed" in {
@@ -344,7 +346,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
         RoundMembershipService.Refused(RoundMembershipHandler.StaleKey)) and
         (SourcePreview.staleness(pv, round(r)) === Seq(SourcePreview.Stale.Votes)) and
         ((rows(r), votes(r), round(r).minMpx, changes(r)) === before) and
-        (sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.int(1)).single() must beSome(0))
+        (sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND contest_id = ${contest.getId}".map(
+          _.int(1)).single() must beSome(0))
     }
 
     "end out of date when a file it would remove got a vote since the preview, found at its pause or its commit: " +
@@ -876,7 +879,9 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val pv = previewOf(fx, r, minSize, by = admin)
       implicit val messages: Messages =
         MessagesImpl(Lang("en"), new DefaultMessagesApi())
-      def jobId = sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get
+      def jobId =
+        sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND contest_id = ${contest.getId}".map(
+          _.long(1)).single().get
       def cancellable =
         (JobController.json(JobJdbc.findById(jobId).get, None, fx.scheduler) \ "details" \ "cancellable")
           .asOpt[Boolean]
@@ -906,7 +911,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
         fx.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() => {
           frozenSeen += roundState(r)
           fx.scheduler.cancel(
-            sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get)
+            sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND contest_id = ${contest.getId}".map(
+              _.long(1)).single().get)
         }))
         val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
         (job.status aka s"stopped=$stopped" must_== JobStatus.Cancelled) and
@@ -1102,7 +1108,9 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val seen = mutable.Buffer.empty[Long]
       // after the first window of the recheck's members (file 1, a removal), cancelled
       fx.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () => {
-        val id = sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get
+        val id =
+          sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND contest_id = ${contest.getId}".map(
+            _.long(1)).single().get
         seen += RoundMembershipHandler.stateOf(JobJdbc.findById(id).get).removals.count
         fx.scheduler.cancel(id)
       }

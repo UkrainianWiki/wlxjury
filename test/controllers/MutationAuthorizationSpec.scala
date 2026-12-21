@@ -7,7 +7,7 @@ import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.CriteriaRate
 import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image}
+import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.specs2.mock.Mockito.mock
 import play.api.Application
@@ -85,6 +85,13 @@ class MutationAuthorizationSpec extends AppDbSpec {
     request.withBody(
       AnyContentAsFormUrlEncoded(Map(LargeViewController.RatesField -> Seq(round.rates.id.toString))))
 
+  /** The votes the example's request could have written: of its file, its juror or its round. */
+  private def votesOf(pageId: Long, juror: User, round: Round): Int = {
+    import scalikejdbc._
+    sql"""SELECT COUNT(*) FROM vote WHERE page_id = $pageId OR jury_id = ${juror.getId}
+          OR round_id = ${round.getId}""".map(_.int(1)).single().getOrElse(0)
+  }
+
   private def expectUnauthorized(result: Future[Result]) = {
     status(result) mustEqual FORBIDDEN
   }
@@ -110,7 +117,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           .run()
 
         expectUnauthorized(result)
-        VoteJdbc.findAll() must beEmpty
+        votesOf(pageId, juror, foreignRound) === 0
       }
     }
   }
@@ -1340,7 +1347,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
             foreignRound))
 
         expectUnauthorized(result)
-        VoteJdbc.findAll() must beEmpty
+        votesOf(pageId, juror, foreignRound) === 0
       }
     }
   }
@@ -1539,7 +1546,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
           .run()
 
         expectUnauthorized(result)
-        CommentJdbc.findAll() must beEmpty
+        import scalikejdbc._
+        sql"""SELECT COUNT(*) FROM comment WHERE room = $pageId OR user_id = ${juror.getId}
+              OR round_id = ${foreignRound.getId} OR contest_id = ${foreignContest.getId}"""
+          .map(_.int(1)).single() === Some(0)
       }
     }
   }

@@ -45,20 +45,22 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val c = contest.getId
-        val member = person("Anna Member", Unique.email("anna", "example.org"), contest.id, wiki = Some("Anna K"))
+        // wiki accounts of the example's own: other examples' accounts stay (testing practices §2.1a)
+        val n = Unique.tag()
+        val member = person("Anna Member", Unique.email("anna", "example.org"), contest.id, wiki = Some(s"Anna K$n"))
         val other = person("Anna Other", Unique.email("anna.other", "example.org"), otherContest.id, "organizer",
-          wiki = Some("anna_k"))
-        val loose = person("Anna Loose", Unique.email("loose", "example.org"), None, wiki = Some(" User:Anna  K "))
-        val rootAccount = person("Root Anna", Unique.email("root"), None, wiki = Some("Anna K"), root = true)
-        val gone = person("Anna Gone", Unique.email("gone", "example.org"), contest.id, wiki = Some("Anna K"))
+          wiki = Some(s"anna_k$n"))
+        val loose = person("Anna Loose", Unique.email("loose", "example.org"), None, wiki = Some(s" User:Anna  K$n "))
+        val rootAccount = person("Root Anna", Unique.email("root"), None, wiki = Some(s"Anna K$n"), root = true)
+        val gone = person("Anna Gone", Unique.email("gone", "example.org"), contest.id, wiki = Some(s"Anna K$n"))
         delete(gone)
         // a group with no account in the contest: not in its report
-        val bohdan = person("Bohdan", Unique.email("bohdan", "example.org"), otherContest.id, wiki = Some("Bohdan"))
+        val bohdan = person("Bohdan", Unique.email("bohdan", "example.org"), otherContest.id, wiki = Some(s"Bohdan$n"))
         val bohdan2 = person("Bohdan Two", Unique.email("bohdan2", "example.org"), otherContest.id,
-          wiki = Some("bohdan"))
+          wiki = Some(s"bohdan$n"))
         // one person with several accounts by name only, or alone with a wiki account: never paired
         val sameName = person("Anna Member", Unique.email("anna.same.name", "example.org"), contest.id)
-        person("Solo", Unique.email("solo", "example.org"), contest.id, wiki = Some("Solo"))
+        person("Solo", Unique.email("solo", "example.org"), contest.id, wiki = Some(s"Solo$n"))
 
         val (r, lines) = accountLog {
           val r = page(admin, c)
@@ -68,7 +70,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         status(r) === OK
         header(CACHE_CONTROL, r) must beSome("no-store")
         val html = contentAsString(r)
-        html must contain("Same wiki account: Anna K")
+        html must contain(s"Same wiki account: Anna K$n")
         html must contain("Groups: 1. Accounts in them: 3.")
         // within the admin's contests in full, outside them masked; never the other contests
         html must contain(member.email)
@@ -89,7 +91,9 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
 
         // root: every group, root accounts included
         val root = verifiedRoot(named = true)
-        groups(root, None) === Seq(idsOf(member, other, loose, rootAccount),
+        // every group of the database: the example's, as other examples' accounts stay
+        val ours = idsOf(member, other, loose, rootAccount, gone, bohdan, bohdan2, sameName, admin).toSet
+        groups(root, None).filter(_.exists(ours)) === Seq(idsOf(member, other, loose, rootAccount),
           idsOf(bohdan, bohdan2))
         groups(root, contest.id) === Seq(idsOf(member, other, loose, rootAccount))
         val all = route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(root, None): _*)).get
@@ -106,9 +110,10 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest(adminName = Some("Admin Ten"))
         val (admin, contest) = (ac.admin, ac.contest)
         val id = contest.getId
-        val a = person("Portion A", Unique.email("a", "example.org"), contest.id, wiki = Some("Screener"))
-        val b = person("Portion B", Unique.email("b", "example.org"), contest.id, wiki = Some("screener"))
-        val c = person("Portion C", Unique.email("c", "example.org"), contest.id, wiki = Some("Screener"))
+        val n = Unique.tag()
+        val a = person("Portion A", Unique.email("a", "example.org"), contest.id, wiki = Some(s"Screener$n"))
+        val b = person("Portion B", Unique.email("b", "example.org"), contest.id, wiki = Some(s"screener$n"))
+        val c = person("Portion C", Unique.email("c", "example.org"), contest.id, wiki = Some(s"Screener$n"))
 
         val html = contentAsString(page(admin, id))
         html must contain("Keep separate from the others").and(contain("Keep all separate"))
@@ -121,7 +126,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         status(r) === SEE_OTHER
         redirectLocation(r) must beSome(routes.DuplicateAccountsController.report(id).url)
         flash(r).get("duplicates") must beSome("duplicates.kept.apart")
-        keptRows() === List(
+        keptRows(a, b, c) === List(
           (a.getId, b.getId, "kept_apart", admin.getId, Some(admin.getId), contest.id),
           (a.getId, c.getId, "kept_apart", admin.getId, Some(admin.getId), contest.id))
         lines === Seq(
@@ -131,16 +136,16 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         // the same POST again: the group has changed, nothing recorded
         val again = keep(admin, contest.id, Seq(a, b, c), Some(a))
         flash(again).get("duplicates") must beSome("duplicates.changed")
-        keptRows().size === 2
+        keptRows(a, b, c).size === 2
 
         status(keep(admin, contest.id, Seq(b, c))) === SEE_OTHER
         groups(admin, contest.id) must beEmpty
         contentAsString(page(admin, id)) must contain("No possible duplicates.")
 
         // a pair kept apart (d, e) stays in the group while a third (f) links them, and says so
-        val d = person("D", Unique.email("d", "example.org"), contest.id, wiki = Some("Linked"))
-        val e = person("E", Unique.email("e", "example.org"), contest.id, wiki = Some("Linked"))
-        val f = person("F", Unique.email("f", "example.org"), contest.id, wiki = Some("Linked"))
+        val d = person("D", Unique.email("d", "example.org"), contest.id, wiki = Some(s"Linked$n"))
+        val e = person("E", Unique.email("e", "example.org"), contest.id, wiki = Some(s"Linked$n"))
+        val f = person("F", Unique.email("f", "example.org"), contest.id, wiki = Some(s"Linked$n"))
         DuplicateAccounts.keepSeparate(loaded(admin), contest.id, idsOf(d, e), None) === DuplicateAccounts.KeptApart(1)
         groups(admin, contest.id) === Seq(idsOf(d, e, f))
         contentAsString(page(admin, id)) must contain(
@@ -152,21 +157,22 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, other) = (ac.admin, ac.contests(0), ac.contests(1))
-        val a = person("A", Unique.email("a", "example.org"), contest.id, wiki = Some("Twice"))
-        val b = person("B", Unique.email("b", "example.org"), other.id, wiki = Some("Twice"))
+        val n = Unique.tag()
+        val a = person("A", Unique.email("a", "example.org"), contest.id, wiki = Some(s"Twice$n"))
+        val b = person("B", Unique.email("b", "example.org"), other.id, wiki = Some(s"Twice$n"))
         val r = keep(admin, contest.id, Seq(a, b))
         status(r) === FORBIDDEN
-        keptRows() must beEmpty
+        keptRows(a, b) must beEmpty
         // nor accounts not in one group of the report (made up, or another contest's)
-        val c = person("C", Unique.email("c", "example.org"), other.id, wiki = Some("Elsewhere"))
-        val d = person("D", Unique.email("d", "example.org"), other.id, wiki = Some("Elsewhere"))
+        val c = person("C", Unique.email("c", "example.org"), other.id, wiki = Some(s"Elsewhere$n"))
+        val d = person("D", Unique.email("d", "example.org"), other.id, wiki = Some(s"Elsewhere$n"))
         flash(keep(admin, contest.id, Seq(c, d))).get("duplicates") must beSome("duplicates.changed")
         flash(keep(admin, contest.id, Seq(a, c))).get("duplicates") must beSome("duplicates.changed")
         status(route(app,
           FakeRequest(POST, s"/admin/duplicates/keep-separate?contestId=${contest.getId}")
             .withSession(sessionFor(admin, contest.id): _*).withFormUrlEncodedBody("account" -> "x"))
           .get) === BAD_REQUEST
-        keptRows() must beEmpty
+        keptRows(a, b, c, d) must beEmpty
       }
     }
 
@@ -175,8 +181,9 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val Seq(contest, other) = newContests(2)
         val (c, o) = (contest.getId, other.getId)
-        val a = person("Anna A", Unique.email("a", "example.org"), contest.id, wiki = Some("Anna"))
-        val b = person("Anna B", Unique.email("b", "example.org"), contest.id, wiki = Some("anna"))
+        val n = Unique.tag()
+        val a = person("Anna A", Unique.email("a", "example.org"), contest.id, wiki = Some(s"Anna$n"))
+        val b = person("Anna B", Unique.email("b", "example.org"), contest.id, wiki = Some(s"anna$n"))
 
         val signedOut = route(app, FakeRequest(GET, s"/admin/duplicates?contestId=$c")).get
         status(signedOut) === SEE_OTHER
@@ -223,7 +230,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
           route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(admin, contest.id): _*)).get) ===
           FORBIDDEN
         status(keep(admin, None, Seq(a, b))) === FORBIDDEN
-        keptRows() must beEmpty
+        keptRows(a, b) must beEmpty
       }
     }
 
@@ -231,8 +238,9 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { app =>
         implicit val a: Application = app
         val root = verifiedRoot()
-        val x = person("X", Unique.email("x", "example.org"), None, wiki = Some("Pair"))
-        val y = person("Y", Unique.email("y", "example.org"), None, wiki = Some("Pair"))
+        val n = Unique.tag()
+        val x = person("X", Unique.email("x", "example.org"), None, wiki = Some(s"Pair$n"))
+        val y = person("Y", Unique.email("y", "example.org"), None, wiki = Some(s"Pair$n"))
         val sessionToken = csrfToken(app)
         def request(token: Option[String]) = FakeRequest(POST, "/admin/duplicates/keep-separate")
           .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
@@ -240,9 +248,9 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
           .withFormUrlEncodedBody(Seq("account" -> x.getId.toString, "account" -> y.getId.toString) ++
             token.map("csrfToken" -> _): _*)
         status(route(app, request(None)).get) === FORBIDDEN
-        keptRows() must beEmpty
+        keptRows(x, y) must beEmpty
         status(route(app, request(Some(sessionToken))).get) === SEE_OTHER
-        keptRows().map(r => (r._1, r._2, r._3, r._6)) === List((x.getId, y.getId, "kept_apart", None))
+        keptRows(x, y).map(r => (r._1, r._2, r._3, r._6)) === List((x.getId, y.getId, "kept_apart", None))
       }
     }
   }

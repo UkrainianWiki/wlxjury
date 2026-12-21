@@ -28,6 +28,7 @@ import play.api.test._
 import scalikejdbc._
 import services.UserService
 import services.{AccountNotices, LinkHost}
+import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
@@ -44,7 +45,10 @@ import scala.util.Failure
   * contests), with masked addresses outside their contests, and add one by id with the email
   * path's rule. Signed-out users, organizers, jurors and inactive members get nothing.
   */
-class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
+class AccountSearchSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the search reads every account, by id and capped at its most results: the accounts of earlier examples would push this example's out of the answer"
 
   private def searchRequest(by: Option[User], contestId: Long, text: String, current: Option[Long] = None) =
     FakeRequest(POST, s"/admin/users/search?contestId=$contestId")

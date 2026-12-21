@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundImageCheckHandler
 import services.jobs.JobJdbc
+import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
@@ -25,7 +26,11 @@ import scala.concurrent.Future
   * is on Matching files' first tab for root only (design D, step 4, task 7; on Round info before), never on the round
   * form nor on Round info.
   */
-class RoundImageCheckAuthorizationSpec extends AppDbSpec {
+class RoundImageCheckAuthorizationSpec extends AppDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "it runs the all-rounds repair, one root-wide job (one dedupe key, no contest) over every round of the " +
+      "database, and counts every repair job"
 
   /** The example's contests, cast and rounds: the round of [[cast]]'s contest, and the other contest's. */
   private final case class Fx(cast: AuthzCast, round: Round, other: Round) {

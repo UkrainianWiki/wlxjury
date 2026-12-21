@@ -48,7 +48,7 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
     val stopped = byPhase(Phase.Stopped)
     job(c, stopped, "round_image_check", Some("done"))
     previewJob(c, stopped)
-    sql"UPDATE job SET created_at = '2026-01-01 00:00:00'".update()
+    sql"UPDATE job SET created_at = '2026-01-01 00:00:00' WHERE contest_id = ${c.id}".update()
     (c, Round.findByContest(c.id))
   }
 

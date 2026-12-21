@@ -509,7 +509,8 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       jobOf(roundId).status === JobStatus.Done
       pageIds(roundId) === (imgs ++ extra).map(_.pageId).toSet
       VoteJdbc.byRound(roundId).filter(_.pageId == last).map(s => (s.juryId, s.rate)) === Seq((voted.juryId, 1))
-      sql"SELECT COUNT(*) FROM vote_aside".map(_.int(1)).single() === Some(0)
+      sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $roundId OR page_id = $last".map(_.int(1)).single() === Some(
+        0)
       RoundImageCounts.get(Seq(roundId))(ImageJdbc.imageCountByRounds)(roundId) === 26
     }
 
@@ -758,7 +759,9 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
       service.distributeNewImages(round.getId) === 12
       VoteJdbc.byRound(round.getId).size === 24
-      sql"SELECT COUNT(*) FROM criteria_rate".map(_.int(1)).single() === Some(0)
+      // the rates of the round's votes: other examples' rows stay (testing practices §2.1a)
+      sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id IN (SELECT id FROM vote WHERE round_id = ${round.getId})"
+        .map(_.int(1)).single() === Some(0)
       RoundCriterion.idsOf(round.getId) === Seq(6L, 7L)
       roundDao.findById(round.getId).map(_.hasCriteria) must beSome(true)
     }

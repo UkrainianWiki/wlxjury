@@ -9,13 +9,17 @@ import play.api.test.FakeRequest
 import services.imports.ImageImportHandler
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
+import testkit.CleanTablesEachExample
 import testkit.SharedWikimedia.Fakes
 import testkit.{TestData, Unique}
 
 /** A contest's monument id template: the admin's, else its campaign config's, read when it
   * is used, never written for it.
   */
-class ContestTemplateSpec extends AppDbSpec {
+class ContestTemplateSpec extends AppDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "root's contests page lists every contest of the database, defaulting to the latest year, and an example asserts no row shows a default template"
 
   private def root(): User =
     TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))

@@ -195,7 +195,9 @@ class ContestSeriesSpec extends DbSpec {
       AddFromContest.sources(session, live.getId) must beEmpty
       AddFromContest.source(session, live.getId, old.getId) must beNone
       val asRoot = Secured.inCurrentContest(actor, None)
-      AddFromContest.sources(asRoot, live.getId).map(_.getId) === Seq(other.getId)
+      // root's sources are every other contest: the example's own (other examples' rows stay, testing practices §2.1a)
+      AddFromContest.sources(asRoot, live.getId).map(_.getId).filter(Set(live, old, other).map(_.getId)) ===
+        Seq(other.getId)
       AddFromContest.source(asRoot, live.getId, old.getId) must beNone
     }
   }
@@ -241,17 +243,18 @@ class ContestSeriesSpec extends DbSpec {
       ContestSeries.setSeries(held.getId, Some(sid), actor.getId, None)
       val a = contest("Wiki Loves Monuments", 2024, "Nepal")
       val b = contest("Wiki Loves Monuments", 2025, "Nepal")
-      val before = SeriesJdbc.findAll().size
+      val newName = Unique.name("A new one")
       ContestSeries.confirm(
         Seq(
-          ContestSeries.Choice(None, Unique.name("A new one"), Some("wlm"), Some("Armenia"), None,
+          ContestSeries.Choice(None, newName, Some("wlm"), Some("Armenia"), None,
             Seq(contest("Wiki Loves Monuments", 2025, "Armenia").getId)),
           ContestSeries.Choice(Some(sid), "", None, None, None,
             Seq(a.getId, b.getId))
         ),
         actor.getId) === Left(("series.year.taken", Some(b.getId)))
       reload(a).seriesId must beNone
-      SeriesJdbc.findAll().size === before
+      // the batch's new series rolled back with it
+      SeriesJdbc.findAll().map(_.name) must not(contain(newName))
     }
   }
 

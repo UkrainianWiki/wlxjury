@@ -8,7 +8,6 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers
 import scalikejdbc._
-import security.ProductionFilters
 import testkit.TestData._
 
 import scala.annotation.tailrec
@@ -23,8 +22,8 @@ import scala.util.Try
   * reads, a window function's read, which moves `Handler_update`, a write rolled back), and the
   * check's own reads move no counter. The base itself, through [[ReadOnlyFixtureProbe]]: a cleanup in
   * an example refused, a schema change every later example's error, a failed build every example's
-  * error with its own cause. Each example cleans
-  * first (an [[AppDbSpec]]), since these write.
+  * error with its own cause. Its examples write, beside the rows of the examples before them (the cleanup runs
+  * once per JVM, testing practices §2.1a); a probe's build cleans the tables, as the base's does.
   */
 class WriteCheckSpec extends AppDbSpec {
 
@@ -37,7 +36,7 @@ class WriteCheckSpec extends AppDbSpec {
   }
 
   private def token(user: User): Long =
-    ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None)
+    ApiTokenJdbc.create(user.getId, "t", s"hash-t${Unique.tag()}", "pt", None)
 
   private def page(app: Application, viewer: User, path: String): Int =
     Helpers.status(Helpers.route(app,
@@ -185,7 +184,7 @@ class WriteCheckSpec extends AppDbSpec {
       val db = DB(ConnectionPool.borrow())
       try {
         db.begin()
-        db.withinTx { implicit s => ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None) }
+        db.withinTx { implicit s => ApiTokenJdbc.create(user.getId, "t", s"hash-t${Unique.tag()}", "pt", None) }
         check(ok) // sees the open transaction, or the counters of its insert and the tables unchanged
         val before = DbWrites.counters()
         db.conn.setAutoCommit(true) // ends the transaction: its row now committed
@@ -199,12 +198,12 @@ class WriteCheckSpec extends AppDbSpec {
 
     "pass a window function's read, though it moves Handler_update" in testDbApp { _ =>
       val contest = createContest()
-      (1 to 6).foreach(i => createUser(s"Juror $i", "jury", contest.id))
+      val ids = (1 to 6).map(i => createUser(s"Juror $i", "jury", contest.id).getId)
       val before = DbWrites.counters()
       val (result, rebuilt) = checked {
-        sql"SELECT id, ROW_NUMBER() OVER (ORDER BY fullname DESC) FROM users".map(_.long(2)).list.apply() must haveSize(
-          6
-        )
+        // the example's accounts: other examples' rows stay (testing practices §2.1a)
+        sql"SELECT id, ROW_NUMBER() OVER (ORDER BY fullname DESC) FROM users WHERE id IN ($ids)".map(_.long(2))
+          .list.apply() must haveSize(6)
       }
       (result.isSuccess must beTrue) and (rebuilt === 0) and
         ((DbWrites.counters() - before).update must beGreaterThan(0L))
@@ -214,7 +213,7 @@ class WriteCheckSpec extends AppDbSpec {
       val user = createUser("Juror", "jury", None)
       val (result, rebuilt) = checked {
         Try(DB.localTx { implicit s =>
-          ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None)
+          ApiTokenJdbc.create(user.getId, "t", s"hash-t${Unique.tag()}", "pt", None)
           throw new IllegalStateException("undo")
         }).isFailure must beTrue
       }
@@ -228,7 +227,7 @@ class WriteCheckSpec extends AppDbSpec {
       val db = DB(ConnectionPool.borrow())
       try {
         db.begin()
-        db.withinTx { implicit s => ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None) }
+        db.withinTx { implicit s => ApiTokenJdbc.create(user.getId, "t", s"hash-t${Unique.tag()}", "pt", None) }
         Thread.sleep(110) // INNODB_TRX's cache, filled again 100 ms after the check's last read
         val result = check(ok)
         (result.isFailure must beTrue) and
@@ -278,15 +277,14 @@ class WriteCheckSpec extends AppDbSpec {
 
   "a ReadOnlyFixtureSpec's example" should {
 
-    "refuse a cleanup (SharedTestDb's, SharedPlayApp's, a production-filter app's), the fixture kept" in
+    "refuse a cleanup (SharedTestDb's, SharedPlayApp's), the fixture kept" in
       testDbApp { _ =>
         val p = probe()
         p.beforeAll()
         def refused(cleanup: => Any) =
           Try(cleanup).failed.toOption.map(_.getMessage) must beSome(contain("would take the fixture away"))
         val result = p.example {
-          refused(SharedTestDb.truncateAll()) and refused(SharedPlayApp.truncateAll()) and
-            refused(ProductionFilters.withApp(_ => ()))
+          refused(SharedTestDb.truncateAll()) and refused(SharedPlayApp.truncateAll())
         }
         (result.isSuccess must beTrue) and (ContestJuryJdbc.findAll() must haveSize(1)) and
           (SharedTestDb.truncateAll() must not(throwAn[Exception]))

@@ -21,7 +21,9 @@ import java.time.Instant
   */
 class JobNumberFlashSpec extends AppDbSpec {
 
-  private def lastJobId(): Long = sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
+  /** The latest job root queued: the example's (the request records its account as the job's creator). */
+  private def lastJobId(root: User): Long =
+    sql"SELECT MAX(id) FROM job WHERE created_by = ${root.getId}".map(_.long(1)).single().get
 
   private def queue(app: Application, root: User, path: String): Option[String] = {
     val result = route(app,
@@ -39,8 +41,8 @@ class JobNumberFlashSpec extends AppDbSpec {
       testDbApp { app =>
         val root = createRoot()
         val shown = queue(app, root, "/admin/round-images/check")
-        (lastJobId() must beGreaterThan(999L)) and
-          (shown must beSome(s"Repair of every round's file list queued (job ${lastJobId()})"))
+        (lastJobId(root) must beGreaterThan(999L)) and
+          (shown must beSome(s"Repair of every round's file list queued (job ${lastJobId(root)})"))
       }
     }
 
@@ -48,8 +50,8 @@ class JobNumberFlashSpec extends AppDbSpec {
       testDbApp { app =>
         val root = createRoot()
         val shown = queue(app, root, "/admin/authors/normalize")
-        (lastJobId() must beGreaterThan(999L)) and
-          (shown must beSome(s"Author normalization queued (job ${lastJobId()})"))
+        (lastJobId(root) must beGreaterThan(999L)) and
+          (shown must beSome(s"Author normalization queued (job ${lastJobId(root)})"))
       }
     }
 
@@ -57,8 +59,8 @@ class JobNumberFlashSpec extends AppDbSpec {
       testDbApp { app =>
         val root = createRoot()
         val shown = queue(app, root, "/admin/contests/reuse/scan")
-        (lastJobId() must beGreaterThan(999L)) and
-          (shown must beSome(s"The scan is queued (job ${lastJobId()})."))
+        (lastJobId(root) must beGreaterThan(999L)) and
+          (shown must beSome(s"The scan is queued (job ${lastJobId(root)})."))
       }
     }
 

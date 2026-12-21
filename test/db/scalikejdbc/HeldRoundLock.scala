@@ -12,22 +12,24 @@ import scala.util.{Failure, Success, Try}
   * (testing practices §3, db practices §7.6). Both run on a pool of their own (two threads: the holder
   * blocks one, whatever the machine's CPU count), the lock is taken before `op` starts (else the spec
   * fails), and `op` is waited for after the holder is released, also when it ran out of time, so that
-  * it never writes while the next example truncates the tables.
+  * it never writes while the next example runs.
   *
-  * An `op` still running after that wait is recorded as stuck: the shared tables are then not truncated
-  * any more ([[requireNoStuckOperation]], called by `SharedTestDb.truncateAll` and
-  * `SharedPlayApp.truncateAll`), so every later example of the JVM fails loudly in its setup instead of
-  * running on tables the stuck operation may still write to.
+  * An `op` still running after that wait is recorded as stuck: no later example starts and the shared
+  * tables are not truncated any more ([[requireNoStuckOperation]], called before each example by
+  * `SharedTestDb.beforeExample` and by every cleanup), so every later example of the JVM fails loudly in
+  * its setup instead of running on tables the stuck operation may still write to.
   */
 object HeldRoundLock {
 
   @volatile private var stuckOperation: Option[String] = None
 
-  /** Refuses to go on (a truncation of the shared tables) while a lock spec's operation may still write. */
+  /** Refuses to go on (the next example, a truncation of the shared tables) while a lock spec's operation may
+    * still write.
+    */
   def requireNoStuckOperation(): Unit =
     stuckOperation.foreach(what =>
       throw new IllegalStateException(
-        s"not truncating the test tables: $what never finished and may still write to them"))
+        s"not going on with the test tables: $what never finished and may still write to them"))
 
   /** `op`'s outcome within `within` while `roundId` is held: its result, or the failure it ended with
     * (a timeout: it waited on the held lock), kept as the outcome even when `op` finishes after the

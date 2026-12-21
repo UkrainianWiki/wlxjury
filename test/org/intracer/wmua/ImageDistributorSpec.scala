@@ -4,6 +4,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.specs2.mock.Mockito
+import scalikejdbc._
 import services.RoundService
 import services.TestRoundServices
 import testkit.DbSpec
@@ -44,6 +45,12 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
     dbJurors
   }
+
+  /** The votes of the rounds of the example's contests (both, so that a vote in the wrong one shows): other
+    * examples' rows stay (testing practices §2.1a).
+    */
+  private def votesOf(contestIds: Long*): Seq[Vote] =
+    VoteJdbc.findAllBy(sqls"round_id IN (SELECT id FROM round WHERE contest_id IN ($contestIds))")
 
   /** The contest of the example and another one, with the ids the database assigns. */
   private def twoContests(): (ContestJury, Long) = {
@@ -92,7 +99,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         )
         val dbRound = roundService.createNewRound(round, juryIds)
 
-        val selection1 = selectionDao.findAll()
+        val selection1 = votesOf(contest.getId, contest2)
         selection1.size === 9
 
         selection1.map(_.roundId).toSet === Set(dbRound.getId)
@@ -136,7 +143,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
         di.distributeImages(dbRound, dbJurors, Nil)
 
-        val selection = selectionDao.findAll()
+        val selection = votesOf(contest.getId, contest2)
 
         selection.size === 9
 
@@ -173,7 +180,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val firstJuror = createJurors(1, contest2)
         di.distributeImages(dbRound, firstJuror, Nil)
 
-        val selection1 = selectionDao.findAll()
+        val selection1 = votesOf(contest.getId, contest2)
         selection1.size === 9
 
         val moreJurors = createJurors(2, contest2, start = 2)
@@ -182,7 +189,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
         di.distributeImages(dbRound, allJurors, Nil, removeUnrated = true)
 
-        val selection2 = selectionDao.findAll()
+        val selection2 = votesOf(contest.getId, contest2)
         selection2.size === 9
 
         selection2.map(_.roundId).toSet === Set(dbRound.getId)
@@ -230,7 +237,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
         di.distributeImages(dbRound, allJurors, Nil)
 
-        val selection2 = selectionDao.findAll()
+        val selection2 = votesOf(contest.getId, contest2)
 
         selection2.size === 9
 
@@ -270,7 +277,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
         di.distributeImages(dbRound, dbJurors, Nil)
 
-        val selection = selectionDao.findAll()
+        val selection = votesOf(contest.getId, contest2)
 
         selection.size === numImages * distribution
 
@@ -315,7 +322,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
         di.distributeImages(dbRound, dbJurors, Nil)
 
-        val selection = selectionDao.findAll()
+        val selection = votesOf(contest.getId, contest2)
         val byJuror = selection.groupBy(_.juryId)
 
         val selectedPageIds = (for ((juryId, numSelected) <- juryIds.zipWithIndex;
@@ -340,8 +347,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
         di.distributeImages(dbRound2, dbJurors, Seq(dbRound))
 
-        val secondRoundPageIds = selectionDao
-          .findAll()
+        val secondRoundPageIds = votesOf(contest.getId, contest2)
           .filter(_.roundId == dbRound2.getId)
           .map(_.pageId)
           .toSet
@@ -385,7 +391,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         )
 
         val gotPageIds =
-          selectionDao.findAll().filter(_.roundId == created.getId).map(_.pageId).toSet
+          votesOf(contest.getId, contest2).filter(_.roundId == created.getId).map(_.pageId).toSet
         gotPageIds === expected
         ImageJdbc.imageCountByRounds(Seq(created.getId)).values.sum.toLong === expected.size.toLong
 
@@ -494,7 +500,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
         di.distributeImages(dbRound2, dbJurors, Seq(dbRound))
 
-        val selection2 = selectionDao.findAll().filter(_.roundId == dbRound2.getId)
+        val selection2 = votesOf(contest.getId, contest2).filter(_.roundId == dbRound2.getId)
 
         selection2.map(_.pageId).toSet === Set(images(0).pageId)
       }
@@ -554,7 +560,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         di.distributeImages(dbRound3, dbJurors, Seq(dbRoundA, dbRoundB))
 
         val round3PageIds =
-          selectionDao.findAll().filter(_.roundId == dbRound3.getId).map(_.pageId).toSet
+          votesOf(contest.getId, contest2).filter(_.roundId == dbRound3.getId).map(_.pageId).toSet
 
         round3PageIds === Set(images(0).pageId, images(2).pageId)
       }
@@ -617,7 +623,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
         di.distributeImages(dbRound3, dbJurors, Seq(dbRoundA, dbRoundB))
 
-        val round3 = selectionDao.findAll().filter(_.roundId == dbRound3.getId)
+        val round3 = votesOf(contest.getId, contest2).filter(_.roundId == dbRound3.getId)
 
         // image 0 reaches the threshold of 2 in round A; image 1 in neither round (each round on
         // its own, triage R196-1)

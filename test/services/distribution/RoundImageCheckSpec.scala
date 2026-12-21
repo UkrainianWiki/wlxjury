@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobStatus, NewJob}
 import services.jobs.{StepContext, StepResult}
+import testkit.CleanTablesEachExample
 import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
@@ -17,7 +18,10 @@ import scala.collection.mutable.Buffer
   * release or a hand edit would leave it, repaired window by window; what it can't repair
   * reported; criteria rates of no vote archived; a round being distributed left out.
   */
-class RoundImageCheckSpec extends DbSpec {
+class RoundImageCheckSpec extends DbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the check of every round (one root-wide job) repairs and reports every round and archives every rate of no vote: the examples count its report whole"
 
   // windows of 3 rows: several per round
   private val handler = new RoundImageCheckHandler(windowRows = 3, orphanWindow = 2)

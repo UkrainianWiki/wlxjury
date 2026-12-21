@@ -28,8 +28,11 @@ import scala.concurrent.duration.Duration
   */
 class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
-  /** What [[setUp]] built: two contests, and root's and the first contest's admin's emails. */
-  private final case class World(ten: ContestJury, twenty: ContestJury, rootEmail: String, adminEmail: String)
+  /** What [[setUp]] built: two contests, root's and the first contest's admin's emails, and the name the writes give
+    * (the example's own: other examples' contests stay, testing practices §2.1a).
+    */
+  private final case class World(ten: ContestJury, twenty: ContestJury, rootEmail: String, adminEmail: String,
+      name: String = Unique.name("Wiki Loves Earth"))
 
   private def setUp(): World = {
     val Seq(ten, twenty) = newContests(2)
@@ -58,11 +61,15 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
     result
   }
 
-  private def contestNames: Seq[String] = ContestJuryJdbc.findAll().map(_.name).sorted
+  /** The names of the example's contests and of any contest a write of its could have named. */
+  private def contestNames(w: World): Seq[String] =
+    ContestJuryJdbc.findAll().filter(c =>
+      c.id == w.ten.id || c.id == w.twenty.id || c.name == w.name || c.name == s"${w.name} renamed")
+      .map(_.name).sorted
 
   private def writes(w: World): Seq[(String, JsValue)] = Seq(
-    POST -> Json.toJson(ContestJury(None, "Wiki Loves Earth", 2026, "Ukraine", images = None)),
-    PUT -> Json.toJson(ContestJury(w.ten.id, "renamed", 2026, "Ukraine", images = None))
+    POST -> Json.toJson(ContestJury(None, w.name, 2026, "Ukraine", images = None)),
+    PUT -> Json.toJson(ContestJury(w.ten.id, s"${w.name} renamed", 2026, "Ukraine", images = None))
   )
 
   /** The 403 and its one denial line, with the reason, the token's id and scope, never its value. */
@@ -98,7 +105,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
     "be refused on POST and PUT, from the server itself too, changing nothing" in {
       testDbApp { app =>
         val w = setUp()
-        val before = contestNames
+        val before = contestNames(w)
         val token = tokenOf(w.rootEmail, ApiTokenScope.LocalRead)
         forall(writes(w)) { case (method, body) =>
           val (result, logs) =
@@ -109,7 +116,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
         val (result, logs) = LogCapture("security.authz")(
           send(app, PUT, "/api/contests", token, from = Some(remote), body = Some(writes(w)(1)._2)))
         refused(result, logs("security.authz"), token, "token_read_only", from = "203.0.113.9")
-        contestNames === before
+        contestNames(w) === before
       }
     }
 
@@ -158,7 +165,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
         status(
           send(app, GET, "/api/contests", token, Seq("X-Forwarded-For" -> "203.0.113.9"), from = Some(remote))) === OK
         status(send(app, POST, "/api/contests", token, from = Some(remote), body = Some(writes(w).head._2))) === OK
-        contestNames must contain("Wiki Loves Earth")
+        contestNames(w) must contain(w.name)
         ApiTokenJdbc.find(tokenId(token)).flatMap(_.scope) must beSome(ApiTokenScope.Full: ApiTokenScope)
       }
     }

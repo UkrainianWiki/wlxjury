@@ -72,9 +72,14 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     sql"SELECT user_id, active FROM round_user WHERE round_id = $roundId ORDER BY user_id"
       .map(rs => rs.long(1) -> rs.boolean(2)).list()
 
-  private def joinJobs(): Seq[Job] =
+  /** The join jobs of `accounts` (kept or joined): the example's own, as other examples' rows stay (testing practices
+    * §2.1a).
+    */
+  private def joinJobs(accounts: User*): Seq[Job] = {
+    val ids = accounts.map(_.getId).toSet
     sql"SELECT id FROM job WHERE kind = ${AccountJoinJdbc.Kind} ORDER BY id".map(_.long(1)).list().flatMap(
-      JobJdbc.findById(_))
+      JobJdbc.findById(_)).filter(j => j.subjectId.exists(ids) || (j.params \ "joinedId").asOpt[Long].exists(ids))
+  }
 
   private def preview(by: User, contestId: Option[Long], accounts: Seq[User], kept: Option[User] = None)(implicit
       app: Application): Future[Result] = {
@@ -139,8 +144,11 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val admin30 = person("Admin Thirty", Unique.email("admin30"), Some(thirdId), "admin")
         val organizer = person("Org", Unique.email("org"), Some(contestId), "organizer")
         val juror = person("Juror", Unique.email("juror"), Some(contestId))
-        val kept = person("Kept One", Unique.email("kept", "example.org"), Some(contestId), wiki = Some("Same"))
-        val joined = person("Joined One", Unique.email("joined", "example.org"), Some(contestId), wiki = Some("same"))
+        // a wiki account of the example's own: other examples' accounts stay (testing practices §2.1a)
+        val n = Unique.tag()
+        val kept = person("Kept One", Unique.email("kept", "example.org"), Some(contestId), wiki = Some(s"Same$n"))
+        val joined =
+          person("Joined One", Unique.email("joined", "example.org"), Some(contestId), wiki = Some(s"same$n"))
         UserContestJdbc.createMembership(joined.getId, otherId, "jury")
 
         status(preview(root, None, Seq(kept, joined))) === OK
@@ -156,7 +164,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         // outside a contest: root only
         status(preview(adminBoth, None, Seq(kept, joined))) === FORBIDDEN
         // an account with no ties (in no contest, worked in none): root only, never on an empty set
-        val loose = person("Loose One", Unique.email("loose", "example.org"), None, wiki = Some("same"))
+        val loose = person("Loose One", Unique.email("loose", "example.org"), None, wiki = Some(s"same$n"))
         status(preview(adminBoth, Some(contestId), Seq(kept, loose))) === FORBIDDEN
         status(preview(root, Some(contestId), Seq(kept, loose))) === OK
         // signed out: the login page
@@ -170,7 +178,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         status(start(admin10, Some(contestId), kept, joined, sig)) === FORBIDDEN
         status(start(organizer, Some(contestId), kept, joined, sig)) === FORBIDDEN
         status(start(admin30, Some(thirdId), kept, joined, sig)) === FORBIDDEN
-        joinJobs() must beEmpty
+        joinJobs(kept, joined, loose) must beEmpty
       }
     }
 
@@ -200,7 +208,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         status(start(admin, Some(contestId), a, root, sig)) === FORBIDDEN
         status(start(admin, Some(contestId), a, gone, sig)) === NOT_FOUND
         status(start(admin, Some(contestId), a, a, sig)) === BAD_REQUEST
-        joinJobs() must beEmpty
+        joinJobs(a, b, gone, root, admin) must beEmpty
       }
     }
 
@@ -216,7 +224,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
             .withFormUrlEncodedBody("kept" -> k.getId.toString, "joined" -> j.getId.toString, "signature" -> "x"))
           .get
         status(refused) === FORBIDDEN
-        joinJobs() must beEmpty
+        joinJobs(k, j) must beEmpty
         stored(j).deletedAt must beNone
       }
     }
@@ -230,14 +238,16 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val ac = adminContest(contests = 2, named = true)
         val (admin, contestId, otherId) = (ac.admin, ac.contests(0).getId, ac.contests(1).getId)
-        val a = person("Anna A", Unique.email("anna.a", "example.org"), Some(contestId), wiki = Some("Anna"))
-        val b = person("Anna B", Unique.email("anna.b", "example.org"), Some(contestId), wiki = Some("anna"))
+        // wiki accounts of the example's own: other examples' accounts stay (testing practices §2.1a)
+        val n = Unique.tag()
+        val a = person("Anna A", Unique.email("anna.a", "example.org"), Some(contestId), wiki = Some(s"Anna$n"))
+        val b = person("Anna B", Unique.email("anna.b", "example.org"), Some(contestId), wiki = Some(s"anna$n"))
         // a group with an account in no contest: no Join for an admin (Keep separate stays)
-        person("Cy E", Unique.email("cy.e", "example.org"), Some(contestId), wiki = Some("Cy"))
-        person("Cy F", Unique.email("cy.f", "example.org"), None, wiki = Some("Cy"))
+        person("Cy E", Unique.email("cy.e", "example.org"), Some(contestId), wiki = Some(s"Cy$n"))
+        person("Cy F", Unique.email("cy.f", "example.org"), None, wiki = Some(s"Cy$n"))
         // another group, with an account in the other contest this admin doesn't administer: no Join
-        val c = person("Bo C", Unique.email("bo.c", "example.org"), Some(contestId), wiki = Some("Bo"))
-        val d = person("Bo D", Unique.email("bo.d", "example.org"), Some(otherId), wiki = Some("Bo"))
+        val c = person("Bo C", Unique.email("bo.c", "example.org"), Some(contestId), wiki = Some(s"Bo$n"))
+        val d = person("Bo D", Unique.email("bo.d", "example.org"), Some(otherId), wiki = Some(s"Bo$n"))
         val report = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, s"/admin/duplicates?contestId=$contestId")
             .withSession(sessionFor(admin, Some(contestId)): _*))
@@ -248,7 +258,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val edit = route(app,
           FakeRequest(POST, "/users/save").withSession(sessionFor(admin, Some(contestId)): _*)
             .withFormUrlEncodedBody("id" -> c.getId.toString, "fullname" -> c.fullname, "email" -> c.email,
-              "emailWas" -> c.email, "wikiAccount" -> "Anna", "roles" -> "jury", "contest" -> contestId.toString,
+              "emailWas" -> c.email, "wikiAccount" -> s"Anna$n", "roles" -> "jury", "contest" -> contestId.toString,
               "lang" -> "en"))
           .get
         status(edit) === BAD_REQUEST
@@ -350,7 +360,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         // across the tables: one's vote, the other's set aside (refused whatever the rates)
         vote(r, j, p1, 0)
         refusals(serviceStart(h, root, Some(contestId), k, j)._1) === Seq("collisions")
-        joinJobs() must beEmpty
+        joinJobs(k, j, other) must beEmpty
         rows("vote", r.getId).count(_._2 == j.getId) === 1
         stored(j).deletedAt must beNone
       }
@@ -489,8 +499,11 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         sql"SELECT criterion_id, rate FROM criteria_rate WHERE vote_id = $rated ORDER BY criterion_id"
           .map(rs => rs.long(1) -> rs.int(2)).list() === Seq(1L -> 3, 2L -> 4)
         roundUsers(r2.getId) === Seq(k.getId -> true)
-        sql"SELECT user_id FROM comment".map(_.long(1)).list() === Seq(k.getId)
-        sql"SELECT jury_id FROM vote_orphan".map(_.long(1)).list() === Seq(j.getId)
+        // the two accounts' rows: other examples' stay (testing practices §2.1a)
+        sql"SELECT user_id FROM comment WHERE user_id IN (${k.getId}, ${j.getId})".map(_.long(1)).list() ===
+          Seq(k.getId)
+        sql"SELECT jury_id FROM vote_orphan WHERE jury_id IN (${k.getId}, ${j.getId})".map(_.long(1)).list() ===
+          Seq(j.getId)
         Seq(r1, r2).flatMap(r => RoundImageInvariants.violations(r.getId)) must beEmpty
         (st.votes, st.aside, st.mergedVotes, st.roundUsers) === ((3L, 1L, 1L, 2L))
 
@@ -506,14 +519,17 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         retired.deletedAt must beSome
         Option(retired.email).filter(_.nonEmpty) must beNone
         Seq(k, j).map(stored(_).authVersion).zip(versions).forall { case (now, before) => now != before } must beTrue
-        sql"SELECT COUNT(*) FROM api_token WHERE revoked_at IS NULL".map(_.long(1)).single().get === 0L
+        sql"SELECT COUNT(*) FROM api_token WHERE revoked_at IS NULL AND user_id IN (${k.getId}, ${j.getId})"
+          .map(_.long(1)).single().get === 0L
         AccountJoinJdbc.liveLinks(k.getId) === 0L
         UserIdentityJdbc.findByUser(j.getId) must beEmpty
         UserIdentityJdbc.findByUser(k.getId) must beEmpty
         // the record and the logs
         AccountChangeJdbc.findByUser(k.getId, None, 50).map(_.field) must contain(AccountChangeJdbc.AccountJoined)
         AccountChangeJdbc.findByUser(j.getId, None, 50).map(_.field) must contain(AccountChangeJdbc.AccountJoined)
-        sql"SELECT state FROM account_join_request".map(_.string(1)).list() === Seq(AccountJoinRequestJdbc.Done)
+        sql"""SELECT state FROM account_join_request
+              WHERE first_account_id IN (${k.getId}, ${j.getId}) OR second_account_id IN (${k.getId}, ${j.getId})"""
+          .map(_.string(1)).list() === Seq(AccountJoinRequestJdbc.Done)
         log.exists(l => l.startsWith(s"account_joined keptAccountId=${k.getId} joinedAccountId=${j.getId}")) must beTrue
         log.mkString must not(contain("@example.org"))
         mail.sent must beEmpty

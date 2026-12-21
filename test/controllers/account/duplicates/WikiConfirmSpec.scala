@@ -65,18 +65,21 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val c = contest.getId
-        val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some("Same Wiki"))
+        // a wiki account of the example's own: other examples' accounts stay (testing practices §2.1a)
+        val wiki = Unique.name("Same Wiki")
+        val n = wiki.stripPrefix("Same Wiki ")
+        val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some(wiki))
         val second =
-          person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some("Same Wiki"))
+          person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some(wiki))
 
         // "Send an invitation email" ticked in the add row: chosen for another recipient, so unticked here
         val (page, lines) = accountLog {
-          val r = addRow(admin, c, "User:Same_wiki", send = true, name = "Olena <b>Typed</b>"); status(r); r
+          val r = addRow(admin, c, s"User:Same_wiki_$n", send = true, name = "Olena <b>Typed</b>"); status(r); r
         }
         status(page) === OK
         val html = contentAsString(page)
         // the wiki account as MediaWiki writes it: the first letter upper case, spaces
-        html must contain("Confirm the account with the wiki account Same wiki")
+        html must contain(s"Confirm the account with the wiki account Same wiki $n")
         html must contain("Olena First")
         html must contain("Olena Second")
         html must contain("This is the person I mean")
@@ -100,7 +103,8 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         AccountTokenJdbc.findByUser(second.getId) must beEmpty
         changes(first) must beEmpty
         changes(second) must beEmpty
-        User.findAll().size === 3
+        User.findByAccount(wiki).map(_.getId) === Seq(first.getId, second.getId)
+        sql"SELECT COUNT(*) FROM users WHERE fullname = 'Olena <b>Typed</b>'".map(_.int(1)).single() === Some(0)
         lines.exists(_.startsWith(s"add_refused reason=wiki_account_unverified accountId=${first.getId}")) must beTrue
         lines must contain(s"wiki_confirm_page byAccountId=${admin.getId} contestId=$c matches=2")
       }
@@ -112,13 +116,15 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val c = contest.getId
-        val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some("Same Wiki"))
+        // a wiki account of the example's own: other examples' accounts stay (testing practices §2.1a)
+        val wiki = Unique.name("Same Wiki")
+        val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some(wiki))
         val second =
-          person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some("Same Wiki"))
+          person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some(wiki))
 
         // the box unticked, or no account picked: the page again, nothing added
         val (unticked, shownAgain) = accountLog {
-          val r = confirm(admin, c, "Same Wiki", first.id, confirmed = false); status(r); r
+          val r = confirm(admin, c, wiki, first.id, confirmed = false); status(r); r
         }
         status(unticked) === BAD_REQUEST
         shownAgain must contain(s"wiki_confirm_page byAccountId=${admin.getId} contestId=$c matches=2")
@@ -126,17 +132,17 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         // the account picked stays picked
         s"""value="${first.getId}" id="wiki-confirm-${first.getId}" required\\s+checked""".r
           .findFirstIn(contentAsString(unticked)) must beSome
-        status(confirm(admin, c, "Same Wiki", None)) === BAD_REQUEST
+        status(confirm(admin, c, wiki, None)) === BAD_REQUEST
         UserContestJdbc.find(first.getId, c) must beNone
 
         // confirmed: a verified account with a password joins, its owner told in the tool
-        val (done, lines) = accountLog { val r = confirm(admin, c, "User:Same Wiki", first.id); status(r); r }
+        val (done, lines) = accountLog { val r = confirm(admin, c, s"User:$wiki", first.id); status(r); r }
         status(done) === SEE_OTHER
         redirectLocation(done) must beSome(routes.UserController.users(contest.id).url)
         val text = flash(done).get("users-added").getOrElse("")
         text must contain("Existing accounts added to the contest: 1")
         // its address as the search shows it, read before the add: masked outside the admin's contests
-        text must contain("The account you confirmed for the wiki account Same Wiki: Olena First, o***@example.org.")
+        text must contain(s"The account you confirmed for the wiki account $wiki: Olena First, o***@example.org.")
         text must not(contain(first.email))
         text must contain("Its owner will see a notice in the tool when they sign in.")
         UserContestJdbc.find(first.getId, c) must beSome(UserContest(first.getId, c, "jury"))
@@ -149,7 +155,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
           (contest.id, "jury", false))
 
         // the other account: an unverified email with a password waits for an invitation
-        val invited = confirm(admin, c, "Same Wiki", second.id, role = "organizer")
+        val invited = confirm(admin, c, wiki, second.id, role = "organizer")
         status(invited) === SEE_OTHER
         flash(invited).get("users-added") must beSome(contain("Invited (role given once they accept): 1."))
         UserContestJdbc.findByUser(second.getId) must beEmpty

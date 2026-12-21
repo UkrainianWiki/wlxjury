@@ -10,6 +10,9 @@ import testkit.TestData
 
 class ContestSpec extends FunSuite with AutoRollbackMunitDb {
 
+  override protected def cleanTablesReason: Option[String] =
+    Some("contestDao.findAll() is under test: the fresh table empty, then exactly the contests inserted")
+
   dbTest("fresh database should be empty") { implicit session =>
     assertEquals(contestDao.findAll(), Nil)
   }

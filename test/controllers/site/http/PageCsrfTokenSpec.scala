@@ -6,6 +6,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import security.{ProductionFilters, SourceScan}
+import testkit.CleanTablesEachExample
 import testkit.Fixtures.verifiedRoot
 import testkit.SharedWikimedia.Fakes
 import testkit.{AccountTestSupport, AppDbSpec, Unique}
@@ -18,7 +19,10 @@ import scala.concurrent.Future
   * that accepts HTML, and the sign-in form needs one). Through the router and the release's
   * filters ([[ProductionFilters]], CSRF on), as in production.
   */
-class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll {
+class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the setup page exists only on a database without accounts"
 
   private val SetupToken = "s" * 40
 

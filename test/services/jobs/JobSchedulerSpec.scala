@@ -4,6 +4,7 @@ import org.specs2.specification.AfterEach
 import play.api.Configuration
 import play.api.libs.json.{JsObject, JsValue, Json}
 import scalikejdbc._
+import testkit.CleanTablesEachExample
 import testkit.DbSpec
 
 import java.sql.{SQLException, SQLTransactionRollbackException}
@@ -16,7 +17,10 @@ import scala.jdk.CollectionConverters._
 /** The generic job machinery, with a test handler: dedupe, lease and restart recovery,
   * per-kind limits, turns between contests, cancel, failure and retry.
   */
-class JobSchedulerSpec extends DbSpec with AfterEach {
+class JobSchedulerSpec extends DbSpec with AfterEach with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the scheduler polls the whole job table, and the examples' jobs have fixed contest ids (no contest rows) and dedupe keys"
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

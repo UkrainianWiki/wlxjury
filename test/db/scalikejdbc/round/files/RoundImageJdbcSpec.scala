@@ -230,11 +230,14 @@ class RoundImageJdbcSpec extends DbSpec {
     }
 
     "find a criteria rate of no vote (7), and no longer a row with no votes (8 ended, P3-1)" in {
-      val (r1, _, _, f) = setUp()
+      val (r1, r2, _, f) = setUp()
       exec(sqls"DELETE FROM vote WHERE round_id = $r1 AND page_id = ${f(3)}")
-      exec(sqls"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (99999, 6, 1)")
-      (found(r1) must beEmpty) and (RoundImageInvariants.criteriaOrphans().size === 1) and
-        (RoundImageInvariants.all().map(_.invariant).sorted === Seq(7))
+      val orphan = sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (99999, 6, 1)"
+        .updateAndReturnGeneratedKey()
+      // the example's rounds and its rate: other examples' rows stay (testing practices §2.1a)
+      val violations = Seq(r1, r2).flatMap(RoundImageInvariants.violations(_)).map(_.invariant) ++
+        RoundImageInvariants.criteriaOrphans().filter(_ == orphan).map(_ => 7)
+      (found(r1) must beEmpty) and (violations === Seq(7))
     }
 
     "ignore the votes of a round that doesn't exist" in {

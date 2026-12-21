@@ -44,7 +44,7 @@ class ReadOnlyFixtureBaseSpec extends ReadOnlyFixtureSpec[ReadOnlyFixtureBaseDat
         (Round.findById(fixture.round.getId).flatMap(_.name) must beSome("Round 1"))
     }
 
-    "refuse testDbApp, which would clean the fixture away" in {
+    "refuse testDbApp, a writing spec's" in {
       testDbApp(_ => ()) must throwAn[UnsupportedOperationException](message = "builds its fixture once")
     }
   }

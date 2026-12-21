@@ -242,9 +242,12 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     val may = (LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31))
     def withDates(contest: ContestJury): Unit = {
       TestData.setUploadPeriod(contest.getId, Some(may._1), Some(may._2), "Europe/Kyiv")
-      // every file first uploaded in the dates: no lookup on Commons (the tests are anonymous to it)
+      // every file of the contest first uploaded in the dates: no lookup on Commons (the tests are anonymous to it);
+      // other examples' files stay as they are (testing practices §2.1a)
       sql"""UPDATE images SET first_upload_ms = ${Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
-        first_upload_checked = TRUE""".update(): Unit
+        first_upload_checked = TRUE
+        WHERE page_id IN (SELECT m.page_id FROM category_members m
+          JOIN contest_jury c ON c.category_id = m.category_id WHERE c.id = ${contest.getId})""".update(): Unit
     }
     def checked(doc: Document): Seq[String] =
       doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq

@@ -15,8 +15,9 @@ import scala.util.{Try, Using}
 object SharedTestDb {
 
   /** The tables the cleanup keeps as the migrations left them, each for its reason; every other
-    * table of the schema is emptied before each example ([[truncateAll]]). The guard checks
-    * these keep their row counts.
+    * table of the schema is emptied by [[truncateAll]] (once per JVM, at the first use of the database, and
+    * before each example of a spec that still needs empty tables: [[testkit.CleanTablesEachExample]]). The
+    * guard checks these keep their row counts.
     */
   private[scalikejdbc] val keptTables: Map[String, String] = Map(
     "flyway_schema_history" -> "Flyway's record of the migrations run",
@@ -81,16 +82,18 @@ object SharedTestDb {
 
   @volatile private var _schema: Schema = _
 
-  /** Empties every table an example may have written, before the next (testing practices §2.1):
-    * one statement counts the rows of every table (the schema's, not a hand list), then only the
+  /** Empties every table the examples may have written (testing practices §2.1a): once per JVM, at the
+    * first use of the database ([[init]]), and before each example of a spec that says it still needs empty
+    * tables ([[testkit.CleanTablesEachExample]]); the other examples run beside the rows of the examples
+    * before them, isolated by the ids the database assigns (§1.9a). One statement counts the rows of every table (the schema's, not a hand list), then only the
     * tables with rows are emptied, by a DELETE (microseconds, where a TRUNCATE of even an empty
     * table re-creates its file: 1-2 ms). The kept tables ([[keptTables]]) stay as the migrations
     * left them. The guard: after the deletes, the count runs again and every cleaned table must
     * be empty and every kept table at its count, or the example fails naming the tables.
     *
     * A DELETE doesn't reset AUTO_INCREMENT: generated ids grow from [[FirstId]] over a JVM's
-    * examples. A table above [[DeleteAtMost]] rows is truncated instead, and its ids set back
-    * to [[FirstId]].
+    * examples. A table above [[DeleteAtMost]] rows is truncated instead, its ids going on from where
+    * they were (a TRUNCATE alone would start them again from 1).
     */
   def truncateAll(): Unit = {
     require(initialized, "SharedTestDb must be initialized before truncateAll()")
@@ -114,9 +117,14 @@ object SharedTestDb {
         val c = s.byLabel(t)
         // FOREIGN_KEY_CHECKS off for this statement only: a failure leaves the connection as it was
         if (n > DeleteAtMost && c.where.isEmpty) {
+          // TRUNCATE starts the ids again from 1: they go on from where they were, as after a DELETE, so that an id
+          // never comes back within the JVM
+          val next = if (!c.autoIncrement) None
+          else SQL(
+            "SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?")
+            .bind(c.name).map(_.long(1)).single.apply()
           SQL(s"SET STATEMENT foreign_key_checks = 0 FOR TRUNCATE TABLE `${c.name}`").execute.apply()
-          // TRUNCATE starts the ids again from 1
-          if (c.autoIncrement) SQL(s"ALTER TABLE `${c.name}` AUTO_INCREMENT = $FirstId").execute.apply()
+          next.foreach(id => SQL(s"ALTER TABLE `${c.name}` AUTO_INCREMENT = ${id max FirstId}").execute.apply())
         } else SQL(s"SET STATEMENT foreign_key_checks = 0 FOR DELETE FROM ${c.rows}").update.apply()
       }
       // the guard: counted again after a delete (with none, the first count is the check)
@@ -142,8 +150,18 @@ object SharedTestDb {
     finally cleanupsRefused = None
   }
 
+  /** What runs before each example in place of the cleanup, which runs once per JVM ([[truncateAll]]):
+    * the refusal to go on beside a lock spec's stuck operation ([[HeldRoundLock]]) and [[resetCaches]].
+    * `testkit.DbSpec`'s, `testDbApp`'s and the other apps' (`OwnDbApp`, `security.ProductionFilters`).
+    */
+  def beforeExample(): Unit = {
+    require(initialized, "SharedTestDb must be initialized before an example")
+    HeldRoundLock.requireNoStuckOperation()
+    resetCaches()
+  }
+
   /** What a cleanup resets beside the tables: the caches keyed by ids, and the shared app's
-    * Wikimedia. [[testkit.ReadOnlyFixtureSpec]] calls it before each example, whose tables stay.
+    * Wikimedia. [[beforeExample]] and [[testkit.ReadOnlyFixtureSpec]] call it before each example.
     */
   def resetCaches(): Unit = {
     // ids a spec chooses (contest 10) come again: drop what the caches hold for them
@@ -283,9 +301,12 @@ object SharedTestDb {
     Migrations.migrate(_url, container.username, container.password)
     MariaDbProfile.status("migrated", _url, container.password)
     _schema = readSchema()
+    // the cleanup once per JVM: what the migrations wrote outside the kept tables, and the guard's first count
+    cleanTables()
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
-      MariaDbProfile.finish(_url, container.password)
+      MariaDbProfile.finish(_url, container.password,
+        Try(container.container.execInContainer("du", "-sk", "/var/lib/mysql").getStdout.trim).toOption)
       // a Play DataSourceConnectionPool left as the default throws on close (ScalikeJDBC's
       // DefaultDataSourceCloser; a HikariTestPool closes): stop the container anyway
       Try(ConnectionPool.closeAll())

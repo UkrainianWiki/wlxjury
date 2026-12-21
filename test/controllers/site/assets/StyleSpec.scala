@@ -263,7 +263,8 @@ class StyleSpec extends AppDbSpec with Mockito {
         val switch = signedOut(s"/switch-contest/${w.wle}")
         status(style) === status(switch)
         redirectLocation(style) === redirectLocation(switch)
-        User.findAll().flatMap(_.style) must beEmpty
+        // signed out, no account's style is stored: none of the example's
+        Seq(w.email, w.otherEmail, w.rootEmail, w.loneEmail, w.seriesEmail, w.photoEmail).flatMap(styleOf) must beEmpty
       }
     }
 

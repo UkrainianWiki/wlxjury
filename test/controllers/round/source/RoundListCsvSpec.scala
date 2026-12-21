@@ -19,6 +19,7 @@ import services.RoundService
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundListCsv, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, NewJob}
+import testkit.CleanTablesEachExample
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
@@ -34,7 +35,11 @@ import scala.jdk.CollectionConverters._
   * version's line report and a round's entries as CSV, and "Also add these files to the contest's files" (the
   * maintainer's decision of 2026-11-30).
   */
-class RoundListCsvSpec extends AppDbSpec {
+class RoundListCsvSpec extends AppDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "its files have fixed Commons titles (File:Outside.jpg), and a list source finds a title among every stored " +
+      "file: another example's file of that title would be taken"
 
   private val Boundary = "----wlxjuryTestBoundary7MA4YWxk"
 
@@ -775,7 +780,8 @@ class RoundListCsvSpec extends AppDbSpec {
           // the contest's files are a category another contest has too (from before contests had their own)
           val other = TestData.insertContest("WLM", 2026, "Nepal")
           val shared = {
-            val id = sql"INSERT INTO category (title) VALUES ('Category:Shared')".updateAndReturnGeneratedKey()
+            val id =
+              sql"INSERT INTO category (title) VALUES (${Unique.name("Category:Shared")})".updateAndReturnGeneratedKey()
             sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, ${pg(1)})".update()
             id
           }

@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.Unique
 
@@ -26,7 +27,10 @@ import scala.jdk.CollectionConverters._
   * page; the page's statements not growing with the accounts and contests; and the page still
   * root's only. Which accounts each choice keeps, the counts and the URLs: [[UsersFilterUnitSpec]].
   */
-class UsersFilterSpec extends AppDbSpec {
+class UsersFilterSpec extends AppDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "root's all-users page lists and counts every account of the database, its menus every country and role"
 
   private val WLM = "Wiki Loves Monuments"
   private val WLE = "Wiki Loves Earth"

@@ -2,12 +2,16 @@ package db.scalikejdbc
 package image
 
 import org.intracer.wmua.Image
+import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
 
-class ImageSpec extends RollbackDbSpec {
+class ImageSpec extends RollbackDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "imageDao.findAll() is under test: the fresh table empty, then exactly the image inserted"
 
   private def image(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))

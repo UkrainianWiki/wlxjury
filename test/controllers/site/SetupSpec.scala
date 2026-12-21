@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
 import services.UserService
+import testkit.CleanTablesEachExample
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
 
 import java.util.concurrent.{Callable, Executors}
@@ -20,7 +21,10 @@ import java.util.concurrent.{Callable, Executors}
   */
 // Fixed emails kept (testing practices §1.9a): /setup creates root only on an empty database, so these examples run
 // alone (no example beside them has an account), and the emails' case and spaces are what the examples test.
-class SetupSpec extends AppDbSpec with AccountTestSupport {
+class SetupSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "/setup creates root only on a database without accounts, and its examples count them all"
 
   private val SetupToken = "s" * 40
 

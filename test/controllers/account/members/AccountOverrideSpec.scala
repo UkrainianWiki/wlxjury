@@ -243,7 +243,10 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
           reloaded(shared).email === shared.email
           User.login(juror.email, "pw-juror") must beSome
           mail.sent must beEmpty
-          sql"SELECT COUNT(*) FROM account_change".map(_.long(1)).single() === Some(0L)
+          // the changes by the example's admin, of its accounts or in its contests: other examples' rows stay
+          sql"""SELECT COUNT(*) FROM account_change WHERE actor_id = ${admin.getId}
+                OR user_id IN (${Seq(juror, taken, shared).map(_.getId)}) OR contest_id IN ($contestId, $otherId)"""
+            .map(_.long(1)).single() === Some(0L)
         }
       }
   }
@@ -479,7 +482,10 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         reloaded(rootAccount).email === rootAccount.email
         reloaded(past).email === past.email
         mail.sent must beEmpty
-        sql"SELECT COUNT(*) FROM account_change".map(_.long(1)).single() === Some(0L)
+        // the changes by the example's admin, of its accounts or in its contests: other examples' rows stay
+        sql"""SELECT COUNT(*) FROM account_change WHERE actor_id = ${admin.getId}
+              OR user_id IN (${rootAccount.getId}, ${past.getId}) OR contest_id IN ($contestId, $otherId)"""
+          .map(_.long(1)).single() === Some(0L)
       }
     }
 

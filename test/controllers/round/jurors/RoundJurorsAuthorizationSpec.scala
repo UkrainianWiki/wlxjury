@@ -92,8 +92,10 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
       _.group(1)).toSeq
   }
 
-  private def rebalanceJobs(): Int =
-    sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.int(1)).single().getOrElse(0)
+  /** The rebalance jobs of the example's contests: other examples' jobs stay (testing practices §2.1a). */
+  private def rebalanceJobs()(implicit ctx: Ctx): Int =
+    sql"""SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}
+          AND contest_id IN (${ctx.contestId}, ${ctx.cast.other})""".map(_.int(1)).single().getOrElse(0)
 
   private def files(r: Long, u: User): Int =
     sql"SELECT COUNT(*) FROM vote WHERE round_id = $r AND jury_id = ${u.getId}".map(_.int(1)).single().getOrElse(0)

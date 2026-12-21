@@ -17,10 +17,9 @@ import scalikejdbc.specs2.mutable.{AutoRollback => SJAutoRollback}
   *    }
   *  }}}
   *
-  *  Each `new AutoRollbackDb` empties the database, then opens a transaction and
-  *  rolls it back after the test - like [[AutoRollbackMunitDb]]. Specs that commit
-  *  data (truncating only before their own tests, the Gatling setup) leave rows in
-  *  the shared container that would otherwise collide with these tests' inserts.
+  *  Each `new AutoRollbackDb` opens a transaction and rolls it back after the test - like
+  *  [[AutoRollbackMunitDb]]. The rows other specs committed stay (the cleanup runs once per
+  *  JVM, testing practices §2.1a): an example reads its own rows, by the ids its inserts return.
   *
   *  The example's body runs marked as inside a session ([[OpenSessions]]): it holds the
   *  example's connection, so a borrow of another (an auto session's statement) is refused, as
@@ -34,7 +33,7 @@ trait AutoRollbackDb extends SJAutoRollback with TestDb {
   // called by AutoRollbackLike before it opens the test's transaction
   override def db(): DB = {
     SharedTestDb.init()
-    SharedTestDb.truncateAll()
+    SharedTestDb.beforeExample()
     super.db()
   }
 }

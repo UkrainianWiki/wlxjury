@@ -136,7 +136,11 @@ private[source] object RoundSourcePreviews extends TestDb {
     sql"SELECT id, status FROM job WHERE kind = ${SourcePreview.Kind} AND subject_id = $r ORDER BY id"
       .map(rs => rs.long(1) -> rs.string(2)).list())
 
-  def jobCount: Long = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().get)
+  /** The jobs of the fixture's contests: other examples' jobs stay (testing practices §2.1a). */
+  def jobCount(implicit f: Previews): Long = DB.readOnly(implicit s =>
+    sql"""SELECT COUNT(*) FROM job
+          WHERE contest_id IN (${f.contestId}, ${f.otherContest.getId}, ${f.retired.getId})""".map(_.long(1)).single()
+      .get)
 
   val Boundary = "----wlxSourceEditBoundary"
 

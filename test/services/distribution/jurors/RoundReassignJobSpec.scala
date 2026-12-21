@@ -136,8 +136,10 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     case _                                => None
   }
 
-  private def rebalanceJobs(): Seq[Job] =
-    sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).list().flatMap(JobJdbc.findById(_))
+  /** The rebalance jobs of the example's contest: other examples' jobs stay (testing practices §2.1a). */
+  private def rebalanceJobs(contestId: Long): Seq[Job] =
+    sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind} AND contest_id = $contestId"
+      .map(_.long(1)).list().flatMap(JobJdbc.findById(_))
 
   /** x's files that y holds too, in vote. */
   private def sharedWith(r: Long, x: User, y: User): Seq[Long] = {
@@ -499,7 +501,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         (frozen must beSome(RoundRebalanceHandler.FrozenKey)) and
         (legacyKey must beSome(RoundRebalanceHandler.ReassignLegacyKey)) and
         (busy must beAnInstanceOf[RoundRebalanceService.Busy]) and
-        (rebalanceJobs() must beEmpty) and (roundUser(r, x.getId) must beSome(true)) and (flags(r) === (true -> 0))
+        (rebalanceJobs(round.contestId) must beEmpty) and (roundUser(r, x.getId) must beSome(true)) and (flags(
+          r) === (true -> 0))
     }
 
     "refuse fewer receivers than N, an inactive member, another contest's juror, a non-juror of the round, x not in it" in {
@@ -528,7 +531,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         (notInRound must beSome(RoundRebalanceHandler.FromKey)) and
         (inactive must beSome(RoundRebalanceHandler.ReceiverKey)) and
         (changed === RoundRebalanceService.JuryChanged) and
-        (rebalanceJobs() must beEmpty) and (roundUser(r, x.getId) must beSome(true))
+        (rebalanceJobs(round.contestId) must beEmpty) and (roundUser(r, x.getId) must beSome(true))
     }
 
     "fail when another job freezes the round between its steps, releasing the round" in {
@@ -740,7 +743,9 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       implicit val (service, scheduler) = inline(h)
       h.afterStep = Some(RoundRebalanceHandler.Phase.Move -> (() => {
         outcomes += Round.setActiveOutcome(r, active = false, admin.id)
-        scheduler.cancel(sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().get)
+        scheduler.cancel(
+          sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind} AND subject_id = $r".map(
+            _.long(1)).single().get)
       }))
       val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Cancelled)) and

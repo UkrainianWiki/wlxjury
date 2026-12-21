@@ -8,6 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.{scalikejdbcSQLInterpolationImplicitDef, sqls}
 import testkit.Fixtures.adminContest
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, Unique}
@@ -51,17 +52,27 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
 
   "the add-contest form" should {
 
-    def contest(fields: (String, String)*): Seq[(String, String)] = {
-      val base = Seq("name" -> "Wiki Loves Earth", "country" -> "Ukraine", "year" -> "2026", "useGreeting" -> "true")
+    /** The form, its name `named` unless `fields` set one: the example's own, as other examples' contests stay
+      * (testing practices §2.1a).
+      */
+    def contest(named: String, fields: (String, String)*): Seq[(String, String)] = {
+      val base = Seq("name" -> named, "country" -> "Ukraine", "year" -> "2026", "useGreeting" -> "true")
       base.filterNot(f => fields.exists(_._1 == f._1)) ++ fields
+    }
+
+    /** The contests named `name`, or with a name that starts as one of `typed` does (a refused value, perhaps cut). */
+    def contestsNamed(name: String, typed: String*): Seq[String] = {
+      val matches = sqls"name = $name" +: typed.map(t => sqls"name LIKE ${t.take(20) + "%"}")
+      sql"SELECT name FROM contest_jury WHERE ${sqls.joinWithOr(matches: _*)}".map(_.string(1)).list()
     }
 
     "refuse a name, a country, an id template or a campaign longer than its column at the field, writing nothing" in {
       testDbApp { implicit app =>
         val root = account(Unique.email("root"), None, "root", root = true)
+        val named = Unique.name("Wiki Loves Earth")
         def tooLong(field: String, limit: Int) = {
           val typed = "x" * (limit + 1)
-          val result = post(app, "/contests/save", Some(root), None, contest(field -> typed): _*)
+          val result = post(app, "/contests/save", Some(root), None, contest(named, field -> typed): _*)
           (field, status(result), field == "campaign" || refusedAt(result, field, typed, limit).isSuccess)
         }
         val refused = Seq("name" -> ContestJuryJdbc.NameMaxLength, "country" -> ContestJuryJdbc.CountryMaxLength,
@@ -69,9 +80,9 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
           "campaign" -> ContestJuryJdbc.CampaignMaxLength)
           .map { case (field, limit) => tooLong(field, limit) }
         (refused === refused.map { case (field, _, _) => (field, BAD_REQUEST, true) }) and
-          (refusedAt(post(app, "/contests/save", Some(root), None, contest("name" -> "N" * 600): _*), "name", "N" * 600,
-            ContestJuryJdbc.NameMaxLength)) and
-          (ContestJuryJdbc.findAll() must beEmpty)
+          (refusedAt(post(app, "/contests/save", Some(root), None, contest(named, "name" -> "N" * 600): _*), "name",
+            "N" * 600, ContestJuryJdbc.NameMaxLength)) and
+          (contestsNamed(named, "x" * 30, "N" * 30) must beEmpty)
       }
     }
 
@@ -80,9 +91,9 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
         val root = account(Unique.email("root"), None, "root", root = true)
         val name = Emoji * ContestJuryJdbc.NameMaxLength
         val saved = post(app, "/contests/save", Some(root), None,
-          contest("name" -> name, "country" -> Emoji * ContestJuryJdbc.CountryMaxLength): _*)
+          contest(name, "country" -> Emoji * ContestJuryJdbc.CountryMaxLength): _*)
         val doc = page(app, "/contests", root, None)
-        (status(saved) === SEE_OTHER) and (ContestJuryJdbc.findAll().map(_.name) === Seq(name)) and
+        (status(saved) === SEE_OTHER) and (contestsNamed(name) === Seq(name)) and
           (maxlength(doc, "name") === Seq(ContestJuryJdbc.NameMaxLength.toString)) and
           (maxlength(doc, "country") === Seq(ContestJuryJdbc.CountryMaxLength.toString)) and
           (maxlength(doc, "monumentIdTemplate") === Seq(ContestJuryJdbc.MonumentIdTemplateMaxLength.toString))
@@ -103,9 +114,12 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
           "contest" -> contestId.toString, "fullname" -> fullname, "email" -> mail, "roles" -> "jury")
         val longName = "N" * (User.FullnameMaxLength + 1)
         val longEmail = email(User.EmailMaxLength + 1)
-        (refusedAt(add(longName, Unique.email("person")), "fullname", longName, User.FullnameMaxLength)) and
+        val person = Unique.email("person")
+        (refusedAt(add(longName, person), "fullname", longName, User.FullnameMaxLength)) and
           (refusedAt(add("Person", longEmail), "email", longEmail, User.EmailMaxLength)) and
-          (User.findAll().map(_.email) === Seq(admin.email))
+          // no account at either address, perhaps cut: other examples' accounts stay (testing practices §2.1a)
+          (sql"SELECT email FROM users WHERE email LIKE ${person.takeWhile(_ != '@') + "%"} OR email LIKE ${longEmail.take(40) + "%"}"
+            .map(_.string(1)).list() must beEmpty)
       }
     }
 

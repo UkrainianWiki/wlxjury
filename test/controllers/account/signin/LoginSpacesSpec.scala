@@ -57,8 +57,17 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   private def nextRequestUser(result: Future[Result]): Option[Long] =
     Secured.sessionUserOf(FakeRequest().withSession(session(result).data.toSeq: _*)).flatMap(_.id)
 
-  private def storedEmails: List[Option[String]] =
-    sql"SELECT email FROM users ORDER BY id".map(_.stringOpt(1)).list()
+  /** The stored emails of the example's accounts: the members of its contest, and any account whose email holds
+    * the local part of an address it typed (stored in whatever form); other examples' accounts stay (testing
+    * practices §2.1a).
+    */
+  private def storedEmails(contestId: Long, typed: String*): List[Option[String]] = {
+    val byTyped = typed.map(e => sqls"email LIKE ${"%" + e.takeWhile(_ != '@') + "%"}")
+    val orTyped = if (byTyped.isEmpty) sqls"" else sqls"OR ${sqls.joinWithOr(byTyped: _*)}"
+    sql"""SELECT email FROM users
+          WHERE id IN (SELECT user_id FROM user_contest WHERE contest_id = $contestId) $orTyped ORDER BY id"""
+      .map(_.stringOpt(1)).list()
+  }
 
   "sign-in" should {
     "accept an email with a leading space, a trailing tab or non-breaking spaces, and the next request too" in {
@@ -124,7 +133,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         status(result) === SEE_OTHER
         val added = User.findByEmail(pasted)
         added.map(_.wikiAccount) === Seq(Some(wikiName))
-        storedEmails === List(Some(admin.email), Some(pasted))
+        storedEmails(contestId, pasted) === List(Some(admin.email), Some(pasted))
         UserContestJdbc.findByUser(added.head.getId).map(_.contestId) === Seq(contestId)
       }
     }
@@ -134,12 +143,13 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest()
         val (admin, contestId) = (ac.admin, ac.contest.getId)
 
+        val inner = Unique.email("inner")
         val result = save(new RecordingMail, admin, contestId, "id" -> "0", "sendInvitation" -> "true",
-          "fullname" -> "Inner", "email" -> Unique.email("inner").replace("@", s"$Nbsp@"), "roles" -> "jury",
+          "fullname" -> "Inner", "email" -> inner.replace("@", s"$Nbsp@"), "roles" -> "jury",
           "contest" -> contestId.toString)
 
         status(result) === BAD_REQUEST
-        storedEmails === List(Some(admin.email))
+        storedEmails(contestId, inner) === List(Some(admin.email))
       }
     }
   }
@@ -182,7 +192,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
           "email" -> s"$Nbsp${capitalized(newEmail)}$Nbsp", "currentPassword" -> "pw-juror")
         status(changed) === SEE_OTHER
         mail.recipients === Seq(newEmail)
-        sql"SELECT email FROM account_token WHERE purpose = ${AccountTokenJdbc.EmailChange}".map(
+        sql"SELECT email FROM account_token WHERE purpose = ${AccountTokenJdbc.EmailChange} AND user_id = ${juror.getId}".map(
           _.string(1)).list() ===
           List(newEmail)
       }
@@ -231,8 +241,13 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
 
         User.findByEmail(imported).map(_.wikiAccount) === Seq(None)
         User.findByAccount(wikiName).map(_.email) === Seq("")
-        storedEmails === List(Some(admin.email), Some(imported), None)
-        User.findAll().flatMap(_.wikiAccount) === Seq(wikiName)
+        storedEmails(ac.contest.getId, imported) === List(Some(admin.email), Some(imported), None)
+        // the wiki accounts of the contest's members: no wiki user named with the email was added
+        sql"""SELECT wiki_account FROM users WHERE wiki_account IS NOT NULL
+              AND id IN (SELECT user_id FROM user_contest WHERE contest_id = ${ac.contest.getId}) ORDER BY id"""
+          .map(_.string(1)).list() === List(wikiName)
+        sql"SELECT COUNT(*) FROM users WHERE wiki_account LIKE ${"%" + imported.takeWhile(_ != '@') + "%"}"
+          .map(_.int(1)).single() === Some(0)
       }
     }
   }

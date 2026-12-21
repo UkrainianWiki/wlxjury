@@ -2,6 +2,7 @@ package services.jobs
 
 import play.api.libs.json.Json
 import scalikejdbc._
+import testkit.CleanTablesEachExample
 import testkit.DbSpec
 
 import java.util.concurrent.atomic.AtomicInteger
@@ -10,7 +11,10 @@ import java.util.concurrent.atomic.AtomicInteger
   * in the step's transaction once the job is done, its onFollowUpQueued run with it; when another
   * job holds its key, not queued and onFollowUpQueued not run, the job still done.
   */
-class JobFollowUpSpec extends DbSpec {
+class JobFollowUpSpec extends DbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the scheduler polls the whole job table, and the examples' jobs have fixed contest ids and dedupe keys: they read every job"
 
   private val queuedCallbacks = new AtomicInteger()
   private val followUpsRun = new AtomicInteger()

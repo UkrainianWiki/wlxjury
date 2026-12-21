@@ -101,6 +101,13 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
 
   private def rules(r: Round) = s"/admin/rounds/${r.getId}/rules"
 
+  /** The invariants of the rounds of the example's contests (and their other contests): other examples' rounds stay
+    * (testing practices §2.1a).
+    */
+  private def invariants(cs: PhaseContest*): Seq[RoundImageInvariants.Violation] =
+    cs.flatMap(c => c.id +: c.otherContest.map(_.getId).toSeq).distinct.flatMap(Round.findByContest(_))
+      .flatMap(r => RoundImageInvariants.violations(r.getId))
+
   /** File rules' forms that post to the save, by their section (a round given out); None: the one form. */
   private def saveForms(d: Document): Seq[(Option[String], Seq[(String, String)])] =
     d.select("form").asScala.toSeq.collect {
@@ -172,7 +179,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
             (inA must contain(Some(RoundRulesPage.Name) -> "303 to /admin/rounds/{id}/rules")) and
             (inB.map(_._2) must not(contain("403"))) and
             ((role -> switchedFromB) === (role -> false)) and (savedInA must beTrue) and ((role -> savedInB) === (role -> true))
-        } and (RoundImageInvariants.all() must beEmpty)
+        } and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -211,7 +218,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
             (namesA === Seq(Some(s"$role re-applied"),
               Some(s"$role saved"))) and ((role -> namesB) === (role -> namesA)) and
             ((role -> (newA, newB)) === (role -> (1, 1)))
-        } and (Round.findByContest(b.id) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
+        } and (Round.findByContest(b.id) must beEmpty) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -237,7 +244,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
           (inB.filterNot(_._1.contains(RoundRulesPage.Coi)) === inA.filterNot(_._1.contains(RoundRulesPage.Coi))) and
           (switched must beFalse) and
           (nameA must beSome(s"judged ${a.id}")) and (nameB must beSome(s"judged ${b.id}")) and
-          (RoundImageInvariants.all() must beEmpty)
+          (invariants(a, b) must beEmpty)
       }
     }
 
@@ -272,7 +279,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
           (switched must beFalse) and
           (namesA === Seq(Some(s"series ${a.id}"), Some(s"series re-applied ${a.id}"))) and
           (namesB === Seq(Some(s"series ${b.id}"), Some(s"series re-applied ${b.id}"))) and
-          ((newA, newB) === ((1, 1))) and (RoundImageInvariants.all() must beEmpty)
+          ((newA, newB) === ((1, 1))) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -314,7 +321,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         (inB === inA) and (inA === "303 to /admin/rounds/{id}/files") and (switched must beFalse) and
           (linesA must beSome(
             Seq((2, "found", Some(one)), (3, "found", Some(two))))) and (linesB === linesA) and
-          (Round.findByContest(b.id) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
+          (Round.findByContest(b.id) must beEmpty) and (invariants(a, b) must beEmpty)
       }
     }
   }
@@ -366,7 +373,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
           (Round.findById(open.getId).flatMap(_.name) must not(beSome("Intruder"))) and
           (Round.findById(ready.getId).flatMap(_.name) must not(beSome("Intruder"))) and
           (Round.findByContest(a.id).size === rounds) and (jobsOf(
-            ready) === jobs) and (RoundImageInvariants.all() must beEmpty)
+            ready) === jobs) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -388,7 +395,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         } yield answer(save(app, Who("series organizer", Some(series.email), Some(current)), renamed(fields, "Intruder")))
         (answers === Seq.fill(8)("403")) and
           (Seq(open, ready).flatMap(r => Round.findById(r.getId).flatMap(_.name)) must not(contain("Intruder"))) and
-          (Round.findByContest(a.id).size === rounds) and (RoundImageInvariants.all() must beEmpty)
+          (Round.findByContest(a.id).size === rounds) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -403,7 +410,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
           answer(save(app, Who("root", Some(a.root.email), c), renamed(name, s"root ${c.getOrElse(0L)}"))))
         (answers === Seq.fill(3)("303 to /admin/rounds/{id}/rules")) and
           (Round.findById(open.getId).flatMap(_.name) must beSome(
-            "root 0")) and (RoundImageInvariants.all() must beEmpty)
+            "root 0")) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -430,7 +437,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
           (Round.findById(open.getId).map(r => (r.contestId, r.name)) must beSome((a.id, Some(s"crafted ${b.id}")))) and
           (forms.filterNot(_._3 == "403") must beEmpty) and
           (Round.findById(ready.getId).map(r => (r.contestId, r.name)) must beSome((a.id, ready.name))) and
-          (Round.findByContest(b.id) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
+          (Round.findByContest(b.id) must beEmpty) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -449,7 +456,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         (answers === Seq("403", "403")) and (lines must haveSize(2)) and
           forall(lines)(l =>
             (l must contain(s"accountId=${a.organizer.getId} ")) and (l must not(contain("@"))) and
-              (l must contain(s"targetContestId=${a.id} "))) and (RoundImageInvariants.all() must beEmpty)
+              (l must contain(s"targetContestId=${a.id} "))) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -473,7 +480,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
               (l must contain(s"resource=\"round:${ready.getId}\"")) and
               (l must contain("reason=round_in_other_contest"))) and
           (Round.findById(ready.getId).map(r => (r.contestId, r.name)) must beSome((a.id, ready.name))) and
-          (RoundImageInvariants.all() must beEmpty)
+          (invariants(a, b) must beEmpty)
       }
     }
 
@@ -500,7 +507,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         (without === FORBIDDEN) and (nameAfter must not(beSome("No token"))) and
           (status(withToken) === SEE_OTHER) and (switchedTo(withToken, a.id) must beFalse) and
           (Round.findById(open.getId).flatMap(_.name) must beSome(
-            "With token")) and (RoundImageInvariants.all() must beEmpty)
+            "With token")) and (invariants(a, b) must beEmpty)
       }
     }
   }

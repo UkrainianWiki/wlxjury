@@ -8,6 +8,7 @@ import modules.BlockingExecutionContext
 import modules.SignInExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
+import org.specs2.specification.BeforeEach
 import play.api.i18n.Messages
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
@@ -33,7 +34,14 @@ import scala.util.Try
   * redirect, a deleted or deactivated account, an auth version bump. The providers are fakes:
   * no call leaves the JVM (the real ones are tested against a local fake, ProvidersSpec).
   */
-class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport {
+class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport with BeforeEach {
+
+  // the sign-ins' subjects ((provider, subject) is user_identity's key) and the wiki accounts of the example's own
+  // (testing practices §1.9a): other examples' identities and accounts stay (§2.1a)
+  @volatile private var tag = ""
+  override protected def before: Any = tag = Unique.tag()
+  private def subj(subject: String): String = subject + tag
+  private def wiki(name: String): String = name + tag
 
   private implicit def materializer(implicit app: Application): Materializer = app.materializer
 
@@ -233,7 +241,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "sign in the account with the verified email, as a password sign-in does (S3)" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-1", alice.email)
+      google.profile = googleProfile(subj("g-1"), alice.email)
 
       val result = signIn("google", good)
 
@@ -252,14 +260,14 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       ps.get(Secured.CurrentContestId) === Some(contest.getId.toString)
       OAuthController.FlowKeys.flatMap(ps.get) must beEmpty
       header("Referrer-Policy", result) === Some("no-referrer")
-      UserIdentityJdbc.find("google", "g-1").map(_.userId) === Some(alice.getId)
+      UserIdentityJdbc.find("google", subj("g-1")).map(_.userId) === Some(alice.getId)
       actsAs(ps) === Some(alice.getId)
     }
 
     "come back to a local returnTo, never to another site" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-1", alice.email)
+      google.profile = googleProfile(subj("g-1"), alice.email)
 
       redirectLocation(signIn("google", good, returnTo = Some("/round/stat"))) === Some("/round/stat")
       forall(Seq("//evil.example/", "https://evil.example/x")) { r =>
@@ -276,9 +284,9 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "sign in a wiki-only placeholder by its wiki account, verifying it" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
-      val jane = TestData.createAccount(User("Jane", "", password = None, wikiAccount = Some("Jane_Doe")))
+      val jane = TestData.createAccount(User("Jane", "", password = None, wikiAccount = Some(wiki("Jane_Doe"))))
       TestData.addMembership(jane.getId, contest.getId, "jury")
-      wikimedia.profile = ExternalProfile("wikimedia", "777", username = Some("Jane Doe"))
+      wikimedia.profile = ExternalProfile("wikimedia", subj("777"), username = Some(wiki("Jane Doe")))
 
       sessionOf(signIn("wikimedia", good)).get(Secured.AccountId) === Some(jane.getId.toString)
       User.findById(jane.getId).get.wikiAccountVerified must beTrue
@@ -291,7 +299,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         val bob = TestData.createAccount(User("Bob", Unique.email("bob"), password = None))
         TestData.createLink(bob.getId, AccountTokenJdbc.Invitation, bob.email,
           contest.id, Some("organizer"), root.id)
-        google.profile = googleProfile("g-5", bob.email)
+        google.profile = googleProfile(subj("g-5"), bob.email)
 
         val result = signIn("google", good)
 
@@ -305,19 +313,19 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "link a root account with a Gmail address on its first sign-in, logging it at WARN (B2)" in testDbApp {
       implicit app =>
         val root = account(Unique.email("root.person", "gmail.com"), None, "jury", verified = true, root = true)
-        google.profile = googleProfile("g-root", root.email)
+        google.profile = googleProfile(subj("g-root"), root.email)
 
         val (result, lines) = accountLog(await(signIn("google", good)))
 
         actsAs(sessionOf(Future.successful(result))) === Some(root.getId)
-        UserIdentityJdbc.find("google", "g-root").map(_.userId) === Some(root.getId)
+        UserIdentityJdbc.find("google", subj("g-root")).map(_.userId) === Some(root.getId)
         lines must contain(s"oauth_signin provider=google accountId=${root.getId} root=true")
     }
 
     "not sign in an uninvited email, and create no account" in testDbApp { implicit app =>
       unaffiliated(Unique.email("alice"))
-      val before = User.count()
-      google.profile = googleProfile("g-2", Unique.email("stranger"))
+      val stranger = Unique.email("stranger")
+      google.profile = googleProfile(subj("g-2"), stranger)
 
       val result = signIn("google", good)
 
@@ -326,56 +334,57 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       sessionOf(result).get(Secured.AccountId) must beNone
       sessionOf(result).get(Secured.UserName) must beNone
       OAuthController.FlowKeys.flatMap(sessionOf(result).get) must beEmpty
-      User.count() === before
-      UserIdentityJdbc.find("google", "g-2") must beNone
+      // no account at the profile's address: other examples' accounts stay (testing practices §2.1a)
+      User.findByEmail(stranger) must beEmpty
+      UserIdentityJdbc.find("google", subj("g-2")) must beNone
     }
 
     "not sign in an uninvited wiki user, and create no account" in testDbApp { implicit app =>
-      val before = User.count()
+      val strangerEmail = Unique.email("w", "example.org")
       wikimedia.profile =
-        ExternalProfile("wikimedia", "999", Some(Unique.email("w", "example.org")), emailVerified = true,
-          Some("Stranger"))
+        ExternalProfile("wikimedia", subj("999"), Some(strangerEmail), emailVerified = true, Some(wiki("Stranger")))
 
       val result = signIn("wikimedia", good)
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.no.account")
       sessionOf(result).get(Secured.AccountId) must beNone
-      User.count() === before
-      User.findByAccount("Stranger") must beEmpty
+      // no account at the profile's address or wiki account: other examples' accounts stay (testing practices §2.1a)
+      User.findByEmail(strangerEmail) must beEmpty
+      User.findByAccount(wiki("Stranger")) must beEmpty
     }
 
     "not sign in to an account with a password and an unverified email (S2)" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = account(Unique.email("alice"), contest.id, "jury", verified = false)
-      google.profile = googleProfile("g-1", alice.email)
+      google.profile = googleProfile(subj("g-1"), alice.email)
 
       val result = signIn("google", good)
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.unverified")
       sessionOf(result).get(Secured.AccountId) must beNone
-      UserIdentityJdbc.find("google", "g-1") must beNone
+      UserIdentityJdbc.find("google", subj("g-1")) must beNone
     }
 
     "not sign in by an unverified wiki account" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
-      val jane = verified(Unique.email("jane"), wikiAccount = Some("Jane Doe"))
-      wikimedia.profile = ExternalProfile("wikimedia", "777", username = Some("Jane Doe"))
+      val jane = verified(Unique.email("jane"), wikiAccount = Some(wiki("Jane Doe")))
+      wikimedia.profile = ExternalProfile("wikimedia", subj("777"), username = Some(wiki("Jane Doe")))
 
       flash(signIn("wikimedia", good)).get(OAuthController.FlashError) === Some("oauth.unverified")
-      UserIdentityJdbc.find("wikimedia", "777") must beNone
+      UserIdentityJdbc.find("wikimedia", subj("777")) must beNone
     }
 
     "not sign in with another sign-in's state" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-1", alice.email)
+      google.profile = googleProfile(subj("g-1"), alice.email)
       val exchanges = google.exchanges
 
       val result = signIn("google", _ => "code=good-code&state=forged")
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.failed")
       sessionOf(result).get(Secured.AccountId) must beNone
-      UserIdentityJdbc.find("google", "g-1") must beNone
+      UserIdentityJdbc.find("google", subj("g-1")) must beNone
       // the code was never traded
       google.exchanges === exchanges
     }
@@ -383,7 +392,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "not sign in without a sign-in in progress (a callback replayed in another browser)" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-1", alice.email)
+      google.profile = googleProfile(subj("g-1"), alice.email)
 
       val result = controller.callback("google")(get("/oauth/google/callback?code=good-code&state=x"))
 
@@ -394,7 +403,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "not sign in a sign-in that took too long" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-1", alice.email)
+      google.profile = googleProfile(subj("g-1"), alice.email)
       val started = controller.login("google")(get("/oauth/google/login"))
       val old = sessionOf(started) + (OAuthController.StartedAt -> (System.currentTimeMillis - 3600000).toString)
 
@@ -440,7 +449,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "refuse a callback when every turn to exchange is taken" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-1", alice.email)
+      google.profile = googleProfile(subj("g-1"), alice.email)
       val busy = controllerWith(new OAuthProviders(Seq(google, wikimedia), 0))
       val started = busy.login("google")(get("/oauth/google/login"))
       val ps = sessionOf(started)
@@ -454,9 +463,9 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "not sign in to a deleted account" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val gone = verified(Unique.email("gone"))
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", gone.getId))
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), gone.getId))
       sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply()
-      google.profile = googleProfile("g-1", gone.email)
+      google.profile = googleProfile(subj("g-1"), gone.email)
 
       val result = signIn("google", good)
 
@@ -468,7 +477,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit val contest: ContestJury = newContest()
       // deactivated in the contest: the edit form's "no" role (an inactive membership)
       val juror = verified(Unique.email("juror"), role = User.NO_ROLE)
-      google.profile = googleProfile("g-1", juror.email)
+      google.profile = googleProfile(subj("g-1"), juror.email)
 
       val result = signIn("google", good)
 
@@ -482,7 +491,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit app =>
         implicit val contest: ContestJury = newContest()
         val alice = verified(Unique.email("alice"))
-        google.profile = googleProfile("g-1", alice.email)
+        google.profile = googleProfile(subj("g-1"), alice.email)
         val ps = sessionOf(signIn("google", good))
         actsAs(ps) === Some(alice.getId)
 
@@ -495,10 +504,11 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "refuse an account whose only login name another account has too" in testDbApp { implicit app =>
       // a session is read by its name (User.byUserName): a shared wiki account names no one
-      TestData.createAccount(User("other", Unique.email("other"), password = Some("hash"), wikiAccount = Some("Twin")))
-      val twin = TestData.createAccount(User("twin", "", password = None, wikiAccount = Some("Twin")))
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "777", twin.getId))
-      wikimedia.profile = ExternalProfile("wikimedia", "777", username = Some("Twin"))
+      TestData.createAccount(
+        User("other", Unique.email("other"), password = Some("hash"), wikiAccount = Some(wiki("Twin"))))
+      val twin = TestData.createAccount(User("twin", "", password = None, wikiAccount = Some(wiki("Twin"))))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", subj("777"), twin.getId))
+      wikimedia.profile = ExternalProfile("wikimedia", subj("777"), username = Some(wiki("Twin")))
 
       val result = signIn("wikimedia", good)
 
@@ -511,7 +521,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "link the account signed in with to the signed-in user's own" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-9", Unique.email("alice.personal", "gmail.com"))
+      google.profile = googleProfile(subj("g-9"), Unique.email("alice.personal", "gmail.com"))
 
       val started = linkStart("google", alice)
       status(started) === SEE_OTHER
@@ -525,7 +535,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       flash(result).get(OAuthController.FlashSuccess) === Some("oauth.linked")
       actsAs(sessionOf(result)) === Some(alice.getId)
       OAuthController.FlowKeys.flatMap(sessionOf(result).get) must beEmpty
-      UserIdentityJdbc.find("google", "g-9").map(_.userId) === Some(alice.getId)
+      UserIdentityJdbc.find("google", subj("g-9")).map(_.userId) === Some(alice.getId)
 
       // and then signs in to it, its email being another
       actsAs(sessionOf(signIn("google", good))) === Some(alice.getId)
@@ -535,20 +545,20 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
       val bob = verified(Unique.email("bob"))
-      google.profile = googleProfile("g-9", Unique.email("x", "gmail.com"))
+      google.profile = googleProfile(subj("g-9"), Unique.email("x", "gmail.com"))
       val started = linkStart("google", alice)
       val ps = Session(sessionOf(started).data ++ signedInAs(bob).data)
 
       val result = controller.callback("google")(get(s"/oauth/google/callback?${good(ps.data)}", session = ps))
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.failed")
-      UserIdentityJdbc.find("google", "g-9") must beNone
+      UserIdentityJdbc.find("google", subj("g-9")) must beNone
     }
 
     "not link once the session was ended meanwhile (an auth version bump)" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-9", Unique.email("x", "gmail.com"))
+      google.profile = googleProfile(subj("g-9"), Unique.email("x", "gmail.com"))
       val started = linkStart("google", alice)
       val ps = sessionOf(started)
       DB.localTx(implicit s => User.endSessionsIn(alice.getId))
@@ -556,15 +566,15 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val result = controller.callback("google")(get(s"/oauth/google/callback?${good(ps.data)}", session = ps))
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.failed")
-      UserIdentityJdbc.find("google", "g-9") must beNone
+      UserIdentityJdbc.find("google", subj("g-9")) must beNone
     }
 
     "not link an identity linked to another user" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
       val bob = verified(Unique.email("bob"))
-      UserIdentityJdbc.create(UserIdentity("google", "g-9", bob.getId))
-      google.profile = googleProfile("g-9", Unique.email("x", "gmail.com"))
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-9"), bob.getId))
+      google.profile = googleProfile(subj("g-9"), Unique.email("x", "gmail.com"))
       val started = linkStart("google", alice)
       val ps = sessionOf(started)
 
@@ -572,7 +582,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.linked.other")
       redirectLocation(result) === Some(routes.UserController.editUser(alice.getId).url)
-      UserIdentityJdbc.find("google", "g-9").map(_.userId) === Some(bob.getId)
+      UserIdentityJdbc.find("google", subj("g-9")).map(_.userId) === Some(bob.getId)
     }
 
     "ask before setting an empty own wiki account from a Wikimedia link, then set it, verified (B4)" in testDbApp {
@@ -580,26 +590,28 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         implicit val contest: ContestJury = newContest()
         val alice = verified(Unique.email("alice"))
         val other = signedInAs(alice)
-        wikimedia.profile = ExternalProfile("wikimedia", "42", username = Some("Alice_W"))
+        wikimedia.profile = ExternalProfile("wikimedia", subj("42"), username = Some(wiki("Alice_W")))
 
         val result = linkWith("wikimedia", alice)
 
         // linked, but the name is not set by the link: a page asks
-        redirectLocation(result) === Some(routes.OAuthController.wikiAccountPage("42").url)
+        redirectLocation(result) === Some(routes.OAuthController.wikiAccountPage(subj("42")).url)
         User.findById(alice.getId).flatMap(_.wikiAccount) must beNone
         val here = sessionOf(result)
         val page =
-          call(controller.wikiAccountPage("42"), get("/oauth/wiki-account?subject=42", session = here).withCSRFToken)
+          call(controller.wikiAccountPage(subj("42")),
+            get(s"/oauth/wiki-account?subject=${subj("42")}", session = here).withCSRFToken)
         status(page) === OK
-        contentAsString(page) must contain("Alice W")
+        contentAsString(page) must contain(wiki("Alice W"))
 
         // the POST names the identity only; a name in the form is ignored
         val set = call(controller.setWikiAccount(),
           FakeRequest(POST, "/oauth/wiki-account")
-            .withSession(here.data.toSeq: _*).withFormUrlEncodedBody("subject" -> "42", "wikiAccount" -> "Someone Else"))
+            .withSession(here.data.toSeq: _*).withFormUrlEncodedBody("subject" -> subj("42"),
+              "wikiAccount" -> "Someone Else"))
         flash(set).get(OAuthController.FlashSuccess) === Some("oauth.linked.wiki.set")
         val reloaded = User.findById(alice.getId).get
-        reloaded.wikiAccount === Some("Alice W")
+        reloaded.wikiAccount === Some(wiki("Alice W"))
         reloaded.wikiAccountVerified must beTrue
         // this browser stays signed in with the new version; the other session ends
         actsAs(Session(here.data ++ sessionOf(set).data)) === Some(alice.getId)
@@ -608,23 +620,24 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "not offer another name than an organizer-set wiki account; verify the same one (B4)" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
-      val alice = verified(Unique.email("alice"), wikiAccount = Some("Alice Admin Set"))
-      wikimedia.profile = ExternalProfile("wikimedia", "42", username = Some("Alice W"))
+      val alice = verified(Unique.email("alice"), wikiAccount = Some(wiki("Alice Admin Set")))
+      wikimedia.profile = ExternalProfile("wikimedia", subj("42"), username = Some(wiki("Alice W")))
 
       flash(linkWith("wikimedia", alice)).get(OAuthController.FlashSuccess) === Some("oauth.linked.wiki.other")
-      User.findById(alice.getId).flatMap(_.wikiAccount) === Some("Alice Admin Set")
+      User.findById(alice.getId).flatMap(_.wikiAccount) === Some(wiki("Alice Admin Set"))
       // nor through the page or its POST
       val here = signedInAs(alice)
-      flash(call(controller.wikiAccountPage("42"), get("/oauth/wiki-account?subject=42", session = here)))
+      flash(
+        call(controller.wikiAccountPage(subj("42")), get(s"/oauth/wiki-account?subject=${subj("42")}", session = here)))
         .get(OAuthController.FlashError) === Some("oauth.wiki.ask.organizer")
       flash(call(controller.setWikiAccount(),
         FakeRequest(POST, "/oauth/wiki-account").withSession(here.data.toSeq: _*)
-          .withFormUrlEncodedBody("subject" -> "42")))
+          .withFormUrlEncodedBody("subject" -> subj("42"))))
         .get(OAuthController.FlashError) === Some("oauth.wiki.ask.organizer")
-      User.findById(alice.getId).flatMap(_.wikiAccount) === Some("Alice Admin Set")
+      User.findById(alice.getId).flatMap(_.wikiAccount) === Some(wiki("Alice Admin Set"))
 
-      val bob = verified(Unique.email("bob"), wikiAccount = Some("Bob W"))
-      wikimedia.profile = ExternalProfile("wikimedia", "43", username = Some("Bob_W"))
+      val bob = verified(Unique.email("bob"), wikiAccount = Some(wiki("Bob W")))
+      wikimedia.profile = ExternalProfile("wikimedia", subj("43"), username = Some(wiki("Bob_W")))
       flash(linkWith("wikimedia", bob)).get(OAuthController.FlashSuccess) === Some("oauth.linked")
       User.findById(bob.getId).get.wikiAccountVerified must beTrue
     }
@@ -632,18 +645,18 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "not set a wiki account another account has, nor another user's identity's name" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      val bob = verified(Unique.email("bob"), wikiAccount = Some("Alice W"))
-      wikimedia.profile = ExternalProfile("wikimedia", "42", username = Some("Alice W"))
+      val bob = verified(Unique.email("bob"), wikiAccount = Some(wiki("Alice W")))
+      wikimedia.profile = ExternalProfile("wikimedia", subj("42"), username = Some(wiki("Alice W")))
       val here = sessionOf(linkWith("wikimedia", alice))
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "77", bob.getId, username = Some("Bob Other")))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", subj("77"), bob.getId, username = Some(wiki("Bob Other"))))
 
       val set = call(controller.setWikiAccount(),
         FakeRequest(POST, "/oauth/wiki-account")
-          .withSession(here.data.toSeq: _*).withFormUrlEncodedBody("subject" -> "42"))
+          .withSession(here.data.toSeq: _*).withFormUrlEncodedBody("subject" -> subj("42")))
       flash(set).get(OAuthController.FlashError) === Some("oauth.linked.wiki.taken")
       val others = call(controller.setWikiAccount(),
         FakeRequest(POST, "/oauth/wiki-account")
-          .withSession(here.data.toSeq: _*).withFormUrlEncodedBody("subject" -> "77"))
+          .withSession(here.data.toSeq: _*).withFormUrlEncodedBody("subject" -> subj("77")))
       flash(others).get(OAuthController.FlashError) === Some("oauth.failed")
       User.findById(alice.getId).flatMap(_.wikiAccount) must beNone
     }
@@ -667,18 +680,18 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "refuse a link while the account has a password and an unverified email (B1)" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val claimed = account(Unique.email("claimed"), contest.id, "jury", verified = false)
-      google.profile = googleProfile("g-9", Unique.email("attacker", "gmail.com"))
+      google.profile = googleProfile(subj("g-9"), Unique.email("attacker", "gmail.com"))
 
       flash(linkStart("google", claimed)).get(OAuthController.FlashError) === Some("oauth.link.unverified")
-      UserIdentityJdbc.find("google", "g-9") must beNone
+      UserIdentityJdbc.find("google", subj("g-9")) must beNone
     }
 
     "let root link from its profile, then sign in through that identity (B2)" in testDbApp { implicit app =>
       val root = verifiedRoot()
-      google.profile = googleProfile("g-root", Unique.email("root.personal", "gmail.com"))
+      google.profile = googleProfile(subj("g-root"), Unique.email("root.personal", "gmail.com"))
 
       flash(linkWith("google", root)).get(OAuthController.FlashSuccess) === Some("oauth.linked")
-      UserIdentityJdbc.find("google", "g-root").map(_.userId) === Some(root.getId)
+      UserIdentityJdbc.find("google", subj("g-root")).map(_.userId) === Some(root.getId)
       actsAs(sessionOf(signIn("google", good))) === Some(root.getId)
     }
 
@@ -694,8 +707,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
       val bob = verified(Unique.email("bob"))
-      UserIdentityJdbc.create(UserIdentity("google", "a-1", alice.getId))
-      UserIdentityJdbc.create(UserIdentity("google", "b-1", bob.getId))
+      UserIdentityJdbc.create(UserIdentity("google", subj("a-1"), alice.getId))
+      UserIdentityJdbc.create(UserIdentity("google", subj("b-1"), bob.getId))
 
       def unlink(subject: String) =
         call(
@@ -705,13 +718,13 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
             .withFormUrlEncodedBody("subject" -> subject)
         )
 
-      flash(unlink("b-1")).get(OAuthController.FlashError) === Some("oauth.failed")
-      UserIdentityJdbc.find("google", "b-1") must beSome
+      flash(unlink(subj("b-1"))).get(OAuthController.FlashError) === Some("oauth.failed")
+      UserIdentityJdbc.find("google", subj("b-1")) must beSome
 
       val other = signedInAs(User.findById(alice.getId).get)
-      val done = unlink("a-1")
+      val done = unlink(subj("a-1"))
       flash(done).get(OAuthController.FlashSuccess) === Some("oauth.unlinked")
-      UserIdentityJdbc.find("google", "a-1") must beNone
+      UserIdentityJdbc.find("google", subj("a-1")) must beNone
       // every other session ends (B5); this browser keeps the new version
       actsAs(other) must beNone
       actsAs(Session(signedInAs(alice).data ++ sessionOf(done).data)) === Some(alice.getId)
@@ -721,19 +734,19 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       testDbApp { implicit app =>
         implicit val contest: ContestJury = newContest()
         val alice = verified(Unique.email("alice"))
-        UserIdentityJdbc.create(UserIdentity("google", "a-1", alice.getId))
+        UserIdentityJdbc.create(UserIdentity("google", subj("a-1"), alice.getId))
 
         val holder = new AccountRowHolder(alice.getId)
         holder.hold()
         val (waited, identitiesFree, done) = againstHeldRow(alice.getId, holder)(
           call(controller.unlink("google"),
             FakeRequest(POST, "/oauth/google/unlink").withSession(signedInAs(alice).data.toSeq: _*)
-              .withFormUrlEncodedBody("subject" -> "a-1"))
+              .withFormUrlEncodedBody("subject" -> subj("a-1")))
         )
 
         (waited === "LOCK WAIT") and (identitiesFree must beTrue) and
           (flash(done).get(OAuthController.FlashSuccess) === Some("oauth.unlinked")) and
-          (UserIdentityJdbc.find("google", "a-1") must beNone)
+          (UserIdentityJdbc.find("google", subj("a-1")) must beNone)
       }
   }
 
@@ -741,19 +754,19 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "not be linked again by a first sign-in's email, only from the profile (F2)" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
-      google.profile = googleProfile("g-1", alice.email)
+      google.profile = googleProfile(subj("g-1"), alice.email)
       actsAs(sessionOf(signIn("google", good))) === Some(alice.getId)
 
       val unlinked = call(controller.unlink("google"),
         FakeRequest(POST, "/oauth/google/unlink")
-          .withSession(signedInAs(alice).data.toSeq: _*).withFormUrlEncodedBody("subject" -> "g-1"))
+          .withSession(signedInAs(alice).data.toSeq: _*).withFormUrlEncodedBody("subject" -> subj("g-1")))
       flash(unlinked).get(OAuthController.FlashSuccess) === Some("oauth.unlinked")
 
       // whoever holds that Google account (a compromised one, say) can't sign back in by the email
       val again = signIn("google", good)
       flash(again).get(OAuthController.FlashError) === Some("oauth.unlinked.before")
       sessionOf(again).get(Secured.AccountId) must beNone
-      UserIdentityJdbc.find("google", "g-1") must beNone
+      UserIdentityJdbc.find("google", subj("g-1")) must beNone
 
       // its holder links it again from the profile; then it signs in
       val reloaded = User.findById(alice.getId).get
@@ -794,7 +807,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit val contest: ContestJury = newContest()
       val alice = verified(Unique.email("alice"))
       val gmail = Unique.email("alice", "gmail.com")
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId, email = Some(gmail)))
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), alice.getId, email = Some(gmail)))
 
       val page = contentAsString(call(profileController.editUser(alice.getId),
         get(s"/users/edit/${alice.getId}", session = signedInAs(alice)).withCSRFToken))
@@ -810,7 +823,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         implicit val contest: ContestJury = newContest()
         val alice = verified(Unique.email("alice"))
         UserIdentityJdbc.create(
-          UserIdentity("google", "g-1", alice.getId, email = Some(Unique.email("alice", "gmail.com"))))
+          UserIdentity("google", subj("g-1"), alice.getId, email = Some(Unique.email("alice", "gmail.com"))))
 
         val result = call(profileController.saveUser(),
           FakeRequest(POST, "/users/save").withHeaders(HOST -> Host).withSession(signedInAs(alice).data.toSeq: _*)
@@ -828,7 +841,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val invitee = TestData.createAccount(User("Ivy", Unique.email("typo"), password = None))
       val fixed = Unique.email("ivy")
       TestData.addMembership(invitee.getId, contest.getId, "jury")
-      UserIdentityJdbc.create(UserIdentity("google", "g-typo", invitee.getId))
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-typo"), invitee.getId))
 
       val result = call(profileController.saveUser(),
         FakeRequest(POST, "/users/save").withSession(
@@ -847,14 +860,14 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val root = verifiedRoot()
       val claimed = account(Unique.email("victim"), contest.id, "jury", verified = false)
       // a pre-S2 pre-claimer's Google account
-      UserIdentityJdbc.create(UserIdentity("google", "g-attacker", claimed.getId))
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-attacker"), claimed.getId))
       val (_, token) = TestData.createLink(claimed.getId, AccountTokenJdbc.Invitation,
         claimed.email, contest.id, Some("jury"), root.id)
 
       AccountTokenService.acceptPasswordLink(token, hash("victims-password")).isRight must beTrue
 
       UserIdentityJdbc.findByUser(claimed.getId) must beEmpty
-      google.profile = googleProfile("g-attacker", Unique.email("attacker", "gmail.com"))
+      google.profile = googleProfile(subj("g-attacker"), Unique.email("attacker", "gmail.com"))
       sessionOf(signIn("google", good)).get(Secured.AccountId) must beNone
     }
 
@@ -862,7 +875,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit val contest: ContestJury = newContest()
       val root = verifiedRoot()
       val alice = verified(Unique.email("alice"))
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), alice.getId))
 
       val result = call(profileController.resetPassword(alice.getId),
         FakeRequest(POST, s"/users/${alice.getId}/password").withSession(signedInAs(root).data.toSeq: _*).withCSRFToken)
@@ -875,7 +888,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit val contest: ContestJury = newContest()
       val root = verifiedRoot()
       val alice = verified(Unique.email("alice"))
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), alice.getId))
       val before = User.findById(alice.getId).get.authVersion
 
       val result = call(profileController.resetPassword(alice.getId),
@@ -891,7 +904,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         implicit val contest: ContestJury = newContest()
         val root = verifiedRoot()
         val alice = verified(Unique.email("alice"))
-        UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
+        UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), alice.getId))
 
         // held once the link is mailed and recorded (its token's and its log row's writes, which read the account's row
         // in share mode, come before): the unlink comes after
@@ -921,7 +934,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit val contest: ContestJury = newContest()
       val root = verifiedRoot()
       val alice = verified(Unique.email("alice"))
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "777", alice.getId, username = Some("Alice")))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", subj("777"), alice.getId, username = Some(wiki("Alice"))))
       sql"UPDATE users SET email = '', password = NULL WHERE id = ${alice.getId}".update.apply()
       val before = User.findById(alice.getId).get.authVersion
 
@@ -929,27 +942,27 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         FakeRequest(POST, s"/users/${alice.getId}/password").withSession(signedInAs(root).data.toSeq: _*).withCSRFToken)
 
       status(result) === SEE_OTHER
-      UserIdentityJdbc.find("wikimedia", "777").map(_.userId) must beSome(alice.getId)
+      UserIdentityJdbc.find("wikimedia", subj("777")).map(_.userId) must beSome(alice.getId)
       User.findById(alice.getId).get.authVersion === before
     }
 
     "unlink a Wikimedia account when an admin changes the wiki account" in testDbApp { implicit app =>
       implicit val contest: ContestJury = newContest()
       val admin = verified(Unique.email("admin"), role = "admin")
-      val jane = verifyWiki(verified(Unique.email("jane"), role = "jury", wikiAccount = Some("Jane Doe")))
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "777", jane.getId, username = Some("Jane Doe")))
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", jane.getId))
+      val jane = verifyWiki(verified(Unique.email("jane"), role = "jury", wikiAccount = Some(wiki("Jane Doe"))))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", subj("777"), jane.getId, username = Some(wiki("Jane Doe"))))
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), jane.getId))
 
       val result = call(profileController.saveUser(),
         FakeRequest(POST, "/users/save").withSession(
           signedInAs(admin).data.toSeq :+ (Secured.CurrentContestId -> contest.getId.toString): _*)
           .withFormUrlEncodedBody("id" -> jane.getId.toString, "fullname" -> jane.fullname, "email" -> jane.email,
-            "wikiAccount" -> "Jane Roe", "roles" -> "jury", "contest" -> contest.getId.toString).withCSRFToken)
+            "wikiAccount" -> wiki("Jane Roe"), "roles" -> "jury", "contest" -> contest.getId.toString).withCSRFToken)
 
       status(result) === SEE_OTHER
-      User.findById(jane.getId).flatMap(_.wikiAccount) === Some("Jane Roe")
-      UserIdentityJdbc.find("wikimedia", "777") must beNone
-      UserIdentityJdbc.find("google", "g-1") must beSome
+      User.findById(jane.getId).flatMap(_.wikiAccount) === Some(wiki("Jane Roe"))
+      UserIdentityJdbc.find("wikimedia", subj("777")) must beNone
+      UserIdentityJdbc.find("google", subj("g-1")) must beSome
     }
   }
 }

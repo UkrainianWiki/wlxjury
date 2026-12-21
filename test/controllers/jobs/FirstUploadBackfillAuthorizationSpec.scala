@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FirstUploadBackfillHandler}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
@@ -23,7 +24,11 @@ import scala.concurrent.Future
   * and the signed out. Its job (no contest) is root's: its status, Retry and Cancel are refused to the
   * others as a missing job, and its card and button are on root's rounds page only.
   */
-class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
+class FirstUploadBackfillAuthorizationSpec extends AppDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the first uploads' backfill is one root-wide job with no contest, the rounds page shows its latest run, " +
+      "and the examples count every job of its kind"
 
   /** The example's contests, file and cast: the ids the database assigns, a unique page id and the cast's tag. */
   private final case class World(cast: AuthzCast, pageId: Long) {

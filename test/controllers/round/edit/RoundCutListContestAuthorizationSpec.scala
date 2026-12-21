@@ -32,6 +32,13 @@ import scala.jdk.CollectionConverters._
   */
 class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixtures {
 
+  /** The invariants of the rounds of the example's contests (and their other contests): other examples' rounds stay
+    * (testing practices §2.1a).
+    */
+  private def invariants(cs: PhaseContest*): Seq[RoundImageInvariants.Violation] =
+    cs.flatMap(c => c.id +: c.otherContest.map(_.getId).toSeq).distinct.flatMap(Round.findByContest(_))
+      .flatMap(r => RoundImageInvariants.violations(r.getId))
+
   private val CutList = "/admin/rounds/cut-list"
   private val Valid = Seq("1", "4", "5", "7", "8")
 
@@ -108,7 +115,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         forall(seen) { case (role, inA, inB, switched) =>
           ((role -> inB) === (role -> inA)) and (inA === Seq.fill(2)(s"200 cuts=${Valid.mkString(",")} link=true")) and
             ((role -> switched) === (role -> false))
-        } and (RoundImageInvariants.all() must beEmpty)
+        } and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -127,7 +134,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         } yield answer(cutList(app, Some(a.adminJuror.email), Some(current), body))
         val plainAdmin = answer(cutList(app, Some(a.admin.email), Some(a.id), newRound(a, prev)))
         (answers === Seq.fill(4)(s"200 cuts=${Valid.mkString(",")} link=false")) and
-          (plainAdmin === s"200 cuts=${Valid.mkString(",")} link=true") and (RoundImageInvariants.all() must beEmpty)
+          (plainAdmin === s"200 cuts=${Valid.mkString(",")} link=true") and (invariants(a, b) must beEmpty)
       }
     }
   }
@@ -166,7 +173,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         } yield (who, current == a.id, what, answer(cutList(app, Some(email), Some(current), body)))
         val signedOut = bodies.map { case (what, body) => what -> answer(cutList(app, None, None, body)) }
         (answers.filterNot(_._4 == "403 forbidden") must beEmpty) and
-          (signedOut.filterNot(_._2.startsWith("401")) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
+          (signedOut.filterNot(_._2.startsWith("401")) must beEmpty) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -183,7 +190,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
           email <- Seq(both.email, b.admin.email)
           current <- Seq(a.id, b.id)
         } yield answer(cutList(app, Some(email), Some(current), crafted))
-        (answers === Seq.fill(4)("403 forbidden")) and (RoundImageInvariants.all() must beEmpty)
+        (answers === Seq.fill(4)("403 forbidden")) and (invariants(a, b) must beEmpty)
       }
     }
 
@@ -205,7 +212,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
               (l must contain(s"targetContestId=${a.id} ")) and
               (l must contain(s"resource=\"round:${stored.getId}\"")) and
               (l must contain("reason=round_in_other_contest"))) and
-          (RoundImageInvariants.all() must beEmpty)
+          (invariants(a, b) must beEmpty)
       }
     }
 
@@ -228,7 +235,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val refused = post(None)
         val accepted = post(Some(sessionToken))
         (status(refused) === FORBIDDEN) and ((contentAsJson(refused) \ "error").as[String] === "csrf") and
-          (status(accepted) === OK) and (RoundImageInvariants.all() must beEmpty)
+          (status(accepted) === OK) and (invariants(a, b) must beEmpty)
       }
     }
   }

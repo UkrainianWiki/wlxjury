@@ -8,6 +8,7 @@ import play.api.libs.json.Json
 import scalikejdbc.{DB, SQL}
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.CleanTablesEachExample
 import testkit.DbSpec
 import testkit.TestData
 
@@ -17,7 +18,10 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
 
 /** The lists' half of "Update monuments", as a background job run inline over fake lists. */
-class MonumentListImportSpec extends DbSpec {
+class MonumentListImportSpec extends DbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the lists fill the monument table, keyed by the monuments' own ids, which the examples read; their jobs are counted by kind"
 
   private def contest(name: String, year: Int = 2025, country: String = "Ukraine",
       template: Option[String] = Some("Monument Ukraine")): ContestJury =

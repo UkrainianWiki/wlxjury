@@ -419,7 +419,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val previewWords = Seq("round.source.preview.tab.voted", "round.source.preview.tab.unvoted",
           "round.source.preview.counts.after.kept", "round.source.preview.counts.after.disqualified").map(m(_))
-        def jobs = sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().getOrElse(0L)
+        // the contest's jobs: other examples' jobs stay (testing practices §2.1a)
+        def jobs = sql"SELECT COUNT(*) FROM job WHERE contest_id = ${c.id}".map(_.long(1)).single().getOrElse(0L)
         val opened = judging.map { who =>
           val res = get(app, who, s"${tab(r, proposed)}&from=rules&$qs")
           (who, res, contentAsString(res))

@@ -18,8 +18,9 @@ class AccountTokenJdbcSpec extends DbSpec {
     sql"""INSERT INTO account_token (user_id, purpose, token_hash, email, role, expires_at)
             VALUES ($userId, $purpose, $hash, ${Unique.email("x")}, $role, NOW(3) + INTERVAL 1 DAY)""".update.apply()
 
-  private def count(): Option[Int] =
-    sql"SELECT COUNT(*) FROM account_token".map(_.int(1)).single()
+  /** The links of the example's account: the rows of other examples stay (testing practices §2.1a). */
+  private def count(userId: Long): Option[Int] =
+    sql"SELECT COUNT(*) FROM account_token WHERE user_id = $userId".map(_.int(1)).single()
 
   "the account_token table" should {
 
@@ -31,14 +32,14 @@ class AccountTokenJdbcSpec extends DbSpec {
         .filter { case ((purpose, role), i) => Try(insertToken(user.getId, purpose, role, f"$i%064d")).isFailure }
       insertToken(user.getId, "email_change", None, "a" * 64)
       insertToken(user.getId, "invitation", Some("organizer"), "b" * 64)
-      (refused.size === 5) and (count() === Some(2))
+      (refused.size === 5) and (count(user.getId) === Some(2))
     }
 
     "delete a deleted account's links with it" in {
       val user = TestData.createAccount(User("User", Unique.email("user")))
       insertToken(user.getId, "invitation", None, "c" * 64)
       sql"DELETE FROM users WHERE id = ${user.getId}".update.apply()
-      count() === Some(0)
+      count(user.getId) === Some(0)
     }
   }
 }

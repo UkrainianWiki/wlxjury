@@ -27,13 +27,14 @@ class VoteTableSpec extends DbSpec {
 
       sql"DELETE FROM images WHERE page_id = $p1".execute.apply()
 
-      selectionDao.findAll().map(_.pageId).toSet === Set(p2)
+      // the juror's votes: other examples' rows stay (testing practices §2.1a)
+      VoteJdbc.findAllBy(sqls.eq(VoteJdbc.defaultAlias.juryId, juror.getId)).map(_.pageId).toSet === Set(p2)
     }
 
     "refuse a vote row for an image that doesn't exist" in {
       // no such file: a page id below those Unique gives, which no example inserts
       (TestData.insertVote(404L, rate = 0, juryId = 1L, roundId = 1L) must throwA[SQLException]) and
-        (selectionDao.findAll() must beEmpty)
+        (VoteJdbc.findAllBy(sqls.eq(VoteJdbc.defaultAlias.pageId, 404L)) must beEmpty)
     }
 
     "have the same columns as vote_aside, in the same order" in {

@@ -83,7 +83,9 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
 
   private def jobStatus(id: Long): String = JobJdbc.findById(id).get.status
 
-  private def changeCount: Long = sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single().get
+  /** The change log of the example's contests: other examples' rows stay (testing practices §2.1a). */
+  private def changeCount(f: Fixture): Long =
+    sql"SELECT COUNT(*) FROM contest_change WHERE contest_id IN (${f.contest}, ${f.other})".map(_.long(1)).single().get
 
   private def abandon(app: Application, f: Fixture, email: Option[String], id: Long, reason: String = "Stuck")
       : Future[Result] = {
@@ -103,7 +105,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
         // done before anything is read
         val code = status(result)
         val entry = sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment, actor_id
-          FROM contest_change ORDER BY id DESC LIMIT 1""".map(rs =>
+          FROM contest_change WHERE contest_id = ${f.contest} ORDER BY id DESC LIMIT 1""".map(rs =>
           (rs.stringOpt(1), rs.stringOpt(2), rs.long(3))).single()
         def page(url: String) = contentAsString(route(app,
           FakeRequest(GET, url).withSession(Secured.UserName -> f.root.email,
@@ -125,14 +127,14 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val id = job(f)
-        val before = changeCount
+        val before = changeCount(f)
         val refused =
           Seq(f.cast.email("admin"), f.cast.email("other-admin"), f.cast.email("organizer"), f.cast.email("juror"),
             f.cast.email("inactive"), f.seriesAdmin.email).map(e => e -> status(abandon(app, f, Some(e), id)))
         val signedOut = abandon(app, f, None, id)
         (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue) and
-          (jobStatus(id) === JobStatus.Failed) and (changeCount === before)
+          (jobStatus(id) === JobStatus.Failed) and (changeCount(f) === before)
       }
     }
 
@@ -164,7 +166,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
         val running = job(f, status = JobStatus.Running)
         val early = job(f, committed = false)
         val failed = job(f)
-        val before = changeCount
+        val before = changeCount(f)
         def root(id: Long, reason: String = "Stuck") = abandon(app, f, Some(f.root.email), id, reason)
         val otherKind = status(root(fill))
         val whileRunning = root(running)
@@ -180,7 +182,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
               (flash(r).get("error") must beSome)) and
           (jobStatus(fill) === JobStatus.Failed) and (jobStatus(running) === JobStatus.Running) and
           (jobStatus(early) === JobStatus.Failed) and (jobStatus(
-            failed) === JobStatus.Failed) and (changeCount === before)
+            failed) === JobStatus.Failed) and (changeCount(f) === before)
       }
     }
   }
@@ -228,7 +230,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           val f = setUp()
           job(f)
           val r = f.round
-          val before = changeCount
+          val before = changeCount(f)
           val coi = save(app, f, r, "section" -> "coi", "excludeCoi" -> "true")
           val coiCode = status(coi)
           // a round given out has no re-apply (its one form only while set up): a post naming no section is stale
@@ -236,12 +238,12 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           val reappliedCode = status(reapplied)
           val nothingSaved =
             (Round.findById(r.getId).map(x => (x.name, x.excludeCoi)) must beSome((Some("Open"), false))) and
-              (changeCount === before)
+              (changeCount(f) === before)
           // the name alone: saved, as the directions, note and deadline would be
           val renamed = save(app, f, r)
           val renamedCode = status(renamed)
           val nameSaved = Round.findById(r.getId).flatMap(_.name)
-          val afterRename = changeCount
+          val afterRename = changeCount(f)
           // "Give out the files": refused in its section, nothing of the post saved
           val distributed = save(app, f, r, "section" -> "new-files", "name" -> "Renamed again", "newImages" -> "true")
           val distributedPage = contentAsString(distributed)
@@ -314,12 +316,12 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           else AverageRule.Sum
           def jobsOf(r: Long) = sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.long(1)).single().getOrElse(0L)
           val jobsBefore = jobsOf(held.getId)
-          val before = changeCount
+          val before = changeCount(f)
           // the round form's "Re-apply filters": its writes (alsoWrite) refused, the re-apply rolled back
           val reapplied = save(app, f, stored, "name" -> "Renamed", "reapply" -> "true", "averageRule" -> other.param)
           val reappliedCode = status(reapplied)
           val afterReapply =
-            (Round.findById(held.getId).map(x => (x.name, x.averageRule)), jobsOf(held.getId), changeCount)
+            (Round.findById(held.getId).map(x => (x.name, x.averageRule)), jobsOf(held.getId), changeCount(f))
           // the review page's Distribute with another score rule: refused, nothing written
           val distributed = service.distributeReviewed(held.getId, Some(f.root.getId), jurors = Some(Seq(juror.getId)),
             distribution = Some(1), averageRule = Some(other))
@@ -330,7 +332,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
               RoundJobGate.ScoreRuleKey, Seq(stored.number.toString, taking.number.toString))) and
             (Round.findById(held.getId).map(x => (x.averageRule, x.inReview)) must beSome(
               (stored.averageRule, true))) and
-            (jobsOf(held.getId) === jobsBefore) and (changeCount === before)
+            (jobsOf(held.getId) === jobsBefore) and (changeCount(f) === before)
         }
       }
 
@@ -360,7 +362,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           .get
         // the round taking its files has a half-applied change
         job(f, round = taking.getId)
-        val before = changeCount
+        val before = changeCount(f)
         val refused = ruleSave(other)
         val refusedCode = status(refused)
         val kept = Round.findById(first.getId).map(x => (x.worstMark, x.averageRule.param))
@@ -370,7 +372,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           (contentAsString(refused) must contain(s"while a change to round “Taking”, which takes its files")) and
           (kept must beSome((false, stored.averageRule.param))) and
           (status(same) === SEE_OTHER) and (Round.findById(first.getId).map(_.worstMark) must beSome(true)) and
-          (changeCount === before + 1)
+          (changeCount(f) === before + 1)
       }
     }
   }

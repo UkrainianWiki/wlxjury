@@ -137,8 +137,9 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       }
   }
 
-  private def rebalanceJobs(): Seq[Job] =
-    sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).list()
+  /** The rebalance jobs of the example's contest: other examples' jobs stay (testing practices §2.1a). */
+  private def rebalanceJobs(contestId: Long): Seq[Job] =
+    sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind} AND contest_id = $contestId".map(_.long(1)).list()
       .flatMap(JobJdbc.findById(_))
 
   // ── the add ────────────────────────────────────────────────────────────────
@@ -273,7 +274,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         (roundUser(r, y.getId) must beSome(true)) and (rows(r, y.getId).size === 2) and {
           // added again, already active: refused, no job
           val refused = refusedKey(service.add(Round.findById(r).get, y.getId, admin, signature(Round.findById(r).get)))
-          (refused must beSome(RoundRebalanceHandler.AlreadyJurorKey)) and (rebalanceJobs().size === 1) and
+          (refused must beSome(RoundRebalanceHandler.AlreadyJurorKey)) and (rebalanceJobs(
+            round.contestId).size === 1) and
             (rows(r, y.getId).size === 2)
         } and (RoundRebalanceService.setJurorActive(r, y.getId, active = false) must beTrue) and {
           // paused, then "Resume and give a fair share…": the rest only
@@ -401,7 +403,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         (frozenKey must beSome(RoundRebalanceHandler.FrozenKey)) and
         (legacyKey must beSome(RoundRebalanceHandler.LegacyKey)) and
         (busy must beAnInstanceOf[RoundRebalanceService.Busy]) and
-        (rebalanceJobs() must beEmpty) and (roundUser(r, y.getId) must beNone) and (flags(r) === (true -> 0))
+        (rebalanceJobs(round.contestId) must beEmpty) and (roundUser(r, y.getId) must beNone) and (flags(
+          r) === (true -> 0))
     }
 
     "refuse a juror of another contest, not a juror, an inactive member or unknown" in {
@@ -418,7 +421,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       sql"UPDATE user_contest SET role = 'no' WHERE user_id = ${y.getId}".update()
       val keys = Seq(other.getId, organizer.getId, y.getId, 99999L)
         .map(id => refusedKey(service.add(round, id, admin, signature(round))))
-      (keys === Seq.fill(4)(Some(RoundRebalanceHandler.NotJurorKey))) and (rebalanceJobs() must beEmpty)
+      (keys === Seq.fill(4)(Some(RoundRebalanceHandler.NotJurorKey))) and (rebalanceJobs(round.contestId) must beEmpty)
     }
 
     "refuse an active juror of the round on the page and the POST, writing nothing; a stopped one is offered" in {
@@ -440,14 +443,14 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         (outcome must beLike { case RoundRebalanceService.Refused(e) =>
           e.args === Seq(juror.fullname, round.number.toString)
         }) and
-        (rebalanceJobs() must beEmpty) and (roundUser(r, juror.getId) must beSome(true)) and
+        (rebalanceJobs(round.contestId) must beEmpty) and (roundUser(r, juror.getId) must beSome(true)) and
         (rows(r, juror.getId) === rowsBefore) and (flags(r) === (true -> 0)) and
         (jury.candidates.map(_.getId) must not(contain(juror.getId))) and
         (stopped.refusal must beNone) and (stopped.restart must beTrue) and
         (noRestart must beLike { case RoundRebalanceService.Refused(e) =>
           e.args === Seq(js(1).fullname, round.number.toString) and (e.key === RoundRebalanceHandler.StoppedJurorKey)
         }) and
-        (rebalanceJobs() must beEmpty) and (roundUser(r, js(1).getId) must beSome(false)) and
+        (rebalanceJobs(round.contestId) must beEmpty) and (roundUser(r, js(1).getId) must beSome(false)) and
         (juryAfter.candidates.map(_.getId) must not(contain(js(1).getId)))
     }
 
@@ -461,7 +464,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         val jury = service.jury(round)
         val preview = service.preview(round, nullJuror.getId)
         val noRestart = refusedKey(service.add(round, nullJuror.getId, admin, signature(round)))
-        val jobsBefore = rebalanceJobs().size
+        val jobsBefore = rebalanceJobs(round.contestId).size
         val restarted = queued(service.add(round, nullJuror.getId, admin, signature(round), restart = true))
         (jury.jurors.find(_.user.id == nullJuror.id).map(_.active) must beSome(false)) and
           (jury.candidates.map(_.getId) must not(contain(nullJuror.getId))) and
@@ -478,7 +481,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val shown = signature(round)
       TestData.setRoundUserActive(round.getId, js.head.getId, active = false)
       (service.add(round, y.getId, admin,
-        shown) === RoundRebalanceService.JuryChanged) and (rebalanceJobs() must beEmpty)
+        shown) === RoundRebalanceService.JuryChanged) and (rebalanceJobs(round.contestId) must beEmpty)
     }
 
     "refuse an active juror who lacks files (stopped while new files were distributed); stopped, a fair share gives only those" in {
@@ -501,7 +504,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val job = queued(service.add(fresh, late.getId, admin, signature(fresh), restart = true))
       (activePreview.refusal.map(_.key) must beSome(RoundRebalanceHandler.AlreadyJurorKey)) and
         (activePreview.files === 0L) and (activeAdd must beSome(RoundRebalanceHandler.AlreadyJurorKey)) and
-        (rowsActive === (1 to 4).map(file).zip(Seq(1, 0, 0, 0))) and (rebalanceJobs().size === 1) and
+        (rowsActive === (1 to 4).map(file).zip(Seq(1, 0, 0, 0))) and (rebalanceJobs(round.contestId).size === 1) and
         (preview.restart must beTrue) and (preview.files === 2L) and
         (RoundRebalanceHandler.filesGiven(JobJdbc.findById(job.id).get) === 2L) and
         (rows(r, late.getId) === ((1 to 4).map(file) ++ more.map(_.pageId)).zip(Seq(1, 0, 0, 0, 0, 0))) and
@@ -794,7 +797,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val (round, js, y, admin, _) = setUpN(6, 1, jurors = 2)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 100))
       (refusedKey(service.add(round, y.getId, admin, signature(round), Seq(js.head.getId, admin.getId))) must
-        beSome(RoundRebalanceHandler.DonorKey)) and (rebalanceJobs() must beEmpty)
+        beSome(RoundRebalanceHandler.DonorKey)) and (rebalanceJobs(round.contestId) must beEmpty)
     }
 
     "keep every vote cast while it moves: a donor's on a moved file is refused, none lost or duplicated" in {
@@ -1366,7 +1369,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         // after the first give committed, between steps: the job running, the round frozen by it
         h.afterGive = Some(1 -> (() => {
           held += roundState(r)
-          scheduler.cancel(rebalanceJobs().head.id)
+          scheduler.cancel(rebalanceJobs(round.contestId).head.id)
         }))
         val job = queued(service.add(round, y.getId, admin, signature(round)(service)))
         (held.toSeq aka s"stopped=$stopped: frozen at Cancel" must_==

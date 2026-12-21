@@ -7,6 +7,7 @@ import org.specs2.specification.AfterAll
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.{FakeWikimedia, LocalImageCacheService}
+import testkit.CleanTablesEachExample
 import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
@@ -15,7 +16,11 @@ import testkit.Unique
   * ([[LocalImageCacheService.servedWidths]]); another width is redirected to the nearest of them,
   * not scaled again on every request (P5). Wikimedia is a local server ([[FakeWikimedia]]).
   */
-class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
+class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the proxy finds a stored file by its title, and the examples' files share fixed titles (Gone, New_file): " +
+      "another example's file of the title would be found"
 
   override protected def before: Any = {
     super.before

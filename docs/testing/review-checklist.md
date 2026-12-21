@@ -28,7 +28,9 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] A rule two saves apply is one value; where its copies differed, the differences are recorded
   for the maintainer's decision (§1.6).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
-  app truncates (§2.1).
+  app commits (§2.1), beside the rows of the examples before it: it reads and asserts on its own rows
+  (its contest, rounds, accounts, page ids), a negative scoped by every value the request carried;
+  a spec whose point is the whole table mixes in `CleanTablesEachExample` with its reason (§2.1a).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).
 - [ ] The spec seeds what it reads; a raw `INSERT INTO vote` keeps `round_image` (§2.5).
 - [ ] A new example that fakes only Commons, the monument lists or a category's files does it on

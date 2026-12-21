@@ -404,7 +404,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
-        val criterion = CriterionJdbc.add("Composition", None).toOption.get
+        val criterion = CriterionJdbc.add(Unique.name("Composition"), None).toOption.get
         def row(id: Long): Map[String, String] = SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map {
           case (k, v) =>
             k -> String.valueOf(v)
@@ -884,7 +884,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbAppFaking(Fakes.offline) { app =>
         val c = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
-        val criterion = CriterionJdbc.add("Composition", None).toOption.get.id
+        val criterion = CriterionJdbc.add(Unique.name("Composition"), None).toOption.get.id
         val prev = roundIn(c, Phase.Stopped).getId
         val excl = roundIn(c, Phase.Stopped).getId
         // what each section may change: its own columns, the jobs its button queues (what a job then writes to the row,

@@ -94,9 +94,13 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
   private def reloaded(user: User): User = User.findById(user.getId).get
 
-  private def tokenRows: List[(String, String, Option[String])] =
-    sql"SELECT token_hash, purpose, role FROM account_token ORDER BY id".map(rs =>
-      (rs.string(1), rs.string(2), rs.stringOpt(3))).list()
+  /** The links sent to `emails` or held by their accounts: the example's own, as other examples' rows stay
+    * (testing practices §2.1a).
+    */
+  private def tokenRows(emails: String*): List[(String, String, Option[String])] =
+    sql"""SELECT token_hash, purpose, role FROM account_token
+          WHERE email IN ($emails) OR user_id IN (SELECT id FROM users WHERE email IN ($emails)) ORDER BY id"""
+      .map(rs => (rs.string(1), rs.string(2), rs.stringOpt(3))).list()
 
   "sign-up" should {
     "be gone: no route, and no link on the login page" in {
@@ -107,7 +111,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
           FakeRequest(POST, "/signup").withFormUrlEncodedBody(
             "login" -> newEmail, "password" -> "p", "repeat.password" -> "p"))
           .get) === NOT_FOUND
-        User.count() === 0L
+        User.findByEmail(newEmail) must beEmpty
 
         val login = route(app, FakeRequest(GET, "/auth").withCSRFToken).get
         status(login) === OK
@@ -133,7 +137,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         roles(created.getId) === Seq(UserContest(created.getId, contestId, "jury"))
         mail.recipients === Seq(newEmail)
         val token = mail.lastToken
-        tokenRows === List((AccountTokenService.hash(token), AccountTokenJdbc.Invitation, None))
+        tokenRows(newEmail, admin.email) === List((AccountTokenService.hash(token), AccountTokenJdbc.Invitation, None))
         sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
           .map(_.long(1)).single() === Some(0L)
         User.login(newEmail, "") must beNone
@@ -221,7 +225,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
           contentAsString(result)
         }
         bodies.distinct.size === 1
-        User.findAll().flatMap(_.password).size === 1 // the admin's only
+        // none of the links set a password: the example's accounts have none
+        Seq(aEmail, bEmail, c2Email).flatMap(User.findByEmail(_)).flatMap(_.password) must beEmpty
       }
     }
 
@@ -268,7 +273,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         roles(claimed.getId) must beEmpty
         User.login(victimEmail, "claimer-password").map(Secured.inCurrentContest(_, None).contestId) ===
           Some(None)
-        tokenRows.map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, Some("jury")))
+        tokenRows(victimEmail, admin.email).map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, Some("jury")))
         mail.recipients === Seq(victimEmail)
 
         // the users page lists the pending invitation
@@ -314,7 +319,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         roles(claimed.getId) must beEmpty
         AccountTokenJdbc.findByUser(claimed.getId).map(t => (t.purpose, t.contestId)) ===
           Seq((AccountTokenJdbc.Invitation, Some(contestId)))
-        tokenRows.map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, Some("jury")))
+        tokenRows(victimEmail, root.email).map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, Some("jury")))
 
         status(accept(mail.lastToken, "owner-password")) === SEE_OTHER
         roles(claimed.getId) === Seq(UserContest(claimed.getId, contestId, "jury"))
@@ -344,7 +349,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         status(addTo("999", newEmail)) === NOT_FOUND
         roles(claimed.getId) must beEmpty
         User.findByEmail(newEmail) must beEmpty
-        tokenRows must beEmpty
+        tokenRows(victimEmail, newEmail, root.email) must beEmpty
         mail.recipients must beEmpty
       }
     }
@@ -367,7 +372,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         roles(placeholder.getId) === Seq(UserContest(placeholder.getId, contestId, "organizer"))
         reloaded(verified).password === verified.password
         // the passwordless account joins at once, and gets an invitation to set its password
-        tokenRows.map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, None))
+        tokenRows(verifiedEmail, placeholderEmail, admin.email).map(r => (r._2, r._3)) ===
+          List((AccountTokenJdbc.Invitation, None))
         mail.sent.filter(_._4.contains("/invitation/")).map(_._2.email).toSeq === Seq(placeholderEmail)
         // counted as joined, not invited: the role is given already, the invitation only sets a password
         val text = flash(passwordless).get("users-added").get
@@ -517,7 +523,9 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
           contain("Not added yet, as the wiki account is on an account that has not verified it: 1."))
         roles(claimer.getId) must beEmpty
         mail.sent must beEmpty
-        User.findAll().size === 2
+        // no account added for the wiki account: the claimer's only
+        sql"SELECT id FROM users WHERE REPLACE(wiki_account, '_', ' ') = $victimWiki".map(_.long(1)).list() ===
+          List(claimer.getId)
 
         // a role without access: harmless, joins
         status(importUsers(mail, admin, contestId, s"User:$victimWiki", "board")) === SEE_OTHER
@@ -823,7 +831,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
           r
         }
         flash(result).get("users-added") must beSome(contain("Invitations that could not be sent: 1."))
-        tokenRows.size === 1
+        tokenRows(newEmail, admin.email).size === 1
         lines must contain(beMatching("account_token_created purpose=invitation tokenId=\\d+ accountId=\\d+ .*"))
         lines must contain(beMatching("account_mail_failed purpose=invitation tokenId=\\d+ accountId=\\d+ error=.*"))
         lines.filter(_.contains("@")) must beEmpty

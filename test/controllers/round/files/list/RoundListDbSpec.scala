@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import org.scalawiki.wlx.dto.Monument
 import play.api.mvc.Flash
-import scalikejdbc.SQL
+import scalikejdbc.{SQL, scalikejdbcSQLInterpolationImplicitDef}
 import testkit.TestData
 import testkit.{DbSpec, Unique}
 
@@ -399,7 +399,7 @@ class RoundListDbSpec extends DbSpec {
       TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new Monument(id = id, name = s"Monument $id", page = "Test")))
-      SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()
+      sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6) WHERE id IN (${images.flatMap(_.monumentId)})".update()
       val other =
         TestData.createAccount(User("fullname1", Unique.email("juror1"), None, Set("jury"), contestId = contest.id))
       val votes = Seq(Seq(3, 0), Seq(0, 2), Seq(5, 5), Seq(1, 1))

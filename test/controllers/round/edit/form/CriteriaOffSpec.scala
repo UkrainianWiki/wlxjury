@@ -353,12 +353,14 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
       offApp { app =>
         val f = fixture()
         val a = f.a
-        val before = CriterionJdbc.all()
+        // a name of the example's own: the catalogue is the database's, other examples' criteria stay (testing §2.1a)
+        val name = Unique.name("Composition")
         val answers = Seq("admin", "root").map(f.email).map { email =>
           (status(get(app, email, a.getId, s"/admin/criteria?contestId=${a.getId}")),
-            status(post(app, email, a.getId, "/admin/criteria", "name" -> "Composition")))
+            status(post(app, email, a.getId, "/admin/criteria", "name" -> name)))
         }
-        (answers === Seq((NOT_FOUND, NOT_FOUND), (NOT_FOUND, NOT_FOUND))) and (CriterionJdbc.all() === before)
+        (answers === Seq((NOT_FOUND, NOT_FOUND), (NOT_FOUND, NOT_FOUND))) and
+          (CriterionJdbc.all().map(_.fallbackName) must not(contain(name)))
       }
     }
 
@@ -366,18 +368,20 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
       offApp { app =>
         val f = fixture()
         val a = f.a
-        val before = CriterionJdbc.all()
+        // names of the example's own: the catalogue is the database's, other examples' criteria stay (testing §2.1a)
+        val (name, signedOutName) = (Unique.name("Composition"), Unique.name("X"))
         val refused = Seq("juror1", "organizer", "inactive").map(f.email).map { email =>
           (status(get(app, email, a.getId, "/admin/criteria")),
-            status(post(app, email, a.getId, "/admin/criteria", "name" -> "Composition")))
+            status(post(app, email, a.getId, "/admin/criteria", "name" -> name)))
         }
         val otherContest = status(get(app, f.email("admin"), a.getId, s"/admin/criteria?contestId=${f.b.getId}"))
         val signedOut = route(app,
-          FakeRequest(POST, "/admin/criteria").withFormUrlEncodedBody("name" -> "X")
+          FakeRequest(POST, "/admin/criteria").withFormUrlEncodedBody("name" -> signedOutName)
             .withHeaders(ACCEPT -> "text/html").withCSRFToken)
           .get
         (refused === Seq.fill(3)((FORBIDDEN, FORBIDDEN))) and (otherContest === FORBIDDEN) and
-          (status(signedOut) === SEE_OTHER) and (CriterionJdbc.all() === before)
+          (status(signedOut) === SEE_OTHER) and
+          (CriterionJdbc.all().map(_.fallbackName) must not(containAnyOf(Seq(name, signedOutName))))
       }
     }
   }

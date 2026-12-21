@@ -23,7 +23,8 @@ class ContestSpec extends DbSpec with Mockito with JuryTestHelpers {
       val contestService = new ContestService(bot, tx = PoolTxRunner)
       contestService.importContests("Category:Wiki Loves Earth 2013 in Ukraine")
 
-      val contests = contestDao.findAll()
+      // the contests of its category (no other spec imports it): other examples' rows stay (testing practices §2.1a)
+      val contests = contestDao.findAll().filter(_.images.contains(imagesCategory.title))
       contests.size === 1
       val c = contests.head
       c.id must beSome

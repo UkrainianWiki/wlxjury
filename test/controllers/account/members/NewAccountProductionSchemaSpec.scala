@@ -13,6 +13,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.UserService
+import testkit.CleanTablesEachExample
 import testkit.Fixtures.adminContest
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
@@ -27,7 +28,10 @@ import scala.concurrent.Future
   * them. On that shape, after V98, the add form (mail off and on, a wiki account only) and an
   * import create the accounts without a password (NULL, the code's "none").
   */
-class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
+class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "it alters users.password back to production's NOT NULL of before V98, which the accounts without a password other examples left refuse"
 
   import UsersPasswordNullableMigration.{productionShape, restore, run => v98}
 

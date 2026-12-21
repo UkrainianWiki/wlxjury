@@ -164,7 +164,11 @@ class DiagnosticsApiSpec extends AppDbSpec {
         status(r) === OK
         val body = json(r)
         (body \ "hours").as[Int] === 24
-        val contests = (body \ "contests").as[JsArray].value.toSeq
+        // the report is every contest of the window: the example's (other examples' rows stay, testing practices §2.1a)
+        val ownIds = Set(n.contest, slow, quiet, old).map(_.getId)
+        def own(report: JsValue) =
+          (report \ "contests").as[JsArray].value.toSeq.filter(c => ownIds((c \ "contest" \ "id").as[Long]))
+        val contests = own(body)
         contests.map(c => (c \ "contest" \ "id").as[Long]) === Seq(n.contest.getId, slow.getId, quiet.getId)
         contests.map(c => (c \ "outcome").as[String]) === Seq("fail", "warn", "pass")
         val nepalJobs = (contests.head \ "jobs").as[JsArray].value
@@ -180,7 +184,7 @@ class DiagnosticsApiSpec extends AppDbSpec {
 
         // a wider window takes the older round change
         val week = json(get(app, "/api/diagnostics/recent?hours=168", as = Some(rootUser)))
-        ((week \ "contests")(0) \ "roundChanges").as[JsArray].value.map(c => (c \ "number").as[Long]) === Seq(1L, 2L)
+        (own(week).head \ "roundChanges").as[JsArray].value.map(c => (c \ "number").as[Long]) === Seq(1L, 2L)
       }
     }
 

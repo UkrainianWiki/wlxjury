@@ -23,6 +23,7 @@ import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, AddFromContest, UserService}
 import services.{AccountTokenService, LinkHost, PasswordHasher}
+import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
@@ -40,7 +41,10 @@ import scala.concurrent.Future
   * jurors, other contests' admins and signed-out users get nothing; a source the admin doesn't
   * administer, or an id that is not one of its members, is a 404.
   */
-class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
+class AddFromContestSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "root's sources are every other contest of the database: an example needs them all retired, which only its own can be"
 
   private def join(user: User, contestId: Long, role: String): User = {
     TestData.addMembership(user.getId, contestId, role)

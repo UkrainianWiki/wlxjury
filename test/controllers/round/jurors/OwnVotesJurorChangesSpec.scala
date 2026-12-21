@@ -148,8 +148,9 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
   private def said(result: Future[Result]): String = s"${status(result)} ${flash(result).get("success").getOrElse("")}"
 
-  private def latestJob(): Long =
-    sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
+  /** The example's contest's latest job: other examples' jobs stay (testing practices §2.1a). */
+  private def latestJob()(implicit fx: Fx): Long =
+    sql"SELECT MAX(id) FROM job WHERE contest_id = ${fx.contestId}".map(_.long(1)).single().get
 
   private val Ids = Set("roundId", "jurorId", "fromId")
 

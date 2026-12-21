@@ -2,11 +2,15 @@ package db.scalikejdbc
 package user
 
 import controllers.Theme
+import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
-class UserDbSpec extends RollbackDbSpec {
+class UserDbSpec extends RollbackDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "userDao.findAll() is under test: the fresh table empty"
 
   "fresh database" should {
     "be empty" in new AutoRollbackDb {

@@ -5,13 +5,17 @@ import org.intracer.wmua.Image
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.CleanTablesEachExample
 import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
 
 import java.time.Instant
 
-class FirstUploadBackfillSpec extends DbSpec {
+class FirstUploadBackfillSpec extends DbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "the backfill (one root-wide job) asks Commons for every file of the database: its steps, batches and coverage count them all"
 
   private val first = Instant.parse("2020-05-01T12:00:00Z")
   private def answered(id: Long) =

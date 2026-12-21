@@ -195,17 +195,19 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest()
         val admin = ac.admin
         val contestId = ac.contest.getId
+        // a wiki account of the example's own: it is the account's login, and other examples' accounts stay
+        val wikiName = Unique.name("Wiki juror")
         val wiki = TestData.createAccount(
-          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some("Wiki juror")))
+          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(wikiName)))
         val mail = new RecordingMail
         usersPage(mail, admin, contestId) must contain(routes.UserController.shareInvitation(wiki.getId, contestId).url)
 
         val Seq(token) = linksIn(shareInvitation(mail, admin, wiki.getId, contestId))
-        contentAsString(invitationPage(token)) must contain("Your wiki account, Wiki juror, is your login.")
+        contentAsString(invitationPage(token)) must contain(s"Your wiki account, $wikiName, is your login.")
         val accepted = accept(token, "wiki-password")
         status(accepted) === SEE_OTHER
-        session(accepted).get(Secured.UserName) must beSome("Wiki juror")
-        User.login("Wiki juror", "wiki-password").flatMap(_.id) === wiki.id
+        session(accepted).get(Secured.UserName) must beSome(wikiName)
+        User.login(wikiName, "wiki-password").flatMap(_.id) === wiki.id
       }
     }
   }
@@ -535,7 +537,9 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val outsider = account(outsiderEmail, Some(otherId), "jury")
         TestData.addMembership(otherRoot.getId, contestId, "jury")
         val mail = new RecordingMail
-        def links = sql"SELECT COUNT(*) FROM account_token WHERE shared".map(_.long(1)).single()
+        // the links of the example's contests' members: other examples' rows stay (testing practices §2.1a)
+        def links = sql"""SELECT COUNT(*) FROM account_token WHERE shared AND user_id IN
+          (SELECT user_id FROM user_contest WHERE contest_id IN ($contestId, $otherId))""".map(_.long(1)).single()
 
         // refused: 403 through the denial page
         status(shareReset(mail, admin10, coAdmin.getId, Some(contestId))) === FORBIDDEN // another admin
@@ -725,8 +729,10 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest()
         val admin = ac.admin
         val contestId = ac.contest.getId
+        // a wiki account of the example's own: it is the account's login, and other examples' accounts stay
+        val wikiName = Unique.name("Wiki juror")
         val wiki = TestData.createAccount(
-          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some("Wiki juror")))
+          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(wikiName)))
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val mail = new RecordingMail
@@ -736,7 +742,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
         val page = contentAsString(call(controller.users(Some(contestId)),
           FakeRequest(GET, s"/admin/users?contestId=$contestId").signedInAs(admin, Some(contestId)).withCSRFToken))
-        page must contain("Signs in with Wikimedia, as Wiki juror")
+        page must contain(s"Signs in with Wikimedia, as $wikiName")
         page must not(contain(routes.UserController.shareInvitation(wiki.getId, contestId).url))
         val refused = call(controller.shareInvitation(wiki.getId, contestId),
           FakeRequest(POST, s"/users/${wiki.getId}/invitation/share?contestId=$contestId").signedInAs(admin,
@@ -753,8 +759,10 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest()
         val admin = ac.admin
         val contestId = ac.contest.getId
+        // a wiki account of the example's own: it is the account's login, and other examples' accounts stay
+        val wikiName = Unique.name("Wiki juror")
         val wiki = TestData.createAccount(
-          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some("Wiki juror")))
+          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(wikiName)))
         val mail = new RecordingMail
         val Seq(token) = linksIn(shareInvitation(mail, admin, wiki.getId, contestId)) // not offered yet
         val settings = new OAuthSettings(Configuration.from(Map(

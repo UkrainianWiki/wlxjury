@@ -2,6 +2,7 @@ package db.scalikejdbc
 package vote
 
 import org.intracer.wmua.Vote
+import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
 import testkit.TestData
 import testkit.Unique
@@ -9,7 +10,10 @@ import testkit.Unique
 import java.sql.SQLException
 import java.time.ZonedDateTime
 
-class SelectionSpec extends RollbackDbSpec {
+class SelectionSpec extends RollbackDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "selectionDao.findAll() is under test: the fresh table empty, then exactly the votes inserted, in their order"
 
   private val time: ZonedDateTime = TestDb.now
 

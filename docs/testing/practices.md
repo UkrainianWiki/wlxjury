@@ -30,12 +30,12 @@ theme-modes invariants in `98a8a79e:docs/plans/2026-10-31-theme-modes-and-design
 ## 1. Layers
 
 **1.1 Put a test in the lowest layer that can show the behaviour.** *Why:* a unit spec runs in
-milliseconds; a spec through the router starts an app and truncates tables.
+milliseconds; a spec through the router starts an app and seeds its rows.
 
 | Layer | Where, how | Use it for |
 |---|---|---|
 | Unit | specs2/munit without a database (`views.*` renders, `CsvSpec`, `CommonsLoginSpec`) | pure logic, a template's output, parsing |
-| DB spec | `SharedTestDb`: `testkit.RollbackDbSpec` with `AutoRollbackDb` (or `dbTest`), or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
+| DB spec | `SharedTestDb`: `testkit.RollbackDbSpec` with `AutoRollbackDb` (or `dbTest`), or `testkit.DbSpec`'s committed examples (§1.4, §2) | DAOs, SQL, transactions, migrations |
 | Play-app spec | `testkit.AppDbSpec` (§1.4): `testDbApp { implicit app => }`; a fake Commons by `testDbAppFaking` (§2.6); a custom config by an implicit `cfg` map, or one app a spec's examples share: `db.scalikejdbc.OwnDbApp` | controllers, services wired by Guice |
 | Router + CSRF | `CsrfTestApp.withCsrfApp` (the CSRF filter on; the test config has it off) | POSTs with and without the token, `Csrf-Token` headers |
 | Production filters | `security.ProductionFilters.withSharedApp`; `withApp` / `withAppWith` / `OwnApp` for app-level state | CSP, allowed hosts, security headers, `SecurityHeadersSpec`, `LoginCsrfSpec` |
@@ -71,8 +71,8 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
 | `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
 | `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (one cleanup, `buildFixture` once) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
-| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
-| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`); no truncation, not `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
+| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`); not `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 
 The database bases give a spec's reads and writes outside a transaction an implicit auto session,
 as the DAOs' defaults once did (the explicit-sessions plan's `readers-no-default`): `s` in `DbSpec`
@@ -94,7 +94,8 @@ reader under test runs in the app's read anyway). A wrapper only where it does s
 transaction (a lock spec, a hook), where a local `implicit s` would otherwise take the write.
 
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
-before each example overrides `before` and calls `super.before`; more before the first, `beforeAll`
+before each example overrides `before` and calls `super.before`; one whose examples still need empty
+tables mixes in `testkit.CleanTablesEachExample` with its reason (§2.1a); more before the first, `beforeAll`
 and `super.beforeAll()`; a rolling-back spec whose examples must not overlap says `sequential`
 itself. A spec on the database extends one of these, never `Specification` or `PlaySpecification`
 with `TestDb`, `PlayTestDb` or its own truncation (`testkit.SpecBasesSpec`, §11); one that differs
@@ -389,66 +390,96 @@ other unique value written to the database (a fixture's own, not from `Unique`);
 written to the database (`Image(501L, …)` inserted, `insertImagesFor(1L)`); an id chosen as "no such
 row", which stays below the database's first id, 1,000,000 (999, 999999); a direct DAO call with an
 id (`ContestJuryJdbc.create(Some(10), …)`); and the whole-table statements (`findAll()`, a count of
-every row, a cleanup inside an example), the testing plan's `cleanup-per-fork` and `serial-group`
-(§12 `fixed-ids`). A spec
+every row, a cleanup inside an example): scoped to the example's rows, or the spec cleans before each
+example with its reason (§2.1a). A spec
 that asserts a migration's behaviour on known ids (`FlywayUpgradeSpec`'s databases of its own,
 `VoteGalleryIndexSpec`'s scratch database) keeps them, with the reason beside them. *Why:* examples running at once share one database: two
 inserts of contest 10 or of `admin@example.com` are a duplicate key, and in rolled-back examples a
 deadlock between InnoDB's locks on the key (the test-cost plan's parallel spike, 2026-12-20). `Unique`
-is a counter per JVM: each test JVM has its own database (§8.5), whose rows a cleanup once per fork
-will keep, so a value never comes back within the JVM.
+is a counter per JVM: each test JVM has its own database (§8.5), whose rows stay to the fork's end
+(the cleanup runs once per fork, §2.1a), so a value never comes back within the JVM.
 
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
 `new AutoRollbackDb { }` (specs2, in a `testkit.RollbackDbSpec`) or `dbTest { session => }`
 (`AutoRollbackMunitDb`). Anything that
-goes through a service, `autoSession` or a Play app: `BeforeAll` +
-`BeforeEach(SharedTestDb.truncateAll())`, which `testkit.DbSpec` gives (§1.4). *Why:*
-`autoSession` opens its own connection and sees only committed data, so an outer rollback
-transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `TestData.addRoundUsers`).
+goes through a service, `autoSession` or a Play app commits: `testkit.DbSpec` or `testkit.AppDbSpec`
+(§1.4), whose examples run beside the rows of the examples before them, the tables emptied once per
+fork (§2.1a). *Why:* `autoSession` opens its own connection and sees only committed data, so an outer
+rollback transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`,
+`TestData.addRoundUsers`).
 
 | Scenario | Approach |
 |---|---|
 | Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `new AutoRollbackDb { }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
-| Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
+| Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.beforeExample())`; the example's rows are its own (§2.1a) |
 | Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
 | Tests through the Play app whose examples only read | extend `testkit.ReadOnlyFixtureSpec[F]`: the fixture built once (`buildFixture`), `readApp { app => }` (§2.1b) |
-| Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app; for examples that share the config, `private val own = new OwnDbApp(cfg)`, `own { app => }`, stopped in `afterAll` (`own.stop()`; several: `OwnDbApp.stopAll`): one app per spec, truncated per call (§2.6) |
-| Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
+| Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app; for examples that share the config, `private val own = new OwnDbApp(cfg)`, `own { app => }`, stopped in `afterAll` (`own.stop()`; several: `OwnDbApp.stopAll`): one app per spec, its caches reset per call (§2.6) |
+| Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, its caches reset per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
 
-**2.1a The cleanup and its guard.** `SharedTestDb.truncateAll()` (and `SharedPlayApp.truncateAll()`,
-the same) empties only the tables that have rows. The tables come from the schema
-(`information_schema`, read once after the migrations), not a hand list, so a new migration's table
-is cleaned without a change here. One statement counts every table's rows, up to 1,001. A table
-with rows gets a `DELETE` under `SET STATEMENT foreign_key_checks = 0` (a `TRUNCATE` above 1,000
-rows); an empty one gets nothing. The caches keyed by ids (`RoundImageCounts`, `RegionCountCache`)
-are cleared. `SharedTestDb.keptTables` names the tables left as the migrations made them, each with
-its reason: Flyway's history, the shipped criteria (`criterion` loses only the rows a test added),
-and the one-row tables of V80 and V81. The rolled-back examples (`AutoRollbackDb`, `dbTest`) call
-it too; when nothing was committed, it is that one count.
+**2.1a The cleanup, once per fork, and its guard.** The tables are emptied once per test JVM, at the
+first use of its database (`SharedTestDb.init()`), not before each example: an example's committed
+rows stay beside those of the examples before it, to the fork's end. It is isolated by the ids the
+database assigns and the unique values of `testkit.Unique` (§1.9a): it reads and asserts on its own
+rows (its contest, rounds, accounts, page ids), never on a whole table. A whole-table statement is
+scoped to the example's rows where that keeps what it tests: `findAll()` or a count filtered by the
+example's contest, round, accounts or page ids; "exactly N rows" as N of the example's; a `DELETE` or
+`UPDATE` with the example's scope. A negative ("none written") is scoped by every value the request
+carried, so that it still fails when the code writes a row for the example. Before each example
+`SharedTestDb.beforeExample()` resets only the id-keyed caches (`RoundImageCounts`,
+`RegionCountCache`) and the shared app's Wikimedia (§2.6) (`DbSpec`'s `before`, `AutoRollbackDb`,
+`dbTest`, `testDbApp` and its variants, `OwnDbApp`'s and `ProductionFilters`' apps), and refuses to
+go on beside a lock spec's stuck operation (`HeldRoundLock`).
+- **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, a root-wide
+  view or job that takes every row, a key of the whole table such as a category's title or a
+  monument's id, a check that nothing at all was written), the spec mixes in
+  `testkit.CleanTablesEachExample` with its reason (`cleanTablesReason`; for munit,
+  `AutoRollbackMunitDb.cleanTablesReason`), and the cleanup runs before each of its examples and once
+  more after its last (a step, also after a failure), so what it wrote that the whole table keys on (a
+  root-wide job left running, a fixed title) doesn't reach the specs after it. Such a spec runs alone (the serial group, the explicit-sessions plan's §7): its cleanup deletes the rows
+  of any example beside it. So do the specs and fixtures that call `SharedTestDb.truncateAll()`
+  themselves, and `ReadOnlyFixtureSpec`'s build (§2.1b).
+- **The cleanup:** `SharedTestDb.truncateAll()` (and `SharedPlayApp.truncateAll()`, the same) empties
+  only the tables that have rows. The tables come from the schema (`information_schema`, read once
+  after the migrations), not a hand list, so a new migration's table is cleaned without a change
+  here. One statement counts every table's rows, up to 1,001. A table with rows gets a `DELETE`
+  under `SET STATEMENT foreign_key_checks = 0` (a `TRUNCATE` above 1,000 rows); an empty one gets
+  nothing. The id-keyed caches are cleared. `SharedTestDb.keptTables` names the tables left as the
+  migrations made them, each with its reason: Flyway's history, the shipped criteria (`criterion`
+  loses only the rows a test added), and the one-row tables of V80 and V81.
 - **The guard:** after a delete, the count runs again; every cleaned table must be empty and every
   kept table at its row count after the migrations, or the example fails with the tables and their
-  counts. A committed write from anywhere (an `autoSession` call inside a rolled-back example, a
-  job's thread) is rows in the next count, so it is cleaned and checked.
+  counts: a write while it ran (a job's thread left running) shows there.
 - **Ids:** after the migrations every table's `AUTO_INCREMENT` is set to 1,000,000
-  (`SharedTestDb.FirstId`). A `DELETE` keeps it, so generated ids grow from there over a JVM's
-  examples (a `TRUNCATE` sets it back to 1,000,000). They never meet the small ids specs choose
-  (contest 10, a missing round 999999), whatever ran before in the fork, and a spec that assumes
-  ids from 1 fails every time, not in one order only (§2.5).
+  (`SharedTestDb.FirstId`). Neither the cleanup's `DELETE` nor its `TRUNCATE` (which sets the
+  counter back to where it was) resets it, so generated ids grow from there over a JVM's examples
+  and never come back. They never meet the small ids specs choose (a missing round 999999),
+  whatever ran before in the fork, and a spec that assumes ids from 1 fails every time, not in one
+  order only (§2.5).
+- **The rows a fork keeps:** they grow until the next cleanup (a `CleanTablesEachExample` spec's, or one
+  inside an example): measured 2026-12-22 in one fork per chunk of the suite (5,858 examples in three
+  forks), the data directory was 141–165 MB at each fork's end on the container's 1 GB tmpfs (§2.2), and
+  the forks ran 7,609 `DELETE`s instead of master's 33,032. The profile of
+  `-Dwlxjury.test.mariadb-args=…` (§8.6) writes each table's rows and bytes (`tables.tsv`) and the data
+  directory's size (`data-dir.txt`) at the fork's end.
 
-*Why:* a `TRUNCATE` re-creates the table's file, 0.7–1.5 ms even on an empty table; the 33
-`TRUNCATE`s of every call were 11 % of a one-fork run, and the hand list had missed `vote_orphan`,
-which the app writes ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12).
+*Why:* a cleanup between examples deletes the rows of the examples running beside it, so examples
+can't run at once while it does (the explicit-sessions plan's §7, `cleanup-per-fork`); and it cost
+about 2–4 ms an example (the three chunks 557–564 s on one fork each, 567–588 s with the cleanup
+before each example, alternately). The cleanup itself counts before it deletes because a
+`TRUNCATE` re-creates the table's file, 0.7–1.5 ms even on an empty table; the 33 `TRUNCATE`s of
+every call were 11 % of a one-fork run, and the hand list had missed `vote_orphan`, which the app
+writes ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12).
 
 **2.1b A spec whose examples only read builds its fixture once.** `testkit.ReadOnlyFixtureSpec[F]`
 cleans the tables once and calls the spec's `buildFixture(app)` once, before the first example
 (`beforeAll`); the examples read `fixture` and run on the shared app as it left it
 (`readApp { app => … }`, or `readAppFaking(fakes)` for §2.6's fakes), each with the caches a cleanup resets reset
 (`SharedTestDb.resetCaches`: the id-keyed caches and the app's Wikimedia). `testDbApp` and its
-variants clean the tables, so there they refuse, and so does every cleanup inside an example
-(`SharedTestDb.truncateAll`, `SharedPlayApp.truncateAll`, `ProductionFilters.withSharedApp` and
-`withApp`, so `withCsrfApp`: `SharedTestDb.refusingCleanups`). A failed build is every example's
+variants are a writing spec's, so there they refuse, and so does every cleanup inside an example
+(`SharedTestDb.truncateAll`, `SharedPlayApp.truncateAll`: `SharedTestDb.refusingCleanups`). A failed build is every example's
 error, with the build's own exception. A spec that mixes reads and writes splits in two:
 `<Name>ReadSpec` with the examples that only read on the common fixture, the rest in `<Name>Spec`
 (an `AppDbSpec`).
@@ -620,7 +651,7 @@ scope starts); a spec's own `DB.localTx` (not marked); and the deliberate second
 refusal on purpose forgets it (`NestedBorrows.forget()`, `NestingGuardSpec`).
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
-ids start at 1,000,000, §2.1a) or on rows another spec left; `AutoRollbackDb` empties the database before each example (`a65e165c`). A
+ids start at 1,000,000, §2.1a) or on rows another spec left or didn't: the rows of the examples before it stay (§2.1a), so it reads its own. A
 spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundImageJdbc.sync`
 ([db](../db/practices.md) §3.7).
 
@@ -633,9 +664,9 @@ spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundIma
 `testDbAppFaking(SharedWikimedia.Fakes.commons(fake)) { implicit app => }`, adding
 `.withMonumentLists(lists)` and `.withCategoryFiles(category => ids)` as needed (a source left out
 refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
-- **When they hold:** `testDbAppFaking` truncates first (`SharedPlayApp.truncateAll`, as
-  `testDbApp` does), then sets the fakes for its body, and resets them when the body ends, also on a
-  failure: nothing outlives its example, so a spec that uses `SharedPlayApp.app` without a truncate
+- **When they hold:** `testDbAppFaking` resets first (`SharedTestDb.beforeExample`, as `testDbApp`
+  does), then sets the fakes for its body, and resets them when the body ends, also on a
+  failure: nothing outlives its example, so a spec that uses `SharedPlayApp.app` without these
   (`ReadinessDatabaseSpec`) still gets no fakes, and its sources refuse.
 - **A caught refusal fails the example:** every refusal is recorded, and an example scope
   (`LiveWikimedia.checked`: `testDbApp`, `testDbAppFaking`, `testDbAppWith`, an `OwnDbApp`'s call,
@@ -647,8 +678,9 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
   forgets them when it starts (a config's `testDbApp` included); a truncate inside the body keeps them.
   `ProductionFilters`' shared app and `OwnApp` also forget their caches of Wikimedia's answers before
   each example, as the shared app does.
-- **The reset:** every cleanup (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`,
-  `SharedTestDb.truncateAll`, `DbSpec`'s and `AutoRollbackDb`'s) resets them too, and clears what the
+- **The reset:** what runs before each example (`SharedTestDb.beforeExample`: `DbSpec`'s,
+  `AutoRollbackDb`'s, `testDbApp`'s and the other apps') and every cleanup (`SharedTestDb.truncateAll`,
+  `SharedPlayApp.truncateAll`) reset them too (`SharedTestDb.resetCaches`), and clear what the
   shared app's singletons keep of their answers: the category files that the cut picker and "Count
   new files" cache (`RoundDistributionHandler.forgetCategoryIds`), and the file checks' answers and
   the checks still waiting for their batch (`CommonsFileCheck.forget`). So one example's answers
@@ -1157,6 +1189,8 @@ the timeline is one JVM's. Take three things, none of them part of the default s
   - `SHOW GLOBAL STATUS` at its start, after the migrations and at the end;
   - with the Performance Schema on, `setup_consumers` and `events_statements_summary_by_digest`,
     read as root before the container stops.
+  - at the end, each table's rows, data and index bytes (`tables.tsv`, from `information_schema`: InnoDB's
+    row counts are estimates) and the data directory's size (`data-dir.txt`, `du -sk`), §2.1a.
 
   A full run has about 25,000 digests, because the migration specs' scratch schemas count apart, so
   the default table of 20,000 would overflow into its `NULL` row. The Performance Schema adds about
@@ -1583,11 +1617,12 @@ Ids continue the dependencies doc's T1–T4.
   `db-assigned-ids` guard (`createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` and
   `phaseContest(plain = true)` removed, `insertContest` without an id, `AuthzCast`'s `tag` required);
   review still checks literal emails and unique keys written to the database, "no such" ids below
-  1,000,000, direct DAO calls with an id and the whole-table statements (`cleanup-per-fork`,
-  `serial-group`). The job scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest
-  ids 1–3, fixed dedupe keys) and `TimestampDefaultsMigrationSpec`'s scratch databases
-  `v86_explicit` / `v86_implicit` keep fixed values. Fix: the scheduler's specs and the whole-table
-  statements with `cleanup-per-fork` and `serial-group`.
+  1,000,000, direct DAO calls with an id and the whole-table statements (§2.1a: scoped since
+  `cleanup-per-fork`, or the spec cleans before each example, `CleanTablesEachExample`). The job
+  scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest ids 1–3, fixed dedupe keys)
+  clean before each example, and `TimestampDefaultsMigrationSpec`'s scratch databases
+  `v86_explicit` / `v86_implicit` keep fixed values. Fix: the scheduler's specs on the database's
+  ids, which takes a scheduler that polls only its example's jobs.
 - **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
   browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
   its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and

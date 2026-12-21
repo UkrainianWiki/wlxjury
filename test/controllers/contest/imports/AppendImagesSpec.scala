@@ -63,9 +63,9 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
   }
 
   /** Imports `images` from a pasted list: what became of the contest's previous list. */
-  private def importListed(images: Seq[Image], contest: ContestJury): ImageService.ListCopy =
+  private def importListed(images: Seq[Image], contest: ContestJury, source: String): ImageService.ListCopy =
     new TestImportServices(new FakeCommonsSource(images.map(file)), Some(50)).imageService
-      .importFilesWithList(contest, category, images.map(_.title).mkString(System.lineSeparator))._2
+      .importFilesWithList(contest, source, images.map(_.title).mkString(System.lineSeparator))._2
 
   "importFiles" should {
 
@@ -159,15 +159,18 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       implicit val pages: Pages = Pages()
       val images = (11 to 13).map(id => image(id).copy(monumentId = None))
       val listed = image(21).copy(monumentId = None)
-      val contest = createContest()
+      // the example's own source: a category row of the shared title that other examples' contests
+      // have too is "of several contests", which is never copied
+      val source = Unique.name(category)
+      val contest = createContest(images = Some(source))
       // as before own categories: the contest's category is its source's, by title
-      val shared = TestData.findOrInsertCategory(category)
+      val shared = TestData.findOrInsertCategory(source)
       TestData.setContestCategory(contest.getId, shared)
       TestData.insertImages(images)
       TestData.addToCategory(shared, images)
       stored(contest) === images
 
-      importListed(Seq(listed), contest) === ImageService.ListCopy.Copied(
+      importListed(Seq(listed), contest, source) === ImageService.ListCopy.Copied(
         TestData.findOrInsertCategory(ImageService.ownCategory(contest.getId)))
       stored(contest) === images :+ listed
       imageDao.findByCategory(shared).map(_.pageId).sorted === images.map(_.pageId) // left as it was
@@ -180,24 +183,25 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       TestData.insertImages(images)
       // the row every unnamed import once shared (production's category 248), and a category two
       // contests have as theirs (a source set by title)
-      val blank =
-        sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply()
-      val shared = TestData.findOrInsertCategory(category)
+      val blank = categoryTitled("")
+      val source = Unique.name(category) // the example's own: its rows are compared below
+      val shared = TestData.findOrInsertCategory(source)
       Seq(blank, shared).foreach(TestData.addToCategory(_, images))
-      val (a, b, c) = (createContest(), createContest(), createContest())
+      val (a, b, c) = (createContest(images = Some(source)), createContest(images = Some(source)),
+        createContest(images = Some(source)))
       TestData.setContestCategory(a.getId, blank)
       TestData.setContestCategory(b.getId, shared)
       TestData.setContestCategory(c.getId, shared)
 
       forall(Seq(a, b)) { contest =>
-        importListed(Seq(listed), contest) === ImageService.ListCopy.NotCopied
+        importListed(Seq(listed), contest, source) === ImageService.ListCopy.NotCopied
         stored(contest) === Seq(listed) // only what it imports: the old list is not copied
         contestDao.findById(contest.getId).get.categoryId === Some(
           TestData.findOrInsertCategory(ImageService.ownCategory(contest.getId)))
-        importListed(Seq(listed), contest) === ImageService.ListCopy.Own // its own list now
+        importListed(Seq(listed), contest, source) === ImageService.ListCopy.Own // its own list now
       }
       // the old rows are left as they were, and so is the contest still on the shared one
-      Seq(blank, shared).map(imageDao.findByCategory(_).map(_.pageId).sorted) === Seq.fill(2)(images.map(_.pageId))
+      Seq(blank, shared).map(inCategory) === Seq.fill(2)(images.map(_.pageId))
       stored(c) === images
     }
 
@@ -269,7 +273,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
 
       stored(contest).map(_.pageId) === Seq(pages(11), pages(12), pages(13))
       selectionDao.byRound(round).map(_.pageId) === Seq(pages(11))
-      sql"SELECT COUNT(*) FROM vote_aside".map(_.int(1)).single() === Some(0)
+      sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $round".map(_.int(1)).single() === Some(0)
     }
 
     "remember the former title of a file renamed on Commons" in {
@@ -325,7 +329,9 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       services.scheduler.retry(job.id) must beRight
       JobJdbc.findById(job.id).get.status === JobStatus.Done
       stored(contest) === images
-      ImageJdbc.findAll().size === images.size
+      // no duplicates: the rows of the example's page ids are its files'
+      sql"SELECT COUNT(*) FROM images WHERE page_id BETWEEN ${pages(0)} AND ${pages(Pages.Size - 1)}"
+        .map(_.int(1)).single() === Some(images.size)
     }
 
     "set the contest's source" in {
@@ -404,7 +410,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
         val old = (1 to 3).map(id => image(id).copy(monumentId = None))
         TestData.insertImages(old)
         val shared = before.map { title =>
-          val id = sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply()
+          val id = categoryTitled(title)
           TestData.addToCategory(id, old)
           id
         }
@@ -422,10 +428,21 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
         categories === contests.map(c => Some(TestData.findOrInsertCategory(ImageService.ownCategory(c.getId))))
         categories.distinct must haveSize(2)
         contests.map(stored) === imported.map(Seq(_)) // nothing copied from the row they had
-        shared.map(imageDao.findByCategory(_).map(_.pageId).sorted) === shared.map(_ => old.map(_.pageId))
+        shared.map(inCategory) === shared.map(_ => old.map(_.pageId))
       }
     }
   }
+
+  /** The category of `title`, found or added: titles are unique, so the examples that use one share its row (the
+    * empty title's too: production's category 248, every unnamed import's once).
+    */
+  private def categoryTitled(title: String): Long =
+    sql"SELECT id FROM category WHERE title = $title".map(_.long(1)).single.apply()
+      .getOrElse(sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
+
+  /** The example's files in the category, by page id: other examples' files in a shared one are theirs. */
+  private def inCategory(id: Long)(implicit pages: Pages): Seq[Long] =
+    imageDao.findByCategory(id).map(_.pageId).filter(pages.contains).sorted
 
   /** The example's page ids: `pages(n)` is its file number `n`'s, from a block of its own (`Unique.pageIds`). */
   private final case class Pages(first: Long = Unique.pageIds(Pages.Size).head) {
@@ -433,6 +450,8 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       require(n >= 0 && n < Pages.Size, s"file number $n")
       first + n
     }
+
+    def contains(pageId: Long): Boolean = pageId >= first && pageId < first + Pages.Size
   }
 
   private object Pages {

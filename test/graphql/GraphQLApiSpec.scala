@@ -10,6 +10,7 @@ import scalikejdbc._
 import services.ApiTokenService
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
+import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.TestData
 import testkit.Unique
@@ -24,7 +25,10 @@ import scala.concurrent.duration._
   * filters, the series admins, the per-account limit of runs and the timeout. The examples that only
   * read are [[GraphQLApiReadSpec]]'s.
   */
-class GraphQLApiSpec extends AppDbSpec {
+class GraphQLApiSpec extends AppDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "root's contests are every contest of the database, a page of them by year with their total count, which the examples read whole"
 
   import GraphQLApiFixture.{
     bearer,

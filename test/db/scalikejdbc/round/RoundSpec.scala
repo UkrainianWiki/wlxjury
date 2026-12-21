@@ -4,14 +4,18 @@ package round
 import db.scalikejdbc.round.RoundSpec.round
 import org.intracer.wmua.ContestJury
 import org.intracer.wmua.{AverageRule, RejectedMode}
-import scalikejdbc.{DBSession, SQL}
+import scalikejdbc.{DBSession, SQL, scalikejdbcSQLInterpolationImplicitDef}
+import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
 import testkit.TestData
 
 import java.time.LocalDate
 import scala.util.Try
 
-class RoundSpec extends RollbackDbSpec {
+class RoundSpec extends RollbackDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "roundDao.findAll() is under test: the fresh table empty, then exactly the round inserted"
 
   /** The round in a contest of its own ([[TestDb.newContest]]). */
   private def ofNewContest(r: Round)(implicit session: DBSession): Round = r.copy(contestId = newContest().getId)
@@ -38,7 +42,7 @@ class RoundSpec extends RollbackDbSpec {
     "persist and reload the rounds to leave out (V95), in their order, none as NULL" in new AutoRollbackDb {
       val created = TestData.insertRound(ofNewContest(round.copy(excludeRounds = Seq(5L, 3L))))
       val none = TestData.insertRound(ofNewContest(round.copy(number = 2)))
-      val stored = SQL("SELECT id, exclude_rounds FROM round ORDER BY id")
+      val stored = sql"SELECT id, exclude_rounds FROM round WHERE id IN (${created.getId}, ${none.getId}) ORDER BY id"
         .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
       (roundDao.findById(created.getId).map(_.excludeRounds) === Some(Seq(5L, 3L))) and
         (roundDao.findById(none.getId).map(_.excludeRounds) === Some(Nil)) and
@@ -51,8 +55,9 @@ class RoundSpec extends RollbackDbSpec {
         coordinatorNote = Some("Note"), deadline = Some(deadline))))
       val none = TestData.insertRound(ofNewContest(round.copy(number = 2, directions = Some("  "))))
       val reloaded = roundDao.findById(created.getId)
-      val stored = SQL("SELECT directions, coordinator_note, deadline FROM round ORDER BY id")
-        .map(rs => (rs.stringOpt(1), rs.stringOpt(2), rs.stringOpt(3))).list()
+      val stored =
+        sql"SELECT directions, coordinator_note, deadline FROM round WHERE id IN (${created.getId}, ${none.getId}) ORDER BY id"
+          .map(rs => (rs.stringOpt(1), rs.stringOpt(2), rs.stringOpt(3))).list()
       // a change, then the same values again (no change), then cleared
       val changed = Round.setDetails(none.getId, Some("New"), None, Some(deadline.plusDays(1)))
       val same = Round.setDetails(none.getId, Some("New\r\n"), Some(""), Some(deadline.plusDays(1)))

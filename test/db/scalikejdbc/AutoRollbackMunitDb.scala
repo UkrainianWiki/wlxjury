@@ -22,10 +22,16 @@ trait AutoRollbackMunitDb extends FunFixtures with TestDb { self: FunSuite =>
     *  the original DB handle — it cannot be reconstructed from the session alone
     *  (`session.conn` is package-private in ScalikeJDBC).
     */
+  /** Why the suite's tests still need empty tables before each, if they do (a whole-table read under test, as
+    * `findAll()`): the cleanup (`SharedTestDb.truncateAll()`) then runs before each, as
+    * [[testkit.CleanTablesEachExample]]'s. Else the rows other specs committed stay (testing practices §2.1a).
+    */
+  protected def cleanTablesReason: Option[String] = None
+
   private val dbFixture: FunFixture[(DB, DBSession)] = FunFixture(
     setup = _ => {
       SharedTestDb.init()
-      SharedTestDb.truncateAll()
+      if (cleanTablesReason.isDefined) SharedTestDb.truncateAll() else SharedTestDb.beforeExample()
       val db = DB(ConnectionPool.borrow())
       db.begin()
       (db, db.withinTxSession())

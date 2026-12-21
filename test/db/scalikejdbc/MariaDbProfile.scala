@@ -16,7 +16,9 @@ import scala.util.Using
   * `--performance-schema=ON`), and the shared container of each fork writes, under
   * `target/test-profile/fork-<n>-<start>/`, `SHOW GLOBAL STATUS` when it started, after the
   * migrations and when the JVM ends, and, if the Performance Schema is on, its consumers and
-  * `events_statements_summary_by_digest` at the end (read as root before the container stops).
+  * `events_statements_summary_by_digest` at the end (read as root before the container stops); at the end too,
+  * each table's rows and bytes (`tables.tsv`: the rows a fork's run left, since the cleanup runs once per fork,
+  * testing practices §2.1a) and the data directory's size on its tmpfs (`data-dir.txt`, `du -sk`).
   */
 object MariaDbProfile {
 
@@ -36,10 +38,16 @@ object MariaDbProfile {
   def status(label: String, url: String, password: String): Unit =
     if (enabled) asRoot(url, password)(c => write(c, "SHOW GLOBAL STATUS", s"status-$label.tsv"))
 
-  /** The end of the run: the status, and the statement digests when the Performance Schema is on. */
-  def finish(url: String, password: String): Unit =
+  /** The end of the run: the status, the tables' rows and sizes, the data directory's size (`dataDir`, `du -sk`'s
+    * line, if it could be read), and the statement digests when the Performance Schema is on.
+    */
+  def finish(url: String, password: String, dataDir: => Option[String]): Unit =
     if (enabled) asRoot(url, password) { c =>
       write(c, "SHOW GLOBAL STATUS", "status-end.tsv")
+      write(c,
+        """SELECT TABLE_NAME, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH, DATA_FREE FROM information_schema.TABLES
+          |WHERE TABLE_SCHEMA = 'wlxjury' ORDER BY DATA_LENGTH + INDEX_LENGTH DESC""".stripMargin, "tables.tsv")
+      dataDir.foreach(line => Files.write(dir.resolve("data-dir.txt"), line.getBytes(StandardCharsets.UTF_8)))
       val on = Using.resource(c.createStatement())(s =>
         Using.resource(s.executeQuery("SELECT @@performance_schema"))(r => r.next() && r.getInt(1) == 1))
       if (on) {
