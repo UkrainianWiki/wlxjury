@@ -19,6 +19,7 @@ import services.jobs._
 import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
+import testkit.Unique
 
 import java.sql.SQLException
 
@@ -37,7 +38,7 @@ class JobControllerSpec extends AppDbSpec {
 
   private def setup(app: Application) = {
     val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     val scheduler = TestRoundServices.inlineScheduler(Crashing)
     val controller = new JobController(
       app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
@@ -102,7 +103,8 @@ class JobControllerSpec extends AppDbSpec {
         import play.api.libs.json.Json
         import scalikejdbc._
         val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val admin =
+          TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
         val round = TestData.insertRound(Round(None, 3, Some("Final"), contest.getId))
         def job(kind: String, subject: Option[Long], params: JsObject): Long = DB.localTx {
           implicit s =>
