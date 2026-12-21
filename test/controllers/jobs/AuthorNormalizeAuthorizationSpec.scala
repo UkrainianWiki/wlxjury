@@ -13,6 +13,7 @@ import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.member
+import testkit.Unique
 
 import scala.concurrent.Future
 
@@ -23,31 +24,40 @@ import scala.concurrent.Future
   */
 class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
 
-  private val contestId = 10L
+  /** The example's contest, file and accounts: the ids the database assigns, unique emails and page id. */
+  private final case class World(contestId: Long, pageId: Long, juror: String, organizer: String, admin: String,
+      root: String)
 
-  private def setUp(): Unit = {
-    createContests(contestId)
+  private def setUp(): World = {
+    val contestId = newContest().getId
+    val pageId = Unique.pageIds(1).head
     TestData.insertImages(
-      Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]"))))
-    member("juror@example.com", "jury", contestId)
-    member("organizer@example.com", "organizer", contestId)
-    member("admin@example.com", "admin", contestId)
-    TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+      Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480,
+        author = Some("[[User:Петро_Грушко|Петро]]"))))
+    val w = World(contestId, pageId, Unique.email("juror"), Unique.email("organizer"), Unique.email("admin"),
+      Unique.email("root"))
+    member(w.juror, "jury", contestId)
+    member(w.organizer, "organizer", contestId)
+    member(w.admin, "admin", contestId)
+    TestData.createAccount(User(w.root, w.root, None, Set(User.ROOT_ROLE), Some("hash")))
+    w
   }
 
   private def jobs(): Seq[(Option[Long], String)] =
     sql"SELECT contest_id, status FROM job WHERE kind = ${AuthorNormalizeHandler.Kind} ORDER BY id"
       .map(rs => rs.longOpt(1) -> rs.string(2)).list()
 
-  private def author(): Option[String] =
-    sql"SELECT author FROM images WHERE page_id = 1".map(_.stringOpt(1)).single().flatten
+  private def author(w: World): Option[String] =
+    sql"SELECT author FROM images WHERE page_id = ${w.pageId}".map(_.stringOpt(1)).single().flatten
 
-  private def signedIn[A](request: FakeRequest[A], email: Option[String]): FakeRequest[A] =
-    email.fold(request)(e => request.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contestId.toString))
+  private def signedIn[A](w: World, request: FakeRequest[A], email: Option[String]): FakeRequest[A] =
+    email.fold(request)(e =>
+      request.withSession(Secured.UserName -> e, Secured.CurrentContestId -> w.contestId.toString))
 
-  private def start(app: Application, email: Option[String]): Future[Result] =
+  private def start(app: Application, w: World, email: Option[String]): Future[Result] =
     route(app,
-      signedIn(FakeRequest(POST, "/admin/authors/normalize").withFormUrlEncodedBody("returnTo" -> "/admin/rounds"),
+      signedIn(w,
+        FakeRequest(POST, "/admin/authors/normalize").withFormUrlEncodedBody("returnTo" -> "/admin/rounds"),
         email).withCSRFToken)
       .get
 
@@ -55,52 +65,52 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
 
     "be started by root, with no contest, and run" in {
       testDbApp { app =>
-        setUp()
-        val result = start(app, Some("root@example.com"))
+        val w = setUp()
+        val result = start(app, w, Some(w.root))
         (status(result) === SEE_OTHER) and (redirectLocation(result) === Some("/admin/rounds")) and
-          (jobs() === Seq(None -> "done")) and (author() === Some("Петро Грушко"))
+          (jobs() === Seq(None -> "done")) and (author(w) === Some("Петро Грушко"))
       }
     }
 
     "be refused to a contest's admin, organizer and juror, and to the signed out" in {
       testDbApp { app =>
-        setUp()
-        (status(start(app, Some("admin@example.com"))) === FORBIDDEN) and
-          (status(start(app, Some("organizer@example.com"))) === FORBIDDEN) and
-          (status(start(app, Some("juror@example.com"))) === FORBIDDEN) and
-          (redirectLocation(start(app, None)) must not(beSome("/admin/rounds"))) and
-          (jobs() must beEmpty) and (author() === Some("[[User:Петро_Грушко|Петро]]"))
+        val w = setUp()
+        (status(start(app, w, Some(w.admin))) === FORBIDDEN) and
+          (status(start(app, w, Some(w.organizer))) === FORBIDDEN) and
+          (status(start(app, w, Some(w.juror))) === FORBIDDEN) and
+          (redirectLocation(start(app, w, None)) must not(beSome("/admin/rounds"))) and
+          (jobs() must beEmpty) and (author(w) === Some("[[User:Петро_Грушко|Петро]]"))
       }
     }
 
     "show its job's status as JSON to root only" in {
       testDbApp { app =>
-        setUp()
-        status(start(app, Some("root@example.com")))
+        val w = setUp()
+        status(start(app, w, Some(w.root)))
         val id = sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
         def poll(email: String) = route(app,
-          signedIn(
+          signedIn(w,
             FakeRequest(GET, s"/admin/jobs/$id")
               .withHeaders("X-Requested-With" -> "XMLHttpRequest"),
             Some(email)))
           .get
-        val asAdmin = poll("admin@example.com")
-        (status(poll("root@example.com")) === OK) and
-          ((contentAsJson(poll("root@example.com")) \ "kind").as[String] === AuthorNormalizeHandler.Kind) and
+        val asAdmin = poll(w.admin)
+        (status(poll(w.root)) === OK) and
+          ((contentAsJson(poll(w.root)) \ "kind").as[String] === AuthorNormalizeHandler.Kind) and
           (status(asAdmin) === NOT_FOUND) and ((contentAsJson(asAdmin) \ "error").as[String] === "job not found") and
-          (status(poll("organizer@example.com")) === NOT_FOUND)
+          (status(poll(w.organizer)) === NOT_FOUND)
       }
     }
 
     "need the CSRF token" in {
       withCsrfApp { app =>
-        setUp()
+        val w = setUp()
         val sessionToken = token(app)
         def send(body: (String, String)*) =
           route(app,
             FakeRequest(POST, "/admin/authors/normalize")
               .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-              .withSession(Secured.UserName -> "root@example.com", Secured.CurrentContestId -> contestId.toString,
+              .withSession(Secured.UserName -> w.root, Secured.CurrentContestId -> w.contestId.toString,
                 "csrfToken" -> sessionToken)
               .withFormUrlEncodedBody(body: _*))
             .get
@@ -112,19 +122,19 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
 
     "show the button and the latest run's result on the rounds page to root only" in {
       testDbApp { app =>
-        setUp()
+        val w = setUp()
         def page(email: String) = contentAsString(route(app,
-          signedIn(FakeRequest(GET, s"/admin/rounds?contestId=$contestId"),
+          signedIn(w, FakeRequest(GET, s"/admin/rounds?contestId=${w.contestId}"),
             Some(email)).withCSRFToken)
           .get)
-        val before = page("root@example.com")
-        status(start(app, Some("root@example.com")))
-        val after = page("root@example.com")
-        (page("admin@example.com") must not(contain("/admin/authors/normalize"))) and
+        val before = page(w.root)
+        status(start(app, w, Some(w.root)))
+        val after = page(w.root)
+        (page(w.admin) must not(contain("/admin/authors/normalize"))) and
           (before must contain("/admin/authors/normalize")) and
           (before must not(contain("author-normalize-status"))) and
           (after must contain("author-normalize-summary")) and (after must contain("1 author changed")) and
-          (page("admin@example.com") must not(contain("author-normalize")))
+          (page(w.admin) must not(contain("author-normalize")))
       }
     }
   }

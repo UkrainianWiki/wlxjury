@@ -8,7 +8,7 @@ import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.{AuthzCast, DbSpec, TestData}
+import testkit.{AuthzCast, DbSpec, TestData, Unique}
 
 /** A round held by a job of its own on the database, without the Play app: the start or stop saved during the job, as
   * read from the contest's change log. The examples that render the Rounds page or post a start or stop stay in
@@ -59,7 +59,7 @@ private[jobs] object RoundJobHoldFixture extends TestDb {
     val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
     // the inactive member: an admin of the other contest whose membership in this one has no role
     val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
-      root = false).create()
+      root = false, tag = Unique.tag()).create()
     Fixture(contest, cast.admin.get, cast.organizer, cast.juror, cast.otherAdmin, cast.inactive.get)
   }
 

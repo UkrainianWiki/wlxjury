@@ -11,7 +11,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.DeletedFiles
-import testkit.TestData
+import testkit.{TestData, Unique}
 import views.WikiLinks
 
 import scala.concurrent.Future
@@ -21,11 +21,15 @@ import scala.jdk.CollectionConverters._
 private[contest] object AuthorsFixture {
 
   final case class Fixture(contest: ContestJury, binary: Round, otherRound: Round, admin: User, organizer: User,
-      juror: User, otherOrganizer: User, root: User)
+      juror: User, otherOrganizer: User, root: User, pages: Seq[Long]) {
+
+    /** The page id of file `n` (1 to 7), in the order of [[build]]'s description. */
+    def p(n: Int): Long = pages(n - 1)
+  }
 
   val Petro = "Петро Грушко"
 
-  /** Contest A's category: 1 and 5 (deleted on Commons) by "Ivan", 2 by "ivan", 3 by "Iván",
+  /** Contest A's category, files 1-7 at unique page ids in that order: 1 and 5 (deleted on Commons) by "Ivan", 2 by "ivan", 3 by "Iván",
     * 4 by [[Petro]] (the organizer's wiki account `петро_Грушко`, normalized: a conflict of
     * interest), 6 by nobody, 7 by "O'Brien". Its yes/no round, one juror's: 1 and 4 yes, 2 and 7
     * no, 3 and 6 a vote yet to come. Contest B has an organizer and a round of its own. On empty
@@ -36,7 +40,7 @@ private[contest] object AuthorsFixture {
     val b = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     def user(name: String, role: String, contest: Option[ContestJury], account: Option[String] = None) =
       TestData.createAccount(
-        User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.flatMap(_.id),
+        User(name, Unique.email(name.toLowerCase), None, Set(role), contestId = contest.flatMap(_.id),
           wikiAccount = account))
     val admin = user("Admin", "admin", Some(a))
     // the wiki account as an admin may enter it: lowercase first letter, `_` for the space
@@ -44,18 +48,21 @@ private[contest] object AuthorsFixture {
     val juror = user("Juror", "jury", Some(a))
     val otherOrganizer = user("OrgB", "organizer", Some(b))
     val root = user("Root", "root", None)
-    val authors = Seq(1L -> Some("Ivan"), 2L -> Some("ivan"), 3L -> Some("Iván"), 4L -> Some(Petro), 5L -> Some("Ivan"),
-      6L -> None, 7L -> Some("O'Brien"))
+    val pages = Unique.pageIds(7)
+    def p(n: Int) = pages(n - 1)
+    val authors = Seq(p(1) -> Some("Ivan"), p(2) -> Some("ivan"), p(3) -> Some("Iván"), p(4) -> Some(Petro),
+      p(5) -> Some("Ivan"), p(6) -> None, p(7) -> Some("O'Brien"))
     val images = authors.map { case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = author) }
     TestData.addContestFiles(a.getId, images)
-    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(5L)))
+    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p(5))))
     val binary = TestData.insertRound(Round(None, 1, Some("Yes-no"), contestId = a.getId, active = true))
     val otherRound = TestData.insertRound(Round(None, 1, Some("B"), contestId = b.getId, active = true))
     TestData.addRoundUsers(binary, Seq(RoundUser(binary.getId, juror.getId, "jury", active = true)))
-    TestData.insertVotes(Seq(1L -> 1, 2L -> -1, 3L -> 0, 4L -> 1, 6L -> 0, 7L -> -1).map { case (id, rate) =>
-      Vote(images.find(_.pageId == id).get, juror, binary, rate)
+    TestData.insertVotes(Seq(p(1) -> 1, p(2) -> -1, p(3) -> 0, p(4) -> 1, p(6) -> 0, p(7) -> -1).map {
+      case (id, rate) =>
+        Vote(images.find(_.pageId == id).get, juror, binary, rate)
     })
-    Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root)
+    Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root, pages)
   }
 
   def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")

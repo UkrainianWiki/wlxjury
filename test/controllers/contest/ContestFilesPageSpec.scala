@@ -13,6 +13,7 @@ import services.imports.{ContestCountries, DeletedFiles}
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.Unique
 
 /** The contest's files, those deleted on Commons too, and a round's deleted ones; and the
   * round statistics' count of them.
@@ -22,33 +23,39 @@ class ContestFilesPageSpec extends AppDbSpec {
   private def image(id: Long, name: String) =
     Image(id, s"File:$name.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.jpg"), None, 800, 600)
 
-  private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, open: Long, finished: Long)
+  private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, open: Long, finished: Long,
+      pages: Seq[Long]) {
+
+    /** The page id of file `n` (1 to 18): Kept.jpg 1, Gone.jpg 2, the files the examples add from 3 up, in order. */
+    def p(n: Int): Long = pages(n - 1)
+  }
 
   /** Kept.jpg and Gone.jpg in the contest's category, voted on in an open and a finished
     * round; Gone.jpg deleted on Commons: its votes of the open round moved aside, those of
-    * the finished one kept.
+    * the finished one kept. Their page ids, and those of the files an example adds, unique (18 in a row).
     */
   private def fixture(): Fixture = {
-    implicit val contest: ContestJury = createContests(10).head
+    implicit val contest: ContestJury = newContest()
     // signed in by email: an address, else it is taken for a wiki account
-    def user(
-        role: String) = TestData.createAccount(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
+    def user(role: String) =
+      TestData.createAccount(User(role, Unique.email(role), None, Set(role), contestId = contest.id))
     val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(user)
     val open = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val finished = TestData.insertRound(Round(None, 2, None, contest.getId, createdAt = now, active = false)).getId
-    val files = Seq(image(1L, "Kept"), image(2L, "Gone"))
+    val pages = Unique.pageIds(18)
+    val files = Seq(image(pages(0), "Kept"), image(pages(1), "Gone"))
     TestData.insertImages(files)
-    for (pageId <- Seq(1L, 2L); round <- Seq(open, finished))
+    for (pageId <- files.map(_.pageId); round <- Seq(open, finished))
       TestData.insertVote(pageId, rate = 1, juryId = juror.getId, roundId = round)
     TestData.addToContestCategory(contest.getId, files)
-    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
-    Fixture(contest, admin, organizer, juror, open, finished)
+    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(pages(1))))
+    Fixture(contest, admin, organizer, juror, open, finished, pages)
   }
 
   /** A juror of another contest, never of the fixture's. */
   private def otherContestJuror(): User = {
-    val other = createContests(30).head
-    TestData.createAccount(User("stranger", "stranger@example.com", None, Set("jury"), contestId = other.id))
+    val other = newContest()
+    TestData.createAccount(User("stranger", Unique.email("stranger"), None, Set("jury"), contestId = other.id))
   }
 
   /** Adds files to the contest's category. */
@@ -76,8 +83,9 @@ class ContestFilesPageSpec extends AppDbSpec {
     */
   private def addRegionFiles(f: Fixture): Unit = {
     addFiles(f.contest,
-      (3L to 8L).map(id => image(id, s"File$id").copy(monumentId = Some(s"${if (id % 2 == 1) "07" else "14"}-101-000$id"))))
-    DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(5L, 6L)) }
+      (3 to 8).map(n =>
+        image(f.p(n), s"File$n").copy(monumentId = Some(s"${if (n % 2 == 1) "07" else "14"}-101-000$n"))))
+    DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(f.p(5), f.p(6))) }
   }
 
   /** A script request (region-menu.js's), signed in or not. */
@@ -118,7 +126,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         page must contain("Deleted on Commons<span class=\"wlx-count\"> 1</span>")
         page must contain("Kept.jpg")
         page must contain("Gone.jpg")
-        tiles(page) === List(1L, 2L)
+        tiles(page) === List(f.p(1), f.p(2))
         // the deleted file's mark (unitegallery.js shows it on its tile)
         """data-deleted="Deleted on Commons \d{4}-\d{2}-\d{2}"""".r.findAllIn(page).size === 1
         page must contain("/wikipedia/commons/thumb/a/ab/Gone.jpg/") // its cached thumbnail
@@ -128,7 +136,7 @@ class ContestFilesPageSpec extends AppDbSpec {
     "be laid out as a round's gallery: dark, the pager in the navbar, justified tiles opening the large view" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, (3L to 18L).map(id => image(id, s"File$id")))
+        addFiles(f.contest, (3 to 18).map(n => image(f.p(n), s"File$n")))
         val (_, page) = get(s"/contest/${f.contest.getId}/files", f.admin)
 
         // the sticky top bar (main.css wlx-topbar-sticky, topbar.js)
@@ -143,7 +151,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         // the pager in the navbar, above the page's content
         page.indexOf("""id="pagenav"""") must be_>(page.indexOf("<nav class=\"navbar"))
         page.indexOf("""id="pagenav"""") must be_<(page.indexOf("id=\"contest-files-head\""))
-        page must contain(s"""data-largeUrl="/contest/${f.contest.getId}/files/1"""")
+        page must contain(s"""data-largeUrl="/contest/${f.contest.getId}/files/${f.p(1)}"""")
         page must not contain "data-rate=" // a tile opens its large view's url as it is
       }
     }
@@ -151,8 +159,8 @@ class ContestFilesPageSpec extends AppDbSpec {
     "link a deleted file's page on Commons by its encoded title" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, Seq(image(3L, "Who is this?")))
-        DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(3L)) }
+        addFiles(f.contest, Seq(image(f.p(3), "Who is this?")))
+        DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(f.p(3))) }
         val (_, page) = get(s"/contest/${f.contest.getId}/files", f.admin)
 
         page must contain("""data-commonsUrl="https://commons.wikimedia.org/wiki/File%3AWho_is_this%3F.jpg"""")
@@ -164,12 +172,12 @@ class ContestFilesPageSpec extends AppDbSpec {
     "give unitegallery a tile's title as html, so markup and quotes in it stay text" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, Seq(image(3L, "St Andrew's & <i>b</i>")))
+        addFiles(f.contest, Seq(image(f.p(3), "St Andrew's & <i>b</i>")))
         val (_, page) = get(s"/contest/${f.contest.getId}/files", f.admin)
 
         // the alt as the browser decodes it is html (the text panels insert it with .html());
         // its text, which the thumbnail's alt gets (unitegallery.js htmlToText), is the title
-        val alt = Jsoup.parse(page).select("#gallery img[data-pageId=3]").attr("alt")
+        val alt = Jsoup.parse(page).select(s"#gallery img[data-pageId=${f.p(3)}]").attr("alt")
         alt === "File:St Andrew&#x27;s &amp; &lt;i&gt;b&lt;/i&gt;.jpg"
         Jsoup.parseBodyFragment(alt).body.text === "File:St Andrew's & <i>b</i>.jpg"
         Jsoup.parseBodyFragment(alt).select("i").size === 0
@@ -179,17 +187,17 @@ class ContestFilesPageSpec extends AppDbSpec {
     "give unitegallery a tile's description as html, the title and conflict lines escaped once more" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, Seq(image(3L, "A & <i>b</i>")))
+        addFiles(f.contest, Seq(image(f.p(3), "A & <i>b</i>")))
         // a conflict of interest whose account has markup in it: its "account — role" line
         val account = "Board <i>x</i> & y"
         TestData.createAccount(
           User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some(account)))
-        sql"UPDATE images SET author = $account WHERE page_id = 3".update()
+        sql"UPDATE images SET author = $account WHERE page_id = ${f.p(3)}".update()
         val (_, page) = get(s"/contest/${f.contest.getId}/files?coi=true", f.admin)
 
         // the attribute as the browser decodes it is html: unitegallery's text panels insert it
         // with .html() (docs/vendor/unitegallery.md §3; register N8)
-        val description = Jsoup.parse(page).select("#gallery img[data-pageId=3]").attr("data-description")
+        val description = Jsoup.parse(page).select(s"#gallery img[data-pageId=${f.p(3)}]").attr("data-description")
         description must startWith(
           "<b>File:A &amp; &lt;i&gt;b&lt;/i&gt;.jpg</b><br>Board &lt;i&gt;x&lt;/i&gt; &amp; y — ")
         val shown = Jsoup.parseBodyFragment(description)
@@ -202,13 +210,13 @@ class ContestFilesPageSpec extends AppDbSpec {
     "page the files in page id order" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, (3L to 18L).map(id => image(id, s"File$id")))
+        addFiles(f.contest, (3 to 18).map(n => image(f.p(n), s"File$n")))
         val (_, first) = get(s"/contest/${f.contest.getId}/files", f.admin)
         val (_, second) = get(s"/contest/${f.contest.getId}/files?page=2", f.admin)
 
         first must contain("All files<span class=\"wlx-count\"> 18</span>")
-        tiles(first) === (1L to 15L).toList
-        tiles(second) === List(16L, 17L, 18L)
+        tiles(first) === (1 to 15).map(f.p).toList
+        tiles(second) === List(f.p(16), f.p(17), f.p(18))
         // the page passes the pager its count, its page and its page URLs; how the pager renders
         // them (the page box and its URL with {page}, the other links) is views.gallery.PagerNavViewSpec's
         first must contain(s"""href="/contest/${f.contest.getId}/files?page=2" rel="next"""")
@@ -257,14 +265,14 @@ class ContestFilesPageSpec extends AppDbSpec {
         all must contain("""id="regionmenu"""")
         all must not contain "regionnav"
         counted(menuPlaces(all, "regionmenu", f.admin)) === Map(s"$base?region=07" -> 3, s"$base?region=14" -> 3)
-        tiles(all) === (1L to 8L).toList
+        tiles(all) === (1 to 8).map(f.p).toList
 
         val (_, region) = get(s"$base?region=07", f.admin)
-        tiles(region) === List(3L, 5L, 7L)
-        region must contain(s"""data-largeUrl="/contest/${f.contest.getId}/files/3?region=07"""")
+        tiles(region) === List(f.p(3), f.p(5), f.p(7))
+        region must contain(s"""data-largeUrl="/contest/${f.contest.getId}/files/${f.p(3)}?region=07"""")
 
         val (_, deleted) = get(s"$base?deleted=true&region=14", f.admin)
-        tiles(deleted) === List(6L)
+        tiles(deleted) === List(f.p(6))
         deleted must contain("""<span class="wlx-nav-label">Region:</span> <b class="wlx-truncate" title="14">14</b>""") // the region shown
         // the deleted files' regions
         counted(menuPlaces(deleted, "regionmenu", f.admin)) ===
@@ -280,17 +288,17 @@ class ContestFilesPageSpec extends AppDbSpec {
         // 3 and 4 by the board member: region 07 and 14
         TestData.createAccount(
           User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some("Board member")))
-        sql"UPDATE images SET author = 'Board member' WHERE page_id IN (3, 4)".update()
+        sql"UPDATE images SET author = 'Board member' WHERE page_id IN (${f.p(3)}, ${f.p(4)})".update()
         val base = s"/contest/${f.contest.getId}/files"
 
         val (_, coi) = get(s"$base?coi=true", f.admin)
-        tiles(coi) === List(3L, 4L)
+        tiles(coi) === List(f.p(3), f.p(4))
         coi must contain("""id="regionmenu"""")
         counted(menuPlaces(coi, "regionmenu", f.admin)) === Map(s"$base?region=07&coi=true" -> 1,
           s"$base?region=14&coi=true" -> 1)
 
         val (_, region) = get(s"$base?region=14&coi=true", f.admin)
-        tiles(region) === List(4L)
+        tiles(region) === List(f.p(4))
       }
     }
 
@@ -302,8 +310,8 @@ class ContestFilesPageSpec extends AppDbSpec {
                 monument_id_template = NULL WHERE id = ${f.contest.getId}""".update()
         addFiles(f.contest,
           Seq(
-            image(3L, "Lake").copy(monumentId = Some("26-103-0021")),
-            image(4L, "Forest").copy(monumentId = Some("61-101-0001"))))
+            image(f.p(3), "Lake").copy(monumentId = Some("26-103-0021")),
+            image(f.p(4), "Forest").copy(monumentId = Some("61-101-0001"))))
         val (_, page) = get(s"/contest/${f.contest.getId}/files", f.admin)
 
         menuPlaces(page, "regionmenu", f.admin).collect { case (name, Some(1), _) => name } must contain("Ternopil O.")
@@ -317,8 +325,8 @@ class ContestFilesPageSpec extends AppDbSpec {
                 WHERE id = ${f.contest.getId}""".update()
         addFiles(f.contest,
           Seq(
-            image(3L, "Synagogue").copy(monumentId = Some("99-141-2306")),
-            image(4L, "Church").copy(monumentId = Some("14-101-0001"))))
+            image(f.p(3), "Synagogue").copy(monumentId = Some("99-141-2306")),
+            image(f.p(4), "Church").copy(monumentId = Some("14-101-0001"))))
         val (_, page) = get(s"/contest/${f.contest.getId}/files", f.admin)
 
         val names = menuPlaces(page, "regionmenu", f.admin).collect { case (name, Some(1), _) => name }
@@ -332,7 +340,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'international', year = 2026,
                 monument_id_template = NULL WHERE id = ${f.contest.getId}""".update()
         val prefix = ContestCountries.prefixes(ContestJuryJdbc.findById(f.contest.getId).get).head
-        CategoryLinkJdbc.addCountries(Seq(1L -> (prefix + "Armenia"), 2L -> (prefix + "Bénin")))
+        CategoryLinkJdbc.addCountries(Seq(f.p(1) -> (prefix + "Armenia"), f.p(2) -> (prefix + "Bénin")))
         val base = s"/contest/${f.contest.getId}/files"
 
         val (_, page) = get(base, f.admin)
@@ -343,7 +351,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         countries.map { case (name, n, _) => name -> n } === Seq("Armenia" -> Some(1), "Bénin" -> Some(1))
 
         val (_, armenia) = get(countries.head._3, f.admin)
-        tiles(armenia) === List(1L)
+        tiles(armenia) === List(f.p(1))
         armenia must contain(""">Armenia</b>""")
         get(countries(1)._3, f.admin)._1 === OK
       }
@@ -365,6 +373,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         status(script(regions, Some(stranger))) === FORBIDDEN
         status(script(countries, Some(stranger))) === FORBIDDEN
         status(script(regions, None)) === UNAUTHORIZED
+        // a round id below the database's 1,000,000 (testing practices §2.1a): no round has it
         val gone = script(s"$regions?round=999999", Some(f.admin))
         status(gone) === NOT_FOUND
         (contentAsJson(gone) \ "error").as[String] === "round_not_found"
@@ -406,16 +415,17 @@ class ContestFilesPageSpec extends AppDbSpec {
         addRegionFiles(f)
         // 5 and 6 were deleted after votes in the finished round, which keeps them
         DB.localTx { implicit s =>
-          sql"UPDATE images SET deleted_at = NULL WHERE page_id IN (5, 6)".update()
-          Seq(5L, 6L).foreach(id => TestData.insertVote(id, rate = 1, juryId = f.juror.getId, roundId = f.finished))
-          sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (5, 6)".update()
+          sql"UPDATE images SET deleted_at = NULL WHERE page_id IN (${f.p(5)}, ${f.p(6)})".update()
+          Seq(f.p(5), f.p(6)).foreach(id =>
+            TestData.insertVote(id, rate = 1, juryId = f.juror.getId, roundId = f.finished))
+          sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (${f.p(5)}, ${f.p(6)})".update()
         }
         val base = s"/contest/${f.contest.getId}/files?round=${f.finished}"
 
         val (_, all) = get(base, f.admin)
-        tiles(all).sorted === List(2L, 5L, 6L)
+        tiles(all).sorted === List(f.p(2), f.p(5), f.p(6))
         val (_, region) = get(s"$base&region=07", f.admin)
-        tiles(region) === List(5L)
+        tiles(region) === List(f.p(5))
       }
     }
 
@@ -462,7 +472,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         val f = fixture()
         val other =
           TestData.insertRound(
-            Round(None, 1, None, createContests(20).head.getId, createdAt = now, active = true)).getId
+            Round(None, 1, None, newContest().getId, createdAt = now, active = true)).getId
 
         val juror = route(app,
           FakeRequest(GET, s"/contest/${f.contest.getId}/files").withSession(Secured.UserName -> f.juror.email)).get
@@ -486,6 +496,7 @@ class ContestFilesPageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
 
+        // a round id below the database's 1,000,000 (testing practices §2.1a): no round has it
         val (filesStatus, filesPage) = get(s"/contest/${f.contest.getId}/files?round=999999", f.admin)
         filesStatus === NOT_FOUND
         filesPage must contain("There is no such round.")
@@ -502,8 +513,8 @@ class ContestFilesPageSpec extends AppDbSpec {
     "show the file read-only, with its monument, author and page on Commons" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, Seq(image(3L, "Who is this?").copy(author = Some("Some Author"))))
-        val (code, page) = get(s"/contest/${f.contest.getId}/files/3", f.organizer)
+        addFiles(f.contest, Seq(image(f.p(3), "Who is this?").copy(author = Some("Some Author"))))
+        val (code, page) = get(s"/contest/${f.contest.getId}/files/${f.p(3)}", f.organizer)
 
         code === OK
         // the large view: no sticky top bar (it has no navbar)
@@ -523,10 +534,10 @@ class ContestFilesPageSpec extends AppDbSpec {
     "show an older import's wikitext author as its account, a deleted file's too" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, Seq(image(3L, "Linked").copy(author = Some("[[User:Петро_Грушко|Петро]]"))))
-        sql"UPDATE images SET author = '[[User:Liliia2022|Liliia]]' WHERE page_id = 2".update()
-        val (_, live) = get(s"/contest/${f.contest.getId}/files/3", f.organizer)
-        val (_, deleted) = get(s"/contest/${f.contest.getId}/files/2?deleted=true", f.organizer)
+        addFiles(f.contest, Seq(image(f.p(3), "Linked").copy(author = Some("[[User:Петро_Грушко|Петро]]"))))
+        sql"UPDATE images SET author = '[[User:Liliia2022|Liliia]]' WHERE page_id = ${f.p(2)}".update()
+        val (_, live) = get(s"/contest/${f.contest.getId}/files/${f.p(3)}", f.organizer)
+        val (_, deleted) = get(s"/contest/${f.contest.getId}/files/${f.p(2)}?deleted=true", f.organizer)
         (live must contain("Петро Грушко")) and (live must not(contain("[[User:"))) and
           (deleted must contain("Liliia2022")) and (deleted must not(contain("[[User:")))
       }
@@ -535,23 +546,23 @@ class ContestFilesPageSpec extends AppDbSpec {
     "go to the previous and next files of the list, by buttons and keys" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, (3L to 8L).map(id => image(id, s"File$id")))
+        addFiles(f.contest, (3 to 8).map(n => image(f.p(n), s"File$n")))
         val files = s"/contest/${f.contest.getId}/files"
-        val (_, page) = get(s"$files/4", f.admin)
+        val (_, page) = get(s"$files/${f.p(4)}", f.admin)
 
-        button(page, "Previous image") must beSome(s"$files/3")
-        button(page, "Next image") must beSome(s"$files/5")
+        button(page, "Previous image") must beSome(s"$files/${f.p(3)}")
+        button(page, "Next image") must beSome(s"$files/${f.p(5)}")
         button(page, "Back to gallery") must beSome(files)
         // the keys' paths (large-keys.js)
-        page must contain(s"""data-key-down="$files/5"""")
-        page must contain(s"""data-key-up="$files/3"""")
+        page must contain(s"""data-key-down="$files/${f.p(5)}"""")
+        page must contain(s"""data-key-up="$files/${f.p(3)}"""")
         page must contain(s"""data-key-esc="$files"""")
         // the strip: the files after it, 5 to 8; not it, nor those before it (2, Gone.jpg, and 3)
         """href="([^"]*)" title="File:File\d\.jpg"""".r.findAllMatchIn(page).map(_.group(1)).toList ===
-          List(5L, 6L, 7L, 8L).map(id => s"$files/$id")
-        page must not contain s"""href="$files/2" title="File:Gone.jpg""""
+          List(5, 6, 7, 8).map(n => s"$files/${f.p(n)}")
+        page must not contain s"""href="$files/${f.p(2)}" title="File:Gone.jpg""""
 
-        val (_, first) = get(s"$files/1", f.admin)
+        val (_, first) = get(s"$files/${f.p(1)}", f.admin)
         first must beMatching(
           """(?s).*<a [^>]*class="[^"]*\bdisabled\b[^"]*" aria-disabled="true" data-nav="up" href="#" title="Previous image.*""")
         first must not contain "'up', function"
@@ -561,11 +572,11 @@ class ContestFilesPageSpec extends AppDbSpec {
     "go back to the gallery page the file is on" in {
       testDbApp { implicit app =>
         val f = fixture()
-        addFiles(f.contest, (3L to 18L).map(id => image(id, s"File$id")))
+        addFiles(f.contest, (3 to 18).map(n => image(f.p(n), s"File$n")))
         val files = s"/contest/${f.contest.getId}/files"
 
-        button(get(s"$files/16", f.admin)._2, "Back to gallery") must beSome(s"$files?page=2")
-        button(get(s"$files/15", f.admin)._2, "Back to gallery") must beSome(files)
+        button(get(s"$files/${f.p(16)}", f.admin)._2, "Back to gallery") must beSome(s"$files?page=2")
+        button(get(s"$files/${f.p(15)}", f.admin)._2, "Back to gallery") must beSome(files)
       }
     }
 
@@ -576,25 +587,25 @@ class ContestFilesPageSpec extends AppDbSpec {
         addRegionFiles(f)
         val files = s"/contest/${f.contest.getId}/files"
 
-        val (_, region) = get(s"$files/5?region=07", f.admin)
-        button(region, "Previous image") must beSome(s"$files/3?region=07")
-        button(region, "Next image") must beSome(s"$files/7?region=07")
+        val (_, region) = get(s"$files/${f.p(5)}?region=07", f.admin)
+        button(region, "Previous image") must beSome(s"$files/${f.p(3)}?region=07")
+        button(region, "Next image") must beSome(s"$files/${f.p(7)}?region=07")
         button(region, "Back to gallery") must beSome(s"$files?region=07")
 
         // the latest deleted first: 5 and 6 (deleted together, in page id order), then 2
-        val (_, deleted) = get(s"$files/6?deleted=true", f.admin)
-        button(deleted, "Previous image") must beSome(s"$files/5?deleted=true")
-        button(deleted, "Next image") must beSome(s"$files/2?deleted=true")
+        val (_, deleted) = get(s"$files/${f.p(6)}?deleted=true", f.admin)
+        button(deleted, "Previous image") must beSome(s"$files/${f.p(5)}?deleted=true")
+        button(deleted, "Next image") must beSome(s"$files/${f.p(2)}?deleted=true")
         // the deleted file after it, in the strip, marked so
         deleted must contain("""class="thumb_small wlx-deleted"""")
-        deleted must contain(s"""href="$files/2?deleted=true" title="File:Gone.jpg"""")
+        deleted must contain(s"""href="$files/${f.p(2)}?deleted=true" title="File:Gone.jpg"""")
       }
     }
 
     "link a deleted file's page and its undeletion on Commons, showing its cached thumbnail" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val (code, page) = get(s"/contest/${f.contest.getId}/files/2?deleted=true", f.admin)
+        val (code, page) = get(s"/contest/${f.contest.getId}/files/${f.p(2)}?deleted=true", f.admin)
 
         code === OK
         """Deleted on Commons \d{4}-\d{2}-\d{2}""".r.findFirstIn(page) must beSome
@@ -615,14 +626,16 @@ class ContestFilesPageSpec extends AppDbSpec {
         val files = s"/contest/${f.contest.getId}/files"
 
         val notDeleted =
-          route(app, FakeRequest(GET, s"$files/1?deleted=true").withSession(Secured.UserName -> f.admin.email)).get
+          route(app,
+            FakeRequest(GET, s"$files/${f.p(1)}?deleted=true").withSession(Secured.UserName -> f.admin.email)).get
         status(notDeleted) === SEE_OTHER
         redirectLocation(notDeleted) must beSome(s"$files?deleted=true")
 
-        val juror = route(app, FakeRequest(GET, s"$files/1").withSession(Secured.UserName -> f.juror.email)).get
+        val juror = route(app, FakeRequest(GET, s"$files/${f.p(1)}").withSession(Secured.UserName -> f.juror.email)).get
         status(juror) === FORBIDDEN
         val stranger =
-          route(app, FakeRequest(GET, s"$files/1").withSession(Secured.UserName -> otherContestJuror().email)).get
+          route(app,
+            FakeRequest(GET, s"$files/${f.p(1)}").withSession(Secured.UserName -> otherContestJuror().email)).get
         status(stranger) === FORBIDDEN
       }
     }

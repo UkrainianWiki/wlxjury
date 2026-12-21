@@ -37,8 +37,8 @@ class AuthorsSpec extends AppDbSpec {
     "be on the round's large view, the contest files large view, the round's file list and the conflicts of interest" in {
       testDbApp { app =>
         val f = fixture()
-        val (_, large) = get(app, f.organizer, s"/large/round/${f.binary.getId}/user/0/pageid/4")
-        val (_, contestLarge) = get(app, f.organizer, s"/contest/${f.contest.getId}/files/4")
+        val (_, large) = get(app, f.organizer, s"/large/round/${f.binary.getId}/user/0/pageid/${f.p(4)}")
+        val (_, contestLarge) = get(app, f.organizer, s"/contest/${f.contest.getId}/files/${f.p(4)}")
         val (_, fileList) = get(app, f.organizer, s"/filelist/round/${f.binary.getId}/user/0/page/1")
         val (_, coi) = get(app, f.organizer, routes.GalleryController.contestFiles(f.contest.getId, coi = true).url)
         // in a round's pages the name opens the round's list (the large view's and the file
@@ -55,8 +55,8 @@ class AuthorsSpec extends AppDbSpec {
           (authorLinks(fileList).map(_._1) must contain(allOf("Ivan", "ivan", "Iván", "O'Brien"))) and
           (Jsoup.parse(coi).select("#coi-people .author-links").asScala.map(_.selectFirst("a.author-files").text) ===
             Seq(Petro)) and
-          (authorLinks(coi) === Seq(petroLink(f))) and (tiles(coi) === List(4L)) and
-          (tiles(get(app, f.organizer, authorLinks(coi).head._2)._2) === List(4L)) and
+          (authorLinks(coi) === Seq(petroLink(f))) and (tiles(coi) === List(f.p(4))) and
+          (tiles(get(app, f.organizer, authorLinks(coi).head._2)._2) === List(f.p(4))) and
           // the counts as the bar's (snippets/count, the maintainer's decision of 2026-11-16): the
           // tab's on every tab, not only its own, and each person's files, without brackets
           {
@@ -86,8 +86,8 @@ class AuthorsSpec extends AppDbSpec {
         val criteria = TestData.insertRound(Round(None, 2, Some("Criteria"), contestId = f.contest.getId,
           rates = Round.ratesById(10), active = true, criterionIds = Seq(1L, 2L)))
         TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
-        TestData.insertVotes(Seq(Vote(1L, f.juror.getId, criteria.getId)))
-        val vote = VoteJdbc.findBy(1L, f.juror.getId, criteria.getId).get
+        TestData.insertVotes(Seq(Vote(f.p(1), f.juror.getId, criteria.getId)))
+        val vote = VoteJdbc.findBy(f.p(1), f.juror.getId, criteria.getId).get
         // 10 + 10 stored as 20: 10 stars a criterion
         val rated = Seq(1L, 2L).map(c => CriteriaRate.updateRate(vote.getId, c, 10))
         (rated === Seq(true, true)) and

@@ -21,9 +21,11 @@ import java.time.Instant
   */
 class JobNumberFlashSpec extends AppDbSpec {
 
-  /** A finished job at id 1233, so the next one queued is past 999. */
+  /** A finished job before the one queued, which is past 999: its id the database's, as the tests' ids start at
+    * 1,000,000 (testing practices §2.1a), not a fixed one another example could hold.
+    */
   private def pastJob999(): Unit =
-    sql"""INSERT INTO job (id, kind, status, params, state) VALUES (1233, 'job_number_flash_spec', 'done', '{}', '{}')"""
+    sql"""INSERT INTO job (kind, status, params, state) VALUES ('job_number_flash_spec', 'done', '{}', '{}')"""
       .update()
 
   private def lastJobId(): Long = sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
