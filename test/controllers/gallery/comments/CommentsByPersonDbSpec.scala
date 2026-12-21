@@ -31,46 +31,46 @@ class CommentsByPersonDbSpec extends DbSpec {
     "list the files with their comments in the scope, counted and ordered by their latest" in {
       val f = fixture()
       val j1 = Some(f.juror1.getId)
-      pageIds(report(f, None)) === Seq(5L, 7L, 6L, 4L, 1L)
-      pageIds(report(f, j1)) === Seq(7L, 1L, 5L)
+      pageIds(report(f, None)) === f.ps(5, 7, 6, 4, 1)
+      pageIds(report(f, j1)) === f.ps(7, 1, 5)
       report(f, j1).count() === 3
       report(f, j1).commentCount() === 3
-      pageIds(report(f, j1, order = ListOrder.FileOrder)) === Seq(1L, 5L, 7L)
+      pageIds(report(f, j1, order = ListOrder.FileOrder)) === f.ps(1, 5, 7)
       // the pre-screener's: none in Round 2, files 3 and 5 in all the contest's rounds
       pageIds(report(f, Some(f.prescreener.getId))) === Nil
-      pageIds(report(f, Some(f.prescreener.getId), scope = CommentScope.AllRounds)) === Seq(5L, 3L)
+      pageIds(report(f, Some(f.prescreener.getId), scope = CommentScope.AllRounds)) === f.ps(5, 3)
       report(f, Some(f.prescreener.getId), scope = CommentScope.AllRounds).commentCount() === 2
       // juror 1's comment in contest B is never here
-      pageIds(report(f, j1, scope = CommentScope.AllRounds)) === Seq(7L, 1L, 5L)
-      // an account without comments: none
-      pageIds(report(f, Some(f.organizer.getId + 1000))) === Nil
+      pageIds(report(f, j1, scope = CommentScope.AllRounds)) === f.ps(7, 1, 5)
+      // an account without comments: none (999999: no account; the database assigns ids from 1,000,000)
+      pageIds(report(f, Some(999999L))) === Nil
     }
 
     "combine with a juror's list, a tab and a region" in {
       val f = fixture()
       val j1 = Some(f.juror1.getId)
       // juror 2's files 5-8 with juror 1's comments: 7, 5
-      pageIds(report(f, j1, f.juror2.getId)) === Seq(7L, 5L)
-      pageIds(report(f, j1, f.juror2.getId, filter = VoteFilter.Rate(1))) === Seq(7L, 5L)
+      pageIds(report(f, j1, f.juror2.getId)) === f.ps(7, 5)
+      pageIds(report(f, j1, f.juror2.getId, filter = VoteFilter.Rate(1))) === f.ps(7, 5)
       pageIds(report(f, j1, f.juror2.getId, filter = VoteFilter.Unrated)) === Nil
-      pageIds(report(f, j1, region = Some("80"))) === Seq(7L)
+      pageIds(report(f, j1, region = Some("80"))) === f.ps(7)
       report(f, j1).regionCounts() === Map("12" -> 2, "80" -> 1)
       // juror 1's own list (keyed): its tabs counted by the filter
       report(f, j1, f.juror1.getId).jurorCounts().get.total(VoteFilter.All, None) === 2
-      pageIds(report(f, j1, f.juror1.getId)) === Seq(1L, 5L)
+      pageIds(report(f, j1, f.juror1.getId)) === f.ps(1, 5)
     }
 
     "move a large view among its files, by rank for all the jurors and by keyset for one" in {
       val f = fixture()
       val all = report(f, Some(f.juror1.getId))
-      all.around(1).map(h => (h.files.map(_.pageId), h.position, h.next.map(_.pageId))) ===
-        Some((Seq(7L, 1L, 5L), 1, Some(5L)))
-      all.position(5) === Some(2)
+      all.around(f.p(1)).map(h => (h.files.map(_.pageId), h.position, h.next.map(_.pageId))) ===
+        Some((f.ps(7, 1, 5), 1, Some(f.p(5))))
+      all.position(f.p(5)) === Some(2)
       val juror2 = report(f, Some(f.juror1.getId), f.juror2.getId)
       juror2.query.keyed must beTrue
-      juror2.around(5).map(h => (h.files.map(_.pageId), h.position)) === Some((Seq(7L, 5L), 1))
+      juror2.around(f.p(5)).map(h => (h.files.map(_.pageId), h.position)) === Some((f.ps(7, 5), 1))
       // a file without their comment (a typed URL): itself, last
-      juror2.around(6).map(h => (h.files.map(_.pageId), h.position)) === Some((Seq(7L, 5L, 6L), 2))
+      juror2.around(f.p(6)).map(h => (h.files.map(_.pageId), h.position)) === Some((f.ps(7, 5, 6), 2))
     }
   }
 
@@ -121,8 +121,16 @@ private[comments] object CommentsByPersonFixture extends TestDb {
       juror1: User,
       juror2: User,
       prescreener: User,
-      organizer: User
-  )
+      organizer: User,
+      pages: Seq[Long]
+  ) {
+
+    /** The page id of file `n` (1-8), allocated per example ([[testkit.Unique.pageIds]]). */
+    def p(n: Int): Long = pages(n - 1)
+
+    /** The page ids of files `ns`, in that order. */
+    def ps(ns: Int*): Seq[Long] = ns.map(p)
+  }
 
   /** A name with HTML and quotes: juror 2's latest comment is signed with it. */
   val EvilName = "Ev\"il <b>x</b> 'q'"
@@ -150,22 +158,23 @@ private[comments] object CommentsByPersonFixture extends TestDb {
     val juror2 = createUser("Juror 2", "jury", a.id)
     val prescreener = createUser("Pre", "jury", a.id)
     val organizer = createUser("Org", "organizer", a.id)
-    val images = createFiles(1L to 8L)(id => s"${if (id == 4 || id == 7) "80" else "12"}-345-$id")
+    val images = newFiles(8)(i => s"${if (i == 4 || i == 7) "80" else "12"}-345-$i")
+    def p(n: Int): Long = images(n - 1).pageId
     addJurors(round, juror1, juror2)
     addJurors(earlier, prescreener)
     saveVotes(votes(round, juror1, images.take(6), 1, 1, 0, 0, -1, -1), votes(round, juror2, images.drop(4), 1, 0, 1, 0),
       votes(earlier, prescreener, images, Seq.fill(8)(1): _*), Seq(Vote(images(1), juror1, roundB, 0)))
-    addComment(juror1, round, 5, "j1 on five")
-    addComment(prescreener, earlier, 3, "pre on three")
-    addComment(juror1, round, 1, "j1 on one")
-    addComment(juror2, round, 7, "j2 on seven")
-    addComment(organizer, round, 1, "org on one")
-    addComment(juror1, roundB, 2, "another contest")
-    addComment(prescreener, earlier, 5, "pre on five")
-    addComment(juror2, round, 4, "j2 on four", name = Some(EvilName))
-    TestData.insertComment(0, "Legacy", round.getId, Some(a.getId), 6, "legacy on six") // by no account
-    addComment(juror1, round, 7, "j1 on seven")
-    addComment(organizer, round, 5, "org on five")
-    Fixture(a, earlier, round, roundB, juror1, juror2, prescreener, organizer)
+    addComment(juror1, round, p(5), "j1 on five")
+    addComment(prescreener, earlier, p(3), "pre on three")
+    addComment(juror1, round, p(1), "j1 on one")
+    addComment(juror2, round, p(7), "j2 on seven")
+    addComment(organizer, round, p(1), "org on one")
+    addComment(juror1, roundB, p(2), "another contest")
+    addComment(prescreener, earlier, p(5), "pre on five")
+    addComment(juror2, round, p(4), "j2 on four", name = Some(EvilName))
+    TestData.insertComment(0, "Legacy", round.getId, Some(a.getId), p(6), "legacy on six") // by no account
+    addComment(juror1, round, p(7), "j1 on seven")
+    addComment(organizer, round, p(5), "org on five")
+    Fixture(a, earlier, round, roundB, juror1, juror2, prescreener, organizer, images.map(_.pageId))
   }
 }

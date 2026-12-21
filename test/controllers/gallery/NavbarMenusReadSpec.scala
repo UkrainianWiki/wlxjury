@@ -7,6 +7,7 @@ import play.api.Application
 import testkit.NavMenus
 import testkit.ReadOnlyFixtureSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.jdk.CollectionConverters._
 
@@ -26,9 +27,9 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
     // a contest without rounds, its admin and its organizer ("not list Statistics in a contest without rounds")
     val empty = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     val admin =
-      TestData.createAccount(User("Empty Admin", "emptyadmin@example.com", None, Set("admin"), contestId = empty.id))
+      TestData.createAccount(User("Empty Admin", Unique.email("emptyadmin"), None, Set("admin"), contestId = empty.id))
     val org =
-      TestData.createAccount(User("Empty Org", "emptyorg@example.com", None, Set("organizer"), contestId = empty.id))
+      TestData.createAccount(User("Empty Org", Unique.email("emptyorg"), None, Set("organizer"), contestId = empty.id))
     WithEmptyContest(base, empty, admin, org)
   }
 

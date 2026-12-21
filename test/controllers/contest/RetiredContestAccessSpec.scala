@@ -10,7 +10,7 @@ import play.api.test._
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import testkit.TestData
-import testkit.{AppDbSpec, CsrfTestApp}
+import testkit.{AppDbSpec, CsrfTestApp, Unique}
 
 import scala.concurrent.Future
 
@@ -35,12 +35,14 @@ class RetiredContestAccessSpec extends AppDbSpec {
   "a retired contest" should {
     "refuse its members' pages and votes while the session still names it; root opens it" in {
       testDbApp { implicit app =>
-        val contest = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", None, 1L to 5L)
-        val juror =
-          TestData.createAccount(User("Juror", "juror.retired@example.org", None, Set("jury"), Some("hash"), contest.id))
-        val admin =
-          TestData.createAccount(User("Admin", "admin.retired@example.org", None, Set("admin"), Some("hash"), contest.id))
-        val round = HealthFixtures.round(contest, 1, "Open", files = 1L to 5L, jurors = Seq(juror))
+        val pages = Unique.pageIds(5)
+        val contest = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", None, pages)
+        val juror = TestData.createAccount(
+          User("Juror", Unique.email("juror.retired", "example.org"), None, Set("jury"), Some("hash"), contest.id))
+        val admin = TestData.createAccount(
+          User("Admin", Unique.email("admin.retired", "example.org"), None, Set("admin"), Some("hash"), contest.id))
+        val round = HealthFixtures.round(contest, 1, "Open", files = pages, jurors = Seq(juror))
+        val page = pages.head
         val id = contest.getId
         // open before the retirement
         status(send(GET, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", juror, id)) === OK
@@ -49,8 +51,8 @@ class RetiredContestAccessSpec extends AppDbSpec {
 
         val jurorPages = Seq(
           send(GET, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", juror, id),
-          send(GET, s"/large/round/${round.getId}/user/${juror.getId}/pageid/1", juror, id),
-          send(POST, s"/rate/round/${round.getId}/pageid/1/select/1?rates=${round.rates.id}", juror, id))
+          send(GET, s"/large/round/${round.getId}/user/${juror.getId}/pageid/$page", juror, id),
+          send(POST, s"/rate/round/${round.getId}/pageid/$page/select/1?rates=${round.rates.id}", juror, id))
         jurorPages.map(status(_)).forall(_ != OK) must beTrue
         votes() === 0L
 
@@ -58,8 +60,8 @@ class RetiredContestAccessSpec extends AppDbSpec {
           s"/admin/rounds/${round.getId}/rules", s"/admin/users?contestId=$id")
         adminPages.map(p => status(send(GET, p, admin, id))).distinct === Seq(FORBIDDEN)
 
-        val root =
-          TestData.createAccount(User("Root", "root.retired@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(
+          User("Root", Unique.email("root.retired", "example.org"), None, Set(User.ROOT_ROLE), isRoot = true))
         status(send(GET, s"/admin/contests/$id/health", root, id)) === OK
 
         // a stopped round of a retired contest isn't started again
@@ -72,7 +74,8 @@ class RetiredContestAccessSpec extends AppDbSpec {
     "need the CSRF token on a series POST" in {
       CsrfTestApp.withCsrfApp { implicit app =>
         SharedTestDb.truncateAll()
-        val root = TestData.createAccount(User("Root", "root.csrf@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(
+          User("Root", Unique.email("root.csrf", "example.org"), None, Set(User.ROOT_ROLE), isRoot = true))
         val refused = route(app,
           FakeRequest(POST, "/admin/series")
             .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")

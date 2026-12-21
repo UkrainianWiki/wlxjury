@@ -15,6 +15,7 @@ import scalikejdbc.GlobalSettings
 import services.ContestService
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.collection.mutable
 import scala.concurrent.Future
@@ -54,7 +55,7 @@ class ContestsFilterSpec extends AppDbSpec {
     val wleAm2025 = TestData.insertContest(None, WLE, 2025, "Armenia")
     val wleIntl2025 = TestData.insertContest(None, WLE, 2025, "International")
     val root =
-      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+      TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
     Fixture(wlmUa2023, wlmUa2024, wlmUa2025, wleUa2025, wleAm2025, wleIntl2025, root)
   }
 
@@ -214,7 +215,7 @@ class ContestsFilterSpec extends AppDbSpec {
     "list nothing and no menu items but All for no contests" in {
       testDbApp { implicit app =>
         val root =
-          TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+          TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
         val doc = page(app, root, "/contests")
         rows(doc) must beEmpty
         doc.select("#contests-filter-none").size === 0
@@ -349,7 +350,7 @@ class ContestsFilterSpec extends AppDbSpec {
         val f = fixture()
         def member(name: String, role: String) =
           TestData.createAccount(
-            User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = f.wlmUa2025.id))
+            User(name, Unique.email(name.toLowerCase), None, Set(role), contestId = f.wlmUa2025.id))
         val people = Seq(member("Admin", "admin"), member("Org", "organizer"), member("Juror", "jury"))
         for (u <- people; path <- Seq("/contests", "/contests?year=all&country=international&order=newest")) {
           val result = get(app, Some(u), path)

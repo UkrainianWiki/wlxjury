@@ -18,9 +18,9 @@ import services.jobs.{JobJdbc, Progress}
 import services.series.ReuseScanState
 import services.series.{ReuseReport, ReuseScanHandler}
 import testkit.CsrfTestApp
-import testkit.TestData
 import testkit.TestData.createRoot
 import testkit.{AppDbSpec, LogCapture}
+import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -43,12 +43,16 @@ class ReuseReportControllerSpec extends AppDbSpec {
 
   private def member(role: String, contest: ContestJury) =
     TestData.createAccount(
-      User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
+      User(role, Unique.email(role.toLowerCase, "example.org"), None, Set(role), Some("hash"), contest.id))
 
   private def scans: Long =
     sql"SELECT COUNT(*) FROM job WHERE kind = ${ReuseScanHandler.Kind}".map(_.long(1)).single.apply().getOrElse(0L)
 
-  /** A contest reused for another year: its 2020 round and a 2021 round filtered by 2021's category. */
+  /** A contest reused for another year: its 2020 round and a 2021 round filtered by 2021's category.
+    *
+    * The page ids here and in the scan's example stay fixed: the scan reads every contest and places a year's files
+    * by their page ids' distances (the eras, S1), so the examples pick ids near or far from each other on purpose.
+    */
   private def reused(): (ContestJury, Round) = {
     val c = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, (1L to 10L) ++ (101L to 110L))
     HealthFixtures.inCountries("Category:Images from Wiki Loves Earth 2020 in ", "Nepal" -> (1L to 10L))

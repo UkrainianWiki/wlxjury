@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.net.URLEncoder
 
@@ -19,7 +20,7 @@ import java.net.URLEncoder
   */
 class GalleryRegionsSpec extends AppDbSpec with AfterAll {
 
-  private case class Fixture(contest: ContestJury, admin: User, juror: User, round: Round)
+  private case class Fixture(contest: ContestJury, admin: User, juror: User, round: Round, pageIds: Seq[Long])
 
   /** An app of each gallery.regionCounts mode but "all", that the examples share (testing practices §2.6). "all"
     * is the shared app's: the tests' config doesn't set the key, and GalleryController reads its absence as "all".
@@ -32,20 +33,20 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
 
   override def afterAll(): Unit = OwnDbApp.stopAll(regionCountsApps.values)
 
-  /** A contest with a binary round whose juror has a file of each of `monumentIds`, page ids 1, 2, ... */
+  /** A contest with a binary round whose juror has a file of each of `monumentIds`, page ids `pageIds` ascending. */
   private def fixture(name: String, country: String, year: Int, template: Option[String], monumentIds: Seq[String])
       : Fixture = {
     val contest = TestData.insertContest(None, name, year, country, monumentIdTemplate = template)
-    def user(
-        role: String) = TestData.createAccount(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
+    def user(role: String) =
+      TestData.createAccount(User(role, Unique.email(role), None, Set(role), contestId = contest.id))
     val Seq(admin, juror) = Seq("admin", "jury").map(user)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = Round.binaryRound, active = true))
-    val images = monumentIds.zipWithIndex.map { case (id, i) =>
-      Image(i + 1L, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(id))
+    val images = monumentIds.zip(Unique.pageIds(monumentIds.size)).zipWithIndex.map { case ((id, pageId), i) =>
+      Image(pageId, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(id))
     }
     TestData.insertImages(images)
     TestData.insertVotes(images.map(image => Vote(image, juror, round, 0)))
-    Fixture(contest, admin, juror, round)
+    Fixture(contest, admin, juror, round, images.map(_.pageId))
   }
 
   private def get(path: String, user: User)(implicit app: Application): String = {
@@ -100,7 +101,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
       withRegionCounts("juror") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None, Seq("07-101-0001", "07-101-0002", "14-101-0001"))
         regionNames(gallery(f), f.admin) === List("Volyn O. (2)", "Donetsk O. (1)")
-        sql"UPDATE vote SET rate = 1 WHERE page_id = 1".update()
+        sql"UPDATE vote SET rate = 1 WHERE page_id = ${f.pageIds(0)}".update()
         regionNames(gallery(f) + "?rate=1", f.admin) === List("Volyn O. (1)", "Donetsk O. (0)")
       }
     }
@@ -110,8 +111,8 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
         val second =
-          TestData.createAccount(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
-        val image = imageDao.findById(1L).get
+          TestData.createAccount(User("Second", Unique.email("second"), None, Set("jury"), contestId = f.contest.id))
+        val image = imageDao.findById(f.pageIds(0)).get
         TestData.insertVotes(Seq(Vote(image, second, f.round, 1)))
         val url = s"/byrate/round/${f.round.getId}/user/0/page/1"
         regionNames(url, f.admin) === List("Volyn O. (2)", "Donetsk O. (1)")
@@ -125,13 +126,13 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
         val second =
-          TestData.createAccount(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
-        TestData.insertVotes(Seq(Vote(imageDao.findById(1L).get, second, f.round, 1)))
+          TestData.createAccount(User("Second", Unique.email("second"), None, Set("jury"), contestId = f.contest.id))
+        TestData.insertVotes(Seq(Vote(imageDao.findById(f.pageIds(0)).get, second, f.round, 1)))
         val url = s"/byrate/round/${f.round.getId}/user/0/page/1?filter=unrated"
         regionNames(url, f.admin) === List("Volyn O. (2)", "Donetsk O. (1)")
         val volyn = get(s"/byrate/round/${f.round.getId}/user/0/region/07/page/1?filter=unrated", f.admin)
-        // file 1 first, by its approval, which a vote of the unrated alone would not count
-        tiles(volyn) === List(1L, 2L)
+        // the first file first, by its approval, which a vote of the unrated alone would not count
+        tiles(volyn) === f.pageIds.take(2).toList
       }
     }
 
@@ -139,7 +140,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
       testDbApp { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
-        sql"UPDATE vote SET rate = 1 WHERE page_id = 1".update()
+        sql"UPDATE vote SET rate = 1 WHERE page_id = ${f.pageIds(0)}".update()
         val paths = Seq(
           s"/byrate/round/${f.round.getId}/user/${f.juror.getId}/page/1?filter=selected",
           s"/query?module=gallery&round=${f.round.getId}&user=${f.juror.getId}&rate=1")
@@ -148,7 +149,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
           (volyn \ "count").as[Int] === 1
           val link = (volyn \ "url").as[String]
           link must contain("filter=selected")
-          tiles(get(link, f.admin)) === List(1L)
+          tiles(get(link, f.admin)) === List(f.pageIds(0))
         }
       }
     }
@@ -178,9 +179,9 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
       testDbApp { implicit app =>
         val f = fixture("Wiki Loves Earth", "Ukraine", 2025, Some("UkrainianNaturalHeritageSite"),
           Seq("26-103-0021", "Печера Ювілейна", "Печера Оптимістична", "7-101-0001", "71-101-0001"))
-        tiles(get(gallery(f, "Печ"), f.admin)).sorted === List(2L, 3L)
-        tiles(get(gallery(f, "7"), f.admin)) === List(4L) // not 71's file
-        tiles(get(gallery(f, "71"), f.admin)) === List(5L)
+        tiles(get(gallery(f, "Печ"), f.admin)).sorted === List(f.pageIds(1), f.pageIds(2))
+        tiles(get(gallery(f, "7"), f.admin)) === List(f.pageIds(3)) // not 71's file
+        tiles(get(gallery(f, "71"), f.admin)) === List(f.pageIds(4))
       }
     }
   }

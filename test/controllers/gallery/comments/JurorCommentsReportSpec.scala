@@ -39,8 +39,16 @@ class JurorCommentsReportSpec extends AppDbSpec {
       juror2: User,
       jurorB: User,
       former: User,
-      organizer: User
-  )
+      organizer: User,
+      pages: Seq[Long]
+  ) {
+
+    /** The page id of file `n` (1-8), allocated per example ([[testkit.Unique.pageIds]]). */
+    def p(n: Int): Long = pages(n - 1)
+
+    /** The page ids of files `ns`, in that order. */
+    def ps(ns: Int*): Seq[Long] = ns.map(p)
+  }
 
   /** A monument with three of juror 1's files: 1 and 2 (selected) and 3 (unrated). */
   private val Monument = "12-345-100"
@@ -67,20 +75,21 @@ class JurorCommentsReportSpec extends AppDbSpec {
     val jurorB = createUser("Juror B", "jury", b.id)
     val former = createUser("Former", "jury", b.id)
     TestData.addMembership(former.getId, a.getId, User.NO_ROLE)
-    val images = createFiles(1L to 8L)(id => if (id <= 3) Monument else s"12-345-$id")
+    val images = newFiles(8)(i => if (i <= 3) Monument else s"12-345-$i")
+    def p(n: Int): Long = images(n - 1).pageId
     addJurors(round, juror1, juror2, former)
     addJurors(roundB, jurorB)
     saveVotes(votes(round, juror1, images.take(6), 1, 1, 0, 0, -1, -1), votes(round, juror2, images.drop(4), 1, 0, 1, 0),
       Seq(Vote(images(7), former, round, 0), Vote(images(1), jurorB, roundB, 0)))
     def comment(by: User, r: Round, pageId: Long, text: String) =
       addComment(by, r, pageId, text, "2026-11-12T14:05:00+02:00")
-    comment(juror1, round, 1, "one by juror 1")
-    comment(organizer, earlier, 3, "three, earlier")
-    comment(juror2, round, 7, "seven, juror 2's file")
-    comment(organizer, earlier, 5, "five, earlier")
-    comment(organizer, round, 1, "one by org")
-    comment(juror1, roundB, 2, "another contest")
-    Fixture(a, b, earlier, round, roundB, juror1, juror2, jurorB, former, organizer)
+    comment(juror1, round, p(1), "one by juror 1")
+    comment(organizer, earlier, p(3), "three, earlier")
+    comment(juror2, round, p(7), "seven, juror 2's file")
+    comment(organizer, earlier, p(5), "five, earlier")
+    comment(organizer, round, p(1), "one by org")
+    comment(juror1, roundB, p(2), "another contest")
+    Fixture(a, b, earlier, round, roundB, juror1, juror2, jurorB, former, organizer, images.map(_.pageId))
   }
 
   private def get(app: Application, viewer: User, path: String, headers: (String, String)*): Future[Result] =
@@ -125,10 +134,10 @@ class JurorCommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.juror1, report(f, f.juror1.getId))
-        rows(doc) === Seq(1L, 5L, 3L)
+        rows(doc) === f.ps(1, 5, 3)
         def commentIds(d: Document, scope: String) = d.select(s"$scope .msg").asScala.map(_.id).toSeq
         // file by file, the comments of its large view, none for a file without
-        forall(1L to 6L) { pageId =>
+        forall(f.ps(1, 2, 3, 4, 5, 6)) { pageId =>
           val large = page(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/$pageId")
           val inReport = Option(doc.getElementById(pageId.toString)).fold(Seq.empty[String])(row =>
             row.select(".msg").asScala.map(_.id).toSeq)
@@ -182,7 +191,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
         forall(Seq("?scope=round", s"?commenter=${f.organizer.getId}", s"?scope=round&commenter=${f.juror1.getId}")) {
           q =>
             val doc = page(app, f.juror1, report(f, f.juror1.getId, q))
-            (rows(doc) aka q must_== Seq(1L, 5L, 3L)) and
+            (rows(doc) aka q must_== f.ps(1, 5, 3)) and
               (doc.select("#comments-report-count").text must_== plain.select("#comments-report-count").text) and
               (doc.select(
                 "#comments-report-commenter, #comments-by-header, .wlx-comments-by-item, .wlx-comment-filter-link").size must_== 0)
@@ -194,25 +203,26 @@ class JurorCommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val large = page(app, f.juror1,
-          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/1?module=comments&sort=latest-comment")
+          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(1)}?module=comments&sort=latest-comment")
         val links = large.select("a[href*=/large/]").asScala.map(_.attr("href"))
         links must not(beEmpty)
         forall(links)(_ must contain("module=comments"))
-        large.select("a[href*=/pageid/5?]").size must be_>(0)
-        large.select("a[href*=/pageid/2?], a[href*=/pageid/4?], a[href*=/pageid/6?]").size === 0
+        large.select(s"a[href*=/pageid/${f.p(5)}?]").size must be_>(0)
+        large.select(
+          s"a[href*=/pageid/${f.p(2)}?], a[href*=/pageid/${f.p(4)}?], a[href*=/pageid/${f.p(6)}?]").size === 0
         large.select(".wlx-comment-round").size === 0
         val list = RoundList(f.round, f.juror1.getId, order = ListOrder.LatestComment, view = GalleryView.Comments,
           commentScope = CommentScope.AllRounds)
         // the vote form, its field naming the page's rating, the round's (every vote names it)
         val vote = route(app,
-          FakeRequest(POST, list.voteUrl(1, -1))
+          FakeRequest(POST, list.voteUrl(f.p(1), -1))
             .withSession(Secured.UserName -> f.juror1.email).withFormUrlEncodedBody(
               LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
           .get
         status(vote) === SEE_OTHER
         val location = redirectLocation(vote).get
         location must startWith("/large/")
-        location must contain("/pageid/5")
+        location must contain(s"/pageid/${f.p(5)}")
         location must contain("module=comments")
       }
     }
@@ -249,10 +259,10 @@ class JurorCommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         import scalikejdbc._
-        sql"delete from vote where page_id = 5 and jury_id = ${f.juror1.getId} and round_id = ${f.round.getId}".update.apply()
-        rows(page(app, f.juror1, report(f, f.juror1.getId))) === Seq(1L, 3L)
+        sql"delete from vote where page_id = ${f.p(5)} and jury_id = ${f.juror1.getId} and round_id = ${f.round.getId}".update.apply()
+        rows(page(app, f.juror1, report(f, f.juror1.getId))) === f.ps(1, 3)
         // the comment is still the contest's: the organisers' report of juror 2's files has it
-        rows(page(app, f.organizer, report(f, f.juror2.getId, "?scope=contest"))) must contain(5L)
+        rows(page(app, f.organizer, report(f, f.juror2.getId, "?scope=contest"))) must contain(f.p(5))
       }
     }
 
@@ -285,18 +295,18 @@ class JurorCommentsReportSpec extends AppDbSpec {
         val list = RoundList(f.round, f.juror1.getId, order = ListOrder.LatestComment, view = GalleryView.Comments,
           commentScope = CommentScope.AllRounds)
         val result = route(app,
-          FakeRequest(POST, list.commentUrl(3))
+          FakeRequest(POST, list.commentUrl(f.p(3)))
             .withSession(Secured.UserName -> f.juror1.email)
             .withFormUrlEncodedBody("id" -> "0", "text" -> "a juror's note")
             .withCSRFToken)
           .get
         status(result) === SEE_OTHER
         val location = redirectLocation(result).get
-        location must startWith(s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/3")
+        location must startWith(s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(3)}")
         location must contain("module=comments")
         location must contain("scope=contest")
         // the new comment makes file 3 the latest
-        rows(page(app, f.juror1, report(f, f.juror1.getId))) === Seq(3L, 1L, 5L)
+        rows(page(app, f.juror1, report(f, f.juror1.getId))) === f.ps(3, 1, 5)
       }
     }
 
@@ -358,8 +368,8 @@ class JurorCommentsReportSpec extends AppDbSpec {
         val paths = Seq(
           report(f, f.juror2.getId),
           report(f, 0),
-          s"/comments/round/$r/user/${f.juror2.getId}/region/all/pageid/7",
-          s"/comments/round/$r/user/0/region/all/pageid/1",
+          s"/comments/round/$r/user/${f.juror2.getId}/region/all/pageid/${f.p(7)}",
+          s"/comments/round/$r/user/0/region/all/pageid/${f.p(1)}",
           s"/comments/round/$r/user/${f.juror1.getId}/region/all/csv",
           s"/comments/round/$r/user/${f.juror2.getId}/region/all/csv",
           s"/comments/round/$r/user/0/region/all/csv",
@@ -412,7 +422,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
         status(gallery) === FORBIDDEN
         contentType(gallery) must beSome("application/json")
         // juror B's own report of B's round: theirs, without A's comments
-        rows(page(app, f.jurorB, s"/comments/round/${f.roundB.getId}/user/${f.jurorB.getId}/page/1")) === Seq(2L)
+        rows(page(app, f.jurorB, s"/comments/round/${f.roundB.getId}/user/${f.jurorB.getId}/page/1")) === f.ps(2)
       }
     }
   }

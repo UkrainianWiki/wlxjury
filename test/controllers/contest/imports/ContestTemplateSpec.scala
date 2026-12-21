@@ -10,7 +10,7 @@ import services.imports.ImageImportHandler
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
+import testkit.{TestData, Unique}
 
 /** A contest's monument id template: the admin's, else its campaign config's, read when it
   * is used, never written for it.
@@ -18,10 +18,10 @@ import testkit.TestData
 class ContestTemplateSpec extends AppDbSpec {
 
   private def root(): User =
-    TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
 
   private def admin(contest: ContestJury): User =
-    TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
 
   private def get(path: String, user: User)(implicit app: Application): String =
     contentAsString(route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email).withCSRFToken).get)

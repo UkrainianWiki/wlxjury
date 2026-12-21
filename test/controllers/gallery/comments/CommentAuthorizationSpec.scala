@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
+import testkit.Unique
 
 import scala.concurrent.Future
 
@@ -43,7 +44,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
     val round = TestData.insertRound(Round(None, 1, Some("A round"), contestId = a.getId, active = true))
     def user(name: String, role: String, contest: ContestJury) =
       TestData.createAccount(
-        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
+        User(name, Unique.email(name.toLowerCase.replace(" ", "")), None, Set(role), contestId = contest.id))
     val juror = user("Juror", "jury", a)
     val member = user("Member", "jury", a)
     val both = user("Both", "jury", b)
@@ -52,8 +53,9 @@ class CommentAuthorizationSpec extends AppDbSpec {
     val organizer = user("Org", "organizer", a)
     val admin = user("Admin", "admin", a)
     val root =
-      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
-    val image = Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))
+      TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    val pageId = Unique.pageIds(1).head
+    val image = Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("12-345-1"))
     TestData.insertImages(Seq(image))
     TestData.addRoundUsers(round, Seq(juror, both).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     TestData.insertVotes(Seq(juror, both).map(j => Vote(image, j, round)))
@@ -192,7 +194,8 @@ class CommentAuthorizationSpec extends AppDbSpec {
         val f = fixture()
         val review = TestData.insertRound(
           Round(None, 2, Some("In review"), contestId = f.a.getId, active = false, distributing = true))
-        val outside = Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("12-345-2"))
+        val outsideId = Unique.pageIds(1).head
+        val outside = Image(outsideId, s"File:Image$outsideId.jpg", None, None, 640, 480, Some("12-345-2"))
         TestData.insertImages(Seq(outside))
         TestData.insertVotes(Seq(Vote(f.image, f.juror, review)))
         val inReview = f.copy(round = review)

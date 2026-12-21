@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
+import testkit.Unique
 import testkit.{AppDbSpec, CsvRows}
 
 import scala.concurrent.Future
@@ -25,7 +26,9 @@ import scala.jdk.CollectionConverters._
   */
 class CriteriaResultsPageSpec extends AppDbSpec {
 
-  /** An admin's fallback name that is both markup and a spreadsheet formula. */
+  /** An admin's fallback name that is both markup and a spreadsheet formula; each example's criterion has it with a
+    * tag (`criterion.fallback_name` is unique): `f.custom.fallbackName`.
+    */
   private val hostileName = "=HYPERLINK(\"http://x\")<script>alert(1)</script>"
 
   private case class Fixture(round: Round, custom: Criterion, juror1: User, juror2: User, juror3: User,
@@ -41,18 +44,21 @@ class CriteriaResultsPageSpec extends AppDbSpec {
   private def fixture(single: Boolean = false): Fixture = {
     val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     val b = TestData.insertContest(None, "WLM", 2024, "Poland")
-    val custom = CriterionJdbc.add(hostileName, None).toOption.get
+    val custom = CriterionJdbc.add(hostileName + Unique.tag(), None).toOption.get
     val round =
       TestData.insertRound(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
         active = true, criterionIds = if (single) Seq(1L) else Seq(1L, custom.id)))
     def user(name: String, role: String, contest: ContestJury) =
       TestData.createAccount(
-        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
+        User(name, Unique.email(name.toLowerCase.replace(" ", "")), None, Set(role), contestId = contest.id))
     val Seq(juror1, juror2, juror3) = (1 to 3).map(i => user(s"Juror $i", "jury", a))
     val organizer = user("Org", "organizer", a)
     val admin = user("Admin", "admin", a)
     val jurorB = user("Juror B", "jury", b)
-    val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+    // page ids per example; the titles name files 0 and 1, as the assertions read them
+    val images = Unique.pageIds(2).zipWithIndex.map { case (id, n) =>
+      Image(id, s"File:Image$n.jpg", None, None, 640, 480, Some(s"12-345-$n"))
+    }
     TestData.insertImages(images)
     TestData.addRoundUsers(round,
       Seq(juror1, juror2, juror3).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
@@ -107,7 +113,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         status(result) === OK
         val html = contentAsString(result)
         val (head, rows) = table(html)
-        head.slice(2, 5) === Seq("Total rating (sum of the criteria)", "Scientific value", hostileName)
+        head.slice(2, 5) === Seq("Total rating (sum of the criteria)", "Scientific value", f.custom.fallbackName)
         // file 0: 29 over its two rated jurors of three (the round's rule, V90's default: juror
         // 3's partial vote is unrated, U5); averages of jurors 1 and 2 only
         rows("File:Image0.jpg").slice(2, 5) === Seq("14.50 (29 / 2 of 3 jurors)", "7.00", "7.50")
@@ -124,7 +130,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         forall(Seq("en" -> "Scientific value", "uk" -> "Науковість", "ru" -> "Научность", "fr" -> "Valeur scientifique")) {
           case (lang, name) =>
             val (head, _) = table(contentAsString(get(app, f.organizer, fileList(f, 0), lang)))
-            head.slice(3, 5) === Seq(name, hostileName)
+            head.slice(3, 5) === Seq(name, f.custom.fallbackName)
         }
       }
     }
@@ -137,7 +143,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val html = contentAsString(result)
         val tile = Jsoup.parse(html).getElementById(f.images.head.pageId.toString)
         tile.select(".wlx-criteria-averages li").asScala.map(_.text) ===
-          Seq("Scientific value: 7.00", s"$hostileName: 7.50")
+          Seq("Scientific value: 7.00", s"${f.custom.fallbackName}: 7.50")
         // the gallery's grouped row, by the round's rule as every view (V90; was over the 3
         // assigned jurors before): 29 over the 2 who rated it, 14.50, over 2 criteria: 7.25, the
         // criteria averages' mean, rounded to 7 of the round's 10 stars; the number says so
@@ -155,7 +161,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val result = get(app, f.organizer, csv(f, 0))
         status(result) === OK
         val rows = csvRows(result)
-        rows.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value", "'" + hostileName,
+        rows.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value",
+          "'" + f.custom.fallbackName,
           "Juror 1", "Juror 2", "Juror 3")
         val byTitle = rows.tail.map(r => r(1) -> r).toMap
         byTitle("File:Image0.jpg").drop(2) === Seq("14.50 (29 / 2)", "7.00", "7.50", "14", "15", "0")
@@ -176,11 +183,12 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         doc.getElementById("rate-number1").text() === "7"
         doc.getElementById("rate-number2").text() === "7.5"
         doc.select(".large-side .wlx-criterion-name").asScala.map(_.text).take(2) === Seq("Scientific value",
-          hostileName)
+          f.custom.fallbackName)
         // the votes' list: each juror's rates, juror 3's partial one too
         doc.select(".large-line .wlx-criteria-rates").asScala.map(_.select("li").asScala.map(_.text).toSeq).toSet ===
-          Set(Seq("Scientific value: 8", s"$hostileName: 6"), Seq("Scientific value: 6", s"$hostileName: 9"),
-            Seq("Scientific value: 2", s"$hostileName: –"))
+          Set(Seq("Scientific value: 8", s"${f.custom.fallbackName}: 6"),
+            Seq("Scientific value: 6", s"${f.custom.fallbackName}: 9"),
+            Seq("Scientific value: 2", s"${f.custom.fallbackName}: –"))
         html must not(contain("<script>alert(1)"))
       }
     }
@@ -328,7 +336,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         stored(f.images(1).pageId) === ((0, Seq(0)))
 
         // a file assigned only to another juror (juror 1): a 404, their vote unchanged
-        val other = Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("12-345-2"))
+        val other = Image(Unique.pageIds(1).head, "File:Image2.jpg", None, None, 640, 480, Some("12-345-2"))
         TestData.insertImages(Seq(other))
         val otherVote = TestData.insertVote(other.pageId, 0, f.juror1.getId, f.round.getId)
         status(tileVote(f, other.pageId, 5, "?criteria=1")) === NOT_FOUND
@@ -405,10 +413,11 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         implicit val mat: Materializer = app.materializer
         val f = fixture()
         val (head, rows) = table(contentAsString(get(app, f.juror1, fileList(f, f.juror1.getId))))
-        head.slice(3, 5) === Seq("Scientific value", hostileName)
+        head.slice(3, 5) === Seq("Scientific value", f.custom.fallbackName)
         rows("File:Image0.jpg").slice(3, 5) === Seq("8.00", "6.00")
         val csvResult = csvRows(get(app, f.juror1, csv(f, f.juror1.getId)))
-        csvResult.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value", "'" + hostileName,
+        csvResult.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value",
+          "'" + f.custom.fallbackName,
           "Juror 1")
         csvResult.tail.map(r => r(1) -> r.drop(3)).toMap === Map(
           "File:Image0.jpg" -> Seq("8.00", "6.00", "14"),

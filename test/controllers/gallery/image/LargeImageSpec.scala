@@ -17,6 +17,7 @@ import play.filters.csrf.CSRF
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.GalleryService
 import testkit.TestData
+import testkit.Unique
 import testkit.{AppDbSpec, CsrfTestApp, TestBlocking}
 
 import scala.concurrent.Future
@@ -26,16 +27,21 @@ class LargeImageSpec extends AppDbSpec {
   private var contest: ContestJury = _
   private var round: Round = _
   private var user: User = _
-  private val email = "email@1.com"
+  private var email: String = _
+
+  /** The page id of file 0 of the example's [[createImages]]: file n is at `firstPageId + n`. */
+  private var firstPageId: Long = _
   private lazy val galleryService = new GalleryService
   private def controller =
     new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes, PoolTxRunner)
 
-  private def contestImage(id: Long): Image =
-    Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
+  /** File n: page id `firstPageId + n`, named and placed by n. */
+  private def contestImage(n: Long): Image =
+    Image(firstPageId + n, s"File:Image$n.jpg", None, None, 640, 480, Some(s"12-345-$n"))
 
   private def setUp(rates: Rates = Round.binaryRound): Unit = {
     contest = TestData.insertContest(None, "WLE", 2015, "Ukraine")
+    email = Unique.email("email")
     round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
@@ -46,6 +52,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
+    firstPageId = Unique.pageIds((startId + number).toInt).head
     val images = (startId until number + startId).map(contestImage)
     TestData.insertImages(images)
     images
@@ -78,14 +85,16 @@ class LargeImageSpec extends AppDbSpec {
       .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString)
       .withCSRFToken
 
-  /** The large view's JSON of file `id` with the vote of [[user]] in [[round]]: its ids read back, as the
-    * cleanup between examples doesn't reset AUTO_INCREMENT (testing practices §2.1a).
+  /** The large view's JSON of file `id` (of [[createImages]]) with the vote of [[user]] in [[round]]: its ids read
+    * back, as the cleanup between examples doesn't reset AUTO_INCREMENT (testing practices §2.1a).
     */
   private def imageJson(id: Int, rate: Int = 0) = {
-    val voteId = sql"SELECT id FROM vote WHERE page_id = $id AND round_id = ${round.getId} AND jury_id = ${user.getId}"
-      .map(_.long(1)).single().get
-    s"""{"image":{"pageId":$id,"title":"File:Image$id.jpg","width":640,"height":480,"monumentId":"12-345-$id"},
-       |"selection":[{"pageId":$id,"juryId":${user.getId},"roundId":${round.getId},"rate":$rate,"id":$voteId,"monumentId":"12-345-$id"}],
+    val pageId = firstPageId + id
+    val voteId =
+      sql"SELECT id FROM vote WHERE page_id = $pageId AND round_id = ${round.getId} AND jury_id = ${user.getId}"
+        .map(_.long(1)).single().get
+    s"""{"image":{"pageId":$pageId,"title":"File:Image$id.jpg","width":640,"height":480,"monumentId":"12-345-$id"},
+       |"selection":[{"pageId":$pageId,"juryId":${user.getId},"roundId":${round.getId},"rate":$rate,"id":$voteId,"monumentId":"12-345-$id"}],
        |"countFromDb":0}""".stripMargin
   }
 
@@ -468,7 +477,7 @@ class LargeImageSpec extends AppDbSpec {
       round = roundDao.findById(round.getId).get
       val Seq(mine, others) = createImages(2)
       createSelection(Seq(mine))
-      val other = TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = contest.id))
+      val other = TestData.createAccount(User("Other", Unique.email("other"), None, Set("jury"), contestId = contest.id))
       TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
       createSelection(Seq(others), user = other)
       val selection = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
@@ -534,7 +543,8 @@ class LargeImageSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
-        sql"DELETE FROM criteria_rate".update()
+        // the example's own round's rates only
+        sql"DELETE FROM criteria_rate WHERE vote_id IN (SELECT id FROM vote WHERE round_id = ${round.getId})".update()
         val appController =
           new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
             TestBlocking.votes, PoolTxRunner)
@@ -663,15 +673,15 @@ class LargeImageSpec extends AppDbSpec {
       val roundB =
         TestData.insertRound(
           Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
-      val juror1 = TestData.createAccount(User("Juror 1", "juror1@example.com", None, Set("jury"), contestId = a.id))
-      val juror2 = TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), contestId = a.id))
-      val jurorB = TestData.createAccount(User("Juror B", "jurorb@example.com", None, Set("jury"), contestId = b.id))
-      val former = TestData.createAccount(User("Former", "former@example.com", None, Set("jury"), contestId = b.id))
+      val juror1 = TestData.createAccount(User("Juror 1", Unique.email("juror1"), None, Set("jury"), contestId = a.id))
+      val juror2 = TestData.createAccount(User("Juror 2", Unique.email("juror2"), None, Set("jury"), contestId = a.id))
+      val jurorB = TestData.createAccount(User("Juror B", Unique.email("jurorb"), None, Set("jury"), contestId = b.id))
+      val former = TestData.createAccount(User("Former", Unique.email("former"), None, Set("jury"), contestId = b.id))
       TestData.addMembership(former.getId, a.getId, User.NO_ROLE)
-      val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = a.id))
-      val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
+      val organizer = TestData.createAccount(User("Org", Unique.email("org"), None, Set("organizer"), contestId = a.id))
+      val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = a.id))
       val root =
-        TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+        TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
       val images = createImages(2)
       Seq(roundA -> Seq(juror1, juror2, former), roundB -> Seq(jurorB)).foreach { case (r, jurors) =>
         TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
@@ -737,8 +747,9 @@ class LargeImageSpec extends AppDbSpec {
 
     // the files' authors and descriptions, as JSON, only to those the page shows authors to
     // (User.canViewOrgInfo, secure-coding.md §22)
-    def withAuthors(): Unit =
-      sql"update images set author = 'Photographer Name', description = 'Taken by Photographer Name'".update.apply()
+    def withAuthors(images: Seq[Image]): Unit =
+      sql"""update images set author = 'Photographer Name', description = 'Taken by Photographer Name'
+            WHERE page_id IN (${images.map(_.pageId)})""".update.apply()
 
     def jsonImages(result: Future[Result]) =
       contentAsJson(result).as[Seq[JsValue]].map(f => (f \ "image").as[JsObject])
@@ -746,7 +757,7 @@ class LargeImageSpec extends AppDbSpec {
     "not show a round's juror the files' authors or descriptions, as JSON or as the page" in {
       testDbApp { app =>
         val (roundA, _, juror1, _, _, _, _, _, _, images) = setUpContests()
-        withAuthors()
+        withAuthors(images)
 
         val json = large(app, juror1.email, roundA.getId, juror1.getId, images.head.pageId, json = true)
         status(json) === OK
@@ -765,7 +776,7 @@ class LargeImageSpec extends AppDbSpec {
     "show the files' authors and descriptions as JSON to the contest's organizer and admin, and root, as the page does" in {
       testDbApp { app =>
         val (roundA, _, juror1, _, _, _, organizer, admin, root, images) = setUpContests()
-        withAuthors()
+        withAuthors(images)
 
         Seq(organizer, admin, root).foreach { viewer =>
           val json = large(app, viewer.email, roundA.getId, juror1.getId, images.head.pageId, json = true)
@@ -783,7 +794,7 @@ class LargeImageSpec extends AppDbSpec {
     "not show a juror of a round with the legacy juryOrgView flag set the authors or others' votes, as JSON or as the page" in {
       testDbApp { app =>
         val (roundA, _, juror1, juror2, _, _, _, _, _, images) = setUpContests()
-        withAuthors()
+        withAuthors(images)
         LegacyJuryOrgView.set(roundA.getId)
 
         val json = large(app, juror1.email, roundA.getId, juror1.getId, images.head.pageId, json = true)
@@ -812,7 +823,7 @@ class LargeImageSpec extends AppDbSpec {
     "not show an organizer of one contest, a juror of another, the authors in the other's round, as JSON or as the page" in {
       testDbApp { app =>
         val (_, roundB, _, _, _, _, organizer, _, _, images) = setUpContests()
-        withAuthors()
+        withAuthors(images)
         TestData.addMembership(organizer.getId, roundB.contestId, "jury")
         TestData.addRoundUsers(roundB, Seq(RoundUser(roundB.getId, organizer.getId, "jury", active = true)))
         createSelection(images, rate = 4, user = organizer, round = roundB)
@@ -864,7 +875,7 @@ class LargeImageSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val contestC = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-        val idle = TestData.createAccount(User("Idle", "idle@example.com", None, Set("jury"), contestId = contestC.id))
+        val idle = TestData.createAccount(User("Idle", Unique.email("idle"), None, Set("jury"), contestId = contestC.id))
         val req = FakeRequest(GET, s"/large/user/${idle.getId}/pageid/1").withSession(Secured.UserName -> idle.email)
 
         val result = call(appController(app).large(idle.getId, 1L, "all", 0L), req)

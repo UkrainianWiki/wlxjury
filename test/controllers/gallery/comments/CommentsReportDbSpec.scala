@@ -8,6 +8,7 @@ import play.api.test.Helpers.GET
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData._
+import testkit.Unique
 
 /** The organisers' comments report ([[GalleryView.Comments]]) as a list on the database: its files in a scope
   * ([[CommentScope]]) with their comments, combined with the list's juror, tab and region, ordered by the latest
@@ -31,15 +32,15 @@ class CommentsReportDbSpec extends DbSpec {
     "be the list's files with a comment in this round by default, or in any round of the contest" in {
       val f = fixture()
       report(f).commentScope === CommentScope.ThisRound
-      pageIds(report(f)) === Seq(1L, 5L, 4L, 7L)
+      pageIds(report(f)) === f.ps(1, 5, 4, 7)
       report(f).count() === 4
-      pageIds(report(f, scope = CommentScope.AllRounds)) === Seq(1L, 3L, 5L, 4L, 7L)
+      pageIds(report(f, scope = CommentScope.AllRounds)) === f.ps(1, 3, 5, 4, 7)
       // their comments in the scope, each file's in the order written
       val files = report(f).files(Pager(1, 0))
       report(f).commentsOf(files).view.mapValues(_.map(_.body)).toMap ===
-        Map(1L -> Seq("one, first", "one, second"), 4L -> Seq(EvilBody), 5L -> Seq("five, this round"),
-          7L -> Seq("seven"))
-      report(f, scope = CommentScope.AllRounds).commentsOf(files).apply(5L).map(_.body) ===
+        Map(f.p(1) -> Seq("one, first", "one, second"), f.p(4) -> Seq(EvilBody), f.p(5) -> Seq("five, this round"),
+          f.p(7) -> Seq("seven"))
+      report(f, scope = CommentScope.AllRounds).commentsOf(files).apply(f.p(5)).map(_.body) ===
         Seq("five, this round", "five, earlier")
       // the totals of all the pages
       report(f).commentCount() === 5
@@ -48,14 +49,14 @@ class CommentsReportDbSpec extends DbSpec {
 
     "combine with a juror, a tab and a region" in {
       val f = fixture()
-      pageIds(report(f, f.juror1.getId)) === Seq(1L, 5L, 4L)
-      pageIds(report(f, f.juror2.getId)) === Seq(5L, 7L)
-      pageIds(report(f, f.juror2.getId, CommentScope.AllRounds)) === Seq(5L, 7L)
+      pageIds(report(f, f.juror1.getId)) === f.ps(1, 5, 4)
+      pageIds(report(f, f.juror2.getId)) === f.ps(5, 7)
+      pageIds(report(f, f.juror2.getId, CommentScope.AllRounds)) === f.ps(5, 7)
       // selected by any juror: 1, 2, 5, 7; with this round's comments 1, 5, 7
-      pageIds(report(f, filter = VoteFilter.Rate(1))) === Seq(1L, 5L, 7L)
-      pageIds(report(f, f.juror1.getId, filter = VoteFilter.Unrated)) === Seq(4L)
-      pageIds(report(f, f.juror1.getId, CommentScope.AllRounds, filter = VoteFilter.Unrated)) === Seq(3L, 4L)
-      pageIds(report(f, region = Some("80"))) === Seq(4L, 7L)
+      pageIds(report(f, filter = VoteFilter.Rate(1))) === f.ps(1, 5, 7)
+      pageIds(report(f, f.juror1.getId, filter = VoteFilter.Unrated)) === f.ps(4)
+      pageIds(report(f, f.juror1.getId, CommentScope.AllRounds, filter = VoteFilter.Unrated)) === f.ps(3, 4)
+      pageIds(report(f, region = Some("80"))) === f.ps(4, 7)
       report(f, region = Some("80")).commentCount() === 2
       // the juror's counts (pager, tabs, region nav) in the scope
       report(f, f.juror1.getId).jurorCounts().map(_.total(VoteFilter.All, None)) === Some(3)
@@ -65,14 +66,14 @@ class CommentsReportDbSpec extends DbSpec {
 
     "be ordered by the latest comment in the scope, then in file order" in {
       val f = fixture()
-      pageIds(report(f, order = ListOrder.LatestComment)) === Seq(4L, 1L, 7L, 5L)
+      pageIds(report(f, order = ListOrder.LatestComment)) === f.ps(4, 1, 7, 5)
       // file 5's latest comment is the earlier round's: later than file 1's in all the rounds
-      pageIds(report(f, scope = CommentScope.AllRounds, order = ListOrder.LatestComment)) === Seq(4L, 5L, 1L, 7L, 3L)
-      pageIds(report(f, f.juror1.getId, order = ListOrder.LatestComment)) === Seq(4L, 1L, 5L)
+      pageIds(report(f, scope = CommentScope.AllRounds, order = ListOrder.LatestComment)) === f.ps(4, 5, 1, 7, 3)
+      pageIds(report(f, f.juror1.getId, order = ListOrder.LatestComment)) === f.ps(4, 1, 5)
       // pages of 2 at an offset: the same order
       val l = report(f, scope = CommentScope.AllRounds, order = ListOrder.LatestComment)
       (l.files(Pager(1, 5, 2)) ++ l.files(Pager(2, 5, 2)) ++ l.files(Pager(3, 5, 2))).map(_.pageId) ===
-        Seq(4L, 5L, 1L, 7L, 3L)
+        f.ps(4, 5, 1, 7, 3)
     }
 
     "move a large view among them by the latest comment, by keyset for a juror and by rank for all" in {
@@ -80,23 +81,23 @@ class CommentsReportDbSpec extends DbSpec {
       // juror 1's in all the rounds: 4 (8), 5 (7), 1 (5), 3 (2); the files before 1 read by keyset
       val juror = report(f, f.juror1.getId, CommentScope.AllRounds, ListOrder.LatestComment)
       juror.query.keyed must beTrue
-      val hood = juror.around(1).get
-      (hood.files.map(_.pageId), hood.position, hood.next.map(_.pageId)) === ((Seq(4L, 5L, 1L, 3L), 2, Some(3L)))
-      juror.position(3) === Some(3)
+      val hood = juror.around(f.p(1)).get
+      (hood.files.map(_.pageId), hood.position, hood.next.map(_.pageId)) === ((f.ps(4, 5, 1, 3), 2, Some(f.p(3))))
+      juror.position(f.p(3)) === Some(3)
       // a file without a comment in this round (a typed URL): itself, last (its latest is 0)
       val own = report(f, f.juror1.getId, order = ListOrder.LatestComment)
-      own.around(3).map(h => (h.files.map(_.pageId), h.file.pageId, h.position)) === Some((Seq(1L, 5L, 3L), 3L, 3))
-      own.around(2).map(_.files.map(_.pageId)) === Some(Seq(1L, 5L, 2L))
+      own.around(f.p(3)).map(h => (h.files.map(_.pageId), h.file.pageId, h.position)) === Some((f.ps(1, 5, 3), f.p(3), 3))
+      own.around(f.p(2)).map(_.files.map(_.pageId)) === Some(f.ps(1, 5, 2))
       // all the jurors' by rank
       val all = report(f, order = ListOrder.LatestComment)
-      all.around(7).map(h => (h.files.map(_.pageId), h.position)) === Some((Seq(4L, 1L, 7L, 5L), 2))
-      all.position(5) === Some(3)
+      all.around(f.p(7)).map(h => (h.files.map(_.pageId), h.position)) === Some((f.ps(4, 1, 7, 5), 2))
+      all.position(f.p(5)) === Some(3)
     }
 
     "be paged by 20 files, every comment of a file on its page" in {
       val f = fixture()
       // 22 more files of juror 2 with a comment each in this round: 26 in all
-      val more = (101L to 122L).map(id => Image(id, s"File:More$id.jpg", None, None, 640, 480, Some(s"12-999-$id")))
+      val more = Unique.pageIds(22).map(id => Image(id, s"File:More$id.jpg", None, None, 640, 480, Some(s"12-999-$id")))
       TestData.insertImages(more)
       TestData.insertVotes(more.map(i => Vote(i, f.juror2, f.round, 0)))
       more.foreach(i =>
@@ -107,7 +108,7 @@ class CommentsReportDbSpec extends DbSpec {
       (pager.count, pager.pages) === ((26, 2))
       l.files(Pager(1, 26, 20)).size === 20
       // file order: 1, 5, the 22 (12-999-…), then region 80's 4 and 7
-      l.files(pager).map(_.pageId) === Seq(119L, 120L, 121L, 122L, 4L, 7L)
+      l.files(pager).map(_.pageId) === more.takeRight(4).map(_.pageId) ++ f.ps(4, 7)
       l.commentCount() === 27
     }
   }
@@ -161,8 +162,8 @@ class CommentsReportDbSpec extends DbSpec {
         (of(0, "", GalleryView.ByRate).order must not(be_==(ListOrder.LatestComment))) and
         // the large view opened from the report, and its neighbours: by the latest comment
         (GalleryView.of(FakeRequest(GET, "/?module=comments")) === GalleryView.Comments) and
-        (of(0, "?module=comments").around(4).map(h => (h.files.map(_.pageId), h.position)) ===
-          Some((Seq(4L, 1L, 7L, 5L), 0)))
+        (of(0, "?module=comments").around(f.p(4)).map(h => (h.files.map(_.pageId), h.position)) ===
+          Some((f.ps(4, 1, 7, 5), 0)))
     }
 
     "be offered first in the order menu; an order it hasn't shows as the list's own first, not as it" in {
@@ -202,8 +203,16 @@ private[comments] object CommentsReportFixture extends TestDb {
       juror1: User,
       juror2: User,
       organizer: User,
-      admin: User
-  )
+      admin: User,
+      pages: Seq[Long]
+  ) {
+
+    /** The page id of file `n` (1-8), allocated per example ([[testkit.Unique.pageIds]]). */
+    def p(n: Int): Long = pages(n - 1)
+
+    /** The page ids of files `ns`, in that order. */
+    def ps(ns: Int*): Seq[Long] = ns.map(p)
+  }
 
   /** Text a comment's author and body may carry: HTML, a formula, quotes and a line break. */
   val EvilName = "@evil \"<b>name</b>\""
@@ -231,20 +240,21 @@ private[comments] object CommentsReportFixture extends TestDb {
     val juror2 = createUser("Juror 2", "jury", a.id)
     val organizer = createUser("Org", "organizer", a.id)
     val admin = createUser("Adm", "admin", a.id)
-    val images = createFiles(1L to 8L)(id => s"${if (id == 4 || id == 7) "80" else "12"}-345-$id")
+    val images = newFiles(8)(i => s"${if (i == 4 || i == 7) "80" else "12"}-345-$i")
+    def p(n: Int): Long = images(n - 1).pageId
     addJurors(round, juror1, juror2)
     saveVotes(votes(round, juror1, images.take(6), 1, 1, 0, 0, -1, -1), votes(round, juror2, images.drop(4), 1, 0, 1, 0))
     // comments under a shown name only, by account 1, as an older client wrote them
     def comment(by: String, r: Round, pageId: Long, text: String, at: String = "2026-11-12T14:05:00+02:00") =
       TestData.insertComment(1, by, r.getId, Some(r.contestId), pageId, text, at)
-    comment("Juror 1", round, 5, "five, this round")
-    comment("Org", earlier, 3, "three, earlier", "2016-10-05T12:34:56+03:00[Europe/Kiev]")
-    comment("Juror 1", round, 1, "one, first")
-    comment("Juror 2", round, 7, "seven")
-    comment("Org", round, 1, "one, second")
-    comment("Juror 1", roundB, 2, "another contest")
-    comment("Org", earlier, 5, "five, earlier")
-    comment(EvilName, round, 4, EvilBody, "not a time")
-    Fixture(a, earlier, round, roundB, juror1, juror2, organizer, admin)
+    comment("Juror 1", round, p(5), "five, this round")
+    comment("Org", earlier, p(3), "three, earlier", "2016-10-05T12:34:56+03:00[Europe/Kiev]")
+    comment("Juror 1", round, p(1), "one, first")
+    comment("Juror 2", round, p(7), "seven")
+    comment("Org", round, p(1), "one, second")
+    comment("Juror 1", roundB, p(2), "another contest")
+    comment("Org", earlier, p(5), "five, earlier")
+    comment(EvilName, round, p(4), EvilBody, "not a time")
+    Fixture(a, earlier, round, roundB, juror1, juror2, organizer, admin, images.map(_.pageId))
   }
 }

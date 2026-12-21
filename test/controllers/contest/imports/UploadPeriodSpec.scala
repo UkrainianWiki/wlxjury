@@ -11,7 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast}
+import testkit.{AppDbSpec, AuthzCast, Unique}
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -32,7 +32,7 @@ class UploadPeriodSpec extends AppDbSpec {
     val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
     // the inactive member: an admin of the other contest whose membership in this one has no role
     val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
-      root = false).create()
+      root = false, tag = Unique.tag()).create()
     Fixture(contest, cast.admin.get, cast.organizer, cast.juror, cast.otherAdmin, cast.inactive.get)
   }
 

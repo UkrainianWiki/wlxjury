@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
+import testkit.Unique
 import testkit.{AppDbSpec, CsvRows, NavMenus}
 
 import java.io.StringReader
@@ -62,15 +63,15 @@ class CommentsReportSpec extends AppDbSpec {
         val all = page(app, f.organizer, path(f, 0))
         val juror = page(app, f.organizer, path(f, f.juror1.getId, "?scope=contest"))
         val chosen = page(app, f.organizer, path(f, 0, "?sort=file"))
-        (rows(all) === Seq(4L, 1L, 7L, 5L)) and
+        (rows(all) === f.ps(4, 1, 7, 5)) and
           (all.select("#comments-report-order .dropdown-toggle").text must contain("Latest comment first")) and
           (all.select("#comments-report-order a.dropdown-item.active").text === "Latest comment first") and
           (all.selectFirst("#comments-report-csv").attr("href") must contain("sort=latest-comment")) and
           (all.selectFirst("h2 a").attr("href") must
-            startWith(s"/large/round/${f.round.getId}/user/0/pageid/4?module=comments&sort=latest-comment")) and
-          (rows(juror) === Seq(4L, 5L, 1L, 3L)) and
+            startWith(s"/large/round/${f.round.getId}/user/0/pageid/${f.p(4)}?module=comments&sort=latest-comment")) and
+          (rows(juror) === f.ps(4, 5, 1, 3)) and
           (juror.select("#comments-report-order a.dropdown-item.active").text === "Latest comment first") and
-          (rows(chosen) === Seq(1L, 5L, 4L, 7L)) and
+          (rows(chosen) === f.ps(1, 5, 4, 7)) and
           (chosen.select("#comments-report-order a.dropdown-item.active").text must not(contain("Latest comment")))
       }
     }
@@ -120,9 +121,9 @@ class CommentsReportSpec extends AppDbSpec {
         // the Comments menu's list has all the contest's comments, file 3's earlier one too
         val entries = Seq(
           ("comments menu", href(gallery, s"#comments-menu a.dropdown-item[href^=/comments/round/$r/user/0/page/1]"),
-            Seq(4L, 5L, 1L, 7L, 3L)),
-          ("round statistics", href(stat, "#round-comments-link a"), Seq(4L, 1L, 7L, 5L)),
-          ("no order", path(f, 0), Seq(4L, 1L, 7L, 5L)))
+            f.ps(4, 5, 1, 7, 3)),
+          ("round statistics", href(stat, "#round-comments-link a"), f.ps(4, 1, 7, 5)),
+          ("no order", path(f, 0), f.ps(4, 1, 7, 5)))
         (remembered.map(_.value) === Seq(BinaryOrder.ApprovalsOnly.param)) and
           // the gallery without an order is in the remembered one
           (sorts(gallery, "a.dropdown-item.active") must contain("approvals-only")) and
@@ -154,9 +155,9 @@ class CommentsReportSpec extends AppDbSpec {
     "make the large view without an order move among the report's files by the latest comment" in {
       testDbApp { app =>
         val f = fixture()
-        val doc = page(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/4?module=comments")
+        val doc = page(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/${f.p(4)}?module=comments")
         doc.select(
-          s"a[href^='/large/round/${f.round.getId}/user/0/pageid/1?module=comments&sort=latest-comment']").size must be_>(
+          s"a[href^='/large/round/${f.round.getId}/user/0/pageid/${f.p(1)}?module=comments&sort=latest-comment']").size must be_>(
           0)
       }
     }
@@ -168,11 +169,11 @@ class CommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.organizer, path(f, 0, "?sort=file"))
-        rows(doc) === Seq(1L, 5L, 4L, 7L)
+        rows(doc) === f.ps(1, 5, 4, 7)
         doc.selectFirst("#comments-report-count").text === "· 4 files, 5 comments"
-        val one = doc.getElementById("1")
-        one.selectFirst("h2 a").text === "File:Image1.jpg"
-        one.selectFirst("h2 a").attr("href") must startWith(s"/large/round/${f.round.getId}/user/0/pageid/1?")
+        val one = doc.getElementById(f.p(1).toString)
+        one.selectFirst("h2 a").text === s"File:Image${f.p(1)}.jpg"
+        one.selectFirst("h2 a").attr("href") must startWith(s"/large/round/${f.round.getId}/user/0/pageid/${f.p(1)}?")
         one.selectFirst("h2 a").attr("href") must contain("module=comments")
         one.selectFirst("a.wlx-comments-thumb img").attr("src") must not(beEmpty)
         // all the jurors' tally: file 1 selected by juror 1
@@ -219,17 +220,19 @@ class CommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.organizer, path(f, 0, "?scope=contest&sort=latest-comment"))
-        rows(doc) === Seq(4L, 5L, 1L, 7L, 3L)
+        rows(doc) === f.ps(4, 5, 1, 7, 3)
         doc.selectFirst("#comments-report-count").text === "· 5 files, 7 comments"
-        val five = doc.getElementById("5").select(".msg").asScala
+        val five = doc.getElementById(f.p(5).toString).select(".msg").asScala
         five.map(_.selectFirst(".wlx-comment-body").text) === Seq("five, this round", "five, earlier")
         five.map(_.select(".wlx-comment-round [aria-hidden=true]").text) === Seq("", "Round “Pre-screening”")
         five.map(_.select(".wlx-comment-round .visually-hidden").text) === Seq("", "Written in round “Pre-screening”")
         five.map(_.hasClass("wlx-comment-other-round")) === Seq(false, true)
-        doc.getElementById("3").selectFirst("time.wlx-comment-time").attr("datetime") === "2016-10-05T09:34:56Z"
+        doc.getElementById(f.p(3).toString).selectFirst("time.wlx-comment-time").attr(
+          "datetime") === "2016-10-05T09:34:56Z"
         // the comment chip counts the row's comments in this scope, another round's included
-        doc.getElementById("5").selectFirst("a.wlx-chip-comments").attr("title") === "2 comments: open the comments"
-        doc.getElementById("5").selectFirst("a.wlx-chip-comments").attr("href") must endWith("#comments")
+        doc.getElementById(f.p(5).toString).selectFirst("a.wlx-chip-comments").attr(
+          "title") === "2 comments: open the comments"
+        doc.getElementById(f.p(5).toString).selectFirst("a.wlx-chip-comments").attr("href") must endWith("#comments")
         doc.select("#comments-report-scope a.active").text === "All rounds of the contest"
         doc.select("#comments-report-order .dropdown-toggle").text must contain("Latest comment first")
       }
@@ -241,9 +244,9 @@ class CommentsReportSpec extends AppDbSpec {
         val html = contentAsString(get(app, f.organizer, path(f, 0)))
         val doc = Jsoup.parse(html)
         doc.select("img[onerror]").size === 0
-        doc.getElementById("4").select("b").size === 0
+        doc.getElementById(f.p(4).toString).select("b").size === 0
         html must not(contain("<img src=x"))
-        val msg = doc.getElementById("4").selectFirst(".msg")
+        val msg = doc.getElementById(f.p(4).toString).selectFirst(".msg")
         msg.selectFirst(".wlx-comment-meta strong").text === EvilName
         msg.selectFirst(".wlx-comment-body").wholeText === EvilBody
         // a time that can't be read: none shown
@@ -256,20 +259,21 @@ class CommentsReportSpec extends AppDbSpec {
         val f = fixture()
         val juror2 = page(app, f.organizer, path(f, f.juror2.getId))
         // by the latest comment (by default): 7 (comment 4), then 5 (comment 1)
-        rows(juror2) === Seq(7L, 5L)
+        rows(juror2) === f.ps(7, 5)
         // one juror's vote, not a tally: file 7 selected by juror 2
-        juror2.getElementById("7").select(".wlx-comments-result .wlx-approvals").size === 0
-        rows(page(app, f.organizer, path(f, 0, "?filter=selected&sort=file"))) === Seq(1L, 5L, 7L)
+        juror2.getElementById(f.p(7).toString).select(".wlx-comments-result .wlx-approvals").size === 0
+        rows(page(app, f.organizer, path(f, 0, "?filter=selected&sort=file"))) === f.ps(1, 5, 7)
         // by the binary order (approvals, then rejections) when chosen
-        rows(page(app, f.organizer, path(f, 0, "?filter=selected&sort=approvals"))) === Seq(1L, 7L, 5L)
-        rows(page(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/80/page/1?sort=file")) === Seq(4L,
-          7L)
+        rows(page(app, f.organizer, path(f, 0, "?filter=selected&sort=approvals"))) === f.ps(1, 7, 5)
+        rows(page(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/80/page/1?sort=file")) === f.ps(4,
+          7)
         // the page with a file: a redirect to its page, scrolled to it
         val at =
-          get(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/all/pageid/7?sort=latest-comment")
+          get(app, f.organizer,
+            s"/comments/round/${f.round.getId}/user/0/region/all/pageid/${f.p(7)}?sort=latest-comment")
         status(at) === SEE_OTHER
         redirectLocation(at).get must startWith(s"/comments/round/${f.round.getId}/user/0/page/1?")
-        redirectLocation(at).get must endWith("#file-7")
+        redirectLocation(at).get must endWith(s"#file-${f.p(7)}")
       }
     }
 
@@ -278,7 +282,7 @@ class CommentsReportSpec extends AppDbSpec {
         val f = fixture()
         val doc = page(app, f.organizer, path(f, f.juror1.getId, "?filter=selected&scope=round"))
         // juror 1's selected: 1 (this round's comments), 2 (another contest's only)
-        rows(doc) === Seq(1L)
+        rows(doc) === f.ps(1)
         val empty = page(app, f.organizer, s"/comments/round/${f.earlier.getId}/user/0/page/1")
         rows(empty) === Nil
         empty.getElementById("comments-report-empty").text must contain("written in this round")
@@ -288,9 +292,9 @@ class CommentsReportSpec extends AppDbSpec {
     "be open to the contest's admins and root too" in {
       testDbApp { app =>
         val f = fixture()
-        val root = TestData.createAccount(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
-        rows(page(app, f.admin, path(f, 0, "?sort=file"))) === Seq(1L, 5L, 4L, 7L)
-        rows(page(app, root, path(f, 0, "?sort=file"))) === Seq(1L, 5L, 4L, 7L)
+        val root = TestData.createAccount(User("root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("hash")))
+        rows(page(app, f.admin, path(f, 0, "?sort=file"))) === f.ps(1, 5, 4, 7)
+        rows(page(app, root, path(f, 0, "?sort=file"))) === f.ps(1, 5, 4, 7)
         csvOf(app, f.admin, s"/comments/round/${f.round.getId}/user/0/region/all/csv").size === 6
       }
     }
@@ -312,10 +316,10 @@ class CommentsReportSpec extends AppDbSpec {
           active = true, criterionIds = Seq(1L, 2L)))
       def user(name: String, role: String) =
         TestData.createAccount(
-          User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))
+          User(name, Unique.email(name.toLowerCase.replace(" ", "")), None, Set(role), contestId = a.id))
       val Seq(juror1, juror2) = Seq("Juror 1", "Juror 2").map(user(_, "jury"))
       val organizer = user("Org", "organizer")
-      val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+      val images = Unique.pageIds(2).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
       TestData.insertImages(images)
       for (r <- Seq(rated, criteria)) {
         TestData.addRoundUsers(r, Seq(juror1, juror2).map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
@@ -331,7 +335,7 @@ class CommentsReportSpec extends AppDbSpec {
       rate(images(0), juror1, 1L -> 8, 2L -> 6)
       rate(images(0), juror2, 1L -> 6, 2L -> 9)
       rate(images(1), juror1, 1L -> 5, 2L -> 5)
-      (rated, roundDao.findById(criteria.getId).get, juror1, organizer)
+      (rated, roundDao.findById(criteria.getId).get, juror1, organizer, images)
     }
 
     /** Each file's result in the report: its text and its stars' icons, by page id. */
@@ -350,18 +354,19 @@ class CommentsReportSpec extends AppDbSpec {
 
     "be the by-rate view's in a rated and a criteria round, of one juror and of all the jurors" in {
       testDbApp { app =>
-        val (rated, criteria, juror1, organizer) = results()
+        val (rated, criteria, juror1, organizer, images) = results()
         forall(Seq(rated, criteria)) { round =>
           forall(Seq(juror1.getId, 0L)) { asUserId =>
             val report = reportResults(page(app, organizer, s"/comments/round/${round.getId}/user/$asUserId/page/1"))
             val byRate = byRateResults(page(app, organizer, s"/byrate/round/${round.getId}/user/$asUserId/page/1"))
-            report.keySet === Set(1L, 2L)
+            report.keySet === images.map(_.pageId).toSet
             report aka s"round ${round.description}, user $asUserId" must_== byRate.view.filterKeys(report.keySet).toMap
           }
         }
         // juror 1's 8 + 6 of 10 stars in two criteria: 7 a criterion, Σ 14; never 14 stars
         val one =
-          reportResults(page(app, organizer, s"/comments/round/${criteria.getId}/user/${juror1.getId}/page/1"))(1L)
+          reportResults(page(app, organizer, s"/comments/round/${criteria.getId}/user/${juror1.getId}/page/1"))(
+            images.head.pageId)
         one._1 must contain("Σ 14")
         one._1 must not(startWith("14"))
       }
@@ -375,7 +380,7 @@ class CommentsReportSpec extends AppDbSpec {
         val f = fixture()
         val paths = Seq(path(f, f.juror2.getId), path(f, 0), s"/query?module=comments&round=${f.round.getId}&user=0",
           s"/comments/round/${f.round.getId}/user/${f.juror1.getId}/region/all/csv",
-          s"/comments/round/${f.round.getId}/user/${f.juror2.getId}/region/all/pageid/7",
+          s"/comments/round/${f.round.getId}/user/${f.juror2.getId}/region/all/pageid/${f.p(7)}",
           s"/query?module=comments-csv&round=${f.round.getId}&user=${f.juror1.getId}")
         forall(paths) { p =>
           val result = get(app, f.juror1, p)
@@ -394,17 +399,18 @@ class CommentsReportSpec extends AppDbSpec {
             status(get(app, f.juror1, p)) aka p must_== OK
         }
         // the page with a file: to the report's page with it
-        val at = get(app, f.juror1, s"/comments/round/${f.round.getId}/user/${f.juror1.getId}/region/all/pageid/1")
+        val at =
+          get(app, f.juror1, s"/comments/round/${f.round.getId}/user/${f.juror1.getId}/region/all/pageid/${f.p(1)}")
         status(at) === SEE_OTHER
         redirectLocation(at).get must startWith(s"/comments/round/${f.round.getId}/user/${f.juror1.getId}/page/1")
-        rows(page(app, f.juror1, path(f, f.juror1.getId))) === Seq(4L, 5L, 1L, 3L)
+        rows(page(app, f.juror1, path(f, f.juror1.getId))) === f.ps(4, 5, 1, 3)
       }
     }
 
     "be refused for another contest's round, to its organizers and admins" in {
       testDbApp { app =>
         val f = fixture()
-        TestData.insertComment(1, "B", f.roundB.getId, Some(f.roundB.contestId), 2, "secret of B")
+        TestData.insertComment(1, "B", f.roundB.getId, Some(f.roundB.contestId), f.p(2), "secret of B")
         forall(Seq(f.organizer, f.admin)) { viewer =>
           forall(Seq(s"/comments/round/${f.roundB.getId}/user/0/page/1",
             s"/comments/round/${f.roundB.getId}/user/0/region/all/csv")) { p =>
@@ -420,13 +426,13 @@ class CommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.juror1,
-          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/1?module=comments&sort=latest-comment")
+          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(1)}?module=comments&sort=latest-comment")
         doc.select("a[href*=module=comments]").size must be_>(0)
         doc.select("a[href*=/comments/round/]").asScala.map(_.attr("href")).forall(
           _.startsWith(s"/comments/round/${f.round.getId}/user/${f.juror1.getId}/")) must beTrue
         doc.select("a[href*=comments-csv], a[href*=/csv]").size === 0
         status(get(app, f.juror1,
-          s"/large/round/${f.round.getId}/user/${f.juror2.getId}/pageid/5?module=comments")) === FORBIDDEN
+          s"/large/round/${f.round.getId}/user/${f.juror2.getId}/pageid/${f.p(5)}?module=comments")) === FORBIDDEN
       }
     }
 
@@ -455,14 +461,14 @@ class CommentsReportSpec extends AppDbSpec {
         val csv = csvOf(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/all/csv?sort=latest-comment")
         csv.head === Csv.CommentHeader.toList
         csv.tail.map(r => (r.head, r(1), r(5), r(6))) === List(
-          ("File:Image4.jpg", "4", "Round “Round 2”", "'" + EvilBody),
-          ("File:Image1.jpg", "1", "Round “Round 2”", "one, first"),
-          ("File:Image1.jpg", "1", "Round “Round 2”", "one, second"),
-          ("File:Image7.jpg", "7", "Round “Round 2”", "seven"),
-          ("File:Image5.jpg", "5", "Round “Round 2”", "five, this round"))
+          (s"File:Image${f.p(4)}.jpg", f.p(4).toString, "Round “Round 2”", "'" + EvilBody),
+          (s"File:Image${f.p(1)}.jpg", f.p(1).toString, "Round “Round 2”", "one, first"),
+          (s"File:Image${f.p(1)}.jpg", f.p(1).toString, "Round “Round 2”", "one, second"),
+          (s"File:Image${f.p(7)}.jpg", f.p(7).toString, "Round “Round 2”", "seven"),
+          (s"File:Image${f.p(5)}.jpg", f.p(5).toString, "Round “Round 2”", "five, this round"))
         val evil = csv(1)
         // as the contest files page links it (Global.commonsPageUrl)
-        evil(2) === "https://commons.wikimedia.org/wiki/File%3AImage4.jpg"
+        evil(2) === s"https://commons.wikimedia.org/wiki/File%3AImage${f.p(4)}.jpg"
         evil(3) === "'" + EvilName
         // a time that can't be read: as stored
         evil(4) === "not a time"
@@ -477,11 +483,11 @@ class CommentsReportSpec extends AppDbSpec {
           csvOf(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/all/csv?scope=contest&sort=file")
         val r2 = "Round “Round 2”"
         val pre = "Round “Pre-screening”"
-        all.tail.map(r => (r(1), r(5))) === List("1" -> r2, "1" -> r2, "3" -> pre,
-          "5" -> r2, "5" -> pre, "4" -> r2, "7" -> r2)
+        all.tail.map(r => (r(1), r(5))) === List(f.p(1).toString -> r2, f.p(1).toString -> r2, f.p(3).toString -> pre,
+          f.p(5).toString -> r2, f.p(5).toString -> pre, f.p(4).toString -> r2, f.p(7).toString -> r2)
         val juror2 = csvOf(app, f.organizer,
           s"/comments/round/${f.round.getId}/user/${f.juror2.getId}/region/80/csv?filter=selected")
-        juror2.tail.map(_(1)) === List("7")
+        juror2.tail.map(_(1)) === List(f.p(7).toString)
       }
     }
   }
@@ -492,17 +498,18 @@ class CommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val gone = 987654L
-        sql"UPDATE comment SET round_id = $gone WHERE body = 'five, earlier'".update()
+        sql"UPDATE comment SET round_id = $gone WHERE body = 'five, earlier' AND round_id = ${f.earlier.getId}".update()
         val doc = page(app, f.organizer, path(f, 0, "?scope=contest&sort=latest-comment"))
-        val five = doc.getElementById("5").select(".msg").asScala
-        val large = Jsoup.parse(contentAsString(get(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/5")))
+        val five = doc.getElementById(f.p(5).toString).select(".msg").asScala
+        val large =
+          Jsoup.parse(contentAsString(get(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/${f.p(5)}")))
         val csv =
           csvOf(app, f.organizer, s"/comments/round/${f.round.getId}/user/0/region/all/csv?scope=contest&sort=file")
         (five.map(_.select(".wlx-comment-round [aria-hidden=true]").text) === Seq("", "a deleted round")) and
           (five.map(_.select(".wlx-comment-round").attr("title")) === Seq("", "Written in a deleted round")) and
           (five.map(_.select(".wlx-comment-round .visually-hidden").text) === Seq("", "Written in a deleted round")) and
           (large.select(".large-comments .wlx-comment-round [aria-hidden=true]").text === "a deleted round") and
-          (csv.tail.filter(_(1) == "5").map(_(5)) === List("Round “Round 2”", "a deleted round")) and
+          (csv.tail.filter(_(1) == f.p(5).toString).map(_(5)) === List("Round “Round 2”", "a deleted round")) and
           (doc.html must not(contain(gone.toString))) and (large.html must not(contain(gone.toString))) and
           (csv.flatten.exists(_.contains(gone.toString)) must beFalse)
       }
