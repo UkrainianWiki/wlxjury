@@ -7,7 +7,7 @@ import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.CriteriaRate
 import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{CommentJdbc, Image}
+import org.intracer.wmua.{CommentJdbc, ContestJury, Image}
 import org.jsoup.Jsoup
 import org.specs2.mock.Mockito.mock
 import play.api.Application
@@ -56,14 +56,14 @@ class MutationAuthorizationSpec extends AppDbSpec {
   // (withAuthOn(blocking), ADMIN_ROLES, derived): its page and script requests switch the session or not as that did
   private def jurorsPage(app: Application) = app.injector.instanceOf[RoundReviewController]
 
-  /** The round form as the edit page posts it. */
-  private def saveRoundRequest(email: String, contestId: Long, roundId: Option[Long], name: String) =
+  /** The round form as the edit page posts it, with `juror` as the round's juror. */
+  private def saveRoundRequest(email: String, contestId: Long, roundId: Option[Long], name: String, juror: User) =
     FakeRequest(POST, "/admin/rounds/save")
       .withFormUrlEncodedBody(RoundFormSource.withSource(
         Seq(
           "number" -> "1", "name" -> name, "contest" -> contestId.toString, "roles" -> "jury",
           "distributeAfter" -> "true", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
-          "mediaType" -> "all", "jurors[0]" -> "1"
+          "mediaType" -> "all", "jurors[0]" -> juror.getId.toString
         ) ++ roundId.map(id => "id" -> id.toString)): _*
       )
       .withSession(Secured.UserName -> email)
@@ -1357,7 +1357,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
         val result = call(
           roundController(app).saveRound(),
-          saveRoundRequest(admin.email, homeContest.getId, homeRound.id, "Renamed")
+          saveRoundRequest(admin.email, homeContest.getId, homeRound.id, "Renamed", jurorOf(homeContest))
         )
 
         status(result) mustEqual SEE_OTHER
@@ -1377,7 +1377,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
         val result = call(
           roundController(app).saveRound(),
-          saveRoundRequest(admin.email, foreignContest.getId, None, "Intruder")
+          saveRoundRequest(admin.email, foreignContest.getId, None, "Intruder", jurorOf(foreignContest))
         )
 
         expectUnauthorized(result)
@@ -1399,7 +1399,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         // the admin's own contest in the form, another contest's round id
         val result = call(
           roundController(app).saveRound(),
-          saveRoundRequest(admin.email, homeContest.getId, foreignRound.id, "Renamed")
+          saveRoundRequest(admin.email, homeContest.getId, foreignRound.id, "Renamed", jurorOf(homeContest))
         )
 
         expectUnauthorized(result)
@@ -1407,6 +1407,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
       }
     }
   }
+
+  /** A juror of the contest, for the round form's jury. */
+  private def jurorOf(contest: ContestJury): User =
+    TestData.createAccount(User("Juror", Unique.email("juror"), None, Set(User.JURY_ROLE), contestId = contest.id))
 
   /** A POST of `form` to `url` with the user's session, as the round pages submit it. */
   private def adminPost(url: String, email: String, form: (String, String)*) =

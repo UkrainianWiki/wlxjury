@@ -543,7 +543,8 @@ class LargeImageSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
-        sql"DELETE FROM criteria_rate".update()
+        // the example's own round's rates only
+        sql"DELETE FROM criteria_rate WHERE vote_id IN (SELECT id FROM vote WHERE round_id = ${round.getId})".update()
         val appController =
           new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
             TestBlocking.votes, PoolTxRunner)

@@ -29,11 +29,11 @@ private[contest] object AuthorsFixture {
 
   val Petro = "Петро Грушко"
 
-  /** Contest A's category, files 1-7 at unique page ids in that order: 1 and 5 (deleted on Commons) by "Ivan", 2 by "ivan", 3 by "Iván",
-    * 4 by [[Petro]] (the organizer's wiki account `петро_Грушко`, normalized: a conflict of
-    * interest), 6 by nobody, 7 by "O'Brien". Its yes/no round, one juror's: 1 and 4 yes, 2 and 7
-    * no, 3 and 6 a vote yet to come. Contest B has an organizer and a round of its own. On empty
-    * tables.
+  /** Contest A's category, files 1-7 at unique page ids in that order: 1 and 5 (deleted on
+    * Commons) by "Ivan", 2 by "ivan", 3 by "Iván", 4 by [[Petro]] (the organizer's wiki account
+    * `петро_Грушко`, normalized: a conflict of interest), 6 by nobody, 7 by "O'Brien". Its yes/no
+    * round, one juror's: 1 and 4 yes, 2 and 7 no, 3 and 6 a vote yet to come. Contest B has an
+    * organizer and a round of its own. On empty tables.
     */
   def build(): Fixture = {
     val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
@@ -69,7 +69,8 @@ private[contest] object AuthorsFixture {
       : Future[Result] =
     route(app,
       FakeRequest(GET, path)
-        .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
+        .withSession(Secured.UserName -> viewer.email,
+          Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
         .withHeaders("Accept" -> (if (json) "application/json" else "text/html"), "Accept-Language" -> lang)
         .withCSRFToken)
       .get
