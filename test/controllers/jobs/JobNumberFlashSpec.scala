@@ -21,11 +21,6 @@ import java.time.Instant
   */
 class JobNumberFlashSpec extends AppDbSpec {
 
-  /** A finished job at id 1233, so the next one queued is past 999. */
-  private def pastJob999(): Unit =
-    sql"""INSERT INTO job (id, kind, status, params, state) VALUES (1233, 'job_number_flash_spec', 'done', '{}', '{}')"""
-      .update()
-
   private def lastJobId(): Long = sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
 
   private def queue(app: Application, root: User, path: String): Option[String] = {
@@ -37,12 +32,12 @@ class JobNumberFlashSpec extends AppDbSpec {
     flash(result).get("success")
   }
 
+  // the tests' job ids are past 999 already: the database assigns ids from 1,000,000 (testing practices §2.1a)
   "the flash message of a job queued past job 999" should {
 
     "name the image check's job by its number, ungrouped" in {
       testDbApp { app =>
         val root = createRoot()
-        pastJob999()
         val shown = queue(app, root, "/admin/round-images/check")
         (lastJobId() must beGreaterThan(999L)) and
           (shown must beSome(s"Repair of every round's file list queued (job ${lastJobId()})"))
@@ -52,7 +47,6 @@ class JobNumberFlashSpec extends AppDbSpec {
     "name the author normalisation's job by its number, ungrouped" in {
       testDbApp { app =>
         val root = createRoot()
-        pastJob999()
         val shown = queue(app, root, "/admin/authors/normalize")
         (lastJobId() must beGreaterThan(999L)) and
           (shown must beSome(s"Author normalization queued (job ${lastJobId()})"))
@@ -62,7 +56,6 @@ class JobNumberFlashSpec extends AppDbSpec {
     "name the reuse scan's job by its number, ungrouped" in {
       testDbApp { app =>
         val root = createRoot()
-        pastJob999()
         val shown = queue(app, root, "/admin/contests/reuse/scan")
         (lastJobId() must beGreaterThan(999L)) and
           (shown must beSome(s"The scan is queued (job ${lastJobId()})."))

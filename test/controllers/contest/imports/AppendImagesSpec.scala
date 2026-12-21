@@ -18,7 +18,7 @@ import services.imports.{
 import services.jobs.{Job, JobJdbc, JobStatus}
 import services.{ImageService, TestImportServices}
 import testkit.DbSpec
-import testkit.TestData
+import testkit.{TestData, Unique}
 
 /** "Import files" and the files' half of "Update monuments", as background jobs run
   * inline, over a fake Commons (and once over the real one, with -Dintegration=true).
@@ -28,16 +28,14 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
   stopOnFail
 
   private val category = "Category:Category Name"
-  private val contestId = 10
   private val idTemplate = "MonumentId"
 
   private def createContest(
       monumentIdTemplate: Option[String] = None,
-      id: Option[Long] = Some(contestId),
       images: Option[String] = Some(category)
   ): ContestJury =
     TestData.insertContest(
-      id = id,
+      id = None,
       name = "WLE",
       year = 2015,
       country = "Ukraine",
@@ -79,21 +77,24 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "get one image with text" in {
-      val images = Seq(image(id = 11).copy(description = Some("descr"), monumentId = None))
+      implicit val pages: Pages = Pages()
+      val images = Seq(image(11).copy(description = Some("descr"), monumentId = None))
       val contest = createContest(Some("NaturalMonument"))
       importFiles(images, contest)
       stored(contest) === images
     }
 
     "get one image with descr and monumentId" in {
+      implicit val pages: Pages = Pages()
       val descr = s"descr. {{$idTemplate|12-345-11}}"
-      val images = Seq(image(id = 11).copy(description = Some(descr)))
+      val images = Seq(image(11).copy(description = Some(descr)))
       val contest = createContest(Some(idTemplate))
       importFiles(images, contest)
       stored(contest) === images
     }
 
     "get several images in pages, with descr and monumentId" in {
+      implicit val pages: Pages = Pages()
       val images = (11 to 15).map(id => image(id).copy(description = Some(s"{{$idTemplate|12-345-$id}}")))
       val contest = createContest(Some(idTemplate))
       val job = importFiles(images, contest, pageSize = Some(2))
@@ -106,6 +107,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "get images from list, and report the missing ones" in {
+      implicit val pages: Pages = Pages()
       val images = (11 to 15).map(id => image(id).copy(monumentId = None))
       val contest = createContest()
       val list = (images.map(_.title) :+ "File:Missing.jpg").mkString(System.lineSeparator)
@@ -120,6 +122,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "add a source's and lists' files to the contest's own category, removing none" in {
+      implicit val pages: Pages = Pages()
       val inSource = (11 to 13).map(id => image(id).copy(monumentId = None))
       val listed = (21 to 22).map(id => image(id).copy(monumentId = None))
       val contest = createContest()
@@ -141,10 +144,11 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "not add to another contest with the same source" in {
+      implicit val pages: Pages = Pages()
       val inSource = (11 to 13).map(id => image(id).copy(monumentId = None))
       val listed = image(21).copy(monumentId = None)
       val contest = createContest()
-      val other = createContest(id = Some(contestId + 1))
+      val other = createContest()
       importFiles(inSource, contest)
       importFiles(inSource, other)
       importFiles(Seq(listed), contest, source = "", titles = listed.title)
@@ -153,6 +157,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "start a contest's own category with the files of its shared one" in {
+      implicit val pages: Pages = Pages()
       val images = (11 to 13).map(id => image(id).copy(monumentId = None))
       val listed = image(21).copy(monumentId = None)
       val contest = createContest()
@@ -170,6 +175,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "not start a contest's own category from a blank-titled one, nor from one of several contests" in {
+      implicit val pages: Pages = Pages()
       val images = (11 to 13).map(id => image(id).copy(monumentId = None))
       val listed = image(21).copy(monumentId = None)
       TestData.insertImages(images)
@@ -179,7 +185,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
         sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply()
       val shared = TestData.findOrInsertCategory(category)
       Seq(blank, shared).foreach(TestData.addToCategory(_, images))
-      val (a, b, c) = (createContest(), createContest(id = Some(contestId + 1)), createContest(id = Some(contestId + 2)))
+      val (a, b, c) = (createContest(), createContest(), createContest())
       TestData.setContestCategory(a.getId, blank)
       TestData.setContestCategory(b.getId, shared)
       TestData.setContestCategory(c.getId, shared)
@@ -197,6 +203,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "fetch a step's files in one request when the account has apihighlimits" in {
+      implicit val pages: Pages = Pages()
       val images = (1 to 120).map(id => image(id).copy(monumentId = None))
       val contest = createContest()
       val commons = new FakeCommonsSource(images.map(file), maxIdsPerRequest = 500)
@@ -207,6 +214,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "fetch 50 files per request without apihighlimits" in {
+      implicit val pages: Pages = Pages()
       val images = (1 to 120).map(id => image(id).copy(monumentId = None))
       val contest = createContest()
       val commons = new FakeCommonsSource(images.map(file))
@@ -217,6 +225,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "split a configured step larger than the account allows into requests it allows" in {
+      implicit val pages: Pages = Pages()
       val images = (1 to 120).map(id => image(id).copy(monumentId = None))
       val contest = createContest()
       val commons = new FakeCommonsSource(images.map(file))
@@ -233,6 +242,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "update images" in {
+      implicit val pages: Pages = Pages()
       def withId(region: String) = (11 to 15).map(id =>
         image(id).copy(description = Some(s"{{$idTemplate|$region-345-$id}}"), monumentId = Some(s"$region-345-$id")))
       val contest = createContest(Some(idTemplate))
@@ -246,38 +256,43 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "restore a file deleted on Commons and undeleted since, with its votes" in {
+      implicit val pages: Pages = Pages()
       implicit val contest: ContestJury = createContest()
       val images = (11 to 13).map(image(_))
       importFiles(images, contest)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
       val juror = createUsers("jury", 1).head.getId
-      TestData.insertVote(11L, rate = 1, juryId = juror, roundId = round)
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(11L)))
-      stored(contest).map(_.pageId) === Seq(12L, 13L)
+      TestData.insertVote(pages(11), rate = 1, juryId = juror, roundId = round)
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(pages(11))))
+      stored(contest).map(_.pageId) === Seq(pages(12), pages(13))
 
       importFiles(images, contest)
 
-      stored(contest).map(_.pageId) === Seq(11L, 12L, 13L)
-      selectionDao.byRound(round).map(_.pageId) === Seq(11L)
+      stored(contest).map(_.pageId) === Seq(pages(11), pages(12), pages(13))
+      selectionDao.byRound(round).map(_.pageId) === Seq(pages(11))
       sql"SELECT COUNT(*) FROM vote_aside".map(_.int(1)).single() === Some(0)
     }
 
     "remember the former title of a file renamed on Commons" in {
+      implicit val pages: Pages = Pages()
       val contest = createContest()
       importFiles(Seq(image(11)), contest)
-      importFiles(Seq(image(11).copy(title = "File:Renamed11.jpg")), contest)
+      val renamed = s"File:Renamed${pages(11)}.jpg"
+      importFiles(Seq(image(11).copy(title = renamed)), contest)
 
-      ImageJdbc.findByFilename("Image11.jpg") must beNone
-      ImageJdbc.findRenamed("Image11.jpg").map(_.title) must beSome("File:Renamed11.jpg")
+      val former = image(11).title.stripPrefix("File:")
+      ImageJdbc.findByFilename(former) must beNone
+      ImageJdbc.findRenamed(former).map(_.title) must beSome(renamed)
     }
 
     "link another contest's files, and update those that changed" in {
+      implicit val pages: Pages = Pages()
       val images = (11 to 15).map(id => image(id).copy(description = Some(s"{{$idTemplate|12-345-$id}}")))
       val changed = images.map(i => i.copy(description = Some(s"{{$idTemplate|22-345-${i.pageId}}}")))
       val contest1 =
-        createContest(id = Some(contestId + 1), images = Some(category + 1), monumentIdTemplate = Some(idTemplate))
+        createContest(images = Some(category + 1), monumentIdTemplate = Some(idTemplate))
       val contest2 =
-        createContest(id = Some(contestId + 2), images = Some(category + 2), monumentIdTemplate = Some(idTemplate))
+        createContest(images = Some(category + 2), monumentIdTemplate = Some(idTemplate))
 
       importFiles(images, contest1, source = category + 1)
       val job = importFiles(changed, contest2, source = category + 2)
@@ -293,6 +308,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "resume a failed import from its page, without duplicates" in {
+      implicit val pages: Pages = Pages()
       val images = (11 to 17).map(id => image(id).copy(monumentId = None))
       val contest = createContest()
       val commons = new FakeCommonsSource(images.map(file))
@@ -314,6 +330,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
 
     "set the contest's source" in {
+      implicit val pages: Pages = Pages()
       val contest = createContest(images = None)
       importFiles(Seq(image(11).copy(monumentId = None)), contest)
       contestDao.findById(contest.getId).get.images === Some(category)
@@ -323,16 +340,17 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
   "updateMonuments" should {
 
     "set the stored files' valid monument ids from their text, where they differ" in {
+      implicit val pages: Pages = Pages()
       // ids as in the lists: dd-ddd-dddd
       val images = (11 to 14).map(id => image(id).copy(description = Some(s"{{$idTemplate|12-345-00$id}}")))
       val contest = createContest(Some(idTemplate))
       importFiles(images, contest)
 
       val texts = Map(
-        11L -> s"{{$idTemplate|22-345-0011}}", // changed
-        12L -> s"{{$idTemplate|12-345-0012}}", // the same
-        13L -> s"{{$idTemplate|22-345-13}}", // not valid: kept
-        14L -> "no template" // kept
+        pages(11) -> s"{{$idTemplate|22-345-0011}}", // changed
+        pages(12) -> s"{{$idTemplate|12-345-0012}}", // the same
+        pages(13) -> s"{{$idTemplate|22-345-13}}", // not valid: kept
+        pages(14) -> "no template" // kept
       )
       val notStored = image(99).copy(description = Some(s"{{$idTemplate|22-345-0099}}"))
       val commons = new FakeCommonsSource(
@@ -343,8 +361,9 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       done.status === JobStatus.Done
       ImageImportHandler.stateOf(done).monumentIdsChanged === 1L
       stored(contest).map(i => i.pageId -> i.monumentId) === Seq(
-        11L -> Some("22-345-0011"), 12L -> Some("12-345-0012"), 13L -> Some("12-345-0013"), 14L -> Some("12-345-0014"))
-      ImageJdbc.findById(99L) must beNone
+        pages(11) -> Some("22-345-0011"), pages(12) -> Some("12-345-0012"), pages(13) -> Some("12-345-0013"),
+        pages(14) -> Some("12-345-0014"))
+      ImageJdbc.findById(pages(99)) must beNone
     }
 
     "do nothing for a contest without a monument id template" in {
@@ -382,6 +401,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     )
     Fragment.foreach(cases) { case (name, before, source, identities) =>
       s"give each its own category, $name" in {
+        implicit val pages: Pages = Pages()
         val old = (1 to 3).map(id => image(id).copy(monumentId = None))
         TestData.insertImages(old)
         val shared = before.map { title =>
@@ -390,7 +410,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
           id
         }
         val contests = identities.zipWithIndex.map { case ((n, y, c), i) =>
-          TestData.insertContest(Some(contestId + i), n, y, c, images = Some(source))
+          TestData.insertContest(None, n, y, c, images = Some(source))
         }
         shared.foreach(id => contests.foreach(c => TestData.setContestCategory(c.getId, id)))
 
@@ -408,7 +428,23 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     }
   }
 
-  private def image(id: Long) =
+  /** The example's page ids: `pages(n)` is its file number `n`'s, from a block of its own (`Unique.pageIds`). */
+  private final case class Pages(first: Long = Unique.pageIds(Pages.Size).head) {
+    def apply(n: Int): Long = {
+      require(n >= 0 && n < Pages.Size, s"file number $n")
+      first + n
+    }
+  }
+
+  private object Pages {
+    val Size = 200
+  }
+
+  /** The example's file number `n`: its page id is `pages(n)`, its title names that page id (titles are unique per
+    * example too), its monument id names `n`.
+    */
+  private def image(n: Int)(implicit pages: Pages) = {
+    val id = pages(n)
     Image(
       pageId = id,
       title = s"File:Image$id.jpg",
@@ -416,11 +452,12 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       pageUrl = None,
       width = 640,
       height = 480,
-      monumentId = Some(s"12-345-$id"),
+      monumentId = Some(s"12-345-$n"),
       // every contest's files are fetched with their text (for their authors): its description
       description = Some(""),
       size = Some(1234)
     )
+  }
 
   private def file(i: Image) =
     FakeFile(i.copy(pageUrl = Some(s"pageUrl${i.pageId}")),

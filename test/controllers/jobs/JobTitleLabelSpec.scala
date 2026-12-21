@@ -142,6 +142,7 @@ class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
     "say \"?\" for a round that no longer exists, never its id, in the reader's language" in {
       testDbApp { app =>
         val api = app.injector.instanceOf[MessagesApi]
+        // a fixed id below the database's 1,000,000 (testing practices §2.1a): no round has it
         val gone = JobTitle.OfRound("job.title.round.distribute", Some(987654L))
         (JobTitleText(gone)(MessagesImpl(Lang("en"), api)) === "Distributing images to round ?") and
           (JobTitleText(gone)(MessagesImpl(Lang("uk"), api)) === "Розподіл зображень у раунд ?") and

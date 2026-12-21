@@ -9,7 +9,7 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AccountTestSupport
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, Unique}
 
 /** The navbar's user menu says who is signed in (logged.scala.html): the account's own name,
   * wiki login, sign-in email and role in the current contest (root: root), as text before the
@@ -39,19 +39,19 @@ class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
 
     "name the signed-in juror and admin, with wiki login, email and contest role, and nobody else" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = named("juror@example.com", Some(10), "jury", "Jana Juror", Some("JanaWiki"))
-        val admin = named("admin@example.com", Some(10), "admin", "Adam Admin", None)
-        val other = named("other@example.com", Some(10), "jury", "Olga Other", Some("OlgaWiki"))
+        val contest = newContest()
+        val juror = named(Unique.email("juror"), contest.id, "jury", "Jana Juror", Some("JanaWiki"))
+        val admin = named(Unique.email("admin"), contest.id, "admin", "Adam Admin", None)
+        val other = named(Unique.email("other"), contest.id, "jury", "Olga Other", Some("OlgaWiki"))
 
-        val ofJuror = menu(juror, Some(10))
-        val ofAdmin = menu(admin, Some(10))
+        val ofJuror = menu(juror, contest.id)
+        val ofAdmin = menu(admin, contest.id)
         def shows(m: Elements, texts: String*) = texts.filterNot(m.text.contains) must beEmpty
         def hides(m: Elements, texts: String*) = texts.filter(m.text.contains) must beEmpty
 
         (ofJuror.size === 1) and
           (ofJuror.select(".dropdown-item, a, button").size === 0) and
-          shows(ofJuror, "Signed in as", "Jana Juror", "JanaWiki", "juror@example.com") and
+          shows(ofJuror, "Signed in as", "Jana Juror", "JanaWiki", juror.email) and
           (ofJuror.select(".navbar-account-role").text === "Role: Juror") and
           (ofJuror.select(".navbar-account-wiki .visually-hidden").text === "Wiki account:") and
           // the role first, then which login
@@ -59,7 +59,7 @@ class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
             .toArray.toSeq.map(_.toString.split(' ').filter(_.startsWith("navbar-account-")).mkString) ===
             Seq("navbar-account-role", "navbar-account-wiki", "navbar-account-email")) and
           hides(ofJuror, other.fullname, "OlgaWiki", other.email, "Admin") and
-          shows(ofAdmin, "Adam Admin", "admin@example.com") and
+          shows(ofAdmin, "Adam Admin", admin.email) and
           (ofAdmin.select(".navbar-account-role").text === "Role: Admin") and
           (ofAdmin.select(".navbar-account-wiki").size === 0) and
           hides(ofAdmin, other.fullname, other.email, juror.fullname, juror.email, "Juror")
@@ -68,19 +68,19 @@ class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
 
     "show root as root" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val root = named("root@example.com", None, "jury", "Rita Root", None, root = true)
+        newContest()
+        val root = named(Unique.email("root"), None, "jury", "Rita Root", None, root = true)
         val ofRoot = menu(root, None)
-        (ofRoot.text must contain("Rita Root")) and (ofRoot.text must contain("root@example.com")) and
+        (ofRoot.text must contain("Rita Root")) and (ofRoot.text must contain(root.email)) and
           (ofRoot.select(".navbar-account-role").text must contain("Root"))
       }
     }
 
     "escape what it shows" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = named("x@example.com", Some(10), "jury", "<b>Bold</b>", Some("Wiki<i>"))
-        val ofJuror = menu(juror, Some(10))
+        val contest = newContest()
+        val juror = named(Unique.email("x"), contest.id, "jury", "<b>Bold</b>", Some("Wiki<i>"))
+        val ofJuror = menu(juror, contest.id)
         (ofJuror.select("b, i:not(.bi)").size === 0) and (ofJuror.text must contain("<b>Bold</b>"))
       }
     }

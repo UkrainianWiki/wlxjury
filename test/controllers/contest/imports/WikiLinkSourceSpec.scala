@@ -11,7 +11,7 @@ import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, Im
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
+import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
 
@@ -20,15 +20,16 @@ import scala.concurrent.Future
   */
 class WikiLinkSourceSpec extends AppDbSpec {
 
-  private val file = FakeFile(Image(9001L, "File:Brazil 1.jpg", None, None, 640, 480, None))
-
-  private def withCommons[T](body: Application => T): T =
+  private def withCommons[T](body: Application => T): T = {
+    // the stub Commons file: an import writes it, so its page id is the example's own
+    val file = FakeFile(Image(Unique.pageIds(1).head, "File:Brazil 1.jpg", None, None, 640, 480, None))
     testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(file))).withMonumentLists(new FakeMonumentListSource()))(
       body)
+  }
 
   private def fixture(): (ContestJury, User) = {
     val contest = TestData.insertContest(None, "Wiki Loves Earth", 2020, "Brazil")
-    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
 

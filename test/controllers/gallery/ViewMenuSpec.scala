@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -23,7 +24,8 @@ import scala.jdk.CollectionConverters._
   */
 class ViewMenuSpec extends AppDbSpec {
 
-  private case class Fixture(contest: ContestJury, binary: Round, rated: Round, organizer: User, jurors: Seq[User])
+  private case class Fixture(contest: ContestJury, binary: Round, rated: Round, organizer: User, jurors: Seq[User],
+      pageIds: Seq[Long])
 
   /** A yes/no and a rated round, two jurors voting on three files in each. */
   private def fixture(): Fixture = {
@@ -33,18 +35,21 @@ class ViewMenuSpec extends AppDbSpec {
     val rated =
       TestData.insertRound(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5), active = true))
     val jurors = (1 to 2).map(i =>
-      TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
-    val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-    val images = (1 to 3).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
+      TestData.createAccount(User(s"Juror $i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)))
+    val organizer =
+      TestData.createAccount(User("Org", Unique.email("org"), None, Set("organizer"), contestId = contest.id))
+    val images = Unique.pageIds(3).zip(1 to 3).map { case (id, i) =>
+      Image(id, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d"))
+    }
     TestData.insertImages(images)
     Seq(binary, rated).foreach { r =>
       TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-      TestData.insertVotes(for ((j, ji) <- jurors.zipWithIndex; image <- images) yield {
-        val i = image.pageId.toInt
+      TestData.insertVotes(for ((j, ji) <- jurors.zipWithIndex; (image, n) <- images.zipWithIndex) yield {
+        val i = n + 1
         Vote(image, j, r, if (r.isBinary) (if ((i + ji) % 2 == 0) 1 else -1) else i + ji)
       })
     }
-    Fixture(contest, binary, rated, organizer, jurors)
+    Fixture(contest, binary, rated, organizer, jurors, images.map(_.pageId))
   }
 
   private def get(path: String, viewer: User)(implicit app: Application): Future[Result] =
@@ -138,10 +143,11 @@ class ViewMenuSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val r = f.binary.getId
-        val at = get(s"/gallery/round/$r/user/0/region/all/pageid/2?sort=approvals-only", f.organizer)
+        val second = f.pageIds(1)
+        val at = get(s"/gallery/round/$r/user/0/region/all/pageid/$second?sort=approvals-only", f.organizer)
         (status(at) === SEE_OTHER) and
           (redirectLocation(at).get must startWith(s"/gallery/round/$r/user/0/page/1?sort=approvals-only")) and
-          (redirectLocation(at).get must endWith("#file-2"))
+          (redirectLocation(at).get must endWith(s"#file-$second"))
       }
     }
 
@@ -151,7 +157,7 @@ class ViewMenuSpec extends AppDbSpec {
         val doc = page(s"/gallery/round/${f.binary.getId}/user/0/page/1?sort=file", f.organizer)
         val tiles = doc.select("#gallery img[data-pageid]").asScala.toList
         // juror 1 approves the even files, juror 2 the odd ones: one approval, one rejection each
-        (tiles.map(_.attr("data-pageid")) === List("1", "2", "3")) and
+        (tiles.map(_.attr("data-pageid")) === f.pageIds.map(_.toString).toList) and
           (tiles.map(t => (t.attr("data-approvals"), t.attr("data-rejections"))) === List.fill(3)(("1", "1"))) and
           (tiles.map(_.attr("data-tally")) === List.fill(3)("1 approval, 1 rejection"))
       }

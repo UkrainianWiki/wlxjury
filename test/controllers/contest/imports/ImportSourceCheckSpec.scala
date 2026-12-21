@@ -30,7 +30,7 @@ import services.imports.{
 import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture}
+import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture, Unique}
 import views.ExternalLinksCheck
 
 import java.util.concurrent.TimeoutException
@@ -53,7 +53,8 @@ class ImportSourceCheckSpec extends AppDbSpec {
       NameProbe(page = true, category = true, categoryFiles = 1234, pageFiles = Some(500), pageFilesCapped = true)
   )
 
-  private val file = FakeFile(Image(9001L, "File:Nepal 1.jpg", None, None, 640, 480, None))
+  /** The stub Commons file, at a page id of its own: an import writes it. */
+  private def file = FakeFile(Image(Unique.pageIds(1).head, "File:Nepal 1.jpg", None, None, 640, 480, None))
 
   /** `body` with the shared app, its Commons `commons` (the form's check and the import job's), and
     * no Wikipedia (the monument lists of "Update monuments").
@@ -63,7 +64,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
 
   private def fixture(name: String = "Wiki Loves Earth", country: String = "Nepal"): (ContestJury, User) = {
     val contest = TestData.insertContest(None, name, 2026, country)
-    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
 
@@ -215,7 +216,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
         val (contest, _) = fixture()
         val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Armenia")
         // the admin is the fixture's
-        val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false).create()
+        val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false, tag = Unique.tag()).create()
         forall(Seq(cast.juror, cast.organizer, cast.otherAdmin)) { user =>
           status(send(app, contest, user, "source" -> "Only a category")) === FORBIDDEN
         }

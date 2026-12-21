@@ -13,6 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.collection.mutable
 import scala.concurrent.Future
@@ -32,7 +33,7 @@ class RegionMenuSpec extends AppDbSpec {
       specialNomination: Option[String] = None): Fixture = {
     val contest = TestData.insertContest(None, name, 2026, country)
     def user(role: String, n: Int = 0) =
-      TestData.createAccount(User(s"$role$n", s"$role$n@example.com", None, Set(role), contestId = contest.id))
+      TestData.createAccount(User(s"$role$n", Unique.email(s"$role$n"), None, Set(role), contestId = contest.id))
     val (admin, juror, other) = (user("admin"), user("jury", 1), user("jury", 2))
     def round(n: Int, rates: Rates) =
       TestData.insertRound(Round(None, n, None, contest.getId, rates = rates, active = true,
@@ -41,8 +42,8 @@ class RegionMenuSpec extends AppDbSpec {
     for (r <- Seq(binary, rated))
       TestData.addRoundUsers(r, Seq(juror, other).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
     val monuments = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306", "")
-    val images = monuments.zipWithIndex.map { case (m, i) =>
-      Image(i + 1L, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(m).filter(_.nonEmpty))
+    val images = monuments.zip(Unique.pageIds(monuments.size)).zipWithIndex.map { case ((m, pageId), i) =>
+      Image(pageId, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(m).filter(_.nonEmpty))
     }
     TestData.insertImages(images)
     def votes(r: Round, u: User, shift: Int) = images.zipWithIndex.map { case (image, i) =>
@@ -194,7 +195,7 @@ class RegionMenuSpec extends AppDbSpec {
         val f = fixture()
         val elsewhere = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Ukraine")
         val outsider =
-          TestData.createAccount(User("outsider", "outsider@example.com", None, Set("jury"), contestId = elsewhere.id))
+          TestData.createAccount(User("outsider", Unique.email("outsider"), None, Set("jury"), contestId = elsewhere.id))
         val result =
           request(s"/regions/round/${f.binary.getId}/user/${outsider.getId}/region/all", Some(outsider), script = true)
         status(result) === FORBIDDEN
@@ -203,6 +204,7 @@ class RegionMenuSpec extends AppDbSpec {
           request(s"/regions/round/${f.binary.getId}/user/${f.juror.getId}/region/all", Some(f.juror), script = true)
         status(own) === OK
         session(own).get(Secured.CurrentContestId) must beNone
+        // 999999: below the ids the database assigns (from 1,000,000), so no round has it
         status(request(s"/regions/round/999999/user/${f.juror.getId}/region/all", Some(f.juror),
           script = true)) === NOT_FOUND
       }

@@ -7,6 +7,7 @@ import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.time.{ZoneId, ZonedDateTime}
 
@@ -32,7 +33,7 @@ class VoteTimeOrderDbSpec extends DbSpec {
 
     "be the latest first, the untimed after the timed, the unrated last, ties in file order" in {
       val f = fixture(Round.ratesById(5), starRates)
-      val expected = Seq(1L, 5L, 8L, 3L, 4L, 7L, 2L, 6L)
+      val expected = f.ps(1, 5, 8, 3, 4, 7, 2, 6)
       val l = list(f, ListOrder.LatestVote)
       (ids(l) === expected) and (paged(l) === expected) and
         (expected.map(l.position) === expected.indices.map(Some(_))) and
@@ -41,7 +42,7 @@ class VoteTimeOrderDbSpec extends DbSpec {
 
     "be the oldest first: the untimed first, the unrated still last" in {
       val f = fixture(Round.ratesById(5), starRates)
-      val expected = Seq(4L, 7L, 3L, 8L, 1L, 5L, 2L, 6L)
+      val expected = f.ps(4, 7, 3, 8, 1, 5, 2, 6)
       val l = list(f, ListOrder.OldestVote)
       (ids(l) === expected) and (paged(l) === expected) and
         (expected.map(l.position) === expected.indices.map(Some(_)))
@@ -52,33 +53,40 @@ class VoteTimeOrderDbSpec extends DbSpec {
       val ratedTab = ids(list(rated, ListOrder.LatestVote, VoteFilter.Rated))
       SharedTestDb.truncateAll()
       val f = fixture(Round.binaryRound, binaryRates)
-      (ratedTab === Seq(1L, 5L, 8L, 3L, 4L, 7L)) and
-        (ids(list(f, ListOrder.LatestVote, VoteFilter.Rate(1))) === Seq(1L, 8L, 3L, 4L)) and
-        (ids(list(f, ListOrder.OldestVote, VoteFilter.Rate(1))) === Seq(4L, 3L, 8L, 1L)) and
-        (ids(list(f, ListOrder.LatestVote, VoteFilter.Rate(-1))) === Seq(5L, 7L)) and
-        (ids(list(f, ListOrder.OldestVote, VoteFilter.Rate(-1))) === Seq(7L, 5L)) and
+      (ratedTab === rated.ps(1, 5, 8, 3, 4, 7)) and
+        (ids(list(f, ListOrder.LatestVote, VoteFilter.Rate(1))) === f.ps(1, 8, 3, 4)) and
+        (ids(list(f, ListOrder.OldestVote, VoteFilter.Rate(1))) === f.ps(4, 3, 8, 1)) and
+        (ids(list(f, ListOrder.LatestVote, VoteFilter.Rate(-1))) === f.ps(5, 7)) and
+        (ids(list(f, ListOrder.OldestVote, VoteFilter.Rate(-1))) === f.ps(7, 5)) and
         // the unrated tab: file order whatever the order
-        (ids(list(f, ListOrder.LatestVote, VoteFilter.Unrated)) === Seq(2L, 6L)) and
-        (ids(list(f, ListOrder.LatestVote)) === Seq(1L, 5L, 8L, 3L, 4L, 7L, 2L, 6L))
+        (ids(list(f, ListOrder.LatestVote, VoteFilter.Unrated)) === f.ps(2, 6)) and
+        (ids(list(f, ListOrder.LatestVote)) === f.ps(1, 5, 8, 3, 4, 7, 2, 6))
     }
 
     "move a file voted on now to the top of the latest first" in {
       val f = fixture(Round.ratesById(5), starRates)
       val l = list(f, ListOrder.LatestVote)
-      val before = l.position(7L).get
-      TestData.rateVote(7L, f.juror.getId, f.round.getId, 4)
+      val before = l.position(f.p(7)).get
+      TestData.rateVote(f.p(7), f.juror.getId, f.round.getId, 4)
       // the same rate again keeps its time and place
-      TestData.rateVote(1L, f.juror.getId, f.round.getId, 3)
-      (ids(l).take(3) === Seq(7L, 1L, 5L)) and
-        (l.voteMoved(7L, before, 4) === Some(MovedVote(7L, out = false, 4))) and
-        (l.voteMoved(1L, 1, 3) must beNone)
+      TestData.rateVote(f.p(1), f.juror.getId, f.round.getId, 3)
+      (ids(l).take(3) === f.ps(7, 1, 5)) and
+        (l.voteMoved(f.p(7), before, 4) === Some(MovedVote(f.p(7), out = false, 4))) and
+        (l.voteMoved(f.p(1), 1, 3) must beNone)
     }
   }
 }
 
 /** The juror's round and votes that [[VoteTimeOrderSpec]] and [[VoteTimeOrderDbSpec]] read. */
 private[votes] object VoteTimeOrderFixture extends TestDb {
-  case class Fixture(contest: ContestJury, juror: User, round: Round)
+  case class Fixture(contest: ContestJury, juror: User, round: Round, pages: Seq[Long]) {
+
+    /** The page id of file `n` (1-8), allocated per example ([[testkit.Unique.pageIds]]). */
+    def p(n: Int): Long = pages(n - 1)
+
+    /** The page ids of files `ns`, in that order. */
+    def ps(ns: Int*): Seq[Long] = ns.map(p)
+  }
 
   def time(seconds: Int) = Some(ZonedDateTime.of(2026, 11, 1, 10, 0, seconds, 250000000, ZoneId.systemDefault()))
 
@@ -88,19 +96,23 @@ private[votes] object VoteTimeOrderFixture extends TestDb {
     */
   def fixture(rates: Rates, rate: Int => Int): Fixture = {
     val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
-    val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+    val juror = TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), contestId = contest.id))
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    val images = (1 to 8).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
+    val images = Unique.pageIds(8).zip(1 to 8).map { case (id, i) =>
+      Image(id, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d"))
+    }
     TestData.insertImages(images)
     val times = Map(1 -> time(5), 3 -> time(1), 5 -> time(5), 8 -> time(3))
-    TestData.insertVotes(images.map(image =>
-      Vote(image, juror, round, rate(image.pageId.toInt)).copy(votedAt = times.get(image.pageId.toInt).flatten)))
+    TestData.insertVotes(images.zip(1 to 8).map { case (image, i) =>
+      Vote(image, juror, round, rate(i)).copy(votedAt = times.get(i).flatten)
+    })
+    def p(n: Int): Long = images(n - 1).pageId
     // the untimed votes: rated before V97
     DB.autoCommit { implicit s =>
-      sql"UPDATE vote SET voted_at = NULL WHERE round_id = ${round.getId} AND page_id IN (4, 7)".update()
+      sql"UPDATE vote SET voted_at = NULL WHERE round_id = ${round.getId} AND page_id IN (${p(4)}, ${p(7)})".update()
     }
-    Fixture(contest, juror, round)
+    Fixture(contest, juror, round, images.map(_.pageId))
   }
 
   val starRates: Int => Int = Map(1 -> 3, 2 -> 0, 3 -> 5, 4 -> 2, 5 -> 4, 6 -> 0, 7 -> 1, 8 -> 5)

@@ -12,6 +12,7 @@ import scalikejdbc.SQL
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.time.Year
 import scala.concurrent.Future
@@ -43,21 +44,22 @@ class JurorConflictVotesSpec extends AppDbSpec {
       TestData.insertRound(Round(None, 2, Some("R2"), contestId = c.getId, rates = Round.binaryRound, active = true))
     def user(name: String, role: String) =
       TestData.createAccount(
-        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = c.id))
+        User(name, Unique.email(name.toLowerCase.replace(" ", "")), None, Set(role), contestId = c.id))
     val juror2 = user("Juror Two", "jury")
     val adminJ = user("Admin Juror", "admin")
     val orgJ = user("Org Juror", "organizer")
     val seriesJ = user("Series Juror", "organizer")
     val root =
-      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+      TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val rootJ =
       TestData.createAccount(
-        User("Root Juror", "rootjuror@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
-    val s = ContestSeries.createSeriesTx("WLE in Ukraine", Some("wle"), Some("Ukraine"), None, root.getId).toOption.get
+        User("Root Juror", Unique.email("rootjuror"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    val s = ContestSeries.createSeriesTx(Unique.name("WLE in Ukraine"), Some("wle"), Some("Ukraine"), None,
+      root.getId).toOption.get
     ContestSeries.setSeries(c.getId, Some(s), root.getId, None) must beRight
     SeriesAdmins.grant(root, s, seriesJ.getId, None, None) must beRight
     TestData.removeMembership(seriesJ.getId, c.getId)
-    val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+    val images = Unique.pageIds(2).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     TestData.insertImages(images)
     val jurorsOfR = Seq(juror2, adminJ, orgJ, seriesJ, rootJ)
     TestData.addRoundUsers(round, jurorsOfR.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))

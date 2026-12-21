@@ -9,6 +9,7 @@ import play.api.test.Helpers._
 import services.LocalImageCacheService
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}
@@ -36,15 +37,13 @@ class ImageProxyControllerSpec extends AppDbSpec {
         .forEach(p => Files.deleteIfExists(p))
     }
 
-  private val JurorEmail = "juror@example.org"
-
-  /** Thumbnails are for signed-in users only: a juror of a contest. */
+  /** Thumbnails are for signed-in users only: a juror of a contest, a new one for each request. */
   private def thumbRequest(path: String) = {
-    if (User.byUserName(JurorEmail).isEmpty) {
-      val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-      TestData.createAccount(User("Juror", JurorEmail, None, Set("jury"), contestId = contest.id))
-    }
-    FakeRequest("GET", path).withSession(Secured.UserName -> JurorEmail)
+    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val juror =
+      TestData.createAccount(
+        User("Juror", Unique.email("juror", "example.org"), None, Set("jury"), contestId = contest.id))
+    FakeRequest("GET", path).withSession(Secured.UserName -> juror.email)
   }
 
   "ImageProxyController" should {
@@ -61,7 +60,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val result = route(app,
           FakeRequest("GET", "/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/250px-NoSuchFile.jpg")
-            .withSession(Secured.UserName -> "removed@example.org"))
+            .withSession(Secured.UserName -> Unique.email("removed", "example.org")))
           .get
         status(result) mustEqual UNAUTHORIZED
       }
@@ -107,7 +106,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
       val tmpDir = Files.createTempDirectory("proxy-underscore-test").toFile
 
       // image.url uses underscores (as stored in DB from Wikimedia API)
-      val image = Image(pageId = 100L, title = "File:My Image.jpg",
+      val image = Image(pageId = Unique.pageIds(1).head, title = "File:My Image.jpg",
         url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/My_Image.jpg"),
         width = 800, height = 600)
 

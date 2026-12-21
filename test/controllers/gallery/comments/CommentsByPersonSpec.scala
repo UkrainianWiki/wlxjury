@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData
+import testkit.Unique
 import testkit.{AppDbSpec, CsvRows, NavMenus}
 
 import java.io.StringReader
@@ -118,7 +119,7 @@ class CommentsByPersonSpec extends AppDbSpec {
         href must startWith(s"/comments/round/${f.round.getId}/user/0/page/1?")
         forall(Seq(s"commenter=${f.juror1.getId}", "scope=contest", "sort=latest-comment"))(href must contain(_))
         href === menuHref(doc, "Juror 1")
-        rows(page(app, f.organizer, href)) === Seq(7L, 1L, 5L)
+        rows(page(app, f.organizer, href)) === f.ps(7, 1, 5)
         // every funnel the same link as its author's menu item, none current; no chip
         forall(Seq("j2 on seven" -> EvilName, "pre on three" -> "Pre", "org on one" -> "Org")) { case (body, name) =>
           funnel(msgOf(doc, body)).map(l => (l._1, l._4)) must_== Some((menuHref(doc, name), false))
@@ -143,9 +144,10 @@ class CommentsByPersonSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         // a comment of contest A written in contest B's round, where juror 1 is a juror
-        TestData.insertComment(f.juror1.getId, "Juror 1", f.roundB.getId, Some(f.contest.getId), 2, "j1 in B's round")
+        TestData.insertComment(f.juror1.getId, "Juror 1", f.roundB.getId, Some(f.contest.getId), f.p(2),
+          "j1 in B's round")
         // juror 2 on a file of the earlier round, which they are no juror of
-        TestData.insertComment(f.juror2.getId, "Juror 2", f.earlier.getId, Some(f.contest.getId), 3, "j2 in pre")
+        TestData.insertComment(f.juror2.getId, "Juror 2", f.earlier.getId, Some(f.contest.getId), f.p(3), "j2 in pre")
         val doc = page(app, f.organizer, path(f, 0, "?scope=contest"))
         links(msgOf(doc, "j1 in B's round")).map(_._1) === Seq("filter")
         links(msgOf(doc, "j2 in pre")).map(_._1) === Seq("filter")
@@ -158,10 +160,11 @@ class CommentsByPersonSpec extends AppDbSpec {
         val f = fixture()
         // the organizer's second comment on file 1: three comments on two files, so the menu's
         // count (comments, not files) tells them apart
-        TestData.insertComment(f.organizer.getId, "Org", f.round.getId, Some(f.contest.getId), 1, "org again on one")
+        TestData.insertComment(f.organizer.getId, "Org", f.round.getId, Some(f.contest.getId), f.p(1),
+          "org again on one")
         val doc = page(app, f.organizer, path(f, 0, s"?scope=contest&filter=selected&commenter=${f.juror1.getId}"))
         // the selected files (1, 2, 5, 7) with a comment of juror 1's
-        rows(doc) === Seq(7L, 1L, 5L)
+        rows(doc) === f.ps(7, 1, 5)
         doc.selectFirst("#comments-report-count").text === "· 3 files, 3 comments by Juror 1"
         // the Comments menu's "Comments by" section (no menu of its own: the maintainer's decision
         // of 2026-11-15), after a divider and its header: the author current; the button naming
@@ -204,13 +207,13 @@ class CommentsByPersonSpec extends AppDbSpec {
         everyone._3 must not(contain("commenter="))
         forall(Seq("scope=contest", "filter=selected", "sort=latest-comment"))(everyone._3 must contain(_))
         // the latest comment first: the organizer's second on file 1 (written above), then 5 and 7
-        rows(page(app, f.organizer, everyone._3)) === Seq(1L, 5L, 7L)
+        rows(page(app, f.organizer, everyone._3)) === f.ps(1, 5, 7)
         // juror 1's comments shown, the others folded under them, each in the order written
-        shown(doc.getElementById("7")) === ((Seq("j1 on seven"), Seq("j2 on seven")))
-        shown(doc.getElementById("5")) === ((Seq("j1 on five"), Seq("pre on five", "org on five")))
-        doc.getElementById("5").selectFirst(
+        shown(doc.getElementById(f.p(7).toString)) === ((Seq("j1 on seven"), Seq("j2 on seven")))
+        shown(doc.getElementById(f.p(5).toString)) === ((Seq("j1 on five"), Seq("pre on five", "org on five")))
+        doc.getElementById(f.p(5).toString).selectFirst(
           "details.wlx-comments-others summary").text === "2 other comments on this file"
-        doc.getElementById("5").select("details[open]").size === 0
+        doc.getElementById(f.p(5).toString).select("details[open]").size === 0
         // no chip: the menu and its button show the filter
         doc.select("#comments-report-commenter, .wlx-commenter-chip").size === 0
         // juror 1's funnels: filled and current, named for what they do, linking the list without
@@ -322,7 +325,7 @@ class CommentsByPersonSpec extends AppDbSpec {
           ("Галерея члена журі Juror 2 у раунді «Round 2»", "Галерея члена журі Juror 2 у раунді «Round 2»", ""))
         funnel(msgOf(doc, "j1 on seven")).map(l => (l._2, l._3)) ===
           Some(("Показати коментарі всіх авторів", "Показати коментарі всіх авторів"))
-        doc.getElementById("7").selectFirst("details summary").text === "Ще 1 коментар до цього файлу"
+        doc.getElementById(f.p(7).toString).selectFirst("details summary").text === "Ще 1 коментар до цього файлу"
       }
     }
 
@@ -336,14 +339,16 @@ class CommentsByPersonSpec extends AppDbSpec {
         // still named in the menu, current, with none here
         menuButton(pre) === "Comments list · Pre"
         menu(pre).filter(_._4).map(i => (i._1, i._2)) === Seq("Pre" -> 0)
-        // an account with no comment in the contest: never named from the users table
-        val unknown = page(app, f.organizer, path(f, 0, s"?scope=contest&commenter=${f.organizer.getId + 1000}"))
-        menuButton(unknown) === s"Comments list · account #${f.organizer.getId + 1000}"
+        // an account with no comment in the contest: never named from the users table (999999: no account; the
+        // database assigns ids from 1,000,000)
+        val unknown = page(app, f.organizer, path(f, 0, "?scope=contest&commenter=999999"))
+        menuButton(unknown) === "Comments list · account #999999"
         unknown.selectFirst("#comments-report-empty").text must contain("in this contest")
         // a real account of contest B, whose comments are all B's: not named from the users table
-        val other = TestData.createAccount(User("Other Person", "other@example.com", None, Set("jury"),
+        val other = TestData.createAccount(User("Other Person", Unique.email("other"), None, Set("jury"),
           contestId = Some(f.roundB.contestId)))
-        TestData.insertComment(other.getId, "Other Person", f.roundB.getId, Some(f.roundB.contestId), 2, "only in B")
+        TestData.insertComment(other.getId, "Other Person", f.roundB.getId, Some(f.roundB.contestId), f.p(2),
+          "only in B")
         val html = contentAsString(get(app, f.organizer, path(f, 0, s"?scope=contest&commenter=${other.getId}")))
         menuButton(Jsoup.parse(html)) === s"Comments list · account #${other.getId}"
         html must not(contain("Other Person"))
@@ -355,14 +360,14 @@ class CommentsByPersonSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.organizer,
-          s"/large/round/${f.round.getId}/user/0/pageid/1?module=comments&commenter=${f.juror1.getId}")
+          s"/large/round/${f.round.getId}/user/0/pageid/${f.p(1)}?module=comments&commenter=${f.juror1.getId}")
         val large = doc.select(s"a[href^=/large/round/${f.round.getId}/]").asScala.map(_.attr("href")).toSeq
         large must not(beEmpty)
         forall(large)(_ must contain(s"commenter=${f.juror1.getId}"))
         // the files around 1 are 7 and 5, never another author's only (4, 6)
-        large.exists(_.contains("/pageid/7")) must beTrue
-        large.exists(_.contains("/pageid/5")) must beTrue
-        large.exists(h => h.contains("/pageid/4?") || h.contains("/pageid/6?")) must beFalse
+        large.exists(_.contains(s"/pageid/${f.p(7)}")) must beTrue
+        large.exists(_.contains(s"/pageid/${f.p(5)}")) must beTrue
+        large.exists(h => h.contains(s"/pageid/${f.p(4)}?") || h.contains(s"/pageid/${f.p(6)}?")) must beFalse
       }
     }
   }
@@ -390,7 +395,7 @@ class CommentsByPersonSpec extends AppDbSpec {
           s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?commenter=${f.juror2.getId}")
         gallery.select("a[href*=commenter=]").size === 0
         val large = page(app, f.juror1,
-          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/1?module=comments&commenter=${f.juror2.getId}")
+          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(1)}?module=comments&commenter=${f.juror2.getId}")
         large.select("a[href*=commenter=]").size === 0
         large.select("a[href*=/comments/]").asScala.forall(
           _.attr("href").startsWith(s"/comments/round/${f.round.getId}/user/${f.juror1.getId}/")) must beTrue
@@ -408,7 +413,8 @@ class CommentsByPersonSpec extends AppDbSpec {
         status(result) === OK
         val csv = CsvRows(contentAsString(result)(defaultAwaitTimeout, app.materializer))
         csv.tail.map(r => (r(1), r(3), r(6))) === List(
-          ("7", "Juror 1", "j1 on seven"), ("1", "Juror 1", "j1 on one"), ("5", "Juror 1", "j1 on five"))
+          (f.p(7).toString, "Juror 1", "j1 on seven"), (f.p(1).toString, "Juror 1", "j1 on one"),
+          (f.p(5).toString, "Juror 1", "j1 on five"))
       }
     }
   }

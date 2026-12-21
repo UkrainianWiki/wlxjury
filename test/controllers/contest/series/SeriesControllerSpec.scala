@@ -12,8 +12,8 @@ import play.api.test._
 import services.diagnostics.HealthFixtures
 import services.series.ContestSeries
 import testkit.AppDbSpec
-import testkit.TestData
 import testkit.TestData.createRoot
+import testkit.{TestData, Unique}
 
 import java.time.{Instant, Year}
 import scala.concurrent.Future
@@ -39,7 +39,7 @@ class SeriesControllerSpec extends AppDbSpec {
 
   private def member(role: String, contest: ContestJury) =
     TestData.createAccount(
-      User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
+      User(role, Unique.email(role.toLowerCase, "example.org"), None, Set(role), Some("hash"), contest.id))
 
   "the series pages" should {
 
@@ -48,7 +48,8 @@ class SeriesControllerSpec extends AppDbSpec {
         SharedTestDb.truncateAll()
         val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Nepal")
         val root = createRoot()
-        val seriesId = ContestSeries.createSeriesTx("Wiki Loves Monuments in Nepal", Some("wlm"), Some("Nepal"), None,
+        val seriesName = Unique.name("Wiki Loves Monuments in Nepal")
+        val seriesId = ContestSeries.createSeriesTx(seriesName, Some("wlm"), Some("Nepal"), None,
           root.getId).toOption.get
         val gets = Seq("/admin/series", "/admin/series/assign", s"/admin/series/$seriesId",
           s"/admin/contests/${contest.getId}/series")
@@ -74,7 +75,7 @@ class SeriesControllerSpec extends AppDbSpec {
           posts.map { case (p, f) => status(send(POST, p, Some(user), f: _*)) }.distinct === Seq(FORBIDDEN)
         }
         // nothing written
-        SeriesJdbc.findAll().map(_.name) === Seq("Wiki Loves Monuments in Nepal")
+        SeriesJdbc.findAll().map(_.name) === Seq(seriesName)
         SeriesJdbc.findById(seriesId).exists(_.retired) must beFalse
         ContestJuryJdbc.findById(contest.getId).map(c => (c.seriesId, c.retired)) must beSome((None, false))
 
@@ -109,13 +110,15 @@ class SeriesControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         SharedTestDb.truncateAll()
         val root = createRoot()
+        // live series' names are unique (series.live_name): the names root gives, tagged
+        val (wle, wlm) = (Unique.name("Wiki Loves Earth in Ukraine"), Unique.name("WLM in Ukraine"))
         val y24 = TestData.insertContest(None, "Wiki Loves Monuments", 2024, "Ukraine")
         val y25 = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
         val created =
-          send(POST, "/admin/series", Some(root), "name" -> "Wiki Loves Earth in Ukraine", "contestType" -> "wle",
+          send(POST, "/admin/series", Some(root), "name" -> wle, "contestType" -> "wle",
             "country" -> "Ukraine")
         status(created) === SEE_OTHER
-        SeriesJdbc.findAll().map(_.name) === Seq("Wiki Loves Earth in Ukraine")
+        SeriesJdbc.findAll().map(_.name) === Seq(wle)
 
         val page = Jsoup.parse(contentAsString(send(GET, "/admin/series/assign", Some(root))))
         page.select("fieldset.series-proposal").asScala.map(_.attr("data-proposal")).toSeq === Seq("wlm:ua")
@@ -135,15 +138,15 @@ class SeriesControllerSpec extends AppDbSpec {
           flash(refused).get("series-error") must beSome("series.assign.changed")
         }
         ContestJuryJdbc.findAll().flatMap(_.seriesId) must beEmpty
-        SeriesJdbc.findAll().map(_.name) === Seq("Wiki Loves Earth in Ukraine")
+        SeriesJdbc.findAll().map(_.name) === Seq(wle)
         TestData.deleteContest(other.getId)
 
         val confirmed =
-          send(POST, "/admin/series/assign", Some(root), "p" -> "wlm:ua", "name.wlm:ua" -> "WLM in Ukraine",
+          send(POST, "/admin/series/assign", Some(root), "p" -> "wlm:ua", "name.wlm:ua" -> wlm,
             "existing.wlm:ua" -> "none", "c.wlm:ua" -> y25.getId.toString)
         status(confirmed) === SEE_OTHER
         flash(confirmed).get("series-done") must beSome("series.assign.done")
-        val series = SeriesJdbc.findAll().find(_.name == "WLM in Ukraine").get
+        val series = SeriesJdbc.findAll().find(_.name == wlm).get
         ContestJuryJdbc.findById(y25.getId).flatMap(_.seriesId) must beSome(series.id)
         ContestJuryJdbc.findById(y24.getId).flatMap(_.seriesId) must beNone
 
@@ -169,7 +172,7 @@ class SeriesControllerSpec extends AppDbSpec {
         contests.select("tr.contest-row").asScala.map(_.attr("data-contest")).toSeq === Seq(y25.getId.toString)
         val retiredOnly = Jsoup.parse(contentAsString(send(GET, "/contests?year=all&status=retired", Some(root))))
         retiredOnly.select("tr.contest-row").asScala.map(_.attr("data-contest")).toSeq === Seq(y24.getId.toString)
-        retiredOnly.select("tr.contest-row td.contest-series a").text() === "WLM in Ukraine"
+        retiredOnly.select("tr.contest-row td.contest-series a").text() === wlm
         val bySeries =
           Jsoup.parse(contentAsString(send(GET, s"/contests?year=all&status=all&series=${series.id}", Some(root))))
         bySeries.select("tr.contest-row").asScala.map(_.attr("data-contest")).toSeq === Seq(y24.getId.toString)
@@ -183,17 +186,18 @@ class SeriesControllerSpec extends AppDbSpec {
         val root = createRoot()
         val ticked = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
         // the same type, country and year, flagged only by its round's files (Armenia's)
+        val files = Unique.pageIds(10)
         val host = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Ukraine",
-          None, 1L to 10L)
+          None, files)
         HealthFixtures.inCountries("Category:Images from Wiki Loves Monuments 2025 in ",
-          "Armenia" -> (1L to 10L))
-        HealthFixtures.round(host, 1, "Armenia", files = 1L to 10L,
+          "Armenia" -> files)
+        HealthFixtures.round(host, 1, "Armenia", files = files,
           status = Round.Status.Paused)
         val page = Jsoup.parse(contentAsString(send(GET, "/admin/series/assign", Some(root))))
         page.select("input[name=c.wlm:ua]").asScala.map(_.attr("value")).toSeq === Seq(ticked.getId.toString)
         page.select(s"tr.series-left-row[data-contest=${host.getId}]").attr("data-reason") === "reuse"
         val confirmed =
-          send(POST, "/admin/series/assign", Some(root), "p" -> "wlm:ua", "name.wlm:ua" -> "WLM in Ukraine",
+          send(POST, "/admin/series/assign", Some(root), "p" -> "wlm:ua", "name.wlm:ua" -> Unique.name("WLM in Ukraine"),
             "existing.wlm:ua" -> "none", "c.wlm:ua" -> ticked.getId.toString)
         flash(confirmed).get("series-error") must beNone
         flash(confirmed).get("series-done") must beSome("series.assign.done")
@@ -212,7 +216,8 @@ class SeriesControllerSpec extends AppDbSpec {
         val old = TestData.insertContest(None, "Wiki Loves Monuments", year - 4, "Nepal")
         val loose = TestData.insertContest(None, "Wiki Loves Earth", year, "Nepal")
         val gone = TestData.insertContest(None, "Wiki Loves Earth", year - 1, "Nepal")
-        val series = ContestSeries.createSeriesTx("Wiki Loves Monuments in Nepal", Some("wlm"), Some("Nepal"), None,
+        val seriesName = Unique.name("Wiki Loves Monuments in Nepal")
+        val series = ContestSeries.createSeriesTx(seriesName, Some("wlm"), Some("Nepal"), None,
           root.getId).toOption.get
         Seq(now, last, old).foreach(c => ContestSeries.setSeries(c.getId, Some(series), root.getId, None))
         val admin = member("admin", now)
@@ -227,7 +232,7 @@ class SeriesControllerSpec extends AppDbSpec {
             .select("h6.contest-menu-heading, form[action^=/switch-contest/]").asScala.map { e =>
               if (e.tagName == "h6") "# " + e.text() else e.attr("action").stripPrefix("/switch-contest/")
             }.toSeq
-        items === Seq("# Series: Wiki Loves Monuments in Nepal", now.getId.toString, last.getId.toString,
+        items === Seq(s"# Series: $seriesName", now.getId.toString, last.getId.toString,
           "# Earlier years", old.getId.toString, "# Other contests", loose.getId.toString)
         // switching to the retired contest is refused
         status(send(POST, s"/switch-contest/${gone.getId}", Some(admin))) === FORBIDDEN

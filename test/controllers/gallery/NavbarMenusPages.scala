@@ -13,6 +13,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import testkit.TestData
 import testkit.TestData._
+import testkit.Unique
 
 import scala.concurrent.Future
 
@@ -39,7 +40,7 @@ private[gallery] object NavbarMenusPages extends TestDb with MustThrownMatchers 
     */
   case class WithEmptyContest(base: Fixture, empty: ContestJury, emptyAdmin: User, emptyOrg: User)
 
-  /** A yes/no round with the juror on files 1-8: 1-4 in region 12 (selected, unrated, rejected,
+  /** A yes/no round with the juror on eight files 1-8 (in page id order): 1-4 in region 12 (selected, unrated, rejected,
     * unrated), 5-8 in region 14 (selected, selected, unrated, unrated); comments on 1 and 6. A
     * second juror on files 2 and 3 (no comments); an organizer without files, and one with two
     * unrated files of their own in the round. A comments-only round and a yes/no round of
@@ -55,7 +56,7 @@ private[gallery] object NavbarMenusPages extends TestDb with MustThrownMatchers 
     val quiet = user("Quiet Juror", "jury")
     val organizer = user("Org", "organizer")
     val orgJuror = user("Org Juror", "organizer")
-    val images = createFiles(1L to 8L)(id => s"${if (id <= 4) 12 else 14}-345-$id")
+    val images = newFiles(8)(n => s"${if (n <= 4) 12 else 14}-345-$n")
     val rates = Seq(1, 0, -1, 0, 1, 1, 0, 0)
     for (rnd <- Seq(r, commentsOnly, viaRegia)) {
       addJurors(rnd, juror)
@@ -64,10 +65,10 @@ private[gallery] object NavbarMenusPages extends TestDb with MustThrownMatchers 
     addJurors(r, quiet)
     saveVotes(Seq(Vote(images(1), quiet, r, 0), Vote(images(2), quiet, r, 1),
       Vote(images(0), orgJuror, r, 0), Vote(images(1), orgJuror, r, 0)))
-    addComment(juror, r, 1, "a comment", "2026-11-12T14:05:00+02:00")
-    addComment(organizer, r, 6, "a comment", "2026-11-12T14:05:00+02:00")
+    addComment(juror, r, images(0).pageId, "a comment", "2026-11-12T14:05:00+02:00")
+    addComment(organizer, r, images(5).pageId, "a comment", "2026-11-12T14:05:00+02:00")
     val admin = user("Admin", "admin")
-    val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE)))
+    val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE)))
     Fixture(a, r, commentsOnly, viaRegia, juror, quiet, organizer, orgJuror, admin, root)
   }
 

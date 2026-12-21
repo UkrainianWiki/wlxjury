@@ -27,7 +27,7 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
     "open the Commons user page in a new tab, and link the files with the author as stored" in {
       readApp { app =>
         val f = fixture
-        val (_, large) = get(app, f.organizer, s"/contest/${f.contest.getId}/files/7")
+        val (_, large) = get(app, f.organizer, s"/contest/${f.contest.getId}/files/${f.p(7)}")
         val commons = Jsoup.parse(large).selectFirst("#author a.author-commons")
         (commons.attr("href") === "https://commons.wikimedia.org/wiki/User:O%27Brien") and
           (commons.attr("target") === "_blank") and (commons.attr("rel") === "noopener") and
@@ -40,8 +40,8 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
         val f = fixture
         val r = f.binary.getId
         val u = f.juror.getId
-        val (_, large) = get(app, f.juror, s"/large/round/$r/user/$u/pageid/4")
-        val json = request(app, f.juror, s"/large/round/$r/user/$u/pageid/4", json = true)
+        val (_, large) = get(app, f.juror, s"/large/round/$r/user/$u/pageid/${f.p(4)}")
+        val json = request(app, f.juror, s"/large/round/$r/user/$u/pageid/${f.p(4)}", json = true)
         val (_, list) = get(app, f.juror, s"/filelist/round/$r/user/$u/page/1")
         val jsonAuthors = contentAsJson(json).as[Seq[JsValue]].map(v => (v \ "image" \ "author").asOpt[String])
         (large must not(contain("Грушко"))) and (large must not(contain("author-files"))) and
@@ -59,13 +59,13 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
     "list the author's files only, matched exactly: case and accents count" in {
       readApp { app =>
         val f = fixture
-        (tiles(get(app, f.organizer, filesUrl(f, Some("Ivan")))._2) === List(1L, 5L)) and
-          (tiles(get(app, f.organizer, filesUrl(f, Some("ivan")))._2) === List(2L)) and
-          (tiles(get(app, f.organizer, filesUrl(f, Some("Iván")))._2) === List(3L)) and
+        (tiles(get(app, f.organizer, filesUrl(f, Some("Ivan")))._2) === List(f.p(1), f.p(5))) and
+          (tiles(get(app, f.organizer, filesUrl(f, Some("ivan")))._2) === List(f.p(2))) and
+          (tiles(get(app, f.organizer, filesUrl(f, Some("Iván")))._2) === List(f.p(3))) and
           (tiles(get(app, f.organizer, filesUrl(f, Some("IVAN")))._2) === Nil) and
           (tiles(get(app, f.organizer, filesUrl(f, Some("Ivan ")))._2) === Nil) and
-          (tiles(get(app, f.organizer, filesUrl(f, Some(Petro)))._2) === List(4L)) and
-          (tiles(get(app, f.organizer, filesUrl(f, Some("Ivan"), deleted = true))._2) === List(5L))
+          (tiles(get(app, f.organizer, filesUrl(f, Some(Petro)))._2) === List(f.p(4))) and
+          (tiles(get(app, f.organizer, filesUrl(f, Some("Ivan"), deleted = true))._2) === List(f.p(5)))
       }
     }
 
@@ -91,7 +91,7 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
           // the count a pill of its own (a name may end in digits), read as ", 2 files"
           (chip.select(".author-chip > span.wlx-count-pill > [aria-hidden=true]").text === "2") and
           (chip.select(".author-chip > span.wlx-count-pill > .visually-hidden").text === ", 2 files") and
-          (remove === filesUrl(f)) and (tiles(all) === List(1L, 2L, 3L, 4L, 5L, 6L, 7L)) and
+          (remove === filesUrl(f)) and (tiles(all) === List(f.p(1), f.p(2), f.p(3), f.p(4), f.p(5), f.p(6), f.p(7))) and
           (all must not(contain("author-filter")))
       }
     }
@@ -103,8 +103,8 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
         val largeUrl = """data-largeUrl="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
         val (_, large) = get(app, f.organizer, largeUrl)
         val next = """href="([^"]*)" title="Next""".r.findFirstMatchIn(large).map(_.group(1).replace("&amp;", "&"))
-        (largeUrl === routes.GalleryController.contestFileLarge(f.contest.getId, 1L, author = Some("Ivan")).url) and
-          (next === Some(routes.GalleryController.contestFileLarge(f.contest.getId, 5L, author = Some("Ivan")).url))
+        (largeUrl === routes.GalleryController.contestFileLarge(f.contest.getId, f.p(1), author = Some("Ivan")).url) and
+          (next === Some(routes.GalleryController.contestFileLarge(f.contest.getId, f.p(5), author = Some("Ivan")).url))
       }
     }
 
@@ -113,7 +113,7 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
         val f = fixture
         (get(app, f.juror, filesUrl(f, Some("Ivan")))._1 === FORBIDDEN) and
           (get(app, f.otherOrganizer, filesUrl(f, Some("Ivan")))._1 === FORBIDDEN) and
-          (tiles(get(app, f.root, filesUrl(f, Some("Ivan")))._2) === List(1L, 5L))
+          (tiles(get(app, f.root, filesUrl(f, Some("Ivan")))._2) === List(f.p(1), f.p(5)))
       }
     }
   }
