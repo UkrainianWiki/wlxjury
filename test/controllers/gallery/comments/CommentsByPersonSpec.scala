@@ -339,9 +339,10 @@ class CommentsByPersonSpec extends AppDbSpec {
         // still named in the menu, current, with none here
         menuButton(pre) === "Comments list · Pre"
         menu(pre).filter(_._4).map(i => (i._1, i._2)) === Seq("Pre" -> 0)
-        // an account with no comment in the contest: never named from the users table
-        val unknown = page(app, f.organizer, path(f, 0, s"?scope=contest&commenter=${f.organizer.getId + 1000}"))
-        menuButton(unknown) === s"Comments list · account #${f.organizer.getId + 1000}"
+        // an account with no comment in the contest: never named from the users table (999999: no account; the
+        // database assigns ids from 1,000,000)
+        val unknown = page(app, f.organizer, path(f, 0, "?scope=contest&commenter=999999"))
+        menuButton(unknown) === "Comments list · account #999999"
         unknown.selectFirst("#comments-report-empty").text must contain("in this contest")
         // a real account of contest B, whose comments are all B's: not named from the users table
         val other = TestData.createAccount(User("Other Person", Unique.email("other"), None, Set("jury"),

@@ -110,13 +110,15 @@ class SeriesControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         SharedTestDb.truncateAll()
         val root = createRoot()
+        // live series' names are unique (series.live_name): the names root gives, tagged
+        val (wle, wlm) = (Unique.name("Wiki Loves Earth in Ukraine"), Unique.name("WLM in Ukraine"))
         val y24 = TestData.insertContest(None, "Wiki Loves Monuments", 2024, "Ukraine")
         val y25 = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
         val created =
-          send(POST, "/admin/series", Some(root), "name" -> "Wiki Loves Earth in Ukraine", "contestType" -> "wle",
+          send(POST, "/admin/series", Some(root), "name" -> wle, "contestType" -> "wle",
             "country" -> "Ukraine")
         status(created) === SEE_OTHER
-        SeriesJdbc.findAll().map(_.name) === Seq("Wiki Loves Earth in Ukraine")
+        SeriesJdbc.findAll().map(_.name) === Seq(wle)
 
         val page = Jsoup.parse(contentAsString(send(GET, "/admin/series/assign", Some(root))))
         page.select("fieldset.series-proposal").asScala.map(_.attr("data-proposal")).toSeq === Seq("wlm:ua")
@@ -136,15 +138,15 @@ class SeriesControllerSpec extends AppDbSpec {
           flash(refused).get("series-error") must beSome("series.assign.changed")
         }
         ContestJuryJdbc.findAll().flatMap(_.seriesId) must beEmpty
-        SeriesJdbc.findAll().map(_.name) === Seq("Wiki Loves Earth in Ukraine")
+        SeriesJdbc.findAll().map(_.name) === Seq(wle)
         TestData.deleteContest(other.getId)
 
         val confirmed =
-          send(POST, "/admin/series/assign", Some(root), "p" -> "wlm:ua", "name.wlm:ua" -> "WLM in Ukraine",
+          send(POST, "/admin/series/assign", Some(root), "p" -> "wlm:ua", "name.wlm:ua" -> wlm,
             "existing.wlm:ua" -> "none", "c.wlm:ua" -> y25.getId.toString)
         status(confirmed) === SEE_OTHER
         flash(confirmed).get("series-done") must beSome("series.assign.done")
-        val series = SeriesJdbc.findAll().find(_.name == "WLM in Ukraine").get
+        val series = SeriesJdbc.findAll().find(_.name == wlm).get
         ContestJuryJdbc.findById(y25.getId).flatMap(_.seriesId) must beSome(series.id)
         ContestJuryJdbc.findById(y24.getId).flatMap(_.seriesId) must beNone
 
@@ -170,7 +172,7 @@ class SeriesControllerSpec extends AppDbSpec {
         contests.select("tr.contest-row").asScala.map(_.attr("data-contest")).toSeq === Seq(y25.getId.toString)
         val retiredOnly = Jsoup.parse(contentAsString(send(GET, "/contests?year=all&status=retired", Some(root))))
         retiredOnly.select("tr.contest-row").asScala.map(_.attr("data-contest")).toSeq === Seq(y24.getId.toString)
-        retiredOnly.select("tr.contest-row td.contest-series a").text() === "WLM in Ukraine"
+        retiredOnly.select("tr.contest-row td.contest-series a").text() === wlm
         val bySeries =
           Jsoup.parse(contentAsString(send(GET, s"/contests?year=all&status=all&series=${series.id}", Some(root))))
         bySeries.select("tr.contest-row").asScala.map(_.attr("data-contest")).toSeq === Seq(y24.getId.toString)
@@ -195,7 +197,7 @@ class SeriesControllerSpec extends AppDbSpec {
         page.select("input[name=c.wlm:ua]").asScala.map(_.attr("value")).toSeq === Seq(ticked.getId.toString)
         page.select(s"tr.series-left-row[data-contest=${host.getId}]").attr("data-reason") === "reuse"
         val confirmed =
-          send(POST, "/admin/series/assign", Some(root), "p" -> "wlm:ua", "name.wlm:ua" -> "WLM in Ukraine",
+          send(POST, "/admin/series/assign", Some(root), "p" -> "wlm:ua", "name.wlm:ua" -> Unique.name("WLM in Ukraine"),
             "existing.wlm:ua" -> "none", "c.wlm:ua" -> ticked.getId.toString)
         flash(confirmed).get("series-error") must beNone
         flash(confirmed).get("series-done") must beSome("series.assign.done")

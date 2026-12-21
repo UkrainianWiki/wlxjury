@@ -42,8 +42,8 @@ class CommentsByPersonDbSpec extends DbSpec {
       report(f, Some(f.prescreener.getId), scope = CommentScope.AllRounds).commentCount() === 2
       // juror 1's comment in contest B is never here
       pageIds(report(f, j1, scope = CommentScope.AllRounds)) === f.ps(7, 1, 5)
-      // an account without comments: none
-      pageIds(report(f, Some(f.organizer.getId + 1000))) === Nil
+      // an account without comments: none (999999: no account; the database assigns ids from 1,000,000)
+      pageIds(report(f, Some(999999L))) === Nil
     }
 
     "combine with a juror's list, a tab and a region" in {

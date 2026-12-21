@@ -54,21 +54,25 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     * from last year (the default) with no real row left; `saT` of T; members of S's newest contest.
     */
   private case class Fixture(root: User, s: Long, cOld: ContestJury, cLast: ContestJury, cNow: ContestJury, t: Long,
-      tNow: ContestJury, sa: User, saT: User, juror: User, organizer: User, admin: User, candidate: User)
+      tNow: ContestJury, sa: User, saT: User, juror: User, organizer: User, admin: User, candidate: User,
+      sName: String, tName: String)
 
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
     val root = createRoot()
+    // a live series' name is unique (series.live_name): the country's name with a tag; its contests keep the country
     def series(name: String, years: Int*) = {
-      val id = ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
-      id -> years.map { y =>
-        val c = TestData.insertContest(None, "Wiki Loves Monuments", y, name)
-        ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
-        c
-      }
+      val tagged = Unique.name(name)
+      val id = ContestSeries.createSeriesTx(tagged, Some("wlm"), Some(name), None, root.getId).toOption.get
+      (id, tagged,
+        years.map { y =>
+          val c = TestData.insertContest(None, "Wiki Loves Monuments", y, name)
+          ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
+          c
+        })
     }
-    val (sId, Seq(cOld, cLast, cNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
-    val (t, Seq(tNow)) = series("Bhutan", thisYear)
+    val (sId, sName, Seq(cOld, cLast, cNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
+    val (t, tName, Seq(tNow)) = series("Bhutan", thisYear)
     val sa = member("SeriesAdminS", cNow, "organizer")
     val saT = member("SeriesAdminT", tNow, "organizer")
     SeriesAdmins.grant(root, sId, sa.getId, None, None) must beRight
@@ -76,7 +80,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     TestData.removeMembership(sa.getId, cNow.getId)
     Fixture(root, sId, cOld, cLast, cNow, t, tNow, sa, saT, member("Juror", cNow, "jury"),
       member("Organizer", cNow, "organizer"),
-      member("Admin", cNow, "admin"), member("Candidate", cLast, "jury"))
+      member("Admin", cNow, "admin"), member("Candidate", cLast, "jury"),
+      sName, tName)
   }
 
   "the series page, the grant page and the grant" should {
@@ -343,8 +348,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val other = Jsoup.parse(contentAsString(send(GET, s"/admin/contests/${f.tNow.getId}/series", Some(f.root), None)))
         val deniedSeries = Jsoup.parse(contentAsString(denied)).select(".access-denied-series")
         (status(denied) === FORBIDDEN) and
-          (deniedSeries.text() must contain("As series admin of Nepal, your role here is: Organizer")) and
-          // only the series granted: no other live series (Bhutan) is named to a series admin of Nepal
+          (deniedSeries.text() must contain(s"As series admin of ${f.sName}, your role here is: Organizer")) and
+          // only the series granted: no other live series (Bhutan, its name tagged) is named to a series admin of Nepal
           (deniedSeries.size === 1) and (contentAsString(denied) must not(contain("Bhutan"))) and
           (own.select(s".contest-series-moved[data-series=${f.s}][data-gain=false]").text() must contain(
             "SeriesAdminS (Admin)")) and
