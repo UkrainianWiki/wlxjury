@@ -29,8 +29,8 @@ import services.imports.{
 }
 import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture, Unique}
+import testkit.{SerialGroup, TestData}
 import views.ExternalLinksCheck
 
 import java.util.concurrent.TimeoutException
@@ -44,7 +44,9 @@ import scala.jdk.CollectionConverters._
   * may send it. The rule's cases: [[ImportSourceCheckUnitSpec]]. And an import that found no files
   * says so on the page.
   */
-class ImportSourceCheckSpec extends AppDbSpec {
+class ImportSourceCheckSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   private val names = Map(
     "Only a page" -> NameProbe(page = true, category = false),

@@ -12,11 +12,11 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
@@ -30,7 +30,9 @@ import scala.collection.mutable
   * hold's rules (a Stop saved for the job's end among them) are [[services.distribution.RoundHoldSpec]]'s. Jobs run
   * inline; truncation.
   */
-class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
+class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id

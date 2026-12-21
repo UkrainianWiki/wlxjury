@@ -9,9 +9,9 @@ import scalikejdbc._
 import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
 import services.imports.DeletedFiles
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import scala.util.Random
 
@@ -21,7 +21,9 @@ import scala.util.Random
   * open rounds and restored, a file moved between rounds, a file and the unrated votes removed),
   * plus votes without a page id and of a round that doesn't exist, which no read lists.
   */
-class RoundImageReadParitySpec extends DbSpec {
+class RoundImageReadParitySpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   private def q[A](statement: SQLSyntax)(
       f: WrappedResultSet => A): List[A] = sql"$statement".map(f).list()

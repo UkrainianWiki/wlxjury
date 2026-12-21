@@ -9,9 +9,9 @@ import play.api.test.FakeRequest
 import scalikejdbc.DB
 import security.ProductionFilters
 import services.oauth._
-import testkit.TestData
 import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
+import testkit.{SerialGroup, TestData}
 
 import java.net.URI
 import scala.concurrent.Future
@@ -21,7 +21,9 @@ import scala.concurrent.Future
   * the start leaves under the unchanged policy, the callback's session is S3's persistent one and
   * an auth version bump ends it; unlinking needs the CSRF token.
   */
-class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
+class OAuthRouterSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   private val Host = "jury.example.org"
 

@@ -604,6 +604,9 @@ libraryDependencies ++= Seq(
   "net.java.dev.jna" % "jna-platform" % "5.19.1" % Test,
   "org.apache.pekko" %% "pekko-stream-testkit" % PekkoVersion % Test,
   "org.scalameta" %% "munit" % MunitVersion % Test,
+  // testkit.ClassRefs reads the compiled test classes for testkit.SerialGroupSpec (testing practices §2.7): the
+  // version the test classpath already resolved (through jmh's bytecode generator), named so that it stays
+  "org.ow2.asm" % "asm" % "9.7.1" % Test,
   "io.gatling.highcharts" % "gatling-charts-highcharts" % GatlingVersion % Test,
   "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
 )
@@ -708,6 +711,21 @@ Test / trimSbtHeap := {
   streams.value.log.info(wlxjury.build.SbtHeap.trim().describe)
 }
 
+// The serial group (testing practices §2.7): the specs that must run alone in their fork, which extend
+// testkit.SerialGroup, found in the test compile's analysis as sbt finds the specs themselves (by their parents).
+// testkit.SerialGroupSpec keeps the marker in step with what each spec's code reaches.
+lazy val serialSpecs = taskKey[Set[String]]("The specs of the serial group: those that extend testkit.SerialGroup")
+Test / serialSpecs := {
+  val marker = wlxjury.build.TestForks.SerialMarker
+  val topLevel = Tests.allDefs((Test / compile).value).filter {
+    case c: xsbti.api.ClassLike => c.topLevel
+    case _                      => false
+  }
+  xsbt.api.Discovery(Set(marker), Set.empty)(topLevel).collect {
+    case (definition, found) if found.baseClasses(marker) => definition.name
+  }.toSet
+}
+
 // QueryPlanSpec in a forked JVM of its own: it starts its own MariaDB (production-like, datadir on
 // disk, auto-recalc off, ~1M seeded votes), makes it the JVM's default pool and throws it away with
 // the JVM (docs/plans/2026-11-13-query-plan-checks.md, decision 4); the property tells it the JVM is
@@ -718,7 +736,13 @@ Test / trimSbtHeap := {
 // out (testing practices §4.5).
 Test / testGrouping := {
   (Test / trimSbtHeap).value
-  val (plans, others) = (Test / definedTests).value.partition(_.name == "plans.QueryPlanSpec")
+  val serial = (Test / serialSpecs).value
+  val (plans, defined) = (Test / definedTests).value.partition(_.name == "plans.QueryPlanSpec")
+  // Each fork runs its specs of the serial group first, one after another, then its others (testing practices
+  // §2.7): the serial ones then run alone in the fork once the others run at once (the explicit-sessions plan's
+  // parallel-specs). Until then every spec runs alone, and the order is all this changes.
+  val order = wlxjury.build.TestForks.serialFirst(defined.map(_.name), serial).zipWithIndex.toMap
+  val others = defined.sortBy(t => order(t.name))
   // all the defined specs, before testOnly's filter: a renamed or moved spec fails the build
   // instead of landing in the default group, where it would skip
   require(plans.nonEmpty, "QueryPlanSpec not found: update the query-plans group (build.sbt)")
@@ -740,6 +764,8 @@ Test / testGrouping := {
   val log = streams.value.log
   if (!withPlans)
     log.info("QueryPlanSpec left out: -Dwlxjury.query-plans=true runs it (testing practices §4.5)")
+  log.info(s"Serial group: ${others.count(t => serial(t.name))} of the ${others.size} specs, each run first in its " +
+    "fork (testkit.SerialGroup, testing practices §2.7)")
   val forks =
     if (testForks.groups == 1) Seq(new Tests.Group("<default>", others, Tests.SubProcess(options)))
     else {

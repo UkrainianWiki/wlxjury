@@ -10,8 +10,8 @@ import play.api.mvc.Result
 import play.api.routing.Router
 import play.api.test.FakeRequest
 import play.api.test.{Helpers, TestServer}
-import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.{AppDbSpec, SerialGroup}
 
 import java.io.File
 import java.net.{ServerSocket, Socket, URI}
@@ -32,7 +32,9 @@ import scala.jdk.CollectionConverters._
   * A server error and a request Play can't parse, which Play's server answers outside the filters
   * (through the error handler), have them too: checked through a running server.
   */
-class SecurityHeadersSpec extends AppDbSpec {
+class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   private val release = ProductionFilters.release
 

@@ -31,7 +31,7 @@ import services.{AccountNotices, LinkHost}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup, Unique}
 
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.duration._
@@ -44,7 +44,9 @@ import scala.util.Failure
   * contests), with masked addresses outside their contests, and add one by id with the email
   * path's rule. Signed-out users, organizers, jurors and inactive members get nothing.
   */
-class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
+class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private def searchRequest(by: Option[User], contestId: Long, text: String, current: Option[Long] = None) =
     FakeRequest(POST, s"/admin/users/search?contestId=$contestId")

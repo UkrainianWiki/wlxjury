@@ -9,6 +9,7 @@ import org.specs2.mutable.Specification
 import play.api.Mode
 import play.api.inject.guice.GuiceApplicationBuilder
 import services.jobs.JobScheduler
+import testkit.SerialGroup
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.Await
@@ -24,7 +25,9 @@ import scala.jdk.CollectionConverters._
   * with background jobs, as production runs, recording every provision's start and end, and
   * structurally: each constructor takes [[DatabaseMigrations]].
   */
-class MigrationOrderSpec extends Specification {
+class MigrationOrderSpec extends Specification with SerialGroup {
+  override protected def serialReason: String =
+    "swaps the JVM's default pool and builds and stops a Play app of its own"
 
   sequential
 

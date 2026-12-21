@@ -8,7 +8,7 @@ import play.api.test.FakeRequest
 import security.{ProductionFilters, SourceScan}
 import testkit.Fixtures.verifiedRoot
 import testkit.SharedWikimedia.Fakes
-import testkit.{AccountTestSupport, AppDbSpec, Unique}
+import testkit.{AccountTestSupport, AppDbSpec, SerialGroup, Unique}
 
 import scala.concurrent.Future
 
@@ -18,7 +18,9 @@ import scala.concurrent.Future
   * that accepts HTML, and the sign-in form needs one). Through the router and the release's
   * filters ([[ProductionFilters]], CSRF on), as in production.
   */
-class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll {
+class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   private val SetupToken = "s" * 40
 

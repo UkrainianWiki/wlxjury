@@ -15,7 +15,7 @@ import scalikejdbc._
 import services.UserService
 import testkit.Fixtures.adminContest
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup, Unique}
 
 import java.io.IOException
 import java.sql.{SQLException, SQLIntegrityConstraintViolationException}
@@ -27,7 +27,9 @@ import scala.concurrent.Future
   * them. On that shape, after V98, the add form (mail off and on, a wiki account only) and an
   * import create the accounts without a password (NULL, the code's "none").
   */
-class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
+class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables"
 
   import UsersPasswordNullableMigration.{productionShape, restore, run => v98}
 

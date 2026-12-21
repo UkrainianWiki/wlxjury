@@ -8,8 +8,8 @@ import play.api.Configuration
 import scalikejdbc._
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
-import testkit.DbSpec
 import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -26,7 +26,9 @@ import scala.concurrent.{Await, Future}
   * or the round's own, refused as changed, also with no race), add juror to a running round and to one in review (refused), reassign to a receiver (refused), and
   * jurors per file's fill (no task given). Jobs run inline; truncation, not AutoRollback.
   */
-class JurorRecheckSpec extends DbSpec {
+class JurorRecheckSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private val roundService: RoundService = TestRoundServices.roundService()
 

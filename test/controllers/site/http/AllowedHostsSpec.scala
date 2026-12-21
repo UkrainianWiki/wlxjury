@@ -9,7 +9,7 @@ import play.api.libs.json.Json
 import play.api.mvc.request.RemoteConnection
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppSpec
+import testkit.{AppSpec, SerialGroup}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -20,7 +20,10 @@ import scala.concurrent.duration._
   * route's `+ anyhost` counts. deployment.ProductionConfigSpec checks the production lists
   * themselves.
   */
-class AllowedHostsSpec extends AppSpec with AfterAll {
+class AllowedHostsSpec extends AppSpec with AfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "swaps the JVM's default pool, builds and stops a Play app of its own and empties the tables inside an example or a fixture"
+
   sequential
 
   private lazy val app: Application = {

@@ -18,9 +18,9 @@ import services.AccountTokenService
 import services.oauth._
 import services.{LinkHost, UserService}
 import testkit.Fixtures.verifiedRoot
-import testkit.TestData
 import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{SerialGroup, TestData}
 
 import java.net.URI
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
@@ -33,7 +33,9 @@ import scala.util.Try
   * redirect, a deleted or deactivated account, an auth version bump. The providers are fakes:
   * no call leaves the JVM (the real ones are tested against a local fake, ProvidersSpec).
   */
-class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport {
+class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private implicit def materializer(implicit app: Application): Materializer = app.materializer
 

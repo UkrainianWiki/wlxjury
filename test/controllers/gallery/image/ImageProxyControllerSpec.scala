@@ -7,9 +7,9 @@ import org.intracer.wmua.Image
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.LocalImageCacheService
-import testkit.AppDbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}
@@ -18,7 +18,9 @@ import java.util.Comparator
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
 
-class ImageProxyControllerSpec extends AppDbSpec {
+class ImageProxyControllerSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   // Writes a minimal valid JPEG to the given file (creates parent dirs).
   private def writeJpeg(file: File, w: Int, h: Int): Unit = {

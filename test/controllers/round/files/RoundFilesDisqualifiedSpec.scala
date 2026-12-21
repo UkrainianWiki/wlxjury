@@ -26,9 +26,9 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
-import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundPhaseFixtures, Unique}
+import testkit.{SerialGroup, TestData}
 import views.{HelpLinksCheck, Plural, RoundLabel}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -45,7 +45,9 @@ import scala.jdk.CollectionConverters._
   * in now, which leads back to the tab (`back=dq`); the header's Stop lands back on the tab it was pressed on. The
   * examples of the retired page's spec (`RoundConflictsAuthorizationSpec`) are here, at the tab, each named as it was.
   */
-class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and runs its work on threads of its own"
 
   // ---------------------------------------------------------------------------------------------------------------
   // The retired page's fixture: a contest, files 1 and 2 by its board member, 3 by nobody, in a stopped round with

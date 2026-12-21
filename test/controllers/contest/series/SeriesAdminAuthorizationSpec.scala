@@ -14,9 +14,9 @@ import play.api.test._
 import services.AccountTokenService
 import services.series.{ContestSeries, SeriesAdmins}
 import services.{AccountSearch, PasswordHasher, UserService}
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData.createRoot
+import testkit.{AppDbSpec, SerialGroup}
 import testkit.{TestData, Unique}
 
 import java.time.Year
@@ -33,7 +33,9 @@ import scala.jdk.CollectionConverters._
   * under a grant is accepted, and refused once the grant is revoked. The menu entry, the landing,
   * the contest switch, the users page's line and the contest's change log. CSRF on the grant.
   */
-class SeriesAdminAuthorizationSpec extends AppDbSpec {
+class SeriesAdminAuthorizationSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   private val thisYear = Year.now().getValue
 

@@ -3,6 +3,7 @@ package plans
 import org.specs2.execute.Result
 import org.specs2.mutable.Specification
 import org.specs2.specification.BeforeAfterAll
+import testkit.SerialGroup
 
 /** Query plans of the juror's statements, from the code that runs (docs/plans/2026-11-13-query-plan-checks.md,
   * P1, the D spec): a seeded corner of production's shape (the one that made MariaDB 10.6 choose
@@ -26,7 +27,9 @@ import org.specs2.specification.BeforeAfterAll
   *
   * Regenerate the snapshot after changing the seed: `Test/runMain plans.QueryPlanTool snapshot`.
   */
-class QueryPlanSpec extends Specification with BeforeAfterAll {
+class QueryPlanSpec extends Specification with BeforeAfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "starts a container or a database of its own, runs DDL or locks tables, swaps the JVM's default pool, opens a connection outside the pools and runs its work on threads of its own"
 
   sequential
 

@@ -10,8 +10,8 @@ import play.api.libs.json.{JsObject, Json}
 import scalikejdbc.DBSession
 import services.jobs._
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
 import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.{DbSpec, SerialGroup}
 import views.RoundChangeText
 
 import scala.collection.mutable
@@ -23,7 +23,9 @@ import scala.concurrent.duration._
   * more when it ends. A refused change writes none. Jobs run inline unless a spec queues them on a scheduler it starts
   * later; truncation.
   */
-class RoundJuryChangesSpec extends DbSpec with AfterEach {
+class RoundJuryChangesSpec extends DbSpec with AfterEach with SerialGroup {
+  override protected def serialReason: String =
+    "starts or polls a job scheduler, which reads every job"
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

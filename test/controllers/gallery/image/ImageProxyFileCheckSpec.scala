@@ -9,9 +9,9 @@ import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile}
 import services.{FakeWikimedia, LocalImageCacheService}
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicLong}
@@ -22,7 +22,9 @@ import scala.concurrent.duration._
   * server ([[FakeWikimedia]]); Commons is a fake.
   */
 class ImageProxyFileCheckSpec
-    extends DbSpec with FakeWikimedia with AfterAll {
+    extends DbSpec with FakeWikimedia with AfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "runs its work on threads of its own"
 
   override def afterAll(): Unit = stopWikimedia()
 

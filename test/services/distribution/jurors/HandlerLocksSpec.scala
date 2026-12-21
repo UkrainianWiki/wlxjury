@@ -8,10 +8,10 @@ import play.api.Configuration
 import scalikejdbc._
 import services.jobs._
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -29,7 +29,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * one waited for), and 1,000 values and more (the list becomes a subquery, and the table is read whole and stays
   * locked).
   */
-class HandlerLocksSpec extends DbSpec {
+class HandlerLocksSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private val NotBlocked = "done without waiting"
 

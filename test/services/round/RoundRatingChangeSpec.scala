@@ -11,9 +11,9 @@ import play.api.libs.json.JsObject
 import scalikejdbc._
 import services.RoundService.{RatingChange, RatingSaved}
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
-import testkit.DbSpec
 import testkit.RoundPhaseFixtures
 import testkit.TestData
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -25,7 +25,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * mark the round form's rule gives; refused in each other state with its key and nothing changed; and a vote racing
   * the change (db practices §7.6: two connections and `INNODB_TRX`'s `LOCK WAIT`).
   */
-class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
+class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private val Rated5 = Round.ratesById(5)
   private val Rated10 = Round.ratesById(10)

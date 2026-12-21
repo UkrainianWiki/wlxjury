@@ -19,9 +19,9 @@ import services.distribution.{DistributionSource, RoundDistributionHandler, Roun
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, Unique}
+import testkit.{SerialGroup, TestData}
 
 import java.net.URLEncoder
 import java.time.Instant
@@ -33,7 +33,9 @@ import scala.jdk.CollectionConverters._
   * line's outcome as a value: [[services.distribution.source.ListLineOutcomesUnitSpec]]; here, that they
   * reach the version and the round.
   */
-class RoundSourceCheckSpec extends AppDbSpec {
+class RoundSourceCheckSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and runs its work on threads of its own"
 
   /** An example's page ids: `pg(n)` the n-th (up to 340) of a block no other example has ([[Unique.pageIds]]), so its
     * files' keys are its own (testing practices §1.9a).

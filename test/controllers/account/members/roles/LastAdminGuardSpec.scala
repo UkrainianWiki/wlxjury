@@ -13,7 +13,7 @@ import scalikejdbc._
 import services.LastAdminGuard
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup, Unique}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -27,7 +27,9 @@ import scala.concurrent.{Await, Future}
   * once: the second waits for the first's lock and is refused. Who may not change roles at all (another contest's
   * admin, an organizer, a juror, an inactive membership, signed out) changes nothing.
   */
-class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
+class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private val Refusal = "This is the contest’s only admin, so the role stays Admin."
 

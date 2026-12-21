@@ -6,6 +6,7 @@ import com.typesafe.config.ConfigFactory
 import org.specs2.mutable.Specification
 import play.api.data.Form
 import play.api.data.Forms.{single, text}
+import testkit.SerialGroup
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
@@ -16,7 +17,9 @@ import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
 
-class PasswordHasherSpec extends Specification {
+class PasswordHasherSpec extends Specification with SerialGroup {
+  override protected def serialReason: String =
+    "runs its work on threads of its own"
 
   import PasswordHasher._
 

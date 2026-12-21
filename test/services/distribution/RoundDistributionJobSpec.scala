@@ -11,11 +11,11 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext}
 import services.{GalleryService, RoundService, TestRoundServices}
-import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import testkit.{AnotherRequest, SerialGroup}
 
 import java.util.UUID
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
@@ -30,7 +30,9 @@ import scala.util.Try
   * resume, cancel and restart, the round's visibility, the previous rounds' freezing,
   * criteria rates, and equivalence with the in-memory path (DistributeImages).
   */
-class RoundDistributionJobSpec extends DbSpec with AfterEach {
+class RoundDistributionJobSpec extends DbSpec with AfterEach with SerialGroup {
+  override protected def serialReason: String =
+    "runs another request on a thread of its own, runs its work on threads of its own and starts or polls a job scheduler, which reads every job"
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

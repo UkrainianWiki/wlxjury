@@ -20,8 +20,8 @@ import services.distribution.{RoundConflictsHandler, RoundDistributionHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures, Unique}
+import testkit.{SerialGroup, TestData}
 import views.RoundLabel
 
 import java.util.UUID
@@ -45,7 +45,9 @@ import scala.jdk.CollectionConverters._
   * `RoundRulesPageModelSpec`'s, from values; who opens the page, and that each page of a round of every phase shows what
   * that model gives for its facts, `RoundRulesPageReadSpec`'s, on a fixture built once.
   */
-class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private def get(app: Application, who: Who, path: String): Future[Result] = {
     val base = FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en")

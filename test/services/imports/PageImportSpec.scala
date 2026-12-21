@@ -7,9 +7,9 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.time.Instant
 
@@ -17,7 +17,9 @@ import java.time.Instant
   * list: each with its country, of the contest's country category it is in
   * ([[ContestCountries]]); of a page, only those in one, not the icons and logo it shows.
   */
-class PageImportSpec extends DbSpec {
+class PageImportSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs its work on threads of its own"
 
   private val winners = "Commons:Wiki Loves Earth 2026/Winners"
   private val root = "Category:Images from Wiki Loves Earth 2026"

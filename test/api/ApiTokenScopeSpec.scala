@@ -10,10 +10,10 @@ import play.api.mvc.request.RemoteConnection
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
-import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -26,7 +26,9 @@ import scala.concurrent.duration.Duration
   * never its value, and nothing changes. A full token (every token before V110) is not limited.
   * The FakeRequest's address is 127.0.0.1 unless set.
   */
-class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
+class ApiTokenScopeSpec extends AppDbSpec with JsonFormat with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables"
 
   /** What [[setUp]] built: two contests, and root's and the first contest's admin's emails. */
   private final case class World(ten: ContestJury, twenty: ContestJury, rootEmail: String, adminEmail: String)

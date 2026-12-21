@@ -1,0 +1,73 @@
+package testkit
+
+import db.scalikejdbc.{PlayTestDb, SharedTestDb}
+import scalikejdbc.{DBSession, SQL}
+
+import java.sql.DriverManager
+
+/** Code that [[SerialGroupSpec]]'s scan must flag, or must not, each in a class of its own: compiled, never run, and
+  * no spec (sbt runs none of them).
+  */
+object SerialGroupProbes {
+
+  class OpensConnection {
+    def run(): Unit = DriverManager.getConnection("jdbc:probe").close()
+  }
+
+  object Cleanup {
+    def reset(): Unit = SharedTestDb.truncateAll()
+  }
+
+  class TruncatesInHelper {
+    def run(): Unit = Cleanup.reset()
+  }
+
+  class SwapsPoolInLambda {
+    def run(): Unit = Seq(1).foreach(_ => SharedTestDb.reregisterDefault())
+  }
+
+  class Worker extends Thread
+
+  class MakesThreadClass {
+    def run(): Unit = { val _ = new Worker }
+  }
+
+  class RunsDdl {
+    def run()(implicit session: DBSession): Unit = {
+      val _ = SQL("ALTER TABLE probe ADD COLUMN probe_column INT").execute.apply()
+    }
+  }
+
+  class ParsesDdl {
+    def input: String = "CREATE TABLE probe (id INT NOT NULL)"
+  }
+
+  class SaysDropInText {
+    def title: String = "drop the probe's rows, then create its table again"
+  }
+
+  class AppOfItsOwnConfig extends PlayTestDb {
+    implicit val config: Map[String, String] = Map("probe.key" -> "on")
+    def run(): Unit = testDbApp(_ => ())
+  }
+
+  class SharedApp extends PlayTestDb {
+    def run(): Unit = testDbApp(_ => ())
+  }
+
+  class Reasoned extends SerialGroup {
+    override protected def serialReason: String = "runs DDL"
+  }
+
+  class ReasonComputed extends SerialGroup {
+    override protected def serialReason: String = Seq("runs", "DDL").mkString(" ")
+  }
+
+  class ReasonOnTwoLines extends SerialGroup {
+    override protected def serialReason: String = "runs DDL\nand locks tables"
+  }
+
+  class ReasonEmpty extends SerialGroup {
+    override protected def serialReason: String = " "
+  }
+}

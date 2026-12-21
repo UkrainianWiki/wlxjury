@@ -17,7 +17,7 @@ import security.ProductionFilters
 import services.ApiTokenService
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, TestData, Unique}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, SerialGroup, TestData, Unique}
 
 import java.sql.SQLTransientConnectionException
 import scala.concurrent.duration._
@@ -30,7 +30,9 @@ import scala.concurrent.{Await, Future}
   * makes the cookie persistent; API tokens survive a password change and are revoked together on
   * the profile.
   */
-class SessionsSpec extends AppDbSpec with AccountTestSupport {
+class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables and builds and stops a Play app of its own"
 
   private val day = 24 * 3600L
 

@@ -16,9 +16,9 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import services.{PasswordHasher, SMTPOrWikiMail, UserService}
-import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, LogCapture}
+import testkit.{SerialGroup, TestData}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -29,7 +29,9 @@ import scala.concurrent.Future
 /** Passwords are stored as bcrypt hashes (the tests' cost, 4); a legacy SHA-1 hash signs in
   * once and is replaced. See [[services.PasswordHasher]].
   */
-class PasswordStorageSpec extends AppDbSpec with Mockito {
+class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables and runs its work on threads of its own"
 
   private val Bcrypt4 = """\$2b\$04\$[./A-Za-z0-9]{53}"""
   private val Legacy = "[0-9a-f]{40}"

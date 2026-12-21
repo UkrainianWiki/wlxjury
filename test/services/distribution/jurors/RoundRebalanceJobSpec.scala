@@ -10,10 +10,10 @@ import play.api.libs.json.Json
 import scalikejdbc._
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
-import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.{AnotherRequest, SerialGroup}
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -29,7 +29,9 @@ import scala.util.{Random, Try}
   * takeover, the round's key refusing a juror's Start or Stop and a round reading it) are
   * [[services.distribution.RoundHoldSpec]]'s.
   */
-class RoundRebalanceJobSpec extends DbSpec with AfterEach {
+class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables, waits on another transaction's locks, seen as root, runs another request on a thread of its own, runs its work on threads of its own, starts or polls a job scheduler, which reads every job and empties the tables inside an example or a fixture"
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

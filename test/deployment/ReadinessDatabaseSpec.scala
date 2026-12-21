@@ -5,8 +5,12 @@ import org.specs2.mutable.Specification
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.ReadinessCheck
+import testkit.SerialGroup
 
-class ReadinessDatabaseSpec extends Specification {
+class ReadinessDatabaseSpec extends Specification with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables and swaps the JVM's default pool"
+
   sequential
   "readiness using the actual application pool" should {
     "report the migrated version and refuse a failed Flyway entry" in {

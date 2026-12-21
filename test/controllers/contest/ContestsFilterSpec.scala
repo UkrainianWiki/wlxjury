@@ -13,9 +13,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
 import services.ContestService
-import testkit.AppDbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import scala.collection.mutable
 import scala.concurrent.Future
@@ -29,7 +29,9 @@ import scala.jdk.CollectionConverters._
   * page's statements not growing with the contests; and the page still root's only. What the
   * filter keeps, in which order, its counts and URLs: [[ContestsFilterUnitSpec]].
   */
-class ContestsFilterSpec extends AppDbSpec {
+class ContestsFilterSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   private val WLM = "Wiki Loves Monuments"
   private val WLE = "Wiki Loves Earth"

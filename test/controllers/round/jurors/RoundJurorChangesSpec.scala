@@ -8,7 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.{AppDbSpec, LogCapture}
+import testkit.{AppDbSpec, LogCapture, SerialGroup}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -21,7 +21,9 @@ import scala.jdk.CollectionConverters._
   * 2026-12-10), not to an organizer who judges it. The examples without the Play app are in
   * [[RoundJurorChangesDbSpec]].
   */
-class RoundJurorChangesSpec extends AppDbSpec {
+class RoundJurorChangesSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   private def setRound(app: Application, by: User, round: Round, active: Boolean): Future[Result] =
     route(app,

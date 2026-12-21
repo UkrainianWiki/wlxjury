@@ -8,9 +8,9 @@ import play.api.Configuration
 import play.api.libs.json.JsObject
 import services.ImageService
 import services.jobs.{JobScheduler, JobStatus}
-import testkit.CsvRows
 import testkit.DbSpec
 import testkit.TestData
+import testkit.{CsvRows, SerialGroup}
 
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -23,7 +23,9 @@ import scala.jdk.CollectionConverters._
   * `-Dimport.latencyMs` per API call, and reports the time and the heap after GC
   * (target/gatling/import-memory.txt). Off by default: `-Dimport.scale=true`.
   */
-class ImportScaleSpec extends DbSpec {
+class ImportScaleSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "starts or polls a job scheduler, which reads every job"
 
   skipAllUnless(sys.props.get("import.scale").contains("true"))
 
