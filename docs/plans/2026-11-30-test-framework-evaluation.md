@@ -3113,8 +3113,10 @@ gain, and CI's time at 1, 2 and 3 forks.
 
 #### Decision for the maintainer
 
-**Decided (the maintainer, 2026-12-20): go on, with `db-assigned-ids` next (`ids-first` accepted); `specs-first`,
-`pool-rule` and `play-sequential` stay open until `parallel-specs` starts.**
+**Decided (the maintainer, 2026-12-20): go on, with `db-assigned-ids` next (`ids-first` accepted).**
+**Decided (the maintainer, 2026-12-22): `specs-first`, `pool-rule` and `play-sequential` as recommended** (below):
+specs in flight first; the pool at `max(8, inFlight + 4)`; Play's global `sequential true` removed in
+`parallel-specs`' first PR, with the bases declaring `sequential` themselves until each package is converted.
 
 **`ids-first`: does `parallel-specs` pay? Yes, but not before `db-assigned-ids`, and for the small budgets most.** Measured:
 no setting runs the set green today. Moving the cleanup once per spec alone fails 70 % of the examples, and specs
@@ -3135,11 +3137,14 @@ refusal record, the schedulers' buffers) can be counted only once the ids no lon
 
 **Asked of the maintainer:**
 - `ids-first` (accepted 2026-12-20): `db-assigned-ids` before any parallel setting;
-- `specs-first` (open until `parallel-specs` starts): take specs in flight first, as recommended;
-- `pool-rule` (open until `parallel-specs` starts): the pool at `max(8, inFlight + 4)`, as a `SharedTestDb` setting;
-- `play-sequential` (open until `parallel-specs` starts): whether `parallel-specs`' first PR also drops Play's
-  specs2 `sequential true` (it is what keeps every spec's examples one at a time today, including the 14
-  `RollbackDbSpec` files this plan counted as parallel), or keeps it until examples in flight.
+- `specs-first` (accepted 2026-12-22): take specs in flight first, then examples in flight package by package;
+- `pool-rule` (accepted 2026-12-22): the pool at `max(8, inFlight + 4)`, as a `SharedTestDb` setting; production's
+  pool untouched; the first runs at 4 in flight (no margin left at the measured peak, 8) show whether +4 holds;
+- `play-sequential` (decided 2026-12-22: drop it): `parallel-specs`' first PR filters Play's specs2
+  `sequential true` out of `Test / testOptions` (it is what keeps every spec's examples one at a time today,
+  including the 14 `RollbackDbSpec` files this plan counted as parallel), and in the same PR the bases (`DbSpec`,
+  `AppSpec`, `RollbackDbSpec`) declare `sequential` themselves; a package's PR then drops it for its converted
+  specs, and a spec that keeps it gives the reason the guard requires (the explicit-sessions plan's §7).
 
 ## 13. sbt 1.13 and Scala 2.13.18: results (2026-12-18)
 
