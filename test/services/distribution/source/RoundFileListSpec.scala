@@ -21,20 +21,22 @@ import java.time.Instant
   */
 class RoundFileListSpec extends DbSpec {
 
-  private def image(id: Long) =
-    Image(id, s"File:Image $id.jpg", Some(s"url$id"), Some(s"pageUrl$id"), 640, 480, Some(s"12-345-$id"))
+  /** The spec's file `id` ([[ExamplePages]]): `File:Image <page id>.jpg`. */
+  private def image(id: Long)(implicit p: ExamplePages) =
+    Image(p(id), s"File:Image ${p(id)}.jpg", Some(s"url$id"), Some(s"pageUrl$id"), 640, 480, Some(s"12-345-$id"))
 
-  private def cached(id: Long): String = Json.stringify(Json.toJson(image(id))(RoundSourceSnapshot.imageFormat))
+  private def cached(id: Long)(implicit p: ExamplePages): String =
+    Json.stringify(Json.toJson(image(id))(RoundSourceSnapshot.imageFormat))
 
   /** On Commons only: not stored yet. */
-  private val onCommons = image(100)
+  private def onCommons(implicit p: ExamplePages) = image(100)
 
-  private def service: RoundService =
+  private def service(implicit p: ExamplePages): RoundService =
     TestRoundServices.roundService(TestRoundServices.handler(commons = new FakeCommonsSource(Seq(FakeFile(onCommons)))))
 
   /** The contest's 10 stored images, in its category, and 2 jurors. */
-  private def setUp(): (ContestJury, Seq[User]) = {
-    implicit val contest: ContestJury = createContests(10).head
+  private def setUp()(implicit p: ExamplePages): (ContestJury, Seq[User]) = {
+    implicit val contest: ContestJury = newContest()
     val images = (1L to 10L).map(image)
     addContestFiles(contest.getId, images)
     (contest, createUsers("jury", 1, 2))
@@ -45,59 +47,65 @@ class RoundFileListSpec extends DbSpec {
     Round(None, 0, Some("R"), contest.getId, distribution = 0, active = true,
       minMpx = if (filtered) Some(100) else None)
 
-  private def pageIds(roundId: Long): Set[Long] = VoteJdbc.byRound(roundId).map(_.pageId).toSet
+  /** The round's files, by the spec's numbers. */
+  private def pageIds(roundId: Long)(implicit p: ExamplePages): Set[Long] =
+    VoteJdbc.byRound(roundId).map(v => p.index(v.pageId)).toSet
 
   /** The round's latest fill (P3: the job that adds files; the distribute it queues adds none). */
   private def jobOf(roundId: Long) =
     sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id DESC"
       .map(_.long(1)).list().flatMap(JobJdbc.findById(_)).find(j => !RoundDistributionHandler.distributeMode(j)).get
 
-  private val list = Seq(
-    "File:Image_3.jpg", // stored
-    "https://commons.wikimedia.org/wiki/File:Image_4.jpg", // stored
-    "Файл:Image 100.jpg", // on Commons only
+  private def list(implicit p: ExamplePages) = Seq(
+    s"File:Image_${p(3)}.jpg", // stored
+    s"https://commons.wikimedia.org/wiki/File:Image_${p(4)}.jpg", // stored
+    s"Файл:Image ${p(100)}.jpg", // on Commons only
     "File:Missing.jpg" // nowhere
   ).mkString("\n")
 
   "a round's file list" should {
 
     "count only a persisted list source, not the rest of the contest" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val round = TestData.insertRound(newRound(contest, filtered = false))
       val source =
         sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
       Seq(3L, 4L).foreach { id =>
         val info = cached(id)
-        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, 'eligible')".update()
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, ${p(id)}, $info, 'eligible')".update()
       }
       TestRoundServices.handler().countNew(round.getId) === 2L
     }
 
     "leave a checked file deleted on Commons out of the count, without failing it" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val round = TestData.insertRound(newRound(contest, filtered = false))
       val source =
         sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
       val info = cached(3L)
-      sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 3, $info, 'eligible')".update()
-      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
+      sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, ${p(3)}, $info, 'eligible')".update()
+      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${p(3)}".update()
       TestRoundServices.handler().countNew(round.getId) === 0L
     }
 
     "hold checked candidates until they are eligible without adding them to round membership" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val round = TestData.insertRound(newRound(contest, filtered = false))
       val source =
         sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
       Seq(3L -> "eligible", 4L -> "ineligible").foreach { case (id, disposition) =>
         val info = cached(id)
-        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, $disposition)".update()
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, ${p(id)}, $info, $disposition)".update()
       }
       (TestRoundServices.handler().countNew(round.getId) === 1L) and
         (RoundImageJdbc.byRound(round.getId) must beEmpty)
     }
 
     "store the first uploads of added files, without locking the other rounds a stored one is in" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val at = Instant.parse("2020-05-01T12:00:00Z")
       val upload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader")))
@@ -106,19 +114,20 @@ class RoundFileListSpec extends DbSpec {
         new FakeCommonsSource(Seq(FakeFile(onCommons, firstUpload = upload), FakeFile(image(3), firstUpload = upload)))
       val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = commons))
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
-      val other = createContests(11).head
+      val other = newContest()
       val otherRound = TestData.insertRound(Round(None, 1, Some("O"), other.getId, active = true))
-      sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 3, 'in')".update()
+      sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, ${p(3)}, 'in')".update()
       // another transaction holds that round for update while the files are added
       val added = HeldRoundLock.whileHeld(otherRound.getId) {
         svc.distributeNewFiles(round.getId, titles = Seq(onCommons.title, image(3).title), newFiles = false)
       }
       (added must beSuccessfulTry) and (jobOf(round.getId).status === JobStatus.Done) and
-        (FirstUploadJdbc.find(Seq(3L, 100L)) === Map(3L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader")),
-          100L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
+        (FirstUploadJdbc.find(p(Seq(3L, 100L))) === Map(p(3) -> FirstUploadJdbc.Checked(Some(at), Some("Uploader")),
+          p(100) -> FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
     }
 
     "add the listed files to an existing round, whatever its filters" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val svc = service
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
@@ -128,9 +137,9 @@ class RoundFileListSpec extends DbSpec {
 
       pageIds(round.getId) === Set(3L, 4L, 100L)
       VoteJdbc.byRound(round.getId).size === 6 // to both jurors
-      ImageJdbc.findByTitles(Seq(onCommons.title)).map(_.pageId) === Seq(100L)
+      ImageJdbc.findByTitles(Seq(onCommons.title)).map(_.pageId) === Seq(p(100))
       // the round's, not the contest's
-      imageDao.findByContest(contestDao.findById(contest.getId).get).map(_.pageId) must not(contain(100L))
+      imageDao.findByContest(contestDao.findById(contest.getId).get).map(_.pageId) must not(contain(p(100)))
 
       val job = jobOf(round.getId)
       job.status === JobStatus.Done
@@ -144,24 +153,26 @@ class RoundFileListSpec extends DbSpec {
 
     // the write guard of the list's path (ImageText.imagesWithAuthors, ImageService.withStoredText)
     "store the listed files' authors as accounts, never wiki markup, a stored file's too" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
-      sql"UPDATE images SET author = '[[User:Old_Import|x]]' WHERE page_id = 3".update(): Unit
+      sql"UPDATE images SET author = '[[User:Old_Import|x]]' WHERE page_id = ${p(3)}".update(): Unit
       val commons = new FakeCommonsSource(Seq(
         FakeFile(image(3), text = Some("{{Information|author=[[User:Old_Import|x]]}}")),
         FakeFile(onCommons, text = Some("{{Information|author={{own}} by [[w:Museum]]}}"), uploaders = Seq("Uploader100"))))
       val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = commons))
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
-      svc.distributeNewFiles(round.getId, titles = Seq("File:Image 3.jpg", onCommons.title), newFiles = false)
+      svc.distributeNewFiles(round.getId, titles = Seq(image(3).title, onCommons.title), newFiles = false)
       (pageIds(round.getId) === Set(3L, 100L)) and
-        (ImageJdbc.findById(3L).flatMap(_.author) === Some("Old Import")) and
-        (ImageJdbc.findById(100L).flatMap(_.author) === Some("Uploader100"))
+        (ImageJdbc.findById(p(3)).flatMap(_.author) === Some("Old Import")) and
+        (ImageJdbc.findById(p(100)).flatMap(_.author) === Some("Uploader100"))
     }
 
     "skip the listed files in the round already" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val svc = service
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
-      svc.distributeNewFiles(round.getId, titles = Seq("File:Image 3.jpg"), newFiles = false)
+      svc.distributeNewFiles(round.getId, titles = Seq(image(3).title), newFiles = false)
       svc.distributeNewFiles(round.getId, titles = ImportSource.titles(list), newFiles = false)
 
       pageIds(round.getId) === Set(3L, 4L, 100L)
@@ -170,6 +181,7 @@ class RoundFileListSpec extends DbSpec {
     }
 
     "add the list after the files the filters choose, with new files" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val svc = service
       val round = svc.createNewRound(newRound(contest, filtered = false), jurors.map(_.getId))
@@ -181,24 +193,27 @@ class RoundFileListSpec extends DbSpec {
     }
 
     "add a renamed file listed by its old title: the file it redirects to" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val commons = new FakeCommonsSource(Seq(FakeFile(image(5)), FakeFile(onCommons)),
-        renamed = Map("File:Old 5.jpg" -> image(5).title, "File:Old 100.jpg" -> onCommons.title))
+        renamed = Map(s"File:Old ${p(5)}.jpg" -> image(5).title, s"File:Old ${p(100)}.jpg" -> onCommons.title))
       val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = commons))
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
 
       // a stored file and one on Commons only, each by its old title
-      svc.distributeNewFiles(round.getId, titles = Seq("File:Old 5.jpg", "File:Old 100.jpg"), newFiles = false)
+      svc.distributeNewFiles(round.getId, titles = Seq(s"File:Old ${p(5)}.jpg", s"File:Old ${p(100)}.jpg"),
+        newFiles = false)
 
       pageIds(round.getId) === Set(5L, 100L)
       RoundDistributionHandler.stateOf(jobOf(round.getId)).missing === 0L
-      ImageJdbc.findByTitles(Seq(image(5).title)).map(_.pageId) === Seq(5L) // not stored again
+      ImageJdbc.findByTitles(Seq(image(5).title)).map(_.pageId) === Seq(p(5)) // not stored again
     }
 
     "tell stored titles apart by case, as Commons does" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
-      // another file than the stored File:Image 3.jpg
-      val upper = Image(200, "File:Image 3.JPG", Some("url200"), Some("pageUrl200"), 640, 480, None)
+      // another file than the stored File:Image <3>.jpg
+      val upper = Image(p(200), s"File:Image ${p(3)}.JPG", Some("url200"), Some("pageUrl200"), 640, 480, None)
       val svc = TestRoundServices.roundService(
         TestRoundServices.handler(commons = new FakeCommonsSource(Seq(FakeFile(upper)))))
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
@@ -210,12 +225,13 @@ class RoundFileListSpec extends DbSpec {
     }
 
     "look up on Commons the titles of files deleted there" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
-      // File:Image 4.jpg uploaded again after its deletion: another page
-      val reuploaded = image(4).copy(pageId = 300)
+      // file 4 uploaded again after its deletion: another page
+      val reuploaded = image(4).copy(pageId = p(300))
       val svc = TestRoundServices.roundService(
         TestRoundServices.handler(commons = new FakeCommonsSource(Seq(FakeFile(reuploaded)))))
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(3L, 4L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(p(Seq(3L, 4L))))
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
 
       svc.distributeNewFiles(round.getId, titles = Seq(image(3).title, image(4).title), newFiles = false)
@@ -227,6 +243,7 @@ class RoundFileListSpec extends DbSpec {
     }
 
     "look the list up a Commons request per step" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val onCommonsOnly = (101L to 105L).map(image)
       val commons = new FakeCommonsSource(onCommonsOnly.map(FakeFile(_)), maxIdsPerRequest = 2)
@@ -244,6 +261,7 @@ class RoundFileListSpec extends DbSpec {
     }
 
     "fill a new round with the files its filters choose and the list" in {
+      implicit val p: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val submitted =
         service.submit(newRound(contest), jurors.map(_.getId), titles = ImportSource.titles(list), review = false)

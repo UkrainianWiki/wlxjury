@@ -13,6 +13,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 import java.time.{Instant, LocalDate, ZoneId}
 
@@ -26,21 +27,21 @@ class SourcePreviewSpec extends DbSpec {
   import SourcePreview.Category
 
   /** Files 1-4 small (0.8 Mpx), 5 and up large (6 Mpx); file 12 by the contest's board member. */
-  private def images(ids: Seq[Long]): Seq[Image] =
+  private def images(ids: Seq[Long])(implicit files: ExamplePages): Seq[Image] =
     ids.map(i =>
-      Image(i, s"File:Image$i.jpg", None, None, if (i <= 4) 1000 else 3000, if (i <= 4) 800 else 2000,
+      Image(files(i), files.title(i), None, None, if (i <= 4) 1000 else 3000, if (i <= 4) 800 else 2000,
         Some(s"14-101-$i"), author = Option.when(i == 12)("Board member")))
 
   /** Images 1..n in the contest's category, three jurors, a board member (a conflict of interest). */
-  private def setUp(n: Int = 12): (ContestJury, Seq[User]) = {
-    implicit val contest: ContestJury = createContests(10).head
+  private def setUp(n: Int = 12)(implicit files: ExamplePages): (ContestJury, Seq[User]) = {
+    implicit val contest: ContestJury = newContest()
     addImages(contest, (1 to n).map(_.toLong))
-    TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+    TestData.createAccount(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId))
   }
 
-  private def addImages(contest: ContestJury, ids: Seq[Long]): Unit = {
+  private def addImages(contest: ContestJury, ids: Seq[Long])(implicit files: ExamplePages): Unit = {
     val imgs = images(ids)
     addContestFiles(contest.getId, imgs)
   }
@@ -49,8 +50,12 @@ class SourcePreviewSpec extends DbSpec {
     Round(None, 0, Some(name), contest.getId, active = true)
 
   private def round(id: Long): Round = roundDao.findById(id).get
-  private def rows(roundId: Long): Seq[(Long, String, String)] =
+  private def pageRows(roundId: Long): Seq[(Long, String, String)] =
     RoundImageJdbc.byRound(roundId).map(r => (r.pageId, r.status, r.addedHow))
+
+  /** The round's files, by the spec's numbers ([[ExamplePages]]), with their status and how they were added. */
+  private def rows(roundId: Long)(implicit files: ExamplePages): Seq[(Long, String, String)] =
+    pageRows(roundId).map { case (pageId, status, how) => (files.index(pageId), status, how) }
   private def sql1(statement: SQL[Nothing, NoExtractor]): Unit = statement.update(): Unit
 
   /** windows of a few files: every pass takes several steps */
@@ -69,20 +74,20 @@ class SourcePreviewSpec extends DbSpec {
     * 8 deleted (status), 9's image marked deleted, conflicts of interest left out (12 the board member's),
     * and a round `x` holding file 10, which the edit leaves out. Each of these files must be in the round.
     */
-  private def decorate(r: Long, contest: ContestJury): Long = {
+  private def decorate(r: Long, contest: ContestJury)(implicit files: ExamplePages): Long = {
     require(Seq(1L, 5L, 6L, 7L, 8L, 9L, 10L, 12L).forall(rows(r).map(_._1).contains), s"round $r lacks a decorated file")
-    sql1(sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = 1")
-    sql1(sql"UPDATE round_image SET added_how = 'manual' WHERE round_id = $r AND page_id = 5")
+    sql1(sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = ${files(1)}")
+    sql1(sql"UPDATE round_image SET added_how = 'manual' WHERE round_id = $r AND page_id = ${files(5)}")
     sql1(
-      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = 6")
-    sql1(sql"UPDATE round_image SET added_how = 'legacy', added_by_job_id = NULL WHERE round_id = $r AND page_id = 7")
-    sql1(sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 8")
-    sql1(sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 9")
+      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = ${files(6)}")
+    sql1(sql"UPDATE round_image SET added_how = 'legacy', added_by_job_id = NULL WHERE round_id = $r AND page_id = ${files(7)}")
+    sql1(sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = ${files(8)}")
+    sql1(sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${files(9)}")
     DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
     val x = TestData.insertRound(Round(None, 99, Some("X"), contest.getId, active = false)).getId
     DB.localTx { implicit s =>
       RoundWrites.lock(Seq(x))
-      RoundImageJdbc.addFilled(x, Seq(10L), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Manual, None))
+      RoundImageJdbc.addFilled(x, files(Seq(10L)), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Manual, None))
     }
     x
   }
@@ -95,10 +100,10 @@ class SourcePreviewSpec extends DbSpec {
   private def parity(r: Long, edit: Round => Round, svc: RoundService = service,
       pv: RoundSourcePreviewHandler = preview): (SourcePreview.State, MatchResult[Any]) = {
     val stored = round(r)
-    val before = rows(r)
+    val before = pageRows(r)
     val st = pv.computeAll(stored, proposed(stored, edit))
     val started = svc.reapplyFilters(edit(stored), Some(1L))
-    val after = rows(r)
+    val after = pageRows(r)
     val added = after.map(_._1).toSet -- before.map(_._1)
     val pruned = before.map(_._1).toSet -- after.map(_._1)
     val prunable = before.filter(r => r._2 == "in" && RoundImageJdbc.Prunable.contains(r._3)).map(_._1).toSet
@@ -111,11 +116,14 @@ class SourcePreviewSpec extends DbSpec {
         (pruned aka "pruned by the re-apply" must_== expected))
   }
 
-  private def ids(st: SourcePreview.State, c: String): Seq[Long] = st.diff.ids(c)
+  /** The preview's files of the category, by the spec's numbers. */
+  private def ids(st: SourcePreview.State, c: String)(implicit files: ExamplePages): Seq[Long] =
+    st.diff.ids(c).map(files.index)
 
   "a preview, with re-apply as the oracle" should {
 
     "match it on all contest files, with each stated difference (deleted image, conflict of interest)" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
       val x = decorate(r, contest)
@@ -136,12 +144,13 @@ class SourcePreviewSpec extends DbSpec {
     }
 
     "match it on previous rounds, without and with a vote filter" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val prev =
         service.createNewRound(newRound(contest, "Prev").copy(rates = Round.binaryRound), jurors.map(_.getId)).getId
       // files 7-12: one yes; 1-6: all no
       for (p <- 1L to 12L; (j, k) <- jurors.zipWithIndex)
-        TestData.rateVote(p, j.getId, prev, if (p >= 7 && k == 0) 1 else -1)
+        TestData.rateVote(files(p), j.getId, prev, if (p >= 7 && k == 0) 1 else -1)
       val r = service.submit(newRound(contest, "R").copy(previous = Some(prev.toString)), jurors.map(_.getId), None,
         review = true).round.getId
       val x = decorate(r, contest)
@@ -154,15 +163,16 @@ class SourcePreviewSpec extends DbSpec {
     }
 
     "match it on a yes/no top-N, the disqualified file's place refilled (D17), as its own sub-count" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(6)
       val prev =
         service.createNewRound(newRound(contest, "Prev").copy(rates = Round.binaryRound), jurors.map(_.getId)).getId
       val yes = Map(6L -> 3, 5L -> 2, 4L -> 1)
       for (p <- 1L to 6L; (j, k) <- jurors.zipWithIndex)
-        TestData.rateVote(p, j.getId, prev, if (k < yes.getOrElse(p, 0)) 1 else -1)
+        TestData.rateVote(files(p), j.getId, prev, if (k < yes.getOrElse(p, 0)) 1 else -1)
       val r = service.submit(newRound(contest, "Top").copy(previous = Some(prev.toString), topImages = Some(2)),
         jurors.map(_.getId), None, review = true).round.getId
-      sql1(sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = 6")
+      sql1(sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = ${files(6)}")
       val noOp = preview.computeAll(round(r), proposed(round(r), identity))
       val countNew = distribution.countNew(r)
       val (st, matched) = parity(r, identity)
@@ -175,13 +185,14 @@ class SourcePreviewSpec extends DbSpec {
 
     "match it on a yes/no top-N with every decoration, the conflict of interest found in the ranking without " +
       "leaving them out" in {
+        implicit val files: ExamplePages = new ExamplePages
         val (contest, jurors) = setUp()
         val prev =
           service.createNewRound(newRound(contest, "Prev").copy(rates = Round.binaryRound), jurors.map(_.getId)).getId
         // 12: three yes; 4 and 11: none; the others one: the top 10 are 12, then 1-3 and 5-10 by page id
         def yes(p: Long) = if (p == 12) 3 else if (p == 4 || p == 11) 0 else 1
         for (p <- 1L to 12L; (j, k) <- jurors.zipWithIndex)
-          TestData.rateVote(p, j.getId, prev, if (k < yes(p)) 1 else -1)
+          TestData.rateVote(files(p), j.getId, prev, if (k < yes(p)) 1 else -1)
         val r = service.submit(newRound(contest, "Top").copy(previous = Some(prev.toString), topImages = Some(10)),
           jurors.map(_.getId), None, review = true).round.getId
         val x = decorate(r, contest)
@@ -192,11 +203,12 @@ class SourcePreviewSpec extends DbSpec {
       }
 
     "match it on a rated top-N with every decoration" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val prev =
         service.createNewRound(newRound(contest, "Prev").copy(rates = Round.ratesById(5)), jurors.map(_.getId)).getId
       def rate(p: Long) = if (p == 12) 5 else if (p == 4 || p == 11) 1 else 3
-      for (p <- 1L to 12L; j <- jurors) TestData.rateVote(p, j.getId, prev, rate(p))
+      for (p <- 1L to 12L; j <- jurors) TestData.rateVote(files(p), j.getId, prev, rate(p))
       val r = service.submit(newRound(contest, "Top").copy(previous = Some(prev.toString), topImages = Some(10)),
         jurors.map(_.getId), None, review = true).round.getId
       val x = decorate(r, contest)
@@ -206,11 +218,12 @@ class SourcePreviewSpec extends DbSpec {
     }
 
     "match it on a category source with every decoration" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val categories = new DistributeImages(ImageJdbc) {
         override def categoryFileIds(category: Option[String]): Iterable[Long] = category match {
-          case Some("Category:A") => Seq(1L, 2L, 5L, 6L, 7L, 8L, 9L, 10L, 12L)
-          case Some("Category:B") => Seq(1L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L)
+          case Some("Category:A") => files(Seq(1L, 2L, 5L, 6L, 7L, 8L, 9L, 10L, 12L))
+          case Some("Category:B") => files(Seq(1L, 5L, 6L, 7L, 8L, 9L, 10L, 11L, 12L))
           case _                  => Nil
         }
       }
@@ -229,13 +242,14 @@ class SourcePreviewSpec extends DbSpec {
   "an older row (decision 1)" should {
 
     "be an unvoted removal when it fails today's rules, even in a no-op preview; a re-apply keeps it" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(6)
       val r = service.submit(newRound(contest, "R").copy(minMpx = Some(1)), jurors.map(_.getId), None,
         review = true).round.getId
       // file 2 (small) in the round from before V84: it never passed the round's filter
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
-        RoundImageJdbc.addFilled(r, Seq(2L), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Legacy, None))
+        RoundImageJdbc.addFilled(r, files(Seq(2L)), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Legacy, None))
       }
       val (st, matched) = parity(r, identity)
       matched and (ids(st, Category.Unvoted) === Seq(2L)) and (ids(st, Category.Added) must beEmpty) and
@@ -245,13 +259,13 @@ class SourcePreviewSpec extends DbSpec {
 
   "a preview of a distributed round" should {
 
-    def distributed(): (ContestJury, Seq[User], Long) = {
+    def distributed()(implicit files: ExamplePages): (ContestJury, Seq[User], Long) = {
       val (contest, jurors) = setUp(8)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       (contest, jurors, r)
     }
 
-    def snapshot(r: Long, prev: Seq[Long]) =
+    def snapshot(r: Long, prev: Seq[Long])(implicit files: ExamplePages) =
       (rows(r), VoteJdbc.byRound(r).map(v => (v.pageId, v.juryId, v.rate)).sortBy(identity),
         sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r".map(_.long(1)).single(),
         round(r), prev.map(p => round(p).freezeCount), DistributionSource.currentSource(r),
@@ -260,14 +274,15 @@ class SourcePreviewSpec extends DbSpec {
           _.id))
 
     "classify voted and unvoted removals, and leave everything untouched, its previous round too" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(8)
       val prev =
         service.createNewRound(newRound(contest, "Prev").copy(rates = Round.binaryRound), jurors.map(_.getId)).getId
-      for (p <- 1L to 8L; j <- jurors) TestData.rateVote(p, j.getId, prev, 1)
+      for (p <- 1L to 8L; j <- jurors) TestData.rateVote(files(p), j.getId, prev, 1)
       val r = service.createNewRound(newRound(contest, "Open").copy(previous = Some(prev.toString)),
         jurors.map(_.getId)).getId
       // 1: a vote; the other files: open tasks only (rate 0)
-      TestData.rateVote(1L, jurors.head.getId, r, 1)
+      TestData.rateVote(files(1), jurors.head.getId, r, 1)
       val before = (snapshot(r, Seq(prev)), round(prev), rows(prev), VoteJdbc.byRound(prev).size)
       val started = previews.start(proposed(round(r), _.copy(minMpx = Some(1))), "previous", Some(1L))
       val job = started.asInstanceOf[SourcePreviewService.Started].job
@@ -283,6 +298,7 @@ class SourcePreviewSpec extends DbSpec {
     }
 
     "be refused while a round-key job is active, show the running preview, and cancel an earlier failed one" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, _, r) = distributed()
       def insertJob(kind: String, key: String, status: String) = DB.localTx(implicit s =>
         sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
@@ -303,6 +319,7 @@ class SourcePreviewSpec extends DbSpec {
     }
 
     "be refused for a round in review, being created, finalized or cancelled" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(4)
       val inReview = service.submit(newRound(contest, "Review"), jurors.map(_.getId), None, review = true).round.getId
       val creating = service.submit(newRound(contest, "Creating"), jurors.map(_.getId), None, review = true).round.getId
@@ -322,18 +339,19 @@ class SourcePreviewSpec extends DbSpec {
     }
 
     "count a criteria mark on a vote of rate 0, and a vote moved aside, as work recorded" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(8)
       val r = service.createNewRound(newRound(contest, "Criteria").copy(rates = Round.ratesById(5)),
         jurors.map(_.getId)).getId
       sql1(sql"UPDATE round SET has_criteria = 1 WHERE id = $r")
       val juror = jurors.head.getId
       // 2: a juror's mark of one criterion, the vote's own rate still 0 (partly rated: voted)
-      val vote2 = VoteJdbc.byRound(r).find(v => v.pageId == 2L && v.juryId == juror).get
+      val vote2 = VoteJdbc.byRound(r).find(v => v.pageId == files(2) && v.juryId == juror).get
       val criterion = CriterionJdbc.all().headOption.map(_.id).getOrElse(1L)
       sql1(sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${vote2.getId}, $criterion, 3)")
       // 3: a juror's cast vote moved aside, the file still in the round with the others' open tasks
-      sql1(sql"DELETE FROM vote WHERE round_id = $r AND page_id = 3 AND jury_id = $juror")
-      sql1(sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (3, $juror, $r, 4)")
+      sql1(sql"DELETE FROM vote WHERE round_id = $r AND page_id = ${files(3)} AND jury_id = $juror")
+      sql1(sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${files(3)}, $juror, $r, 4)")
       val st = preview.computeAll(round(r), proposed(round(r), _.copy(minMpx = Some(1))))
       (ids(st, Category.Voted) === Seq(2L, 3L)) and (ids(st, Category.Unvoted) === Seq(1L, 4L))
     }
@@ -342,6 +360,7 @@ class SourcePreviewSpec extends DbSpec {
   "the fingerprint" should {
 
     "match only with the same removals: a vote on an unvoted removal breaks it, a vote on an unchanged file or a new file does not" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors, r) = {
         val (c, j) = setUp(8)
         (c, j, service.createNewRound(newRound(c, "Open"), j.map(_.getId)).getId)
@@ -353,11 +372,11 @@ class SourcePreviewSpec extends DbSpec {
         val st = preview.computeAll(round(r), p)
         fp.copy(jobId = None, digests = st.diff.digests)
       }
-      TestData.rateVote(6L, jurors.head.getId, r, 1)
+      TestData.rateVote(files(6), jurors.head.getId, r, 1)
       val afterUnchangedVote = SourcePreview.matches(fp, now())
       addImages(contest, Seq(9L))
       val afterNewFile = SourcePreview.matches(fp, now())
-      TestData.rateVote(2L, jurors.head.getId, r, 1)
+      TestData.rateVote(files(2), jurors.head.getId, r, 1)
       val afterRemovalVote = SourcePreview.matches(fp, now())
       (afterUnchangedVote must beTrue) and (afterNewFile must beTrue) and (afterRemovalVote must beFalse) and
         (SourcePreview.matches(fp, fp.copy(baseSettings = "other")) must beFalse)
@@ -374,6 +393,7 @@ class SourcePreviewSpec extends DbSpec {
 
     "mark the page out of date for a fill, a newer preview, a settings change or a round no longer distributed; " +
       "not for a distribute or a move between active and paused" in {
+        implicit val files: ExamplePages = new ExamplePages
         val (contest, jurors) = setUp(8)
         val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
         val p = proposed(round(r), _.copy(minMpx = Some(1)))
@@ -409,18 +429,19 @@ class SourcePreviewSpec extends DbSpec {
   "the out-of-date signals" should {
 
     "tell a vote since on a file the preview removes as having none; not one on a voted removal or a kept file" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(8)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
-      TestData.rateVote(2L, jurors.head.getId, r, 1)
+      TestData.rateVote(files(2), jurors.head.getId, r, 1)
       val job = previews.start(proposed(round(r), _.copy(minMpx = Some(1))), "all", Some(1L))
         .asInstanceOf[SourcePreviewService.Started].job
       def stale() = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
       val fresh = stale()
-      TestData.rateVote(2L, jurors(1).getId, r, -1) // another vote on the voted removal
-      TestData.rateVote(6L, jurors.head.getId, r, 1) // a kept file
+      TestData.rateVote(files(2), jurors(1).getId, r, -1) // another vote on the voted removal
+      TestData.rateVote(files(6), jurors.head.getId, r, 1) // a kept file
       val otherVotes = stale()
-      TestData.rateVote(3L, jurors.head.getId, r, 1) // an unvoted removal
-      (SourcePreview.stateOf(JobJdbc.findById(job.id).get).diff.ids(Category.Unvoted) === Seq(1L, 3L, 4L)) and
+      TestData.rateVote(files(3), jurors.head.getId, r, 1) // an unvoted removal
+      (SourcePreview.stateOf(JobJdbc.findById(job.id).get).diff.ids(Category.Unvoted) === files(Seq(1L, 3L, 4L))) and
         (fresh must beEmpty) and (otherVotes must beEmpty) and (stale() === Seq(SourcePreview.Stale.Votes))
     }
 
@@ -445,6 +466,7 @@ class SourcePreviewSpec extends DbSpec {
       }
 
     "tell a source changed since" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(4)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       val job =
@@ -461,6 +483,7 @@ class SourcePreviewSpec extends DbSpec {
     }
 
     "not count a fill finished before a Retry started the preview again; count one after" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(4)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       val job =
@@ -486,6 +509,7 @@ class SourcePreviewSpec extends DbSpec {
   "the fill signal" should {
 
     "count an older fill retried after the preview, whatever its id; not while it stays failed" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(4)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       val fill = DB.localTx(implicit s =>
@@ -508,6 +532,7 @@ class SourcePreviewSpec extends DbSpec {
     }
 
     "find a fill after more than a hundred later jobs of the round (no limit), not counting distributes" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(4)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       val job =
@@ -527,6 +552,7 @@ class SourcePreviewSpec extends DbSpec {
   "a Retry" should {
 
     "be refused once a newer preview exists, and start again from the start otherwise" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp(4)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       val p = proposed(round(r), identity)
@@ -545,12 +571,14 @@ class SourcePreviewSpec extends DbSpec {
 
   "a preview of a round with upload dates (V121)" should {
     "classify a file first uploaded outside its window as a removal, and a changed window change the settings hash [A-34]" in {
+      implicit val files: ExamplePages = new ExamplePages
       val (contest, jurors) = setUp()
       val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
       val inside = Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
       val early = Instant.parse("2026-04-10T12:00:00Z").toEpochMilli
-      sql1(sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE")
-      sql1(sql"UPDATE images SET first_upload_ms = $early WHERE page_id = 11")
+      sql1(
+        sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE WHERE page_id IN (${files(1L to 12L)})")
+      sql1(sql"UPDATE images SET first_upload_ms = $early WHERE page_id = ${files(11)}")
       val kyiv = ZoneId.of("Europe/Kyiv")
       val may = UploadWindow.of(UploadWindow.Custom,
         LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), kyiv)

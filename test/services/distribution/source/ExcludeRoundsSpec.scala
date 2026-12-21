@@ -43,25 +43,25 @@ class ExcludeRoundsSpec extends DbSpec {
   /** File n: small (1000×800) if n % 7 == 0, else 12 Mpx; a special nomination's monument id if
     * n % 5 == 0, none if n % 5 == 4, else one in Volyn (07) or Vinnytsia (05).
     */
-  private def images(ids: Range.Inclusive): Seq[Image] = ids.map { id =>
+  private def images(ids: Range.Inclusive)(implicit pages: ExamplePages): Seq[Image] = ids.map { id =>
     val small = id % 7 == 0
     val monument = id % 5 match {
       case 0 => Some(s"$NominationPrefix-141-$id")
       case 4 => None
       case _ => Some(if (id % 2 == 0) s"07-101-$id" else s"05-101-$id")
     }
-    Image(id.toLong, s"File:Image$id.jpg", None, None, width = if (small) 1000 else 4000,
+    Image(pages(id.toLong), pages.title(id.toLong), None, None, width = if (small) 1000 else 4000,
       height = if (small) 800 else 3000, monumentId = monument)
   }
 
-  private def addImages(contest: ContestJury, ids: Range.Inclusive): Unit = {
+  private def addImages(contest: ContestJury, ids: Range.Inclusive)(implicit pages: ExamplePages): Unit = {
     val added = images(ids)
     addContestFiles(contest.getId, added)
   }
 
   /** Q-00's votes, the same by each of its jurors: n % 3 == 0 selected, 1 rejected, 2 unvoted. */
-  private def vote(q00: Round): Unit = VoteJdbc.byRound(q00.getId).foreach { row =>
-    val rate = (row.pageId % 3).toInt match { case 0 => 1; case 1 => -1; case _ => 0 }
+  private def vote(q00: Round)(implicit pages: ExamplePages): Unit = VoteJdbc.byRound(q00.getId).foreach { row =>
+    val rate = (pages.index(row.pageId) % 3).toInt match { case 0 => 1; case 1 => -1; case _ => 0 }
     TestData.rateVote(row.pageId, row.juryId, q00.getId, rate)
   }
 
@@ -69,11 +69,20 @@ class ExcludeRoundsSpec extends DbSpec {
   private def q001Files(ids: Range.Inclusive): Set[Long] =
     ids.filter(id => id % 3 != 0 && id % 7 != 0 && id % 5 != 0 && id % 5 != 4).map(_.toLong).toSet
 
-  private def pageIds(roundId: Long): Set[Long] = VoteJdbc.byRound(roundId).map(_.pageId).toSet
+  /** The round's files (its votes), by the spec's numbers ([[ExamplePages]]). */
+  private def pageIds(roundId: Long)(implicit pages: ExamplePages): Set[Long] =
+    VoteJdbc.byRound(roundId).map(v => pages.index(v.pageId)).toSet
 
-  private def roundFiles(roundId: Long): Set[Long] = RoundImageJdbc.byRound(roundId).map(_.pageId).toSet
+  /** The round's files (its `round_image` rows), by the spec's numbers. */
+  private def roundFiles(roundId: Long)(implicit pages: ExamplePages): Set[Long] =
+    RoundImageJdbc.byRound(roundId).map(r => pages.index(r.pageId)).toSet
 
-  private case class Setup(contest: ContestJury, jurors: Seq[User], service: RoundService, q00: Round, q01: Round) {
+  /** The files `imagesByRound` chooses, by the spec's numbers. */
+  private def numbers(images: Iterable[Image])(implicit pages: ExamplePages): Set[Long] =
+    images.map(i => pages.index(i.pageId)).toSet
+
+  private case class Setup(contest: ContestJury, jurors: Seq[User], service: RoundService, q00: Round, q01: Round)(
+      implicit val pages: ExamplePages) {
     def q001Settings: Round =
       Round(None, 0, Some("Q-00-1"), contest.getId, distribution = 1, active = true,
         previous = Some(q00.getId.toString), excludeRounds = Seq(q01.getId), minMpx = Some(4),
@@ -90,7 +99,8 @@ class ExcludeRoundsSpec extends DbSpec {
 
   /** Q-00 of the contest's files 1-10, two jurors each, voted; Q-01 its selected files. */
   private def setUp(handler: RoundDistributionHandler = TestRoundServices.handler(chunkRows = 3)): Setup = {
-    implicit val contest: ContestJury = createContests(1).head
+    implicit val pages: ExamplePages = new ExamplePages
+    implicit val contest: ContestJury = newContest()
     val jurors = createUsers("jury", 1, 2, 3, 4)
     addImages(contest, 1 to 10)
     val service = TestRoundServices.roundService(handler)
@@ -108,6 +118,7 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "leave Q-00-1 exactly Q-00's rejected and unvoted files, with min Mpx and the regions on top, on every path" in {
       val fx = setUp()
+      import fx.pages
       val inMemory = new DistributeImages(ImageJdbc)
       val q001 = fx.service.createNewRound(fx.q001Settings, fx.jurors.map(_.getId))
       val created = pageIds(q001.getId)
@@ -119,7 +130,7 @@ class ExcludeRoundsSpec extends DbSpec {
         fx.jurors.map(_.getId))
 
       fx.newFiles(11 to 20)
-      val reference = inMemory.imagesByRound(stored, Seq(fx.q00)).map(_.pageId).toSet
+      val reference = numbers(inMemory.imagesByRound(stored, Seq(fx.q00)))
       val count = fx.service.newFilesCount(q001.getId)
       val added = fx.service.distributeNewImages(q001.getId)
 
@@ -140,21 +151,23 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "leave a file out whatever its status in the round left out (a file disqualified there too)" in {
       val fx = setUp()
+      import fx.pages
       // file 1 (rejected in Q-00) added to Q-01 by hand, then disqualified there: still Q-01's
       val q01Rows = VoteJdbc.byRound(fx.q01.getId)
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(fx.q01.getId))
-        DistributeImages.insertRows(Seq(Vote(1L, q01Rows.head.juryId, fx.q01.getId, 0)))
-        RoundImageJdbc.disqualify(fx.q01.getId, Map(1L -> "test"), RoundImageJdbc.DqCode.Coi, None,
-          RoundImageJdbc.statuses(fx.q01.getId, Seq(1L)))
+        DistributeImages.insertRows(Seq(Vote(pages(1), q01Rows.head.juryId, fx.q01.getId, 0)))
+        RoundImageJdbc.disqualify(fx.q01.getId, Map(pages(1) -> "test"), RoundImageJdbc.DqCode.Coi, None,
+          RoundImageJdbc.statuses(fx.q01.getId, Seq(pages(1))))
       }
       val q001 = fx.service.createNewRound(fx.q001Settings, fx.jurors.map(_.getId))
-      (RoundImageJdbc.find(fx.q01.getId, 1L).map(_.status) must beSome(RoundImageJdbc.Status.Dq)) and
+      (RoundImageJdbc.find(fx.q01.getId, pages(1)).map(_.status) must beSome(RoundImageJdbc.Status.Dq)) and
         (pageIds(q001.getId) === Set[Long](2, 8))
     }
 
     "rank a top-N among the files left after them" in {
       val fx = setUp()
+      import fx.pages
       val top = fx.q001Settings.copy(topImages = Some(2), topBinaryOrder = Some(BinaryOrder.Default))
       val withExclusion = fx.service.createNewRound(top, fx.jurors.map(_.getId))
       val without =
@@ -166,13 +179,14 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "leave them out of the contest's files, with no previous round" in {
       val fx = setUp()
+      import fx.pages
       val round = fx.service.createNewRound(
         Round(None, 0, Some("Rest"), fx.contest.getId, distribution = 1, active = true, excludeRounds = Seq(fx.q01.getId)),
         fx.jurors.map(_.getId))
       val created = pageIds(round.getId)
       fx.newFiles(11 to 20)
       val inMemory = new DistributeImages(ImageJdbc)
-      val reference = inMemory.imagesByRound(roundDao.findById(round.getId).get, Nil).map(_.pageId).toSet
+      val reference = numbers(inMemory.imagesByRound(roundDao.findById(round.getId).get, Nil))
       val count = fx.service.newFilesCount(round.getId)
       val added = fx.service.distributeNewImages(round.getId)
       (created === (1L to 10L).toSet -- Set(3L, 6L, 9L)) and
@@ -183,6 +197,7 @@ class ExcludeRoundsSpec extends DbSpec {
     "keep them through a resubmit that resumes a failed creation" in {
       val failing = new FailingHandler(failures = 1)
       val fx = setUp(failing)
+      import fx.pages
       val form = Some(UUID.randomUUID().toString)
       failing.arm()
       val first = fx.service.submit(fx.q001Settings, fx.jurors.map(_.getId), form, review = false)
@@ -199,7 +214,7 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "refuse another contest's round, a round that doesn't exist and the round itself, creating nothing" in {
       val fx = setUp()
-      val other = TestData.insertRound(Round(None, 1, Some("Other"), createContests(2).head.getId))
+      val other = TestData.insertRound(Round(None, 1, Some("Other"), newContest().getId))
       val before = roundDao.findByContest(fx.contest.getId).size
       def refused(excluded: Seq[Long]) =
         fx.service.submit(fx.q001Settings.copy(excludeRounds = excluded), fx.jurors.map(_.getId), review = false) must
@@ -208,7 +223,7 @@ class ExcludeRoundsSpec extends DbSpec {
       val self = TestData.insertRound(fx.q001Settings.copy(number = 9, excludeRounds = Nil))
       TestData.addRoundUsers(self, fx.jurors.map(u => RoundUser(self.getId, u.getId, "jury", active = true)))
       TestData.setRoundColumns(self.getId, "excludeRounds" -> self.getId.toString)
-      refused(Seq(other.getId)) and refused(Seq(fx.q01.getId, other.getId + 1000)) and
+      refused(Seq(other.getId)) and refused(Seq(fx.q01.getId, NoSuchRound)) and
         (roundDao.findByContest(fx.contest.getId).size === before + 1) and
         (roundDao.findById(self.getId).get.excludeRounds === Seq(self.getId)) and
         (fx.service.distributeNewFiles(self.getId) must throwA[IllegalArgumentException](message = "its own files")) and
@@ -257,6 +272,7 @@ class ExcludeRoundsSpec extends DbSpec {
     "refuse a round to leave out with an active job (queued), at the service and in the job, as a reason not a crash" in {
       val h = TestRoundServices.handler(chunkRows = 3)
       val fx = setUp(h)
+      import fx.pages
       // a queued distribution of Q-01 (another instance's, or one queued between the checks)
       val q01Job = DB.localTx(implicit s => JobJdbc.insert(distributionJob(h, fx.q01), owner = None))
       val atService = fx.service.submit(fx.q001Settings, fx.jurors.map(_.getId), review = false) must
@@ -279,6 +295,7 @@ class ExcludeRoundsSpec extends DbSpec {
     "refuse distributing a round while a round leaving out its files has an active job: new files, resume, Retry" in {
       val h = TestRoundServices.handler(chunkRows = 3)
       val fx = setUp(h)
+      import fx.pages
       // Q-01's distribution failed (its job page offers a Retry)
       val q01Failed = DB.localTx { implicit s =>
         val id = JobJdbc.insert(distributionJob(h, fx.q01), owner = None)
@@ -314,14 +331,14 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "say that a stored round's round to leave out no longer exists (deleted by SQL), not that it is another contest's" in {
       val fx = setUp()
-      val other = TestData.insertRound(Round(None, 1, Some("Other"), createContests(2).head.getId))
+      val other = TestData.insertRound(Round(None, 1, Some("Other"), newContest().getId))
       def stored(excluded: Long): Long = {
         val round = TestData.insertRound(fx.q001Settings.copy(number = 9, excludeRounds = Nil))
         TestData.addRoundUsers(round, fx.jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
         TestData.setRoundColumns(round.getId, "excludeRounds" -> excluded.toString)
         round.getId
       }
-      val gone = other.getId + 1000
+      val gone = NoSuchRound
       (fx.service.distributeNewFiles(stored(gone)) must throwA[H.ExcludeRoundsRefused].like {
         case e: H.ExcludeRoundsRefused =>
           (e.refusal.key === H.ExcludeRoundsMissing) and (e.refusal.args === Seq(gone.toString)) and
@@ -337,9 +354,10 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "read the votes of the previous round with an exclusion: rejected by at least 1, only those" in {
       val fx = setUp()
+      import fx.pages
       // a round holding two of Q-00's rejected files (1, 4, 7, 10), whatever their votes there
       val held = TestData.insertRound(Round(None, 9, Some("Held"), fx.contest.getId))
-      Seq(1L, 4L).foreach(p => TestData.insertVote(p, 0, fx.jurors.head.getId, held.getId))
+      pages(Seq(1L, 4L)).foreach(id => TestData.insertVote(id, 0, fx.jurors.head.getId, held.getId))
       val only = Round(None, 0, Some("Rejected"), fx.contest.getId, distribution = 1, active = true,
         previous = Some(fx.q00.getId.toString), prevRejectedBy = Some(1), prevRejectedMode = RejectedMode.Only,
         excludeRounds = Seq(held.getId))
@@ -354,15 +372,16 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "rank a rated top-N among the files left after them" in {
       val fx = setUp()
+      import fx.pages
       val rated = fx.service.createNewRound(
         Round(None, 0, Some("Rated"), fx.contest.getId, active = true,
           rates = Round.ratesById(5)),
         fx.jurors.take(2).map(_.getId))
       VoteJdbc.byRound(rated.getId).foreach(v =>
-        TestData.rateVote(v.pageId, v.juryId, rated.getId, (v.pageId % 5 + 1).toInt))
+        TestData.rateVote(v.pageId, v.juryId, rated.getId, (pages.index(v.pageId) % 5 + 1).toInt))
       // 4 and 9 score 5, 3 and 8 score 4
       val held = TestData.insertRound(Round(None, 9, Some("Held"), fx.contest.getId))
-      Seq(4L, 9L).foreach(p => TestData.insertVote(p, 0, fx.jurors.head.getId, held.getId))
+      pages(Seq(4L, 9L)).foreach(id => TestData.insertVote(id, 0, fx.jurors.head.getId, held.getId))
       val top = Round(None, 0, Some("Top"), fx.contest.getId, distribution = 1, active = true,
         rates = Round.ratesById(5), previous = Some(rated.getId.toString), topImages = Some(2),
         excludeRounds = Seq(held.getId))
@@ -375,6 +394,9 @@ class ExcludeRoundsSpec extends DbSpec {
   }
 
   private val H = RoundDistributionHandler
+
+  /** A round id no row has: below the database's first id, 1,000,000 (testing practices §1.9a). */
+  private val NoSuchRound = 999999L
 
   /** [[RoundDistributionHandler.excludedRoundsError]]'s key for `round`, by default with the
     * rounds as stored and nothing being distributed.

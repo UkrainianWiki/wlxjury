@@ -14,6 +14,7 @@ import testkit.DbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 import scala.collection.mutable.ListBuffer
 
@@ -38,30 +39,33 @@ class CoiRoundSpec extends DbSpec {
 
   private val conflicts = Set(2L, 4L, 6L)
 
-  private def image(id: Long) =
-    Image(id, s"File:Image $id.jpg", Some(s"url$id"), None, 640, 480, Some(s"12-345-$id"), author = author(id))
+  /** The title of the spec's file `id` ([[ExamplePages]]): `File:Image <page id>.jpg`. */
+  private def title(id: Long)(implicit pages: ExamplePages): String = s"File:Image ${pages(id)}.jpg"
+
+  private def image(id: Long)(implicit pages: ExamplePages) =
+    Image(pages(id), title(id), Some(s"url$id"), None, 640, 480, Some(s"12-345-$id"), author = author(id))
 
   /** On Commons only: by the staff member. */
-  private val onCommons =
-    FakeFile(Image(100, "File:Image 100.jpg", Some("url100"), None, 640, 480),
+  private def onCommons(implicit pages: ExamplePages) =
+    FakeFile(Image(pages(100), title(100), Some("url100"), None, 640, 480),
       text = Some("{{Information|author=[[User:Staffer|Staffer]]}}"))
 
-  private def service: RoundService =
+  private def service(implicit pages: ExamplePages): RoundService =
     TestRoundServices.roundService(TestRoundServices.handler(commons = new FakeCommonsSource(Seq(onCommons))))
 
-  private def setUp(): (ContestJury, Seq[User], User) = {
-    implicit val contest: ContestJury = createContests(10).head
+  private def setUp()(implicit pages: ExamplePages): (ContestJury, Seq[User], User) = {
+    implicit val contest: ContestJury = newContest()
     val images = (1L to 10L).map(image)
     addContestFiles(contest.getId, images)
     val jurors = Seq(
-      TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id,
+      TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), Some("h"), contest.id,
         wikiAccount = Some("Juror one"))),
-      TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), Some("h"), contest.id))
+      TestData.createAccount(User("Juror 2", Unique.email("juror2"), None, Set("jury"), Some("h"), contest.id))
     )
     val board = TestData.createAccount(User("Board", "", None, Set("board"), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
     TestData.createAccount(User("Staff", "", None, Set("staff"), Some("h"), contest.id, wikiAccount = Some("Staffer")))
-    TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("h"), None,
+    TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("h"), None,
       wikiAccount = Some("Root user")))
     (contest, jurors, board)
   }
@@ -69,7 +73,9 @@ class CoiRoundSpec extends DbSpec {
   private def newRound(contest: ContestJury, excludeCoi: Boolean, number: Long = 1) =
     Round(None, number, Some("R"), contest.getId, distribution = 0, active = true, excludeCoi = excludeCoi)
 
-  private def pageIds(roundId: Long): Set[Long] = VoteJdbc.byRound(roundId).map(_.pageId).toSet
+  /** The round's files (its votes), by the spec's numbers. */
+  private def pageIds(roundId: Long)(implicit pages: ExamplePages): Set[Long] =
+    VoteJdbc.byRound(roundId).map(v => pages.index(v.pageId)).toSet
 
   /** The round's latest fill (P3: the job that adds files; the distribute it queues adds none). */
   private def jobOf(roundId: Long) =
@@ -79,6 +85,7 @@ class CoiRoundSpec extends DbSpec {
   "a round that leaves out conflicts of interest" should {
 
     "leave them out of a first round, and pass its count check" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = true), jurors.map(_.getId))
       pageIds(round.getId) === (1L to 10L).toSet -- conflicts
@@ -87,18 +94,20 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "keep them without the flag" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       pageIds(round.getId) === (1L to 10L).toSet
     }
 
     "leave them out of a round from previous rounds, members added since too, and of a top-N" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, board) = setUp()
       val svc = service
       val first = svc.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       VoteJdbc.byRound(first.getId).foreach(s => TestData.rateVote(s.pageId, s.juryId, first.getId, 1))
       // file 8's author joins the contest's staff after round 1
-      TestData.createAccount(User("Somebody", "somebody@example.com", None, Set("staff"), Some("h"), contest.id,
+      TestData.createAccount(User("Somebody", Unique.email("somebody"), None, Set("staff"), Some("h"), contest.id,
         wikiAccount = Some("Somebody")))
 
       val next = svc.createNewRound(
@@ -118,12 +127,13 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "leave them out of a pasted list, reported in the job's details" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val svc = service
       val round = svc.createNewRound(newRound(contest, excludeCoi = true).copy(minMpx = Some(100)), jurors.map(_.getId))
       pageIds(round.getId) must beEmpty
 
-      svc.distributeNewFiles(round.getId, titles = Seq("File:Image 2.jpg", "File:Image 3.jpg", "File:Image 100.jpg"),
+      svc.distributeNewFiles(round.getId, titles = Seq(title(2), title(3), title(100)),
         newFiles = false)
 
       pageIds(round.getId) === Set(3L)
@@ -131,12 +141,13 @@ class CoiRoundSpec extends DbSpec {
       job.status === JobStatus.Done
       val st = RoundDistributionHandler.stateOf(job)
       st.coiLeftOut === 2L
-      st.coiTitles === Seq("File:Image 2.jpg (Board_member — board)", "File:Image 100.jpg (Staffer — staff)")
+      st.coiTitles === Seq(s"${title(2)} (Board_member — board)", s"${title(100)} (Staffer — staff)")
       // the fetched file's author, as an import stores it
-      ImageJdbc.findById(100L).flatMap(_.author) === Some("Staffer")
+      ImageJdbc.findById(pages(100)).flatMap(_.author) === Some("Staffer")
     }
 
     "refresh a pasted list's stored files from Commons, their authors deciding" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       // 8 stored with an author Commons no longer names; 2 fetched without its text; 3 not on Commons
       val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = new FakeCommonsSource(Seq(
@@ -144,34 +155,36 @@ class CoiRoundSpec extends DbSpec {
         FakeFile(image(2), text = None)))))
       val round = svc.createNewRound(newRound(contest, excludeCoi = true).copy(minMpx = Some(100)), jurors.map(_.getId))
 
-      svc.distributeNewFiles(round.getId, titles = Seq("File:Image 8.jpg", "File:Image 2.jpg", "File:Image 3.jpg"),
+      svc.distributeNewFiles(round.getId, titles = Seq(title(8), title(2), title(3)),
         newFiles = false)
 
-      ImageJdbc.findById(8L).flatMap(_.author) === Some("Board member")
-      ImageJdbc.findById(2L).flatMap(_.author) === Some("Board member") // kept: no text
+      ImageJdbc.findById(pages(8)).flatMap(_.author) === Some("Board member")
+      ImageJdbc.findById(pages(2)).flatMap(_.author) === Some("Board member") // kept: no text
       pageIds(round.getId) === Set(3L)
       RoundDistributionHandler.stateOf(jobOf(round.getId)).coiTitles ===
-        Seq("File:Image 2.jpg (Board_member — board)", "File:Image 8.jpg (Board_member — board)")
+        Seq(s"${title(2)} (Board_member — board)", s"${title(8)} (Board_member — board)")
     }
 
     "take a pasted list's stored file by its title when Commons has another file of that name" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       // file 3 deleted on Commons and another uploaded under its name
       val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = new FakeCommonsSource(Seq(
-        FakeFile(image(3).copy(pageId = 300))))))
+        FakeFile(image(3).copy(pageId = pages(300)))))))
       val round = svc.createNewRound(newRound(contest, excludeCoi = true).copy(minMpx = Some(100)), jurors.map(_.getId))
 
-      svc.distributeNewFiles(round.getId, titles = Seq("File:Image 3.jpg"), newFiles = false)
+      svc.distributeNewFiles(round.getId, titles = Seq(title(3)), newFiles = false)
 
       pageIds(round.getId) === Set(3L)
-      ImageJdbc.findById(300L) must beNone
+      ImageJdbc.findById(pages(300)) must beNone
     }
 
     "add a pasted list's conflicts of interest to a round without the flag" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val svc = service
       val round = svc.createNewRound(newRound(contest, excludeCoi = false).copy(minMpx = Some(100)), jurors.map(_.getId))
-      svc.distributeNewFiles(round.getId, titles = Seq("File:Image 2.jpg"), newFiles = false)
+      svc.distributeNewFiles(round.getId, titles = Seq(title(2)), newFiles = false)
       pageIds(round.getId) === Set(2L)
     }
   }
@@ -185,11 +198,11 @@ class CoiRoundSpec extends DbSpec {
         .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list().toSet
 
     /** The round's votes as stored: id, page, juror, rate, in vote or aside. */
-    def votes(table: SQLSyntax, roundId: Long): Set[(Long, Long, Long, Int)] =
+    def votes(table: SQLSyntax, roundId: Long)(implicit pages: ExamplePages): Set[(Long, Long, Long, Int)] =
       sql"SELECT id, page_id, jury_id, rate FROM $table WHERE round_id = $roundId"
-        .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list().toSet
+        .map(rs => (rs.long(1), pages.index(rs.long(2)), rs.long(3), rs.int(4))).list().toSet
 
-    def asidePages(roundId: Long): Set[Long] = votes(sqls"vote_aside", roundId).map(_._2)
+    def asidePages(roundId: Long)(implicit pages: ExamplePages): Set[Long] = votes(sqls"vote_aside", roundId).map(_._2)
 
     def addCriteria(roundId: Long): Unit = sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate)
             SELECT s.id, 1, 1 + s.id % 5 FROM vote s WHERE s.round_id = $roundId""".update()
@@ -197,29 +210,34 @@ class CoiRoundSpec extends DbSpec {
     /** Every vote of the round rated, each with its own rate. */
     def rateAll(roundId: Long): Unit = sql"UPDATE vote SET rate = 1 + (id * 7) % 9 WHERE round_id = $roundId".update()
 
-    def statuses(roundId: Long): Map[Long, String] =
-      RoundImageJdbc.byRound(roundId).map(r => r.pageId -> r.status).toMap
+    def statuses(roundId: Long)(implicit pages: ExamplePages): Map[Long, String] =
+      RoundImageJdbc.byRound(roundId).map(r => pages.index(r.pageId) -> r.status).toMap
 
     def stop(roundId: Long): Unit = Round.setActiveGuarded(roundId, active = false) must beTrue
 
     /** The file's events in the round (V88), oldest first: action, code, status before and after, by. */
-    def history(roundId: Long, pageId: Long): Seq[(String, String, String, Option[String], Option[Long])] =
-      RoundImageEventJdbc.ofFile(roundId, pageId).map(e => (e.action, e.code, e.priorStatus, e.newStatus, e.by))
+    def history(roundId: Long, pageId: Long)(
+        implicit pages: ExamplePages): Seq[(String, String, String, Option[String], Option[Long])] =
+      RoundImageEventJdbc.ofFile(roundId, pages(pageId)).map(e => (e.action, e.code, e.priorStatus, e.newStatus, e.by))
 
     // as the app does them since part 1 of docs/plans/2026-12-06-disqualify-open-round.md: a round_conflicts job
-    def disqualify(roundId: Long, by: User, only: Option[Set[Long]] = None, excludeCoi: Boolean = false) =
-      TestConflicts.disqualify(roundId, by, only, excludeCoi)
+    // the files by the spec's numbers, both ways
+    def disqualify(roundId: Long, by: User, only: Option[Set[Long]] = None, excludeCoi: Boolean = false)(
+        implicit pages: ExamplePages) =
+      TestConflicts.disqualify(roundId, by, only.map(pages.set), excludeCoi).map(_.map(pages.index))
 
-    def requalify(roundId: Long, pageIds: Seq[Long], by: User) = TestConflicts.requalify(roundId, pageIds, by)
+    def requalify(roundId: Long, pageIds: Seq[Long], by: User)(implicit pages: ExamplePages) =
+      TestConflicts.requalify(roundId, pages(pageIds), by).map(_.map(pages.index))
 
     "disqualify the files, keeping their votes and criteria rates aside, and nothing else" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val svc = service
       val round = svc.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val other = svc.createNewRound(newRound(contest, excludeCoi = false, number = 2), jurors.map(_.getId))
       addCriteria(round.getId)
       // file 6 deleted on Commons while the round is open: its votes moved aside
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(6L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(6L))))
       asidePages(round.getId) === Set(6L)
       val before = votes(sqls"vote", round.getId) ++ votes(sqls"vote_aside", round.getId)
       val rates = criteriaRates(round.getId)
@@ -236,7 +254,7 @@ class CoiRoundSpec extends DbSpec {
       (votes(sqls"vote", round.getId) ++ votes(sqls"vote_aside", round.getId)) === before
       criteriaRates(round.getId) === rates
       statuses(round.getId).filter(_._2 == "dq").keySet === conflicts
-      RoundImageJdbc.disqualified(round.getId).map(r => (r.pageId, r.code, r.detail, r.by)) === Seq(
+      RoundImageJdbc.disqualified(round.getId).map(r => (pages.index(r.pageId), r.code, r.detail, r.by)) === Seq(
         (2L, Some("coi"), Some("Board_member — board"), admin.id),
         (4L, Some("coi"), Some("Juror one — jury"), admin.id),
         (6L, Some("coi"), Some("Root user — root"), admin.id))
@@ -250,7 +268,7 @@ class CoiRoundSpec extends DbSpec {
       Seq(round, other).flatMap(r => RoundImageInvariants.violations(r.getId)) must beEmpty
 
       // restoring the deleted file brings back the other round's votes only
-      DB.localTx(implicit s => DeletedFiles.restore(Seq(6L)))
+      DB.localTx(implicit s => DeletedFiles.restore(pages(Seq(6L))))
       pageIds(round.getId) must not(contain(6L))
       statuses(round.getId).get(6L) === Some("dq")
       asidePages(round.getId) === conflicts
@@ -261,6 +279,7 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "requalify them with their votes, exact rates and criteria rates back" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       rateAll(round.getId)
@@ -288,12 +307,14 @@ class CoiRoundSpec extends DbSpec {
       conflicts.toSeq.sorted.map(p => history(round.getId, p)).distinct === Seq(Seq(
         ("disqualify", "coi", "in", Some("dq"), jurors.head.id),
         ("requalify", "mistaken_match", "dq", Some("in"), jurors.head.id)))
-      RoundImageEventJdbc.byRound(round.getId).map(_.pageId).toSet === conflicts
+      RoundImageEventJdbc.byRound(round.getId).map(e => pages.index(e.pageId)).toSet === conflicts
       // still conflicts: a re-check offers them again (no overrides yet)
-      CoiMembers.roundFiles(round.getId, CoiMembers.forContest(contest.getId)).map(_._1).toSet === conflicts
+      CoiMembers.roundFiles(round.getId, CoiMembers.forContest(contest.getId)).map(f => pages.index(f._1)).toSet ===
+        conflicts
     }
 
     "requalify a file deleted on Commons meanwhile as it was, in with its votes, aside once the round opens" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -301,10 +322,10 @@ class CoiRoundSpec extends DbSpec {
       val before = votes(sqls"vote", r)
       stop(r)
       // deleted on Commons while the round is stopped: a round that isn't open keeps its votes
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(3L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(3L))))
       statuses(r).get(3L) === Some("in")
       disqualify(r, jurors.head)
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(2L))))
       statuses(r).get(2L) === Some("dq")
 
       requalify(r, Seq(2L, 4L), jurors.head) === Right(Seq(2L, 4L))
@@ -320,12 +341,13 @@ class CoiRoundSpec extends DbSpec {
       statuses(r).get(3L) === Some("deleted")
       asidePages(r) === Set(2L, 3L, 6L)
       RoundImageInvariants.violations(r) must beEmpty
-      DB.localTx(implicit s => DeletedFiles.restore(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.restore(pages(Seq(2L))))
       statuses(r).get(2L) === Some("in")
       RoundImageInvariants.violations(r) must beEmpty
     }
 
     "requalify a file deleted while the round was open as it was, deleted with its votes aside (V88's prior status)" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -333,7 +355,7 @@ class CoiRoundSpec extends DbSpec {
       rateAll(r)
       val before = votes(sqls"vote", r).filter(_._2 == 2L)
       // deleted on Commons while the round is open: its votes aside, `deleted`
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(2L))))
       statuses(r).get(2L) === Some("deleted")
       stop(r)
       disqualify(r, admin)
@@ -354,23 +376,24 @@ class CoiRoundSpec extends DbSpec {
       // the round's opening leaves it as it is; a restore from Commons brings the votes back
       Round.setActiveGuarded(r, active = true) must beTrue
       statuses(r).get(2L) === Some("deleted")
-      DB.localTx(implicit s => DeletedFiles.restore(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.restore(pages(Seq(2L))))
       statuses(r).get(2L) === Some("in")
       votes(sqls"vote", r).filter(_._2 == 2L) === before
       RoundImageInvariants.violations(r) must beEmpty
     }
 
     "requalify a file deleted while the round was open, then restored on Commons while disqualified, as in with its votes" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       rateAll(r)
       val before = votes(sqls"vote", r).filter(_._2 == 2L)
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(2L))))
       stop(r)
       disqualify(r, jurors.head)
       // restored while disqualified: its votes stay aside (P1b), the row `dq`
-      DB.localTx(implicit s => DeletedFiles.restore(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.restore(pages(Seq(2L))))
       statuses(r).get(2L) === Some("dq")
       requalify(r, Seq(2L), jurors.head) === Right(Seq(2L))
       // was `deleted`, but no longer deleted: `in` with its votes, as the restore would have made it
@@ -382,12 +405,13 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "requalify a file disqualified before V88 (no event) as in, with its votes, as before V88" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       rateAll(r)
       val before = votes(sqls"vote", r).filter(_._2 == 2L)
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(2L))))
       stop(r)
       disqualify(r, jurors.head)
       // a row disqualified before V88 has no event
@@ -404,6 +428,7 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "restore each file's status from its latest disqualify over repeated disqualify and requalify" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -413,11 +438,12 @@ class CoiRoundSpec extends DbSpec {
       stop(r)
       // 1: in -> dq -> in
       disqualify(r, admin, only = Some(Set(2L)))
-      TestConflicts.requalify(r, Seq(2L), admin, RoundConflicts.RequalifyReason.ConflictEnded) === Right(Seq(2L))
+      TestConflicts.requalify(r, Seq(pages(2)), admin, RoundConflicts.RequalifyReason.ConflictEnded) ===
+        Right(Seq(pages(2)))
       statuses(r).get(2L) === Some("in")
       // 2: deleted on Commons while the round is open, then stopped: deleted -> dq -> deleted
       Round.setActiveGuarded(r, active = true) must beTrue
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(2L))))
       stop(r)
       disqualify(r, admin, only = Some(Set(2L)))
       requalify(r, Seq(2L), admin)
@@ -426,7 +452,7 @@ class CoiRoundSpec extends DbSpec {
       // 3: disqualified again while deleted, restored on Commons meanwhile: deleted -> dq -> in
       disqualify(r, admin, only = Some(Set(2L)))
       statuses(r).get(2L) === Some("dq")
-      DB.localTx(implicit s => DeletedFiles.restore(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.restore(pages(Seq(2L))))
       requalify(r, Seq(2L), admin)
       statuses(r).get(2L) === Some("in")
       votes(sqls"vote", r).filter(_._2 == 2L) === before
@@ -438,12 +464,13 @@ class CoiRoundSpec extends DbSpec {
         ("disqualify", "coi", "deleted", Some("dq"), admin.id),
         ("requalify", "mistaken_match", "dq", Some("in"), admin.id))
       // only file 2 has a history; the round's newest first
-      RoundImageEventJdbc.byRound(r).map(_.pageId).toSet === Set(2L)
-      RoundImageEventJdbc.byRound(r).map(_.id) === RoundImageEventJdbc.ofFile(r, 2L).map(_.id).reverse
+      RoundImageEventJdbc.byRound(r).map(e => pages.index(e.pageId)).toSet === Set(2L)
+      RoundImageEventJdbc.byRound(r).map(_.id) === RoundImageEventJdbc.ofFile(r, pages(2)).map(_.id).reverse
       RoundImageInvariants.violations(r) must beEmpty
     }
 
     "pin the residual cases the prior status can't tell apart (§15), each keeping the invariants" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -456,7 +483,7 @@ class CoiRoundSpec extends DbSpec {
       stop(r)
       disqualify(r, admin, only = Some(Set(2L)))
       Round.setActiveGuarded(r, active = true) must beTrue
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(2L))))
       statuses(r).get(2L) === Some("dq")
       stop(r)
       requalify(r, Seq(2L), admin)
@@ -467,22 +494,23 @@ class CoiRoundSpec extends DbSpec {
       // again while stopped, requalified: `deleted` with its votes aside, not `in`
       Round.setActiveGuarded(r, active = true) must beTrue
       statuses(r).get(2L) === Some("deleted") // A: the opening moved file 2's votes aside
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(4L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(4L))))
       stop(r)
       disqualify(r, admin, only = Some(Set(4L)))
-      DB.localTx(implicit s => DeletedFiles.restore(Seq(4L)))
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(4L)))
+      DB.localTx(implicit s => DeletedFiles.restore(pages(Seq(4L))))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(4L))))
       requalify(r, Seq(4L), admin)
       statuses(r).get(4L) === Some("deleted")
       of(4L, votes(sqls"vote_aside", r)) === of(4L, before)
       RoundImageInvariants.violations(r) must beEmpty
       // a restore from Commons brings them back
-      DB.localTx(implicit s => DeletedFiles.restore(Seq(4L)))
+      DB.localTx(implicit s => DeletedFiles.restore(pages(Seq(4L))))
       statuses(r).get(4L) === Some("in")
       RoundImageInvariants.violations(r) must beEmpty
     }
 
     "record nothing for a refused action or a file already disqualified" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -508,18 +536,21 @@ class CoiRoundSpec extends DbSpec {
       (result, seen.synchronized(seen.toList))
     }
 
-    def requalifyLocked(roundId: Long, pageIds: Seq[Long], by: User, openNow: Boolean): Seq[Long] =
+    def requalifyLocked(roundId: Long, pageIds: Seq[Long], by: User, openNow: Boolean)(
+        implicit pages: ExamplePages): Seq[Long] =
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(roundId))
-        RoundConflicts.requalifyLocked(roundId, pageIds, RoundConflicts.RequalifyReason.MistakenMatch, by.getId, openNow)
+        RoundConflicts.requalifyLocked(roundId, pages(pageIds), RoundConflicts.RequalifyReason.MistakenMatch, by.getId,
+          openNow).map(pages.index)
       }
 
     def of(p: Long, rows: Set[(Long, Long, Long, Int)]) = rows.filter(_._2 == p)
 
     "disqualify in windows: only the files given, its read of the conflicts restricted to them (disqualifyLocked's only)" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       // files 1 and 3 by the juror too: five conflicts, 1, 2, 3, 4 and 6
-      sql"UPDATE images SET author = 'Juror one' WHERE page_id IN (1, 3)".update()
+      sql"UPDATE images SET author = 'Juror one' WHERE page_id IN (${pages(Seq(1L, 3L))})".update()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       val admin = jurors.head
@@ -528,16 +559,16 @@ class CoiRoundSpec extends DbSpec {
       stop(r)
       val (files, statements) = statementsOf(DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
-        RoundConflicts.disqualifyLocked(r, contest.getId, admin.getId, only = Some(Seq(6L, 2L, 3L)))
+        RoundConflicts.disqualifyLocked(r, contest.getId, admin.getId, only = Some(pages(Seq(6L, 2L, 3L))))
       })
       // the conflicts' read (CoiMembers.roundFiles): its page ids bound in the statement, the three asked, nothing else
       val reads = statements.filter(_._1.contains("STRAIGHT_JOIN images"))
-      (files.map(_._1) === Seq(2L, 3L, 6L)) and
+      (files.map(_._1) === pages(Seq(2L, 3L, 6L))) and
         (statuses(r).filter(_._2 == "dq").keySet === Set(2L, 3L, 6L)) and
         (asidePages(r) === Set(2L, 3L, 6L)) and
         (votes(sqls"vote_aside", r) === before.filter(v => Set(2L, 3L, 6L).contains(v._2))) and
         (reads.size === 1) and (reads.head._1 must contain("ri.page_id IN")) and
-        (reads.head._2.map(_.toString).takeRight(3) === Seq("2", "3", "6")) and
+        (reads.head._2.map(_.toString).takeRight(3) === pages(Seq(2L, 3L, 6L)).map(_.toString)) and
         (Seq(2L, 3L, 6L).map(p => history(r, p)) === Seq.fill(3)(
           Seq(("disqualify", "coi", "in", Some("dq"), admin.id)))) and
         (Seq(1L, 4L).flatMap(history(r, _)) must beEmpty) and
@@ -545,21 +576,24 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "read a window of more than RoundImageJdbc.Chunk files in chunks, each restricted to its own files (roundFiles' only) [review X9]" in {
-      val (contest, _, _) = setUp()
-      val round = service.createNewRound(newRound(contest, excludeCoi = false),
-        Seq(User.findByEmail("juror@example.com").head.getId))
-      val only = (2L +: (100000L to 100000L + RoundImageJdbc.Chunk)) :+ 6L
+      implicit val pages: ExamplePages = new ExamplePages
+      val (contest, jurors, _) = setUp()
+      val round = service.createNewRound(newRound(contest, excludeCoi = false), Seq(jurors.head.getId))
+      // page ids no file has, above the example's own (the reads take them in order)
+      val madeUp = (pages.highest + 1) to (pages.highest + 1 + RoundImageJdbc.Chunk)
+      val only = (pages(2) +: madeUp) :+ pages(6)
       val (found, statements) = statementsOf(CoiMembers.roundFiles(round.getId, CoiMembers.forContest(contest.getId),
         only = Some(only)))
       val reads = statements.filter(_._1.contains("STRAIGHT_JOIN images"))
-      (found.map(_._1) === Seq(2L, 6L)) and (reads.size === 2) and
-        // the made-up page ids bound in each read (a generated id, as the round's, is above them)
+      (found.map(_._1) === pages(Seq(2L, 6L))) and (reads.size === 2) and
+        // the made-up page ids bound in each read (a generated id, as the round's and the files', is above them)
         (reads.map(
-          _._2.count(_.toString.toLongOption.exists(p => p >= 100000L && p <= 100000L + RoundImageJdbc.Chunk))) ===
+          _._2.count(_.toString.toLongOption.exists(madeUp.contains))) ===
           Seq(RoundImageJdbc.Chunk - 2, 3))
     }
 
     "log the re-apply's disqualify by counts and ids, and who each file matched by ids and role codes (a job logs its own)" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -572,11 +606,13 @@ class CoiRoundSpec extends DbSpec {
       val (_, dq) = LogCapture.lines("coi", Level.INFO)(RoundConflicts.logDisqualified(r, admin.getId, files))
       (dq.head === s"coi_disqualified roundId=$r accountId=${admin.getId} files=3") and
         // who each file matched: page id, account id, role code (review X6)
-        (dq.last must startWith(s"coi_matched roundId=$r jobId=- files=2:")) and (dq.last must contain(":board,4:")) and
-        (dq.last must contain(":jury,6:")) and (dq.last must endWith(":root")) and (dq.size === 2)
+        (dq.last must startWith(s"coi_matched roundId=$r jobId=- files=${pages(2)}:")) and
+        (dq.last must contain(s":board,${pages(4)}:")) and (dq.last must contain(
+          s":jury,${pages(6)}:")) and (dq.last must endWith(":root")) and (dq.size === 2)
     }
 
     "requalify on a round open now (openNow) a file deleted on Commons since its disqualify as deleted, its votes aside" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -586,7 +622,7 @@ class CoiRoundSpec extends DbSpec {
       stop(r)
       disqualify(r, admin)
       // 2 and 6 deleted on Commons while disqualified (the round stopped); 4 not
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L, 6L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(2L, 6L))))
       (requalifyLocked(r, Seq(2L, 4L), admin, openNow = true) === Seq(2L, 4L)) and
         (statuses(r).get(2L) === Some("deleted")) and (of(2L, votes(sqls"vote_aside", r)) === of(2L, before)) and
         (of(2L, votes(sqls"vote", r)) must beEmpty) and
@@ -602,18 +638,20 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "requalify a file whose juror has a vote again in the round: the moved rated row replaces a new unrated one, an unrated moved one gives way to a rated one, with its criteria rates (refix V2)" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       val Seq(j1, j2) = jurors
       // file 2: juror 1's row rated, juror 2's unrated; with criteria rates
-      sql"UPDATE vote SET rate = 5 WHERE round_id = $r AND page_id = 2 AND jury_id = ${j1.getId}".update()
+      sql"UPDATE vote SET rate = 5 WHERE round_id = $r AND page_id = ${pages(2)} AND jury_id = ${j1.getId}".update()
       addCriteria(r)
       val before = votes(sqls"vote", r).filter(_._2 == 2L)
       stop(r)
       disqualify(r, j1, only = Some(Set(2L)))
       // written around the app (a broken round): juror 1 an unrated row again, juror 2 a rated one
-      sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (2, ${j1.getId}, $r, 0), (2, ${j2.getId}, $r, 7)".update()
+      sql"""INSERT INTO vote (page_id, jury_id, round_id, rate)
+            VALUES (${pages(2)}, ${j1.getId}, $r, 0), (${pages(2)}, ${j2.getId}, $r, 7)""".update()
       val j2New = votes(sqls"vote", r).find(v => v._2 == 2L && v._3 == j2.getId).get
       val j2Aside = before.find(_._3 == j2.getId).get
       requalifyLocked(r, Seq(2L), j1, openNow = false) === Seq(2L)
@@ -631,6 +669,7 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "requalify a file whose vote is in `vote` under the same id as its row aside (a broken round): the vote kept with its criteria rates, as before the job" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -642,7 +681,7 @@ class CoiRoundSpec extends DbSpec {
       disqualify(r, jurors.head, only = Some(Set(2L)))
       // written around the app: the juror's vote in `vote` again, rated, under the id its row aside has (its criteria
       // rates, by vote id, are both rows')
-      sql"INSERT INTO vote (id, page_id, jury_id, round_id, rate) VALUES ($id, 2, ${j2.getId}, $r, 7)".update()
+      sql"INSERT INTO vote (id, page_id, jury_id, round_id, rate) VALUES ($id, ${pages(2)}, ${j2.getId}, $r, 7)".update()
       requalifyLocked(r, Seq(2L), jurors.head, openNow = false) === Seq(2L)
       // the rated row stays (the row aside gives way to it), and its rates are not deleted with the row aside's
       (rates must not(beEmpty)) and
@@ -653,6 +692,7 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "requalify the residual cases A and B (§15) with openNow as files never disqualified come out" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -664,7 +704,7 @@ class CoiRoundSpec extends DbSpec {
       stop(r)
       disqualify(r, admin, only = Some(Set(2L)))
       Round.setActiveGuarded(r, active = true) must beTrue
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L, 8L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(2L, 8L))))
       stop(r)
       val a = requalifyLocked(r, Seq(2L), admin, openNow = true)
       // A: deleted with its votes aside, as file 8 (asserted before B opens the round, which would move them aside)
@@ -673,11 +713,11 @@ class CoiRoundSpec extends DbSpec {
       // B (file 4, and file 3 never disqualified): deleted while open, disqualified, restored while disqualified,
       // deleted again while stopped (3 deleted then too), requalified
       Round.setActiveGuarded(r, active = true) must beTrue
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(4L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(4L))))
       stop(r)
       disqualify(r, admin, only = Some(Set(4L)))
-      DB.localTx(implicit s => DeletedFiles.restore(Seq(4L)))
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(4L, 3L)))
+      DB.localTx(implicit s => DeletedFiles.restore(pages(Seq(4L))))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(pages(Seq(4L, 3L))))
       val b = requalifyLocked(r, Seq(4L), admin, openNow = true)
       (a === Seq(2L)) and (b === Seq(4L)) and
         (aAfter === ((Some("deleted"), Some("deleted"), of(2L, before), Set.empty[(Long, Long, Long, Int)]))) and
@@ -694,6 +734,7 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "disqualify only the files asked for that are conflicts" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       stop(round.getId)
@@ -705,6 +746,7 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "be refused, writing nothing, while the round is being created, frozen or being distributed; taken from its juror, an admin, while it is open (the maintainer, 2026-12-10; was refused, part 3)" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
@@ -731,16 +773,17 @@ class CoiRoundSpec extends DbSpec {
       } and unchanged and (disqualify(12345L, admin) === Left("error.round.not.found")) and
         (RoundImageInvariants.violations(r) must beEmpty) and {
           // the round form's tick on an open round, by its juror: taken, the flag set, the files disqualified (2026-12-10)
-          sql"DELETE FROM job".update()(AutoSession)
+          sql"DELETE FROM job WHERE subject_type = 'round' AND subject_id = $r".update()(AutoSession)
           sql"UPDATE round SET active = 1 WHERE id = $r".update()(AutoSession)
           (disqualify(r, admin, excludeCoi = true) === Right(conflicts.toSeq.sorted)) and
             (roundDao.findById(r).get.excludeCoi must beTrue) and
-            (RoundImageJdbc.disqualified(r).map(_.pageId).toSet === conflicts) and
+            (RoundImageJdbc.disqualified(r).map(d => pages.index(d.pageId)).toSet === conflicts) and
             (RoundImageInvariants.violations(r) must beEmpty)
         }
     }
 
     "requalify for its juror, an admin, while the round is open, the votes back (the maintainer, 2026-12-10; was refused, part 3)" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       stop(round.getId)
@@ -753,6 +796,7 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "never let \"Distribute new files\" or a pasted list add a disqualified file, also once its author's role is gone" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, board) = setUp()
       val svc = service
       val round = svc.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
@@ -760,7 +804,7 @@ class CoiRoundSpec extends DbSpec {
       disqualify(round.getId, jurors.head)
       TestData.setRole(board.getId, contest.getId, User.NO_ROLE)
       svc.distributeNewImages(round.getId) === 0
-      svc.distributeNewFiles(round.getId, titles = Seq("File:Image 2.jpg"), newFiles = false)
+      svc.distributeNewFiles(round.getId, titles = Seq(title(2)), newFiles = false)
       jobOf(round.getId).status === JobStatus.Done
       pageIds(round.getId) must not(contain(2L))
       statuses(round.getId).get(2L) === Some("dq")
@@ -772,24 +816,25 @@ class CoiRoundSpec extends DbSpec {
     }
 
     "keep a disqualified file disqualified against a vote insert, a sync and the repair job" in {
+      implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       stop(r)
       disqualify(r, jurors.head)
       // a vote insert for one is refused, with nothing written
-      TestData.insertVote(2L, 0, jurors.head.getId, r) must throwA[IllegalStateException]("disqualified")
+      TestData.insertVote(pages(2), 0, jurors.head.getId, r) must throwA[IllegalStateException]("disqualified")
       pageIds(r) must not(contain(2L))
       // a vote written around the DAO (an older release, a hand edit): the sync keeps it dq
-      sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (4, ${jurors.head.getId}, $r, 0)".update()
+      sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (${pages(4)}, ${jurors.head.getId}, $r, 0)".update()
       DB.localTx { implicit s =>
-        RoundWrites.lock(Seq(r)); RoundImageJdbc.sync(r, Seq(2L, 4L, 6L))
+        RoundWrites.lock(Seq(r)); RoundImageJdbc.sync(r, pages(Seq(2L, 4L, 6L)))
       } === RoundImageJdbc.SyncResult()
       statuses(r).filter(_._2 == "dq").keySet === conflicts
       // a vote with no `in` row (1) of a `dq` row (3)
-      RoundImageInvariants.violations(r).map(v => v.invariant -> v.pageId) === Seq(1 -> 4L, 3 -> 4L)
+      RoundImageInvariants.violations(r).map(v => v.invariant -> v.pageId) === Seq(1 -> pages(4), 3 -> pages(4))
       // a dq row with no votes left stays, so the file never comes back
-      sql"DELETE FROM vote_aside WHERE round_id = $r AND page_id = 6".update()
+      sql"DELETE FROM vote_aside WHERE round_id = $r AND page_id = ${pages(6)}".update()
       // the repair job: keeps every dq row and reports the vote of one
       val check = new RoundImageCheckHandler()
       val scheduler = TestRoundServices.inlineScheduler(check, TestRoundServices.handler())

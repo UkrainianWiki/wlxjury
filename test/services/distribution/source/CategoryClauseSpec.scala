@@ -32,17 +32,17 @@ class CategoryClauseSpec extends DbSpec {
     ("minus", categoryA, categoryB, Some("minus"), Set[Long](2, 6))
   )
 
-  private def add(contest: ContestJury, ids: Range.Inclusive): Unit = {
+  private def add(contest: ContestJury, ids: Range.Inclusive)(implicit p: ExamplePages): Unit = {
     val images = ids.map(id =>
-      Image(id.toLong, s"File:Category$id.jpg", None, None, 2000, 1000,
+      Image(p(id.toLong), s"File:Category${p(id.toLong)}.jpg", None, None, 2000, 1000,
         Some(if (id % 2 == 0) "12-345-1" else "14-345-1")))
     addContestFiles(contest.getId, images)
   }
 
-  private def distributor = new DistributeImages(ImageJdbc) {
+  private def distributor(implicit p: ExamplePages) = new DistributeImages(ImageJdbc) {
     override def categoryFileIds(category: Option[String]): Iterable[Long] = category match {
-      case Some("Category:A") => a + 999L
-      case Some("Category:B") => b + 999L
+      case Some("Category:A") => p.set(a + 9L)
+      case Some("Category:B") => p.set(b + 9L)
       case _                  => Nil
     }
   }
@@ -50,10 +50,11 @@ class CategoryClauseSpec extends DbSpec {
   "category clauses" should {
     cases.foreach { case (name, first, second, clause, expected) =>
       s"preserve $name through reload, creation, count and redistribution" in {
-        implicit val contest: ContestJury = createContests(1).head
+        implicit val contest: ContestJury = newContest()
+        implicit val p: ExamplePages = new ExamplePages
         val jurors = createUsers("jury", 1, 2)
         add(contest, 1 to 4)
-        if (name == "union") add(createContests(2).head, 999 to 999)
+        if (name == "union") add(newContest(), 9 to 9)
         val di = distributor
         val service = TestRoundServices.roundService(new RoundDistributionHandler(
           di, TestRoundServices.config(3), TestRoundServices.emptyCommons))
@@ -61,9 +62,9 @@ class CategoryClauseSpec extends DbSpec {
           excludeCategory = second, categoryClause = clause, active = true)
         val reference = TestData.insertRound(settings.copy(number = 1))
         roundDao.findById(reference.getId).flatMap(_.categoryClause) === clause
-        di.imagesByRound(reference).map(_.pageId).toSet === expected.filter(_ <= 4)
+        di.imagesByRound(reference).map(_.pageId).toSet === p.set(expected.filter(_ <= 4))
         val created = service.createNewRound(settings, jurors.map(_.getId))
-        VoteJdbc.byRound(created.getId).map(_.pageId).toSet === expected.filter(_ <= 4)
+        VoteJdbc.byRound(created.getId).map(_.pageId).toSet === p.set(expected.filter(_ <= 4))
         VoteJdbc.byRound(created.getId).headOption.foreach { vote =>
           TestData.rateVote(vote.pageId, vote.juryId, created.getId, 1)
         }
@@ -72,15 +73,16 @@ class CategoryClauseSpec extends DbSpec {
         service.newFilesCount(created.getId) === expected.count(_ > 4).toLong
         service.distributeNewImages(created.getId) === expected.count(_ > 4)
         val after = VoteJdbc.byRound(created.getId)
-        after.map(_.pageId).toSet === expected
-        after.filter(_.pageId <= 4).toSet === original
+        after.map(_.pageId).toSet === p.set(expected)
+        after.filter(v => p.index(v.pageId) <= 4).toSet === original
         service.newFilesCount(created.getId) === 0L
         service.distributeNewImages(created.getId) === 0
       }
     }
 
     "apply other filters after a category union" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       add(contest, 1 to 8)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
@@ -89,47 +91,50 @@ class CategoryClauseSpec extends DbSpec {
         Round(None, 0, Some("Union and region"), contest.getId,
           category = categoryA, excludeCategory = categoryB, categoryClause = Some("or"), regions = Some("14")),
         jurors.map(_.getId))
-      VoteJdbc.byRound(created.getId).map(_.pageId).toSet === Set[Long](3, 7)
+      VoteJdbc.byRound(created.getId).map(_.pageId).toSet === p.set(Set[Long](3, 7))
     }
 
     "honor legacy exclusion when topping up an already correctly populated round" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       add(contest, 1 to 4)
       val round = TestData.insertRound(Round(None, 1, Some("Legacy"), contest.getId,
         category = categoryA, categoryClause = Some("-1"), active = true))
       TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-      for (pageId <- Seq(1L, 3L); juror <- jurors) TestData.insertVote(pageId, 1, juror.getId, round.getId)
+      for (pageId <- p(Seq(1L, 3L)); juror <- jurors) TestData.insertVote(pageId, 1, juror.getId, round.getId)
       add(contest, 5 to 8)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
         distributor, TestRoundServices.config(3), TestRoundServices.emptyCommons))
       service.newFilesCount(round.getId) === 2L
       service.distributeNewImages(round.getId) === 2
-      VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set[Long](1, 3, 5, 7)
+      VoteJdbc.byRound(round.getId).map(_.pageId).toSet === p.set(Set[Long](1, 3, 5, 7))
     }
 
     // an older row, never canonicalized: its one category in the second box, no clause. Each place reads the rule's
     // operand (its first, B), not the round's columns (no first category), which would leave nothing out
     "read an older exclusion stored as the second category, without a clause, in every place that filters" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       add(contest, 1 to 4)
       val round = TestData.insertRound(Round(None, 1, Some("Older"), contest.getId,
         excludeCategory = categoryB, active = true))
       TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-      for (pageId <- Seq(1L, 2L); juror <- jurors) TestData.insertVote(pageId, 1, juror.getId, round.getId)
+      for (pageId <- p(Seq(1L, 2L)); juror <- jurors) TestData.insertVote(pageId, 1, juror.getId, round.getId)
       add(contest, 5 to 8)
       val di = distributor
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
         di, TestRoundServices.config(3), TestRoundServices.emptyCommons))
-      di.imagesByRound(roundDao.findById(round.getId).get).map(_.pageId).toSet === Set[Long](5, 6)
+      di.imagesByRound(roundDao.findById(round.getId).get).map(_.pageId).toSet === p.set(Set[Long](5, 6))
       service.newFilesCount(round.getId) === 2L
       service.distributeNewImages(round.getId) === 2
-      VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set[Long](1, 2, 5, 6)
+      VoteJdbc.byRound(round.getId).map(_.pageId).toSet === p.set(Set[Long](1, 2, 5, 6))
     }
 
     "apply a category union before top-N ranking" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       add(contest, 1 to 4)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
@@ -139,18 +144,19 @@ class CategoryClauseSpec extends DbSpec {
           rates = Round.ratesById(5)),
         jurors.map(_.getId))
       VoteJdbc.byRound(previous.getId).foreach { row =>
-        TestData.rateVote(row.pageId, row.juryId, previous.getId, 6 - row.pageId.toInt)
+        TestData.rateVote(row.pageId, row.juryId, previous.getId, 6 - p.index(row.pageId).toInt)
       }
       val created = service.createNewRound(
         Round(None, 0, Some("Union top"), contest.getId,
           previous = Some(previous.getId.toString), topImages = Some(2),
           category = categoryA, excludeCategory = categoryB, categoryClause = Some("or")),
         jurors.map(_.getId))
-      VoteJdbc.byRound(created.getId).map(_.pageId).toSet === Set[Long](2, 3)
+      VoteJdbc.byRound(created.getId).map(_.pageId).toSet === p.set(Set[Long](2, 3))
     }
 
     "reject invalid script settings before creating any round" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
         distributor, TestRoundServices.config(3), TestRoundServices.emptyCommons))
@@ -163,7 +169,8 @@ class CategoryClauseSpec extends DbSpec {
     }
 
     "store canonical named operations for new submissions and their job snapshots" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       add(contest, 1 to 4)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
