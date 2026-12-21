@@ -3,7 +3,7 @@ package round.edit.form
 
 import db.scalikejdbc.TestDb
 import db.scalikejdbc.{Round, RoundImageJdbc, User, VoteJdbc}
-import org.intracer.wmua.ContestJury
+import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
@@ -12,8 +12,8 @@ import scalikejdbc.DB
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles}
-import testkit.{AppDbSpec, RoundFormSource}
+import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.{AppDbSpec, RoundFormSource, Unique}
 
 import java.util.UUID
 import java.util.{List => JList}
@@ -27,15 +27,16 @@ import scala.jdk.CollectionConverters._
 class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
   /** A contest with an admin, two jurors, four images and two rounds: Round 1 of all four, Round 2
-    * of the first two; and another contest's round.
+    * of the first two; and another contest's round; the four images last.
     */
-  private def fixture(): (ContestJury, User, Seq[Long], Round, Round, Round) = {
+  private def fixture(): (ContestJury, User, Seq[Long], Round, Round, Round, Seq[Image]) = {
     val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:WLE images"))
-    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
-      TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)).getId)
-    val images = createFiles(1L to 4L)(i => s"12-345-$i")
+      TestData.createAccount(
+        User(s"Juror $i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)).getId)
+    val images = newFiles(4)(i => s"12-345-$i")
     addToContestCategory(contest.getId, images)
     val first = TestData.insertRound(Round(None, 1, Some("Round 1"), contest.getId, active = true))
     val second = TestData.insertRound(Round(None, 2, Some("Round 2"), contest.getId, active = true))
@@ -44,7 +45,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
       TestData.insertVote(img.pageId, rate = 0, juryId = juror, roundId = second.getId)
     val other =
       TestData.insertRound(Round(None, 1, Some("Elsewhere"), TestData.insertContest(None, "WLM", 2024, "Ukraine").getId))
-    (contest, admin, jurors, first, second, other)
+    (contest, admin, jurors, first, second, other, images)
   }
 
   private def get(url: String, user: User) =
@@ -74,7 +75,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
     "offer the contest's rounds on a new round's form, with the help, none selected" in {
       testDbApp { implicit app =>
-        val (contest, admin, _, first, second, _) = fixture()
+        val (contest, admin, _, first, second, _, _) = fixture()
         val (options, selected, disabled, doc) =
           select(contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
         (options === Seq(first.getId.toString -> "Round 1", second.getId.toString -> "Round 2")) and
@@ -87,7 +88,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
     "save them with a new round, which gets the previous round's files that aren't in them" in {
       testDbApp { implicit app =>
-        val (contest, admin, jurors, first, second, _) = fixture()
+        val (contest, admin, jurors, first, second, _, images) = fixture()
         val result = route(app,
           save(contest.getId, jurors, admin,
             Seq("previousRound[]" -> first.getId.toString, "excludeRounds[]" -> second.getId.toString)))
@@ -99,13 +100,13 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
           // held in review (the new-round form, 2026-11-16): its files chosen, none given out yet
           (created.map(r =>
             RoundImageJdbc.byRound(r.getId).filter(_.status == RoundImageJdbc.Status.In).map(_.pageId).toSet) ===
-            Some(Set(3L, 4L)))
+            Some(images.drop(2).map(_.pageId).toSet))
       }
     }
 
     "show a round's stored ones selected, disabled, without the round itself" in {
       testDbApp { implicit app =>
-        val (contest, admin, jurors, first, second, _) = fixture()
+        val (contest, admin, jurors, first, second, _, _) = fixture()
         status(route(app,
           save(contest.getId, jurors, admin,
             Seq("previousRound[]" -> first.getId.toString, "excludeRounds[]" -> second.getId.toString)))
@@ -130,7 +131,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
     "be kept by an edit of the round, which posts none (the select disabled)" in {
       testDbApp { implicit app =>
-        val (contest, admin, jurors, first, second, _) = fixture()
+        val (contest, admin, jurors, first, second, _, _) = fixture()
         status(route(app,
           save(contest.getId, jurors, admin,
             Seq("previousRound[]" -> first.getId.toString, "excludeRounds[]" -> second.getId.toString)))
@@ -148,7 +149,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
     "refuse a previous round of the new round, and a round still being distributed, with their messages" in {
       testDbApp { implicit app =>
-        val (contest, admin, jurors, first, second, _) = fixture()
+        val (contest, admin, jurors, first, second, _, _) = fixture()
         def text(extra: Seq[(String, String)]) = {
           val result = route(app, save(contest.getId, jurors, admin, extra)).get
           (status(result), Jsoup.parse(contentAsString(result)).text)
@@ -169,7 +170,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
     "refuse \"Distribute new files\" of a round while a round leaving out its files is being distributed" in {
       testDbApp { implicit app =>
-        val (contest, admin, jurors, first, second, _) = fixture()
+        val (contest, admin, jurors, first, second, _, _) = fixture()
         status(route(app,
           save(contest.getId, jurors, admin,
             Seq("previousRound[]" -> first.getId.toString, "excludeRounds[]" -> second.getId.toString)))
@@ -202,7 +203,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
     "refuse another contest's round and a value that is no round, keeping the form, creating nothing" in {
       testDbApp { implicit app =>
-        val (contest, admin, jurors, first, _, other) = fixture()
+        val (contest, admin, jurors, first, _, other, _) = fixture()
         def refused(value: String) = {
           val result = route(app,
             save(contest.getId, jurors, admin,
@@ -212,14 +213,15 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
             (Jsoup.parse(contentAsString(result)).text must contain(
               "The rounds to leave out must be other rounds of this contest."))
         }
-        refused(other.getId.toString) and refused("abc") and refused((other.getId + 1000).toString) and
+        // 999999: a round id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
+        refused(other.getId.toString) and refused("abc") and refused("999999") and
           (roundDao.findByContest(contest.getId).map(_.name.get) === Seq("Round 1", "Round 2"))
       }
     }
 
     "refuse the round itself on its form: File rules' Which files of a round given out, posted to the preview (task B5)" in {
       testDbApp { implicit app =>
-        val (_, admin, _, _, second, _) = fixture()
+        val (_, admin, _, _, second, _, _) = fixture()
         val result = route(app,
           FakeRequest(POST, s"/admin/rounds/${second.getId}/source/preview")
             .withSession(Secured.UserName -> admin.email)

@@ -14,7 +14,7 @@ import services.series.SeriesAdmins
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestPasswords
-import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
+import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -98,7 +98,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val prev = previous(a)
         val (_, reapply) = held(a, prev)
         val seen = for (role <- Seq(User.ADMIN_ROLE, "organizer", "jury")) yield {
-          val u = account(s"two-$role@example.com", User.ADMIN_ROLE, a.id)
+          val u = account(Unique.email(s"two-$role"), User.ADMIN_ROLE, a.id)
           TestData.addMembership(u.getId, b.id, role) must beTrue
           def run(current: Long) =
             Seq(newRound(a, prev), reapply).map(body => cutList(app, Some(u.email), Some(current), body))
@@ -142,16 +142,16 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val (_, reapply) = held(a, prev)
         Seq(a.organizer, a.jurors.head).foreach(u =>
           TestData.addMembership(u.getId, b.id, User.ADMIN_ROLE) must beTrue)
-        val inactive = account("inactive@example.com", User.ADMIN_ROLE, a.id)
+        val inactive = account(Unique.email("inactive"), User.ADMIN_ROLE, a.id)
         TestData.setRole(inactive.getId, a.id, User.NO_ROLE)
         TestData.addMembership(inactive.getId, b.id, User.ADMIN_ROLE) must beTrue
         val root = User.findById(a.root.getId).get
         val seriesId =
-          ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val nepal = TestData.insertContest(None, "Wiki Loves Monuments", Year.now().getValue, "Nepal")
         ContestSeries.setSeries(nepal.getId, Some(seriesId), root.getId, None) must beRight
-        val series = account("series@example.com", "organizer", nepal.getId)
+        val series = account(Unique.email("series"), "organizer", nepal.getId)
         SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
         TestData.removeMembership(series.getId, nepal.getId)
 
@@ -176,7 +176,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val b = phaseContest("WLE", "Nepal")
         val prev = previous(a)
         val (_, reapply) = held(a, prev)
-        val both = account("both@example.com", User.ADMIN_ROLE, a.id)
+        val both = account(Unique.email("both"), User.ADMIN_ROLE, a.id)
         TestData.addMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
         val crafted = reapply.filterNot(_._1 == "contest") :+ ("contest" -> b.id.toString)
         val answers = for {
@@ -193,7 +193,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val b = phaseContest("WLE", "Nepal")
         val prev = previous(a)
         val (stored, reapply) = held(a, prev)
-        val both = account("both@example.com", User.ADMIN_ROLE, a.id)
+        val both = account(Unique.email("both"), User.ADMIN_ROLE, a.id)
         TestData.addMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
         val crafted = reapply.filterNot(_._1 == "contest") :+ ("contest" -> b.id.toString)
         val (answers, lines) = LogCapture.lines("security.authz")(
@@ -214,7 +214,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val a = phaseContest()
         val b = phaseContest("WLE", "Nepal")
         val prev = previous(a)
-        val both = account("both@example.com", User.ADMIN_ROLE, a.id)
+        val both = account(Unique.email("both"), User.ADMIN_ROLE, a.id)
         TestData.addMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
         val sessionToken = token(app)
         def post(header: Option[String]) = route(app,

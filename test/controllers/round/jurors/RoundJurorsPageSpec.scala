@@ -27,7 +27,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AnotherRequest, AppDbSpec, RoundPhaseFixtures}
+import testkit.{AnotherRequest, AppDbSpec, RoundPhaseFixtures, Unique}
 import views.{HelpLinksCheck, RoundLabel}
 
 import java.time.LocalDate
@@ -499,7 +499,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val unknown = round.copy(id = Some(round.getId + 1000))
+        // 999: a round id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
+        val unknown = round.copy(id = Some(999L))
         (status(post(app, Some(c.admin), unknown, texts("Lost", "", ""))) === NOT_FOUND) and
           (stored(round) === ((None, None, None)))
       }
@@ -681,10 +682,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
   private val Shares = "Each juror's share changed. Check the directions and the deadline below."
 
   /** A juror of the contest in none of its rounds: the one to add. */
-  private def candidate(c: PhaseContest): User =
-    TestData.createAccount(
-      User(s"candidate.${c.id}@example.com", s"candidate.${c.id}@example.com", None, Set("jury"), Some("hash"),
-        c.contest.id))
+  private def candidate(c: PhaseContest): User = {
+    val email = Unique.email("candidate")
+    TestData.createAccount(User(email, email, None, Set("jury"), Some("hash"), c.contest.id))
+  }
 
   private def page(app: Application, user: User, r: Round, query: String): Document = {
     val result = get(app, Some(user), jurorsPath(r) + query)
@@ -823,6 +824,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           page(app, c.admin, round).select(s"#round-jurors-jurors a.round-juror-reassign").asScala.map(_.attr("href"))
         val d = page(app, c.admin, round, s"?reassign=${from.getId}")
         val result = confirm(app, c.admin, d, "round-juror-reassign-form")
+        // 99999: an account id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
         val strangers = Seq(candidate(c).getId, c.organizer.getId, 99999L)
           .map(id => status(get(app, Some(c.admin), jurorsPath(round) + s"?reassign=$id")))
         (link must contain(jurorsPath(round) + s"?reassign=${from.getId}#round-jurors-reassign")) and
@@ -1572,7 +1574,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val codes =
           Seq(otherAdmin, c.organizer, c.jurors.head, inactive).map(u => status(postRating(app, Some(u), round, body)))
         val signedOut = postRating(app, None, round, body)
-        val unknown = postRating(app, Some(c.admin), round.copy(id = Some(round.getId + 1000)), body)
+        // 999: a round id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
+        val unknown = postRating(app, Some(c.admin), round.copy(id = Some(999L)), body)
         (codes === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth"))) and (status(unknown) === NOT_FOUND) and
           (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and

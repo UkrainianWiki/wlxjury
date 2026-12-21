@@ -9,8 +9,8 @@ import play.api.Application
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
 import testkit.TestData
+import testkit.{AppDbSpec, Unique}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -22,9 +22,9 @@ import scala.jdk.CollectionConverters._
   */
 class AllJurorsListSpec extends AppDbSpec {
 
-  private case class Fixture(contest: ContestJury, round: Round, organizer: User, jurors: Seq[User])
+  private case class Fixture(contest: ContestJury, round: Round, organizer: User, jurors: Seq[User], images: Seq[Image])
 
-  /** A binary round of `files` files, page ids 1.., each voted on by two jurors: juror 1
+  /** A binary round of `files` files (`TestData.newFiles`: allocated page ids, in order), each voted on by two jurors: juror 1
     * selects the first `firstSelects` files and rejects the others, juror 2 selects the first
     * two and leaves the others unrated.
     */
@@ -32,17 +32,17 @@ class AllJurorsListSpec extends AppDbSpec {
     val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, rates = Round.binaryRound, active = true))
     val jurors = (1 to 2).map(i =>
-      TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
+      TestData.createAccount(User(s"Juror $i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)))
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-    val images = (1 to files).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    TestData.insertImages(images)
-    TestData.insertVotes(images.flatMap { image =>
-      val i = image.pageId
+    val organizer =
+      TestData.createAccount(User("Org", Unique.email("org"), None, Set("organizer"), contestId = contest.id))
+    val images = TestData.newFiles(files)(i => f"80-361-$i%04d")
+    TestData.insertVotes(images.zipWithIndex.flatMap { case (image, index) =>
+      val i = index + 1
       Seq(Vote(image, jurors(0), round, if (i <= firstSelects) 1 else -1),
         Vote(image, jurors(1), round, if (i <= 2) 1 else 0))
     })
-    Fixture(contest, round, organizer, jurors)
+    Fixture(contest, round, organizer, jurors, images)
   }
 
   private def get(path: String, viewer: User, cookies: Cookie*)(implicit app: Application): Future[Result] =
@@ -96,7 +96,7 @@ class AllJurorsListSpec extends AppDbSpec {
         // files 4 and 5: rejected by juror 1, unrated by juror 2
         val f = fixture(files = 5, firstSelects = 3)
         val page = contentAsString(get(fileList(f, 1, "?filter=rejected"), f.organizer))
-        rows(page).map(_._2) === List("File:Image4.jpg", "File:Image5.jpg")
+        rows(page).map(_._2) === List(f.images(3).title, f.images(4).title)
         // the juror columns: juror 2's unrated votes too, not left blank
         Jsoup.parse(page).select("table tbody tr").asScala.toList.map(_.select("td").asScala.takeRight(2)
           .map(_.select(".visually-hidden").text).toList) === List.fill(2)(List("Rejected", "Unrated"))

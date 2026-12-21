@@ -15,7 +15,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, TestData}
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource, TestData, Unique}
 
 import java.time.LocalDate
 import java.util.UUID
@@ -42,26 +42,29 @@ import scala.jdk.CollectionConverters._
 class RoundDetailsSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, binary: Round, rated: Round, admin: User, organizer: User,
-      juror: User, adminB: User, inactive: User)
+      juror: User, adminB: User, inactive: User, images: Seq[Image]) {
+
+    /** The first file's page id, which the juror selected in the binary round. */
+    def first: Long = images.head.pageId
+  }
 
   private def fixture(): Fixture = {
     val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Ukraine")
     val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
     // the inactive member: an admin of the other contest whose membership in this one has no role
     val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
-      root = false).create()
+      root = false, tag = Unique.tag()).create()
     val juror = cast.juror
     // distributed and open: the juror votes in both
     val binary = TestData.insertRound(Round(None, 1, Some("Selection"), contest.getId, active = true))
     val rated =
       TestData.insertRound(Round(None, 2, Some("Rating"), contest.getId, active = true, rates = Round.ratesById(5)))
-    val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    TestData.insertImages(images)
+    val images = TestData.newFiles(2)(i => s"12-345-$i")
     Seq(binary, rated).foreach { r =>
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
-      TestData.insertVotes(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))
+      TestData.insertVotes(images.map(i => Vote(i, juror, r, if (i.pageId == images.head.pageId && r.isBinary) 1 else 0)))
     }
-    Fixture(contest, binary, rated, cast.admin.get, cast.organizer, juror, cast.otherAdmin, cast.inactive.get)
+    Fixture(contest, binary, rated, cast.admin.get, cast.organizer, juror, cast.otherAdmin, cast.inactive.get, images)
   }
 
   private def signedIn[A](request: FakeRequest[A], viewer: User, contestId: Long): FakeRequest[A] =
@@ -376,7 +379,8 @@ class RoundDetailsSpec extends AppDbSpec {
         val binary =
           page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val rated = page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
-        val large = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        val large =
+          page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/${f.first}", f.contest.getId)
         forall(Seq(binary, rated, large)) { doc =>
           directions(doc) and
             (doc.select("#round-directions-dialog #round-directions").text === "Look closely. Take your time.") and
@@ -424,14 +428,14 @@ class RoundDetailsSpec extends AppDbSpec {
         TestData.setRoundDetails(f.rated.getId, None, None, Some(LocalDate.of(2026, 12, 15)))
         val none = page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val noneLarge =
-          page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+          page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/${f.first}", f.contest.getId)
         val deadlineOnly =
           page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val deadlineLarge =
-          page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+          page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/${f.first}", f.contest.getId)
         TestData.setRoundDetails(f.rated.getId, Some("Look closely."), None, None)
         val directionsLarge =
-          page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+          page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/${f.first}", f.contest.getId)
         def title(doc: Document) = doc.getElementById("round-directions-title").text
         noDirections(none) and noDirections(noneLarge) and directions(deadlineOnly) and directions(deadlineLarge) and
           directions(directionsLarge) and
@@ -464,8 +468,10 @@ class RoundDetailsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         TestData.setRoundDetails(f.binary.getId, None, Some("Organisers only"), None)
-        val organizer = page(app, f.organizer, s"/large/round/${f.binary.getId}/user/0/pageid/1", f.contest.getId)
-        val juror = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        val organizer =
+          page(app, f.organizer, s"/large/round/${f.binary.getId}/user/0/pageid/${f.first}", f.contest.getId)
+        val juror =
+          page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/${f.first}", f.contest.getId)
         (organizer.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only") and
           (organizer.select("#round-directions-dialog #round-coordinator-note-label").text ===
             "Coordinator note (not shown to jurors)") and
@@ -481,16 +487,13 @@ class RoundDetailsSpec extends AppDbSpec {
         val criteria = TestData.insertRound(Round(None, 3, Some("Criteria"), f.contest.getId, active = true,
           rates = Round.ratesById(5), criterionIds = Seq(6L, 7L)))
         TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
-        TestData.insertVotes((1L to 2L).map(id =>
-          Vote(
-            Image(id, s"File:Image$id.jpg", None, None, 640, 480,
-              Some(s"12-345-$id")),
-            f.juror, criteria, 0)))
+        TestData.insertVotes(f.images.map(image => Vote(image, f.juror, criteria, 0)))
         val code = status(saveTexts(app, f.admin, criteria, f.contest.getId, "Rate each criterion.", "Two criteria",
           "2026-12-20"))
         val gallery =
           page(app, f.juror, s"/gallery/round/${criteria.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
-        val large = page(app, f.juror, s"/large/round/${criteria.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        val large =
+          page(app, f.juror, s"/large/round/${criteria.getId}/user/${f.juror.getId}/pageid/${f.first}", f.contest.getId)
         (code === SEE_OTHER) and (RoundCriterion.idsOf(criteria.getId) === Seq(6L, 7L)) and
           (stored(criteria) === ((Some("Rate each criterion."), Some("Two criteria"),
             Some(LocalDate.of(2026, 12, 20))))) and
@@ -506,7 +509,7 @@ class RoundDetailsSpec extends AppDbSpec {
         def gallery(viewer: User, asUser: Long) =
           page(app, viewer, s"/gallery/round/${f.binary.getId}/user/$asUser/page/1", f.contest.getId)
         def large(viewer: User, asUser: Long) =
-          page(app, viewer, s"/large/round/${f.binary.getId}/user/$asUser/pageid/1", f.contest.getId)
+          page(app, viewer, s"/large/round/${f.binary.getId}/user/$asUser/pageid/${f.first}", f.contest.getId)
         def version(doc: Document) = doc.getElementById("round-directions-button").attr("data-directions-version")
         // a note only: for the organisers, not the juror
         TestData.setRoundDetails(f.binary.getId, None, Some("Organisers only"), None)

@@ -12,7 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, RulesSection}
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource, RulesSection, Unique}
 import views.{ExternalLinksCheck, Guide}
 
 import java.net.URLDecoder
@@ -52,10 +52,9 @@ class RoundTrackSpec extends AppDbSpec {
     val qn00 = round(2, "Qn-00", category = Some(Prefix + "Quantity"))
     val q01 = round(3, "Q-01", Seq(q00))
     val merge = round(4, "Q-02", Seq(q01, qn00), active = true)
-    val cast = AuthzCast(contest.getId, other.getId, root = false).create()
+    val cast = AuthzCast(contest.getId, other.getId, root = false, tag = Unique.tag()).create()
     val juror = cast.juror
-    val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    TestData.insertImages(images)
+    val images = TestData.newFiles(2)(i => s"12-345-$i")
     TestData.addRoundUsers(merge, Seq(RoundUser(merge.getId, juror.getId, "jury", active = true)))
     TestData.insertVotes(images.map(i => Vote(i, juror, merge, 0)))
     Fixture(contest, q00, qn00, q01, merge, cast.admin.get, cast.organizer, juror, cast.otherAdmin)
@@ -308,7 +307,8 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
         TestDb.setSource(contest.getId, Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
-        val org = TestData.createAccount(User("OrgS", "orgs@example.com", None, Set("organizer"), contestId = contest.id))
+        val org =
+          TestData.createAccount(User("OrgS", Unique.email("orgs"), None, Set("organizer"), contestId = contest.id))
         val q = TestData.insertRound(Round(None, 1, Some("Q-00"), contest.getId, category = Some(Prefix + "Quality")))
         TestData.insertRound(
           Round(None, 2, Some("Qn-00"), contest.getId, category = Some(Prefix + "Quantity"), active = true))
@@ -364,7 +364,8 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Nepal")
-        val org = TestData.createAccount(User("OrgN", "orgn@example.com", None, Set("organizer"), contestId = contest.id))
+        val org =
+          TestData.createAccount(User("OrgN", Unique.email("orgn"), None, Set("organizer"), contestId = contest.id))
         val first = TestData.insertRound(Round(None, 1, Some("WLM 2026 Primary"), contest.getId))
         val second =
           TestData.insertRound(Round(None, 2, Some("Round 2"), contest.getId, previous = Some(first.getId.toString)))
@@ -674,7 +675,7 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Testland")
         val admin =
-          TestData.createAccount(User("AdminT", "admint@example.com", None, Set("admin"), contestId = contest.id))
+          TestData.createAccount(User("AdminT", Unique.email("admint"), None, Set("admin"), contestId = contest.id))
         val first = TestData.insertRound(Round(None, 1, Some("First round"), contest.getId))
         TestData.insertRound(Round(None, 2, Some("Second round"), contest.getId, previous = Some(first.getId.toString)))
         val third = TestData.insertRound(Round(None, 3, Some("Photo round"), contest.getId))
@@ -693,9 +694,9 @@ class RoundTrackSpec extends AppDbSpec {
         val contest = TestData.insertContest(None, "Wiki Loves A Future for Thatch", 2026, "Ireland",
           Some("Category:Images from Wiki Loves A Future for Thatch 2026"))
         val admin =
-          TestData.createAccount(User("AdminI", "admini@example.com", None, Set("admin"), contestId = contest.id))
+          TestData.createAccount(User("AdminI", Unique.email("admini"), None, Set("admin"), contestId = contest.id))
         val organizer =
-          TestData.createAccount(User("OrgI", "orgi@example.com", None, Set("organizer"), contestId = contest.id))
+          TestData.createAccount(User("OrgI", Unique.email("orgi"), None, Set("organizer"), contestId = contest.id))
         def round(n: Int, name: String, previous: Option[Round] = None, active: Boolean = false) =
           TestData.insertRound(
             Round(None, n, Some(name), contest.getId, active = active, previous = previous.map(_.getId.toString)))
@@ -746,7 +747,7 @@ class RoundTrackSpec extends AppDbSpec {
         val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Testland",
           Some("Category:Images from Wiki Loves Monuments 2026 in Testland"))
         val admin =
-          TestData.createAccount(User("AdminC", "adminc@example.com", None, Set("admin"), contestId = contest.id))
+          TestData.createAccount(User("AdminC", Unique.email("adminc"), None, Set("admin"), contestId = contest.id))
         def round(n: Int, name: String, previous: Option[Round] = None, category: Option[String] = None) =
           TestData.insertRound(
             Round(None, n, Some(name), contest.getId, category = category, previous = previous.map(_.getId.toString)))
@@ -782,9 +783,9 @@ class RoundTrackSpec extends AppDbSpec {
         val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Serbia",
           Some("Category:Prejury selection for Wiki Loves Monuments 2026 in Serbia/Second round"))
         val admin =
-          TestData.createAccount(User("AdminS", "admins@example.com", None, Set("admin"), contestId = contest.id))
+          TestData.createAccount(User("AdminS", Unique.email("admins"), None, Set("admin"), contestId = contest.id))
         val organizer =
-          TestData.createAccount(User("OrgS", "orgs@example.com", None, Set("organizer"), contestId = contest.id))
+          TestData.createAccount(User("OrgS", Unique.email("orgs"), None, Set("organizer"), contestId = contest.id))
         val rounds = Seq("Гласање за најбољу фотографију: 1", "РУНДА 2", "РУНДА ДРУГА",
           "Вики воли споменике 2026. - РУНДА 2")
           .zipWithIndex.map { case (n, i) =>
@@ -804,7 +805,7 @@ class RoundTrackSpec extends AppDbSpec {
         val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Kyrgyzstan",
           Some("Category:Images from Wiki Loves Earth 2026 in Kyrgyzstan"))
         val admin =
-          TestData.createAccount(User("AdminK", "admink@example.com", None, Set("admin"), contestId = contest.id))
+          TestData.createAccount(User("AdminK", Unique.email("admink"), None, Set("admin"), contestId = contest.id))
         def round(n: Int, name: String, category: Option[String] = None, media: Option[String] = None,
             previous: Option[Round] = None) =
           TestData.insertRound(Round(None, n, Some(name), contest.getId, category = category, mediaType = media,
@@ -841,11 +842,11 @@ class RoundTrackSpec extends AppDbSpec {
           val contest = TestData.insertContest(None, name, 2026, country, Some(images))
           val admin =
             TestData.createAccount(
-              User(s"Admin $country", s"admin-${country.toLowerCase}@example.com", None, Set("admin"),
+              User(s"Admin $country", Unique.email(s"admin-${country.toLowerCase}"), None, Set("admin"),
                 contestId = contest.id))
           val organizer =
             TestData.createAccount(
-              User(s"Org $country", s"org-${country.toLowerCase}@example.com", None, Set("organizer"),
+              User(s"Org $country", Unique.email(s"org-${country.toLowerCase}"), None, Set("organizer"),
                 contestId = contest.id))
           val created = rounds.zipWithIndex.foldLeft(Seq.empty[Round]) {
             case (done, ((n, fromFirst, category, media), i)) =>

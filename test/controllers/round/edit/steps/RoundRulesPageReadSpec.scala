@@ -120,8 +120,9 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
         (Seq(a.juror, a.inactive, a.otherAdmin).map(w => w.name -> answer(get(app, w, rules(r)))) ===
           Seq("juror" -> "403", "inactive" -> "403", "other-admin" -> "403")) and
           (answer(get(app, a.signedOut, rules(r))) === "sign-in") and
-          (answer(get(app, a.root, s"/admin/rounds/${r.getId + 1000}/rules")) === "404") and
-          (answer(get(app, a.admin, s"/admin/rounds/${r.getId + 1000}/rules")) === "404")
+          // 999999: a round id the database never assigns (testing practices §2.1a)
+          (answer(get(app, a.root, "/admin/rounds/999999/rules")) === "404") and
+          (answer(get(app, a.admin, "/admin/rounds/999999/rules")) === "404")
       }
     }
   }
