@@ -525,7 +525,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "answer a round that doesn't exist with the error page, not its id" in {
       testDbApp { implicit app =>
         val (contest, admin, round) = fixture()
-        val missing = (round.getId + 987654).toString
+        // 999999: a round id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
+        val missing = "999999"
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
         def post(url: String, form: (String, String)*) =
           route(app,

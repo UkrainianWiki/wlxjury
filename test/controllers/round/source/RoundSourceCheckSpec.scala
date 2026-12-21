@@ -241,7 +241,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
                 Secured.CurrentContestId -> current.toString)))
             .get
         }
-        val missing = status(browse(Some(admin), contest.getId, s"$link&version=${sourceId + 1000}"))
+        // 999999: a source version id the database never assigns (testing practices §2.1a)
+        val missing = status(browse(Some(admin), contest.getId, s"$link&version=999999"))
         val signedOut = browse(None, contest.getId)
         (review.select(s"a[href^='$link']").size must be_>=(1)) and
           (lines("all") === Seq("found", "found", "missing")) and (lines("eligible") === Seq("found")) and

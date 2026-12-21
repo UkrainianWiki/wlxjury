@@ -423,7 +423,8 @@ class RoundListCsvSpec extends AppDbSpec {
           (status(getAs(app, Some(juror), path)) === NOT_FOUND) and
           (status(getAs(app, Some(outsider), path, other.getId)) === NOT_FOUND) and
           (status(getAs(app, Some(inactive), path, other.getId)) === NOT_FOUND) and
-          (status(getAs(app, Some(admin), s"/admin/rounds/source/${sourceId + 1000}/report")) === NOT_FOUND) and
+          // 999999: a source version id the database never assigns (testing practices §2.1a)
+          (status(getAs(app, Some(admin), "/admin/rounds/source/999999/report")) === NOT_FOUND) and
           (status(getAs(app, None, path)) === SEE_OTHER)
       }
     }
@@ -484,7 +485,8 @@ class RoundListCsvSpec extends AppDbSpec {
           (status(getAs(app, Some(admin), path)) === OK) and
           (status(getAs(app, Some(juror), path)) === NOT_FOUND) and
           (status(getAs(app, Some(outsider), path, other.getId)) === NOT_FOUND) and
-          (status(getAs(app, Some(admin), s"/admin/rounds/${round.getId + 1000}/entries")) === NOT_FOUND) and
+          // 999999: a round id the database never assigns (testing practices §2.1a)
+          (status(getAs(app, Some(admin), "/admin/rounds/999999/entries")) === NOT_FOUND) and
           (status(getAs(app, None, path)) === SEE_OTHER)
       }
     }

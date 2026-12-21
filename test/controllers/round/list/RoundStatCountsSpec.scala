@@ -305,7 +305,8 @@ class RoundStatCountsSpec extends AppDbSpec {
         val f = fixture()
         val signedOut = counts(app, f.round, None)
         val missing =
-          route(app, request(s"/roundstat/${f.round.getId + 1000}/counts", Some(f.organizer), script = true)).get
+          // 999999: a round id the database never assigns (testing practices §2.1a)
+          route(app, request("/roundstat/999999/counts", Some(f.organizer), script = true)).get
         (status(signedOut) === UNAUTHORIZED) and ((contentAsJson(signedOut) \ "error").as[
           String] === "unauthenticated") and
           (status(missing) === NOT_FOUND) and ((contentAsJson(missing) \ "error").as[String] === "round_not_found")

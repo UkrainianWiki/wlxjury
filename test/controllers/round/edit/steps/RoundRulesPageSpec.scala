@@ -262,7 +262,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             s"303 to ${rules(saved)}?status=active") and
           // a round of another contest, or none: that contest's new-round form, as the old page showed it
           (edit(a.otherAdmin, s"id=${r.getId}&contestId=$other") === s"303 to /admin/rounds/new?contestId=$other") and
-          (edit(a.admin, s"id=${r.getId + 1000}&contestId=${c.id}&topImages=3") ===
+          // 999999: a round id the database never assigns (testing practices §2.1a)
+          (edit(a.admin, s"id=999999&contestId=${c.id}&topImages=3") ===
             s"303 to /admin/rounds/new?contestId=${c.id}&topImages=3")
       }
     }
@@ -298,7 +299,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (Seq(a.juror, a.inactive, a.otherAdmin).map(w => w.name -> answer(get(app, w, info))) ===
             Seq("juror" -> "403", "inactive" -> "403", "other-admin" -> "403")) and
           (answer(get(app, a.signedOut, info)) === "sign-in") and
-          (answer(get(app, a.root, s"/admin/rounds/${id + 1000}/info")) === "404")
+          // 999999: a round id the database never assigns (testing practices §2.1a)
+          (answer(get(app, a.root, "/admin/rounds/999999/info")) === "404")
       }
     }
   }
@@ -770,10 +772,11 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (refused.filterNot { case (n, _, got) =>
           got == (if (n == "signed-out") "sign-in" else "403")
         } must beEmpty) and
-          (Seq("name", "coi", "new-files").map(save(a.admin, _, id + 1000)) === Seq.fill(3)("404")) and
+          // 999999: a round id the database never assigns (testing practices §2.1a)
+          (Seq("name", "coi", "new-files").map(save(a.admin, _, 999999L)) === Seq.fill(3)("404")) and
           (previews === Seq("other-admin" -> "404", "organizer" -> "403", "juror" -> "403", "inactive" -> "403",
             "signed-out" -> "sign-in")) and
-          (preview(a.admin, id + 1000) === "404") and
+          (preview(a.admin, 999999L) === "404") and
           (unchanged._1 must beEmpty) and (unchanged._2 === jobs) and
           // the admin who judges it: the tick saved and its job queued, as for the admin (was 400 with round.own.votes.changes)
           (judged must startWith("303")) and (roundRow(id) must not(be_==(before)))
@@ -815,7 +818,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (Seq(a.organizer, a.juror, a.inactive, a.otherAdmin).map(w => w.name -> answer(get(app, w, old))) ===
             Seq("organizer" -> "403", "juror" -> "403", "inactive" -> "403", "other-admin" -> "404")) and
           (answer(get(app, a.signedOut, old)) === "sign-in") and
-          (answer(get(app, a.admin, s"/admin/rounds/${id + 1000}/source/edit")) === "404")
+          // 999999: a round id the database never assigns (testing practices §2.1a)
+          (answer(get(app, a.admin, "/admin/rounds/999999/source/edit")) === "404")
       }
     }
 

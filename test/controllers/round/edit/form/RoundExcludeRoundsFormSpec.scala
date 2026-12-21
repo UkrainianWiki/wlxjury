@@ -213,7 +213,8 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
             (Jsoup.parse(contentAsString(result)).text must contain(
               "The rounds to leave out must be other rounds of this contest."))
         }
-        refused(other.getId.toString) and refused("abc") and refused((other.getId + 1000).toString) and
+        // 999999: a round id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
+        refused(other.getId.toString) and refused("abc") and refused("999999") and
           (roundDao.findByContest(contest.getId).map(_.name.get) === Seq("Round 1", "Round 2"))
       }
     }
