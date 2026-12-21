@@ -9,10 +9,9 @@ import services.TestRoundServices
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
+import testkit.Unique
 
 class ImageDistributorSpec extends DbSpec with Mockito {
-
-  private val (contest1, contest2) = (10, 20)
 
   private lazy val di = new DistributeImages(ImageJdbc)
   private lazy val roundService = TestRoundServices.roundService()
@@ -22,9 +21,9 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
   private def createJurors(
       jurorsNum: Int,
+      otherContestId: Long,
       preJurors: Boolean = true,
       orgCom: Boolean = true,
-      otherContestId: Option[Long] = Some(20),
       start: Int = 1
   )(implicit contest: ContestJury) = {
 
@@ -39,16 +38,22 @@ class ImageDistributorSpec extends DbSpec with Mockito {
       TestData.createAccount(orgCom)
 
       val otherContestJurors =
-        (1 to jurorsNum).map(i => contestUser(i + 300, "jury")(contest.copy(id = otherContestId)))
+        (1 to jurorsNum).map(i => contestUser(i + 300, "jury")(contest.copy(id = Some(otherContestId))))
       otherContestJurors.foreach(TestData.createAccount)
     }
 
     dbJurors
   }
 
+  /** The contest of the example and another one, with the ids the database assigns. */
+  private def twoContests(): (ContestJury, Long) = {
+    val Seq(contest, other) = newContests(2)
+    (contest, other.getId)
+  }
+
+  /** `number` files of the example's own ([[Unique.pageIds]]) in `contest1`'s category, as many in `contest2`'s. */
   private def createImages(number: Int, contest1: Long, contest2: Long) = {
-    val images1 = (101 to 100 + number).map(id => image(id))
-    val images2 = (100 + number + 1 to 100 + number * 2).map(id => image(id))
+    val Seq(images1, images2) = Unique.pageIds(number * 2).map(id => image(id)).grouped(number).toSeq
 
     TestData.insertImages(images1 ++ images2)
 
@@ -64,10 +69,14 @@ class ImageDistributorSpec extends DbSpec with Mockito {
       locally {
         val distribution = 1
 
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+
+        implicit val contest: ContestJury = c
+
+        val contest1 = contest.getId
         val images = createImages(9, contest1, contest2)
 
-        val oneJuror = createJurors(1)
+        val oneJuror = createJurors(1, contest2)
         oneJuror.size === 1
         val juryIds = oneJuror.map(_.getId)
 
@@ -102,7 +111,11 @@ class ImageDistributorSpec extends DbSpec with Mockito {
       locally {
         val distribution = 1
 
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+
+        implicit val contest: ContestJury = c
+
+        val contest1 = contest.getId
         val images = createImages(9, contest1, contest2)
 
         val round = Round(
@@ -117,7 +130,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         )
         val dbRound = TestData.insertRound(round)
 
-        val dbJurors = createJurors(3)
+        val dbJurors = createJurors(3, contest2)
         dbJurors.size === 3
         val juryIds = dbJurors.map(_.getId)
 
@@ -138,7 +151,11 @@ class ImageDistributorSpec extends DbSpec with Mockito {
       locally {
         val distribution = 1
 
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+
+        implicit val contest: ContestJury = c
+
+        val contest1 = contest.getId
         val images = createImages(9, contest1, contest2)
 
         val round = Round(
@@ -153,13 +170,13 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         )
         val dbRound = TestData.insertRound(round)
 
-        val firstJuror = createJurors(1)
+        val firstJuror = createJurors(1, contest2)
         di.distributeImages(dbRound, firstJuror, Nil)
 
         val selection1 = selectionDao.findAll()
         selection1.size === 9
 
-        val moreJurors = createJurors(2, start = 2)
+        val moreJurors = createJurors(2, contest2, start = 2)
         val allJurors = firstJuror ++ moreJurors
         val allJuryIds = allJurors.map(_.getId)
 
@@ -179,7 +196,11 @@ class ImageDistributorSpec extends DbSpec with Mockito {
       locally {
         val distribution = 1
 
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+
+        implicit val contest: ContestJury = c
+
+        val contest1 = contest.getId
         val images = createImages(9, contest1, contest2)
 
         val round = Round(
@@ -194,7 +215,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         )
         val dbRound = TestData.insertRound(round)
 
-        val firstJuror = createJurors(1)
+        val firstJuror = createJurors(1, contest2)
         val juryIds1 = firstJuror.map(_.getId)
 
         di.distributeImages(dbRound, firstJuror, Nil)
@@ -202,7 +223,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         TestData.rateVote(images(0).pageId, juryIds1(0), dbRound.getId, 1)
         TestData.rateVote(images(1).pageId, juryIds1(0), dbRound.getId, -1)
 
-        val moreJurors = createJurors(2, start = 2)
+        val moreJurors = createJurors(2, contest2, start = 2)
 
         val allJurors = firstJuror ++ moreJurors
         val allJuryIds = allJurors.map(_.getId)
@@ -226,7 +247,11 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val numImages = 9
         val numJurors = 3
 
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+
+        implicit val contest: ContestJury = c
+
+        val contest1 = contest.getId
         val images = createImages(numImages, contest1, contest2)
 
         val round = Round(
@@ -241,7 +266,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         )
         val dbRound = TestData.insertRound(round)
 
-        val dbJurors = createJurors(numJurors)
+        val dbJurors = createJurors(numJurors, contest2)
 
         di.distributeImages(dbRound, dbJurors, Nil)
 
@@ -266,7 +291,11 @@ class ImageDistributorSpec extends DbSpec with Mockito {
       locally {
         val distribution = 1
 
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+
+        implicit val contest: ContestJury = c
+
+        val contest1 = contest.getId
         val images = createImages(9, contest1, contest2)
 
         val round = Round(
@@ -281,7 +310,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         )
         val dbRound = TestData.insertRound(round)
 
-        val dbJurors = createJurors(3)
+        val dbJurors = createJurors(3, contest2)
         val juryIds = dbJurors.map(_.getId)
 
         di.distributeImages(dbRound, dbJurors, Nil)
@@ -324,10 +353,12 @@ class ImageDistributorSpec extends DbSpec with Mockito {
     "createNewRound copies every selected image from all previous rounds and freezes them" in {
       locally {
         val numImages = 12
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+        implicit val contest: ContestJury = c
+        val contest1 = contest.getId
         val images = createImages(numImages, contest1, contest2)
 
-        val dbJurors = createJurors(3)
+        val dbJurors = createJurors(3, contest2)
         val juryIds = dbJurors.map(_.getId)
 
         val r1 = TestData.insertRound(
@@ -367,10 +398,12 @@ class ImageDistributorSpec extends DbSpec with Mockito {
     "distributeNewImages adds only images that appeared in previous rounds after creation" in {
       locally {
         val numImages = 12
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+        implicit val contest: ContestJury = c
+        val contest1 = contest.getId
         val images = createImages(numImages, contest1, contest2)
 
-        val dbJurors = createJurors(3)
+        val dbJurors = createJurors(3, contest2)
         val juryIds = dbJurors.map(_.getId)
 
         val r1 = TestData.insertRound(
@@ -401,7 +434,9 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
     "createNewRound rejects an empty jury instead of creating a broken round" in {
       locally {
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+        implicit val contest: ContestJury = c
+        val contest1 = contest.getId
         createImages(3, contest1, contest2)
         roundService.createNewRound(
           Round(None, 1, Some("R1"), contest1, Set("jury"), 0, Round.binaryRound, active = true),
@@ -416,7 +451,9 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val distribution = 2
         val numImages = 2
         val numJurors = 2
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+        implicit val contest: ContestJury = c
+        val contest1 = contest.getId
         val images = createImages(numImages, contest1, contest2)
 
         val round = Round(
@@ -431,7 +468,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         )
         val dbRound = TestData.insertRound(round)
 
-        val dbJurors = createJurors(numJurors)
+        val dbJurors = createJurors(numJurors, contest2)
         val juryIds = dbJurors.map(_.getId)
 
         di.distributeImages(dbRound, dbJurors, Nil)
@@ -467,7 +504,9 @@ class ImageDistributorSpec extends DbSpec with Mockito {
       locally {
         val numImages = 4
         val numJurors = 2
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+        implicit val contest: ContestJury = c
+        val contest1 = contest.getId
         val images = createImages(numImages, contest1, contest2)
 
         def binaryRound(number: Long) =
@@ -487,7 +526,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val dbRoundA = binaryRound(1)
         val dbRoundB = binaryRound(2)
 
-        val dbJurors = createJurors(numJurors)
+        val dbJurors = createJurors(numJurors, contest2)
         val juryIds = dbJurors.map(_.getId)
 
         di.distributeImages(dbRoundA, dbJurors, Nil)
@@ -525,7 +564,9 @@ class ImageDistributorSpec extends DbSpec with Mockito {
       locally {
         val numImages = 4
         val numJurors = 2
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+        implicit val contest: ContestJury = c
+        val contest1 = contest.getId
         val images = createImages(numImages, contest1, contest2)
 
         def binaryRound(number: Long) =
@@ -545,7 +586,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val dbRoundA = binaryRound(1)
         val dbRoundB = binaryRound(2)
 
-        val dbJurors = createJurors(numJurors)
+        val dbJurors = createJurors(numJurors, contest2)
         val juryIds = dbJurors.map(_.getId)
 
         di.distributeImages(dbRoundA, dbJurors, Nil)
@@ -588,7 +629,9 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
     "reject previous rounds of mixed rate type" in {
       locally {
-        implicit val contest = createContests(contest1, contest2).head
+        val (c, contest2) = twoContests()
+        implicit val contest: ContestJury = c
+        val contest1 = contest.getId
         createImages(4, contest1, contest2)
 
         val binary = TestData.insertRound(

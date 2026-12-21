@@ -15,6 +15,7 @@ import scalikejdbc._
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestPasswords
+import testkit.Unique
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -28,41 +29,65 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
   // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
   private implicit val s: DBSession = AutoSession
 
-  val rootEmail = "root@example.com"
-  val adminEmail = "admin@example.com" // admin of 10
-  val organizerEmail = "organizer@example.com" // organizer of 10
-  val jurorAEmail = "juror-a@example.com" // juror of 10: the binary, rated and distributing rounds
-  val jurorBEmail = "juror-b@example.com" // juror of 10: the binary round
-  val outsiderEmail = "outsider@example.com" // juror of 20 only
-  val inactiveEmail = "inactive@example.com" // "no" role in 10
-
-  /** Rounds: in 10 an open binary round (jurors A and B), an open rated round of 1-5 stars (A), a round
-    * being distributed (A); in 20 an open round (the outsider).
+  /** The contests, accounts, rounds and files [[setUp]] made, with the requests signed in to the contest. The
+    * emails are the example's own ([[Unique.email]]), the files' page ids too ([[Unique.pageIds]]).
+    *
+    * @param contest the contest of the rounds below, the session's: its admin, organizer, jurors A and B and the
+    *   inactive ("no" role) member
+    * @param otherContest another contest, the outsider's only one
+    * @param binary an open binary round of jurors A and B
+    * @param rated an open rated round of 1-5 stars of juror A
+    * @param distributing a round being distributed, of juror A
+    * @param otherRound the other contest's open round, of the outsider
+    * @param files the six files, in page id order
     */
-  case class Fixture(binary: Long, rated: Long, distributing: Long, other20: Long)
+  case class Fixture(contest: Long, otherContest: Long, binary: Long, rated: Long, distributing: Long,
+      otherRound: Long, files: Seq[Long], rootEmail: String, adminEmail: String, organizerEmail: String,
+      jurorAEmail: String, jurorBEmail: String, outsiderEmail: String, inactiveEmail: String) {
+
+    /** The n-th file's page id, from 1. */
+    def file(n: Int): Long = files(n - 1)
+
+    def signedIn(email: String): Seq[(String, String)] = GraphQLRoundsFixture.signedIn(email, contest)
+
+    def gql(app: Application, query: String, as: String, variables: JsObject = Json.obj()): Future[Result] =
+      post(app, query, signedIn(as), variables = variables)
+
+    def stat(app: Application, as: String, round: Long): Future[Result] =
+      gql(app, statQuery, as, Json.obj("id" -> round.toString))
+
+    def images(app: Application, as: String, round: Long, user: Option[Long] = None, filter: Option[String] = None,
+        order: Option[String] = None, first: Option[Int] = None, after: Option[String] = None,
+        query: String = imagesQuery): Future[Result] =
+      imagesIn(app, signedIn(as), round, user, filter, order, first, after, query)
+  }
 
   def account(email: String, root: Boolean = false): User =
     TestData.createAccount(User(email, email, password = Some(TestPasswords.secretHash), isRoot = root))
 
   def userId(email: String): Long = User.findByEmail(email).head.getId
 
-  /** The accounts above, the rounds, files 1..6 and the jurors' votes:
-    *  - binary: A selects 1 and 4, rejects 2, leaves 3, 5 and 6; B selects 1 and 2, rejects 3, leaves the rest;
-    *  - rated: A gives 1 five stars, 2 three stars and 3 the cross, leaves 4 to 6.
+  /** The contests with the ids the database assigns, the accounts, the rounds ([[Fixture]]), six files and the
+    * jurors' votes:
+    *  - binary: A selects the 1st and 4th file, rejects the 2nd, leaves the 3rd, 5th and 6th; B selects the 1st and
+    *    2nd, rejects the 3rd, leaves the rest;
+    *  - rated: A gives the 1st five stars, the 2nd three stars and the 3rd the cross, leaves the 4th to 6th.
     */
   def setUp(): Fixture = {
-    createContests(10, 20)
-    account(rootEmail, root = true)
-    val admin = account(adminEmail)
-    TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
-    TestData.addMembership(account(organizerEmail).getId, 10, "organizer")
-    val a = account(jurorAEmail)
-    TestData.addMembership(a.getId, 10, User.JURY_ROLE)
-    val b = account(jurorBEmail)
-    TestData.addMembership(b.getId, 10, User.JURY_ROLE)
-    val outsider = account(outsiderEmail)
-    TestData.addMembership(outsider.getId, 20, User.JURY_ROLE)
-    TestData.addMembership(account(inactiveEmail).getId, 10, User.NO_ROLE)
+    val Seq(contest, otherContest) = newContests(2).map(_.getId)
+    val root = account(Unique.email("root"), root = true)
+    val admin = account(Unique.email("admin"))
+    TestData.addMembership(admin.getId, contest, User.ADMIN_ROLE)
+    val organizer = account(Unique.email("organizer"))
+    TestData.addMembership(organizer.getId, contest, "organizer")
+    val a = account(Unique.email("juror-a"))
+    TestData.addMembership(a.getId, contest, User.JURY_ROLE)
+    val b = account(Unique.email("juror-b"))
+    TestData.addMembership(b.getId, contest, User.JURY_ROLE)
+    val outsider = account(Unique.email("outsider"))
+    TestData.addMembership(outsider.getId, otherContest, User.JURY_ROLE)
+    val inactive = account(Unique.email("inactive"))
+    TestData.addMembership(inactive.getId, contest, User.NO_ROLE)
 
     def round(contest: Long, number: Long, jurors: Seq[User], rates: Rates = Round.binaryRound,
         distributing: Boolean = false) = {
@@ -73,13 +98,14 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
         sql"UPDATE round SET distributing = 1 WHERE id = ${r.getId}".update.apply())
       r
     }
-    val binary = round(10, 1, Seq(a, b))
-    val rated = round(10, 2, Seq(a), rates = Round.ratesById(5))
-    val distributing = round(10, 3, Seq(a), distributing = true)
-    val other20 = round(20, 1, Seq(outsider))
-    val images = (1 to 6).map(i =>
-      Image(i.toLong, s"File:Image$i.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image$i.jpg"),
-        None, 640, 480, Some(f"80-361-${(i + 1) / 2}%04d")))
+    val binary = round(contest, 1, Seq(a, b))
+    val rated = round(contest, 2, Seq(a), rates = Round.ratesById(5))
+    val distributing = round(contest, 3, Seq(a), distributing = true)
+    val otherRound = round(otherContest, 1, Seq(outsider))
+    val images = Unique.pageIds(6).zip(1 to 6).map { case (id, i) =>
+      Image(id, s"File:Image$i.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image$i.jpg"),
+        None, 640, 480, Some(f"80-361-${(i + 1) / 2}%04d"))
+    }
     TestData.insertImages(images)
     def votes(r: Round, juror: User, rates: Seq[Int]) = images.zip(rates).map { case (image, rate) =>
       Vote(image, juror, r, rate)
@@ -87,11 +113,13 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     TestData.insertVotes(
       votes(binary, a, Seq(1, -1, 0, 1, 0, 0)) ++ votes(binary, b, Seq(1, 1, -1, 0, 0, 0)) ++
         votes(rated, a, Seq(5, 3, -1, 0, 0, 0)) ++ votes(distributing, a, Seq.fill(6)(0)) ++
-        votes(other20, outsider, Seq.fill(6)(0)))
-    Fixture(binary.getId, rated.getId, distributing.getId, other20.getId)
+        votes(otherRound, outsider, Seq.fill(6)(0)))
+    Fixture(contest, otherContest, binary.getId, rated.getId, distributing.getId, otherRound.getId,
+      images.map(_.pageId), root.email, admin.email, organizer.email, a.email, b.email, outsider.email,
+      inactive.email)
   }
 
-  def signedIn(email: String, contest: Long = 10): Seq[(String, String)] =
+  def signedIn(email: String, contest: Long): Seq[(String, String)] =
     Seq(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString)
 
   def post(app: Application, query: String, session: Seq[(String, String)] = Nil,
@@ -103,9 +131,6 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     Await.ready(result, 30.seconds)
     result
   }
-
-  def gql(app: Application, query: String, as: String, variables: JsObject = Json.obj()): Future[Result] =
-    post(app, query, signedIn(as), variables = variables)
 
   def json(result: Future[Result]): JsValue = contentAsJson(result)
 
@@ -149,9 +174,6 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
       |  commentsInRound commentsAllRounds noActiveJuror
       |  jurors { id fullname email status files unrated rated selected rejected } } }""".stripMargin
 
-  def stat(app: Application, as: String, round: Long): Future[Result] =
-    gql(app, statQuery, as, Json.obj("id" -> round.toString))
-
   /** Each juror's row of a stat, by email: (files, unrated, rated, selected, rejected, status). */
   def jurorRows(result: Future[Result]): Map[Long, (Int, Int, Option[Int], Option[Int], Option[Int], String)] =
     (data(result, "roundStat") \ "jurors").as[Seq[JsObject]].map { o =>
@@ -174,14 +196,16 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
       |  roundImages(roundId: $round, userId: $user, filter: $filter, order: $order, first: $first, after: $after) {
       |    pageInfo { endCursor hasNextPage } nodes { pageId } } }""".stripMargin
 
-  def images(app: Application, as: String, round: Long, user: Option[Long] = None, filter: Option[String] = None,
-      order: Option[String] = None, first: Option[Int] = None, after: Option[String] = None,
-      query: String = imagesQuery, session: Option[Seq[(String, String)]] = None): Future[Result] = {
+  /** A page of the round's list asked in `session` ([[imagesQuery]] unless `query` says otherwise). */
+  /** A page of the round's list asked in `session` ([[imagesQuery]] unless `query` says otherwise). */
+  def imagesIn(app: Application, session: Seq[(String, String)], round: Long, user: Option[Long] = None,
+      filter: Option[String] = None, order: Option[String] = None, first: Option[Int] = None,
+      after: Option[String] = None, query: String = imagesQuery): Future[Result] = {
     val variables = Json.obj("round" -> round.toString) ++
       user.fold(Json.obj())(u => Json.obj("user" -> u.toString)) ++
       filter.fold(Json.obj())(v => Json.obj("filter" -> v)) ++ order.fold(Json.obj())(v => Json.obj("order" -> v)) ++
       first.fold(Json.obj())(v => Json.obj("first" -> v)) ++ after.fold(Json.obj())(v => Json.obj("after" -> v))
-    post(app, query, session.getOrElse(signedIn(as)), variables = variables)
+    post(app, query, session, variables = variables)
   }
 
   def nodes(result: Future[Result]): Seq[JsObject] = (data(result, "roundImages") \ "nodes").as[Seq[JsObject]]
@@ -196,28 +220,36 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     ((info \ "endCursor").asOpt[String], (info \ "hasNextPage").as[Boolean])
   }
 
-  /** A rated round (1-5 stars) of juror A in 10, files 101..113: monument ids in threes, two files with none,
-    * rates with ties, vote times with ties (some untimed).
+  /** The paging round and its files, in page id order. */
+  case class Paging(round: Round, files: Seq[Long])
+
+  /** A rated round (1-5 stars) of juror A in the fixture's contest, 13 files of their own: monument ids in threes,
+    * two files (the 4th and 9th) with none, rates with ties, vote times with ties (some untimed).
     */
-  def pagingRound(): Round = {
-    val a = User.findByEmail(jurorAEmail).head
-    val round = TestData.insertRound(Round(None, 4, Some("paging"), 10, rates = Round.ratesById(5), active = true))
+  def pagingRound(f: Fixture): Paging = {
+    val a = User.findByEmail(f.jurorAEmail).head
+    val round =
+      TestData.insertRound(Round(None, 4, Some("paging"), f.contest, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, a.getId, "jury", active = true)))
-    val files = (101 to 113).map { i =>
-      Image(i.toLong, s"File:P$i.jpg", None, None, 800, 600,
-        if (i == 104 || i == 109) None else Some(f"80-361-${(i - 101) / 3}%04d"))
+    val files = Unique.pageIds(13).zipWithIndex.map { case (id, i) =>
+      Image(id, s"File:P${101 + i}.jpg", None, None, 800, 600,
+        if (i == 3 || i == 8) None else Some(f"80-361-${i / 3}%04d"))
     }
     TestData.insertImages(files)
     val rates = Seq(5, 5, 3, 0, 3, 5, -1, 0, 0, 3, 5, -1, 0)
     TestData.insertVotes(files.zip(rates).map { case (image, rate) => Vote(image, a, round, rate) })
-    def at(time: String, pages: Int*) = DB.autoCommit(implicit s =>
-      sql"UPDATE vote SET voted_at = TIMESTAMP($time) WHERE round_id = ${round.getId} AND page_id IN ($pages)".update.apply())
-    at("2026-11-01 10:00:00.123", 101, 102, 105)
-    at("2026-11-02 10:00:00.456", 103, 106)
-    at("2026-11-03 10:00:00", 107, 110)
+    val ids = files.map(_.pageId)
+    // the n-th files, from 1
+    def pages(ns: Int*) = ns.map(n => ids(n - 1))
+    def at(time: String, files: Seq[Long]) = DB.autoCommit(implicit s =>
+      sql"UPDATE vote SET voted_at = TIMESTAMP($time) WHERE round_id = ${round.getId} AND page_id IN ($files)".update.apply())
+    at("2026-11-01 10:00:00.123", pages(1, 2, 5))
+    at("2026-11-02 10:00:00.456", pages(3, 6))
+    at("2026-11-03 10:00:00", pages(7, 10))
+    val untimed = pages(11, 12)
     DB.autoCommit(implicit s =>
-      sql"UPDATE vote SET voted_at = NULL WHERE round_id = ${round.getId} AND page_id IN (111, 112)".update.apply())
-    round
+      sql"UPDATE vote SET voted_at = NULL WHERE round_id = ${round.getId} AND page_id IN ($untimed)".update.apply())
+    Paging(round, ids)
   }
 
   /** The juror's whole list as the galleries read it (one query, no paging). */
@@ -226,7 +258,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     RoundList(round, juror, filter = filter, order = order).query.list().map(_.pageId)
 
   /** [[GraphQLRoundsReadSpec]]'s fixture: [[Fixture]], the paging round ([[pagingRound]]) and `big`, a rated
-    * round of juror A in 10 with files 1001..1080.
+    * round of juror A in the fixture's contest with 80 files.
     */
-  case class WithPaging(rounds: Fixture, paging: Round, big: Round)
+  case class WithPaging(rounds: Fixture, paging: Paging, big: Round)
 }

@@ -4,6 +4,7 @@ import db.scalikejdbc._
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** A criteria round's per-criterion results (C3): [[CriteriaRate.averages]] (galleries, file
   * list, CSV, the large view for all the jurors) and [[CriteriaRate.ratesOfFile]] (the large
@@ -21,7 +22,7 @@ class CriteriaResultsSpec extends DbSpec {
       criterionIds = criteria))
 
   private def juror(contest: ContestJury, i: Int): User =
-    TestData.createAccount(User(s"Juror$i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id))
+    TestData.createAccount(User(s"Juror$i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id))
 
   /** The juror's vote of the file in the round, rated `rates` (criterion id -> rate) by the
     * app's writer: its rate their sum once all the round's criteria are rated (U5).
@@ -44,75 +45,79 @@ class CriteriaResultsSpec extends DbSpec {
 
   "per-criterion averages" should {
     "average each criterion over the votes rated in every criterion, leaving partly rated votes out (U5)" in {
-      val contest = createContests(1).head
+      val contest = newContest()
+      val Seq(file1, file2) = Unique.pageIds(2)
       val round = criteriaRound(contest)
       val Seq(a, b, c) = (1 to 3).map(juror(contest, _))
-      vote(10, a, round, Map(1L -> 8, 2L -> 6))
-      vote(10, b, round, Map(1L -> 6, 2L -> 9))
+      vote(file1, a, round, Map(1L -> 8, 2L -> 6))
+      vote(file1, b, round, Map(1L -> 6, 2L -> 9))
       // only one criterion rated: unrated (rate 0), its 2 is no part of criterion 1's average
-      val partial = vote(10, c, round, Map(1L -> 2))
+      val partial = vote(file1, c, round, Map(1L -> 2))
       rateOf(partial) === 0
       // a file only partly rated has no averages
-      vote(11, a, round, Map(2L -> 5))
+      vote(file2, a, round, Map(2L -> 5))
 
-      val averages = CriteriaRate.averages(round.getId, Seq(10L, 11L))
-      averages.keySet === Set(10L)
-      averages(10L) === Map(1L -> BigDecimal(7), 2L -> BigDecimal("7.5"))
+      val averages = CriteriaRate.averages(round.getId, Seq(file1, file2))
+      averages.keySet === Set(file1)
+      averages(file1) === Map(1L -> BigDecimal(7), 2L -> BigDecimal("7.5"))
     }
 
     "count a partly rated vote from before U5 (a rate above 0) by its rated criteria only" in {
-      val contest = createContests(1).head
+      val contest = newContest()
+      val file1 = Unique.pageIds(1).head
       val round = criteriaRound(contest)
       val Seq(a, b) = (1 to 2).map(juror(contest, _))
-      vote(10, a, round, Map(1L -> 8, 2L -> 6))
-      insertImagesFor(10)
+      vote(file1, a, round, Map(1L -> 8, 2L -> 6))
+      insertImagesFor(file1)
       // the old rule's sum of the rated criteria, with a pre-created row of 0 (Q2: not zeroed)
       val legacy = {
-        val id = sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (10, ${b.getId}, ${round.getId}, 4)"
+        val id = sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($file1, ${b.getId}, ${round.getId}, 4)"
           .updateAndReturnGeneratedKey.apply()
         sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 4), ($id, 2, 0)".update()
         id
       }
-      CriteriaRate.averages(round.getId, Seq(10L))(AutoSession)(10L) === Map(1L -> BigDecimal(6), 2L -> BigDecimal(6))
-      CriteriaRate.ratesOfFile(round.getId, 10L)(AutoSession)(legacy) === Map(1L -> 4)
+      CriteriaRate.averages(round.getId, Seq(file1))(AutoSession)(file1) === Map(1L -> BigDecimal(6), 2L -> BigDecimal(6))
+      CriteriaRate.ratesOfFile(round.getId, file1)(AutoSession)(legacy) === Map(1L -> 4)
     }
 
     "leave out the rates of another round's criteria, which a vote moved by setRound keeps" in {
-      val contest = createContests(1).head
+      val contest = newContest()
+      val file1 = Unique.pageIds(1).head
       val first = criteriaRound(contest, 1, Seq(1L, 2L))
       val second = criteriaRound(contest, 2, Seq(3L, 4L))
       val Seq(a, b) = (1 to 2).map(juror(contest, _))
-      val moved = vote(10, a, first, Map(1L -> 8, 2L -> 6))
-      vote(10, b, second, Map(3L -> 5, 4L -> 7))
-      TestVoteWrites.setRound(10, first.getId, second.getId)
+      val moved = vote(file1, a, first, Map(1L -> 8, 2L -> 6))
+      vote(file1, b, second, Map(3L -> 5, 4L -> 7))
+      TestVoteWrites.setRound(file1, first.getId, second.getId)
       // the moved vote is in the second round with its sum and the first round's rates
       sql"SELECT round_id, rate FROM vote WHERE id = $moved".map(rs => rs.long(1) -> rs.int(2)).single() must beSome(
         second.getId -> 14)
 
-      CriteriaRate.averages(second.getId, Seq(10L))(AutoSession) === Map(
-        10L -> Map(3L -> BigDecimal(5), 4L -> BigDecimal(7)))
-      CriteriaRate.averages(first.getId, Seq(10L))(AutoSession) === Map.empty
-      CriteriaRate.ratesOfFile(second.getId, 10L)(AutoSession).get(moved) must beNone
+      CriteriaRate.averages(second.getId, Seq(file1))(AutoSession) === Map(
+        file1 -> Map(3L -> BigDecimal(5), 4L -> BigDecimal(7)))
+      CriteriaRate.averages(first.getId, Seq(file1))(AutoSession) === Map.empty
+      CriteriaRate.ratesOfFile(second.getId, file1)(AutoSession).get(moved) must beNone
     }
 
     "read one juror's votes only, for that juror's list" in {
-      val contest = createContests(1).head
+      val contest = newContest()
+      val Seq(file1, file2) = Unique.pageIds(2)
       val round = criteriaRound(contest)
       val Seq(a, b) = (1 to 2).map(juror(contest, _))
-      vote(10, a, round, Map(1L -> 8, 2L -> 6))
-      vote(10, b, round, Map(1L -> 2, 2L -> 4))
-      vote(11, b, round, Map(1L -> 3, 2L -> 3))
-      CriteriaRate.averages(round.getId, Seq(10L, 11L), Some(a.getId))(AutoSession) ===
-        Map(10L -> Map(1L -> BigDecimal(8), 2L -> BigDecimal(6)))
-      CriteriaRate.averages(round.getId, Seq(10L, 11L), Some(b.getId))(AutoSession) ===
-        Map(10L -> Map(1L -> BigDecimal(2), 2L -> BigDecimal(4)), 11L -> Map(1L -> BigDecimal(3), 2L -> BigDecimal(3)))
+      vote(file1, a, round, Map(1L -> 8, 2L -> 6))
+      vote(file1, b, round, Map(1L -> 2, 2L -> 4))
+      vote(file2, b, round, Map(1L -> 3, 2L -> 3))
+      CriteriaRate.averages(round.getId, Seq(file1, file2), Some(a.getId))(AutoSession) ===
+        Map(file1 -> Map(1L -> BigDecimal(8), 2L -> BigDecimal(6)))
+      CriteriaRate.averages(round.getId, Seq(file1, file2), Some(b.getId))(AutoSession) ===
+        Map(file1 -> Map(1L -> BigDecimal(2), 2L -> BigDecimal(4)), file2 -> Map(1L -> BigDecimal(3), 2L -> BigDecimal(3)))
     }
 
     "read the files in chunks, and none for no files" in {
-      val contest = createContests(1).head
+      val contest = newContest()
       val round = criteriaRound(contest)
       val a = juror(contest, 1)
-      val pageIds = (1L to (CriteriaRate.AveragesChunk + 2).toLong)
+      val pageIds = Unique.pageIds(CriteriaRate.AveragesChunk + 2)
       insertImagesFor(pageIds: _*)
       val ids = pageIds.map { p =>
         sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($p, ${a.getId}, ${round.getId}, 10)"
@@ -127,22 +132,24 @@ class CriteriaResultsSpec extends DbSpec {
     }
 
     "be none for a round without criteria" in {
-      val contest = createContests(1).head
+      val contest = newContest()
+      val file1 = Unique.pageIds(1).head
       val plain = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = Round.ratesById(10)))
-      CriteriaResults.of(plain, Seq(10L), 0) === CriteriaResults.empty
+      CriteriaResults.of(plain, Seq(file1), 0) === CriteriaResults.empty
     }
   }
 
   "each juror's criteria rates of a file" should {
     "be the rated criteria of each vote, also a partly rated one's" in {
-      val contest = createContests(1).head
+      val contest = newContest()
+      val Seq(file1, file2) = Unique.pageIds(2)
       val round = criteriaRound(contest)
       val Seq(a, b, c) = (1 to 3).map(juror(contest, _))
-      val full = vote(10, a, round, Map(1L -> 8, 2L -> 6))
-      val partial = vote(10, b, round, Map(2L -> 3))
-      vote(10, c, round, Map.empty)
-      vote(11, a, round, Map(1L -> 1, 2L -> 1))
-      CriteriaRate.ratesOfFile(round.getId, 10L)(AutoSession) === Map(full -> Map(1L -> 8, 2L -> 6),
+      val full = vote(file1, a, round, Map(1L -> 8, 2L -> 6))
+      val partial = vote(file1, b, round, Map(2L -> 3))
+      vote(file1, c, round, Map.empty)
+      vote(file2, a, round, Map(1L -> 1, 2L -> 1))
+      CriteriaRate.ratesOfFile(round.getId, file1)(AutoSession) === Map(full -> Map(1L -> 8, 2L -> 6),
         partial -> Map(2L -> 3))
     }
   }

@@ -21,6 +21,7 @@ import services.jobs.{Job, JobError, JobJdbc}
 import services.jobs.{JobScheduler, NewJob, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
 import testkit.TestData
+import testkit.Unique
 
 import java.io.{File, PrintWriter}
 import java.lang.{Double => JDouble, Long => JLong}
@@ -404,15 +405,16 @@ object WritePathStress {
   private def seedFixture(): Fixture = {
     implicit val session: DBSession = AutoSession
     val rnd = new Random(seed)
-    val contest = TestData.insertContest(Some(1L), "Stress", 2026, "Ukraine")
-    TestDb.setSource(1L, Some("Images from Stress"))
-    val categoryId = ContestJuryJdbc.findById(1L).flatMap(_.categoryId).get
+    val contest = TestData.insertContest(None, "Stress", 2026, "Ukraine")
+    TestDb.setSource(contest.getId, Some("Images from Stress"))
+    val categoryId = ContestJuryJdbc.findById(contest.getId).flatMap(_.categoryId).get
     val jurors = (1 to jurorCount).map { i =>
-      TestData.createAccountIn(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), Some("h"), contest.id,
+      TestData.createAccountIn(User(s"Juror $i", Unique.email(s"juror$i"), None, Set("jury"), Some("h"), contest.id,
         wikiAccount = Some(s"Juror $i")))
     }
-    val admin = TestData.createAccountIn(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
-    // every 40th file is by juror 1: a conflict of interest
+    val admin = TestData.createAccountIn(User("Admin", Unique.email("admin"), None, Set("admin"), Some("h"), contest.id))
+    // every 40th file is by juror 1: a conflict of interest. Page ids 1..imageCount: the harness seeds a database of
+    // its own for each variant (truncated first), and a seed's monuments follow from them
     val images = (1 to imageCount).map { i =>
       Image(i.toLong, s"File:Stress $i.jpg", Some(s"https://upload.example/$i.jpg"), None, 640, 480,
         Some(monument(rnd, i.toLong)), author = if (i % 40 == 0) Some("Juror 1") else Some(s"Author ${i % 97}"))

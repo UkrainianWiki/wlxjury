@@ -14,6 +14,7 @@ import services.jobs.{JobJdbc, NewJob}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.time.Year
 import java.util.Base64
@@ -30,32 +31,23 @@ class GraphQLRoundsSpec extends AppDbSpec {
 
   import GraphQLRoundsFixture.{
     account,
-    adminEmail,
     codes,
     data,
     deniedAs,
     errors,
-    gql,
     idsQuery,
-    images,
+    imagesIn,
     imagesQuery,
-    inactiveEmail,
-    jurorAEmail,
-    jurorBEmail,
     jurorRows,
     messages,
     missingAs,
-    organizerEmail,
-    outsiderEmail,
     pageIdsOf,
     pageInfo,
     pagingRound,
     post,
     ratesOf,
-    rootEmail,
     roundQuery,
     setUp,
-    stat,
     statQuery,
     userId,
     wholeList,
@@ -75,7 +67,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.rated}".update.apply()
-        val result = stat(app, organizerEmail, f.rated)
+        val result = f.stat(app, f.organizerEmail, f.rated)
         jurorRows(result).values.map(_._6).toSeq === Seq("STOPPED")
         (data(result, "roundStat") \ "noActiveJuror").as[Boolean] === true
       }
@@ -84,12 +76,13 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "apply the conflict-of-interest rule: an organizer who is a juror of the open round sees others' progress, not their votes" in {
       testDbApp { app =>
         val f = setUp()
-        val organizer = User.findByEmail(organizerEmail).head
+        val organizer = User.findByEmail(f.organizerEmail).head
         TestData.addRoundUsers(Round.findById(f.binary).get,
           Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
-        TestData.insertVotes(Seq(Vote(1, organizer.getId, f.binary, 1), Vote(2, organizer.getId, f.binary, 0)))
-        val (a, b) = (userId(jurorAEmail), userId(jurorBEmail))
-        val open = stat(app, organizerEmail, f.binary)
+        TestData.insertVotes(
+          Seq(Vote(f.file(1), organizer.getId, f.binary, 1), Vote(f.file(2), organizer.getId, f.binary, 0)))
+        val (a, b) = (userId(f.jurorAEmail), userId(f.jurorBEmail))
+        val open = f.stat(app, f.organizerEmail, f.binary)
         jurorRows(open) === Map(
           a -> ((6, 3, None, None, None, "ACTIVE")),
           b -> ((6, 3, None, None, None, "ACTIVE")),
@@ -97,21 +90,21 @@ class GraphQLRoundsSpec extends AppDbSpec {
         (data(open, "roundStat") \ "selectedFiles").toOption must beSome(JsNull: JsValue)
         // once the round is stopped, the rule no longer applies
         sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply()
-        jurorRows(stat(app, organizerEmail, f.binary))(a) === ((6, 3, None, Some(2), Some(1), "ACTIVE"))
+        jurorRows(f.stat(app, f.organizerEmail, f.binary))(a) === ((6, 3, None, Some(2), Some(1), "ACTIVE"))
       }
     }
 
     "answer another contest's round, an inactive member's and a missing round as NOT_FOUND, the denials logged" in {
       testDbApp { app =>
         val f = setUp()
-        deniedAs("roundStat", "NOT_FOUND")(stat(app, outsiderEmail, f.binary))
-        deniedAs("roundStat", "NOT_FOUND")(stat(app, adminEmail, f.other20))
-        deniedAs("roundStat", "NOT_FOUND")(stat(app, inactiveEmail, f.binary))
-        missingAs("roundStat")(stat(app, adminEmail, 999999))
-        missingAs("roundStat")(gql(app, statQuery, adminEmail, Json.obj("id" -> "x")))
+        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.outsiderEmail, f.binary))
+        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.adminEmail, f.otherRound))
+        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.inactiveEmail, f.binary))
+        missingAs("roundStat")(f.stat(app, f.adminEmail, 999999))
+        missingAs("roundStat")(f.gql(app, statQuery, f.adminEmail, Json.obj("id" -> "x")))
         // a deleted round is a missing one
         sql"UPDATE round SET deleted_at = NOW() WHERE id = ${f.rated}".update.apply()
-        missingAs("roundStat")(stat(app, adminEmail, f.rated))
+        missingAs("roundStat")(f.stat(app, f.adminEmail, f.rated))
       }
     }
   }
@@ -121,8 +114,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "keep a stopped juror's round, STOPPED" in {
       testDbApp { app =>
         val f = setUp()
-        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply()
-        (data(gql(app, roundQuery(f.binary), jurorBEmail), "round") \ "myStatus").as[String] === "STOPPED"
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(f.jurorBEmail)}".update.apply()
+        (data(f.gql(app, roundQuery(f.binary), f.jurorBEmail), "round") \ "myStatus").as[String] === "STOPPED"
       }
     }
   }
@@ -136,16 +129,16 @@ class GraphQLRoundsSpec extends AppDbSpec {
 
     def seriesSetUp(): Series = {
       val thisYear = Year.now().getValue
-      val root = account(rootEmail, root = true)
-      val seriesId = ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+      val root = account(Unique.email("root"), root = true)
+      val seriesId = ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
         .toOption.get
       val now = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
       ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
-      val seriesAdmin = account("seriesadmin@example.com")
+      val seriesAdmin = account(Unique.email("seriesadmin"))
       TestData.addMembership(seriesAdmin.getId, now, "organizer")
       SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None).toOption.get
       TestData.removeMembership(seriesAdmin.getId, now)
-      val juror = account(jurorAEmail)
+      val juror = account(Unique.email("juror-a"))
       TestData.addMembership(juror.getId, now, User.JURY_ROLE)
       def round(number: Long, jurors: Seq[User]) = {
         val r = TestData.insertRound(Round(None, number, Some(s"round $number"), now, active = true))
@@ -154,7 +147,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
       }
       val free = round(1, Seq(juror))
       val coi = round(2, Seq(seriesAdmin, juror))
-      val images = (1 to 3).map(i => Image(i.toLong, s"File:S$i.jpg", None, None, 640, 480, None))
+      val images = Unique.pageIds(3).zip(1 to 3).map { case (id, i) =>
+        Image(id, s"File:S$i.jpg", None, None, 640, 480, None)
+      }
       TestData.insertImages(images)
       TestData.insertVotes(images.flatMap(i =>
         Seq(Vote(i, juror, free, 1), Vote(i, juror, coi, -1),
@@ -189,12 +184,12 @@ class GraphQLRoundsSpec extends AppDbSpec {
 
     "continue after a page's last file where it was when the page was read, whatever votes came after" in {
       testDbApp { app =>
-        setUp()
-        val round = pagingRound()
-        val a = userId(jurorAEmail)
+        val f = setUp()
+        val round = pagingRound(f).round
+        val a = userId(f.jurorAEmail)
         // by rate: the page's last file voted down after the page was read
         val before = wholeList(round, a, VoteFilter.All, ListOrder.ByRate)
-        val page1 = images(app, jurorAEmail, round.getId, order = Some("RATE"), first = Some(4), query = idsQuery)
+        val page1 = f.images(app, f.jurorAEmail, round.getId, order = Some("RATE"), first = Some(4), query = idsQuery)
         pageIdsOf(page1) === before.take(4)
         sql"UPDATE vote SET rate = -1 WHERE round_id = ${round.getId} AND page_id = ${before(3)}".update.apply()
         // the next pages up to the last: each with a page of files and a new cursor while there are more, at most
@@ -210,7 +205,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
           while (more) {
             requests += 1
             if (requests > bound) stop(s"more than $bound requests: the cursor never reached the last page")
-            val r = images(app, jurorAEmail, round.getId, order = Some(order), filter = filter, first = Some(3),
+            val r = f.images(app, f.jurorAEmail, round.getId, order = Some(order), filter = filter, first = Some(3),
               after = cursor,
               query = idsQuery)
             val page = pageIdsOf(r)
@@ -236,7 +231,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
 
         // the unrated tab: its first page voted, the next page starts at the next unrated file
         val unrated = wholeList(round, a, VoteFilter.Unrated, ListOrder.FileOrder)
-        val u1 = images(app, jurorAEmail, round.getId, filter = Some("UNRATED"), first = Some(2), query = idsQuery)
+        val u1 = f.images(app, f.jurorAEmail, round.getId, filter = Some("UNRATED"), first = Some(2), query = idsQuery)
         pageIdsOf(u1) === unrated.take(2)
         sql"UPDATE vote SET rate = 4 WHERE round_id = ${round.getId} AND page_id IN (${unrated.take(2)})".update.apply()
         rest(pageInfo(u1)._1, "FILE", Some("UNRATED")) === unrated.drop(2)
@@ -246,32 +241,34 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "refuse a cursor that is no cursor, or one of another list, and clamp the page size to 1..200" in {
       testDbApp { app =>
         val f = setUp()
-        val round = pagingRound()
+        val round = pagingRound(f).round
         // each refusal of a cursor of another list here proves one field roundImages passes to ImageCursor.decode
         // (ImageCursorUnitSpec has the rule's cases)
-        val garbage = images(app, jurorAEmail, round.getId, after = Some("garbage"))
+        val garbage = f.images(app, f.jurorAEmail, round.getId, after = Some("garbage"))
         messages(garbage) === Seq("bad_cursor")
         codes(garbage) === Seq("BAD_INPUT")
-        val fileCursor = pageInfo(images(app, jurorAEmail, round.getId, first = Some(2), query = idsQuery))._1.get
+        val fileCursor = pageInfo(f.images(app, f.jurorAEmail, round.getId, first = Some(2), query = idsQuery))._1.get
         // another order: by rate has more columns than file order; by vote time the other way the same ones, so only
         // the order the cursor names refuses it
-        messages(images(app, jurorAEmail, round.getId, order = Some("RATE"), after = Some(fileCursor))) === Seq(
+        messages(f.images(app, f.jurorAEmail, round.getId, order = Some("RATE"), after = Some(fileCursor))) === Seq(
           "bad_cursor")
         val latestCursor =
-          pageInfo(images(app, jurorAEmail, round.getId, order = Some("LATEST_VOTE"), first = Some(2), query = idsQuery))
+          pageInfo(
+            f.images(app, f.jurorAEmail, round.getId, order = Some("LATEST_VOTE"), first = Some(2), query = idsQuery))
             ._1.get
-        messages(images(app, jurorAEmail, round.getId, order = Some("OLDEST_VOTE"), after = Some(latestCursor))) ===
+        messages(f.images(app, f.jurorAEmail, round.getId, order = Some("OLDEST_VOTE"), after = Some(latestCursor))) ===
           Seq("bad_cursor")
-        messages(images(app, jurorAEmail, round.getId, filter = Some("UNRATED"), after = Some(fileCursor))) === Seq(
+        messages(f.images(app, f.jurorAEmail, round.getId, filter = Some("UNRATED"), after = Some(fileCursor))) === Seq(
           "bad_cursor")
         // another round's list of the same juror, order and tab
-        val otherRound = images(app, jurorAEmail, f.rated, after = Some(fileCursor))
+        val otherRound = f.images(app, f.jurorAEmail, f.rated, after = Some(fileCursor))
         messages(otherRound) === Seq("bad_cursor")
         codes(otherRound) === Seq("BAD_INPUT")
         // another juror's list
-        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, userId(jurorBEmail), "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, userId(f.jurorBEmail), "jury", active = true)))
         messages(
-          images(app, organizerEmail, round.getId, user = Some(userId(jurorBEmail)), after = Some(fileCursor))) ===
+          f.images(app, f.organizerEmail, round.getId, user = Some(userId(f.jurorBEmail)),
+            after = Some(fileCursor))) ===
           Seq("bad_cursor")
         // a cursor of the juror's list, its values tampered: another slice of the same list, never an error
         val tampered = {
@@ -281,21 +278,25 @@ class GraphQLRoundsSpec extends AppDbSpec {
             Json.stringify(json ++ Json.obj("k" -> (Seq(JsString("80-361-0002' OR 1=1 --")) ++ k.tail))).getBytes(
               "UTF-8"))
         }
-        val slice = images(app, jurorAEmail, round.getId, after = Some(tampered), query = idsQuery)
+        val slice = f.images(app, f.jurorAEmail, round.getId, after = Some(tampered), query = idsQuery)
         errors(slice) must beEmpty
-        val list = wholeList(round, userId(jurorAEmail), VoteFilter.All, ListOrder.FileOrder).toSet
+        val list = wholeList(round, userId(f.jurorAEmail), VoteFilter.All, ListOrder.FileOrder).toSet
         pageIdsOf(slice).filterNot(list) must beEmpty
-        pageIdsOf(images(app, jurorAEmail, round.getId, first = Some(0), query = idsQuery)) must haveSize(1)
+        pageIdsOf(f.images(app, f.jurorAEmail, round.getId, first = Some(0), query = idsQuery)) must haveSize(1)
         // more files than the cap: a page asked of 1000 is 200, with more after it, the rest on the next
-        val juror = User.findByEmail(jurorAEmail).head
-        val large = TestData.insertRound(Round(None, 6, Some("large"), 10, rates = Round.ratesById(5), active = true))
+        val juror = User.findByEmail(f.jurorAEmail).head
+        val large =
+          TestData.insertRound(Round(None, 6, Some("large"), f.contest, rates = Round.ratesById(5), active = true))
         TestData.addRoundUsers(large, Seq(RoundUser(large.getId, juror.getId, "jury", active = true)))
         val total = RoundQueries.MaxImagePage + 5
-        val files = (1 to total).map(i => Image(5000L + i, s"File:L$i.jpg", None, None, 800, 600, Some(f"80-361-$i%04d")))
+        val files = Unique.pageIds(total).zip(1 to total).map { case (id, i) =>
+          Image(id, s"File:L$i.jpg", None, None, 800, 600, Some(f"80-361-$i%04d"))
+        }
         TestData.insertImages(files)
         TestData.insertVotes(files.map(image => Vote(image, juror, large, 0)))
-        val big = images(app, jurorAEmail, large.getId, first = Some(1000), query = idsQuery)
-        val next = images(app, jurorAEmail, large.getId, first = Some(1000), after = pageInfo(big)._1, query = idsQuery)
+        val big = f.images(app, f.jurorAEmail, large.getId, first = Some(1000), query = idsQuery)
+        val next =
+          f.images(app, f.jurorAEmail, large.getId, first = Some(1000), after = pageInfo(big)._1, query = idsQuery)
         (RoundQueries.MaxImagePage === 200) and (GraphQLSchema.MaxPageSize === 200) and
           ((pageIdsOf(big).size, pageInfo(big)._2) === ((200, true))) and
           ((pageIdsOf(next).size, pageInfo(next)._2) === ((5, false))) and
@@ -309,32 +310,32 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "apply the conflict-of-interest rule: an organizer who is a juror of the open round gets their own votes only" in {
       testDbApp { app =>
         val f = setUp()
-        val organizer = User.findByEmail(organizerEmail).head
+        val organizer = User.findByEmail(f.organizerEmail).head
         TestData.addRoundUsers(Round.findById(f.binary).get,
           Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
-        TestData.insertVotes(Seq(Vote(1, organizer.getId, f.binary, 1)))
-        ratesOf(images(app, organizerEmail, f.binary)) === Seq(1L -> 1)
-        deniedAs("roundImages", "FORBIDDEN")(images(app, organizerEmail, f.binary, user = Some(userId(jurorAEmail))))
+        TestData.insertVotes(Seq(Vote(f.file(1), organizer.getId, f.binary, 1)))
+        ratesOf(f.images(app, f.organizerEmail, f.binary)) === Seq(f.file(1) -> 1)
+        deniedAs("roundImages", "FORBIDDEN")(f.images(app, f.organizerEmail, f.binary, user = Some(userId(f.jurorAEmail))))
         sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply()
-        ratesOf(images(app, organizerEmail, f.binary, user = Some(userId(jurorAEmail)))).size === 6
+        ratesOf(f.images(app, f.organizerEmail, f.binary, user = Some(userId(f.jurorAEmail)))).size === 6
       }
     }
 
     "answer a stopped juror and a juror of a round being created with CONFLICT round_closed and the state, not a denial" in {
       testDbApp { app =>
         val f = setUp()
-        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply()
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(f.jurorBEmail)}".update.apply()
         def state(as: String, round: Long) = {
-          val ((r, authz), access) = withLog("round.access")(withLog("security.authz")(images(app, as, round)))
+          val ((r, authz), access) = withLog("round.access")(withLog("security.authz")(f.images(app, as, round)))
           (data(r, "roundImages") === JsNull) and (codes(r) === Seq("CONFLICT")) and
             (messages(r) === Seq("round_closed")) and
             (authz must beEmpty) and (access must haveSize(1)) and
             ((errors(r).head \ "extensions" \ "reason").as[String] must beOneOf("juror_stopped", "round_distributing"))
         }
-        state(jurorBEmail, f.binary)
-        (errors(images(app, jurorBEmail, f.binary)).head \ "extensions" \ "reason").as[String] === "juror_stopped"
-        state(jurorAEmail, f.distributing)
-        (errors(images(app, jurorAEmail, f.distributing)).head \ "extensions" \ "reason").as[
+        state(f.jurorBEmail, f.binary)
+        (errors(f.images(app, f.jurorBEmail, f.binary)).head \ "extensions" \ "reason").as[String] === "juror_stopped"
+        state(f.jurorAEmail, f.distributing)
+        (errors(f.images(app, f.jurorAEmail, f.distributing)).head \ "extensions" \ "reason").as[
           String] === "round_distributing"
       }
     }
@@ -345,15 +346,15 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "answer a retired contest's round as NOT_FOUND to its admin (logged), not to root" in {
       testDbApp { app =>
         val f = setUp()
-        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 10".update.apply()
-        val a = Some(userId(jurorAEmail))
-        deniedAs("round", "NOT_FOUND")(gql(app, roundQuery(f.binary), adminEmail))
-        deniedAs("roundStat", "NOT_FOUND")(stat(app, adminEmail, f.binary))
-        deniedAs("roundImages", "NOT_FOUND")(images(app, adminEmail, f.binary, user = a))
-        deniedAs("roundImages", "NOT_FOUND")(images(app, jurorAEmail, f.binary))
-        (data(gql(app, roundQuery(f.binary), rootEmail), "round") \ "id").as[String] === f.binary.toString
-        (data(stat(app, rootEmail, f.binary), "roundStat") \ "totalFiles").as[Int] === 6
-        ratesOf(images(app, rootEmail, f.binary, user = a)).size === 6
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${f.contest}".update.apply()
+        val a = Some(userId(f.jurorAEmail))
+        deniedAs("round", "NOT_FOUND")(f.gql(app, roundQuery(f.binary), f.adminEmail))
+        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.adminEmail, f.binary))
+        deniedAs("roundImages", "NOT_FOUND")(f.images(app, f.adminEmail, f.binary, user = a))
+        deniedAs("roundImages", "NOT_FOUND")(f.images(app, f.jurorAEmail, f.binary))
+        (data(f.gql(app, roundQuery(f.binary), f.rootEmail), "round") \ "id").as[String] === f.binary.toString
+        (data(f.stat(app, f.rootEmail, f.binary), "roundStat") \ "totalFiles").as[Int] === 6
+        ratesOf(f.images(app, f.rootEmail, f.binary, user = a)).size === 6
       }
     }
 
@@ -361,10 +362,11 @@ class GraphQLRoundsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         sql"UPDATE round SET deleted_at = NOW() WHERE id = ${f.binary}".update.apply()
-        missingAs("round")(gql(app, roundQuery(f.binary), adminEmail))
-        missingAs("roundImages")(images(app, jurorAEmail, f.binary))
-        missingAs("roundImages")(images(app, adminEmail, f.binary, user = Some(userId(jurorAEmail))))
-        missingAs("image")(gql(app, imageQuery, jurorAEmail, Json.obj("r" -> f.binary.toString, "p" -> "1")))
+        missingAs("round")(f.gql(app, roundQuery(f.binary), f.adminEmail))
+        missingAs("roundImages")(f.images(app, f.jurorAEmail, f.binary))
+        missingAs("roundImages")(f.images(app, f.adminEmail, f.binary, user = Some(userId(f.jurorAEmail))))
+        missingAs("image")(
+          f.gql(app, imageQuery, f.jurorAEmail, Json.obj("r" -> f.binary.toString, "p" -> f.file(1).toString)))
       }
     }
 
@@ -374,11 +376,12 @@ class GraphQLRoundsSpec extends AppDbSpec {
         sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply()
         def reasons(result: Future[Result]) =
           (codes(result), messages(result), errors(result).map(e => (e \ "extensions" \ "reason").as[String]))
-        reasons(images(app, jurorAEmail, f.binary)) === ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_stopped")))
-        reasons(gql(app, imageQuery, jurorAEmail, Json.obj("r" -> f.binary.toString, "p" -> "1"))) ===
+        reasons(f.images(app, f.jurorAEmail, f.binary)) === ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_stopped")))
+        reasons(
+          f.gql(app, imageQuery, f.jurorAEmail, Json.obj("r" -> f.binary.toString, "p" -> f.file(1).toString))) ===
           ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_stopped")))
         // the organisers see a stopped round's files
-        ratesOf(images(app, organizerEmail, f.binary, user = Some(userId(jurorAEmail)))).size === 6
+        ratesOf(f.images(app, f.organizerEmail, f.binary, user = Some(userId(f.jurorAEmail)))).size === 6
 
         // the rated round paused by a rebalance: frozen while open, the job holding its key
         val rated = Round.findById(f.rated).get
@@ -387,38 +390,39 @@ class GraphQLRoundsSpec extends AppDbSpec {
           NewJob(RoundRebalanceHandler.Kind,
             Some(rated.contestId), Some("round"), rated.id,
             Some(RoundDistributionHandler.dedupeKey(f.rated)),
-            params = Json.obj("roundId" -> f.rated, "add" -> userId(jurorBEmail)),
+            params = Json.obj("roundId" -> f.rated, "add" -> userId(f.jurorBEmail)),
             state = Json.obj("frozen" -> Seq(f.rated))),
           owner = None)(AutoSession)
-        reasons(images(app, jurorAEmail, f.rated)) === ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_paused")))
-        reasons(gql(app, imageQuery, jurorAEmail, Json.obj("r" -> f.rated.toString, "p" -> "1"))) ===
+        reasons(f.images(app, f.jurorAEmail, f.rated)) === ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_paused")))
+        reasons(f.gql(app, imageQuery, f.jurorAEmail, Json.obj("r" -> f.rated.toString, "p" -> f.file(1).toString))) ===
           ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_paused")))
-        ratesOf(images(app, organizerEmail, f.rated, user = Some(userId(jurorAEmail)))).size === 6
+        ratesOf(f.images(app, f.organizerEmail, f.rated, user = Some(userId(f.jurorAEmail)))).size === 6
       }
     }
 
     "apply the conflict-of-interest rule to root as a juror of the open round, and to image" in {
       testDbApp { app =>
         val f = setUp()
-        val root = User.findByEmail(rootEmail).head
-        val organizer = User.findByEmail(organizerEmail).head
+        val root = User.findByEmail(f.rootEmail).head
+        val organizer = User.findByEmail(f.organizerEmail).head
         TestData.addRoundUsers(Round.findById(f.binary).get,
           Seq(RoundUser(f.binary, root.getId, "jury", active = true),
             RoundUser(f.binary, organizer.getId, "organizer", active = true)))
-        TestData.insertVotes(Seq(Vote(1, root.getId, f.binary, -1), Vote(1, organizer.getId, f.binary, 1)))
-        val a = userId(jurorAEmail)
-        ratesOf(images(app, rootEmail, f.binary)) === Seq(1L -> -1)
-        deniedAs("roundImages", "FORBIDDEN")(images(app, rootEmail, f.binary, user = Some(a)))
-        def image(as: String, user: Option[Long]) = gql(app, imageQuery, as,
-          Json.obj("r" -> f.binary.toString, "p" -> "1") ++ user.fold(Json.obj())(u => Json.obj("u" -> u.toString)))
-        (data(image(organizerEmail, None), "image") \ "vote" \ "rate").as[Int] === 1
-        deniedAs("image", "FORBIDDEN")(image(organizerEmail, Some(a)))
-        deniedAs("image", "FORBIDDEN")(image(rootEmail, Some(a)))
+        TestData.insertVotes(Seq(Vote(f.file(1), root.getId, f.binary, -1), Vote(f.file(1), organizer.getId, f.binary, 1)))
+        val a = userId(f.jurorAEmail)
+        ratesOf(f.images(app, f.rootEmail, f.binary)) === Seq(f.file(1) -> -1)
+        deniedAs("roundImages", "FORBIDDEN")(f.images(app, f.rootEmail, f.binary, user = Some(a)))
+        def image(as: String, user: Option[Long]) = f.gql(app, imageQuery, as,
+          Json.obj("r" -> f.binary.toString, "p" -> f.file(1).toString) ++ user.fold(Json.obj())(u =>
+            Json.obj("u" -> u.toString)))
+        (data(image(f.organizerEmail, None), "image") \ "vote" \ "rate").as[Int] === 1
+        deniedAs("image", "FORBIDDEN")(image(f.organizerEmail, Some(a)))
+        deniedAs("image", "FORBIDDEN")(image(f.rootEmail, Some(a)))
         // the round's statistics: their own row's votes only
-        (data(stat(app, rootEmail, f.binary), "roundStat") \ "selectedFiles").toOption must beSome(JsNull: JsValue)
+        (data(f.stat(app, f.rootEmail, f.binary), "roundStat") \ "selectedFiles").toOption must beSome(JsNull: JsValue)
         // a juror stopped on the round: image tells the state too
-        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply()
-        val stopped = image(jurorBEmail, None)
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(f.jurorBEmail)}".update.apply()
+        val stopped = image(f.jurorBEmail, None)
         (codes(stopped), (errors(stopped).head \ "extensions" \ "reason").as[String]) === (("CONFLICT" :: Nil,
           "juror_stopped"))
       }
@@ -429,18 +433,18 @@ class GraphQLRoundsSpec extends AppDbSpec {
 
     "follow the derived Admin role from a session, own votes only in the open round they judge; nothing from a token" in {
       testDbApp { app =>
-        val root = account(rootEmail, root = true)
+        val root = account(Unique.email("root"), root = true)
         val thisYear = Year.now().getValue
         val seriesId =
-          ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val now = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
         ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
-        val seriesAdmin = account("seriesadmin@example.com")
+        val seriesAdmin = account(Unique.email("seriesadmin"))
         TestData.addMembership(seriesAdmin.getId, now, "organizer")
         SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None).toOption.get
         TestData.removeMembership(seriesAdmin.getId, now)
-        val juror = account(jurorAEmail)
+        val juror = account(Unique.email("juror-a"))
         TestData.addMembership(juror.getId, now, User.JURY_ROLE)
         def round(number: Long, jurors: Seq[User]) = {
           val r = TestData.insertRound(Round(None, number, Some(s"round $number"), now, active = true))
@@ -449,15 +453,17 @@ class GraphQLRoundsSpec extends AppDbSpec {
         }
         val free = round(1, Seq(juror))
         val coi = round(2, Seq(seriesAdmin, juror))
-        val files = (1 to 3).map(i => Image(i.toLong, s"File:S$i.jpg", None, None, 640, 480, None))
+        val files = Unique.pageIds(3).zip(1 to 3).map { case (id, i) =>
+          Image(id, s"File:S$i.jpg", None, None, 640, 480, None)
+        }
         TestData.insertImages(files)
         TestData.insertVotes(files.flatMap(i =>
           Seq(Vote(i, juror, free, 1), Vote(i, juror, coi, -1),
             Vote(i, seriesAdmin, coi, 0))))
-        val session = Some(Seq(Secured.UserName -> seriesAdmin.email, Secured.CurrentContestId -> now.toString))
-        ratesOf(images(app, "", free.getId, user = Some(juror.getId), session = session)).map(_._2) === Seq(1, 1, 1)
-        ratesOf(images(app, "", coi.getId, session = session)).map(_._2) === Seq(0, 0, 0)
-        deniedAs("roundImages", "FORBIDDEN")(images(app, "", coi.getId, user = Some(juror.getId), session = session))
+        val session = Seq(Secured.UserName -> seriesAdmin.email, Secured.CurrentContestId -> now.toString)
+        ratesOf(imagesIn(app, session, free.getId, user = Some(juror.getId))).map(_._2) === Seq(1, 1, 1)
+        ratesOf(imagesIn(app, session, coi.getId)).map(_._2) === Seq(0, 0, 0)
+        deniedAs("roundImages", "FORBIDDEN")(imagesIn(app, session, coi.getId, user = Some(juror.getId)))
         val token = Seq(AUTHORIZATION -> s"Bearer ${TestData.createApiToken(seriesAdmin.getId, "cli", Some(90))}")
         deniedAs("roundImages", "NOT_FOUND")(post(app, imagesQuery, headers = token,
           variables = Json.obj("round" -> free.getId.toString, "user" -> juror.getId.toString)))
