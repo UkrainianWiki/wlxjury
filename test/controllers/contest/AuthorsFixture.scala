@@ -36,8 +36,8 @@ private[contest] object AuthorsFixture {
     * organizer and a round of its own. On empty tables.
     */
   def build(): Fixture = {
-    val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
-    val b = TestData.insertContest(None, "WLE", 2026, "Ukraine")
+    val a = TestData.insertContest("WLM", 2026, "Ukraine")
+    val b = TestData.insertContest("WLE", 2026, "Ukraine")
     def user(name: String, role: String, contest: Option[ContestJury], account: Option[String] = None) =
       TestData.createAccount(
         User(name, Unique.email(name.toLowerCase), None, Set(role), contestId = contest.flatMap(_.id),

@@ -90,7 +90,7 @@ class RoundImageReadParitySpec extends DbSpec {
     */
   private def setUp(seed: Int): (Seq[Long], Seq[Long]) = {
     val pages = Unique.pageIds(60)
-    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val rounds = (1 to 4).map(n =>
       TestData.insertRound(Round(None, n, contestId = contest.getId, active = n != 4)).getId)
     val jurors = (1 to 5).map(n =>

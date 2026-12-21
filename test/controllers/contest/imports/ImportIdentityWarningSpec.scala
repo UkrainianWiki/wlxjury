@@ -43,7 +43,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
 
   /** An old international WLE 2020 contest (the Nepal case), with its admin. */
   private def fixture(source: Option[String] = None, email: String = Unique.email("admin")): (ContestJury, User) = {
-    val contest = TestData.insertContest(None, "Wiki Loves Earth", 2020, "", images = source)
+    val contest = TestData.insertContest("Wiki Loves Earth", 2020, "", images = source)
     val admin = TestData.createAccount(User("Admin", email, None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
@@ -90,7 +90,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           .get === JsNull
         (contentAsJson(check(app, contest, admin, "")) \ "warning").get === JsNull
 
-        val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "")
+        val other = TestData.insertContest("Wiki Loves Earth", 2026, "")
         // the admin is the fixture's; the inactive member has the role "no" here
         val cast =
           AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRole(), admin = false,

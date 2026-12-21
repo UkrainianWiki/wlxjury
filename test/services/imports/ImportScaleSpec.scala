@@ -89,7 +89,7 @@ class ImportScaleSpec extends DbSpec {
           super.files(pageIds, info, text)
         }
       }
-      val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine",
+      val contest = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine",
         monumentIdTemplate = Some("Monument Ukraine"))
       val handler = new ImageImportHandler(commons, Configuration("jobs.commonsImport.pageSize" -> pageSize))
       val scheduler = new JobScheduler(Seq(handler),

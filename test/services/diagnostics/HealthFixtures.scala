@@ -48,7 +48,7 @@ object HealthFixtures {
       : ContestJury = {
     // category ids are reused after a truncation: the country cache must not keep another's
     CountryFilesCache.clear()
-    val contest = TestData.insertContest(None, name, year, country)
+    val contest = TestData.insertContest(name, year, country)
     val categoryId = TestData.findOrInsertCategory(ImageService.ownCategory(contest.getId))
     TestData.setContestSource(contest.getId, source)
     TestData.setContestCategory(contest.getId, categoryId)

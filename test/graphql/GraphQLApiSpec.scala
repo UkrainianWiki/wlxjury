@@ -313,7 +313,7 @@ class GraphQLApiSpec extends AppDbSpec {
       def series(name: String) =
         ContestSeries.createSeriesTx(Unique.name(name), Some("wlm"), Some(name), None, root.getId).toOption.get
       def contest(seriesId: Long, year: Int, country: String) = {
-        val c = TestData.insertContest(None, "Wiki Loves Monuments", year, country)
+        val c = TestData.insertContest("Wiki Loves Monuments", year, country)
         ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
         c.getId
       }

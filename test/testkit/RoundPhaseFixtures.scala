@@ -51,49 +51,37 @@ trait RoundPhaseFixtures { self: TestDb =>
     *    example's; the specs of its files compute them so), titled `File:<tag> <n>.jpg`;
     *  - the emails `<account>.<tag>@example.com`, the tag the contest's name and country with a suffix no other
     *    call has (`wlm-ukraine-<n>`), and root one of its own at `root.<tag>@example.com` (testing practices §1.9a);
-    *  - `plain`: as the round form's specs not moved yet make theirs: the files numbered from 1
-    *    (`File:Image1.jpg`), the emails fixed (`admin@example.com`, root `root@example.com`, made once), the
-    *    organizer made before the admin;
     *  - `jurors`: how many (`juror1`, `juror2`, …); `organizer`, `adminJuror`, `root`: whether to make them;
     *  - `other`: another contest (name, country), made right after this one, and its admin (`other-admin`), made last.
     */
   def phaseContest(name: String = "WLM", country: String = "Ukraine", files: Int = 8, smallFiles: Int = 4,
-      plain: Boolean = false, jurors: Int = 2, organizer: Boolean = true, adminJuror: Boolean = true,
+      jurors: Int = 2, organizer: Boolean = true, adminJuror: Boolean = true,
       root: Boolean = true, other: Option[(String, String)] = None)(implicit session: DBSession): PhaseContest = {
-    val contest = TestData.insertContest(None, name, 2026, country)
+    val contest = TestData.insertContest(name, 2026, country)
     val otherContest = other.map { case (otherName, otherCountry) =>
-      TestData.insertContest(None, otherName, 2026, otherCountry)
+      TestData.insertContest(otherName, 2026, otherCountry)
     }
     val tag = s"${name.toLowerCase}-${country.toLowerCase}${Unique.tag()}"
     TestDb.setSource(contest.getId, Some(s"Category:$name images"))
     require(files < 1000, s"files $files: the page ids of the next contest's")
-    val first = if (plain) 0L else 1000L * contest.getId
+    val first = 1000L * contest.getId
     val imgs = (1L to files.toLong).map { i =>
-      val file = if (plain) s"File:Image$i.jpg" else s"File:$tag $i.jpg"
+      val file = s"File:$tag $i.jpg"
       if (i <= smallFiles) Image(first + i, file, None, None, 1000, 800, Some(s"80-361-000$i"))
       else Image(first + i, file, None, None, 3000, 2000, Some(s"80-361-000$i"))
     }
     addContestFiles(contest.getId, imgs)
     def member(account: String, role: String, in: ContestJury = contest) = {
-      val email = if (plain) s"$account@example.com" else s"$account.$tag@example.com"
+      val email = s"$account.$tag@example.com"
       TestData.createAccount(User(email, email, None, Set(role), Some(TestPasswords.secretHash), in.id))
     }
     val jurorAccounts = (1 to jurors).map(i => member(s"juror$i", "jury"))
-    val rootEmail = if (plain) "root@example.com" else s"root.$tag@example.com"
-    def newRoot = TestData.createAccount(User(rootEmail, rootEmail, roles = Set(User.ROOT_ROLE), password = Some("hash")))
-    // the plain contest's root is shared by the example's contests; any other is the contest's own
-    val rootAccount =
-      Option.when(root)(if (plain) User.findByEmail(rootEmail).headOption.getOrElse(newRoot) else newRoot)
-    val (admin, adminJurorAccount, organizerAccount) =
-      if (plain) {
-        val organizerAccount = Option.when(organizer)(member("organizer", "organizer"))
-        val admin = member("admin", "admin")
-        (admin, Option.when(adminJuror)(member("adminjuror", "admin")), organizerAccount)
-      } else {
-        val admin = member("admin", "admin")
-        val adminJurorAccount = Option.when(adminJuror)(member("adminjuror", "admin"))
-        (admin, adminJurorAccount, Option.when(organizer)(member("organizer", "organizer")))
-      }
+    val rootEmail = s"root.$tag@example.com"
+    val rootAccount = Option.when(root)(
+      TestData.createAccount(User(rootEmail, rootEmail, roles = Set(User.ROOT_ROLE), password = Some("hash"))))
+    val admin = member("admin", "admin")
+    val adminJurorAccount = Option.when(adminJuror)(member("adminjuror", "admin"))
+    val organizerAccount = Option.when(organizer)(member("organizer", "organizer"))
     val otherAdmin = otherContest.map(member("other-admin", "admin", _))
     PhaseContest(contestDao.findById(contest.getId).get, admin, adminJurorAccount, organizerAccount, jurorAccounts,
       rootAccount, otherContest, otherAdmin)

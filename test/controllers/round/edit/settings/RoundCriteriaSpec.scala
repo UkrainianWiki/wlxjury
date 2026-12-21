@@ -42,8 +42,8 @@ class RoundCriteriaSpec extends AppDbSpec {
     * juror who is also contest B's admin; contest B with its own admin; a root.
     */
   private def fixture(): Fixture = {
-    val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-    val b = TestData.insertContest(None, "WLM", 2024, "Poland")
+    val a = TestData.insertContest("WLE", 2024, "Ukraine")
+    val b = TestData.insertContest("WLM", 2024, "Poland")
     TestDb.setSource(a.getId, Some("Category:WLE images"))
     val cast = AuthzCast(a.getId, b.getId, jurors = Seq("juror1", "juror2"), tag = Unique.tag())
     val jurors = cast.create().jurors

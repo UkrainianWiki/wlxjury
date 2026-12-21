@@ -75,16 +75,19 @@ object CriteriaResultsBenchmark {
 
   private def seed(): Round = {
     val rnd = new Random(42)
-    TestData.insertContest(Some(1), "Bench", 2026, "Ukraine")
+    val contest = TestData.insertContest("Bench", 2026, "Ukraine")
     val users = (1 to jurors).map { i =>
       TestData.createAccountIn(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"),
-        contestId = Some(1)))
+        contestId = contest.id))
         .getId
     }
     val criteria = (1 to criteriaCount).map(_.toLong)
-    val round = Round(None, 1, Some("Criteria"), 1, rates = Round.ratesById(10), active = true, criterionIds = criteria)
+    val round =
+      Round(None, 1, Some("Criteria"), contest.getId, rates = Round.ratesById(10), active = true,
+        criterionIds = criteria)
     val created = TestData.insertRound(round)
-    val plain = TestData.insertRound(Round(None, 2, Some("Plain"), 1, rates = Round.ratesById(10), active = true))
+    val plain =
+      TestData.insertRound(Round(None, 2, Some("Plain"), contest.getId, rates = Round.ratesById(10), active = true))
     val pageIds = (1L to (files + noiseFiles).toLong)
     pageIds.grouped(5000).foreach(chunk =>
       TestData.insertImages(chunk.map(p =>

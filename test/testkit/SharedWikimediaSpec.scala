@@ -67,10 +67,16 @@ class SharedWikimediaSpec extends AppDbSpec {
   private def fileCheck(app: Application): FileCheck =
     Await.result(app.injector.instanceOf[CommonsFileCheck].check(file, 10.seconds), 15.seconds)
 
-  /** "Count new files" of a round whose category rule is [[category]], over the contest's files 501-503. */
-  private def newFilesInCategory(app: Application): Long = {
+  /** Three page ids of the example's own ([[Unique.pageIds]]): the files of [[newFilesInCategory]]'s contest, which
+    * the example's category fakes name.
+    */
+  private def ownPages(): Seq[Long] = Unique.pageIds(3)
+
+  /** "Count new files" of a round whose category rule is [[category]], over a contest of the files of `pages`. */
+  private def newFilesInCategory(app: Application, pages: Seq[Long]): Long = {
     val contest = TestData.createContest()
-    TestData.addToContestCategory(contest.getId, TestData.createFiles(Seq(501L, 502L, 503L))(_ => "01-101-0001"))
+    val files = pages.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some("01-101-0001")))
+    TestData.addContestFiles(contest.getId, files)
     val round =
       TestData.insertRound(Round(None, 1, Some("Wired"), contest.getId, category = Some(category), active = true))
     app.injector.instanceOf[RoundService].newFilesCount(round.getId)
@@ -209,10 +215,11 @@ class SharedWikimediaSpec extends AppDbSpec {
     "answer the app's services from the example's fakes" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(file)))
       val lists = new FakeMonumentListSource()
-      testDbAppFaking(Fakes.commons(commons).withMonumentLists(lists).withCategoryFiles(categoryFiles(501L, 502L))) {
+      val pages = ownPages()
+      testDbAppFaking(Fakes.commons(commons).withMonumentLists(lists).withCategoryFiles(categoryFiles(pages.take(2): _*))) {
         implicit app =>
           (fileCheck(app) === FileCheck.Unchanged) and (commons.detailCalls.get === 1) and
-            (newFilesInCategory(app) === 2L) and
+            (newFilesInCategory(app, pages) === 2L) and
             (commonsDelegate(app) must beSome(be_==(commons: CommonsSource))) and
             (listsDelegate(app) must beSome(be_==(lists: MonumentListSource)))
       }
@@ -220,7 +227,7 @@ class SharedWikimediaSpec extends AppDbSpec {
 
     "be reset by the cleanup to refusing" in {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil)).withMonumentLists(new FakeMonumentListSource())
-        .withCategoryFiles(categoryFiles(501L))) { implicit app =>
+        .withCategoryFiles(categoryFiles(ownPages().head))) { implicit app =>
         SharedTestDb.truncateAll()
         (SharedWikimedia.fakes === Fakes()) and
           (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))) and
@@ -243,12 +250,13 @@ class SharedWikimediaSpec extends AppDbSpec {
     }
 
     "have the category files of Count new files forgotten by the cleanup" in {
-      testDbAppFaking(Fakes.offline.withCategoryFiles(categoryFiles(501L, 502L))) { implicit app =>
-        val first = newFilesInCategory(app)
+      val pages = ownPages()
+      testDbAppFaking(Fakes.offline.withCategoryFiles(categoryFiles(pages.take(2): _*))) { implicit app =>
+        val first = newFilesInCategory(app, pages)
         SharedTestDb.truncateAll()
-        SharedWikimedia.set(Fakes.offline.withCategoryFiles(categoryFiles(503L)))
+        SharedWikimedia.set(Fakes.offline.withCategoryFiles(categoryFiles(pages(2))))
         // kept files would count 2 again
-        (first === 2L) and (newFilesInCategory(app) === 1L)
+        (first === 2L) and (newFilesInCategory(app, pages) === 1L)
       }
     }
 

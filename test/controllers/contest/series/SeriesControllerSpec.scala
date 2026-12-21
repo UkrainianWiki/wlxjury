@@ -46,7 +46,7 @@ class SeriesControllerSpec extends AppDbSpec {
     "refuse everyone but root, writing nothing; signed out, the login page" in {
       testDbApp { implicit app =>
         SharedTestDb.truncateAll()
-        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Nepal")
+        val contest = TestData.insertContest("Wiki Loves Monuments", 2025, "Nepal")
         val root = createRoot()
         val seriesName = Unique.name("Wiki Loves Monuments in Nepal")
         val seriesId = ContestSeries.createSeriesTx(seriesName, Some("wlm"), Some("Nepal"), None,
@@ -86,7 +86,7 @@ class SeriesControllerSpec extends AppDbSpec {
     "be reached from the Manage series link next to the contests page's Series menu, root's only" in {
       testDbApp { implicit app =>
         SharedTestDb.truncateAll()
-        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Nepal")
+        val contest = TestData.insertContest("Wiki Loves Monuments", 2025, "Nepal")
         val root = createRoot()
         val page = Jsoup.parse(contentAsString(send(GET, "/contests", Some(root))))
         val link = page.select("#contests-manage-series a")
@@ -112,8 +112,8 @@ class SeriesControllerSpec extends AppDbSpec {
         val root = createRoot()
         // live series' names are unique (series.live_name): the names root gives, tagged
         val (wle, wlm) = (Unique.name("Wiki Loves Earth in Ukraine"), Unique.name("WLM in Ukraine"))
-        val y24 = TestData.insertContest(None, "Wiki Loves Monuments", 2024, "Ukraine")
-        val y25 = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
+        val y24 = TestData.insertContest("Wiki Loves Monuments", 2024, "Ukraine")
+        val y25 = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine")
         val created =
           send(POST, "/admin/series", Some(root), "name" -> wle, "contestType" -> "wle",
             "country" -> "Ukraine")
@@ -128,7 +128,7 @@ class SeriesControllerSpec extends AppDbSpec {
 
         // y24 left out by unticking it
         // what root didn't see is refused, nothing written: a contest not in the proposal, another series offered
-        val other = TestData.insertContest(None, "Wiki Loves Earth", 2025, "Nepal")
+        val other = TestData.insertContest("Wiki Loves Earth", 2025, "Nepal")
         for (form <- Seq(
             Seq("p" -> "wlm:ua", "existing.wlm:ua" -> "none", "c.wlm:ua" -> other.getId.toString),
             Seq("p" -> "wlm:ua", "existing.wlm:ua" -> "7", "c.wlm:ua" -> y25.getId.toString),
@@ -184,7 +184,7 @@ class SeriesControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         SharedTestDb.truncateAll()
         val root = createRoot()
-        val ticked = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
+        val ticked = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine")
         // the same type, country and year, flagged only by its round's files (Armenia's)
         val files = Unique.pageIds(10)
         val host = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Ukraine",
@@ -211,11 +211,11 @@ class SeriesControllerSpec extends AppDbSpec {
         SharedTestDb.truncateAll()
         val root = createRoot()
         val year = Year.now().getValue
-        val now = TestData.insertContest(None, "Wiki Loves Monuments", year, "Nepal")
-        val last = TestData.insertContest(None, "Wiki Loves Monuments", year - 1, "Nepal")
-        val old = TestData.insertContest(None, "Wiki Loves Monuments", year - 4, "Nepal")
-        val loose = TestData.insertContest(None, "Wiki Loves Earth", year, "Nepal")
-        val gone = TestData.insertContest(None, "Wiki Loves Earth", year - 1, "Nepal")
+        val now = TestData.insertContest("Wiki Loves Monuments", year, "Nepal")
+        val last = TestData.insertContest("Wiki Loves Monuments", year - 1, "Nepal")
+        val old = TestData.insertContest("Wiki Loves Monuments", year - 4, "Nepal")
+        val loose = TestData.insertContest("Wiki Loves Earth", year, "Nepal")
+        val gone = TestData.insertContest("Wiki Loves Earth", year - 1, "Nepal")
         val seriesName = Unique.name("Wiki Loves Monuments in Nepal")
         val series = ContestSeries.createSeriesTx(seriesName, Some("wlm"), Some("Nepal"), None,
           root.getId).toOption.get

@@ -51,7 +51,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
     val seriesId = ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
       .toOption.get
-    val contest = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal")
+    val contest = TestData.insertContest("Wiki Loves Monuments", thisYear, "Nepal")
     val c = contest.getId
     ContestSeries.setSeries(c, Some(seriesId), root.getId, None)
     TestDb.setSource(c, Some(s"Images from ${contest.name} $thisYear"))

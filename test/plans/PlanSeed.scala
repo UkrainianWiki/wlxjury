@@ -99,9 +99,9 @@ object PlanSeed {
 
   /** Creates the contests, accounts, rounds and votes; returns the corner and the timings. */
   def seed(c: Connection, mode: Mode = SeedMode, fillerRounds: Int = FillerRounds): (Corner, Timings) = {
-    val contest = TestData.insertContest(None, "Query plans: corner", 2026, "Corner")
+    val contest = TestData.insertContest("Query plans: corner", 2026, "Corner")
     TestDb.setSource(contest.getId, Some("Category:Query plan corner"))
-    val fillerContest = TestData.insertContest(None, "Query plans: filler", 2026, "Filler")
+    val fillerContest = TestData.insertContest("Query plans: filler", 2026, "Filler")
 
     val juror =
       TestData.createAccount(User("Corner juror", "corner-juror@plans.test", None, Set("jury"), contestId = contest.id))
@@ -224,7 +224,7 @@ object PlanSeed {
     import org.intracer.wmua.{Image, Vote}
     import scalikejdbc.DB
 
-    val contest = TestData.insertContest(None, "Query plans: vote moves", 2026, "Moves")
+    val contest = TestData.insertContest("Query plans: vote moves", 2026, "Moves")
     val jurors = (1 to 3).map(i =>
       TestData.createAccount(
         User(s"Moves juror $i", s"moves-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))

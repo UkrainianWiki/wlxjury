@@ -35,7 +35,7 @@ class RoundListMonumentSpec extends DbSpec {
     * 7 unrated of M.
     */
   private def fixture(specialNomination: Option[String] = None): Fixture = {
-    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = Round.binaryRound, active = true,
       specialNomination = specialNomination))
     def juror(name: String) =

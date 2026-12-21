@@ -39,7 +39,7 @@ class SeriesAdminsSpec extends DbSpec {
       ContestSeries.createSeriesTx(Unique.name("Wiki Loves Monuments in Nepal"), Some("wlm"), Some("Nepal"),
         None, actor.getId).toOption.get
     val contests = years.map { y =>
-      val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
+      val c = TestData.insertContest("Wiki Loves Monuments", y, "Nepal")
       ContestSeries.setSeries(c.getId, Some(sid), actor.getId, None) must beRight
       c
     }

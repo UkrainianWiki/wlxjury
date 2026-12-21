@@ -36,7 +36,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
   /** A contest with a binary round whose juror has a file of each of `monumentIds`, page ids `pageIds` ascending. */
   private def fixture(name: String, country: String, year: Int, template: Option[String], monumentIds: Seq[String])
       : Fixture = {
-    val contest = TestData.insertContest(None, name, year, country, monumentIdTemplate = template)
+    val contest = TestData.insertContest(name, year, country, monumentIdTemplate = template)
     def user(role: String) =
       TestData.createAccount(User(role, Unique.email(role), None, Set(role), contestId = contest.id))
     val Seq(admin, juror) = Seq("admin", "jury").map(user)

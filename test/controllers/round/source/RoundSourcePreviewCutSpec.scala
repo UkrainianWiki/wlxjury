@@ -55,7 +55,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec {
     * id, known only after the app's Commons is.
     */
   private def setUp(files: Seq[Long]): Built = {
-    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:WLM images"))
     addContestFiles(contest.getId, files.zipWithIndex.map { case (id, i) => image(id, i + 1) })
     val jurors = (1 to 3).map(i => member(Unique.email(s"juror$i"), "jury", contest.getId))

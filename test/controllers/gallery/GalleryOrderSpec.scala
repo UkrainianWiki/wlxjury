@@ -24,7 +24,7 @@ class GalleryOrderSpec extends AppDbSpec {
 
   /** A round of `rates` with 20 of the juror's files, unrated, their page ids ascending in file order. */
   private def fixture(rates: Rates = Round.ratesById(5)): Fixture = {
-    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Ukraine")
     val juror = TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), contestId = contest.id))
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))

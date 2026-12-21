@@ -28,7 +28,7 @@ class WikiLinkSourceSpec extends AppDbSpec {
   }
 
   private def fixture(): (ContestJury, User) = {
-    val contest = TestData.insertContest(None, "Wiki Loves Earth", 2020, "Brazil")
+    val contest = TestData.insertContest("Wiki Loves Earth", 2020, "Brazil")
     val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }

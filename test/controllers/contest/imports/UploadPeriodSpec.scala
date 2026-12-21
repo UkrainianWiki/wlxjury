@@ -28,8 +28,8 @@ class UploadPeriodSpec extends AppDbSpec {
       inactive: User)
 
   private def fixture(): Fixture = {
-    val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Ukraine")
-    val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
+    val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Ukraine")
+    val other = TestData.insertContest("Wiki Loves Earth", 2026, "Nepal")
     // the inactive member: an admin of the other contest whose membership in this one has no role
     val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
       root = false, tag = Unique.tag()).create()

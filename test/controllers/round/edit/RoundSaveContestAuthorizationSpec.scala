@@ -335,7 +335,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         val seriesId =
           ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val seriesContest = TestData.insertContest(None, "Wiki Loves Monuments", Year.now().getValue, "Nepal")
+        val seriesContest = TestData.insertContest("Wiki Loves Monuments", Year.now().getValue, "Nepal")
         ContestSeries.setSeries(seriesContest.getId, Some(seriesId), root.getId, None) must beRight
         val series = account(Unique.email("series"), "organizer", seriesContest.getId)
         SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight

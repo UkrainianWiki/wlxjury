@@ -120,7 +120,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
             AutoSession)
 
           // Create contest + link images so startDownload finds them
-          val contestId = TestData.insertContest(None, "WLE E2E", 2025, "Bolivia").getId
+          val contestId = TestData.insertContest("WLE E2E", 2025, "Bolivia").getId
           TestDb.setSource(contestId,
             Some("Category:Images from Wiki Loves Earth 2025 in Bolivia"))
           TestData.addContestFiles(contestId, images)

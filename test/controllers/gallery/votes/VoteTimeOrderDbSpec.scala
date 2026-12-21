@@ -95,7 +95,7 @@ private[votes] object VoteTimeOrderFixture extends TestDb {
     * 7 untimed, 8 timed +3 s. `rate(i)` is file i's rate.
     */
   def fixture(rates: Rates, rate: Int => Int): Fixture = {
-    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Ukraine")
     val juror = TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), contestId = contest.id))
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))

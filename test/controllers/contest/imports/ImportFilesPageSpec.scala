@@ -29,7 +29,7 @@ class ImportFilesPageSpec extends AppDbSpec {
     testDbAppFaking(Fakes.offline)(body)
 
   private def fixture(): (ContestJury, User) = {
-    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest("WLE", 2024, "Ukraine")
     val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
@@ -66,7 +66,7 @@ class ImportFilesPageSpec extends AppDbSpec {
     "say that an import left behind a list the contest shared with others" in {
       withFakeCommons { implicit app =>
         val (contest, admin) = fixture()
-        val other = TestData.insertContest(None, "WLE", 2024, "Armenia")
+        val other = TestData.insertContest("WLE", 2024, "Armenia")
         // the two contests' list is one category, as a source set by title once made it
         val shared = TestData.findOrInsertCategory("Category:Shared")
         Seq(contest, other).foreach(c => TestData.setContestCategory(c.getId, shared))
@@ -109,7 +109,7 @@ class ImportFilesPageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val (contest, admin) = fixture()
         // another contest's import holds its own button, never this contest's
-        val other = TestData.insertContest(None, "WLE", 2024, "Armenia")
+        val other = TestData.insertContest("WLE", 2024, "Armenia")
         HealthFixtures.importJob(other, source, ImportState(), status = JobStatus.Running)
 
         def page(): Document = Jsoup.parse(contentAsString(route(app, filesPage(contest.getId, admin)).get))

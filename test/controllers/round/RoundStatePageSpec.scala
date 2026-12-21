@@ -28,7 +28,7 @@ class RoundStatePageSpec extends AppDbSpec {
     * they are a juror too (a round_user row and a vote).
     */
   private def fixture(round: Long => Round): Fixture = {
-    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest("WLE", 2024, "Ukraine")
     val pageId = Unique.pageIds(1).head
     val juror = TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), contestId = contest.id))
     TestData.insertImages(Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("UA-1"))))
@@ -240,7 +240,7 @@ class RoundStatePageSpec extends AppDbSpec {
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
         val stranger =
           TestData.createAccount(User("Other", Unique.email("other"), None, Set("jury"), contestId = Some(f.contestId)))
-        val elsewhere = TestData.insertContest(None, "WLM", 2024, "Poland")
+        val elsewhere = TestData.insertContest("WLM", 2024, "Poland")
         val foreign =
           TestData.createAccount(User("Foreign", Unique.email("foreign"), None, Set("jury"), contestId = elsewhere.id))
         val (codes, logs) = LogCapture("round.access", "security.authz") {

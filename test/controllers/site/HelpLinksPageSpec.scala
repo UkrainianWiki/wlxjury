@@ -31,7 +31,7 @@ class HelpLinksPageSpec extends AppDbSpec {
       juror: User, pageIds: Seq[Long])
 
   private def fixture(): Fixture = {
-    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Ukraine")
     val previous = TestData.insertRound(Round(None, 1, Some("Round 1"), contest.getId, rates = Round.binaryRound))
     val round =
       TestData.insertRound(Round(None, 2, Some("Round 2"), contest.getId, active = true, rates = Round.ratesById(5)))

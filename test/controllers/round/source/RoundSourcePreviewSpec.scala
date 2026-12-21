@@ -779,7 +779,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
             ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
               .toOption.get
           val Seq(old, now) = Seq(2019, thisYear).map { y =>
-            val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
+            val c = TestData.insertContest("Wiki Loves Monuments", y, "Nepal")
             ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
             TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
             val imgs =

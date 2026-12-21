@@ -30,7 +30,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
     * of the first two; and another contest's round; the four images last.
     */
   private def fixture(): (ContestJury, User, Seq[Long], Round, Round, Round, Seq[Image]) = {
-    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest("WLE", 2024, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:WLE images"))
     val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
@@ -44,7 +44,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
     for (img <- images.take(2); juror <- jurors)
       TestData.insertVote(img.pageId, rate = 0, juryId = juror, roundId = second.getId)
     val other =
-      TestData.insertRound(Round(None, 1, Some("Elsewhere"), TestData.insertContest(None, "WLM", 2024, "Ukraine").getId))
+      TestData.insertRound(Round(None, 1, Some("Elsewhere"), TestData.insertContest("WLM", 2024, "Ukraine").getId))
     (contest, admin, jurors, first, second, other, images)
   }
 

@@ -18,17 +18,11 @@ import java.time.ZonedDateTime
   * }}}
   *
   * Contests take the ids the database assigns and accounts emails no other example has ([[Unique]]), so a spec
-  * reads them from what the fixture returns; `adminContestAt` is the fixed-id path of the specs not moved yet.
+  * reads them from what the fixture returns; there is no path to a contest of an id the spec picks.
   *
   * An authorization spec's cast is `AuthzCast`; accounts that are the example's point (a performer matrix, accounts that collide) stay in the example.
   */
 object Fixtures {
-
-  /** The admin's email in [[adminContestAt]], and the name of an admin named by its email. */
-  val AdminEmail = "admin@example.com"
-
-  /** Root's email in [[adminContestAt]], and the name of a root named by its email. */
-  val RootEmail = "root@example.com"
 
   /** What [[adminContest]] built: the contests (the admin's first), its admin, root and jurors. */
   final case class AdminContest(contests: Seq[ContestJury], adminAccount: Option[User], rootAccount: Option[User],
@@ -74,18 +68,6 @@ object Fixtures {
       named, verified, password, unusablePassword, root, rootEmail.getOrElse(Unique.email("root")),
       jurors.map(name => name -> Unique.email(name.toLowerCase, "example.org")))
   }
-
-  /** [[adminContest]] with the contest ids given (contest 10 unless given; `alsoAdminOf`: ids) and fixed emails
-    * (`admin@example.com`, `root@example.com`, a juror "K" at `k@example.org`): the path of the specs not yet moved to
-    * the database's ids; a new spec takes [[adminContest]] (testing practices §1.9a).
-    */
-  def adminContestAt(contests: Seq[Long] = Seq(10L), alsoAdminOf: Seq[Long] = Nil, admin: Boolean = true,
-      adminEmail: String = AdminEmail, adminName: Option[String] = None, named: Boolean = false,
-      verified: Boolean = true, password: Option[String] = Some("secret"),
-      unusablePassword: Boolean = false, root: Boolean = false, rootEmail: String = RootEmail,
-      jurors: Seq[String] = Nil): AdminContest =
-    build(Db.createContests(contests: _*), alsoAdminOf, admin, adminEmail, adminName, named, verified, password,
-      unusablePassword, root, rootEmail, jurors.map(name => name -> s"${name.toLowerCase}@example.org"))
 
   private def build(created: Seq[ContestJury], alsoAdminOf: Seq[Long], admin: Boolean, adminEmail: String,
       adminName: Option[String], named: Boolean, verified: Boolean, password: Option[String],

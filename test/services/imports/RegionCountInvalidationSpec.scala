@@ -19,7 +19,7 @@ class RegionCountInvalidationSpec extends DbSpec {
 
   /** A contest of its own, its source a category of its own. */
   private def contest(): ContestJury =
-    TestData.insertContest(None, "WLE", 2015, "Ukraine", images = Some(s"Category:Files${Unique.tag()}"),
+    TestData.insertContest("WLE", 2015, "Ukraine", images = Some(s"Category:Files${Unique.tag()}"),
       monumentIdTemplate = Some(template))
 
   /** A file whose text has its monument id. */

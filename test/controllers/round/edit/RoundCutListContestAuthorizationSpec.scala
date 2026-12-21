@@ -149,7 +149,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val seriesId =
           ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val nepal = TestData.insertContest(None, "Wiki Loves Monuments", Year.now().getValue, "Nepal")
+        val nepal = TestData.insertContest("Wiki Loves Monuments", Year.now().getValue, "Nepal")
         ContestSeries.setSeries(nepal.getId, Some(seriesId), root.getId, None) must beRight
         val series = account(Unique.email("series"), "organizer", nepal.getId)
         SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight

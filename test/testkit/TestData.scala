@@ -53,19 +53,24 @@ object TestData {
   /** A contest, by default "WLM" of 2026 in Ukraine (a national contest with regions). */
   def createContest(name: String = "WLM", year: Int = 2026, country: String = "Ukraine")(implicit session: DBSession =
         AutoSession): ContestJury =
-    insertContest(None, name, year, country)
+    insertContest(name, year, country)
 
-  /** A contest inserted as given ([[ContestJuryJdbc.create]]), in the caller's session, else the auto session. */
-  def insertContest(id: Option[Long], name: String, year: Int, country: String, images: Option[String] = None,
+  /** A contest inserted as given ([[ContestJuryJdbc.create]]), with the id the database assigns, in the caller's
+    * session, else the auto session. It takes no id: a fixture has no path to a contest of an id it picks (testing
+    * practices §1.9a).
+    */
+  def insertContest(name: String, year: Int, country: String, images: Option[String] = None,
       categoryId: Option[Long] = None, monumentIdTemplate: Option[String] = None, campaign: Option[String] = None)(
       implicit session: DBSession = AutoSession): ContestJury =
-    ContestJuryJdbc.create(id, name, year, country, images, categoryId, monumentIdTemplate, campaign)
+    ContestJuryJdbc.create(None, name, year, country, images, categoryId, monumentIdTemplate, campaign)
 
   /** Contests inserted as given, in one batch ([[ContestJuryJdbc.batchInsert]]), in the caller's session, else the auto
-    * session.
+    * session: without ids, which the database assigns (testing practices §1.9a); a contest with an id fails.
     */
-  def insertContests(contests: Seq[ContestJury])(implicit session: DBSession = AutoSession): Seq[Int] =
+  def insertContests(contests: Seq[ContestJury])(implicit session: DBSession = AutoSession): Seq[Int] = {
+    require(contests.forall(_.id.isEmpty), "contests without ids: the database assigns them (testing practices §1.9a)")
     ContestJuryJdbc.batchInsert(contests)
+  }
 
   /** The contest's eligible upload period and timezone ([[ContestJuryJdbc.setUploadPeriod]]), in the caller's session,
     * else the auto session.
@@ -271,16 +276,6 @@ object TestData {
     images
   }
 
-  /** Files `File:Image<id>.jpg` of the page ids given, of `width`×`height` (640×480 unless given), each with its
-    * monument id, inserted: the fixed page ids of the specs not yet moved to [[newFiles]].
-    */
-  def createFiles(ids: Seq[Long], width: Int = 640, height: Int = 480)(monumentId: Long => String)(
-      implicit session: DBSession = AutoSession): Seq[Image] = {
-    val images = ids.map(id => Image(id, s"File:Image$id.jpg", None, None, width, height, Some(monumentId(id))))
-    ImageJdbc.batchInsert(images)
-    images
-  }
-
   /** The files put into the contest's own category (as its import does), the category made its files' one. */
   def addToContestCategory(contestId: Long, images: Seq[Image])(implicit session: DBSession = AutoSession): Unit = {
     val categoryId = CategoryJdbc.findOrInsert(ImageService.ownCategory(contestId))
@@ -289,7 +284,7 @@ object TestData {
   }
 
   /** A spec's own files (their titles, sizes, monuments and authors as its examples read them) inserted and put into
-    * the contest's own category ([[addToContestCategory]]); the files [[createFiles]] makes are in the category
+    * the contest's own category ([[addToContestCategory]]); the files [[newFiles]] makes are in the category
     * with `addToContestCategory`.
     */
   def addContestFiles(contestId: Long, images: Seq[Image])(implicit session: DBSession = AutoSession): Seq[Image] = {
