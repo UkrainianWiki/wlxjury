@@ -3143,8 +3143,11 @@ refusal record, the schedulers' buffers) can be counted only once the ids no lon
 - `play-sequential` (decided 2026-12-22: drop it): `parallel-specs`' first PR filters Play's specs2
   `sequential true` out of `Test / testOptions` (it is what keeps every spec's examples one at a time today,
   including the 14 `RollbackDbSpec` files this plan counted as parallel), and in the same PR the bases (`DbSpec`,
-  `AppSpec`, `RollbackDbSpec`) declare `sequential` themselves; a package's PR then drops it for its converted
-  specs, and a spec that keeps it gives the reason the guard requires (the explicit-sessions plan's §7).
+  `AppSpec`, `RollbackDbSpec`) declare `sequential` themselves, and so does every specs2 spec that extends none of
+  them (a plain `Specification`, such as `SeriesProposalsSpec`, whose fixture counter isn't synchronized), listed
+  from the code in that PR and kept in step by the guard, unless it is shown to share no mutable state; a package's
+  PR then drops it for its converted specs, and a spec that keeps it gives the reason the guard requires (the
+  explicit-sessions plan's §7).
 
 ## 13. sbt 1.13 and Scala 2.13.18: results (2026-12-18)
 
