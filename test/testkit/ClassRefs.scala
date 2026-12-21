@@ -7,7 +7,7 @@ import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
 import scala.jdk.CollectionConverters._
 
-/** What the compiled test classes refer to, read from their bytecode with ASM (no class is loaded or run): for each
+/** What the compiled test classes refer to, read from their bytecode with ASM (no class is run): for each
   * method, the methods it calls (a lambda's body counts as called where the lambda is made), the fields it reads or
   * writes, the classes it makes or names, and its string constants. [[testkit.SerialGroupSpec]] follows the calls
   * from each spec to what it reaches.
@@ -44,9 +44,10 @@ object ClassRefs {
 
   /** The methods `roots` reach through the calls among `classes`, each with the method that reached it first (`None`
     * for a root), so that a hit can name its path. A call to a method of a test class reaches its implementation
-    * there or in a parent; a lambda's body is
-    * reached where the lambda is made; a class made (`new`) has its constructor and the methods it overrides reached,
-    * since those are called from elsewhere (an object: its constructor, made once by its own static initializer); any
+    * there or in a parent; a lambda's body is reached where the lambda is made; a class made (`new`) has its
+    * constructor and the methods it overrides reached, since those are called from elsewhere (an object: its
+    * constructor, made once by its own static initializer; a parent outside the test classes is loaded, not
+    * initialised, to read its methods); any
     * member reached runs its class's static initializer, and an object's constructor. An abstract method called is
     * not followed to its implementations: those a spec runs are its own (the roots) or in a class it makes.
     * The methods of a class `stop` names are not followed (the test bases' and the shared fixtures' own code,

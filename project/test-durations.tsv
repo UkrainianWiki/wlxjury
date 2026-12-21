@@ -409,6 +409,7 @@
 0.5	services.site.PasswordHasherSpec
 0.0	testkit.DbWritesSpec
 0.3	testkit.FixtureIdsSpec
+7.6	testkit.SerialGroupSpec
 0.2	testkit.UniqueSpec
 1.3	views.bs.BsFormHelpersSpec
 0.1	views.bs.CategorySuggestViewSpec
