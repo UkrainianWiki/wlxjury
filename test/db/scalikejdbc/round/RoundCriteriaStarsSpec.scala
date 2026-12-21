@@ -1,6 +1,7 @@
 package db.scalikejdbc
 package round
 
+import scalikejdbc.DBSession
 import testkit.RollbackDbSpec
 import testkit.TestData
 
@@ -11,6 +12,10 @@ import testkit.TestData
 class RoundCriteriaStarsSpec extends RollbackDbSpec {
 
   private val rated = Round(None, 1, contestId = 1, rates = Round.ratesById(10))
+
+  /** The round inserted in a contest of its own ([[TestDb.newContest]]). */
+  private def insertRated(round: Round)(implicit session: DBSession): Round =
+    TestData.insertRound(round.copy(contestId = newContest().getId))
 
   "a round's number of stars" should {
     "be its rates without criteria, halved in half stars" in {
@@ -52,9 +57,9 @@ class RoundCriteriaStarsSpec extends RollbackDbSpec {
 
   "a round's criteria count" should {
     "be the round's criteria, none without them, whatever its votes' rates" in new AutoRollbackDb {
-      val plain = TestData.insertRound(rated)
-      val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L)))
-      val other = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L, 9L)))
+      val plain = insertRated(rated)
+      val round = insertRated(rated.copy(criterionIds = Seq(6L, 7L)))
+      val other = insertRated(rated.copy(criterionIds = Seq(6L, 7L, 8L, 9L)))
       RoundCriterion.countOf(plain.getId) === 0
       RoundCriterion.countOf(round.getId) === 2
       RoundCriterion.countOf(other.getId) === 4

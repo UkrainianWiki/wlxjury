@@ -13,27 +13,31 @@ import scala.util.Try
 
 class RoundSpec extends RollbackDbSpec {
 
+  /** The round in a contest of its own ([[TestDb.newContest]]). */
+  private def ofNewContest(r: Round)(implicit session: DBSession): Round = r.copy(contestId = newContest().getId)
+
   "rounds" should {
     "be empty" in new AutoRollbackDb {
       roundDao.findAll().size === 0
     }
 
     "insert round" in new AutoRollbackDb {
-      val created = TestData.insertRound(round)
+      val template = ofNewContest(round)
+      val created = TestData.insertRound(template)
       val id = created.id
-      created === round.copy(id = id, status = Some(Round.Status.Active)) // from its flags (V105)
+      created === template.copy(id = id, status = Some(Round.Status.Active)) // from its flags (V105)
       roundDao.findById(id.get) === Some(created)
       roundDao.findAll() === Seq(created)
     }
 
     "persist and reload the category exclusion filter" in new AutoRollbackDb {
-      val created = TestData.insertRound(round.copy(excludeCategory = Some("Excluded files")))
+      val created = TestData.insertRound(ofNewContest(round.copy(excludeCategory = Some("Excluded files"))))
       roundDao.findById(created.getId).flatMap(_.excludeCategory) === Some("Category:Excluded files")
     }
 
     "persist and reload the rounds to leave out (V95), in their order, none as NULL" in new AutoRollbackDb {
-      val created = TestData.insertRound(round.copy(excludeRounds = Seq(5L, 3L)))
-      val none = TestData.insertRound(round.copy(number = 2))
+      val created = TestData.insertRound(ofNewContest(round.copy(excludeRounds = Seq(5L, 3L))))
+      val none = TestData.insertRound(ofNewContest(round.copy(number = 2)))
       val stored = SQL("SELECT id, exclude_rounds FROM round ORDER BY id")
         .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
       (roundDao.findById(created.getId).map(_.excludeRounds) === Some(Seq(5L, 3L))) and
@@ -43,9 +47,9 @@ class RoundSpec extends RollbackDbSpec {
 
     "persist and reload the directions, the coordinator note and the deadline (V119), none as NULL" in new AutoRollbackDb {
       val deadline = LocalDate.of(2026, 12, 15)
-      val created = TestData.insertRound(round.copy(directions = Some(" Look closely.\r\nTake your time. "),
-        coordinatorNote = Some("Note"), deadline = Some(deadline)))
-      val none = TestData.insertRound(round.copy(number = 2, directions = Some("  ")))
+      val created = TestData.insertRound(ofNewContest(round.copy(directions = Some(" Look closely.\r\nTake your time. "),
+        coordinatorNote = Some("Note"), deadline = Some(deadline))))
+      val none = TestData.insertRound(ofNewContest(round.copy(number = 2, directions = Some("  "))))
       val reloaded = roundDao.findById(created.getId)
       val stored = SQL("SELECT directions, coordinator_note, deadline FROM round ORDER BY id")
         .map(rs => (rs.stringOpt(1), rs.stringOpt(2), rs.stringOpt(3))).list()
@@ -72,13 +76,14 @@ class RoundSpec extends RollbackDbSpec {
     }
 
     "available jurors" in new AutoRollbackDb {
-      implicit val contest: ContestJury = createContests(10).head
-      createContests(20) // Create contest 20 for users that should be filtered out
-      val created = TestData.insertRound(round)
+      // the other contest's users should be filtered out
+      val Seq(first, other) = newContests(2)
+      implicit val contest: ContestJury = first
+      val created = TestData.insertRound(round.copy(contestId = contest.getId))
       val jurors = createUsers(1 to 3).map(u => u.copy(roles = u.roles + s"USER_ID_${u.getId}"))
       createUsers(User.NO_ROLE, 11 to 13) // members without a juror role
       createUsers("organizer", 20)
-      createUsers(31 to 33)(contest.copy(id = Some(20)), session, implicitly)
+      createUsers(31 to 33)(other, session, implicitly)
       created.availableJurors === jurors
     }
 
@@ -107,14 +112,14 @@ class RoundSpec extends RollbackDbSpec {
       }
 
     "take only the average rules the app knows (V90's round_average_rule_chk)" in new AutoRollbackDb {
-      val id = TestData.insertRound(round).getId
+      val id = TestData.insertRound(ofNewContest(round)).getId
       val known = AverageRule.all.map(_.param)
       (accepted(id, "average_rule", known) === known) and
         (accepted(id, "average_rule", Seq("average", "SUM", "Rated", "rated ", "")) must beEmpty)
     }
 
     "take only the rejected-by modes the app knows (V93's round_prev_rejected_mode_chk)" in new AutoRollbackDb {
-      val id = TestData.insertRound(round).getId
+      val id = TestData.insertRound(ofNewContest(round)).getId
       val known = RejectedMode.all.map(_.param)
       (accepted(id, "prev_rejected_mode", known) === known) and
         (accepted(id, "prev_rejected_mode", Seq("ONLY", "all", "Exclude", "only ", "")) must beEmpty)
@@ -124,7 +129,7 @@ class RoundSpec extends RollbackDbSpec {
 
 object RoundSpec {
   private val round = Round(
-    id = None, number = 1, name = Some("Round 1"), contestId = 10,
+    id = None, number = 1, name = Some("Round 1"), contestId = 0, // the examples' own contest's
     roles = Set("jury"), distribution = 3, rates = Round.ratesById(10),
     active = true, createdAt = TestDb.now
   )

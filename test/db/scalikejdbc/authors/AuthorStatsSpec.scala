@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.RollbackDbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** What only the SQL of the authors list does ([[AuthorStats]]): the authors grouped byte for
   * byte, as stored; a contest's files deleted on Commons counted, a round's left out once moved
@@ -37,7 +38,15 @@ class AuthorStatsSpec extends RollbackDbSpec {
     id
   }
 
-  private def round(round: Round)(implicit session: DBSession): Round = TestData.insertRound(round)
+  /** The round inserted in a contest of its own ([[TestDb.newContest]]). */
+  private def round(round: Round)(implicit session: DBSession): Round =
+    TestData.insertRound(round.copy(contestId = newContest().getId))
+
+  /** The page ids of an example's files 1 to 7 ([[Unique.pageIds]], ascending): file `n`'s is `f(n)`. */
+  private def newPages(): Int => Long = {
+    val ids = Unique.pageIds(7)
+    n => ids(n - 1)
+  }
 
   private def votes(round: Round, rates: (Long, Long, Int)*)(implicit session: DBSession): Unit =
     TestData.insertVotes(rates.map { case (page, juror, rate) => Vote(page, juror, round.getId, rate) })
@@ -47,55 +56,62 @@ class AuthorStatsSpec extends RollbackDbSpec {
     rows.map(r => r.author -> r).toMap
   }
 
-  private val binary = Round(None, 1, Some("Yes-no"), contestId = 1, active = true)
-  private val rated = Round(None, 2, Some("Stars"), contestId = 1, rates = Round.ratesById(5), active = true)
+  // the contest is [[round]]'s
+  private val binary = Round(None, 1, Some("Yes-no"), contestId = 0, active = true)
+  private val rated = Round(None, 2, Some("Stars"), contestId = 0, rates = Round.ratesById(5), active = true)
 
   "a contest's authors" should {
 
     "be grouped byte for byte: case and accents make other authors; the files without one a row" in new AutoRollbackDb {
-      files(1L -> Some("Ivan"), 2L -> Some("Ivan"), 3L -> Some("ivan"), 4L -> Some("Iván"), 5L -> None,
-        6L -> Some("Ivan"))
+      val f = newPages()
+      files(f(1) -> Some("Ivan"), f(2) -> Some("Ivan"), f(3) -> Some("ivan"), f(4) -> Some("Iván"), f(5) -> None,
+        f(6) -> Some("Ivan"))
       // file 6 is in another category
-      val id = category(1L, 2L, 3L, 4L, 5L)
-      category(6L)
+      val id = category(f(1), f(2), f(3), f(4), f(5))
+      category(f(6))
 
       AuthorStats.ofCategory(id).map(r => r.author -> r.files).toSet ===
         Set(Some("Ivan") -> 2, Some("ivan") -> 1, Some("Iván") -> 1, None -> 1)
     }
 
     "count the files deleted on Commons, as the contest files page lists them" in new AutoRollbackDb {
-      files(1L -> Some("Ivan"), 2L -> Some("Ivan"))
-      val id = category(1L, 2L)
-      DeletedFiles.markDeleted(Seq(2L))
+      val f = newPages()
+      files(f(1) -> Some("Ivan"), f(2) -> Some("Ivan"))
+      val id = category(f(1), f(2))
+      DeletedFiles.markDeleted(Seq(f(2)))
 
       AuthorStats.ofCategory(id).map(r => r.author -> r.files) === Seq(Some("Ivan") -> 2)
     }
 
     "keep values stored as wiki markup as they are: the page shows and counts them" in new AutoRollbackDb {
-      files(1L -> Some("Ivan"), 2L -> Some("[[User:Ivan|Ivan K]]"), 3L -> Some("{{SergiyBobokPhotos}}"),
-        4L -> Some("{{unknown|author}}"))
-      val id = category(1L, 2L, 3L, 4L)
+      val f = newPages()
+      files(f(1) -> Some("Ivan"), f(2) -> Some("[[User:Ivan|Ivan K]]"), f(3) -> Some("{{SergiyBobokPhotos}}"),
+        f(4) -> Some("{{unknown|author}}"))
+      val id = category(f(1), f(2), f(3), f(4))
 
       AuthorStats.ofCategory(id).map(r => r.author -> r.files).toSet === Set(Some("Ivan") -> 1,
         Some("[[User:Ivan|Ivan K]]") -> 1, Some("{{SergiyBobokPhotos}}") -> 1, Some("{{unknown|author}}") -> 1)
       // the files the author's link opens, by the value as stored
-      ImageJdbc.categoryAuthorFiles(id, "{{SergiyBobokPhotos}}") === Seq(3L)
-      ImageJdbc.categoryAuthorFiles(id, "[[User:Ivan|Ivan K]]") === Seq(2L)
+      ImageJdbc.categoryAuthorFiles(id, "{{SergiyBobokPhotos}}") === Seq(f(3))
+      ImageJdbc.categoryAuthorFiles(id, "[[User:Ivan|Ivan K]]") === Seq(f(2))
     }
   }
 
   "a yes/no round's authors" should {
 
     "count each file by one outcome, adding up to the files, with the yes and no votes cast" in new AutoRollbackDb {
-      files(1L -> Some("A"), 2L -> Some("B"), 3L -> Some("C"), 4L -> Some("D"), 5L -> Some("A"), 6L -> Some("ivan"),
-        7L -> Some("Ivan"))
+      val f = newPages()
+      files(f(1) -> Some("A"), f(2) -> Some("B"), f(3) -> Some("C"), f(4) -> Some("D"), f(5) -> Some("A"),
+        f(6) -> Some("ivan"),
+        f(7) -> Some("Ivan"))
       val r = round(binary)
       // 1: one yes and two no, approved; 2: a no, rejected; 3: a vote yet to come, not voted; 4: a no and
       // a vote yet to come, rejected by everyone who voted; 6 and 7: a yes each, authors of their own
-      votes(r, (1L, J1, 1), (1L, J2, -1), (1L, J3, -1), (2L, J1, -1), (3L, J1, 0), (4L, J1, -1), (4L, J2, 0),
-        (6L, J1, 1), (7L, J1, 1))
+      votes(r, (f(1), J1, 1), (f(1), J2, -1), (f(1), J3, -1), (f(2), J1, -1), (f(3), J1, 0), (f(4), J1, -1),
+        (f(4), J2, 0),
+        (f(6), J1, 1), (f(7), J1, 1))
       // 5 in the round without a vote row: assigned to nobody, not voted
-      sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${r.getId}, 5, 'in')".update()
+      sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${r.getId}, ${f(5)}, 'in')".update()
 
       val rows = byAuthor(AuthorStats.ofRound(r))
       def outcome(a: String) = rows.get(Some(a)).map(r => (r.files, r.approved, r.rejectedByAll, r.notVoted, r.yes, r.no))
@@ -112,10 +128,11 @@ class AuthorStatsSpec extends RollbackDbSpec {
     }
 
     "leave out a file deleted on Commons, its votes moved aside in an open round" in new AutoRollbackDb {
-      files(1L -> Some("A"), 2L -> Some("A"))
+      val f = newPages()
+      files(f(1) -> Some("A"), f(2) -> Some("A"))
       val r = round(binary)
-      votes(r, (1L, J1, 1), (2L, J1, -1))
-      DeletedFiles.markDeleted(Seq(2L))
+      votes(r, (f(1), J1, 1), (f(2), J1, -1))
+      DeletedFiles.markDeleted(Seq(f(2)))
 
       AuthorStats.ofRound(r).map(r => (r.author, r.files, r.approved, r.rejectedByAll)) === Seq((Some("A"), 1, 1, 0))
     }
@@ -125,9 +142,10 @@ class AuthorStatsSpec extends RollbackDbSpec {
 
     /** 1: rated 4 and 2; 2: only unrated; 3: a ✗; 4: rated 2, and unrated by another juror. */
     def ratedRows(rule: AverageRule)(implicit session: DBSession): Map[Option[String], AuthorStats.Row] = {
-      files(1L -> Some("A"), 2L -> Some("B"), 3L -> Some("C"), 4L -> Some("D"))
+      val f = newPages()
+      files(f(1) -> Some("A"), f(2) -> Some("B"), f(3) -> Some("C"), f(4) -> Some("D"))
       val r = round(rated.copy(averageRule = rule, worstMark = true))
-      votes(r, (1L, J1, 4), (1L, J2, 2), (2L, J1, 0), (3L, J1, -1), (4L, J1, 2), (4L, J2, 0))
+      votes(r, (f(1), J1, 4), (f(1), J2, 2), (f(2), J1, 0), (f(3), J1, -1), (f(4), J1, 2), (f(4), J2, 0))
       byAuthor(AuthorStats.ofRound(r))
     }
 
@@ -153,9 +171,10 @@ class AuthorStatsSpec extends RollbackDbSpec {
     }
 
     "average an author's files per file" in new AutoRollbackDb {
-      files(1L -> Some("A"), 2L -> Some("A"))
+      val f = newPages()
+      files(f(1) -> Some("A"), f(2) -> Some("A"))
       val r = round(rated)
-      votes(r, (1L, J1, 5), (1L, J2, 3), (2L, J1, 1))
+      votes(r, (f(1), J1, 5), (f(1), J2, 3), (f(2), J1, 1))
       // (4 + 1) / 2, not (5 + 3 + 1) / 3
       AuthorStats.ofRound(r).map(r => (r.files, r.rated, r.average)) === Seq((2, 2, Some(2.5)))
     }
@@ -164,18 +183,19 @@ class AuthorStatsSpec extends RollbackDbSpec {
   "a criteria round's authors" should {
 
     "average the sums of the votes rated in every criterion, a partly rated vote not rated" in new AutoRollbackDb {
-      files(1L -> Some("A"), 2L -> Some("B"))
+      val f = newPages()
+      files(f(1) -> Some("A"), f(2) -> Some("B"))
       val r = round(rated.copy(rates = Round.ratesById(10), criterionIds = Seq(1L, 2L)))
-      votes(r, (1L, J1, 0), (1L, J2, 0), (2L, J1, 0), (2L, J2, 0))
+      votes(r, (f(1), J1, 0), (f(1), J2, 0), (f(2), J1, 0), (f(2), J2, 0))
       def rate(page: Long, juror: Long, rates: (Long, Int)*) = {
         val vote = sql"SELECT id FROM vote WHERE page_id = $page AND jury_id = $juror AND round_id = ${r.getId}"
           .map(_.long(1)).single().get
         rates.foreach { case (criterion, value) => CriteriaRate.updateRateIn(vote, criterion, value) must beTrue }
       }
-      rate(1L, J1, 1L -> 10, 2L -> 10)
-      rate(1L, J2, 1L -> 2)
-      rate(2L, J1, 1L -> 8, 2L -> 6)
-      rate(2L, J2, 1L -> 6, 2L -> 4)
+      rate(f(1), J1, 1L -> 10, 2L -> 10)
+      rate(f(1), J2, 1L -> 2)
+      rate(f(2), J1, 1L -> 8, 2L -> 6)
+      rate(f(2), J2, 1L -> 6, 2L -> 4)
 
       // A's file: 20 by one juror, the other's partial vote unrated; B's: (14 + 10) / 2
       byAuthor(AuthorStats.ofRound(r)).view.mapValues(r => (r.rated, r.worst, r.average)).toMap ===

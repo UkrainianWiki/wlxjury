@@ -4,12 +4,13 @@ package image
 import org.intracer.wmua.Image
 import testkit.RollbackDbSpec
 import testkit.TestData
+import testkit.Unique
 
 class ImageJdbcSpec extends RollbackDbSpec {
 
   "findByFilename" should {
     "return the image whose title matches File:filename" in new AutoRollbackDb {
-      val img = Image(pageId = 1L, title = "File:Corallus.jpg",
+      val img = Image(pageId = Unique.pageIds(1).head, title = "File:Corallus.jpg",
         url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Corallus.jpg"),
         width = 800, height = 600)
       TestData.insertImages(Seq(img))
@@ -29,31 +30,34 @@ class ImageJdbcSpec extends RollbackDbSpec {
       url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"), width = 800, height = 600)
 
     "find the file stored under the name first, then the one renamed from it" in new AutoRollbackDb {
-      TestData.insertImages(Seq(image(1L, "Current.jpg"), image(2L, "Renamed.jpg")))
-      ImageJdbc.recordRename("File:Current.jpg", 2L) // a later upload took the name over
-      ImageJdbc.recordRename("File:Former.jpg", 2L)
+      val Seq(p1, p2) = Unique.pageIds(2)
+      TestData.insertImages(Seq(image(p1, "Current.jpg"), image(p2, "Renamed.jpg")))
+      ImageJdbc.recordRename("File:Current.jpg", p2) // a later upload took the name over
+      ImageJdbc.recordRename("File:Former.jpg", p2)
 
-      ImageJdbc.findForThumbnail("Current.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((1L, true))
-      ImageJdbc.findForThumbnail("Former.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((2L, false))
+      ImageJdbc.findForThumbnail("Current.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((p1, true))
+      ImageJdbc.findForThumbnail("Former.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((p2, false))
       ImageJdbc.findForThumbnail("Unknown.jpg") must beNone
     }
 
     "find a file deleted on Commons last, for the finished rounds' cached thumbnails" in new AutoRollbackDb {
-      TestData.insertImages(Seq(image(1L, "Gone.jpg"), image(2L, "Reused.jpg"), image(3L, "Reused.jpg")))
-      ImageJdbc.setDeleted(Seq(1L, 2L)) // 3 is a later upload under 2's name
+      val Seq(p1, p2, p3) = Unique.pageIds(3)
+      TestData.insertImages(Seq(image(p1, "Gone.jpg"), image(p2, "Reused.jpg"), image(p3, "Reused.jpg")))
+      ImageJdbc.setDeleted(Seq(p1, p2)) // the third is a later upload under the second's name
 
       ImageJdbc.findByFilename("Gone.jpg") must beNone
-      ImageJdbc.findForThumbnail("Gone.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((1L, true))
-      ImageJdbc.findForThumbnail("Reused.jpg").map(_._1.pageId) must beSome(3L)
+      ImageJdbc.findForThumbnail("Gone.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((p1, true))
+      ImageJdbc.findForThumbnail("Reused.jpg").map(_._1.pageId) must beSome(p3)
     }
 
     "tell former names apart by case, as Commons does" in new AutoRollbackDb {
-      TestData.insertImages(Seq(image(1L, "A.jpg"), image(2L, "B.jpg")))
-      ImageJdbc.recordRename("File:Foo bar.jpg", 1L)
-      ImageJdbc.recordRename("File:Foo Bar.jpg", 2L)
+      val Seq(p1, p2) = Unique.pageIds(2)
+      TestData.insertImages(Seq(image(p1, "A.jpg"), image(p2, "B.jpg")))
+      ImageJdbc.recordRename("File:Foo bar.jpg", p1)
+      ImageJdbc.recordRename("File:Foo Bar.jpg", p2)
 
-      ImageJdbc.findForThumbnail("Foo bar.jpg").map(_._1.pageId) must beSome(1L)
-      ImageJdbc.findForThumbnail("Foo Bar.jpg").map(_._1.pageId) must beSome(2L)
+      ImageJdbc.findForThumbnail("Foo bar.jpg").map(_._1.pageId) must beSome(p1)
+      ImageJdbc.findForThumbnail("Foo Bar.jpg").map(_._1.pageId) must beSome(p2)
     }
   }
 }

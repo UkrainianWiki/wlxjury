@@ -7,6 +7,7 @@ import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 /** The people whose files are conflicts of interest in a contest ([[CoiMembers]]): its
   * members in [[User.COI_ROLES]] and the root users, by their normalized wiki accounts.
@@ -15,7 +16,7 @@ class CoiMembersSpec extends DbSpec {
 
   private def user(name: String, account: Option[String], contestRole: Option[(Long, String)] = None,
       root: Boolean = false): User = {
-    val u = TestData.createAccount(User(name, s"$name@example.com", None,
+    val u = TestData.createAccount(User(name, Unique.email(name), None,
       contestRole.map(_._2).toSet ++ (if (root) Set(User.ROOT_ROLE) else Set.empty),
       Some("hash"), contestRole.map(_._1), wikiAccount = account))
     u
@@ -35,62 +36,63 @@ class CoiMembersSpec extends DbSpec {
   "forContest" should {
 
     "give the contest's members in conflict-of-interest roles, by account, and every root user" in {
-      createContests(10, 20)
+      val Seq(contest, other) = newContests(2).map(_.getId)
       val roles = Seq("admin", "organizer", "jury", "board", "auditor", "staff")
-      val members = roles.map(r => r -> user(r, Some(s"${r}_account"), Some(10L -> r))).toMap
-      user("no", Some("no account"), Some(10L -> User.NO_ROLE))
-      user("other", Some("Other contest"), Some(20L -> "jury"))
-      user("noaccount", None, Some(10L -> "board"))
+      val members = roles.map(r => r -> user(r, Some(s"${r}_account"), Some(contest -> r))).toMap
+      user("no", Some("no account"), Some(contest -> User.NO_ROLE))
+      user("other", Some("Other contest"), Some(other -> "jury"))
+      user("noaccount", None, Some(contest -> "board"))
       val root = user("root", Some("root user"), root = true)
 
-      val coi = CoiMembers.forContest(10)
+      val coi = CoiMembers.forContest(contest)
       coi.keySet === roles.map(r => CoiMembers.normalize(s"${r}_account")).toSet + "Root user"
       coi("Board account") === CoiMembers.Member(members("board").getId, "board_account", "board")
       coi("Root user") === CoiMembers.Member(root.getId, "root user", "root")
     }
 
     "report a root user who is a member with their contest role, and leave out deleted users" in {
-      createContests(10)
-      val rootJuror = user("rootjuror", Some("Rooty"), Some(10L -> "jury"), root = true)
+      val contest = newContest().getId
+      val rootJuror = user("rootjuror", Some("Rooty"), Some(contest -> "jury"), root = true)
       val deletedRoot = user("deletedroot", Some("Gone"), root = true)
-      val deletedJuror = user("deletedjuror", Some("Gone juror"), Some(10L -> "jury"))
+      val deletedJuror = user("deletedjuror", Some("Gone juror"), Some(contest -> "jury"))
       sql"UPDATE users SET deleted_at = NOW() WHERE id IN (${Seq(deletedRoot.getId, deletedJuror.getId)})".update()
 
-      CoiMembers.forContest(10) === Map("Rooty" -> CoiMembers.Member(rootJuror.getId, "Rooty", "jury"))
+      CoiMembers.forContest(contest) === Map("Rooty" -> CoiMembers.Member(rootJuror.getId, "Rooty", "jury"))
     }
 
     "count a membership's change at once" in {
-      createContests(10)
-      val board = user("board", Some("Board member"), Some(10L -> "board"))
-      CoiMembers.forContest(10).keySet === Set("Board member")
-      TestData.setRole(board.getId, 10, User.NO_ROLE)
-      CoiMembers.forContest(10) must beEmpty
+      val contest = newContest().getId
+      val board = user("board", Some("Board member"), Some(contest -> "board"))
+      CoiMembers.forContest(contest).keySet === Set("Board member")
+      TestData.setRole(board.getId, contest, User.NO_ROLE)
+      CoiMembers.forContest(contest) must beEmpty
     }
   }
 
   "files" should {
     "match the category's files by their stored author, exactly" in {
-      implicit val contest: ContestJury = createContests(10).head
-      user("staff", Some("Staff_member"), Some(10L -> "staff"))
+      implicit val contest: ContestJury = newContest()
+      user("staff", Some("Staff_member"), Some(contest.getId -> "staff"))
+      val Seq(p1, p2, p3, p4) = Unique.pageIds(4)
       val images = Seq(
-        Image(1, "File:1.jpg", author = Some("Staff member")),
-        Image(2, "File:2.jpg", author = Some("Staff Member")), // equal in the column's collation only
-        Image(3, "File:3.jpg", author = Some("[[User:Staff member|Staff]]")), // not imported again
-        Image(4, "File:4.jpg")
+        Image(p1, "File:1.jpg", author = Some("Staff member")),
+        Image(p2, "File:2.jpg", author = Some("Staff Member")), // equal in the column's collation only
+        Image(p3, "File:3.jpg", author = Some("[[User:Staff member|Staff]]")), // not imported again
+        Image(p4, "File:4.jpg")
       )
-      addContestFiles(10, images)
-      val categoryId = contestDao.findById(10).get.categoryId.get
+      addContestFiles(contest.getId, images)
+      val categoryId = contestDao.findById(contest.getId).get.categoryId.get
 
-      CoiMembers.files(categoryId, CoiMembers.forContest(10)).keySet === Set(1L)
+      CoiMembers.files(categoryId, CoiMembers.forContest(contest.getId)).keySet === Set(p1)
       CoiMembers.filesWithoutAuthor(categoryId) === 1L
     }
   }
 
   "users without an email" should {
     "be stored, two of them, with a NULL email" in {
-      createContests(10)
-      val a = TestData.createAccount(User("", "", None, Set("board"), Some("hash"), Some(10L), wikiAccount = Some("A")))
-      val b = TestData.createAccount(User("", "", None, Set("staff"), Some("hash"), Some(10L), wikiAccount = Some("B")))
+      val contest = newContest().id
+      val a = TestData.createAccount(User("", "", None, Set("board"), Some("hash"), contest, wikiAccount = Some("A")))
+      val b = TestData.createAccount(User("", "", None, Set("staff"), Some("hash"), contest, wikiAccount = Some("B")))
       User.findById(a.getId).map(_.email) === Some("")
       User.findById(b.getId).map(_.email) === Some("")
       sql"SELECT COUNT(*) FROM users WHERE email IS NULL".map(_.int(1)).single() === Some(2)

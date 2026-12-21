@@ -7,6 +7,7 @@ import org.specs2.matcher.ThrownExpectations
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.math.{BigDecimal => JBigDecimal}
 import java.time.{Instant, ZoneId, ZonedDateTime}
@@ -22,17 +23,22 @@ import java.time.{Instant, ZoneId, ZonedDateTime}
   */
 class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
-  private case class Fixture(contest: ContestJury, juror: User, round: Round)
+  /** `files`: the page ids of the five files, ascending ([[Unique.pageIds]]). */
+  private case class Fixture(contest: ContestJury, juror: User, round: Round, files: Seq[Long])
 
   private def fixture(rates: Rates = Round.ratesById(5), criteria: Seq[Long] = Nil): Fixture = {
     val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
-    val juror = TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id))
+    val juror =
+      TestData.createAccount(
+        User("Juror", Unique.email("juror", "example.org"), None, Set("jury"), contestId = contest.id))
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
       criterionIds = criteria))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    TestData.insertImages(
-      (1 to 5).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"))))
-    Fixture(contest, juror, round)
+    val files = Unique.pageIds(5)
+    TestData.insertImages(files.zip(1 to 5).map { case (id, i) =>
+      Image(id, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"))
+    })
+    Fixture(contest, juror, round, files)
   }
 
   /** An instant from seconds since the epoch (UNIX_TIMESTAMP): zone-independent, unlike a JDBC
@@ -61,50 +67,53 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
     "get the time when its rate changes, keep it for the same rate, and lose it when unrated" in {
       val f = fixture()
-      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId)))
-      val unrated = votedAt(1L, f)
+      val p1 = f.files.head
+      TestData.insertVotes(Seq(Vote(p1, f.juror.getId, f.round.getId)))
+      val unrated = votedAt(p1, f)
 
       val start = dbNow
-      TestData.rateVote(1L, f.juror.getId, f.round.getId, 3) === 1
-      val rated = votedAt(1L, f)
+      TestData.rateVote(p1, f.juror.getId, f.round.getId, 3) === 1
+      val rated = votedAt(p1, f)
 
-      setVotedAt(1L, f, Some(old))
-      TestData.rateVote(1L, f.juror.getId, f.round.getId, 3)
-      val same = votedAt(1L, f)
+      setVotedAt(p1, f, Some(old))
+      TestData.rateVote(p1, f.juror.getId, f.round.getId, 3)
+      val same = votedAt(p1, f)
 
-      TestData.rateVote(1L, f.juror.getId, f.round.getId, 4)
-      val changed = votedAt(1L, f)
+      TestData.rateVote(p1, f.juror.getId, f.round.getId, 4)
+      val changed = votedAt(p1, f)
 
-      TestData.rateVote(1L, f.juror.getId, f.round.getId, 0)
-      val cleared = votedAt(1L, f)
-      TestData.rateVote(1L, f.juror.getId, f.round.getId, 0)
+      TestData.rateVote(p1, f.juror.getId, f.round.getId, 0)
+      val cleared = votedAt(p1, f)
+      TestData.rateVote(p1, f.juror.getId, f.round.getId, 0)
 
       (unrated must beNone) and
         (rated must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1)))) and
         (same === Some(oldInstant)) and
         (changed must beSome((t: Instant) => t.isAfter(oldInstant) && !t.isBefore(start.minusSeconds(1)))) and
         (cleared must beNone) and
-        (votedAt(1L, f) must beNone) and
+        (votedAt(p1, f) must beNone) and
         // the model reads it
-        (VoteJdbc.findBy(1L, f.juror.getId, f.round.getId).flatMap(_.votedAt) must beNone)
+        (VoteJdbc.findBy(p1, f.juror.getId, f.round.getId).flatMap(_.votedAt) must beNone)
     }
 
     "get the time for a yes and a no in a yes/no round, and for a rejection after a yes" in {
       val f = fixture(Round.binaryRound)
-      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId), Vote(2L, f.juror.getId, f.round.getId)))
-      TestData.rateVote(1L, f.juror.getId, f.round.getId, 1)
-      TestData.rateVote(2L, f.juror.getId, f.round.getId, -1)
-      setVotedAt(1L, f, Some(old))
-      TestData.rateVote(1L, f.juror.getId, f.round.getId, -1)
-      (votedAt(2L, f) must beSome) and (votedAt(1L, f) must beSome((t: Instant) => t.isAfter(oldInstant))) and
-        (VoteJdbc.findBy(1L, f.juror.getId, f.round.getId).flatMap(_.votedAt).map(_.toInstant) === votedAt(1L, f))
+      val Seq(p1, p2, _*) = f.files
+      TestData.insertVotes(Seq(Vote(p1, f.juror.getId, f.round.getId), Vote(p2, f.juror.getId, f.round.getId)))
+      TestData.rateVote(p1, f.juror.getId, f.round.getId, 1)
+      TestData.rateVote(p2, f.juror.getId, f.round.getId, -1)
+      setVotedAt(p1, f, Some(old))
+      TestData.rateVote(p1, f.juror.getId, f.round.getId, -1)
+      (votedAt(p2, f) must beSome) and (votedAt(p1, f) must beSome((t: Instant) => t.isAfter(oldInstant))) and
+        (VoteJdbc.findBy(p1, f.juror.getId, f.round.getId).flatMap(_.votedAt).map(_.toInstant) === votedAt(p1, f))
     }
 
     "change nothing for a juror stopped on the round" in {
       val f = fixture()
-      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId)))
+      val p1 = f.files.head
+      TestData.insertVotes(Seq(Vote(p1, f.juror.getId, f.round.getId)))
       sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.round.getId} AND user_id = ${f.juror.getId}".update()
-      (TestData.rateVote(1L, f.juror.getId, f.round.getId, 3) === 0) and (votedAt(1L, f) must beNone)
+      (TestData.rateVote(p1, f.juror.getId, f.round.getId, 3) === 0) and (votedAt(p1, f) must beNone)
     }
   }
 
@@ -112,26 +121,28 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
     "be timed if rated, keeping a time it is given, and untimed if unrated" in {
       val f = fixture()
+      val Seq(p1, p2, p3, p4, p5, _*) = f.files
       val given = ZonedDateTime.of(2026, 3, 4, 5, 6, 7, 891000000, ZoneId.systemDefault())
       val start = dbNow
       TestData.insertVotes(Seq(
-        Vote(1L, f.juror.getId, f.round.getId, 0),
-        Vote(2L, f.juror.getId, f.round.getId, 0, votedAt = Some(given)),
-        Vote(3L, f.juror.getId, f.round.getId, 2),
-        Vote(4L, f.juror.getId, f.round.getId, 2, votedAt = Some(given))
+        Vote(p1, f.juror.getId, f.round.getId, 0),
+        Vote(p2, f.juror.getId, f.round.getId, 0, votedAt = Some(given)),
+        Vote(p3, f.juror.getId, f.round.getId, 2),
+        Vote(p4, f.juror.getId, f.round.getId, 2, votedAt = Some(given))
       ))
-      TestData.insertVote(5L, 4, f.juror.getId, f.round.getId)
-      (votedAt(1L, f) must beNone) and
-        (votedAt(2L, f) must beNone) and
-        (votedAt(3L, f) must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1)))) and
-        (votedAt(4L, f) === Some(given.toInstant)) and
-        (votedAt(5L, f) must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1))))
+      TestData.insertVote(p5, 4, f.juror.getId, f.round.getId)
+      (votedAt(p1, f) must beNone) and
+        (votedAt(p2, f) must beNone) and
+        (votedAt(p3, f) must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1)))) and
+        (votedAt(p4, f) === Some(given.toInstant)) and
+        (votedAt(p5, f) must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1))))
     }
 
     "be untimed when created unrated" in {
       val f = fixture()
-      TestData.insertVote(1L, 0, f.juror.getId, f.round.getId)
-      votedAt(1L, f) must beNone
+      val p1 = f.files.head
+      TestData.insertVote(p1, 0, f.juror.getId, f.round.getId)
+      votedAt(p1, f) must beNone
     }
   }
 
@@ -147,26 +158,27 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
     "read back as the instant written, whatever the session's and the JVM's time zones" in {
       val f = fixture()
+      val Seq(p1, p2, p3, _*) = f.files
       val instant = Instant.parse("2026-11-12T14:05:00.123Z")
-      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId, 3), Vote(2L, f.juror.getId, f.round.getId, 4)))
+      TestData.insertVotes(Seq(Vote(p1, f.juror.getId, f.round.getId, 3), Vote(p2, f.juror.getId, f.round.getId, 4)))
       // written as wall time in +05:00: 19:05:00.123 there is 14:05:00.123Z
       inZone("+05:00") { implicit s =>
-        sql"UPDATE vote SET voted_at = '2026-11-12 19:05:00.123' WHERE page_id = 1".update()
+        sql"UPDATE vote SET voted_at = '2026-11-12 19:05:00.123' WHERE page_id = $p1".update()
       }
       // given to batchInsert in a +05:00 session, read in -03:00
       val given = instant.plusSeconds(3600).atZone(ZoneId.of("Asia/Tokyo"))
       inZone("+05:00") { implicit s =>
-        TestData.insertVotes(Seq(Vote(3L, f.juror.getId, f.round.getId, 2, votedAt = Some(given))))
+        TestData.insertVotes(Seq(Vote(p3, f.juror.getId, f.round.getId, 2, votedAt = Some(given))))
       }
       def read(zone: String) = inZone(zone) { implicit s =>
         // the finders' select (VoteJdbc.singleSelectQuery)
-        val finder = VoteJdbc.where("pageId" -> 1L, "juryId" -> f.juror.getId, "roundId" -> f.round.getId).apply()(s)
+        val finder = VoteJdbc.where("pageId" -> p1, "juryId" -> f.juror.getId, "roundId" -> f.round.getId).apply()(s)
           .headOption.flatMap(_.votedAt).map(_.toInstant)
         val list = ImageDbNew.SelectionQuery(userId = Some(f.juror.getId), roundId = f.round.id,
           order = Seq("s.page_id" -> 1)).list()(s).flatMap(_.votes).map(v =>
           v.pageId -> v.votedAt.map(_.toInstant)).toMap
-        val epoch = sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote WHERE page_id = 3".map(_.bigDecimal(1)).single().get
-        (finder, list(1L), list(3L), Instant.ofEpochMilli(epoch.movePointRight(3).longValueExact()))
+        val epoch = sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote WHERE page_id = $p3".map(_.bigDecimal(1)).single().get
+        (finder, list(p1), list(p3), Instant.ofEpochMilli(epoch.movePointRight(3).longValueExact()))
       }
       val expected = (Some(instant), Some(instant), Some(given.toInstant), given.toInstant)
       (read("+05:00") === expected) and (read("-03:00") === expected) and (read("+00:00") === expected)
@@ -176,37 +188,39 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
   "a vote moved aside and back" should {
     "keep its time" in {
       val f = fixture()
-      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId, 3)))
-      setVotedAt(1L, f, Some(old))
+      val p1 = f.files.head
+      TestData.insertVotes(Seq(Vote(p1, f.juror.getId, f.round.getId, 3)))
+      setVotedAt(p1, f, Some(old))
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(f.round.getId))
-        ImageJdbc.moveVotesAsideInRound(f.round.getId, Seq(1L))
+        ImageJdbc.moveVotesAsideInRound(f.round.getId, Seq(p1))
       }
-      val aside = sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote_aside WHERE page_id = 1".map(
+      val aside = sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote_aside WHERE page_id = $p1".map(
         _.bigDecimalOpt(1).map(instant)).single().flatten
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(f.round.getId))
-        ImageJdbc.moveVotesBackInRound(f.round.getId, Seq(1L))
+        ImageJdbc.moveVotesBackInRound(f.round.getId, Seq(p1))
       }
-      (aside === Some(oldInstant)) and (votedAt(1L, f) === Some(oldInstant))
+      (aside === Some(oldInstant)) and (votedAt(p1, f) === Some(oldInstant))
     }
   }
 
   "a criteria round's vote" should {
     "get the time when its total changes, none while partly rated, and keep it for the same rate" in {
       val f = fixture(Round.ratesById(10), criteria = Seq(1L, 2L))
-      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId)))
-      val voteId = VoteJdbc.findBy(1L, f.juror.getId, f.round.getId).get.getId
+      val p1 = f.files.head
+      TestData.insertVotes(Seq(Vote(p1, f.juror.getId, f.round.getId)))
+      val voteId = VoteJdbc.findBy(p1, f.juror.getId, f.round.getId).get.getId
 
       CriteriaRate.updateRate(voteId, 1L, 4) must beTrue
-      val partly = votedAt(1L, f)
+      val partly = votedAt(p1, f)
       CriteriaRate.updateRate(voteId, 2L, 3)
-      val whole = votedAt(1L, f)
-      setVotedAt(1L, f, Some(old))
+      val whole = votedAt(p1, f)
+      setVotedAt(p1, f, Some(old))
       CriteriaRate.updateRate(voteId, 2L, 3)
-      val same = votedAt(1L, f)
+      val same = votedAt(p1, f)
       CriteriaRate.updateRate(voteId, 2L, 5)
-      val changed = votedAt(1L, f)
+      val changed = votedAt(p1, f)
 
       (partly must beNone) and (whole must beSome) and (same === Some(oldInstant)) and
         (changed must beSome((t: Instant) => t.isAfter(oldInstant)))

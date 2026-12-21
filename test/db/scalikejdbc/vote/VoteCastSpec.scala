@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** [[VoteJdbc.castIn]]: a cast vote is a rate other than 0, or a criterion's mark (a criteria rate above 0) on a vote
   * whose own rate is 0, in `vote` or aside in `vote_aside`; the rows of rate 0 a distribution adds, and a mark cleared
@@ -15,13 +16,16 @@ import testkit.TestData
   */
 class VoteCastSpec extends DbSpec {
 
-  private case class Fixture(contest: ContestJury, juror: User, criteria: Seq[Long])
+  private case class Fixture(contest: ContestJury, juror: User, criteria: Seq[Long], pageId: Long)
 
   private def fixture(): Fixture = {
     val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
-    val juror = TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id))
-    TestData.insertImages((1 to 3).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None)))
-    Fixture(contest, juror, CriterionJdbc.all().take(2).map(_.id))
+    val juror =
+      TestData.createAccount(
+        User("Juror", Unique.email("juror", "example.org"), None, Set("jury"), contestId = contest.id))
+    val images = Unique.pageIds(3).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None))
+    TestData.insertImages(images)
+    Fixture(contest, juror, CriterionJdbc.all().take(2).map(_.id), images.head.pageId)
   }
 
   private var number = 0L
@@ -32,7 +36,7 @@ class VoteCastSpec extends DbSpec {
     val r =
       TestData.insertRound(Round(None, number, contestId = f.contest.getId, rates = Round.ratesById(5), active = true))
     if (criteria) DB.localTx { implicit s => RoundCriterion.insert(r.getId, f.criteria) }
-    TestData.insertVote(1L, rate, f.juror.getId, r.getId)
+    TestData.insertVote(f.pageId, rate, f.juror.getId, r.getId)
     r
   }
 

@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.TestConflicts
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** A round's `created_at` is its creation time: production's column has ON UPDATE CURRENT_TIMESTAMP (V86), so every
   * writer of the round row sets it to itself. The test schema has the same definition (V86 gives a 10.10+ database
@@ -21,7 +22,7 @@ class RoundCreatedAtSpec extends DbSpec {
 
   /** A round of a new contest, its `created_at` set to [[Past]]. */
   private def pastRound(): Long = {
-    val contest = createContests(10).head
+    val contest = newContest()
     val id = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = true)).getId
     sql"UPDATE round SET created_at = $Past WHERE id = $id".update()
     id
@@ -33,9 +34,8 @@ class RoundCreatedAtSpec extends DbSpec {
 
   /** An admin of the round's contest (the disqualify's `by`). */
   private def admin(id: Long): User =
-    User.findByEmail("admin@example.com").headOption.getOrElse(
-      TestData.createAccountIn(User("Admin", "admin@example.com", None,
-        Set("admin"), Some("hash"), Round.findById(id).map(_.contestId))))
+    TestData.createAccountIn(User("Admin", Unique.email("admin"), None,
+      Set("admin"), Some("hash"), Round.findById(id).map(_.contestId)))
 
   private def createdAt(id: Long): String =
     sql"SELECT DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') FROM round WHERE id = $id".map(_.string(1)).single().get
@@ -79,18 +79,19 @@ class RoundCreatedAtSpec extends DbSpec {
       val id = pastRound()
       // one conflict of interest with a juror's vote: the job has a file to disqualify (final review Y5)
       val contestId = Round.findById(id).get.contestId
-      TestData.insertImages(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"),
+      val file = Unique.pageIds(1).head
+      TestData.insertImages(Seq(Image(file, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"),
         author = Some("Board member"))))
       TestData.createAccountIn(
         User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some("Board member")))
       val juror =
-        TestData.createAccountIn(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), Some(contestId)))
-      TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = id)
+        TestData.createAccountIn(User("Juror", Unique.email("juror"), None, Set("jury"), Some("h"), Some(contestId)))
+      TestData.insertVote(file, rate = 0, juryId = juror.getId, roundId = id)
       TestData.setRoundActive(id, active = false)
       reset(id)
       val outcome = TestConflicts.disqualify(id, admin(id), excludeCoi = true)
       val jobs = sql"SELECT status FROM job WHERE kind = 'round_conflicts' AND subject_id = $id".map(_.string(1)).list()
-      (outcome must beRight(Seq(1L))) and (jobs === Seq("done")) and (createdAt(id) === Past) and
+      (outcome must beRight(Seq(file))) and (jobs === Seq("done")) and (createdAt(id) === Past) and
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 

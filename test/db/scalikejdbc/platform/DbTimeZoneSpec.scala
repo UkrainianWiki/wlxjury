@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.jobs.JobJdbc
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 import views.LinkTimes
 
 import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}
@@ -44,14 +45,16 @@ class DbTimeZoneSpec extends DbSpec {
   private def dbNow(implicit s: DBSession): Instant =
     sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get
 
-  private case class Fixture(contest: ContestJury, user: User, round: Round)
+  private case class Fixture(contest: ContestJury, user: User, round: Round, pageId: Long)
 
   private def fixture(): Fixture = {
     val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
-    val user = TestData.createAccount(User("Admin", "admin@example.org", None, Set("admin"), contestId = contest.id))
+    val user = TestData.createAccount(
+      User("Admin", Unique.email("admin", "example.org"), None, Set("admin"), contestId = contest.id))
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, active = true))
-    TestData.insertImages(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
-    Fixture(contest, user, round)
+    val pageId = Unique.pageIds(1).head
+    TestData.insertImages(Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("07-101-0001"))))
+    Fixture(contest, user, round, pageId)
   }
 
   "a job's times" should {
@@ -71,7 +74,7 @@ class DbTimeZoneSpec extends DbSpec {
       val f = fixture()
       val id = inZone(writeZone) { implicit s =>
         sql"""INSERT INTO account_token (user_id, purpose, token_hash, email, created_at, expires_at, used_at, revoked_at)
-              VALUES (${f.user.getId}, 'invitation', ${"a" * 64}, 'admin@example.org', $wall, $later, $wall, $later)"""
+              VALUES (${f.user.getId}, 'invitation', ${"a" * 64}, ${f.user.email}, $wall, $later, $wall, $later)"""
           .updateAndReturnGeneratedKey()
       }
       val token = inZone(readZone)(implicit s => AccountTokenJdbc.find(id).get)
@@ -85,7 +88,7 @@ class DbTimeZoneSpec extends DbSpec {
       val f = fixture()
       val week = 7L * 24 * 3600
       val (token, now, utcByDb) = inZone(readZone) { implicit s =>
-        val id = AccountTokenJdbc.create(f.user.getId, AccountTokenJdbc.Invitation, "b" * 64, "admin@example.org",
+        val id = AccountTokenJdbc.create(f.user.getId, AccountTokenJdbc.Invitation, "b" * 64, f.user.email,
           f.contest.id, Some("jury"), Some(f.user.getId), validForSeconds = week, shared = true)
         // the stored expiry in UTC to the minute, by the database alone
         val utc = sql"""SELECT DATE_FORMAT(CONVERT_TZ(expires_at, @@session.time_zone, '+00:00'), '%Y-%m-%d %H:%i')
@@ -133,14 +136,14 @@ class DbTimeZoneSpec extends DbSpec {
       val f = fixture()
       val roundId = f.round.getId
       inZone(writeZone) { implicit s =>
-        sql"""INSERT INTO round_image (round_id, page_id, status, dq_code, dq_at) VALUES ($roundId, 1, 'dq', 'coi', $wall)
+        sql"""INSERT INTO round_image (round_id, page_id, status, dq_code, dq_at) VALUES ($roundId, ${f.pageId}, 'dq', 'coi', $wall)
               ON DUPLICATE KEY UPDATE status = 'dq', dq_code = 'coi', dq_at = $wall""".update()
         sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status, created_at)
-              VALUES ($roundId, 1, 'disqualify', 'coi', 'in', 'dq', $later)""".update()
+              VALUES ($roundId, ${f.pageId}, 'disqualify', 'coi', 'in', 'dq', $later)""".update()
       }
       val (dq, events, ofFile) = inZone(readZone) { implicit s =>
         (RoundImageJdbc.disqualified(roundId), RoundImageEventJdbc.byRound(roundId),
-          RoundImageEventJdbc.ofFile(roundId, 1L))
+          RoundImageEventJdbc.ofFile(roundId, f.pageId))
       }
       (dq.flatMap(_.at).map(_.toInstant) === Seq(at(wall))) and
         (events.map(_.at.toInstant) === Seq(at(later))) and (ofFile.map(_.at.toInstant) === Seq(at(later))) and
@@ -154,8 +157,8 @@ class DbTimeZoneSpec extends DbSpec {
       val f = fixture()
       val roundId = f.round.getId
       inZone(writeZone) { implicit s =>
-        sql"UPDATE images SET deleted_at = $wall WHERE page_id = 1".update()
-        sql"INSERT IGNORE INTO round_image (round_id, page_id) VALUES ($roundId, 1)".update()
+        sql"UPDATE images SET deleted_at = $wall WHERE page_id = ${f.pageId}".update()
+        sql"INSERT IGNORE INTO round_image (round_id, page_id) VALUES ($roundId, ${f.pageId})".update()
       }
       inZone(readZone)(implicit s => ImageJdbc.roundDeletedFiles(roundId, 10, 0)).flatMap(_.deletedAt).map(
         _.toInstant) ===

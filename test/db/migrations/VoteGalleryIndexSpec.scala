@@ -5,6 +5,7 @@ import _root_.scalikejdbc._
 import db.scalikejdbc.SharedTestDb
 import org.specs2.specification.AfterAll
 import testkit.DbSpec
+import testkit.Unique
 
 import java.sql.SQLException
 import java.sql.{Connection, DriverManager}
@@ -29,7 +30,9 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
   private val ascending = "vote_jury_round_rate_mon_page_idx"
   private val descending = "vote_jury_round_ratedesc_mon_page_idx"
-  private val scratch = "v85_rerun"
+
+  /** A database of this run's own ([a-z0-9_]: unquoted in the statements), dropped after the spec. */
+  private val scratch = "v85_rerun" + Unique.tag().replace('-', '_')
 
   override def afterAll(): Unit = Using.resource(root("")) { c =>
     Using.resource(c.createStatement())(_.execute(s"DROP DATABASE IF EXISTS $scratch"))
@@ -162,11 +165,13 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "give a gallery page in its order, without a filesort on 10.8+" in {
-      insertImagesFor(1L to 40L: _*)
-      (1L to 40L).foreach { pageId =>
-        val monumentId = f"${pageId % 3}%02d-101-${pageId}%04d"
+      // juror 1 and 2, round 1: vote has no foreign key to them; the query reads juror 1's
+      val pageIds = Unique.pageIds(40)
+      insertImagesFor(pageIds: _*)
+      pageIds.zip(1 to 40).foreach { case (pageId, n) =>
+        val monumentId = f"${n % 3}%02d-101-$n%04d"
         sql"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id)
-                VALUES (1, 1, $pageId, ${pageId % 5}, $monumentId), (2, 1, $pageId, 0, $monumentId)"""
+                VALUES (1, 1, $pageId, ${n % 5}, $monumentId), (2, 1, $pageId, 0, $monumentId)"""
           .update.apply()
       }
       val gallery = SharedTestDb.voteGalleryIndex
@@ -318,12 +323,14 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "give a vote-time order's page from the index alone" in {
-      insertImagesFor(1L to 40L: _*)
-      (1L to 40L).foreach { pageId =>
-        val monumentId = f"${pageId % 3}%02d-101-${pageId}%04d"
-        val votedAt = if (pageId % 4 == 0) "NULL" else s"'2026-11-${10 + pageId % 3} 12:00:${pageId % 60}.000'"
+      // juror 1, round 1: vote has no foreign key to them
+      val pageIds = Unique.pageIds(40)
+      insertImagesFor(pageIds: _*)
+      pageIds.zip(1 to 40).foreach { case (pageId, n) =>
+        val monumentId = f"${n % 3}%02d-101-$n%04d"
+        val votedAt = if (n % 4 == 0) "NULL" else s"'2026-11-${10 + n % 3} 12:00:${n % 60}.000'"
         SQL(s"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id, voted_at)
-                  VALUES (1, 1, $pageId, ${pageId % 3}, '$monumentId', $votedAt)""").update.apply()
+                  VALUES (1, 1, $pageId, ${n % 3}, '$monumentId', $votedAt)""").update.apply()
       }
       val gallery = SharedTestDb.voteGalleryIndex
       val extra = {

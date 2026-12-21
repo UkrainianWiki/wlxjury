@@ -8,7 +8,7 @@ import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import testkit.DbSpec
 import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles}
+import testkit.TestData.{addToContestCategory, newFiles}
 
 import java.sql.SQLException
 import scala.collection.mutable.Buffer
@@ -32,7 +32,7 @@ class RoundStatusSpec extends DbSpec {
   "the status" should {
 
     "be written by Round.create from the flags" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
       val draft = TestData.insertRound(Round(None, 1, None, contest.getId, distributing = true)).getId
       val active = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
       val paused = TestData.insertRound(Round(None, 3, None, contest.getId)).getId
@@ -41,7 +41,7 @@ class RoundStatusSpec extends DbSpec {
     }
 
     "be one of the five values, byte for byte, or none (V105's CHECK)" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
       val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
       (exec(sqls"UPDATE round SET status = 'open' WHERE id = $r") must throwA[SQLException]) and
         (exec(sqls"UPDATE round SET status = 'Paused' WHERE id = $r") must throwA[SQLException]) and
@@ -50,7 +50,7 @@ class RoundStatusSpec extends DbSpec {
     }
 
     "follow a start and a stop, with who, but not on a round being created or cancelled" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
       val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
       val creating = TestData.insertRound(Round(None, 2, None, contest.getId, distributing = true)).getId
       val cancelled = TestData.insertRound(Round(None, 3, None, contest.getId, active = true)).getId
@@ -65,7 +65,7 @@ class RoundStatusSpec extends DbSpec {
     }
 
     "follow the flag a freeze saved, and change on closing a previous round, not on a plain release" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
       val r = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       val creating = TestData.insertRound(Round(None, 2, None, contest.getId, distributing = true)).getId
       DB.localTx { implicit s => Round.lock(Seq(r, creating)); Round.freeze(Seq(r, creating)) }
@@ -83,9 +83,9 @@ class RoundStatusSpec extends DbSpec {
     }
 
     "be draft while a creation's job runs and active when it completes" in {
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       val jurors = createUsers("jury", 1, 2)
-      val images = createFiles(1L to 3L)(i => s"07-101-000$i")
+      val images = newFiles(3)(i => s"07-101-000$i")
       addToContestCategory(contest.getId, images)
       val seen = Buffer.empty[Option[String]]
       val handler = new RoundDistributionHandler(
