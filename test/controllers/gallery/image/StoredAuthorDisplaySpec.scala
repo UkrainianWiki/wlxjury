@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.concurrent.Future
 
@@ -20,24 +21,25 @@ import scala.concurrent.Future
   */
 class StoredAuthorDisplaySpec extends AppDbSpec {
 
-  private case class Fixture(round: Round, organizer: User, juror: User)
+  private case class Fixture(round: Round, organizer: User, juror: User, first: Long)
 
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
     val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId = contest.getId, active = true))
     def user(name: String, role: String) =
-      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
+      TestData.createAccount(User(name, Unique.email(name.toLowerCase), None, Set(role), contestId = contest.id))
     val juror = user("Juror", "jury")
     val organizer = user("Org", "organizer")
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
+    val Seq(p1, p2) = Unique.pageIds(2)
     val images = Seq(
-      Image(1L, "File:F1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]")),
-      Image(2L, "File:F2.jpg", None, None, 640, 480, author = Some("{{SergiyBobokPhotos}}"))
+      Image(p1, "File:F1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]")),
+      Image(p2, "File:F2.jpg", None, None, 640, 480, author = Some("{{SergiyBobokPhotos}}"))
     )
     TestData.insertImages(images)
     TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))
-    Fixture(round, organizer, juror)
+    Fixture(round, organizer, juror, p1)
   }
 
   private def get(app: Application, viewer: User, path: String, json: Boolean = false): Future[Result] =
@@ -57,8 +59,8 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val r = f.round.getId
-        val large = contentAsString(get(app, f.organizer, s"/large/round/$r/user/0/pageid/1"))
-        val json = get(app, f.organizer, s"/large/round/$r/user/0/pageid/1", json = true)
+        val large = contentAsString(get(app, f.organizer, s"/large/round/$r/user/0/pageid/${f.first}"))
+        val json = get(app, f.organizer, s"/large/round/$r/user/0/pageid/${f.first}", json = true)
         val list = contentAsString(get(app, f.organizer, s"/filelist/round/$r/user/0/page/1"))
         (large must contain("Петро Грушко")) and (large must not(contain("[[User:"))) and
           (authors(json) === Seq(Some("Петро Грушко"), Some("SergiyBobokPhotos"))) and
@@ -72,8 +74,8 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
         val f = fixture()
         val r = f.round.getId
         val u = f.juror.getId
-        val large = contentAsString(get(app, f.juror, s"/large/round/$r/user/$u/pageid/1"))
-        val json = get(app, f.juror, s"/large/round/$r/user/$u/pageid/1", json = true)
+        val large = contentAsString(get(app, f.juror, s"/large/round/$r/user/$u/pageid/${f.first}"))
+        val json = get(app, f.juror, s"/large/round/$r/user/$u/pageid/${f.first}", json = true)
         val list = contentAsString(get(app, f.juror, s"/filelist/round/$r/user/$u/page/1"))
         (large must not(contain("Грушко"))) and (authors(json) === Seq(None, None)) and
           (list must not(contain("Грушко"))) and (list must not(contain("SergiyBobok")))

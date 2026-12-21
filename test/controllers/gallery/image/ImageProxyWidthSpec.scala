@@ -9,6 +9,7 @@ import play.api.test.Helpers._
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** The image proxy serves a stored file only at the widths the pages ask for
   * ([[LocalImageCacheService.servedWidths]]); another width is redirected to the nearest of them,
@@ -22,17 +23,23 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
   }
   override def afterAll(): Unit = stopWikimedia()
 
-  private val signedIn = FakeRequest().withSession(Secured.UserName -> "juror@example.org")
+  /** A session of the juror [[store]] made. */
+  private def signedIn(juror: User) = FakeRequest().withSession(Secured.UserName -> juror.email)
 
-  /** The images, voted on by one juror (the session's) in one round. */
-  private def store(imgs: Image*): Unit = {
-    implicit val contest: ContestJury = createContests(10).head
+  /** A file of Commons, at a page id of its own. */
+  private def file(name: String): Image = commonsImage(Unique.pageIds(1).head, name)
+
+  /** The images, voted on by one juror in one round; the juror (for the session). */
+  private def store(imgs: Image*): User = {
+    implicit val contest: ContestJury = newContest()
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val juror =
-      TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
+      TestData.createAccount(
+        User("Juror", Unique.email("juror", "example.org"), None, Set("jury"), contestId = contest.id))
     TestData.insertImages(imgs)
     imgs.foreach(img =>
-      TestData.insertVote(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId))
+      TestData.insertVote(img.pageId, rate = 1, juryId = juror.getId, roundId = round, monumentId = img.monumentId))
+    juror
   }
 
   private def proxy() = {
@@ -79,46 +86,47 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
 
   "a thumbnail request" should {
     "be redirected from a width the pages don't ask for to the nearest one, nothing fetched or cached" in {
-      val image = commonsImage(1L, "New_file")
-      store(image)
+      val image = file("New_file")
+      val juror = store(image)
       val (controller, cache) = proxy()
 
-      val result = controller.serve("a/ab/New_file.jpg/400px-New_file.jpg")(signedIn)
+      val result = controller.serve("a/ab/New_file.jpg/400px-New_file.jpg")(signedIn(juror))
       status(result) === FOUND
       redirectLocation(result) must beSome("/wikipedia/commons/thumb/a/ab/New_file.jpg/450px-New_file.jpg")
       header(CACHE_CONTROL, result) must beNone
       forall(ShownAt :+ 400)(px => cache.fileIfCached(image, px) must beNone)
 
       // the width redirected to is served
-      status(controller.serve("a/ab/New_file.jpg/450px-New_file.jpg")(signedIn)) === OK
+      status(controller.serve("a/ab/New_file.jpg/450px-New_file.jpg")(signedIn(juror))) === OK
     }
 
     "keep a PDF's page prefix in the redirect" in {
-      val pdf = Image(2L, "File:New doc.pdf", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/New_doc.pdf"),
+      val pdf = Image(Unique.pageIds(1).head, "File:New doc.pdf",
+        Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/New_doc.pdf"),
         None, 800, 600, Some("07-101-0002"))
-      store(pdf)
+      val juror = store(pdf)
       val (controller, _) = proxy()
 
-      val result = controller.serve("a/ab/New_doc.pdf/page1-401px-New_doc.pdf.jpg")(signedIn)
+      val result = controller.serve("a/ab/New_doc.pdf/page1-401px-New_doc.pdf.jpg")(signedIn(juror))
       status(result) === FOUND
       redirectLocation(result) must beSome("/wikipedia/commons/thumb/a/ab/New_doc.pdf/page1-450px-New_doc.pdf.jpg")
     }
 
     "serve a width the pages ask for: a cached one and the large view's fallback" in {
-      store(commonsImage(1L, "New_file"))
+      val juror = store(file("New_file"))
       val (controller, _) = proxy()
 
-      status(controller.serve("a/ab/New_file.jpg/333px-New_file.jpg")(signedIn)) === OK
-      status(controller.serve("a/ab/New_file.jpg/960px-New_file.jpg")(signedIn)) === OK
+      status(controller.serve("a/ab/New_file.jpg/333px-New_file.jpg")(signedIn(juror))) === OK
+      status(controller.serve("a/ab/New_file.jpg/960px-New_file.jpg")(signedIn(juror))) === OK
     }
 
     "send a wider Wikimedia size than the fallback to the fallback, nothing fetched (no amplification)" in {
-      val image = commonsImage(1L, "New_file")
-      store(image)
+      val image = file("New_file")
+      val juror = store(image)
       val (controller, cache) = proxy()
 
       forall(Seq(1280, 1920, 3840)) { px =>
-        val result = controller.serve(s"a/ab/New_file.jpg/${px}px-New_file.jpg")(signedIn)
+        val result = controller.serve(s"a/ab/New_file.jpg/${px}px-New_file.jpg")(signedIn(juror))
         status(result) === FOUND
         redirectLocation(result) must beSome("/wikipedia/commons/thumb/a/ab/New_file.jpg/960px-New_file.jpg")
       }
@@ -126,11 +134,11 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "send a file of unknown size to Wikimedia at its next size up, nothing fetched here" in {
-      store(commonsImage(1L, "New_file").copy(width = 0, height = 0))
+      val juror = store(file("New_file").copy(width = 0, height = 0))
       val (controller, _) = proxy()
 
       // Wikimedia refuses 400 wide (T414805): the narrowest of its sizes no narrower is 500
-      val result = controller.serve("a/ab/New_file.jpg/400px-New_file.jpg")(signedIn)
+      val result = controller.serve("a/ab/New_file.jpg/400px-New_file.jpg")(signedIn(juror))
       status(result) === SEE_OTHER
       redirectLocation(result) must
         beSome("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/New_file.jpg/500px-New_file.jpg")
@@ -139,17 +147,17 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
 
     "send a file not stored to Wikimedia at its next size up, a PDF's page prefix kept; signed out 401" in {
       val (controller, _) = proxy()
-      store(commonsImage(1L, "New_file"))
+      val juror = store(file("New_file"))
 
-      val missing = controller.serve("x/xx/Missing.jpg/400px-Missing.jpg")(signedIn)
+      val missing = controller.serve("x/xx/Missing.jpg/400px-Missing.jpg")(signedIn(juror))
       status(missing) === SEE_OTHER
       redirectLocation(missing) must beSome(
         "https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/Missing.jpg/500px-Missing.jpg")
-      val pdf = controller.serve("x/xx/Missing.pdf/page1-167px-Missing.pdf.jpg")(signedIn)
+      val pdf = controller.serve("x/xx/Missing.pdf/page1-167px-Missing.pdf.jpg")(signedIn(juror))
       redirectLocation(pdf) must beSome(
         "https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/Missing.pdf/page1-250px-Missing.pdf.jpg")
       // one of Wikimedia's sizes as it is
-      redirectLocation(controller.serve("x/xx/Missing.jpg/330px-Missing.jpg")(signedIn)) must
+      redirectLocation(controller.serve("x/xx/Missing.jpg/330px-Missing.jpg")(signedIn(juror))) must
         beSome("https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/Missing.jpg/330px-Missing.jpg")
       status(controller.serve("a/ab/New_file.jpg/400px-New_file.jpg")(FakeRequest())) === UNAUTHORIZED
     }
@@ -160,15 +168,15 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       val (controller, _) = proxy()
       // Error_ files fail to fetch: redirected to Wikimedia, the 900 and 300 wide ones where
       // the next size up (960, 330) is wider than the file
-      val stored = Seq(commonsImage(1L, "New_file"), commonsImage(2L, "New_unknown").copy(width = 0, height = 0),
-        commonsImage(3L, "Error_file"), commonsImage(4L, "Error_wide").copy(width = 900, height = 675),
-        commonsImage(5L, "Error_small").copy(width = 300, height = 225))
-      store(stored: _*)
+      val stored = Seq(file("New_file"), file("New_unknown").copy(width = 0, height = 0),
+        file("Error_file"), file("Error_wide").copy(width = 900, height = 675),
+        file("Error_small").copy(width = 300, height = 225))
+      val juror = store(stored: _*)
 
       val locations = for {
         name <- stored.map(_.url.get.split('/').last.stripSuffix(".jpg")) :+ "Missing"
         px <- widths ++ stored.flatMap(LocalImageCacheService.servedWidths)
-        result = controller.serve(s"a/ab/$name.jpg/${px}px-$name.jpg")(signedIn)
+        result = controller.serve(s"a/ab/$name.jpg/${px}px-$name.jpg")(signedIn(juror))
         if status(result) == SEE_OTHER
         url <- redirectLocation(result)
       } yield (name, url)
@@ -190,17 +198,18 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "send a 900 wide file at 824, or a 300 wide one at 280, to the file itself, never to a wider size" in {
-      val wide = commonsImage(1L, "Error_wide").copy(width = 900, height = 675)
-      val small = commonsImage(2L, "Error_small").copy(width = 300, height = 225)
-      store(wide, small)
+      val wide = file("Error_wide").copy(width = 900, height = 675)
+      val small = file("Error_small").copy(width = 300, height = 225)
+      val juror = store(wide, small)
       val (controller, _) = proxy()
 
       forall(Seq(wide -> 824, small -> 280)) { case (file, px) =>
         val name = file.url.get.split('/').last
         // a width not served is first redirected here, to a served one
-        val first = controller.serve(s"a/ab/$name/${px}px-$name")(signedIn)
+        val first = controller.serve(s"a/ab/$name/${px}px-$name")(signedIn(juror))
         val location = redirectLocation(first).filter(_.startsWith(ImageProxyController.ThumbPrefix))
-          .map(local => redirectLocation(controller.serve(local.stripPrefix(ImageProxyController.ThumbPrefix))(signedIn)))
+          .map(local =>
+            redirectLocation(controller.serve(local.stripPrefix(ImageProxyController.ThumbPrefix))(signedIn(juror))))
           .getOrElse(redirectLocation(first))
         location must beSome[String].which { url =>
           url == file.url.get || FakeWikimedia.thumbnailWidth(url).exists(w =>
@@ -210,11 +219,11 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "be 404 with a trailing slash, as its last segment isn't a thumbnail's name" in {
-      store(commonsImage(1L, "New_file"))
+      val juror = store(file("New_file"))
       val (controller, _) = proxy()
 
-      status(controller.serve("a/ab/New_file.jpg/333px-New_file.jpg/")(signedIn)) === NOT_FOUND
-      status(controller.serve("x/xx/Missing.jpg/333px-Missing.jpg/")(signedIn)) === NOT_FOUND
+      status(controller.serve("a/ab/New_file.jpg/333px-New_file.jpg/")(signedIn(juror))) === NOT_FOUND
+      status(controller.serve("x/xx/Missing.jpg/333px-Missing.jpg/")(signedIn(juror))) === NOT_FOUND
     }
   }
 }
