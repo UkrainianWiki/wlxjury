@@ -4,9 +4,9 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.Page
 import scalikejdbc._
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.time.ZonedDateTime
 import java.util.concurrent.CountDownLatch
@@ -17,7 +17,9 @@ import scala.concurrent.{Await, Future}
 /** [[CommonsFileCheck]] against the test database and a fake Commons. It writes in its own
   * transactions, so the tests commit their data, each on its own rows (testing practices §2.1a).
   */
-class CommonsFileCheckSpec extends DbSpec {
+class CommonsFileCheckSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs its work on threads of its own"
 
   /** A file `name` of a page id of its own ([[Unique.pageIds]]). */
   private def stored(name: String): Image = {

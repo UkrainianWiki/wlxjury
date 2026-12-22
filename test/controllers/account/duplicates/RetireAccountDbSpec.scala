@@ -13,7 +13,7 @@ import services.jobs.JobError
 import services.{AccountRetirement, TestRoundServices}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.TestData.{addToContestCategory, newFiles}
-import testkit.{AccountTestSupport, DbSpec}
+import testkit.{AccountTestSupport, DbSpec, SerialGroup}
 import testkit.{TestData, Unique}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -26,7 +26,9 @@ import scala.concurrent.{Await, Future}
   * (round creation and adding a juror skip or refuse a retired account; a retirement after an assignment is
   * refused). The Edit user panel's Retire, through the controller and its pages, stays in [[RetireAccountSpec]].
   */
-class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
+class RetireAccountDbSpec extends DbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   "who may retire which account [A-25]" should {
 

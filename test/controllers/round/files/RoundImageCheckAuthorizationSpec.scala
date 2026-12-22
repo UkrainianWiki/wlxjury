@@ -15,7 +15,7 @@ import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, LogCapture, Unique}
+import testkit.{AppDbSpec, AuthzCast, LogCapture, SerialGroup, Unique}
 
 import scala.concurrent.Future
 
@@ -26,7 +26,9 @@ import scala.concurrent.Future
   * is on Matching files' first tab for root only (design D, step 4, task 7; on Round info before), never on the round
   * form nor on Round info.
   */
-class RoundImageCheckAuthorizationSpec extends AppDbSpec with CleanTablesEachExample {
+class RoundImageCheckAuthorizationSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "queues the round-images check of every round as root and reads every job of its kind"
 
   override protected def cleanTablesReason: String =
     "it runs the all-rounds repair, one root-wide job (one dedupe key, no contest) over every round of the " +

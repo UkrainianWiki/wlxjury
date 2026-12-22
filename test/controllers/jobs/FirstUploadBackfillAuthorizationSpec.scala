@@ -13,8 +13,8 @@ import services.jobs.{JobJdbc, JobStatus}
 import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{SerialGroup, TestData}
 
 import java.time.Instant
 import scala.concurrent.Future
@@ -24,7 +24,9 @@ import scala.concurrent.Future
   * and the signed out. Its job (no contest) is root's: its status, Retry and Cancel are refused to the
   * others as a missing job, and its card and button are on root's rounds page only.
   */
-class FirstUploadBackfillAuthorizationSpec extends AppDbSpec with CleanTablesEachExample {
+class FirstUploadBackfillAuthorizationSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "queues the first-upload backfill, whose one global dedupe key another spec's job would hold"
 
   override protected def cleanTablesReason: String =
     "the first uploads' backfill is one root-wide job with no contest, the rounds page shows its latest run, " +

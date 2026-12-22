@@ -5,9 +5,9 @@ import db.scalikejdbc._
 import db.scalikejdbc.rewrite.ImageDbNew.Limit
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.time.{ZoneId, ZonedDateTime}
 
@@ -16,7 +16,9 @@ import java.time.{ZoneId, ZonedDateTime}
   * last, ties in file order; the same order on every page and in the large view's places; a new vote's move. The
   * gallery pages, through the router, are [[VoteTimeOrderSpec]]'s.
   */
-class VoteTimeOrderDbSpec extends DbSpec {
+class VoteTimeOrderDbSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   import VoteTimeOrderFixture.{Fixture, binaryRates, fixture, starRates}
 

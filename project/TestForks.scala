@@ -263,6 +263,20 @@ object TestForks {
     }
   }
 
+  /** The marker of a spec of the serial group (testing practices §2.7): the build finds the specs that extend it in
+    * the compile's analysis.
+    */
+  val SerialMarker = "testkit.SerialGroup"
+
+  /** A fork's specs in the order it runs them: those of the serial group first, then the others, each in the order
+    * of `specs`. The serial specs run one after another at the fork's start, before any other spec of the fork, so
+    * that they run alone once the others run at once (the explicit-sessions plan's `parallel-specs`).
+    */
+  def serialFirst(specs: Seq[String], serial: Set[String]): Seq[String] = {
+    val (first, rest) = specs.partition(serial)
+    first ++ rest
+  }
+
   /** The expected seconds of each group, for the build's log line. */
   def groupSeconds(groups: Seq[Seq[String]], durations: Map[String, Double]): Seq[Double] = {
     val seconds = secondsOf(durations)

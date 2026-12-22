@@ -4,9 +4,9 @@ package user
 import play.api.inject.guice.GuiceApplicationBuilder
 import scalikejdbc._
 import services.PasswordHasher
-import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, LogCapture}
+import testkit.{SerialGroup, TestData}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -16,7 +16,9 @@ import scala.util.Try
 /** How [[User]] stores password hashes: only in place of the hash it read, never logged, and
   * a failed rehash never fails a sign-in.
   */
-class UserPasswordSpec extends DbSpec {
+class UserPasswordSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "swaps the JVM's default pool and builds and stops a Play app of its own"
 
   private def legacy(password: String): String =
     MessageDigest.getInstance("SHA-1").digest(password.getBytes(UTF_8)).map(b => f"${b & 0xff}%02x").mkString

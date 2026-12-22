@@ -3,7 +3,7 @@ package platform
 
 import scalikejdbc._
 import testkit.Unique
-import testkit.{DbSpec, ExampleScope}
+import testkit.{DbSpec, ExampleScope, SerialGroup}
 
 import scala.util.Try
 
@@ -13,7 +13,9 @@ import scala.util.Try
   * ([[AutoRollbackDb]]), and an example that caught a refusal fails at its end ([[ExampleScope]]). Each example
   * that provokes a refusal forgets it ([[NestedBorrows.forget]]), so that its own scope passes.
   */
-class NestingGuardSpec extends DbSpec {
+class NestingGuardSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "provokes the nesting guard's refusals and clears its JVM-wide record of them"
 
   private val tx: TxRunner = PoolTxRunner
 

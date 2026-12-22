@@ -11,9 +11,9 @@ import services.imports.DeletedFiles
 import services.jobs.{Job, JobScheduler, JobStatus, StepContext, StepResult}
 import services.jobs.{JobJdbc, NewJob}
 import services.{TestConflicts, TestRoundServices}
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -27,7 +27,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * it. Each pair ends with both committed and the round's rows consistent, one having waited for
   * the other (INNODB_TRX's LOCK WAIT, no sleeps).
   */
-class CoiDisqualifyLockSpec extends DbSpec {
+class CoiDisqualifyLockSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id

@@ -11,11 +11,11 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
-import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.Unique
+import testkit.{AnotherRequest, SerialGroup}
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -30,7 +30,9 @@ import scala.util.Random
   * saved for its end). The hold's rules (the round's key refusing a juror's Start or Stop and a round reading it among
   * them) are [[services.distribution.RoundHoldSpec]]'s.
   */
-class RoundReassignJobSpec extends DbSpec with AfterEach {
+class RoundReassignJobSpec extends DbSpec with AfterEach with SerialGroup {
+  override protected def serialReason: String =
+    "runs another request on a thread of its own, runs its work on threads of its own, starts or polls a job scheduler, which reads every job and empties the tables inside an example or a fixture"
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }

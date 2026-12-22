@@ -19,8 +19,8 @@ import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
-import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{SerialGroup, TestData}
 
 import java.sql.SQLException
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -32,7 +32,9 @@ import scala.concurrent.{Await, Future}
   * the password and proves the email; an access role never goes to an account whose holder has
   * not proven its email (O2), unless it holds one in the contest already; root's "reset password" mails such a link (P7).
   */
-class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
+class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   /** The users page's add row (or an edit form, with `id`), posted by `admin` in the contest. */
   private def save(mail: RecordingMail, admin: User, contestId: Long, fields: (String, String)*)(implicit

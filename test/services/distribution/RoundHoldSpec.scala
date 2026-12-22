@@ -8,9 +8,9 @@ import org.specs2.specification.AfterEach
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.jobs._
-import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData._
+import testkit.{AnotherRequest, SerialGroup}
 
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
@@ -29,7 +29,9 @@ import scala.util.Try
   * `RoundReassignJobSpec`, `RoundQuorumJobSpec`, `RoundConflictsHandlerSpec`); the Rounds page's view of the hold is
   * `controllers.jobs.RoundJobHoldSpec`'s. Jobs run inline, the takeover's on a background scheduler; truncation.
   */
-class RoundHoldSpec extends DbSpec with AfterEach {
+class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup {
+  override protected def serialReason: String =
+    "runs another request on a thread of its own and starts or polls a job scheduler, which reads every job"
 
   /** The rating a vote's page showed, which every vote names: a yes/no round's. */
   private val PageRates = Round.binaryRound.id

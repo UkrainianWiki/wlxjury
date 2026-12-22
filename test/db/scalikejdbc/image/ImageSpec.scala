@@ -4,11 +4,14 @@ package image
 import org.intracer.wmua.Image
 import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
 
-class ImageSpec extends RollbackDbSpec with CleanTablesEachExample {
+class ImageSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "imageDao.findAll() is under test: the fresh table empty, then exactly the image inserted"

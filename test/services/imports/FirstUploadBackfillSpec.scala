@@ -6,13 +6,15 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.CleanTablesEachExample
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.time.Instant
 
-class FirstUploadBackfillSpec extends DbSpec with CleanTablesEachExample {
+class FirstUploadBackfillSpec extends DbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "runs the first-upload backfill, a root-wide job over every file, under its one global dedupe key"
 
   override protected def cleanTablesReason: String =
     "the backfill (one root-wide job) asks Commons for every file of the database: its steps, batches and coverage count them all"

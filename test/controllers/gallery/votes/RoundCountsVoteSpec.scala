@@ -10,9 +10,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
-import testkit.AppDbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.Future
@@ -24,7 +24,9 @@ import scala.concurrent.Future
   * stars, half stars in stored units, a vote changed or repeated) is
   * [[db.scalikejdbc.round.files.RoundCountsSpec]]'s, on the votes' writes themselves.
   */
-class RoundCountsVoteSpec extends AppDbSpec {
+class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs its work on threads of its own"
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 

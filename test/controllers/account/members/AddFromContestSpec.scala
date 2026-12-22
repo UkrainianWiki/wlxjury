@@ -26,6 +26,7 @@ import services.{AccountTokenService, LinkHost, PasswordHasher}
 import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.SerialGroup
 import testkit.SignIn.sessionFor
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
@@ -41,7 +42,9 @@ import scala.concurrent.Future
   * jurors, other contests' admins and signed-out users get nothing; a source the admin doesn't
   * administer, or an id that is not one of its members, is a 404.
   */
-class AddFromContestSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachExample {
+class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "root's sources are every other contest of the database: an example needs them all retired, which only its own can be"

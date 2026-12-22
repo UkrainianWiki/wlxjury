@@ -20,11 +20,11 @@ import services.imports.{
 }
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
-import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import testkit.{AnotherRequest, SerialGroup}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.atomic.AtomicBoolean
@@ -41,7 +41,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * saved for its end and a takeover among them, are [[services.distribution.RoundHoldSpec]]'s) and the upload dates.
   * Jobs run inline; truncation.
   */
-class RoundMembershipHandlerSpec extends DbSpec {
+class RoundMembershipHandlerSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root, runs another request on a thread of its own, runs its work on threads of its own and empties the tables inside an example or a fixture"
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id

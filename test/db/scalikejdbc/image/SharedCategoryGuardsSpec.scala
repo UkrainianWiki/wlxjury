@@ -5,6 +5,7 @@ import org.specs2.specification.core.Fragment
 import scalikejdbc._
 import testkit.CleanTablesEachExample
 import testkit.DbSpec
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
@@ -15,7 +16,9 @@ import testkit.Unique
   * the row of the empty title (category 248, 1428 files of 10 contests), and a source set by
   * title gave a 2026 contest a 2020 list.
   */
-class SharedCategoryGuardsSpec extends DbSpec with CleanTablesEachExample {
+class SharedCategoryGuardsSpec extends DbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "a category's title is a key of the whole table, the blank title one row all contests once shared: the examples count every category"

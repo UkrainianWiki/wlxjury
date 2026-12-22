@@ -6,7 +6,9 @@ import scalikejdbc._
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import services.series.ReuseReport.{Action, Eras, Kind, Verdict, YearCentre}
+import testkit.CleanTablesEachExample
 import testkit.DbSpec
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
@@ -16,7 +18,12 @@ import testkit.Unique
   * choice, stays), and the people a move would concern. A contest shaped like 466 (WLE 2020 Nepal,
   * §4.7) covers every kind at once. Committed rows (the report reads like the scan does).
   */
-class ReuseReportSpec extends DbSpec {
+class ReuseReportSpec extends DbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
+
+  override protected def cleanTablesReason: String =
+    "the report proposes the live series of a contest's type and country among every series of the database: another example's WLE Nepal series would be offered"
 
   private val settings = ReuseReport.Settings()
   private def wle(year: Int) = s"Category:Images from Wiki Loves Earth $year in "

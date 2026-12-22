@@ -4,9 +4,9 @@ package locking
 import db.scalikejdbc.RoundImageJdbc.{AddedHow, Origin}
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -17,7 +17,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * each pair ends with both committed, one having waited for the other, no deadlock. With the
   * order broken (the round or the image locked after the votes) each pair deadlocked.
   */
-class RoundImageLockSpec extends DbSpec {
+class RoundImageLockSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)

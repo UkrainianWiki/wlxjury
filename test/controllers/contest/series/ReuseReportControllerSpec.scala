@@ -17,9 +17,9 @@ import services.jobs.{JobJdbc, Progress}
 import services.series.ReuseScanState
 import services.series.{ReuseReport, ReuseScanHandler}
 import testkit.CleanTablesEachExample
-import testkit.CsrfTestApp
 import testkit.TestData.createRoot
 import testkit.{AppDbSpec, LogCapture}
+import testkit.{CsrfTestApp, SerialGroup}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -31,7 +31,9 @@ import scala.jdk.CollectionConverters._
   * contests it reports; a contest's page shows its clusters; the series proposals leave out the
   * contests it reports; the scan writes nothing but its job.
   */
-class ReuseReportControllerSpec extends AppDbSpec with CleanTablesEachExample {
+class ReuseReportControllerSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "scans every contest's files and empties the tables before each example"
 
   override protected def cleanTablesReason: String =
     "the reuse scan is one root-wide job over every contest, and the examples count its runs"

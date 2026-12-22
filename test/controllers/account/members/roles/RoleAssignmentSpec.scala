@@ -21,7 +21,7 @@ import play.api.test._
 import services.LinkHost
 import services.{SMTPOrWikiMail, UserService}
 import testkit.Fixtures.adminContest
-import testkit.{AppDbSpec, TestData, Unique}
+import testkit.{AppDbSpec, SerialGroup, TestData, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -32,7 +32,9 @@ import scala.util.Try
   * 400 that writes nothing, for their own account, another member and a new or existing
   * account; a stored bad role grants nothing.
   */
-class RoleAssignmentSpec extends AppDbSpec with Mockito {
+class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables"
 
   private def mailer = mock[SMTPOrWikiMail]
 

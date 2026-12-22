@@ -13,6 +13,7 @@ import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
 import testkit.CleanTablesEachExample
 import testkit.LogCapture
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, Unique}
 
@@ -29,7 +30,9 @@ import scala.concurrent.duration.Duration
   *  - `GET /api/diagnostics/recent`, every contest's jobs and round status changes of the window,
   *    the worst first: root only; a window out of range is a 400.
   */
-class DiagnosticsApiSpec extends AppDbSpec with CleanTablesEachExample {
+class DiagnosticsApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "the report's window reads only the newest 500 round changes of every contest, so other specs' changes can push the example's out"

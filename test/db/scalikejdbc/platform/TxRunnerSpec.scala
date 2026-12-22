@@ -2,7 +2,8 @@ package db.scalikejdbc
 package platform
 
 import scalikejdbc._
-import testkit.{DbSpec, LogCapture, Unique}
+import testkit.Unique
+import testkit.{DbSpec, LogCapture, SerialGroup}
 
 import java.sql.SQLTransactionRollbackException
 import java.sql.{DriverManager, SQLException}
@@ -14,7 +15,9 @@ import scala.util.{Try, Using}
   * commit on the shared pool, where the rows of other examples stay (testing practices §2.1a): each example's
   * titles carry a suffix of its own ([[suffix]]), and it reads only those.
   */
-class TxRunnerSpec extends DbSpec {
+class TxRunnerSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "opens a connection outside the pools"
 
   private val tx: TxRunner = PoolTxRunner
 

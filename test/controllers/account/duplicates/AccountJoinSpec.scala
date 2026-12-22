@@ -21,7 +21,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.TestData.addToContestCategory
-import testkit.{AccountTestSupport, AnotherRequest, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AnotherRequest, AppDbSpec, RecordingMail, SerialGroup}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -37,7 +37,9 @@ import scala.jdk.CollectionConverters._
   * links revoked), Cancel only before the first round step, Retry, and the races: a vote of the
   * retiring account, adding either account to a round, two joins of one account.
   */
-class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
+class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "runs another request on a thread of its own"
 
   private def stored(u: User): User = User.findById(u.getId).get
 

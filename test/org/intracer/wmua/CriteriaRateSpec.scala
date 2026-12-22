@@ -3,9 +3,9 @@ package org.intracer.wmua
 import db.scalikejdbc._
 import scalikejdbc._
 import services.imports.DeletedFiles
-import testkit.TestData
 import testkit.Unique
 import testkit.{AnotherRequest, DbSpec}
+import testkit.{SerialGroup, TestData}
 
 import java.sql.SQLException
 import java.sql.SQLTransactionRollbackException
@@ -23,7 +23,9 @@ import scala.jdk.CollectionConverters._
   * transactions, so they commit, beside the rows of other examples (testing practices §2.1a): an example reads
   * its own files' votes and its own votes' rates ([[created]]).
   */
-class CriteriaRateSpec extends DbSpec {
+class CriteriaRateSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root, runs another request on a thread of its own and runs its work on threads of its own"
 
   // votes aside keep the ids they had in selection: theirs here are apart from vote's, below the database's first
   // generated id (1,000,000), so no vote of any example has one

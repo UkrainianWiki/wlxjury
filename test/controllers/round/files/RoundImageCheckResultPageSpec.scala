@@ -14,14 +14,16 @@ import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, Unique}
+import testkit.{AppDbSpec, SerialGroup, Unique}
 
 /** The file list repair job's progress and outcome on the page that started it, root's only: every round's on the
   * rounds page, a round's on its Matching files' first tab (design D, step 4, task 7; Round info before; not the round
   * form, not its contest's admins), as a summary line
   * when done and as the polled job status otherwise.
   */
-class RoundImageCheckResultPageSpec extends AppDbSpec with CleanTablesEachExample {
+class RoundImageCheckResultPageSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "queues the round-images check of every round under its one global dedupe key"
 
   override protected def cleanTablesReason: String =
     "the all-rounds check is one root-wide job, one dedupe key (round_image_check:all): the page shows the latest of the database"

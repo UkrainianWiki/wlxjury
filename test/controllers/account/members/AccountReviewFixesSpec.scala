@@ -13,7 +13,7 @@ import services.{AccountTokenService, LinkHost, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup}
 import testkit.{TestData, Unique}
 
 import java.util.regex.Pattern
@@ -22,7 +22,9 @@ import scala.concurrent.Future
 /** The fixes of S2's independent review (H1, H2, M1, M2, L1-L5, nits) and the user's later
   * decisions (old address notified; links on the request's host when it is a configured one).
   */
-class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
+class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
   private def save(mail: RecordingMail, admin: User, contestId: Long, fields: (String, String)*)(implicit
       app: Application

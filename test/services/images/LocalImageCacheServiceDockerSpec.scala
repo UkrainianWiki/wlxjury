@@ -15,8 +15,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc.AutoSession
-import testkit.TestData
 import testkit.Unique
+import testkit.{SerialGroup, TestData}
 
 import java.io.File
 import java.nio.file.Files
@@ -24,7 +24,9 @@ import java.util.Comparator
 import scala.annotation.tailrec
 import scala.concurrent.ExecutionContext
 
-class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFetcher {
+class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFetcher with SerialGroup {
+  override protected def serialReason: String =
+    "starts a container or a database of its own, swaps the JVM's default pool, builds and stops a Play app of its own and runs its work on threads of its own"
 
   override implicit val ec: ExecutionContext = ExecutionContext.global
 

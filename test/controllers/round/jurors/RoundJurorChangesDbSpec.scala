@@ -6,16 +6,18 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import scalikejdbc.{AutoSession, DBSession}
 import services.TestRoundServices
-import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{DbSpec, LogCapture, Unique}
+import testkit.{SerialGroup, TestData}
 
 /** A round closed by creating the next round, or stopped through `setCurrentRound`, by an account that judges it,
   * without the Play app: a `contest_change` entry of the round's kind and a WARN line on `security.authz` (ids only);
   * none when an admin who doesn't judge the round does the same. The examples that post a start or stop or render the
   * round's statistics stay in [[RoundJurorChangesSpec]].
   */
-class RoundJurorChangesDbSpec extends DbSpec {
+class RoundJurorChangesDbSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   "a round's open state changed by a juror of it" should {
 

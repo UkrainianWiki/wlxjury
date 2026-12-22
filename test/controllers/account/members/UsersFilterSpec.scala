@@ -12,6 +12,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
 import testkit.CleanTablesEachExample
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
@@ -27,7 +28,9 @@ import scala.jdk.CollectionConverters._
   * page; the page's statements not growing with the accounts and contests; and the page still
   * root's only. Which accounts each choice keeps, the counts and the URLs: [[UsersFilterUnitSpec]].
   */
-class UsersFilterSpec extends AppDbSpec with CleanTablesEachExample {
+class UsersFilterSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "root's all-users page lists and counts every account of the database, its menus every country and role"

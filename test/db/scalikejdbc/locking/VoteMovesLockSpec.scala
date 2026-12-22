@@ -4,9 +4,9 @@ package locking
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.sql.{Connection, DriverManager}
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
@@ -35,7 +35,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * rolled back and retried, no vote lost). The lock is the engine's, taken by any statement that inserts the row,
   * and master has it (db practices §6.2). The last two examples hold two typical cases of it, not every one.
   */
-class VoteMovesLockSpec extends DbSpec {
+class VoteMovesLockSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root, opens a connection outside the pools and runs its work on threads of its own"
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id

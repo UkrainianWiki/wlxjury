@@ -6,9 +6,9 @@ import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.sql.DriverManager
 import java.util.concurrent.atomic.AtomicLong
@@ -26,7 +26,9 @@ import scala.util.Try
   * on one file while the recompute runs lose no vote (invariant 5 afterwards), with no failure
   * beyond the deadlocks the vote's retry absorbs. Waits observed in INNODB_TRX (no sleeps).
   */
-class RoundCountsLockSpec extends DbSpec {
+class RoundCountsLockSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables, swaps the JVM's default pool, waits on another transaction's locks, seen as root, opens a connection outside the pools and runs its work on threads of its own"
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id

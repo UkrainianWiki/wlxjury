@@ -6,8 +6,8 @@ import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.DbSpec
 import testkit.TestData
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -18,7 +18,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * and, once the job's first step has committed, finds the round held and saves the change for the job's end
   * (`active_before_freeze`), at READ COMMITTED (the pools' level). Its wait is [[LockWaits]]' (db practices §7.6).
   */
-class RoundHoldLockSpec extends DbSpec {
+class RoundHoldLockSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root, runs its work on threads of its own and empties the tables inside an example or a fixture"
 
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)

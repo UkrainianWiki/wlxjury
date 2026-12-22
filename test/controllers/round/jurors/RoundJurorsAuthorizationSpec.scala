@@ -14,8 +14,8 @@ import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
-import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{SerialGroup, TestData}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,7 +27,9 @@ import scala.jdk.CollectionConverters._
   * page; the paused round's page and vote error for its jurors; Start/Stop refused while a job holds
   * the round; root's Release of a round left frozen.
   */
-class RoundJurorsAuthorizationSpec extends AppDbSpec {
+class RoundJurorsAuthorizationSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   /** The example's contests and files: the cast on the contests the database assigns (another contest's admin and
     * juror among them), and six page ids, files 1-6 (`files(0)`: file 1).

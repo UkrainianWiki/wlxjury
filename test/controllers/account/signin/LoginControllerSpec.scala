@@ -18,13 +18,16 @@ import services.PasswordHasher
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.CleanTablesEachExample
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
 import java.net.URLEncoder
 import scala.concurrent.Future
 
-class LoginControllerSpec extends AppDbSpec with Results with Mockito with CleanTablesEachExample {
+class LoginControllerSpec extends AppDbSpec with Results with Mockito with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "the login page's text for an installation without accounts is shown only on a database without any"

@@ -27,7 +27,13 @@ import scala.util.Try
   * an example (`SharedTestDb.truncateAll`): it ends in `SharedTestDb.refusingCleanups`'s error. A failed build is every example's error, with its
   * own cause.
   */
-abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with AroundEach {
+abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with AroundEach with SerialGroup {
+
+  /** Each of its specs: the write check reads the whole server's state as root ([[DbWrites]]), so another spec's
+    * write beside it would fail its example (testing practices §2.7).
+    */
+  override protected def serialReason: String =
+    "its write check reads the whole server's state as root, which another spec's write would change"
 
   /** The spec's fixture, built once after the cleanup, with the shared app. */
   protected def buildFixture(app: Application): F

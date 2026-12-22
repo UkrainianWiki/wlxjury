@@ -16,7 +16,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers.stubControllerComponents
 import services.ReadinessCheck
 import services.imports.CommonsLogin
-import testkit.AppSpec
+import testkit.{AppSpec, SerialGroup}
 
 import java.time.Instant
 import java.util.concurrent.Executors
@@ -24,7 +24,10 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, Promise}
 
-class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers with AfterAll {
+class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers with AfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "runs its work on threads of its own"
+
   sequential
   private val system = ActorSystem("readiness-test",
     ConfigFactory.parseString("""

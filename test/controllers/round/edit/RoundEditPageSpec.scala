@@ -18,16 +18,18 @@ import services.RoundService
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures, Unique}
+import testkit.{SerialGroup, TestData}
 
 import java.util.UUID
 
 /** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
   * (docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): no Jurors panel, and no fragment of the jurors' table.
   */
-class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 

@@ -10,15 +10,17 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{ContestCountries, DeletedFiles}
-import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 /** The contest's files, those deleted on Commons too, and a round's deleted ones; and the
   * round statistics' count of them.
   */
-class ContestFilesPageSpec extends AppDbSpec {
+class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
   private def image(id: Long, name: String) =
     Image(id, s"File:$name.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.jpg"), None, 800, 600)

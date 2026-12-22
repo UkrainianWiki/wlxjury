@@ -17,9 +17,9 @@ import scalikejdbc._
 import services.AccountTokenService
 import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.CleanTablesEachExample
-import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, LogCapture}
+import testkit.{SerialGroup, TestData}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -30,7 +30,9 @@ import scala.concurrent.Future
 /** Passwords are stored as bcrypt hashes (the tests' cost, 4); a legacy SHA-1 hash signs in
   * once and is replaced. See [[services.PasswordHasher]].
   */
-class PasswordStorageSpec extends AppDbSpec with Mockito with CleanTablesEachExample {
+class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "runs DDL or locks tables and runs its work on threads of its own"
 
   override protected def cleanTablesReason: String =
     "the legacy passwords' retirement replaces every legacy hash of the database and counts them, and the examples check every stored hash"

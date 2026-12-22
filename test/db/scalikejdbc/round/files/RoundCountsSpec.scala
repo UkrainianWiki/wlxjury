@@ -8,9 +8,9 @@ import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
 import testkit.CleanTablesEachExample
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.time.ZonedDateTime
 import scala.concurrent.duration.{Duration, DurationInt}
@@ -19,7 +19,9 @@ import scala.concurrent.duration.{Duration, DurationInt}
   * marks a juror's vote and a bulk writer leave, and the background recompute that brings the
   * counts in line with the votes (invariant 5), its windows and its generation logic.
   */
-class RoundCountsSpec extends DbSpec with CleanTablesEachExample {
+class RoundCountsSpec extends DbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "swaps the JVM's default pool"
 
   override protected def cleanTablesReason: String =
     "the recount takes every dirty round of the database: its summary (rounds recounted, skipped) and roundsToRecount() count them all"

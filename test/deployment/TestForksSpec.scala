@@ -214,6 +214,16 @@ class TestForksSpec extends Specification {
     }
   }
 
+  "a fork's order" should {
+    "run the serial group's specs first, then the others, each in the group's order" in {
+      TestForks.serialFirst(Seq("a", "s1", "b", "s2", "c"), Set("s2", "s1", "gone")) ===
+        Seq("s1", "s2", "a", "b", "c")
+    }
+    "leave a fork without a serial spec as it was" in {
+      TestForks.serialFirst(Seq("c", "a", "b"), Set("s")) === Seq("c", "a", "b")
+    }
+  }
+
   "the durations file" should {
     "read back what it writes, to a tenth of a second, whatever the default locale" in {
       val saved = Locale.getDefault

@@ -5,7 +5,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import com.typesafe.config.ConfigFactory
 import scalikejdbc._
-import testkit.{LogCapture, RollbackDbSpec}
+import testkit.{LogCapture, RollbackDbSpec, SerialGroup}
 
 import java.io.File
 import java.sql.{DriverManager, SQLIntegrityConstraintViolationException}
@@ -14,7 +14,9 @@ import scala.util.Try
 /** N11: a slow or failed statement is logged at WARN/ERROR without its bound values; the
   * value-printing ScalikeJDBC warnings are off in the shipped config.
   */
-class SqlLoggingSpec extends RollbackDbSpec {
+class SqlLoggingSpec extends RollbackDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables and opens a connection outside the pools"
 
   sequential
 

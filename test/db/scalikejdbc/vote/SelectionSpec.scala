@@ -4,13 +4,16 @@ package vote
 import org.intracer.wmua.Vote
 import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
 import java.sql.SQLException
 import java.time.ZonedDateTime
 
-class SelectionSpec extends RollbackDbSpec with CleanTablesEachExample {
+class SelectionSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "selectionDao.findAll() is under test: the fresh table empty, then exactly the votes inserted, in their order"

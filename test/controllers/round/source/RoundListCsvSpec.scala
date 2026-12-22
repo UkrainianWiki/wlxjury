@@ -21,9 +21,9 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.CleanTablesEachExample
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture, Unique}
+import testkit.{SerialGroup, TestData}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -35,7 +35,9 @@ import scala.jdk.CollectionConverters._
   * version's line report and a round's entries as CSV, and "Also add these files to the contest's files" (the
   * maintainer's decision of 2026-11-30).
   */
-class RoundListCsvSpec extends AppDbSpec with CleanTablesEachExample {
+class RoundListCsvSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   override protected def cleanTablesReason: String =
     "its files have fixed Commons titles (File:Outside.jpg), and a list source finds a title among every stored " +

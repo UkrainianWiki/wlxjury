@@ -1,0 +1,310 @@
+package testkit
+
+import org.specs2.mutable.Specification
+import testkit.ClassRefs.{Call, ClassInfo, FieldUse, Make, MethodInfo, Ref, Text, TypeUse}
+
+import scala.collection.concurrent.TrieMap
+
+/** The serial group in step with the code (testing practices §2.7): a spec whose code reaches a facility only a
+  * serial spec may use extends [[SerialGroup]], and a spec that extends it reaches one, or is listed in
+  * [[SerialGroupSpec.Unseen]] with what the scan can't see. Read from the compiled test classes' bytecode
+  * ([[ClassRefs]]), never from the sources: from each spec's own code (its class, its nested and anonymous classes,
+  * its companion and the test classes it extends) through the calls into the other test classes, as far as the
+  * shared bases and fixtures ([[SerialGroupSpec.Shared]]), whose use of the facilities is the cleanup between
+  * examples and the shared app's, not the spec's.
+  */
+class SerialGroupSpec extends Specification {
+  import SerialGroupSpec._
+
+  private lazy val scan = new Scan(ClassRefs.testClasses)
+  private lazy val specs = scan.specs
+
+  private def show(hits: Map[String, Seq[String]]): Seq[String] =
+    hits.toSeq.sortBy(_._1).map { case (spec, why) => s"$spec: ${why.mkString("; ")}" }
+
+  "the serial group" should {
+
+    "hold every spec that reaches a facility only a serial spec may use" in {
+      val unmarked = specs.filterNot(scan.marked).map(s => s -> scan.facilities(s)).filter(_._2.nonEmpty).toMap
+      show(unmarked.map { case (s, f) => s -> f.toSeq.map { case (label, path) => s"$label ($path)" } }) must beEmpty
+    }
+
+    "hold no spec that reaches none, but those listed with what the scan can't see" in {
+      val idle = specs.filter(scan.marked).filter(scan.facilities(_).isEmpty).filterNot(s => Unseen.contains(s))
+      idle.sorted must beEmpty
+    }
+
+    "not list a spec the scan sees, or one that is not marked" in {
+      val stale = Unseen.keys.toSeq.filter { s =>
+        !specs.contains(s) || !scan.marked(s) || scan.facilities(s).nonEmpty
+      }
+      stale.sorted must beEmpty
+    }
+
+    "give each marked spec its reason in one line, a string literal" in {
+      val bad = specs.filter(scan.marked).flatMap(s => scan.reasonProblem(s).map(p => s"$s: $p"))
+      bad.sorted must beEmpty
+    }
+
+    "find the facilities in the real specs and fixtures (it is not vacuous)" in {
+      val labels = specs.flatMap(scan.facilities(_).keys).toSet
+      (specs.size must beGreaterThan(400)) and
+        (specs.count(scan.marked) must beGreaterThan(100)) and
+        (labels must containAllOf(Facility.all.map(_.label))) and
+        (scan.facilities("db.scalikejdbc.locking.VotePauseLockSpec").keySet must contain(Facility.LockWait.label)) and
+        (scan.facilities("api.ApiTokenScopeSpec").keySet must contain(Facility.Ddl.label)) and
+        // through its base, ReadOnlyFixtureSpec's write check
+        (scan.facilities("graphql.GraphQLApiReadSpec").keySet must contain(Facility.RootState.label)) and
+        // through a fixture's object: RoundJurorChangesFixture's own cleanup
+        (scan.facilities("controllers.round.jurors.RoundJurorChangesSpec").keySet must
+          contain(Facility.Truncates.label)) and
+        (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
+        (scan.facilities("db.scalikejdbc.platform.NestingGuardSpec").keySet must
+          contain(Facility.ForgetsRecord.label)) and
+        (scan.facilities("db.scalikejdbc.image.ImageSpec").keySet must contain(Facility.CleansEachExample.label)) and
+        (scan.facilities("db.scalikejdbc.user.ContestSpec").keySet must contain(Facility.CleansEachExample.label))
+    }
+
+    "read the reason only from a one-line string literal" in {
+      def problem(probe: Class[_]) = scan.reasonProblem(probe.getName)
+      (problem(classOf[SerialGroupProbes.Reasoned]) must beNone) and
+        (problem(classOf[SerialGroupProbes.ReasonComputed]) must beSome(startWith("a serialReason that is not"))) and
+        (problem(classOf[SerialGroupProbes.ReasonOnTwoLines]) must beSome("a serialReason of more than one line")) and
+        (problem(classOf[SerialGroupProbes.ReasonEmpty]) must beSome("an empty serialReason"))
+    }
+
+    "flag the probes' facilities through helpers, lambdas, objects and classes they make" in {
+      def found(probe: Class[_]) = scan.facilitiesFrom(probe.getName.replace('.', '/')).keySet
+      (found(classOf[SerialGroupProbes.OpensConnection]) must_== Set(Facility.OwnConnection.label)) and
+        (found(classOf[SerialGroupProbes.TruncatesInHelper]) must_== Set(Facility.Truncates.label)) and
+        (found(classOf[SerialGroupProbes.SwapsPoolInLambda]) must_== Set(Facility.SwapsPool.label)) and
+        (found(classOf[SerialGroupProbes.MakesThreadClass]) must_== Set(Facility.Threads.label)) and
+        (found(classOf[SerialGroupProbes.RunsDdl]) must_== Set(Facility.Ddl.label)) and
+        (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.SharedApp]) must beEmpty) and
+        (found(classOf[SerialGroupProbes.SaysDropInText]) must beEmpty) and
+        (found(classOf[SerialGroupProbes.ParsesDdl]) must beEmpty)
+    }
+  }
+}
+
+object SerialGroupSpec {
+
+  /** The specs in the serial group for what the scan doesn't see, each with what that is. */
+  private val Unseen: Map[String, String] = Map.empty
+
+  /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a
+    * field, a class made or named, a string constant), described.
+    */
+  private final case class Facility(label: String, hits: MethodInfo => Seq[String])
+
+  private object Facility {
+    private def refs(label: String)(matches: PartialFunction[Ref, Boolean]): Facility =
+      Facility(label, _.refs.filter(r => matches.applyOrElse(r, (_: Ref) => false)).map(describe))
+
+    private def anyOf(label: String, prefixes: String*): Facility = refs(label) {
+      case r if !r.isInstanceOf[Text] =>
+        prefixes.exists(p => r.owner == p || r.owner.startsWith(p + "$") || r.owner.startsWith(p + "/"))
+    }
+
+    val LockWait = anyOf("waits for a lock as root (LockWaits)", "db/scalikejdbc/LockWaits")
+    val RootState = anyOf("reads the server's state as root (DbWrites)", "testkit/DbWrites")
+    val AnotherThread = anyOf("another request on a thread of its own (AnotherRequest)", "testkit/AnotherRequest")
+    val OwnConnection = anyOf("a connection outside the pools (DriverManager)", "java/sql/DriverManager")
+
+    private val ThreadMakers = Set("java/util/concurrent/ThreadPoolExecutor", "java/util/concurrent/ForkJoinPool",
+      "java/util/concurrent/ScheduledThreadPoolExecutor", "java/util/concurrent/CountDownLatch",
+      "java/util/concurrent/CyclicBarrier", "java/util/concurrent/Phaser")
+    val Threads = refs("threads, executors, futures or latches") {
+      case Call("java/lang/Thread", "<init>" | "start", _)                               => true
+      case Call("java/util/concurrent/Executors", _, _)                                  => true
+      case Call("java/util/concurrent/CompletableFuture", "supplyAsync" | "runAsync", _) => true
+      case Call("scala/concurrent/Future$", "apply" | "traverse" | "sequence", _)        => true
+      case Call("scala/concurrent/ExecutionContext$", n, _)                              => n.startsWith("fromExecutor")
+      case Make(o)                                                                       => ThreadMakers(o)
+    }
+
+    val SwapsPool = refs("swaps the JVM's default pool") {
+      case Call("db/scalikejdbc/SharedTestDb$" | "db/scalikejdbc/SharedTestDb", "reregisterDefault", _) => true
+      case Call("scalikejdbc/ConnectionPool$", "singleton" | "add" | "set" | "close" | "closeAll", _)   => true
+    }
+
+    private val ownApp = refs("") {
+      case Call(_, "running", desc)                                => desc.contains("Lplay/api/")
+      case Call(_, "testDbAppWith", _)                             => true
+      case Call("play/api/Application", "stop", _)                 => true
+      case Call("db/scalikejdbc/PlayTestDb$", "build" | "stop", _) => true
+      case Call("security/ProductionFilters$" | "security/ProductionFilters", "withApp" | "withAppWith", _) => true
+      case r if r.owner.startsWith("play/api/inject/guice/GuiceApplicationBuilder")                         => true
+      case r if r.owner == "db/scalikejdbc/OwnDbApp" || r.owner.startsWith("db/scalikejdbc/OwnDbApp$")      => true
+      case r if r.owner == "security/ProductionFilters$OwnApp"                                              => true
+      case Make("play/api/test/TestServer")                                                                 => true
+    }
+
+    /** `testDbApp` called with a config the method passes, not its default (`testDbApp$default$2`): a fresh app for
+      * the call ([[db.scalikejdbc.PlayTestDb.testDbApp]]).
+      */
+    private def passesConfig(info: MethodInfo): Boolean = {
+      val calls = info.refs.count { case Call(_, n, _) => n == "testDbApp"; case _ => false }
+      val defaults = info.refs.count { case Call(_, n, _) => n.startsWith("testDbApp$default$"); case _ => false }
+      calls > defaults
+    }
+
+    val OwnApp = Facility("builds or stops a Play app of its own",
+      info => ownApp.hits(info) ++ (if (passesConfig(info)) Seq("testDbApp with a config of its own") else Nil))
+
+    private val Cleanups = Set("db/scalikejdbc/SharedTestDb$", "db/scalikejdbc/SharedTestDb",
+      "db/scalikejdbc/SharedPlayApp$", "db/scalikejdbc/SharedPlayApp")
+    val Truncates = refs("empties the tables in an example or a fixture") {
+      case Call(o, "truncateAll" | "cleanTables", _) => Cleanups(o)
+    }
+
+    private val DdlStatement =
+      """(?is)\s*(?:(?:alter|create|drop|rename|truncate)\s+(?:temporary\s+|or\s+replace\s+)?(?:table|database|schema|index|unique\s+index|view|user|trigger|procedure|function|event|sequence)\b|(?:un)?lock\s+tables?\b).*""".r
+    val Ddl = refs("runs DDL or locks tables") { case Text(DdlStatement()) => true }
+
+    val OwnServer = anyOf("a container or a database of its own", "org/testcontainers", "org/flywaydb")
+
+    /** A job scheduler started (its threads poll the whole `job` table), or polled by hand. One made and not started
+      * only queues: the tests' apps run their jobs inline, on the caller's thread.
+      */
+    val Scheduler = refs("a job scheduler's poll of every job") {
+      case Call("services/jobs/JobScheduler", "start" | "poll", _) => true
+    }
+
+    /** A root-wide job, over every contest's files under one global dedupe key, queued, run or read by that key: by
+      * its handler's members or its route (a reverse route or the path as a string). Another spec's job of the kind
+      * would hold the key, or be the latest one read.
+      */
+    private val RootJobPaths =
+      Seq("/admin/round-images/check", "/admin/authors/normalize", "/admin/uploads/backfill",
+        "/admin/contests/reuse/scan")
+    val RootJob = refs("a root-wide job under its one global dedupe key") {
+      case Call("services/distribution/RoundImageCheckHandler$", "allJob" | "AllDedupeKey", _)            => true
+      case Call("services/imports/AuthorNormalizeHandler$", "newJob" | "DedupeKey", _)                    => true
+      case Call("services/imports/FirstUploadBackfillHandler$", "newJob", _)                              => true
+      case Call("services/series/ReuseScanHandler$", "newJob" | "DedupeKey" | "latest" | "latestDone", _) => true
+      case Call("controllers/ReverseRoundImageCheckController", "checkAll", _)                            => true
+      case Call("controllers/ReverseAuthorNormalizeController" | "controllers/ReverseFirstUploadBackfillController",
+            "start", _) => true
+      case Call("controllers/ReverseReuseReportController", "scan", _) => true
+      case Text(t)                                                     => RootJobPaths.exists(t.startsWith)
+    }
+
+    /** A JVM-wide record of the shared fixtures cleared: the nesting guard's refusals or the refused calls to live
+      * Wikimedia, which another spec's examples in the same JVM add to and are checked against.
+      */
+    val ForgetsRecord = refs("clears a JVM-wide record (NestedBorrows or LiveWikimedia)") {
+      case Call("db/scalikejdbc/NestedBorrows$" | "testkit/LiveWikimedia$", "forget", _) => true
+    }
+
+    /** The cleanup before each example ([[CleanTablesEachExample]], or a munit suite's
+      * `AutoRollbackMunitDb.cleanTablesReason`): the spec says why, in a `cleanTablesReason` of its own, and its
+      * cleanup deletes the rows of any example beside it (testing practices §2.1a).
+      */
+    val CleansEachExample = Facility("empties the tables before each example (CleanTablesEachExample)",
+      info => {
+        // a mixin's forwarder to the trait's default (`AutoRollbackMunitDb`'s None) is not the spec's own reason
+        val forwarder = info.refs.nonEmpty && info.refs.forall {
+          case Call(_, n, _) => n == "cleanTablesReason$"; case _ => false
+        }
+        if (info.method.name == "cleanTablesReason" && !info.isAbstract && !forwarder)
+          Seq(s"${info.method.show} (its reason)")
+        else Nil
+      })
+
+    val all: Seq[Facility] =
+      Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
+        Scheduler, RootJob, ForgetsRecord, CleansEachExample)
+  }
+
+  private def describe(r: Ref): String = r match {
+    case Call(o, n, _)  => s"${o.replace('/', '.')}.$n"
+    case FieldUse(o, n) => s"${o.replace('/', '.')}.$n"
+    case Make(o)        => s"new ${o.replace('/', '.')}"
+    case TypeUse(o)     => o.replace('/', '.')
+    case Text(t)        => "\"" + t.linesIterator.nextOption().getOrElse("").take(60) + "\""
+  }
+
+  /** The shared bases and fixtures: their code uses the facilities for every spec (the cleanup between examples,
+    * the shared container, pool and apps), so the scan doesn't follow it; a call into one of them that is a
+    * facility (`testDbAppWith`, `ProductionFilters.withApp`) is still a hit of its caller.
+    */
+  private val Shared: Set[String] = Set(
+    "testkit/DbSpec", "testkit/RollbackDbSpec", "testkit/AppSpec", "testkit/AppDbSpec", "testkit/ExampleScope",
+    "testkit/LiveWikimedia", "testkit/CsrfTestApp", "db/scalikejdbc/SharedTestDb", "db/scalikejdbc/SharedPlayApp",
+    "db/scalikejdbc/SharedDbApp", "db/scalikejdbc/HikariTestPool", "db/scalikejdbc/NestedBorrows",
+    "db/scalikejdbc/PlayTestDb", "db/scalikejdbc/AutoRollbackDb", "db/scalikejdbc/AutoRollbackMunitDb",
+    "security/ProductionFilters", "testkit/CleanTablesEachExample")
+
+  /** The facilities' own helpers: a call into one is the hit, and what it does inside is not followed. */
+  private val Helpers: Set[String] = Set("db/scalikejdbc/LockWaits", "testkit/DbWrites", "testkit/AnotherRequest")
+
+  /** This guard: its facilities' routes and calls are what it looks for, not what it does. */
+  private val Itself: Set[String] = Set("testkit/SerialGroupSpec")
+
+  private def notFollowed(owner: String): Boolean =
+    (Shared ++ Helpers ++ Itself).exists(s => owner == s || owner.startsWith(s + "$"))
+
+  /** The once-per-spec cleanup of [[ReadOnlyFixtureSpec]] is the cleanup between specs, not an example's. */
+  private val CleansPerSpec: Set[String] = Set("testkit/ReadOnlyFixtureSpec")
+
+  /** What a spec's code reaches the database through. */
+  private val DatabaseApis = Seq("scalikejdbc/", "java/sql/", "javax/sql/", "db/scalikejdbc/")
+
+  private val SpecBases = Seq("org.specs2.specification.core.SpecificationStructure", "munit.Suite")
+
+  private final class Scan(classes: Map[String, ClassInfo]) {
+    private val loader = getClass.getClassLoader
+    private val reach = new ClassRefs.Reach(classes, notFollowed, loader)
+    private val specBases = SpecBases.map(Class.forName(_, false, loader))
+
+    private def load(name: String): Class[_] = Class.forName(name.replace('/', '.'), false, loader)
+
+    /** The concrete top-level spec classes, by name (`a.b.CSpec`). */
+    lazy val specs: Seq[String] = classes.values.toSeq.filter { c =>
+      !c.isAbstract && !c.name.contains("$") && specBases.exists(_.isAssignableFrom(load(c.name)))
+    }.map(_.name.replace('/', '.')).sorted
+
+    def marked(spec: String): Boolean = classOf[SerialGroup].isAssignableFrom(load(spec.replace('.', '/')))
+
+    private def roots(internal: String): Seq[MethodInfo] = {
+      val own = classes.keys.filter(n => n.startsWith(internal + "$"))
+      (reach.lineage(internal) ++ own).distinct.filterNot(notFollowed).flatMap(c => classes(c).methods)
+    }
+
+    /** Each facility the spec's code reaches, with the path of its first hit. */
+    def facilities(spec: String): Map[String, String] = found.getOrElseUpdate(spec, facilitiesFrom(spec.replace('.', '/')))
+
+    private val found = TrieMap.empty[String, Map[String, String]]
+
+    def facilitiesFrom(internal: String): Map[String, String] = {
+      val reached = reach.from(roots(internal))
+      // DDL written in a spec that never reaches the database is a parser's input, not a statement it runs
+      val onDatabase = reached.values.exists(_._1.refs.exists(r => DatabaseApis.exists(r.owner.startsWith)))
+      val facilities = Facility.all.filter(f => onDatabase || f != Facility.Ddl)
+      val hits = reached.values.toSeq.sortBy(_._1.method.show).flatMap { case (info, _) =>
+        facilities.filterNot(f => f == Facility.Truncates && CleansPerSpec(info.method.owner)).flatMap { f =>
+          f.hits(info).map(what => f.label -> (reach.path(reached, info.method).map(_.show) :+ what).mkString(" -> "))
+        }
+      }
+      hits.groupBy(_._1).map { case (label, found) => label -> found.head._2 }
+    }
+
+    /** What is wrong with the spec's [[SerialGroup.serialReason]], read from the nearest class that defines it. */
+    def reasonProblem(spec: String): Option[String] = {
+      val defined = reach.lineage(spec.replace('.', '/')).iterator
+        .flatMap(c => classes(c).method("serialReason", "()Ljava/lang/String;")).find(!_.isAbstract)
+      defined match {
+        case None    => Some("no serialReason")
+        case Some(m) =>
+          m.refs match {
+            case Seq(Text(reason)) if reason.trim.isEmpty   => Some("an empty serialReason")
+            case Seq(Text(reason)) if reason.contains('\n') => Some("a serialReason of more than one line")
+            case Seq(Text(_))                               => None
+            case _ => Some(s"a serialReason that is not a string literal (${m.method.show})")
+          }
+      }
+    }
+  }
+}

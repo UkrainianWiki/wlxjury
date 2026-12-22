@@ -6,9 +6,12 @@ import munit.FunSuite
 import org.intracer.wmua.ContestJury
 import play.api.libs.json.JsObject
 import scalikejdbc._
+import testkit.SerialGroup
 import testkit.TestData
 
-class ContestSpec extends FunSuite with AutoRollbackMunitDb {
+class ContestSpec extends FunSuite with AutoRollbackMunitDb with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables before each test (AutoRollbackMunitDb.cleanTablesReason)"
 
   override protected def cleanTablesReason: Option[String] =
     Some("contestDao.findAll() is under test: the fresh table empty, then exactly the contests inserted")

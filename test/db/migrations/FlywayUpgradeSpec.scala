@@ -11,6 +11,7 @@ import org.specs2.specification.{AfterAll, BeforeAll}
 import org.testcontainers.utility.MountableFile
 import play.api.libs.json.Json
 import play.api.{Configuration, Mode}
+import testkit.SerialGroup
 
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -40,7 +41,9 @@ import scala.util.Using
   * comparing production's checksums). `-Dgenerate.flywayFixture=true` (with Flyway 9.16.3
   * only) rewrote both fixtures; regenerating them needs a checkout with Flyway 9.16.3.
   */
-class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
+class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "starts a container or a database of its own, runs DDL or locks tables and opens a connection outside the pools"
 
   sequential
 

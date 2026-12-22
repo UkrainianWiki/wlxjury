@@ -20,9 +20,9 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
 import testkit.CleanTablesEachExample
 import testkit.SharedWikimedia.Fakes
-import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, Unique}
+import testkit.{SerialGroup, TestData}
 
 import java.net.URLEncoder
 import java.time.Instant
@@ -34,7 +34,9 @@ import scala.jdk.CollectionConverters._
   * line's outcome as a value: [[services.distribution.source.ListLineOutcomesUnitSpec]]; here, that they
   * reach the version and the round.
   */
-class RoundSourceCheckSpec extends AppDbSpec with CleanTablesEachExample {
+class RoundSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and runs its work on threads of its own"
 
   override protected def cleanTablesReason: String =
     "its files have fixed Commons titles (File:One.jpg), which a list source finds among every stored file; " +

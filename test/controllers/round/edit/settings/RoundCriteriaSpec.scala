@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, member}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
@@ -29,7 +30,9 @@ import scala.jdk.CollectionConverters._
   * legacy criteria round of V83. The catalogue: listed and added to by root and the admins of the session's contest.
   * Refusals: a juror, an organizer, another contest's admin (403, nothing written), no CSRF token.
   */
-class RoundCriteriaSpec extends AppDbSpec with CleanTablesEachExample {
+class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "the criteria catalogue is the database's one: its page lists every criterion (the shipped ones exactly), " +

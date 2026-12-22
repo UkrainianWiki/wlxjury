@@ -7,12 +7,15 @@ import org.intracer.wmua.{AverageRule, RejectedMode}
 import scalikejdbc.{DBSession, SQL, scalikejdbcSQLInterpolationImplicitDef}
 import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
+import testkit.SerialGroup
 import testkit.TestData
 
 import java.time.LocalDate
 import scala.util.Try
 
-class RoundSpec extends RollbackDbSpec with CleanTablesEachExample {
+class RoundSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
 
   override protected def cleanTablesReason: String =
     "roundDao.findAll() is under test: the fresh table empty, then exactly the round inserted"
