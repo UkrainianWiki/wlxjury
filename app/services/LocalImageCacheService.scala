@@ -95,10 +95,23 @@ class LocalImageCacheService(
   private[services] val roundProgressMap = new ConcurrentHashMap[Long, CacheProgress]()
 
   private val registry = new ConcurrentHashMap[String, Unit]()
-  private val inFlight = new ConcurrentHashMap[String, Future[Array[Byte]]]()
+  private val inFlight = new ConcurrentHashMap[String, Flight]()
 
-  /** The downloads of [[inFlight]], decoded: once a download, for all the callers that share it. */
-  private val decodesInFlight = new ConcurrentHashMap[String, Future[BufferedImage]]()
+  /** A download from Wikimedia that the concurrent callers for its url share ([[inFlight]]), and
+    * its image, decoded once, by the first of them that scales it: every caller that holds the
+    * flight shares both, also once it has left [[inFlight]]. The callers only read the image,
+    * scaling it down ([[cascadeScale]]) and writing it.
+    */
+  private final class Flight(url: String, val download: Future[Array[Byte]]) {
+    lazy val decoded: Future[BufferedImage] =
+      download.flatMap { bytes =>
+        decodes.incrementAndGet()
+        Option(ImageIO.read(new ByteArrayInputStream(bytes))) match {
+          case Some(sourceImg) => Future.successful(sourceImg)
+          case None            => Future.failed(new Exception(s"Could not decode image from $url"))
+        }
+      }
+  }
 
   /** The downloads [[fetchAndCacheAll]] has decoded (specs). */
   private val decodes = new AtomicInteger(0)
@@ -124,8 +137,8 @@ class LocalImageCacheService(
     * Wikimedia sends it, if it is one of its sizes or the file itself, else scaled.
     *
     * Concurrent callers for the same Wikimedia url (a page asks for several widths of a file at
-    * once) share one download ([[inFlight]]) and, those that scale it, one decoded image
-    * ([[decoded]]): the file is decoded once, not once a width.
+    * once) share one download and, those that scale it, one decoded image ([[Flight]]): the
+    * file is decoded once, not once a width.
     */
   def fetchAndCacheAll(image: Image, requestedPx: Int): Future[Array[Byte]] = {
     val widths = targetWidths(image)
@@ -159,38 +172,22 @@ class LocalImageCacheService(
         Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
       case (None, Some(url)) =>
         // Deduplicate concurrent downloads of the same URL: only one HTTP request fires;
-        // all concurrent callers share the resulting Future.
-        val download: Future[Array[Byte]] =
+        // all concurrent callers share the resulting flight, and its decoded image.
+        val flight: Flight =
           inFlight.computeIfAbsent(url,
             (_: String) =>
-              downloadWithRetry(url, attempt = 1)
-                .flatMap {
-                  case None    => Future.failed(new Exception(s"Failed to download $url"))
-                  case Some(b) => Future.successful(b)
-                }
-                .andThen { case _ => inFlight.remove(url) }
+              new Flight(url,
+                downloadWithRetry(url, attempt = 1)
+                  .flatMap {
+                    case None    => Future.failed(new Exception(s"Failed to download $url"))
+                    case Some(b) => Future.successful(b)
+                  }
+                  .andThen { case _ => inFlight.remove(url) })
           )
-        if (passOn) download
-        else decoded(url, download).map(resized(_, sourcePx))
+        if (passOn) flight.download
+        else flight.decoded.map(resized(_, sourcePx))
     }
   }
-
-  /** The image `download` brings from `url`, decoded once for all the concurrent callers that
-    * share the download: they only read it, scaling it down ([[cascadeScale]]) and writing it.
-    */
-  private def decoded(url: String, download: Future[Array[Byte]]): Future[BufferedImage] =
-    decodesInFlight.computeIfAbsent(url,
-      (_: String) =>
-        download
-          .flatMap { bytes =>
-            decodes.incrementAndGet()
-            Option(ImageIO.read(new ByteArrayInputStream(bytes))) match {
-              case Some(sourceImg) => Future.successful(sourceImg)
-              case None            => Future.failed(new Exception(s"Could not decode image from $url"))
-            }
-          }
-          .andThen { case _ => decodesInFlight.remove(url) }
-    )
 
   /** The narrowest cached target size of the image no narrower than `atLeast` and wider
     * than all those not cached, if its widest is cached: those can be scaled from it,
