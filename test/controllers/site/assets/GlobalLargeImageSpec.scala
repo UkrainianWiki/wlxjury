@@ -5,7 +5,7 @@ import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 
 /** The large view's image: loaded from Wikimedia at its sizes only, falling back to this
-  * server's proxy.
+  * server's proxy. The thumbnails' widths: no wider than Wikimedia's widest size.
   */
 class GlobalLargeImageSpec extends Specification {
   sequential
@@ -86,6 +86,22 @@ class GlobalLargeImageSpec extends Specification {
       Global.largeImageBox(image(0, 0), Some(1280)) must beNone
       Global.largeImageBox(image(4000, 0), Some(1280)) must beNone
       Global.largeImageBox(image(0, 3000), Some(1280)) must beNone
+    }
+  }
+
+  "a panorama's thumbnails" should {
+    // 10000 × 1000: 2500, 3750 and 5000 wide 250, 375 and 500 tall; 150 to 600 in the boxes
+    "be cached and served no wider than Wikimedia's widest size" in {
+      Global.thumbnailWidths(10000, 1000) === Seq(150, 225, 300, 450, 600, 2500, 3750, 3840)
+    }
+
+    "be asked for by the pages at those widths, from this server" in {
+      Global.resizeTo(image(10000, 1000), 500) === "/wikipedia/commons/thumb/a/ab/Photo.jpg/3840px-Photo.jpg"
+      Global.resizeTo(image(10000, 1000), 375) === "/wikipedia/commons/thumb/a/ab/Photo.jpg/3750px-Photo.jpg"
+      // a file narrower than its width there, but wider than the widest size: a thumbnail too
+      Global.resizeTo(image(4000, 300), 500) === "/wikipedia/commons/thumb/a/ab/Photo.jpg/3840px-Photo.jpg"
+      // no wider than the widest size: the file itself, as before
+      Global.resizeTo(image(3000, 300), 500) === s"$Upload/a/ab/Photo.jpg"
     }
   }
 

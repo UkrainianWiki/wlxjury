@@ -82,7 +82,9 @@ we fetch or send a browser to is at one of `Global.wikimediaSteps` (20, 40, 60, 
 500, 960, 1280, 1920, 3840), through `Global.wikimediaStep(px)` (the narrowest no narrower), or is
 the original, once that step reaches the width of a file of known size
 (`LocalImageCacheService.wikimediaUrl`): the cache's source (`LocalImageCacheService.source`), the large view
-(`Global.largeImage`) and every proxy redirect (`ImageProxyController`). The pages' own widths
+(`Global.largeImage`) and every proxy redirect (`ImageProxyController`). The thumbnails' own widths are at
+most the widest step (`Global.thumbnailPx`), so the cache fetches an original only of a file no wider
+than 3840 px, never a panorama's. The pages' own widths
 (333, 666, 300, …) are served only by our proxy. The test Wikimedia (`FakeWikimedia`, the
 `LocalImageCacheServiceSpec` servers) answers others with 400. *Why:* since 2026-05-13 Wikimedia
 answers a thumbnail at any other width with 400 at the edge

@@ -37,8 +37,8 @@ class ImageProxyController(
 
   private val logger = Logger(getClass)
 
-  // Hard cap matching the largest Wikimedia thumbnail step ($wgThumbnailSteps max = 3840).
-  private val MaxAllowedPx = 3840
+  // Hard cap: the widest thumbnail, Wikimedia's widest size ($wgThumbnailSteps max = 3840)
+  private val MaxAllowedPx = Global.maxThumbnailPx
 
   /** Private: a shared cache must not serve a thumbnail to someone not signed in. */
   private val CacheControl = "Cache-Control" -> "private, max-age=2592000"
