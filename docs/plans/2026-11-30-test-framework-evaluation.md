@@ -3118,6 +3118,10 @@ gain, and CI's time at 1, 2 and 3 forks.
 **Decided (the maintainer, 2026-12-22): `specs-first`, `pool-rule` and `play-sequential` as recommended** (below):
 specs in flight first; the pool at `max(8, inFlight + 4)`; Play's global `sequential true` removed in
 `parallel-specs`' first PR, with the bases declaring `sequential` themselves until each package is converted.
+**Decided (the maintainer, 2026-12-22, on #553): `slot-bound` and `gate-all`.** Specs in flight are bounded by N
+slots of `testkit.SpecGate` in the wrapped test frameworks, capped at the fork's cores, not by
+`-XX:ActiveProcessorCount` (the JVM's thread pools unchanged); every spec without the serial marker shares the gate,
+not only the database bases, since plain specs touch JVM-wide state too.
 
 **`ids-first`: does `parallel-specs` pay? Yes, but not before `db-assigned-ids`, and for the small budgets most.** Measured:
 no setting runs the set green today. Moving the cleanup once per spec alone fails 70 % of the examples, and specs
