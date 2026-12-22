@@ -1,15 +1,14 @@
 package controllers
 package round.files
 
+import controllers.round.files.RoundListVersions.L
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
-import play.api.libs.json.Json
 import play.api.mvc.AnyContentAsEmpty
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -21,10 +20,9 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, SerialGroup, Unique}
+import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, Unique}
 import views.RoundLabel
 
-import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -39,10 +37,7 @@ import scala.jdk.CollectionConverters._
   * tab in their own specs (`RoundSourceCheckSpec`, `RoundSourceReasonsSpec`, `CommonsCategorySourceSpec`,
   * `RoundListCsvSpec`, `RoundSourcePreviewSpec`, `RoundUploadDatesSpec`).
   */
-class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
-
-  override protected def serialReason: String =
-    "counts the statements of requests to the app, run on its threads, by ScalikeJDBC's JVM-wide listener"
+class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with RoundListVersions {
 
   // ---------------------------------------------------------------------------------------------------------------
   // Requests as the viewers of a phase contest ([[viewers]]).
@@ -67,62 +62,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
   private def tab(r: Long, version: Long) = s"${files(r)}?tab=lines&version=$version"
   private def old(version: Long) = s"/admin/rounds/source/$version"
 
-  // ---------------------------------------------------------------------------------------------------------------
-  // A list version written as a round's fill leaves it.
-
-  /** A line of a list version: as submitted, its outcome, and the file it names with that file's disposition and why
-    * it is not eligible.
-    */
-  private final case class L(submitted: String, outcome: String, pageId: Option[Long] = None,
-      disposition: Option[String] = None, reason: Option[String] = None)
-
-  /** A version of `r`'s source (`mode`), with `lines`; a proposed one of the source preview `preview`. Written after the
-    * round's others: its current source unless it is proposed or another is written after it.
-    */
-  private def version(c: PhaseContest, r: Round, lines: Seq[L], mode: String = "list", preview: Option[Long] = None)
-      : Long = {
-    val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode, preview_job_id)
-        VALUES (${r.getId}, ${c.id}, ${c.admin.getId}, $mode, $preview)""".updateAndReturnGeneratedKey()
-    lines.zipWithIndex.foreach { case (l, i) =>
-      sql"""INSERT INTO round_source_input (source_id, line_number, submitted, outcome, page_id)
-          VALUES ($id, ${i + 1}, ${l.submitted}, ${l.outcome}, ${l.pageId})""".update()
-      for (p <- l.pageId; d <- l.disposition) {
-        val info =
-          Json.stringify(Json.toJson(Image(p, l.submitted))(RoundSourceSnapshot.imageFormat))
-        sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
-            VALUES ($id, $p, ${l.submitted}, $info, $d, ${l.reason})""".update()
-      }
-    }
-    id
-  }
-
-  /** Five lines, one of each sub-tab: eligible, not eligible for its size and as a conflict of interest, not found, and
-    * an entries export's row not taken (skipped).
-    */
-  private def five(c: PhaseContest): Seq[L] = Seq(
-    L("File:Eligible.jpg", "found", Some(c.id * 1000 + 1), Some("eligible")),
-    L("File:Small.jpg", "found", Some(c.id * 1000 + 2), Some("ineligible"), Some("mpx")),
-    L("File:Author.jpg", "found", Some(c.id * 1000 + 3), Some("ineligible"), Some("coi")),
-    L("File:Missing.jpg", "missing"),
-    L("File:Gone.jpg\tfile_id=7\tround_status=dq", "unreadable"))
-
   private def rows(d: Document): Seq[String] =
     d.select("#round-source-lines tbody tr").asScala.map(_.select("td").get(1).text).toSeq
-
-  private def statements(app: Application, who: Who, path: String): Seq[String] = {
-    status(get(app, who, path)) // the first request warms what is cached
-    val seen = ListBuffer.empty[String]
-    val previous = GlobalSettings.queryCompletionListener
-    GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-      seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
-    }
-    try status(get(app, who, path))
-    finally GlobalSettings.queryCompletionListener = previous
-    seen.synchronized(seen.toList)
-  }
-
-  /** A page of a list's lines: the lines' own read (not the summaries' counts). */
-  private def readsLines(s: Seq[String]): Boolean = s.exists(_.contains("round_source_input i LEFT JOIN"))
 
   private val qs = "status=active&type=binary&order=newest"
 
@@ -384,9 +325,9 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
           val got = answer(get(app, who, path))
           Option.when(got != expected)(s"${who.name}, $kind: $got, expected $expected")
         }
-        // no denial logged for the lines any more
+        // no denial logged for the lines any more: a denial's line names the account (`accountId=`)
         val (opened, denials) =
-          LogCapture.everyThread.lines("security.authz")(
+          LogCapture.ids(accounts = a.adminJuror.user.map(_.getId).toSeq).lines("security.authz")(
             answer(get(app, a.adminJuror, tab(r, proposed))))
         // the admin who judges the open round: the latest change's line as the admin (the maintainer, 2026-12-10; was
         // nothing of the proposed list or its preview); an organizer who judges it: RoundFilesLinesSpec's next example
@@ -494,7 +435,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
       }
     }
 
-    "show a list still being looked up as being looked up, and leave the In-the-round tab as it was: open, its gallery, no line of the list read [Review Focus 5]" in {
+    "show a list still being looked up as being looked up, and leave the In-the-round tab as it was: open, its gallery (no line of the list read: RoundFilesStatementsSpec) [Review Focus 5]" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = viewers(c)
@@ -509,7 +450,6 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
         version(c, unread, Nil, mode = RoundSourceSnapshot.CommonsCategory)
         (d.select("#round-source-pending").text must contain("2")) and (rows(d).size === 3) and
           (status(first) === OK) and (firstDoc.select("#gallery img[data-pageId]").size === 8) and
-          (readsLines(statements(app, a.admin, files(r))) must beFalse) and
           (answer(get(app, a.admin, tab(unread.getId))) === "404") and
           (status(get(app, a.admin, files(unread.getId))) === OK) and
           (doc(app, a.admin, files(unread.getId)).select("#round-review-tab-lines").size === 0)
@@ -569,30 +509,6 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
               (hidden(f, "version") must beSome(older.toString))) and
           (contentAsString(get(app, a.admin, s"${tab(r, older)}&$qs")) must not(
             beMatching("""(?s).*/admin/rounds/source/\d+(?!\d|/report).*""")))
-      }
-    }
-
-    "read the lines only for its own tab, and no gallery for it; the statements per GET printed for the report [each tab reads its own data]" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c)
-        val round = roundIn(c, Phase.Open)
-        val r = round.getId
-        val v = version(c, round, five(c))
-        def gallery(s: Seq[String]) = s.count(q => q.contains("ri.status = ?") && q.contains("[" + r))
-        val inAdmin = statements(app, a.admin, files(r))
-        val inOrg = statements(app, a.organizer, files(r))
-        val linesAdmin = statements(app, a.admin, tab(r))
-        val linesOrg = statements(app, a.organizer, tab(r))
-        val oldAdmin = statements(app, a.admin, old(v))
-        val oldOrg = statements(app, a.organizer, old(v))
-        println(
-          s"statements per GET: tab=in admin ${inAdmin.size}, organizer ${inOrg.size}; tab=lines admin ${linesAdmin.size}, " +
-            s"organizer ${linesOrg.size}; /admin/rounds/source/{id} admin ${oldAdmin.size}, organizer ${oldOrg.size}"
-        )
-        (readsLines(inAdmin) must beFalse) and (readsLines(inOrg) must beFalse) and
-          (readsLines(linesAdmin) must beTrue) and (readsLines(linesOrg) must beTrue) and
-          (gallery(linesAdmin) === 0) and (gallery(linesOrg) === 0) and (gallery(inAdmin) must beGreaterThan(0))
       }
     }
   }

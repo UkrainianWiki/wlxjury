@@ -21,12 +21,11 @@ import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures, SerialGroup, Unique}
+import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures, Unique}
 
 import java.net.{URLDecoder, URLEncoder}
 import java.nio.charset.StandardCharsets
 import java.util.UUID
-import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -43,10 +42,7 @@ import scala.jdk.CollectionConverters._
   * applied: its jobs here run inline and leave no change to show) and the job status's way on (`data-done-url`: shown
   * only while a job runs). Both are built with the page's filter (`RoundOrigin.link`, `statsAfter` with `addTo`).
   */
-class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
-
-  override protected def serialReason: String =
-    "counts the statements of requests to the app, run on its threads, by ScalikeJDBC's JVM-wide listener"
+class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def signed(who: Who, base: FakeRequest[AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
@@ -616,33 +612,16 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGr
       }
     }
 
-    "show the latest repair's state there, read for root on the first tab only; land the POST there with the filter and its flash, queued and already queued" in {
+    "show the latest repair's state there; land the POST there with the filter and its flash, queued and already queued (the GETs' reads of it: RoundFilesStatementsSpec)" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = viewers(c)
         val r = roundIn(c, Phase.Stopped)
         val id = r.getId
-        def statements(who: Who, path: String): Seq[String] = {
-          status(get(app, who, path))
-          val seen = ListBuffer.empty[String]
-          val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-            seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
-          }
-          try status(get(app, who, path))
-          finally GlobalSettings.queryCompletionListener = previous
-          seen.synchronized(seen.toList)
-        }
-        def repairs(s: Seq[String]) = s.count(_.contains(RoundImageCheckHandler.Kind))
         // a repair queued and never run: the next POST finds it queued
         val queued = JobJdbc.insert(RoundImageCheckHandler.roundJob(id, c.id, c.root),
           owner = None)
         val page = Jsoup.parse(contentAsString(get(app, a.root, files(id))))
-        // the GETs' statements counted first, in the state the assertions name (one repair queued), before any POST
-        // runs: a POST's own statements are never among them (CodeRabbit Q5)
-        val rootFirst = repairs(statements(a.root, files(id)))
-        val rootDeleted = repairs(statements(a.root, s"${files(id)}?tab=deleted"))
-        val adminFirst = repairs(statements(a.admin, files(id)))
         def press(fields: (String, String)*) = route(app,
           FakeRequest(POST, s"/admin/rounds/$id/check-images")
             .withFormUrlEncodedBody(fields: _*).withSession(Secured.UserName -> c.root.email,
@@ -659,7 +638,6 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGr
         status(plainPost)
         (page.select("#round-files-repair .image-check-status").size === 1) and
           (page.select(s"#round-files-repair a[href='/admin/jobs/$queued']").size === 1) and
-          (rootFirst === 1) and (rootDeleted === 0) and (adminFirst === 0) and
           (redirectLocation(running) must beSome(s"${files(id)}?status=active")) and
           (flash(running).get("error") must beSome(
             s"A repair of the round's file list is already queued or running (job $queued)")) and

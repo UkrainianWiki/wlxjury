@@ -763,7 +763,7 @@ neither read each other's lines nor undo each other's levels:
   counts (`=== Seq(…)`, `haveSize(n)`) are of lines that name them. Each such assertion is about a line that always
   carries one of them (a denial's `accountId=`, a round's `roundId=`), shown by mutation when it is converted (the line
   logged with the example's id fails the example; the plan's `parallel-specs` row). An assertion about a line that may
-  carry none (a signed-out request's, `retired_round_page name=…`, an unknown token's `api_token_refused`), or about
+  carry none (a signed-out request's, an unknown token's `api_token_refused`), or about
   every line ("no line names an email or a token") is made on `LogCapture.everyThread`, in the serial group (§2.7): an
   id filter would let it pass without reading the line.
 - **By thread:** `LogCapture.onThread` keeps the block's own thread's lines alone: for work that stays on it (a
@@ -782,7 +782,9 @@ neither read each other's lines nor undo each other's levels:
   statements ScalikeJDBC completes on the block's own thread (its JVM-wide listener, set once ahead of the one it
   finds and again if a spec or an app replaced it, each statement counted once): for work on that thread. A spec that
   counts a request's statements (the app's threads) sets `GlobalSettings.queryCompletionListener` itself and is in
-  the serial group (§2.7), as is one that changes ScalikeJDBC's other settings.
+  the serial group (§2.7), as is one that changes ScalikeJDBC's other settings: such examples are a spec of their own
+  (`<Name>StatementsSpec`, as `controllers.round.files.RoundFilesStatementsSpec`), so that the page's other examples
+  stay out of the group.
 
 `testkit.LogCaptureSpec` holds the captures' rules: two captures by ids on threads of their own, each with its own
 ids' lines from a third thread; a line with no id kept on the block's thread and dropped on another; the thread's
@@ -838,8 +840,8 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   scoped instead (§2.1a); a spec whose can't cleans before each example and joins the group by that facility.
 
 A spec is serial as a whole, so a long spec with one lock example keeps all its examples out of the others'
-way: such an example moves to a spec of its own (`<Name>LockSpec`), as a spec whose examples only read moves
-them to a `<Name>ReadSpec` (§2.1b).
+way: such an example moves to a spec of its own (`<Name>LockSpec`; a count of a request's statements,
+`<Name>StatementsSpec`, §2.6a), as a spec whose examples only read moves them to a `<Name>ReadSpec` (§2.1b).
 
 **How the build runs it.** `Test / serialSpecs` (`build.sbt`) finds the specs that extend the marker in the
 test compile's analysis, as sbt finds the specs themselves, and each fork runs its serial specs first, one

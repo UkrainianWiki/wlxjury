@@ -48,6 +48,12 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     /** The n-th file's page id, from 1. */
     def file(n: Int): Long = files(n - 1)
 
+    /** The ids of its accounts, which a denial's line names as the caller's `accountId` (its repeats' too), and a
+      * round's refusal: a capture by them ([[testkit.LogCapture.ids]]) keeps an example's own lines.
+      */
+    def accountIds: Seq[Long] =
+      Seq(rootEmail, adminEmail, organizerEmail, jurorAEmail, jurorBEmail, outsiderEmail, inactiveEmail).map(userId)
+
     def signedIn(email: String): Seq[(String, String)] = GraphQLRoundsFixture.signedIn(email, contest)
 
     def gql(app: Application, query: String, as: String, variables: JsObject = Json.obj()): Future[Result] =

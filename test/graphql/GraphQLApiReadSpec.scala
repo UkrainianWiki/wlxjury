@@ -202,7 +202,7 @@ class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] 
         references must haveSize(1)
         lines.filter(_.contains("authorization_denied ")) must haveSize(1)
         lines.filter(_.contains("authorization_denied_repeated")) === Seq(
-          s"WARN authorization_denied_repeated ref=${references.head} " +
+          s"WARN authorization_denied_repeated ref=${references.head} accountId=${userId(f.jurorEmail)} " +
             "more=2 resource=\"api:graphql\" auth=session")
       }
     }
