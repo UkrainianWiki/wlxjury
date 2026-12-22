@@ -3,6 +3,7 @@ package image
 
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{ContestJury, Image}
+import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
@@ -30,7 +31,7 @@ class ImageMonumentIdSyncSpec extends DbSpec {
   }
 
   private def selectionMonumentIds(pageId: Long): Seq[Option[String]] =
-    VoteJdbc.findAll().filter(_.pageId == pageId).map(_.monumentId)
+    VoteJdbc.findAllBy(sqls.eq(VoteJdbc.defaultAlias.pageId, pageId)).map(_.monumentId)
 
   private def regionGallery(juror: Long, round: Long, region: String): Seq[Long] =
     SelectionQuery(userId = Some(juror), roundId = Some(round), regions = Set(region),
