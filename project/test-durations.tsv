@@ -475,6 +475,7 @@
 2.6	testkit.SpecBasesSpec
 2.3	testkit.SpecGateSpec
 0.6	testkit.SpecMembersSpec
+0.0	testkit.StatementsSpec
 0.1	testkit.UniqueSpec
 3.6	testkit.WriteCheckSpec
 0.9	views.bs.BsFormHelpersSpec
