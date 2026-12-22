@@ -33,6 +33,10 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] The spec seeds what it reads; a raw `INSERT INTO vote` keeps `round_image` (§2.5).
 - [ ] A new example that fakes only Commons, the monument lists or a category's files does it on
   the shared app (`testDbAppFaking`), not on an app of its own (§2.6).
+- [ ] A spec that locks, runs DDL, starts threads, opens a connection of its own, swaps the pool, builds an
+  app of its own, cleans the tables inside an example or reads the whole server extends
+  `testkit.SerialGroup` with a one-line reason (`SerialGroupSpec` holds the list to the code); a long spec with
+  one such example moves it to a spec of its own rather than making all its examples serial (§2.7).
 - [ ] The spec is fork-safe: no fixed path another spec reads, no fixed port, nothing another spec
   must have done first in its JVM. It sets up the state it needs itself (a group of its own is
   another JVM and doesn't help) and takes unique resources; a spec that must have a shared

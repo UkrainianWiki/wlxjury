@@ -26,7 +26,9 @@ import scala.util.Try
   * error with its own cause. Each example cleans
   * first (an [[AppDbSpec]]), since these write.
   */
-class WriteCheckSpec extends AppDbSpec {
+class WriteCheckSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables, builds and stops a Play app of its own, reads the whole server's state as root and empties the tables inside an example or a fixture"
 
   /** `body` under a check whose baseline is taken now, and how often it asked for the fixture again. */
   private def checked[R: AsResult](body: => R): (Result, Int) = {

@@ -5,12 +5,14 @@ import play.api.i18n.{DefaultLangs, DefaultMessagesApi, Lang, Langs, MessagesApi
 import play.api.inject.bind
 import play.i18n.{Lang => JavaLang, MessagesApi => JavaMessagesApi}
 import services.imports.{CommonsSource, FakeCommonsSource}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, SerialGroup}
 
 /** The per-test apps bind the shared app's `Langs` and `MessagesApi` ([[SharedMessages]]),
   * unless their config changes them or their own overrides bind them.
   */
-class SharedMessagesSpec extends AppDbSpec {
+class SharedMessagesSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own"
 
   private def sharedApi: MessagesApi = { SharedPlayApp.init(); SharedPlayApp.app.injector.instanceOf[MessagesApi] }
   private def sharedLangs: Langs = { SharedPlayApp.init(); SharedPlayApp.app.injector.instanceOf[Langs] }

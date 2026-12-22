@@ -13,14 +13,16 @@ import services.distribution.{ImageCheckState, RoundImageCheckHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, Unique}
+import testkit.{AppDbSpec, SerialGroup, Unique}
 
 /** The file list repair job's progress and outcome on the page that started it, root's only: every round's on the
   * rounds page, a round's on its Matching files' first tab (design D, step 4, task 7; Round info before; not the round
   * form, not its contest's admins), as a summary line
   * when done and as the polled job status otherwise.
   */
-class RoundImageCheckResultPageSpec extends AppDbSpec {
+class RoundImageCheckResultPageSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "queues the round-images check of every round under its one global dedupe key"
 
   /** The contest, its round, its admin and root. */
   private final case class Fx(contest: ContestJury, round: Round, admin: User, root: User) {

@@ -17,11 +17,11 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.AccountTokenService
 import services.{SMTPOrWikiMail, UserService}
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import scala.concurrent.Future
 
@@ -34,7 +34,9 @@ import scala.concurrent.Future
   * value). The signed-out pages show the cookie's set, Codex with none; an invitation its contest's.
   * The rules without the router: [[PageStyleSpec]].
   */
-class StyleSpec extends AppDbSpec with Mockito {
+class StyleSpec extends AppDbSpec with Mockito with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
   /** What [[setUp]] built: the contests' ids and the accounts' emails, each the example's own. */
   private final case class World(wlm: Long, wle: Long, photo: Long, seriesPhoto: Long, email: String,

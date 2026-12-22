@@ -17,9 +17,9 @@ import services.jobs.JobStatus
 import services.jobs.{JobJdbc, Progress}
 import services.series.ReuseScanState
 import services.series.{ReuseReport, ReuseScanHandler}
-import testkit.CsrfTestApp
 import testkit.TestData.createRoot
 import testkit.{AppDbSpec, LogCapture}
+import testkit.{CsrfTestApp, SerialGroup}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -31,7 +31,9 @@ import scala.jdk.CollectionConverters._
   * contests it reports; a contest's page shows its clusters; the series proposals leave out the
   * contests it reports; the scan writes nothing but its job.
   */
-class ReuseReportControllerSpec extends AppDbSpec {
+class ReuseReportControllerSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "scans every contest's files and empties the tables inside its examples"
 
   private def send(method: String, path: String, by: Option[User])(implicit app: Application): Future[Result] = {
     val base = FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")

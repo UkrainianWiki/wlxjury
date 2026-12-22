@@ -10,9 +10,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.SQL
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.AppDbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -26,7 +26,9 @@ import scala.jdk.CollectionConverters._
   * rejections, nor the totals by vote; the round's authors with their votes are refused. In a round
   * they don't judge, the same people see every juror's votes; root, not a juror, too.
   */
-class JurorConflictVotesSpec extends AppDbSpec {
+class JurorConflictVotesSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   private case class Fixture(round: Round, other: Round, juror2: User, adminJ: User, orgJ: User, seriesJ: User,
       rootJ: User, root: User, images: Seq[Image])

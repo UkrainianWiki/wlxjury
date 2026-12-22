@@ -26,8 +26,8 @@ import services.jobs.JobError
 import services.{RoundService, TestRoundServices}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
-import testkit.TestData
 import testkit.{AnotherRequest, AppDbSpec, RoundPhaseFixtures, Unique}
+import testkit.{SerialGroup, TestData}
 import views.{HelpLinksCheck, RoundLabel}
 
 import java.time.LocalDate
@@ -62,7 +62,9 @@ import scala.jdk.CollectionConverters._
   *    own rule; a save lands at the section with its message; a vote cast since the page refuses a new rating; refused,
   *    unchanged, to the accounts the texts' save refuses, without the CSRF token, and never switching the contest.
   */
-class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own, runs another request on a thread of its own and empties the tables inside an example or a fixture"
 
   private val Sections = Seq("round-jurors-jurors", "round-jurors-per-file", "round-jurors-share", "round-jurors-rating",
     "round-jurors-texts", "round-jurors-deadline")

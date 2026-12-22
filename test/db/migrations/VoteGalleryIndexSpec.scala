@@ -4,8 +4,8 @@ package migrations
 import _root_.scalikejdbc._
 import db.scalikejdbc.SharedTestDb
 import org.specs2.specification.AfterAll
-import testkit.DbSpec
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.sql.SQLException
 import java.sql.{Connection, DriverManager}
@@ -26,7 +26,9 @@ import scala.util.Using
   * checks the no-op, 10.11 the swap. The re-run examples also check the start's backstop,
   * [[Migrations.galleryIndexState]].
   */
-class VoteGalleryIndexSpec extends DbSpec with AfterAll {
+class VoteGalleryIndexSpec extends DbSpec with AfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables and opens a connection outside the pools"
 
   private val ascending = "vote_jury_round_rate_mon_page_idx"
   private val descending = "vote_jury_round_ratedesc_mon_page_idx"

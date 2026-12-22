@@ -8,8 +8,8 @@ import play.api.libs.json.Json
 import scalikejdbc.{DB, SQL}
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
-import testkit.DbSpec
 import testkit.TestData
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -17,7 +17,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
 
 /** The lists' half of "Update monuments", as a background job run inline over fake lists. */
-class MonumentListImportSpec extends DbSpec {
+class MonumentListImportSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private def contest(name: String, year: Int = 2025, country: String = "Ukraine",
       template: Option[String] = Some("Monument Ukraine")): ContestJury =

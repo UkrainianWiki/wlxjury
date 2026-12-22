@@ -14,7 +14,7 @@ import services.jobs.JobJdbc
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, LogCapture, Unique}
+import testkit.{AppDbSpec, AuthzCast, LogCapture, SerialGroup, Unique}
 
 import scala.concurrent.Future
 
@@ -25,7 +25,9 @@ import scala.concurrent.Future
   * is on Matching files' first tab for root only (design D, step 4, task 7; on Round info before), never on the round
   * form nor on Round info.
   */
-class RoundImageCheckAuthorizationSpec extends AppDbSpec {
+class RoundImageCheckAuthorizationSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "queues the round-images check of every round as root and reads every job of its kind"
 
   /** The example's contests, cast and rounds: the round of [[cast]]'s contest, and the other contest's. */
   private final case class Fx(cast: AuthzCast, round: Round, other: Round) {

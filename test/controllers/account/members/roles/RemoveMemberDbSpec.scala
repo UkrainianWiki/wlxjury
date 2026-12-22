@@ -9,7 +9,7 @@ import services.MembershipRemoval._
 import services.distribution.RoundDistributionHandler
 import services.{MembershipRemoval, TestRoundServices}
 import testkit.TestData.{addToContestCategory, newFiles}
-import testkit.{AccountTestSupport, DbSpec}
+import testkit.{AccountTestSupport, DbSpec, SerialGroup}
 import testkit.{TestData, Unique}
 
 import java.util.concurrent.CountDownLatch
@@ -21,7 +21,9 @@ import scala.concurrent.{Await, Future}
   * removing each other at once, a round job queued while a placeholder's removal retires it, and the races with a
   * round creation. Who may remove whom, the refusals, the page and the POST stay in [[RemoveMemberSpec]].
   */
-class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
+class RemoveMemberDbSpec extends DbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   "removing a member [D1, D6]" should {
 

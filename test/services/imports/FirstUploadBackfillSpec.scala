@@ -5,13 +5,15 @@ import org.intracer.wmua.Image
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{JobJdbc, JobStatus}
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.time.Instant
 
-class FirstUploadBackfillSpec extends DbSpec {
+class FirstUploadBackfillSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs the first-upload backfill, a root-wide job over every file, under its one global dedupe key"
 
   private val first = Instant.parse("2020-05-01T12:00:00Z")
   private def answered(id: Long) =

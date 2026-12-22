@@ -9,10 +9,10 @@ import play.api.mvc.{Cookie, Result}
 import scalikejdbc._
 import services.ApiTokenService
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -24,7 +24,9 @@ import scala.concurrent.duration._
   * filters, the series admins, the per-account limit of runs and the timeout. The examples that only
   * read are [[GraphQLApiReadSpec]]'s.
   */
-class GraphQLApiSpec extends AppDbSpec {
+class GraphQLApiSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs DDL or locks tables, builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
   import GraphQLApiFixture.{
     bearer,

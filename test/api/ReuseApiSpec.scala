@@ -13,11 +13,11 @@ import services.ApiTokenService
 import services.diagnostics.HealthFixtures
 import services.jobs.JobScheduler
 import services.series.ReuseScanHandler
-import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.createRoot
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -29,7 +29,9 @@ import scala.concurrent.duration.Duration
   * read-only, server-only token from the server itself: refused signed out (401), to a contest's
   * admin (403), and to that token from elsewhere or through a proxy (403); no juror's name in them.
   */
-class ReuseApiSpec extends AppDbSpec {
+class ReuseApiSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   private def get(app: Application, path: String, as: Option[User] = None, token: Option[String] = None,
       headers: Seq[(String, String)] = Nil, from: Option[RemoteConnection] = None): Future[Result] = {

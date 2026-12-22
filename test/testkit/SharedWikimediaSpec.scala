@@ -39,7 +39,9 @@ import scala.util.Try
   * [[db.scalikejdbc.OwnDbApp]]), which keep a source they override; so do the test JVM's scalawiki bots.
   * Under a live flag the sources are the app's own.
   */
-class SharedWikimediaSpec extends AppDbSpec {
+class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
   // the refusals are the default; a flagged run (integration, docker.tests) allows the live Wikimedia JVM-wide
   skipAllIf(LiveWikimedia.allowed)

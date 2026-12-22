@@ -14,9 +14,9 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.CriteriaSwitch
 import services.TestRoundServices
-import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{SerialGroup, TestData}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,7 +27,9 @@ import scala.jdk.CollectionConverters._
   * the catalogue answers 404 to its admins (the others refused as before). A round that has criteria keeps them: its
   * forms and its Round info page list them read only, its saves keep them, and its jurors still vote per criterion.
   */
-class CriteriaOffSpec extends AppDbSpec with AfterAll {
+class CriteriaOffSpec extends AppDbSpec with AfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
   /** Production's default: criteria off (the tests' config turns them on). */
   private val off: Map[String, String] = Map(CriteriaSwitch.Key -> "false")

@@ -4,10 +4,10 @@ package locking
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
-import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -19,7 +19,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * READ COMMITTED (the pools' level). Each pair ends with both committed, one having waited for
   * the other (`INNODB_TRX` `LOCK WAIT`), and the data right.
   */
-class WritePathLockSpec extends DbSpec {
+class WritePathLockSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id

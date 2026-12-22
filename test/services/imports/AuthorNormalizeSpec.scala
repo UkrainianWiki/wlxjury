@@ -5,9 +5,9 @@ import org.intracer.wmua.Image
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -15,7 +15,9 @@ import java.util.concurrent.atomic.AtomicInteger
   * as wikitext become the accounts an import stores today, by page id, window by window; a
   * second run changes nothing. Commons is faked: no test calls it.
   */
-class AuthorNormalizeSpec extends DbSpec {
+class AuthorNormalizeSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs the author normalisation, a root-wide job over every file, under its one global dedupe key"
 
   /** A root account of its own, who starts the job. */
   private def root: User = TestData.createRoot()

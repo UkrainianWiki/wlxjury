@@ -9,8 +9,8 @@ import play.api.mvc.RequestHeader
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
-import testkit.AppDbSpec
 import testkit.TestData.createRoot
+import testkit.{AppDbSpec, SerialGroup}
 
 import java.time.Instant
 
@@ -19,7 +19,9 @@ import java.time.Instant
   * not grouped as a number ("job 1,234"). Production's job ids are past 999. So is a series
   * batch's number on root's series page (its Undo button's label, "Undone by batch").
   */
-class JobNumberFlashSpec extends AppDbSpec {
+class JobNumberFlashSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "queues the round-images check and the reuse scan, each under one global dedupe key"
 
   private def lastJobId(): Long = sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
 

@@ -7,6 +7,7 @@ import db.scalikejdbc.{HikariTestPool, SharedDbApp, SharedTestDb}
 import org.specs2.mutable.Specification
 import play.api.db.DBApi
 import play.api.inject.guice.GuiceApplicationBuilder
+import testkit.SerialGroup
 
 import java.io.File
 import javax.sql.DataSource
@@ -21,7 +22,10 @@ import scala.jdk.CollectionConverters._
   * too: whichever module started last won. commons-dbcp2 has since left the build; the
   * tests' own pool (SharedTestDb, without a Play app) is HikariCP too, db.scalikejdbc.HikariTestPool.
   */
-class ConnectionPoolConfigSpec extends Specification {
+class ConnectionPoolConfigSpec extends Specification with SerialGroup {
+  override protected def serialReason: String =
+    "swaps the JVM's default pool and builds and stops a Play app of its own"
+
   // the examples change ScalikeJDBC's global default pool
   sequential
 

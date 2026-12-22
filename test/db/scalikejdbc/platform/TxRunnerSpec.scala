@@ -2,7 +2,7 @@ package db.scalikejdbc
 package platform
 
 import scalikejdbc._
-import testkit.{DbSpec, LogCapture}
+import testkit.{DbSpec, LogCapture, SerialGroup}
 
 import java.sql.SQLTransactionRollbackException
 import java.sql.{DriverManager, SQLException}
@@ -13,7 +13,9 @@ import scala.util.{Try, Using}
   * sessions that log neither statements nor failures (secure-coding §13). Its transactions
   * commit on the shared pool, so the tables are truncated before each example ([[DbSpec]]).
   */
-class TxRunnerSpec extends DbSpec {
+class TxRunnerSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "opens a connection outside the pools"
 
   private val tx: TxRunner = PoolTxRunner
 

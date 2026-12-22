@@ -11,8 +11,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.diagnostics.HealthFixtures
 import services.series.ContestSeries
-import testkit.AppDbSpec
 import testkit.TestData.createRoot
+import testkit.{AppDbSpec, SerialGroup}
 import testkit.{TestData, Unique}
 
 import java.time.{Instant, Year}
@@ -26,7 +26,9 @@ import scala.jdk.CollectionConverters._
   * (root's only, the series pages' way in); the contest menu grouped by
   * series (§5.1); a retired contest's member can't switch to it.
   */
-class SeriesControllerSpec extends AppDbSpec {
+class SeriesControllerSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   private def send(method: String, path: String, by: Option[User], form: (String, String)*)(implicit
       app: Application): Future[Result] = {

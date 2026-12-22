@@ -10,10 +10,10 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.counts.RoundCountsRecompute
-import testkit.AppDbSpec
 import testkit.CsvRows
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -25,7 +25,9 @@ import scala.jdk.CollectionConverters._
   * (sum 18). A stopped juror's votes still count; a vote after the recount (its file marked dirty)
   * shows at once from the counts too.
   */
-class AverageRulePagesSpec extends AppDbSpec {
+class AverageRulePagesSpec extends AppDbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 

@@ -9,13 +9,15 @@ import play.api.http.HttpEntity
 import play.api.mvc.Result
 import play.api.mvc.{ControllerComponents, RequestHeader, Session}
 import play.api.test.{FakeRequest, Helpers}
-import testkit.AppDbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{AppDbSpec, SerialGroup}
 
 class SecuredWithCc extends Secured(Helpers.stubControllerComponents())
 
-class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach {
+class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach with SerialGroup {
+  override protected def serialReason: String =
+    "empties the tables inside an example or a fixture"
 
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()

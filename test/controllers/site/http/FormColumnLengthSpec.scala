@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.Fixtures.adminContest
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, Unique}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, SerialGroup, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,7 +20,9 @@ import scala.jdk.CollectionConverters._
   * exactly the column's length, in characters (an emoji is one), saved; the input's `maxlength` the column's length.
   * The add-contest form, the account form and the setup form; the round form's name is RoundFormRefusalSpec's.
   */
-class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
+class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+  override protected def serialReason: String =
+    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
   /** A camera emoji (U+1F4F7): one character of a utf8mb4 column, two UTF-16 units, four bytes. */
   private val Emoji = "\uD83D\uDCF7"

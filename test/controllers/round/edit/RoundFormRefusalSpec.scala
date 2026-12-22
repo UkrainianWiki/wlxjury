@@ -18,8 +18,8 @@ import services.TestRoundServices
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{Job, JobJdbc, NewJob, Progress}
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.TestData
 import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures, Unique}
+import testkit.{SerialGroup, TestData}
 
 import java.time.Instant
 import java.util.UUID
@@ -43,7 +43,9 @@ import scala.jdk.CollectionConverters._
   *  - the rating type editable while the round is being set up (on its jurors form), locked once distributed;
   *  - an organizer, a juror and another contest's admin refused (403), nothing logged as a form.
   */
-class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
 
   private val Secret = "zq7-secret-value"
 

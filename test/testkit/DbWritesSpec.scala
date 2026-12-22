@@ -7,7 +7,9 @@ import org.specs2.mutable.Specification
   * the statistics thread's save of a table's persistent statistics, in the `mysql` schema), which
   * failed read-only specs on CI while it waited for a CPU.
   */
-class DbWritesSpec extends Specification {
+class DbWritesSpec extends Specification with SerialGroup {
+  override protected def serialReason: String =
+    "reads the whole server's state as root"
 
   "a transaction open in INNODB_TRX" should {
 

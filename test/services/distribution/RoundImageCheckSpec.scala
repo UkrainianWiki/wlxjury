@@ -7,9 +7,9 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobStatus, NewJob}
 import services.jobs.{StepContext, StepResult}
-import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import testkit.{DbSpec, SerialGroup}
 
 import scala.collection.mutable.Buffer
 
@@ -17,7 +17,9 @@ import scala.collection.mutable.Buffer
   * release or a hand edit would leave it, repaired window by window; what it can't repair
   * reported; criteria rates of no vote archived; a round being distributed left out.
   */
-class RoundImageCheckSpec extends DbSpec {
+class RoundImageCheckSpec extends DbSpec with SerialGroup {
+  override protected def serialReason: String =
+    "runs the round-images check of every round and asserts on every round's rows"
 
   // windows of 3 rows: several per round
   private val handler = new RoundImageCheckHandler(windowRows = 3, orphanWindow = 2)

@@ -5,6 +5,7 @@ import gatling.setup.GatlingFixtureLifecycle
 import gatling.setup.GatlingTestFixture
 import org.specs2.mutable.Specification
 import org.specs2.specification.AfterAll
+import testkit.SerialGroup
 
 import java.net.URLEncoder
 import java.net.http.HttpRequest.BodyPublishers
@@ -21,7 +22,10 @@ import java.net.{CookieManager, CookiePolicy, URI}
   *  NOTE: First run triggers GatlingTestFixture initialisation (Docker + data load),
   *  which takes several minutes. Subsequent runs in the same JVM are instant.
   */
-class GatlingSmokeSpec extends Specification with AfterAll {
+class GatlingSmokeSpec extends Specification with AfterAll with SerialGroup {
+  override protected def serialReason: String =
+    "starts a container or a database of its own, swaps the JVM's default pool, builds and stops a Play app of its own, opens a connection outside the pools and runs its work on threads of its own"
+
   sequential
 
   /** The fixture's app (TestServer) would stay up for the JVM, and PlayDBApiAdapterModule made

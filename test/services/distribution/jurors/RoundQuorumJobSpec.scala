@@ -11,11 +11,11 @@ import services.counts.RoundCountsRecompute
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
-import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.Unique
+import testkit.{AnotherRequest, SerialGroup}
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{CountDownLatch, Executors}
@@ -32,7 +32,9 @@ import scala.util.Try
   * [[services.distribution.RoundHoldSpec]]'s), Cancel, Retry,
   * the half-applied refusals, root's Abandon, and the author rule in the distribution's top-up tick.
   */
-class RoundQuorumJobSpec extends DbSpec with AfterEach {
+class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
+  override protected def serialReason: String =
+    "waits on another transaction's locks, seen as root, runs another request on a thread of its own, runs its work on threads of its own and empties the tables inside an example or a fixture"
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
