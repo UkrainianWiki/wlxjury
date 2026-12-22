@@ -65,9 +65,10 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val ac = adminContest()
         val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val jurorWiki = Unique.name("Juror wiki")
         val juror =
           account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true,
-            wikiAccount = Some("Juror wiki"))
+            wikiAccount = Some(jurorWiki))
         sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply()
         val apiToken = TestData.createApiToken(juror.getId, "tool", Some(30))
         UserIdentityJdbc.create(UserIdentity("google", s"juror-subject${Unique.tag()}", juror.getId))
@@ -99,7 +100,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val after = reloaded(juror)
         after.emailVerified must beFalse
         after.wikiAccountVerified must beFalse
-        after.wikiAccount === Some("Juror wiki")
+        after.wikiAccount === Some(jurorWiki)
         roles(juror.getId) === Seq(UserContest(juror.getId, contestId, "jury"))
         lines must contain(beMatching(s"password_set_by_admin accountId=${juror.getId} byAccountId=${admin.getId} " +
           s"contestId=$contestId emailProven=false sessionsEnded=true apiTokensRevoked=1 identitiesUnlinked=1 linksRevoked=1 " +
@@ -247,7 +248,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest(root = true)
         val (root, admin, contestId) = (ac.root, ac.admin, ac.contest.getId)
         val wiki = TestData.createAccount(
-          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some("Wiki juror")))
+          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(Unique.name("Wiki juror"))))
         // Wikimedia sign-in offered: an account without an email signs in with it, no password
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))

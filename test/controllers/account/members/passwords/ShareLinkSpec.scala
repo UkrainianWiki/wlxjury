@@ -637,8 +637,10 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val contestId = ac.contest.getId
         val otherId = ac.contests(1).getId
         val admin20 = account(admin20Email, Some(otherId), "admin", verified = true)
+        // the example's own wiki account: the name it signs in with, and the import below finds it alone
+        val jurorWiki = Unique.name("Juror wiki")
         val juror = account(jurorEmail, Some(contestId), "jury", password = Some("old-password"), verified = true,
-          wikiAccount = Some("Juror wiki"))
+          wikiAccount = Some(jurorWiki))
         sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply()
         val mail = new RecordingMail
 
@@ -648,7 +650,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         reloaded(juror).wikiAccountVerified must beFalse
 
         // by wiki account: not added (H1); an import only counts it, to confirm in the add row (A-3)
-        val byName = importUsers(mail, admin20, otherId, "User:Juror_wiki")
+        val byName = importUsers(mail, admin20, otherId, s"User:${jurorWiki.replace(' ', '_')}")
         flash(byName).get("users-added") must beSome(contain("Not added yet, as the wiki account is on an account"))
         // by email: an invitation, not a membership (O2)
         val byEmail = add(mail, admin20, otherId, jurorEmail)

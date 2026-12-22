@@ -150,9 +150,12 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     linkedIn(category, pages(ids)).map(pages.index)
   }
 
-  /** The round's change log entries of what its searches added to the contest's files (path `to_contest`), in order. */
+  /** The round's change log entries of what its searches added to the contest's files (path `to_contest`), in order;
+    * read among the entries of its round only: other examples' entries stay (testing practices §2.1a), some without a
+    * detail.
+    */
   private def toContestAdded(r: Long): Seq[Long] =
-    sql"SELECT detail FROM contest_change ORDER BY id".map(_.string(1)).list()
+    sql"SELECT detail FROM contest_change WHERE JSON_EXTRACT(detail, '$$.round') = $r ORDER BY id".map(_.string(1)).list()
       .map(Json.parse)
       .filter(d => (d \ "round").asOpt[Long].contains(r) && (d \ "path").asOpt[String].contains("to_contest"))
       .flatMap(d => (d \ "changed" \ "toContestAdded" \ "to").asOpt[Long])
