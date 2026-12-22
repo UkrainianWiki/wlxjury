@@ -691,7 +691,8 @@ lazy val testForkCount: Int = testForks.forks
 // unset (each fork runs its specs one after another, as before). At most the cores' number: sbt's forked
 // runner runs a JVM's specs on as many threads (project/TestForks.scala, specsInFlightOn). The forks get
 // it as the same property: testkit.SpecGate holds them to it and the serial group alone, and the shared
-// pool is max(8, N + 4) (SharedTestDb.poolSize); specs2's own pool is 2N, at least 4 (TestForks.specs2Threads).
+// pool is specs2's threads plus 4, at least 8 (SharedTestDb.poolSize); specs2's own pool is 2N, at least 4, also at 1
+// (TestForks.specs2Threads).
 lazy val testSpecsInFlightAsked: Int =
   wlxjury.build.TestForks.specsInFlight(sys.props.get(wlxjury.build.TestForks.SpecsInFlightProperty))
     .fold(message => throw new MessageOnlyException(message), identity)
@@ -712,8 +713,7 @@ Test / testFrameworks := (Test / testFrameworks).value.map {
 }
 Test / testOptions := {
   val gated = new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework)
-  val threads = wlxjury.build.TestForks.specs2Threads(testSpecsInFlight).toSeq
-    .flatMap(n => Seq("specs2ThreadsNb", n.toString))
+  val threads = Seq("specs2ThreadsNb", wlxjury.build.TestForks.specs2Threads(testSpecsInFlight).toString)
   (Test / testOptions).value.map {
     case Tests.Argument(Some(TestFrameworks.Specs2), args) =>
       Tests.Argument(gated, (wlxjury.build.TestForks.withoutSequential(args) ++ threads): _*)
@@ -819,7 +819,7 @@ Test / testGrouping := {
     log.info(
       s"Specs in flight: $testSpecsInFlight in each fork (-D${wlxjury.build.TestForks.SpecsInFlightProperty}), " +
         "the serial group alone (testkit.SpecGate); specs2's pool " +
-        wlxjury.build.TestForks.specs2Threads(testSpecsInFlight).getOrElse(0) + " threads (testing practices §8.5)")
+        wlxjury.build.TestForks.specs2Threads(testSpecsInFlight) + " threads (testing practices §8.5)")
   val forks =
     if (testForks.groups == 1) Seq(new Tests.Group("<default>", ordered(others), Tests.SubProcess(options)))
     else {

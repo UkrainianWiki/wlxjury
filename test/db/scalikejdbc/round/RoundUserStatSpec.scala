@@ -3,19 +3,19 @@ package round
 
 import org.intracer.wmua.ContestJury
 import scalikejdbc.DBSession
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
 /** Tests for Round.roundUserStat and Round.selectedImageCount.
   *
-  *  Both methods use autoSession (no implicit DBSession parameter), so they
-  *  can only see *committed* data.  Each test therefore:
-  *    1. Starts with an empty DB ([[DbSpec]] truncates before each example, one at a time).
+  *  Both methods read committed data, so each example:
+  *    1. Makes a contest, rounds, jurors and files of its own (the ids the database assigns, page ids of
+  *       [[Unique.pageIds]]), beside other examples' rows ([[testkit.ScopedDbSpec]]).
   *    2. Inserts fixture data on the spec's auto session (committed immediately).
-  *    3. Calls the method under test.
+  *    3. Calls the method under test on its own rounds.
   */
-class RoundUserStatSpec extends DbSpec {
+class RoundUserStatSpec extends ScopedDbSpec {
 
   // Helpers that commit data immediately so autoSession queries can see it
 

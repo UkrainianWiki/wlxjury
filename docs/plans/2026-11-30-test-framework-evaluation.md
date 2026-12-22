@@ -3122,6 +3122,9 @@ specs in flight first; the pool at `max(8, inFlight + 4)`; Play's global `sequen
 slots of `testkit.SpecGate` in the wrapped test frameworks, capped at the fork's cores, not by
 `-XX:ActiveProcessorCount` (the JVM's thread pools unchanged); every spec without the serial marker shares the gate,
 not only the database bases, since plain specs touch JVM-wide state too.
+**Amended (the maintainer, 2026-12-22, on #560): `pool-rule` counts specs2's threads.** A spec starts its examples
+in batches as large as the core count, so examples at once are bounded by specs2's 2N threads (at least 4), not by
+N; the pool is `max(8, specs2Threads(N) + 4)` (8 at the default and at 2 in flight, 12 at 4, 14 at 5).
 
 **`ids-first`: does `parallel-specs` pay? Yes, but not before `db-assigned-ids`, and for the small budgets most.** Measured:
 no setting runs the set green today. Moving the cleanup once per spec alone fails 70 % of the examples, and specs
@@ -3143,7 +3146,7 @@ refusal record, the schedulers' buffers) can be counted only once the ids no lon
 **Asked of the maintainer:**
 - `ids-first` (accepted 2026-12-20): `db-assigned-ids` before any parallel setting;
 - `specs-first` (accepted 2026-12-22): take specs in flight first, then examples in flight package by package;
-- `pool-rule` (accepted 2026-12-22): the pool at `max(8, inFlight + 4)`, as a `SharedTestDb` setting; production's
+- `pool-rule` (accepted 2026-12-22; amended on #560 to `max(8, specs2Threads(N) + 4)`, above): the pool at `max(8, inFlight + 4)`, as a `SharedTestDb` setting; production's
   pool untouched; the first runs at 4 in flight (no margin left at the measured peak, 8) show whether +4 holds;
 - `play-sequential` (decided 2026-12-22: drop it): `parallel-specs`' first PR filters Play's specs2
   `sequential true` out of `Test / testOptions` (it is what keeps every spec's examples one at a time today,

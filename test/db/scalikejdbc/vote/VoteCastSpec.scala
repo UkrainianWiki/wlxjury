@@ -3,7 +3,7 @@ package vote
 
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -15,7 +15,7 @@ import testkit.Unique
   * Service-level: the vote writes open their own transactions, so the examples commit, each on its own rows
   * (testing practices §2.1a).
   */
-class VoteCastSpec extends DbSpec {
+class VoteCastSpec extends ScopedDbSpec {
 
   private case class Fixture(contest: ContestJury, juror: User, criteria: Seq[Long], pageId: Long)
 
@@ -29,13 +29,12 @@ class VoteCastSpec extends DbSpec {
     Fixture(contest, juror, CriterionJdbc.all().take(2).map(_.id), images.head.pageId)
   }
 
-  private var number = 0L
-
-  /** A round with one vote row of `rate`; `criteria`: a rated round with two criteria. */
+  /** A round with one vote row of `rate`; `criteria`: a rated round with two criteria. Its number is one no other
+    * call has ([[Unique.next]]): the examples run at once, so no counter of the spec's.
+    */
   private def round(f: Fixture, rate: Int, criteria: Boolean = false): Round = {
-    number += 1
-    val r =
-      TestData.insertRound(Round(None, number, contestId = f.contest.getId, rates = Round.ratesById(5), active = true))
+    val r = TestData.insertRound(
+      Round(None, Unique.next(), contestId = f.contest.getId, rates = Round.ratesById(5), active = true))
     if (criteria) DB.localTx { implicit s => RoundCriterion.insert(r.getId, f.criteria) }
     TestData.insertVote(f.pageId, rate, f.juror.getId, r.getId)
     r
@@ -91,8 +90,7 @@ class VoteCastSpec extends DbSpec {
 
     "be none for a round with no vote row" in {
       val f = fixture()
-      number += 1
-      val empty = TestData.insertRound(Round(None, number, contestId = f.contest.getId, active = true))
+      val empty = TestData.insertRound(Round(None, Unique.next(), contestId = f.contest.getId, active = true))
       cast(empty, criteria = true) must beFalse
     }
   }

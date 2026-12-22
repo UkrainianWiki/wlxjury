@@ -107,7 +107,14 @@ class SerialGroupSpec extends Specification {
 object SerialGroupSpec {
 
   /** The specs in the serial group for what the scan doesn't see, each with what that is. */
-  private val Unseen: Map[String, String] = Map.empty
+  private val Unseen: Map[String, String] = Map(
+    "db.scalikejdbc.round.files.RoundImageCountsDbSpec" ->
+      ("checks that writes invalidate RoundImageCounts, the JVM's cache, which every other example's start empties " +
+        "(SharedTestDb.resetCaches): beside one, a missed invalidation could pass"),
+    "services.imports.RegionCountInvalidationSpec" ->
+      ("counts RegionCountCache.loads, the JVM's, and empties the cache: another spec's loads, cache resets and " +
+        "monument id changes would be its")
+  )
 
   /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a
     * field, a class made or named, a string constant), described.
@@ -261,7 +268,8 @@ object SerialGroupSpec {
     * facility (`testDbAppWith`, `ProductionFilters.withApp`) is still a hit of its caller.
     */
   private val Shared: Set[String] = Set(
-    "testkit/DbSpec", "testkit/RollbackDbSpec", "testkit/AppSpec", "testkit/AppDbSpec", "testkit/ExampleScope",
+    "testkit/DbSpecBase", "testkit/DbSpec", "testkit/ScopedDbSpec", "testkit/RollbackDbSpec", "testkit/AppSpec",
+    "testkit/AppDbSpec", "testkit/ExampleScope",
     "testkit/LiveWikimedia", "testkit/CsrfTestApp", "db/scalikejdbc/SharedTestDb", "db/scalikejdbc/SharedPlayApp",
     "db/scalikejdbc/SharedDbApp", "db/scalikejdbc/HikariTestPool", "db/scalikejdbc/NestedBorrows",
     "db/scalikejdbc/PlayTestDb", "db/scalikejdbc/AutoRollbackDb", "db/scalikejdbc/AutoRollbackMunitDb",

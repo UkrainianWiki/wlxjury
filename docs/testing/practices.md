@@ -72,6 +72,7 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
 | `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (one cleanup, `buildFixture` once) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
 | `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
+| `testkit.ScopedDbSpec` | `DbSpec` without `sequential` (both on `testkit.DbSpecBase`), with a `parallelReason` | a converted `DbSpec` spec, whose examples' rows are their own: its examples run at once (§2.7a) |
 | `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 
 The database bases give a spec's reads and writes outside a transaction an implicit auto session,
@@ -96,7 +97,7 @@ transaction (a lock spec, a hook), where a local `implicit s` would otherwise ta
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
 before each example overrides `before` and calls `super.before`; one whose examples still need empty
 tables mixes in `testkit.CleanTablesEachExample` with its reason (§2.1a); more before the first, `beforeAll`
-and `super.beforeAll()`. Every base says `sequential` (§2.7a). A spec on the database extends one of these,
+and `super.beforeAll()`. Every base says `sequential` but `ScopedDbSpec`, a converted spec's (§2.7a). A spec on the database extends one of these,
 never `Specification` or `PlaySpecification` with `TestDb`, `PlayTestDb` or its own truncation
 (`testkit.SpecBasesSpec`, §11); one that differs extends `AppSpec` with what it needs. A spec with a database or
 an app of its own (the migration specs, `SchemaBaselineSpec`, `ConnectionPoolConfigSpec`,
@@ -599,8 +600,9 @@ it instead of hanging the suite (one `CoiRoundSpec` statement once waited 26 min
 **2.4 Pool lifecycle.** The tests run on HikariCP, as production. Without a Play app,
 ScalikeJDBC's default pool is `SharedTestDb`'s `HikariTestPool` (`db.scalikejdbc`): Play's
 HikariCP settings (autoCommit, 30 s connection timeout, idle timeout and max lifetime), READ
-COMMITTED as production's `transactionIsolation` (`CriteriaRateSpec`), 2 idle and at most the specs in flight in the
-JVM plus 4, never below 8 (`SharedTestDb.poolSize`, `SharedPoolSizeSpec`: 8 one spec at a time, the default; §8.5),
+COMMITTED as production's `transactionIsolation` (`CriteriaRateSpec`), 2 idle and at most specs2's threads for the
+specs in flight in the JVM (2N, at least 4, §8.5) plus 4, never below 8 (`SharedTestDb.poolSize`, `SharedPoolSizeSpec`:
+8 one spec at a time, the default, and at 2; 12 at 4),
 where production keeps 10 and 30. HikariCP sets that level on a new connection only if it differs from
 the default it read from the pool's first connection, in production as here, so a global level
 changed during a pool's life is not picked up; only `WritePathStress` changes it, and it builds
@@ -628,10 +630,13 @@ otherwise every later spec in the JVM fails on a closed pool; ScalikeJDBC's `Con
 sleeps a fixed 100 ms on every registration ("rarely NPE occurs", scalikejdbc-core 4.3.5), and a
 registration at each app's start and again after its stop slept 50.6 s of a one-fork run
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12); and a spec on another pool than
-production's tests a pool that never runs. *Why the specs in flight plus 4:* the parallel spike measured a peak of
+production's tests a pool that never runs. *Why specs2's threads plus 4:* the parallel spike measured a peak of
 up to the examples in flight plus 4 (an example's code holding a second connection on purpose, as the lock specs
 do, or by mistake), and a pool of only the examples in flight starved twice (the plan's §12, "The pool"; decided
-2026-12-22, `pool-rule`); production's pool is untouched.
+2026-12-22, `pool-rule`, as the specs in flight plus 4). The examples in flight are at most specs2's threads less the
+specs running (§2.7a), up to 2N - 1 at a fork's tail: at N = 5 the specs in flight plus 4 gave one spec's 9
+examples a pool of 9, each holding a connection and asking for a second (§2.4a), the stall §2.7a describes;
+production's pool is untouched.
 
 **2.4a The pool refuses a second connection** (enforced; the explicit-sessions plan's `nesting-guard`). While a
 session of the runner is open (`PoolTxRunner`'s `write`, `localTx`, `read` and `autoCommit`, its quiet ones), its
@@ -834,9 +839,13 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `AllDedupeKey`, `AuthorNormalizeHandler.newJob` / `DedupeKey`, `FirstUploadBackfillHandler.newJob`,
   `ReuseScanHandler.newJob` / `DedupeKey` / `latest` / `latestDone`) or by its route (a reverse route, or its path
   as a string): another spec's job of the kind would hold the key, or be the latest one read;
-- **what the scan can't see,** each in `SerialGroupSpec.Unseen` with what it is: none since
-  `cleanup-per-fork` (`JobFollowUpSpec`, whose follow-ups read every job and queue a fixed dedupe key, cleans
-  before each example, which the scan sees). Whole-table assertions that can be scoped to the example's own rows are
+- **what the scan can't see,** each in `SerialGroupSpec.Unseen` with what it is: `RegionCountInvalidationSpec`,
+  which counts `RegionCountCache.loads`, a counter of the JVM's, and empties the cache (another spec's loads, its
+  examples' cache resets and its monument id changes would be its: the count can't be scoped to the example's
+  category; the explicit-sessions plan's `parallel-specs`, package 1), and `RoundImageCountsDbSpec`, which checks
+  that writes invalidate `RoundImageCounts`, the JVM's cache, which every other example's start empties
+  (`SharedTestDb.resetCaches`): beside one, a write that no longer invalidates could pass. (`JobFollowUpSpec`, whose follow-ups read
+  every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
   scoped instead (§2.1a); a spec whose can't cleans before each example and joins the group by that facility.
 
 A spec is serial as a whole, so a long spec with one lock example keeps all its examples out of the others'
@@ -901,7 +910,8 @@ extends says `sequential`. Play's sbt plugin gave every spec specs2's `sequentia
 none ran its examples at once whatever it said; the build drops that argument (`TestForks.withoutSequential`, by
 value: specs2's other arguments stay), and each spec says it itself:
 - **the bases say `sequential`:** `DbSpec`, `RollbackDbSpec`, `AppSpec` and `AppDbSpec` (and `CleanTablesEachExample`),
-  until a package's fixtures are converted (the examples' rows their own, §2.1a);
+  until a package's fixtures are converted (the examples' rows their own, §2.1a); a converted spec extends the base's
+  variant that runs its examples at once (`testkit.ScopedDbSpec` for `DbSpec`, below);
 - **every other specs2 spec says `sequential`** in its body, unless it is shown to share no mutable state between its
   examples (a pure spec of values: `PagerSpec`, `RankSpec`, `PluralSpec`, `CommentTimeSpec`, `PlaceSchemeSpec`), which
   mixes in `testkit.ExamplesAtOnce` and says why in `parallelReason`, one line, a string literal. When in doubt,
@@ -910,11 +920,49 @@ value: specs2's other arguments stay), and each spec says it itself:
 A log capture or a statement count is no reason to stay `sequential`: a scoped one keeps the block's own lines and
 statements, its example's ids' or its thread's, also beside another example of the same spec (§2.6a).
 
-When a package is converted, its base drops `sequential` and gives the `parallelReason` for its specs; a spec under
-it that still needs its examples in order (they depend on each other's state, change one shared fixture, or lock
-and wait on purpose) says `sequential` with a reason: `testkit.SequentialExamples.sequentialReason`, or its
-`serialReason` or `cleanTablesReason`. The end state (the maintainer, 2026-12-20): the bases are not `sequential`,
+When a package is converted, its specs move to a base that doesn't say `sequential` and gives the `parallelReason`
+for them; a spec under it that still needs its examples in order (they depend on each other's state, change one
+shared fixture, or lock and wait on purpose) says `sequential` with a reason: `testkit.SequentialExamples.sequentialReason`,
+or its `serialReason` or `cleanTablesReason`. The end state (the maintainer, 2026-12-20): the bases are not `sequential`,
 and a spec that is says why.
+
+**How a base is switched over, package by package.** A base and its variant share one body without `sequential`:
+`testkit.DbSpecBase` (the container, the cleanup once per fork, the caches' reset before each example, the example's
+scope, the session `s`), under `DbSpec`, which says `sequential`, and `testkit.ScopedDbSpec`, which mixes in
+`ExamplesAtOnce` with the reason "each example's rows are its own (database-assigned ids, Unique values), read and
+written by their ids alone". A package's PR converts its specs (below) and changes their `extends DbSpec` to
+`extends ScopedDbSpec`; nothing else of the base changes, and the guard needs no change. When every spec on `DbSpec`
+is converted, `DbSpec` drops its `sequential` and takes the reason, and `ScopedDbSpec` goes; `AppDbSpec` and
+`RollbackDbSpec` get a variant the same way when their packages come.
+
+**Converting a spec** for its examples at once:
+- every fixture takes the ids the database assigns and `testkit.Unique` values, per example, not per spec: no
+  fixed contest, round, account or vote id (a missing one stays: round 999999, file 404), no round of another
+  contest's id (`Round(None, 1, …, 10)`);
+- every read and write is scoped to the example's own rows (§2.1a): no whole-table count, `findAll` without a
+  filter or `DELETE` / `UPDATE` without its ids; a read whose result isn't asserted (a plan's check) may stay;
+- no mutable state of the spec's shared by its examples: a `var` counter (a round number: `Unique.next()`), a
+  fixture built once and changed, a buffer filled by the examples;
+- what is a connection's own is read on one connection: a session's status counters (`SHOW SESSION STATUS`) in
+  `DB.readOnly { implicit s => }` (`RoundSelectSpec`), since the auto session's statements may each take another of
+  the pool's connections, which the examples beside it use too.
+
+specs2 runs a converted spec's examples on its own pool (`specs2ThreadsNb`: 2N for N specs in flight, at least 4, the
+default's one spec too, §8.5), in batches of `batchSize` (by default the cores), less a thread for each spec
+running: at the default 3 examples of the spec at once, and up to 2N - 1 with N in flight when one spec is left at
+a fork's tail; the shared pool is those threads plus 4 (§2.4), above them at every N. Not the host's cores,
+specs2's own default: with it, 11 examples at once on 12 cores held the pool's 8 connections and each waited for a
+second one, its first read of a mapper's column names (§2.4a), until the pool's 30 s timeout.
+
+**Converted** (package 1, the explicit-sessions plan's `parallel-specs`): the `DbSpec` specs of `db.scalikejdbc`'s
+`round`, `round.files`, `vote`, `user` and `image` packages, 19 specs: `RoundUsersSpec`, `RoundSelectSpec`,
+`RoundCreatedAtSpec`, `RoundStatusSpec`, `RoundUserStatSpec`, `RoundWritesGuardSpec`, `RoundImageJdbcSpec`,
+`RoundImageVotelessReadersSpec`, `RoundImageEventSpec`, `VoteTableSpec`, `VoteCastSpec`,
+`FindByRoundSelectionSpec`, `VoteVotedAtSpec`, `AccountTokenJdbcSpec`, `CoiMembersSpec`, `ApiTokenJdbcSpec`,
+`CategoryFindOrInsertSpec`, `CategoryMembersSpec`, `ImageMonumentIdSyncSpec`. Kept: `RoundImageCountsDbSpec`, in the
+serial group (§2.7: the JVM's cache it checks). A converted spec without `ThrownExpectations` checks only an
+example's last expression, so its checks are joined with `and`, or the spec mixes the trait in (`ApiTokenJdbcSpec`,
+`VoteVotedAtSpec`).
 
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
 and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in
@@ -1422,10 +1470,15 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   `testkit.SpecGate`'s N slots (§2.7's gate), not the JVM's processor count, which `-XX:ActiveProcessorCount` would
   change for the GC, the JIT, the ForkJoin common pool, Play's and Pekko's dispatchers and specs2's defaults too (the
   parallel spike's way). So N is at most the cores' number (the build caps it there and warns): on CI's 4 cores, 4.
-  specs2's own pool (`specs2ThreadsNb`, the executor it runs a spec's steps and examples on; by default the cores, at
-  least 4) is set to 2N, at least 4 (`TestForks.specs2Threads`): a spec in flight holds one of its threads while it
-  waits on its examples, which take another (at 1 specs2 deadlocks); `threadsNb` (the examples' own futures) keeps
-  its default. The shared pool follows N (§2.4: N + 4, at least 8). The specs keep their examples one at a time
+  specs2's own pool (`specs2ThreadsNb`, the executor it runs a spec's steps and examples on; specs2's default is the
+  cores, at least 4) is set to 2N, at least 4, at every N, the default's 1 too (`TestForks.specs2Threads`): a spec in
+  flight holds one of its threads while it waits on its examples, which take another (at 1 specs2 deadlocks); so the
+  examples at once are at most these threads less the specs running, 3 at the default and up to 2N - 1 at a fork's
+  tail, and the shared pool follows them (§2.4: specs2's threads plus 4, at least 8).
+  Not specs2's default: on 12 cores a spec whose examples run at once ran 11 of them against the pool's 8, and each
+  one's first read of a mapper's column names (ScalikeJDBC's `SQLSyntaxSupport.columns`, a second connection, §2.4a)
+  waited for a pool its neighbours held, until Hikari's 30 s timeout (the plan's `parallel-specs`, package 1).
+  `threadsNb` (the examples' own futures) keeps its default. Specs not converted keep their examples one at a time
   (§2.7a) and the serial group runs alone (§2.7); the munit suites run as a block after the specs2 specs. Until the
   packages are converted it is a measurement setting: what fails at 4 is in the plan's `parallel-specs` row.
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary

@@ -2,14 +2,14 @@ package db.scalikejdbc
 package vote
 
 import org.intracer.wmua.ContestJury
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
-/** User.findByRoundSelection reads with autoSession, so each test commits its data (the
-  * database emptied before it, [[DbSpec]]) instead of running in a rolled-back transaction.
+/** User.findByRoundSelection reads committed data, so each example commits its own contest, rounds, jurors and
+  * files ([[testkit.ScopedDbSpec]]) instead of running in a rolled-back transaction.
   */
-class FindByRoundSelectionSpec extends DbSpec {
+class FindByRoundSelectionSpec extends ScopedDbSpec {
 
   /** The example's `count` files, inserted with page ids of their own ([[Unique.pageIds]]): a vote row needs its
     * image (vote_page_id_fk).
@@ -48,8 +48,9 @@ class FindByRoundSelectionSpec extends DbSpec {
           TestData.insertVote(pageId = p, rate = 0, juryId = jurors(0).getId, roundId = round.getId))
         TestData.insertVote(pageId = p1, rate = 1, juryId = jurors(1).getId, roundId = other.getId)
 
-        User.findByRoundSelection(round.getId) must_== Seq(jurors(0), jurors(2)).map(u => userDao.findById(u.getId).get)
-        User.findByRoundSelection(other.getId).map(_.id) must_== Seq(jurors(1).id)
+        (User.findByRoundSelection(round.getId) must_== Seq(jurors(0), jurors(2)).map(u =>
+          userDao.findById(u.getId).get)) and
+          (User.findByRoundSelection(other.getId).map(_.id) must_== Seq(jurors(1).id))
       }
     }
 
@@ -133,8 +134,8 @@ class FindByRoundSelectionSpec extends DbSpec {
         TestData.insertVote(pageId = p1, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
         TestData.setRoundUserActive(round.getId, jurors(1).getId, active = false)
 
-        User.distributionJurors(round.getId).map(_.id) must_== Seq(jurors(0).id, jurors(2).id)
-        User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(1).id) // the edit page: by selection
+        (User.distributionJurors(round.getId).map(_.id) must_== Seq(jurors(0).id, jurors(2).id)) and
+          (User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(1).id)) // the edit page: by selection
       }
     }
 

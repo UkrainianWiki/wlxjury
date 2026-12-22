@@ -6,7 +6,7 @@ import db.scalikejdbc.RoundImageEventJdbc.{Action, Change}
 import db.scalikejdbc.RoundImageJdbc.DqCode
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -17,7 +17,7 @@ import java.sql.SQLException
   * transaction, after the `round_image` rows, with the round locked first: a failure rolls the
   * rows, the moved votes and the event back together.
   */
-class RoundImageEventSpec extends DbSpec {
+class RoundImageEventSpec extends ScopedDbSpec {
 
   /** A round with a juror's votes on files 1 and 2: the round, the juror and the files' page ids ([[Unique.pageIds]],
     * ascending).
@@ -68,9 +68,9 @@ class RoundImageEventSpec extends DbSpec {
         RoundWrites.lock(Seq(round))
         RoundImageEventJdbc.record(round, Action.Disqualify, DqCode.Coi, None, Seq(Change(p1, "in", Some("dq"))))
       }
-      RoundImageEventJdbc.byRound(round).size === 1
+      val before = RoundImageEventJdbc.byRound(round).size
       sql"DELETE FROM round WHERE id = $round".update()
-      RoundImageEventJdbc.byRound(round) must beEmpty
+      (before === 1) and (RoundImageEventJdbc.byRound(round) must beEmpty)
     }
   }
 
@@ -117,26 +117,29 @@ class RoundImageEventSpec extends DbSpec {
 
     "roll back with its action when the transaction fails after it" in {
       val (round, _, p1, p2) = setUp()
+      // the events the transaction saw before it failed, read after it
+      var inside = Seq.empty[(Long, String, Option[String])]
       (DB.localTx[Unit] { implicit s =>
         RoundWrites.lock(Seq(round))
         val prior = RoundImageJdbc.statuses(round, Seq(p1))
         ImageJdbc.moveVotesAsideInRound(round, Seq(p1))
         RoundImageJdbc.disqualify(round, Map(p1 -> "x"), DqCode.Coi, None, prior)
-        RoundImageEventJdbc.byRound(round).map(e => (e.pageId, e.priorStatus, e.newStatus)) === Seq((p1, "in", Some("dq")))
+        inside = RoundImageEventJdbc.byRound(round).map(e => (e.pageId, e.priorStatus, e.newStatus))
         throw new IllegalStateException("after the event")
       } must throwA[IllegalStateException]("after the event")) and
+        (inside === Seq((p1, "in", Some("dq")))) and
         (voted(round) === Set(p1, p2)) and (status(round, p1) === Some("in")) and
         (RoundImageEventJdbc.byRound(round) must beEmpty)
     }
 
     "be committed with a requalify, which records only the rows that left dq" in {
       val (round, juror, p1, p2) = setUp()
-      DB.localTx { implicit s =>
+      val marked = DB.localTx { implicit s =>
         RoundWrites.lock(Seq(round))
         val prior = RoundImageJdbc.statuses(round, Seq(p1))
         ImageJdbc.moveVotesAsideInRound(round, Seq(p1))
         RoundImageJdbc.disqualify(round, Map(p1 -> "x"), DqCode.Coi, Some(juror), prior)
-      } === 1
+      }
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(round))
         ImageJdbc.moveVotesBackInRound(round, Seq(p1))
@@ -144,7 +147,7 @@ class RoundImageEventSpec extends DbSpec {
         RoundImageJdbc.requalifyRows(round, Seq(p1, p2), "conflict_ended", Some(juror))
         RoundImageJdbc.requalifyRows(round, Seq(p1), "conflict_ended", Some(juror))
       }
-      (status(round, p1) === Some("in")) and (voted(round) === Set(p1, p2)) and
+      (marked === 1) and (status(round, p1) === Some("in")) and (voted(round) === Set(p1, p2)) and
         (RoundImageEventJdbc.ofFile(round, p1).map(e => (e.action, e.code, e.priorStatus, e.newStatus, e.by)) === Seq(
           ("disqualify", "coi", "in", Some("dq"), Some(juror)),
           ("requalify", "conflict_ended", "dq", Some("in"), Some(juror)))) and

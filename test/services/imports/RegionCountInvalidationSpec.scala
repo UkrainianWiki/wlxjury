@@ -6,14 +6,24 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.DB
 import services.TestImportServices
 import testkit.DbSpec
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
 /** The writes that change a category's region counts invalidate their cache
   * ([[RegionCountCache]]): an import adding files, "Update monuments" changing ids; and those
   * that don't, leave it.
+  *
+  * In the serial group: it counts the cache's loads, a counter of the JVM's ([[RegionCountCache.loads]]), and a hit
+  * is no load at all; another spec's example beside it adds loads of its own and empties the cache (every example's
+  * start resets the id-keyed caches, `SharedTestDb.beforeExample`; a monument id change anywhere drops every
+  * category's counts), so the counter can't be scoped to the example's category. Its own restart example empties the
+  * cache for the JVM too.
   */
-class RegionCountInvalidationSpec extends DbSpec {
+class RegionCountInvalidationSpec extends DbSpec with SerialGroup {
+
+  override protected def serialReason: String =
+    "counts the region cache's JVM-wide loads, which other specs' examples add to and reset"
 
   private val template = "MonumentId"
 

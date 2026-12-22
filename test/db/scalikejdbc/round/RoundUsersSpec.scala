@@ -2,12 +2,14 @@ package db.scalikejdbc
 package round
 
 import org.intracer.wmua.ContestJury
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
-/** `TestData.addRoundUsers` commits in a transaction of its own, so the example's data is committed: a [[DbSpec]]. */
-class RoundUsersSpec extends DbSpec {
+/** `TestData.addRoundUsers` commits in a transaction of its own, so the example's data is committed: a
+  * [[testkit.ScopedDbSpec]], its rounds those of its own contest.
+  */
+class RoundUsersSpec extends ScopedDbSpec {
 
   stopOnFail
 
@@ -15,8 +17,8 @@ class RoundUsersSpec extends DbSpec {
     "assign round to jurors" in {
       implicit val contest: ContestJury = TestData.insertContest("WLE", 2015, "Ukraine")
 
-      val round1 = TestData.insertRound(Round(None, 1, Some("Round 1"), 10))
-      val round2 = TestData.insertRound(Round(None, 2, Some("Round 2"), 10))
+      val round1 = TestData.insertRound(Round(None, 1, Some("Round 1"), contest.getId))
+      val round2 = TestData.insertRound(Round(None, 2, Some("Round 2"), contest.getId))
 
       val jurorActive =
         TestData.createAccount(User("activeJuror", Unique.email("email1"), None, Set("jury"), contestId = contest.id))
@@ -25,8 +27,8 @@ class RoundUsersSpec extends DbSpec {
       val organiser =
         TestData.createAccount(User("organiser", Unique.email("email3"), None, Set("jury"), contestId = contest.id))
 
-      User.findRoundJurorsToView(round1.getId) === Nil
-      User.findRoundJurorsToView(round2.getId) === Nil
+      val none =
+        (User.findRoundJurorsToView(round1.getId) === Nil) and (User.findRoundJurorsToView(round2.getId) === Nil)
 
       val roundUsers = Seq(
         RoundUser(round1, jurorActive),
@@ -36,13 +38,12 @@ class RoundUsersSpec extends DbSpec {
 
       TestData.addRoundUsers(round1, roundUsers)
 
-      eventually {
+      none and eventually {
         // the example's rounds' rows: other examples' rows stay (testing practices §2.1a)
-        RoundUser.findAll().filter(ru => Set(round1.getId, round2.getId).contains(ru.roundId)) === roundUsers
-
-        // the round's assigned accounts, active or not, read explicitly (the Round mapper joins nothing)
-        User.findRoundJurorsToView(round1.getId).map(_.fullname) ===
-          Seq(jurorActive, jurorNonActive, organiser).map(_.fullname)
+        (RoundUser.findAll().filter(ru => Set(round1.getId, round2.getId).contains(ru.roundId)) === roundUsers) and
+          // the round's assigned accounts, active or not, read explicitly (the Round mapper joins nothing)
+          (User.findRoundJurorsToView(round1.getId).map(_.fullname) ===
+            Seq(jurorActive, jurorNonActive, organiser).map(_.fullname))
       }
     }
   }

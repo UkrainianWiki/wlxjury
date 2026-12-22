@@ -3,7 +3,7 @@ package round
 
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.Statements
 import testkit.TestData
 
@@ -21,7 +21,7 @@ import java.time.ZonedDateTime
   * join). The third only shows that the single-table finders make no on-disk temporary table: on this spec's
   * few rows MariaDB plans even the joined `ORDER BY` without one, so it would not catch the join.
   */
-class RoundSelectSpec extends DbSpec {
+class RoundSelectSpec extends ScopedDbSpec {
 
   /** The statements `body` runs on this thread, as ScalikeJDBC reports them. */
   private def statements[T](body: => T): (T, Seq[String]) = {
@@ -82,12 +82,15 @@ class RoundSelectSpec extends DbSpec {
 
     "make no on-disk temporary table, reading round alone (not a check for a join: the first two are)" in {
       val (created, _, contestId) = rounds()
-      val before = diskTables
-      Round.findById(created.head.getId)
-      Round.findAll()
-      Round.findByContestIn(contestId)
-      Round.findAllBy(sqls.eq(Round.r.contestId, contestId))
-      diskTables - before === 0L
+      // one connection: the status is the session's, and an example beside this one has connections of its own
+      DB.readOnly { implicit s =>
+        val before = diskTables
+        Round.findById(created.head.getId)
+        Round.findAll()
+        Round.findByContestIn(contestId)
+        Round.findAllBy(sqls.eq(Round.r.contestId, contestId))
+        diskTables - before === 0L
+      }
     }
   }
 }

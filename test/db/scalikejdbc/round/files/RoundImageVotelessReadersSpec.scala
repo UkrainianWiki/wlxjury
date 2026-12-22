@@ -10,18 +10,21 @@ import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+
+import scala.annotation.tailrec
+import scala.concurrent.duration._
 
 /** The readers of `round_image` as a round's file list, with a file `in` the round and no votes
   * (P3-1, invariant 8 ended: a file filled and not distributed yet), each as the round-editing
   * plan's §6.1 table says: the votes' and the counts' lists leave it out; the counts of the
   * round's files, its files and the per-author and conflict-of-interest reads include it; a next
   * round takes it unfiltered only; a re-fill never adds it again; the recompute gives it zero
-  * counts. Service-level reads: truncation, not AutoRollback.
+  * counts. Service-level reads: committed, each example on its own rows (testing practices §2.1a), not AutoRollback.
   */
-class RoundImageVotelessReadersSpec extends DbSpec {
+class RoundImageVotelessReadersSpec extends ScopedDbSpec {
 
   private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 
@@ -42,7 +45,23 @@ class RoundImageVotelessReadersSpec extends DbSpec {
     TestData.insertVotes(for (p <- Seq(p1, p2); j <- jurors) yield Vote(p, j, r, if (p == p1) 1 else 0))
     exec(sqls"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)
                 SELECT $r, page_id, 'in', 'fill', monument_id FROM images WHERE page_id = $p3""")
-    new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false)).untilClean()
+    // a pass leaves a round another transaction holds (busy) for a later tick, as the background job's next one
+    // recounts it: an example beside this one may be recounting this round in its own pass, so a pass that met a
+    // busy round repeats, as those ticks would, until this round is clean; one that met none must have cleaned it
+    val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
+    val deadline = 10.seconds.fromNow
+    @tailrec def recount(): Unit = {
+      val summary = recompute.untilClean()
+      if (!RoundCounts.isClean(r)) {
+        if (summary.busy == 0)
+          throw new IllegalStateException(s"round $r not clean after a pass that met no busy round: $summary")
+        if (deadline.isOverdue())
+          throw new IllegalStateException(s"round $r still busy after ${10.seconds}: $summary")
+        Thread.sleep(50)
+        recount()
+      }
+    }
+    recount()
     (round, files)
   }
 

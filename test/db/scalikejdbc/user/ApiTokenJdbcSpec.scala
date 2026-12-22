@@ -1,9 +1,10 @@
 package db.scalikejdbc
 package user
 
+import org.specs2.matcher.ThrownExpectations
 import scalikejdbc._
 import services.ApiTokenService
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -14,9 +15,10 @@ import java.time.temporal.ChronoUnit
 /** Personal API tokens (V75, [[ApiTokenJdbc]], [[ApiTokenService]]): only the hash is stored,
   * and a token lets its user in only while it is well-formed, known, neither revoked nor
   * expired, and its user is not deleted. The service writes with autoSession, so the
-  * examples commit, each reading its own rows (testing practices §2.1a).
+  * examples commit, each reading its own rows (testing practices §2.1a). Its examples check a line at a time, each
+  * one between the writes it follows, so a failed one throws (`ThrownExpectations`): every line is checked.
   */
-class ApiTokenJdbcSpec extends DbSpec {
+class ApiTokenJdbcSpec extends ScopedDbSpec with ThrownExpectations {
 
   /** An account of its own, named by its email `<name>-<n>@example.com` ([[Unique.email]]). */
   private def newUser(name: String): User = {
