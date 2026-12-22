@@ -29,7 +29,8 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
     * examples' accounts stay (testing practices §2.1a).
     */
   private def accountsLike(email: String): List[User] =
-    User.findAllBy(sqls"LOWER(${User.u.email}) LIKE ${"%" + email.takeWhile(_ != '@').toLowerCase + "%"}")
+    // not followed by a digit: a longer unique counter is another example's
+    User.findAllBy(sqls"LOWER(${User.u.email}) REGEXP ${s"\\Q${email.takeWhile(_ != '@').toLowerCase}\\E([^0-9]|$$)"}")
 
   private def userService(mail: SMTPOrWikiMail)(implicit app: Application) =
     new UserService(mail, app.configuration, tx = PoolTxRunner)
@@ -295,7 +296,9 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         (status(save(admin, first, "id" -> "0", "fullname" -> "Mallory", "email" -> mallory,
           "roles" -> User.ROOT_ROLE, "contest" -> first.toString)) === BAD_REQUEST) and
           (User.findByEmail(mallory) === Nil) and
-          (accountsLike(mallory) must beEmpty)
+          (accountsLike(mallory) must beEmpty) and
+          // nor did the admin's own account become root
+          (User.findById(admin.getId).map(_.isRoot) === Some(false))
       }
     }
 

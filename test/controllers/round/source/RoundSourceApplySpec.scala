@@ -1407,7 +1407,7 @@ class RoundSourceApplySpec extends AppDbSpec {
           val pv = listPreview(app, r, withOutsideList, box(on = true, confirmed = true))
           val code = status(post(app, Some(f.email("admin")), apply(r, pv), "reason" -> "Outside"))
           val logged =
-            sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%'
+            sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%' AND contest_id = ${f.contestId}
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single()
           (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
             (Round.findById(r).map(_.alsoToContest) must beSome(true)) and

@@ -14,7 +14,7 @@ import java.time.temporal.ChronoUnit
 /** Personal API tokens (V75, [[ApiTokenJdbc]], [[ApiTokenService]]): only the hash is stored,
   * and a token lets its user in only while it is well-formed, known, neither revoked nor
   * expired, and its user is not deleted. The service writes with autoSession, so the
-  * tables are truncated before each example.
+  * examples commit, each reading its own rows (testing practices §2.1a).
   */
 class ApiTokenJdbcSpec extends DbSpec {
 

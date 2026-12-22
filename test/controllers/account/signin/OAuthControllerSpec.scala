@@ -351,6 +351,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       // no account at the profile's address or wiki account: other examples' accounts stay (testing practices §2.1a)
       User.findByEmail(strangerEmail) must beEmpty
       User.findByAccount(wiki("Stranger")) must beEmpty
+      UserIdentityJdbc.find("wikimedia", subj("999")) must beNone
     }
 
     "not sign in to an account with a password and an unverified email (S2)" in testDbApp { implicit app =>

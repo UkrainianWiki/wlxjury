@@ -2,7 +2,7 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, User, UserContestJdbc}
 import modules.{BlockingExecutionContext, StyleCookieFilter}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -197,8 +197,6 @@ class StyleSpec extends AppDbSpec with Mockito {
     "be Secure when the session cookie is" in {
       implicit val cfg: Map[String, String] = Map("play.http.session.secure" -> "true")
       testDbApp { implicit app =>
-        // a fresh app with this config: the shared one's truncation doesn't run
-        SharedTestDb.truncateAll()
         val w = setUp()
         styleCookie(page(app, w.email, w.in(w.wlm))).map(_.secure) === Some(true)
       }

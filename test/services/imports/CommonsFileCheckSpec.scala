@@ -15,7 +15,7 @@ import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
 
 /** [[CommonsFileCheck]] against the test database and a fake Commons. It writes in its own
-  * transactions, so the tests commit their data and truncate it before each test.
+  * transactions, so the tests commit their data, each on its own rows (testing practices §2.1a).
   */
 class CommonsFileCheckSpec extends DbSpec {
 

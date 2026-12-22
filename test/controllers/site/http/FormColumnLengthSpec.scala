@@ -90,10 +90,12 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val root = account(Unique.email("root"), None, "root", root = true)
         val name = Emoji * ContestJuryJdbc.NameMaxLength
+        // the name can't take a suffix (it fills the column): other specs' contests of it stay, so one more
+        val before = contestsNamed(name).size
         val saved = post(app, "/contests/save", Some(root), None,
           contest(name, "country" -> Emoji * ContestJuryJdbc.CountryMaxLength): _*)
         val doc = page(app, "/contests", root, None)
-        (status(saved) === SEE_OTHER) and (contestsNamed(name) === Seq(name)) and
+        (status(saved) === SEE_OTHER) and (contestsNamed(name) === Seq.fill(before + 1)(name)) and
           (maxlength(doc, "name") === Seq(ContestJuryJdbc.NameMaxLength.toString)) and
           (maxlength(doc, "country") === Seq(ContestJuryJdbc.CountryMaxLength.toString)) and
           (maxlength(doc, "monumentIdTemplate") === Seq(ContestJuryJdbc.MonumentIdTemplateMaxLength.toString))

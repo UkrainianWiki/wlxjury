@@ -17,9 +17,12 @@ import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}
   *
   * Each example writes in one session zone and reads in another, both unlike the JVM's, on one
   * pooled connection whose zone is set back afterwards. Service-level (finders on their own
-  * sessions elsewhere): the tables are truncated before each example (CLAUDE.md).
+  * sessions elsewhere): each example reads its own rows, other examples' stay (testing practices §2.1a).
   */
 class DbTimeZoneSpec extends DbSpec {
+
+  /** A token hash of the example's own: `token_hash` is unique (V77, V40's `api_token`). */
+  private def hash(): String = f"${Unique.next()}%064d"
 
   /** Two session zones, both unlike the JVM's offset now, and unlike each other. */
   private val (writeZone, readZone) = {
@@ -74,7 +77,7 @@ class DbTimeZoneSpec extends DbSpec {
       val f = fixture()
       val id = inZone(writeZone) { implicit s =>
         sql"""INSERT INTO account_token (user_id, purpose, token_hash, email, created_at, expires_at, used_at, revoked_at)
-              VALUES (${f.user.getId}, 'invitation', ${"a" * 64}, ${f.user.email}, $wall, $later, $wall, $later)"""
+              VALUES (${f.user.getId}, 'invitation', ${hash()}, ${f.user.email}, $wall, $later, $wall, $later)"""
           .updateAndReturnGeneratedKey()
       }
       val token = inZone(readZone)(implicit s => AccountTokenJdbc.find(id).get)
@@ -88,7 +91,7 @@ class DbTimeZoneSpec extends DbSpec {
       val f = fixture()
       val week = 7L * 24 * 3600
       val (token, now, utcByDb) = inZone(readZone) { implicit s =>
-        val id = AccountTokenJdbc.create(f.user.getId, AccountTokenJdbc.Invitation, "b" * 64, f.user.email,
+        val id = AccountTokenJdbc.create(f.user.getId, AccountTokenJdbc.Invitation, hash(), f.user.email,
           f.contest.id, Some("jury"), Some(f.user.getId), validForSeconds = week, shared = true)
         // the stored expiry in UTC to the minute, by the database alone
         val utc = sql"""SELECT DATE_FORMAT(CONVERT_TZ(expires_at, @@session.time_zone, '+00:00'), '%Y-%m-%d %H:%i')
@@ -111,7 +114,7 @@ class DbTimeZoneSpec extends DbSpec {
       val f = fixture()
       val id = inZone(writeZone) { implicit s =>
         sql"""INSERT INTO api_token (user_id, name, token_hash, prefix, created_at, expires_at, last_used_at, revoked_at)
-              VALUES (${f.user.getId}, 'cli', ${"c" * 64}, 'wlx_c', $wall, $later, $wall, $later)""".updateAndReturnGeneratedKey()
+              VALUES (${f.user.getId}, 'cli', ${hash()}, 'wlx_c', $wall, $later, $wall, $later)""".updateAndReturnGeneratedKey()
       }
       val token = inZone(readZone)(implicit s => ApiTokenJdbc.find(id).get)
       (token.createdAt === at(wall)) and (token.expiresAt === Some(at(later))) and

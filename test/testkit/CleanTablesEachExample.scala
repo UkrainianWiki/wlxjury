@@ -2,6 +2,7 @@ package testkit
 
 import db.scalikejdbc.SharedTestDb
 import org.specs2.data.AlwaysTag
+import org.specs2.mutable.SpecificationLike
 import org.specs2.specification.BeforeEach
 import org.specs2.specification.core.{Fragments, SpecificationStructure}
 import org.specs2.specification.create.FragmentsFactory
@@ -17,10 +18,16 @@ import org.specs2.specification.create.FragmentsFactory
   * started the database): such a spec writes what the whole table keys on (a root-wide job left running, a fixed
   * category title, an empty installation's first account), which the specs after it in the JVM don't expect.
   *
+  * Its examples run one at a time (`sequential`, declared here, not left to the base).
+  *
   * Mixed into [[DbSpec]] (after it: its `before` replaces the base's, the cleanup resetting what that one
   * does) or a spec through the Play app ([[AppDbSpec]]), whose `testDbApp` then runs on the emptied tables.
   */
 trait CleanTablesEachExample extends SpecificationStructure with BeforeEach with FragmentsFactory {
+  this: SpecificationLike =>
+
+  // one example at a time, whatever the base says: a cleanup deletes the rows of an example beside it
+  sequential
 
   /** Why the spec's examples need empty tables: the whole-table assertion or write that can't be scoped. */
   protected def cleanTablesReason: String

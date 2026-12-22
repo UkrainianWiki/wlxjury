@@ -134,9 +134,10 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
         WHERE state = 'kept_apart' AND first_account_id IN ($ids) AND second_account_id IN ($ids)""")
       println(s"[duplicates] report on 2,800 accounts: $ms ms; plans: wiki $wiki; email $email; kept $kept")
       // one read of users for the names (a range of its wiki account index, measured 280 rows,
-      // or a scan of at most all accounts), the email path driven by user_identity (a handful of
-      // rows) and users by their keys
-      (wiki.map(_._1) === List("users")) and (wiki.head._4 must be_<=(3000L)) and
+      // or a scan of at most all accounts: the example's 2,800 and those other examples left, testing practices
+      // §2.1a), the email path driven by user_identity (a handful of rows) and users by their keys
+      val accounts = sql"SELECT COUNT(*) FROM users".map(_.long(1)).single().getOrElse(0L)
+      (wiki.map(_._1) === List("users")) and (wiki.head._4 must be_<=(accounts + 200L)) and
         (email.count(_._2 == "ALL") must be_<=(1)) and (email.size === 3)
     }
   }

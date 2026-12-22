@@ -16,7 +16,7 @@ import play.api.test.PlaySpecification
 abstract class AppSpec extends PlaySpecification
 
 /** The base of a spec through a Play app on the shared test database: [[PlayTestDb]]'s
-  * `testDbApp { implicit app => }` (the shared app, truncated per call) and the DAO accessors of
+  * `testDbApp { implicit app => }` (the shared app; the tables cleaned once per JVM, testing practices §2.1a) and the DAO accessors of
   * `TestDb`. Its examples run one after another (`sequential`): they share the app and the database.
   * A spec that must not be sequential extends `AppSpec with PlayTestDb` instead.
   */

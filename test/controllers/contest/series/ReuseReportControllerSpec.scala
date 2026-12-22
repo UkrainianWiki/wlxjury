@@ -1,7 +1,6 @@
 package controllers
 package contest.series
 
-import db.scalikejdbc.SharedTestDb
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
@@ -71,7 +70,6 @@ class ReuseReportControllerSpec extends AppDbSpec with CleanTablesEachExample {
 
     "refuse everyone but root, queuing nothing; signed out, the login page" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val (contest, _) = reused()
         val gets = Seq("/admin/contests/reuse", s"/admin/contests/${contest.getId}/reuse")
         val signedOut = gets.map(p => send(GET, p, None))
@@ -95,7 +93,6 @@ class ReuseReportControllerSpec extends AppDbSpec with CleanTablesEachExample {
 
     "scan every contest for root, show the totals and the contests reported, and a contest's clusters" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val (contest, r2021) = reused()
         // contests of their own years: the eras' file ids (S1) lie near theirs
         val clean = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Ukraine", None, 5001L to 5005L)
@@ -175,7 +172,6 @@ class ReuseReportControllerSpec extends AppDbSpec with CleanTablesEachExample {
 
     "disable Scan every contest, with the reason beside it, while a scan is queued or running, and only then" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val root = createRoot()
         def page() = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
         def setStatus(job: Long, status: String): Unit = DB.localTx(implicit s =>
@@ -245,7 +241,6 @@ class ReuseReportControllerSpec extends AppDbSpec with CleanTablesEachExample {
 
     "link to the report from the series pages" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val (contest, _) = reused()
         val root = createRoot()
         Jsoup.parse(contentAsString(send(GET, "/admin/series", Some(root)))).select("#series-reuse-link").attr(

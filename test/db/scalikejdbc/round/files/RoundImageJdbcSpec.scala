@@ -63,7 +63,9 @@ class RoundImageJdbcSpec extends DbSpec {
         (statuses(r2) === Seq(f(1) -> "in", f(2) -> "in")) and
         ((row.addedHow, row.addedByJobId, row.monumentId, row.region) === (("manual", None, Some("07-101-0001"),
           Some("07")))) and
-        (sql"SELECT COUNT(*) FROM round_image WHERE added_at IS NULL".map(_.int(1)).single() === Some(0)) and
+        (sql"SELECT COUNT(*) FROM round_image WHERE added_at IS NULL AND round_id IN ($r1, $r2)".map(
+          _.int(1)).single() ===
+          Some(0)) and
         clean(r1, r2)
     }
 

@@ -48,24 +48,27 @@ class CoiMembersSpec extends DbSpec {
       val no = user("no", Some("no account"), Some(contest -> User.NO_ROLE))
       val otherJuror = user("other", Some("Other contest"), Some(other -> "jury"))
       val noAccount = user("noaccount", None, Some(contest -> "board"))
-      val root = user("root", Some("root user"), root = true)
+      // every root user is in every contest's map: a wiki account of the example's own (other examples' roots stay)
+      val rootAccount = Unique.name("root user")
+      val root = user("root", Some(rootAccount), root = true)
 
       val coi =
         ofExample(CoiMembers.forContest(contest), members.values.toSeq ++ Seq(no, otherJuror, noAccount, root): _*)
-      coi.keySet === roles.map(r => CoiMembers.normalize(s"${r}_account")).toSet + "Root user"
+      coi.keySet === roles.map(r => CoiMembers.normalize(s"${r}_account")).toSet + CoiMembers.normalize(rootAccount)
       coi("Board account") === CoiMembers.Member(members("board").getId, "board_account", "board")
-      coi("Root user") === CoiMembers.Member(root.getId, "root user", "root")
+      coi(CoiMembers.normalize(rootAccount)) === CoiMembers.Member(root.getId, rootAccount, "root")
     }
 
     "report a root user who is a member with their contest role, and leave out deleted users" in {
       val contest = newContest().getId
-      val rootJuror = user("rootjuror", Some("Rooty"), Some(contest -> "jury"), root = true)
-      val deletedRoot = user("deletedroot", Some("Gone"), root = true)
+      val rooty = Unique.name("Rooty")
+      val rootJuror = user("rootjuror", Some(rooty), Some(contest -> "jury"), root = true)
+      val deletedRoot = user("deletedroot", Some(Unique.name("Gone")), root = true)
       val deletedJuror = user("deletedjuror", Some("Gone juror"), Some(contest -> "jury"))
       sql"UPDATE users SET deleted_at = NOW() WHERE id IN (${Seq(deletedRoot.getId, deletedJuror.getId)})".update()
 
       ofExample(CoiMembers.forContest(contest), rootJuror, deletedRoot, deletedJuror) ===
-        Map("Rooty" -> CoiMembers.Member(rootJuror.getId, "Rooty", "jury"))
+        Map(rooty -> CoiMembers.Member(rootJuror.getId, rooty, "jury"))
     }
 
     "count a membership's change at once" in {

@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.CleanTablesEachExample
 import testkit.TestData.createRoot
 
 import java.time.Instant
@@ -19,7 +20,10 @@ import java.time.Instant
   * not grouped as a number ("job 1,234"). Production's job ids are past 999. So is a series
   * batch's number on root's series page (its Undo button's label, "Undone by batch").
   */
-class JobNumberFlashSpec extends AppDbSpec {
+class JobNumberFlashSpec extends AppDbSpec with CleanTablesEachExample {
+
+  override protected def cleanTablesReason: String =
+    "root-wide jobs over every stored file: the author normalisation and the reuse scan read every file and contest, and other specs' files with credit templates reach the refusing Commons source"
 
   /** The latest job root queued: the example's (the request records its account as the job's creator). */
   private def lastJobId(root: User): Long =

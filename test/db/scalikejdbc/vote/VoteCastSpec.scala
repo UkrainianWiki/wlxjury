@@ -12,7 +12,8 @@ import testkit.Unique
   * back to 0, are not (docs/plans/2026-12-01-rating-lock-new-rounds.md, Q2 (b)). The rating's rule reads it
   * (`services.RoundService.ratingChangeRefusal`).
   *
-  * Service-level: the vote writes open their own transactions, so the tables are truncated before each example.
+  * Service-level: the vote writes open their own transactions, so the examples commit, each on its own rows
+  * (testing practices §2.1a).
   */
 class VoteCastSpec extends DbSpec {
 

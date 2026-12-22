@@ -110,7 +110,13 @@ class WriteCheckSpec extends AppDbSpec {
 
     "fail a TRUNCATE, which moves no handler counter, only DDL's" in testDbApp { _ =>
       token(createUser("Juror", "jury", None))
-      val (result, rebuilt) = checked { execute(sql"TRUNCATE TABLE api_token"); ok }
+      // TRUNCATE sets the table's ids back: the counter restored after, so ids never come back (testing practices
+      // §2.1a)
+      val next = sql"""SELECT AUTO_INCREMENT FROM information_schema.TABLES
+                       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'api_token'""".map(_.long(1)).single.apply()
+      val (result, rebuilt) =
+        try checked { execute(sql"TRUNCATE TABLE api_token"); ok }
+        finally next.foreach(id => execute(SQL(s"ALTER TABLE api_token AUTO_INCREMENT = $id")))
       (result.isFailure must beTrue) and
         (result.message must contain("tables changed: api_token; DDL statements +1")) and
         (rebuilt === 1)

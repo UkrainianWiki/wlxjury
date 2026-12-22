@@ -3,7 +3,7 @@ package wlxjury.build
 import java.lang.{Double => JDouble}
 import java.util.{Arrays, Locale}
 import scala.collection.mutable
-import scala.util.Try
+import scala.util.{Random, Try}
 
 /** The test suite's forks: how many test JVMs `sbt test` runs at once, and which specs each one
   * runs (build.sbt, `Test / testGrouping`; testing practices §8.5).
@@ -236,6 +236,31 @@ object TestForks {
       assigned(spec) = group
     }
     (0 until forks).map(group => specs.filter(spec => assigned(spec) == group)).filter(_.nonEmpty)
+  }
+
+  /** The system property that orders the specs inside each fork's group: `reverse`, or `shuffle:<seed>` (a seeded
+    * shuffle, the same for the same seed and specs): `sbt -Dwlxjury.test.order=shuffle:42 test`. A spec that
+    * depends on what ran before it in its JVM fails in another order (testing practices §8.5). Unset or blank: the
+    * order sbt defines the specs in.
+    */
+  val OrderProperty = "wlxjury.test.order"
+
+  /** `tests` in the order [[OrderProperty]]'s `setting` asks for, each named by `name`; Left with the message for a
+    * setting that is neither `reverse` nor `shuffle:<seed>`.
+    */
+  def order[T](tests: Seq[T], name: T => String, setting: Option[String]): Either[String, Seq[T]] = {
+    val Shuffle = "shuffle:"
+    setting.map(_.trim).filter(_.nonEmpty) match {
+      case None                             => Right(tests)
+      case Some("reverse")                  => Right(tests.reverse)
+      case Some(s) if s.startsWith(Shuffle) =>
+        Try(s.stripPrefix(Shuffle).trim.toLong).toOption match {
+          // by name first, so the shuffle doesn't depend on the order the specs came in
+          case Some(seed) => Right(new Random(seed).shuffle(tests.sortBy(name)))
+          case None       => Left(s"-D$OrderProperty=$s: the seed is a whole number (shuffle:<seed>)")
+        }
+      case Some(other) => Left(s"-D$OrderProperty=$other: reverse, or shuffle:<seed>")
+    }
   }
 
   /** The expected seconds of each group, for the build's log line. */

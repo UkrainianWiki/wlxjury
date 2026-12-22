@@ -467,7 +467,7 @@ go on beside a lock spec's stuck operation (`HeldRoundLock`).
 
 *Why:* a cleanup between examples deletes the rows of the examples running beside it, so examples
 can't run at once while it does (the explicit-sessions plan's §7, `cleanup-per-fork`); and it cost
-about 2–4 ms an example (the three chunks 557–564 s on one fork each, 567–588 s with the cleanup
+about 2–4 ms an example (the three chunks 558–564 s on one fork each, 567–588 s with the cleanup
 before each example, alternately). The cleanup itself counts before it deletes because a
 `TRUNCATE` re-creates the table's file, 0.7–1.5 ms even on an empty table; the 33 `TRUNCATE`s of
 every call were 11 % of a one-fork run, and the hand list had missed `vote_orphan`, which the app
@@ -1115,6 +1115,14 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   one JVM. A spec that fails only in the full run, beside others, is an order dependency within its
   fork (§2.5): `sbt "show Test/testGrouping"` lists each fork's specs in their order (`fork-<n>`;
   its JVM has `-Dwlxjury.test.fork=<n>`).
+- **Another order, to find such a dependency before a merge does:** `-Dwlxjury.test.order=reverse` or
+  `=shuffle:<seed>` (a seeded shuffle, the same for the same seed and specs; `TestForks.order`) orders the
+  specs inside each fork's group; unset, they keep sbt's order. `testOnly` runs its patterns in the order
+  given, each pattern's specs in that order, so a run of several patterns also reverses or shuffles their
+  list. Since the cleanup runs once per fork
+  (§2.1a), a spec that passes only after another (its fixed unique value inserted first, its whole-table
+  count after a cleaning spec) fails in one of these: a change that moves specs off the cleanup runs the
+  affected chunks once reversed and once shuffled.
 - **Choosing N:** a run takes about 2.5 GB for sbt and about 1.35 GB a fork (its JVM, about 1.0–1.15
   GB resident, and its container, about 0.2–0.6 GB). sbt's JVM is about 4 GB while scalac
   compiles in it, and `Test / trimSbtHeap` (`build.sbt`, `project/SbtHeap.scala`) gives that heap

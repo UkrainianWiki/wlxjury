@@ -738,10 +738,16 @@ Test / testGrouping := {
   val ownJvm = options.withRunJVMOptions(options.runJVMOptions :+ "-Dwlxjury.query-plans.own-jvm=true")
   val withPlans = sys.props.get("wlxjury.query-plans").contains("true")
   val log = streams.value.log
+  // the specs' order inside each group: -Dwlxjury.test.order=reverse|shuffle:<seed> (testing practices §8.5)
+  val orderSetting = sys.props.get(wlxjury.build.TestForks.OrderProperty)
+  def ordered(tests: Seq[TestDefinition]): Seq[TestDefinition] =
+    wlxjury.build.TestForks.order(tests, (t: TestDefinition) => t.name, orderSetting)
+      .fold(message => throw new MessageOnlyException(message), identity)
+  orderSetting.filter(_.trim.nonEmpty).foreach(o => log.info(s"Specs ordered in each fork: $o"))
   if (!withPlans)
     log.info("QueryPlanSpec left out: -Dwlxjury.query-plans=true runs it (testing practices §4.5)")
   val forks =
-    if (testForks.groups == 1) Seq(new Tests.Group("<default>", others, Tests.SubProcess(options)))
+    if (testForks.groups == 1) Seq(new Tests.Group("<default>", ordered(others), Tests.SubProcess(options)))
     else {
       val file = baseDirectory.value / wlxjury.build.TestForks.DurationsFile
       val durations = wlxjury.build.TestForks.parseDurations(if (file.exists) IO.readLines(file) else Nil)
@@ -759,7 +765,7 @@ Test / testGrouping := {
           "testOnly starts only the forks whose group holds a spec it selects")
       groups.zipWithIndex.map { case (names, i) =>
         val members = names.toSet
-        new Tests.Group(s"fork-${i + 1}", others.filter(t => members(t.name)),
+        new Tests.Group(s"fork-${i + 1}", ordered(others.filter(t => members(t.name))),
           Tests.SubProcess(options.withRunJVMOptions(options.runJVMOptions :+ s"-Dwlxjury.test.fork=${i + 1}")))
       }
     }

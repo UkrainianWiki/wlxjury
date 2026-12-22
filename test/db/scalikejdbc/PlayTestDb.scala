@@ -42,7 +42,8 @@ trait PlayTestDb extends TestDb {
     *  ([[SharedTestDb.beforeExample]] first).
     *
     *  With a non-empty `additionalConfig`, starts a fresh Play app for this
-    *  single call (sharing [[SharedTestDb]]'s container but with extra config).
+    *  single call (sharing [[SharedTestDb]]'s container but with extra config; [[SharedTestDb.beforeExample]]
+    *  first too).
     */
   def testDbApp[T](
       body: Application => T
@@ -77,14 +78,15 @@ trait PlayTestDb extends TestDb {
   def testDbAppWith[T](overrides: GuiceableModule*)(
       body: Application => T
   )(implicit additionalConfig: Map[String, String] = Map.empty): T = {
-    SharedTestDb.init()
-    SharedTestDb.beforeExample()
     perTestApp(additionalConfig, overrides)(body)
   }
 
   private def perTestApp[T](additionalConfig: Map[String, String], overrides: Seq[GuiceableModule])(
       body: Application => T
   ): T = {
+    // the container first, and the caches reset, as for the shared app
+    SharedTestDb.init()
+    SharedTestDb.beforeExample()
     ExampleScope.checked {
       val perTestApp = PlayTestDb.build(additionalConfig, overrides)
       try body(perTestApp)

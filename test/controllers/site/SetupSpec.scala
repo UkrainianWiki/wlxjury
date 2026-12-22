@@ -2,7 +2,7 @@ package controllers
 package site
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{SharedTestDb, User}
+import db.scalikejdbc.User
 import play.api.Application
 import play.api.Configuration
 import play.api.mvc.SessionCookieBaker
@@ -51,7 +51,6 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachEx
 
     "create root once with the right token, verified, and then be gone" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll() // a per-test app's database is not truncated
         status(route(app, FakeRequest(GET, "/setup").withCSRFToken).get) === OK
 
         val wrong = post(form(token = "x" * 40): _*)
@@ -81,7 +80,6 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachEx
 
     "create root from an email pasted with a tab and non-breaking spaces, stored clean" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll() // a per-test app's database is not truncated
         // inside the address a non-breaking space is no email
         status(post(form(email = "root\u00a0@example.com"): _*)) === BAD_REQUEST
         User.count() === 0L
@@ -94,7 +92,6 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachEx
 
     "never put root's password hash in the SQL log, ScalikeJDBC's statement and failure logs on" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val (created, lines) = LogCapture.sql(status(post(form(): _*)))
         created === SEE_OTHER
         val hash = User.findByEmail("root@example.com").flatMap(_.password)
@@ -107,7 +104,6 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with CleanTablesEachEx
 
     "create one root of two concurrent setups" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val hash = PasswordHasher.default.hash("root-password")
         val pool = Executors.newFixedThreadPool(2)
         try {

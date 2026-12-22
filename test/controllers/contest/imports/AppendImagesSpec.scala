@@ -436,9 +436,10 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
   /** The category of `title`, found or added: titles are unique, so the examples that use one share its row (the
     * empty title's too: production's category 248, every unnamed import's once).
     */
-  private def categoryTitled(title: String): Long =
-    sql"SELECT id FROM category WHERE title = $title".map(_.long(1)).single.apply()
-      .getOrElse(sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
+  private def categoryTitled(title: String): Long = {
+    sql"INSERT IGNORE INTO category (title) VALUES ($title)".update.apply()
+    sql"SELECT id FROM category WHERE title = $title".map(_.long(1)).single.apply().get
+  }
 
   /** The example's files in the category, by page id: other examples' files in a shared one are theirs. */
   private def inCategory(id: Long)(implicit pages: Pages): Seq[Long] =

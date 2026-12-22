@@ -61,8 +61,11 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
     * the local part of an address it typed (stored in whatever form); other examples' accounts stay (testing
     * practices §2.1a).
     */
+  /** A pattern for a value that holds `email`'s local part, not followed by a digit (a longer unique counter). */
+  private def holding(email: String): String = s"\\Q${email.takeWhile(_ != '@')}\\E([^0-9]|$$)"
+
   private def storedEmails(contestId: Long, typed: String*): List[Option[String]] = {
-    val byTyped = typed.map(e => sqls"email LIKE ${"%" + e.takeWhile(_ != '@') + "%"}")
+    val byTyped = typed.map(e => sqls"email REGEXP ${holding(e)}")
     val orTyped = if (byTyped.isEmpty) sqls"" else sqls"OR ${sqls.joinWithOr(byTyped: _*)}"
     sql"""SELECT email FROM users
           WHERE id IN (SELECT user_id FROM user_contest WHERE contest_id = $contestId) $orTyped ORDER BY id"""
@@ -246,7 +249,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         sql"""SELECT wiki_account FROM users WHERE wiki_account IS NOT NULL
               AND id IN (SELECT user_id FROM user_contest WHERE contest_id = ${ac.contest.getId}) ORDER BY id"""
           .map(_.string(1)).list() === List(wikiName)
-        sql"SELECT COUNT(*) FROM users WHERE wiki_account LIKE ${"%" + imported.takeWhile(_ != '@') + "%"}"
+        sql"SELECT COUNT(*) FROM users WHERE wiki_account REGEXP ${holding(imported)}"
           .map(_.int(1)).single() === Some(0)
       }
     }

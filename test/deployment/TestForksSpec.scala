@@ -194,6 +194,26 @@ class TestForksSpec extends Specification {
     }
   }
 
+  "the order inside a group (-Dwlxjury.test.order)" should {
+    val specs = Seq("c", "a", "d", "b", "e")
+    def order(setting: Option[String]) = TestForks.order(specs, identity[String], setting)
+
+    "keep the defined order when unset or blank, and reverse it" in {
+      (order(None) === Right(specs)) and (order(Some(" ")) === Right(specs)) and
+        (order(Some("reverse")) === Right(specs.reverse))
+    }
+    "shuffle every spec once, the same for the same seed whatever the order given, another for another seed" in {
+      val shuffled = order(Some("shuffle:42"))
+      (shuffled.map(_.sorted) === Right(specs.sorted)) and
+        (TestForks.order(specs.reverse, identity[String], Some("shuffle:42")) === shuffled) and
+        (order(Some("shuffle:43")) must not(beEqualTo(shuffled)))
+    }
+    "refuse any other setting, naming the property" in {
+      (order(Some("random")).left.toOption must beSome(contain("-Dwlxjury.test.order=random"))) and
+        (order(Some("shuffle:x")).left.toOption must beSome(contain("shuffle:<seed>")))
+    }
+  }
+
   "the durations file" should {
     "read back what it writes, to a tenth of a second, whatever the default locale" in {
       val saved = Locale.getDefault

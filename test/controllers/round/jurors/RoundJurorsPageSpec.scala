@@ -1144,10 +1144,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "remind, after each change queued and not yet done, that each juror's share may change, and where the job shows" in {
-      // jobs in the background with no worker free for them: a confirmed change stays queued (an app of its own,
-      // whose tables are not truncated for it)
+      // jobs in the background with no worker free for them: a confirmed change stays queued (an app of its own)
       testDbApp { app =>
-        SharedTestDb.truncateAll()
         val c = phaseContest()
         val (forAdd, forReassign, forQuorum) = (roundIn(c, Phase.Open), roundIn(c, Phase.Open), roundIn(c, Phase.Open))
         val cand = candidate(c)

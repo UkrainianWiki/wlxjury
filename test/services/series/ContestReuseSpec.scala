@@ -94,8 +94,8 @@ class ContestReuseSpec extends DbSpec {
       // the other contest's category is the row every unnamed import once shared (production's 248)
       // (one per database, as titles are unique: the examples that use it share its row)
       def categoryOfOther(title: String): Unit = {
-        val id = sql"SELECT id FROM category WHERE title = $title".map(_.long(1)).single.apply()
-          .getOrElse(sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
+        sql"INSERT IGNORE INTO category (title) VALUES ($title)".update.apply()
+        val id = sql"SELECT id FROM category WHERE title = $title".map(_.long(1)).single.apply().get
         CategoryLinkJdbc.linkIgnore(id, p(41 to 50))
         sql"UPDATE contest_jury SET category_id = $id WHERE id = ${other.getId}".update.apply()
       }

@@ -2,7 +2,7 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{SharedTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
@@ -391,8 +391,6 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
     "be Secure when the session cookie is" in {
       implicit val cfg: Map[String, String] = Map("play.http.session.secure" -> "true")
       testDbApp { implicit app =>
-        // a fresh app with this config: the shared one's truncation doesn't run
-        SharedTestDb.truncateAll()
         val w = setUp()
         val result = route(app,
           FakeRequest(POST, "/theme")
