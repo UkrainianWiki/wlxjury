@@ -45,7 +45,8 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * typical cases). Beside other examples' rows such a split fell at a file's round A vote in one repetition of 53 (CI,
   * 2026-12-22; purge was done, to the transaction id counter). Production's tables have such separators all through
   * (db practices §6.2). The other examples hold the moves' own reads and writes, so the tables are emptied before
-  * each ([[CleanTablesEachExample]]): an example's few entries of each unique key are then on one page, the root.
+  * each ([[CleanTablesEachExample]]): an example's few entries of each unique key then go to a page with room for them,
+  * and no split falls among them.
   */
 class VoteMovesLockSpec extends DbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
@@ -163,49 +164,54 @@ class VoteMovesLockSpec extends DbSpec with SerialGroup with CleanTablesEachExam
 
   private val NotBlocked = "done without waiting"
 
+  /** The pages of `vote_page_jury_round_uidx` in the buffer pool and their entries (a non-leaf page's: its child
+    * pages), by page number: every page of the index, the table being small. Read on `root`, a root connection.
+    */
+  private def keyPages(root: Connection): Map[Long, Int] = {
+    val rs = root.createStatement().executeQuery(
+      """SELECT PAGE_NUMBER, NUMBER_RECORDS FROM information_schema.INNODB_BUFFER_PAGE
+         WHERE TABLE_NAME = CONCAT('`', DATABASE(), '`.`vote`') AND INDEX_NAME = 'vote_page_jury_round_uidx'""")
+    try Iterator.continually(rs).takeWhile(_.next()).map(r => r.getLong(1) -> r.getInt(2)).toMap
+    finally rs.close()
+  }
+
+  /** At most this many votes [[fillLastLeafPage]] adds: a page of the key holds about 530. */
+  private val FillAtMost = 5000
+
   /** Fills the last leaf page of `vote_page_jury_round_uidx` with votes of the file `file`, so that the next entry
     * added after them starts a page of its own: the parent then keeps that entry's key as the page's separator. The
-    * votes' keys go up from the table's last (juror 1, 2, …, round 1: padding, no account or round has such an id);
-    * the pages and their entries are read from the buffer pool (`INNODB_BUFFER_PAGE`, the table being small, every
-    * page of the index is there). With the key's entries appended in order, InnoDB fills a page and starts the next
-    * one with the entry that doesn't fit. Returns the entries a full leaf page holds.
+    * votes' keys go up from the table's last (juror 1, 2, …, round 1: padding, no account or round has such an id).
+    * With the key's entries appended in order, InnoDB fills a page and starts the next one with the entry that
+    * doesn't fit. The pages are counted from the key's root alone: the table emptied before the example
+    * ([[CleanTablesEachExample]]) and purge waited for, no page of an earlier example's entries is left. Returns the
+    * entries a full leaf page holds. Fails, naming why, where the buffer pool shows no page of the key or the pages
+    * don't grow within [[FillAtMost]] votes.
     */
   private def fillLastLeafPage(file: Long): Int = asRoot { c =>
-    val pages = c.prepareStatement(
-      """SELECT NUMBER_RECORDS FROM information_schema.INNODB_BUFFER_PAGE
-         WHERE TABLE_NAME = CONCAT('`', DATABASE(), '`.`vote`') AND INDEX_NAME = 'vote_page_jury_round_uidx'""")
     val insert = c.prepareStatement(
       "INSERT INTO vote (page_id, jury_id, round_id, rate) SELECT ?, ? + seq, 1, 0 FROM seq_1_to_2000 WHERE seq <= ?")
     var added = 0
     def add(n: Int): Unit = {
+      if (added + n > FillAtMost)
+        throw new IllegalStateException(
+          s"the pages of vote_page_jury_round_uidx didn't grow as expected within $FillAtMost votes: ${keyPages(c)}")
       insert.setLong(1, file); insert.setInt(2, added); insert.setInt(3, n)
       insert.executeUpdate()
       added += n
     }
-    def entries(): List[Int] = {
-      val rs = pages.executeQuery()
-      try Iterator.continually(rs).takeWhile(_.next()).map(_.getInt(1)).toList
-      finally rs.close()
-    }
     try {
+      add(1)
+      if (keyPages(c).isEmpty)
+        throw new IllegalStateException("no page of vote_page_jury_round_uidx in the buffer pool (INNODB_BUFFER_PAGE)")
       // the root and three leaves: the middle one is full
-      while (entries().size < 4) add(100)
-      val perPage = entries().max
-      val before = entries().size
+      while (keyPages(c).size < 4) add(100)
+      val perPage = keyPages(c).values.max
+      val before = keyPages(c).size
       // a new last leaf, its first entry the one that didn't fit
-      while (entries().size == before) add(1)
+      while (keyPages(c).size == before) add(1)
       add(perPage - 1)
       perPage
-    } finally { pages.close(); insert.close() }
-  }
-
-  /** The pages of `vote_page_jury_round_uidx` in the buffer pool (all of them: see [[fillLastLeafPage]]). */
-  private def keyPages(): Int = asRoot { c =>
-    val rs = c.createStatement().executeQuery(
-      """SELECT COUNT(*) FROM information_schema.INNODB_BUFFER_PAGE
-         WHERE TABLE_NAME = CONCAT('`', DATABASE(), '`.`vote`') AND INDEX_NAME = 'vote_page_jury_round_uidx'""")
-    try { rs.next(); rs.getInt(1) }
-    finally rs.close()
+    } finally insert.close()
   }
 
   /** `n` files, each with an unrated vote of one juror in round A (stopped) and in round B (open): the rounds and the
@@ -410,13 +416,21 @@ class VoteMovesLockSpec extends DbSpec with SerialGroup with CleanTablesEachExam
         val Seq(filler) = Unique.pageIds(1)
         TestData.insertImages(Seq(Image(filler, "File:Filler.jpg", None, None, 640, 480, None)))
         val perPage = fillLastLeafPage(filler)
-        val full = keyPages()
-        // round A's vote of file 1 and the first juror is the first vote added: it starts a page
+        val full = asRoot(keyPages)
+        // round A's vote of file 1 and the first juror is the first vote added: it starts a page, and the other 11
+        // of setUp's votes, all of a greater key, go there too
         val r = setUp()
-        val split = keyPages()
+        val split = asRoot(keyPages)
+        val added = (split -- full.keySet).values.toList
+        // only the root changed (a separator more); the filler pages kept their entries, the last one full: a full
+        // page is what keeps purge from merging the new page into it once the moves aside leave that one half empty
+        val changed = full.filter { case (page, n) => split.get(page).contains(n + 1) }.keySet
+        val unchanged = full.keySet -- changed
         DB.localTx { implicit s => aside(r.a, r.p1); aside(r.b, r.p1) }
         val (waited, moved) = beside(back(r.a, r.p1)(_))(DB.localTx(implicit s => back(r.b, r.p1)))
-        (perPage must beGreaterThan(12)) and (split === full + 1) and
+        (perPage must beGreaterThan(12)) and (added === List(12)) and (changed.size === 1) and
+          (unchanged.forall(page => split.get(page) == full.get(page)) must beTrue) and
+          (full.values.count(_ == perPage) must beGreaterThanOrEqualTo(2)) and
           (waited must startWith("LOCK WAIT: connection ")) and
           (waited must contain("waits for X,GAP on ")) and
           (waited must contain(s".`vote` vote_page_jury_round_uidx (${r.p1}, ${r.jurors.head}, ${r.c})")) and

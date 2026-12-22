@@ -853,7 +853,9 @@ row's primary-key record lock in that mode (not waits on other rows; any transac
 that row still counts), `waitsFor` only waits for a lock the given holder's transaction holds on
 that table. Where it matters which transaction waits, pass the waiter's connection (`of`). The
 opposite check, that a held transaction blocks nothing, is `blockedBy` (the holder's connection):
-never `lockWait`, which counts any transaction of the server waiting for any lock, InnoDB's own too.
+never `lockWait`, which counts any transaction of the server waiting for any lock, InnoDB's own too
+(`VoteMovesLockSpec`, `HandlerLocksSpec`: the holder records its connection in its transaction, a
+job's held step too).
 Details: db §7.6. *Examples:* `CriteriaRateSpec`,
 `RoundImageLockSpec`, `WritePathLockSpec`.
 *Why:* a sleep is either too short on a slow runner or wastes time on a fast one, and proves
