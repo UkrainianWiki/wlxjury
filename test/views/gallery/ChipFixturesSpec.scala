@@ -23,6 +23,7 @@ import java.time.ZonedDateTime
   * }}}
   */
 class ChipFixturesSpec extends Specification {
+  sequential
 
   private val file: Path = Paths.get("javascript-test", "fixtures", "chips.html")
 

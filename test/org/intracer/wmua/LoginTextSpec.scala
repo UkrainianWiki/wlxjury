@@ -6,6 +6,7 @@ import org.specs2.mutable.Specification
 
 /** Logins, emails and wiki accounts as pasted from spreadsheets and messengers. */
 class LoginTextSpec extends Specification {
+  sequential
 
   private val Nbsp = "\u00a0"
 

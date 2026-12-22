@@ -9,6 +9,7 @@ import services.distribution.RoundQuorum.{Bucket, FileFacts, FilePlan, Reason}
   * docs/plans/2026-11-30-round-quorum.md §2, §4): pure functions, no database.
   */
 class RoundQuorumPlanSpec extends Specification {
+  sequential
 
   private def f(rows: Int, rated: Int = 0, positive: Int = 0, partly: Int = 0, departed: Int = 0, held: Int = -1,
       blocked: Boolean = false, blockedAccounts: Int = 0) =

@@ -5,6 +5,7 @@ import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 
 class GlobalLegacyThumbUrlSpec extends Specification {
+  sequential
 
   private def jpegImage(url: String, width: Int = 800, height: Int = 600): Image =
     Image(pageId = 1L, title = "File:Corallus.jpg", url = Some(url), width = width, height = height)

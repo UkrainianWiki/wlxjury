@@ -10,6 +10,7 @@ import org.specs2.mutable.Specification
   * criteria round is rated, a comments-only round neither).
   */
 class RoundsFilterUnitSpec extends Specification {
+  sequential
 
   // rounds in memory only, never written (no database here): fixed ids and contest are theirs
   private def round(id: Long, active: Boolean, rates: Rates = Round.binaryRound,

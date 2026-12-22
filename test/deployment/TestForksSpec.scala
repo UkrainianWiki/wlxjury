@@ -12,6 +12,7 @@ import scala.util.Using
 
 /** The test forks' rules (project/TestForks.scala, which build.sbt applies; testing practices §8.5). */
 class TestForksSpec extends Specification {
+  sequential
 
   // the forks without recycling, which a memory-limited run would otherwise get ("the groups")
   private def forks(property: Option[String], cores: Int, admittedGb: Option[String] = None,
@@ -254,6 +255,41 @@ class TestForksSpec extends Specification {
       val file = new File(TestForks.DurationsFile)
       val lines = Using.resource(Source.fromFile(file, "UTF-8"))(_.getLines().toList)
       TestForks.parseDurations(lines) must beRight((m: Map[String, Double]) => m.size must be_>(100))
+    }
+  }
+
+  "the specs in flight (-Dwlxjury.test.specs-in-flight)" should {
+    "be 1 unset, else the property's, a whole number of at least 1" in {
+      (TestForks.specsInFlight(None) must beRight(1)) and
+        (TestForks.specsInFlight(Some(" ")) must beRight(1)) and
+        (TestForks.specsInFlight(Some(" 4 ")) must beRight(4)) and
+        (TestForks.specsInFlight(Some("0")) must beLeft(contain("-Dwlxjury.test.specs-in-flight=0"))) and
+        (TestForks.specsInFlight(Some("four")) must beLeft)
+    }
+    "be at most the cores' number, which sbt's forked runner has threads for" in {
+      (TestForks.specsInFlightOn(4, cores = 12) must_== 4) and
+        (TestForks.specsInFlightOn(8, cores = 4) must_== 4) and
+        (TestForks.specsInFlightOn(1, cores = 1) must_== 1)
+    }
+    "give specs2 two threads a spec in flight, at least 4, and leave its default one spec at a time" in {
+      (TestForks.specs2Threads(1) must beNone) and
+        (TestForks.specs2Threads(2) must beSome(4)) and
+        (TestForks.specs2Threads(4) must beSome(8)) and
+        (TestForks.specs2Threads(8) must beSome(16))
+    }
+  }
+
+  "specs2's arguments" should {
+    "lose Play's sequential, wherever it is, and keep the rest in their order" in {
+      (TestForks.withoutSequential(Seq("sequential", "true", "junitxml", "console")) must_==
+        Seq("junitxml", "console")) and
+        (TestForks.withoutSequential(Seq("junitxml", "sequential", "true", "console")) must_==
+          Seq("junitxml", "console")) and
+        (TestForks.withoutSequential(Seq("ex", "sequential", "console")) must_== Seq("ex", "sequential", "console")) and
+        (TestForks.withoutSequential(Seq("sequential", "false", "xonly")) must_== Seq("sequential", "false",
+          "xonly")) and
+        (TestForks.withoutSequential(Seq("specs2ThreadsNb", "8", "junitxml")) must_==
+          Seq("specs2ThreadsNb", "8", "junitxml"))
     }
   }
 

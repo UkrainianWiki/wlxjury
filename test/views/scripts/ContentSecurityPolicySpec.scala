@@ -19,6 +19,7 @@ import scala.jdk.CollectionConverters._
   * plugins, no `<base>` elsewhere, forms to this host only, and no framing.
   */
 class ContentSecurityPolicySpec extends Specification {
+  sequential
 
   private val csp = ProductionFilters.cspHeader
 

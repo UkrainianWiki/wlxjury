@@ -67,12 +67,12 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 
 | Base | It is | For |
 |---|---|---|
-| `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers |
-| `testkit.AppSpec` | `PlaySpecification` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that isn't sequential |
+| `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers; it says `sequential`, or why its examples may run at once (§2.7a) |
+| `testkit.AppSpec` | `PlaySpecification`, `sequential` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that needs no more of `AppDbSpec` |
 | `testkit.AppDbSpec` | `AppSpec` with `PlayTestDb`, `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
 | `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (one cleanup, `buildFixture` once) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
 | `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
-| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`); not `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
+| `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 
 The database bases give a spec's reads and writes outside a transaction an implicit auto session,
 as the DAOs' defaults once did (the explicit-sessions plan's `readers-no-default`): `s` in `DbSpec`
@@ -96,10 +96,9 @@ transaction (a lock spec, a hook), where a local `implicit s` would otherwise ta
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
 before each example overrides `before` and calls `super.before`; one whose examples still need empty
 tables mixes in `testkit.CleanTablesEachExample` with its reason (§2.1a); more before the first, `beforeAll`
-and `super.beforeAll()`; a rolling-back spec whose examples must not overlap says `sequential`
-itself. A spec on the database extends one of these, never `Specification` or `PlaySpecification`
-with `TestDb`, `PlayTestDb` or its own truncation (`testkit.SpecBasesSpec`, §11); one that differs
-(not sequential with the Play app) extends `AppSpec` with what it needs. A spec with a database or
+and `super.beforeAll()`. Every base says `sequential` (§2.7a). A spec on the database extends one of these,
+never `Specification` or `PlaySpecification` with `TestDb`, `PlayTestDb` or its own truncation
+(`testkit.SpecBasesSpec`, §11); one that differs extends `AppSpec` with what it needs. A spec with a database or
 an app of its own (the migration specs, `SchemaBaselineSpec`, `ConnectionPoolConfigSpec`,
 `MigrationOrderSpec`, `ReadinessDatabaseSpec`, the Docker and Gatling smoke specs) mixes none of
 these and stays on `Specification`.
@@ -598,8 +597,9 @@ it instead of hanging the suite (one `CoiRoundSpec` statement once waited 26 min
 **2.4 Pool lifecycle.** The tests run on HikariCP, as production. Without a Play app,
 ScalikeJDBC's default pool is `SharedTestDb`'s `HikariTestPool` (`db.scalikejdbc`): Play's
 HikariCP settings (autoCommit, 30 s connection timeout, idle timeout and max lifetime), READ
-COMMITTED as production's `transactionIsolation` (`CriteriaRateSpec`), 2 idle and 8 at most where
-production keeps 10 and 30. HikariCP sets that level on a new connection only if it differs from
+COMMITTED as production's `transactionIsolation` (`CriteriaRateSpec`), 2 idle and at most the specs in flight in the
+JVM plus 4, never below 8 (`SharedTestDb.poolSize`, `SharedPoolSizeSpec`: 8 one spec at a time, the default; §8.5),
+where production keeps 10 and 30. HikariCP sets that level on a new connection only if it differs from
 the default it read from the pool's first connection, in production as here, so a global level
 changed during a pool's life is not picked up; only `WritePathStress` changes it, and it builds
 new pools afterwards (and checks each path's level). The Gatling fixture (`gatling.pool=small`),
@@ -617,7 +617,7 @@ production's module list: `MigrationOrderSpec`, `SchemaBaselineSpec`) or that re
 its own calls `SharedTestDb.reregisterDefault()` in a `finally`; it registers the shared pool again
 only when that is no longer the default or was closed, so the call costs nothing after an app of
 `SharedDbApp`. Every spec on the shared container, the shared app's included, so runs on that
-pool of 8 connections. A spec with more database users at once registers a larger pool of its own
+pool (8 connections one spec at a time). A spec with more database users at once registers a larger pool of its own
 for the example and calls `reregisterDefault()` after it, as `RoundCountsLockSpec` does (22 threads,
 24 connections); threads that only queue for a connection, holding no lock another one waits on
 (`VotePauseLockSpec`'s 12 votes beside a job), need none. Registering closes a replaced `HikariTestPool`; a replaced Play pool (a plain
@@ -626,7 +626,10 @@ otherwise every later spec in the JVM fails on a closed pool; ScalikeJDBC's `Con
 sleeps a fixed 100 ms on every registration ("rarely NPE occurs", scalikejdbc-core 4.3.5), and a
 registration at each app's start and again after its stop slept 50.6 s of a one-fork run
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12); and a spec on another pool than
-production's tests a pool that never runs.
+production's tests a pool that never runs. *Why the specs in flight plus 4:* the parallel spike measured a peak of
+up to the examples in flight plus 4 (an example's code holding a second connection on purpose, as the lock specs
+do, or by mistake), and a pool of only the examples in flight starved twice (the plan's §12, "The pool"; decided
+2026-12-22, `pool-rule`); production's pool is untouched.
 
 **2.4a The pool refuses a second connection** (enforced; the explicit-sessions plan's `nesting-guard`). While a
 session of the runner is open (`PoolTxRunner`'s `write`, `localTx`, `read` and `autoCommit`, its quiet ones), its
@@ -689,9 +692,10 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
   never reach the next. A truncate inside a faked body (`SharedTestDb.truncateAll()` or a nested
   `testDbApp`) resets the fakes as well: set them again after it (`SharedWikimedia.set`).
 - **Sequential specs only:** the setting is JVM-wide, so `testDbAppFaking` is for a `sequential`
-  spec (`AppDbSpec` is); a fork runs its specs one after another, and each fork has its own shared
-  app. So is the record of refusals (and the scopes' depth): examples that run at once in one JVM
-  would need both per example (a parallel-runs item).
+  spec (`AppDbSpec` is); a fork runs its specs one after another by default, and each fork has its own shared
+  app. So is the record of refusals (and the scopes' depth): examples or specs that run at once in one JVM
+  (`-Dwlxjury.test.specs-in-flight`, §8.5) would need both per example (a parallel-runs item; the first
+  measurement at 4 specs in flight is in the explicit-sessions plan's `parallel-specs` row).
 - **The apps of their own refuse too:** a per-test app, an `OwnDbApp` and `ProductionFilters`' apps
   bind the same swappable sources under their overrides (`SharedWikimedia.under`): a source a spec
   overrides is its fake, the rest refuse without one. A spec that binds something else keeps
@@ -758,16 +762,29 @@ test compile's analysis, as sbt finds the specs themselves, and each fork runs i
 after another, then its others (`TestForks.serialFirst`, `deployment.TestForksSpec`); sbt logs how many there
 are ("Serial group: N of the M specs"). The order holds for `test` and for a `testOnly` with one pattern: a
 `testOnly` with several patterns runs them pattern by pattern, and the munit specs run as a block of their own,
-so nothing may rely on it. Until specs run at once every spec runs alone anyway, and the order is
-all this changes. The group stays in each fork, spread by the balance (§8.5): a serial spec needs its fork's
-JVM and container to itself, not the host, so the forks run their serial specs at the same time. When specs
-run at once (`Test / testForkedParallel`), `parallel-specs` holds a fork's serial specs alone (proposed: a
-JVM-wide gate that the marker takes exclusively and the bases on the database take shared, sized with specs2's
-pool so that a spec waiting at the gate starves no other; the gate holds them alone in whatever order they
-come, never relying on the order above); while a fork runs one spec at a time there is
-nothing to hold. A serial spec's own examples stay one at a time as well: when `parallel-specs` drops Play's
-global `sequential true` (decided 2026-12-22, the plan's `parallel-specs` row), a serial spec keeps `sequential`,
-its `serialReason` being the reason.
+so nothing may rely on it. The group stays in each fork, spread by the balance (§8.5): a serial spec needs its
+fork's JVM and container to itself, not the host, so the forks run their serial specs at the same time.
+
+**The gate** (`testkit.SpecGate`, `SpecGateSpec`): with specs in flight (`-Dwlxjury.test.specs-in-flight=N`,
+§8.5), a serial spec runs alone in its JVM, in whatever order the specs come, never relying on the order above.
+Each spec runs through a fair read-write lock: a spec of the serial group takes it exclusively for its whole run,
+every other spec shared, so a serial spec waits for the specs in flight to end and holds back those that come after
+it (fair: they don't starve it), and they go in when it is done. Around it, a fair semaphore of N slots bounds the
+specs in flight; a spec takes its slot first and the gate second, so one that holds the gate never waits for a slot.
+Both are taken by the test frameworks the build runs the specs through (`testkit.GatedFramework`:
+`GatedSpecs2Framework` and `GatedMunitFramework`, specs2's and munit's own around each spec's task), on the thread of
+sbt's forked runner (`sbt.ForkMain`) that runs the spec, for its whole run. specs2 runs the spec's steps and
+examples on its own executor meanwhile, so a spec waiting at the gate holds none of the executor's threads, and
+starves no spec in flight whatever specs2's pool's size; a `BeforeAll` step or the spec's `map` would hold one, and
+with every spec in flight holding one, the spec that holds the gate could find none for its examples. It also
+covers the specs outside the shared bases and the munit suites, without a line in them. Every spec outside the
+group takes it shared, not only the bases on the database: what a serial spec changes is the JVM's (the default
+pool, logging, an app's start and stop), not the database's alone. One spec at a time (the default) neither is
+ever contended. The munit suites (`ContestSpec`, the `dbTest` suites) run as a block of their own, after the specs2
+specs (sbt's forked runner runs one framework's specs, then the next's), so they never run beside a specs2 spec;
+among themselves they take the gate as the specs2 specs do (`ContestSpec`, of the group, alone).
+A serial spec's own examples stay one at a time as well: it says `sequential` (through its base, or itself) like
+the others (§2.7a).
 *Why not a fork of its own:* one fork for the group would run the serial specs one at a time across the whole
 run (on the plan's count, more than half of the suite's time, `serial-group`'s row), and it would cost a JVM,
 a container and an app's start in every run, the one-fork runs too, which gain most from specs at once.
@@ -789,6 +806,37 @@ input in a pure spec doesn't). Its self-tests: facilities found in named real sp
 `ReadOnlyFixtureSpec` through its base, a fixture object's cleanup) and every facility in some spec; the
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
 an object or a class made, the shared app and DDL text without a database not flagged, and the reason's checks.
+
+**2.7a A spec says `sequential`, or why its examples may run at once** (enforced; the explicit-sessions plan's
+`parallel-specs`, `play-sequential`). specs2 runs a spec's examples at once unless the spec or a test class it
+extends says `sequential`. Play's sbt plugin gave every spec specs2's `sequential true` (`Test / testOptions`), so
+none ran its examples at once whatever it said; the build drops that argument (`TestForks.withoutSequential`, by
+value: specs2's other arguments stay), and each spec says it itself:
+- **the bases say `sequential`:** `DbSpec`, `RollbackDbSpec`, `AppSpec` and `AppDbSpec` (and `CleanTablesEachExample`),
+  until a package's fixtures are converted (the examples' rows their own, §2.1a);
+- **every other specs2 spec says `sequential`** in its body, unless it is shown to share no mutable state between its
+  examples (a pure spec of values: `PagerSpec`, `RankSpec`, `PluralSpec`, `CommentTimeSpec`, `PlaceSchemeSpec`), which
+  mixes in `testkit.ExamplesAtOnce` and says why in `parallelReason`, one line, a string literal. When in doubt,
+  `sequential`.
+
+When a package is converted, its base drops `sequential` and gives the `parallelReason` for its specs; a spec under
+it that still needs its examples in order (they depend on each other's state, change one shared fixture, or lock
+and wait on purpose) says `sequential` with a reason: `testkit.SequentialExamples.sequentialReason`, or its
+`serialReason` or `cleanTablesReason`. The end state (the maintainer, 2026-12-20): the bases are not `sequential`,
+and a spec that is says why.
+
+**The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
+and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in
+the body of it or of a test class it extends: a constructor, a trait's or an object's initialiser, or an acceptance
+spec's `is`; a call in another method, which may never run, doesn't count) without a `parallelReason` of its own or
+a base's; one that says `sequential` beside a `parallelReason`
+without a reason to keep it; and a reason that isn't a one-line string literal. Its probes
+(`testkit.ExamplesAtOnceProbes`, compiled, never run) cover today's bases and a converted one, so a package's PR
+switches a base over without changing the guard. `testkit.ExamplesAtOnceRunSpec` holds the build to it: its two
+examples wait for each other, and pass only when specs2 runs them at once, as it does without Play's argument.
+*Why:* `sequential` was a workaround for examples that collided (the cleanup before each example, fixed ids), not a
+need; a spec that keeps it says why, as a serial spec does, and the rest can run their examples at once once their
+fixtures allow (the plan's §7).
 
 ## 3. Concurrency: lock, invariant and stress tests
 
@@ -1185,7 +1233,10 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   it is stale: more than 5 % of the specs in neither name, or entries for specs that no longer
   exist): clear `target/test-reports` (sbt keeps the reports of specs that no longer exist), run
   the full suite in one fork, then `sbt testDurations`, which writes the file from that run's
-  reports, and commit it. A stale file only unbalances the forks. The build names no spec but
+  reports, and commit it. Or take a master push's CI run instead of a local one: its `sbt test` job uploads the
+  reports (the artifact `test-reports-0-attempt-1`, MariaDB 10.6; `gh run download <run> -n <artifact>`); copy its
+  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-22
+  from a CI run of master `bc1d5162` with the explicit-sessions plan's `parallel-specs` first PR, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs). A stale file only unbalances the forks. The build names no spec but
   `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
   `testOnly`'s filter.
 - **The serial group first:** each group runs its specs of the serial group (§2.7) first, one after another,
@@ -1249,6 +1300,21 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   time); `auto`, or unset, is the rule above. sbt's log line says `recycled: N at a time`. A run
   that names N forks with `on` reserves 2.5 + 1.15 × N GB, rounded up (plan §12, "Recycled forks at
   384m").
+- **Specs in flight** (off by default; the explicit-sessions plan's `parallel-specs`, `specs-first`):
+  `-Dwlxjury.test.specs-in-flight=N` on sbt's command line, read when the build loads, runs up to N specs at once in
+  each fork; unset, 1, each fork runs its specs one after another. Above 1 the build turns on
+  `Test / testForkedParallel` and `Test / parallelExecution` (sbt runs a forked JVM's specs at once only with both,
+  also at one fork), passes N to the forks, and logs "Specs in flight: N in each fork". sbt's forked runner
+  (`sbt.ForkMain`) then runs the JVM's specs on a pool of `Runtime.availableProcessors` threads; the bound is
+  `testkit.SpecGate`'s N slots (§2.7's gate), not the JVM's processor count, which `-XX:ActiveProcessorCount` would
+  change for the GC, the JIT, the ForkJoin common pool, Play's and Pekko's dispatchers and specs2's defaults too (the
+  parallel spike's way). So N is at most the cores' number (the build caps it there and warns): on CI's 4 cores, 4.
+  specs2's own pool (`specs2ThreadsNb`, the executor it runs a spec's steps and examples on; by default the cores, at
+  least 4) is set to 2N, at least 4 (`TestForks.specs2Threads`): a spec in flight holds one of its threads while it
+  waits on its examples, which take another (at 1 specs2 deadlocks); `threadsNb` (the examples' own futures) keeps
+  its default. The shared pool follows N (§2.4: N + 4, at least 8). The specs keep their examples one at a time
+  (§2.7a) and the serial group runs alone (§2.7); the munit suites run as a block after the specs2 specs. Until the
+  packages are converted it is a measurement setting: what fails at 4 is in the plan's `parallel-specs` row.
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
   spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).
@@ -1293,6 +1359,11 @@ the timeline is one JVM's. Take three things, none of them part of the default s
   2 million and 0.4 million events, 0.8 GB).
 - **The processes' CPU:** sample `utime`/`stime` every few seconds for the fork (by thread,
   `/proc/<pid>/task/*/stat`), for sbt, and for the containers (their cgroups' `cpu.stat`).
+
+- **The shared pool's peak:** `-Dwlxjury.test.pool-peak=true` on sbt's command line (forwarded to the forks;
+  `db.scalikejdbc.PoolPeak`) samples the shared pool every 10 ms (HikariCP's active connections and the threads
+  waiting for one) and writes the peaks to `target/test-profile/pool-fork-<n>.txt` and the fork's log at its end: for
+  sizing the pool with specs in flight (§2.4, §8.5).
 
 These tools add about 8 % to the run. The plan's §12, "Where the run's time goes", has the method
 and what one run found.
@@ -1651,6 +1722,8 @@ accumulate until `target/browser-test/` is deleted.
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
 | 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
 | 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds one spec with what the scan can't see) | enforced |
+| 2.7 a spec of the serial group runs alone in its JVM with specs in flight | `testkit.SpecGateSpec` (the gate's rules; probe specs through specs2's runner and the gated framework, at once) | enforced |
+| 2.7a a specs2 spec says `sequential`, or why its examples may run at once; the build drops Play's `sequential true` | `testkit.ExamplesAtOnceSpec` (the compiled test classes, with its probes), `testkit.ExamplesAtOnceRunSpec` | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 2.4a no second connection inside a session of the runner or an example's transaction | `HikariTestPool` at run time (every spec on the shared pool), with `NestingGuardSpec`'s self-test | enforced in the tests; work handed to another thread not caught |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |

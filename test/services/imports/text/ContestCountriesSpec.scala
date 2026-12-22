@@ -7,6 +7,7 @@ import org.specs2.mutable.Specification
 
 /** A WLx file's country, of its contest's country categories ([[ContestCountries]]). */
 class ContestCountriesSpec extends Specification {
+  sequential
 
   private val contest = ContestJury(Some(1L), "Wiki Loves Earth", 2026, "International", None)
   private val images = "Category:Images from Wiki Loves Earth 2026 in "

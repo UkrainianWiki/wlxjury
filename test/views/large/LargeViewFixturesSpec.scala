@@ -17,6 +17,7 @@ import java.nio.file.{Files, Path, Paths}
   * }}}
   */
 class LargeViewFixturesSpec extends Specification {
+  sequential
 
   import LargeViewRenders._
 

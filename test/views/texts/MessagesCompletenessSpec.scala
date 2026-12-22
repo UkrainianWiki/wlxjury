@@ -49,6 +49,7 @@ import scala.util.{Failure, Success, Try}
   * taking a key, or a key built in a new way, needs a pattern or an entry here.
   */
 class MessagesCompletenessSpec extends Specification {
+  sequential
 
   private val langs = Seq("en", "fr", "uk", "ru")
 

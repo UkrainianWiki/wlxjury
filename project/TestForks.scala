@@ -290,6 +290,59 @@ object TestForks {
     } yield firstOrdered ++ restOrdered
   }
 
+  /** The system property that sets the specs in flight in each fork: `sbt -Dwlxjury.test.specs-in-flight=4 test`
+    * (testing practices §8.5; the explicit-sessions plan's `parallel-specs`, decided 2026-12-22 as `specs-first`).
+    * Unset, 1: each fork runs its specs one after another, as before. Above 1 the build turns on
+    * `Test / testForkedParallel` (with `Test / parallelExecution`, which sbt needs for it) and passes the number to
+    * the forks, where `testkit.SpecGate` holds it, the serial group alone, and `SharedTestDb` sizes the shared pool
+    * by it.
+    */
+  val SpecsInFlightProperty = "wlxjury.test.specs-in-flight"
+
+  /** The specs in flight in each fork by [[SpecsInFlightProperty]]'s `setting`: 1 unset or blank, else a whole
+    * number of at least 1; Left with the message otherwise.
+    */
+  def specsInFlight(setting: Option[String]): Either[String, Int] =
+    setting.map(_.trim).filter(_.nonEmpty) match {
+      case None    => Right(1)
+      case Some(s) =>
+        Try(s.toInt).toOption.filter(_ >= 1).toRight(s"-D$SpecsInFlightProperty=$s: a whole number of at least 1")
+    }
+
+  /** The specs in flight a fork can run: sbt's forked runner (`sbt.ForkMain`) runs a JVM's specs on a pool of as
+    * many threads as the JVM's processors, which `testkit.SpecGate`'s slots bound but can't raise. So at most the
+    * cores' number.
+    */
+  def specsInFlightOn(asked: Int, cores: Int): Int = math.max(1, math.min(asked, cores))
+
+  /** specs2's own pool (`specs2ThreadsNb`, the executor its runner runs a spec's steps and examples on; by default
+    * the cores, at least 4) for `inFlight` specs at once, or None to leave specs2's default (one spec at a time).
+    * A spec in flight holds one of its threads while it waits on its examples, which take another (the parallel
+    * spike: at 2 threads two specs ran one after another, at 4 at once; at 1 specs2 deadlocks), so two a spec,
+    * at least 4: set, so that it follows the setting and not the host's cores.
+    */
+  def specs2Threads(inFlight: Int): Option[Int] =
+    if (inFlight <= 1) None else Some(math.max(4, 2 * inFlight))
+
+  /** specs2's arguments without the pair `sequential true`, wherever it is among them:
+    * Play's sbt plugin adds `sequential true` to specs2's arguments (`PlaySettings`: `sequential`, `true`,
+    * `junitxml`, `console`), which runs every spec's examples one after another whatever the spec says. The build
+    * drops it (decided 2026-12-22, `play-sequential`), and each spec says `sequential` itself, or why its examples
+    * may run at once (`testkit.ExamplesAtOnceSpec`). Only that pair: a `sequential` alone may be another argument's
+    * value (`ex sequential`). The other arguments stay, in their order.
+    */
+  def withoutSequential(args: Seq[String]): Seq[String] = args match {
+    case Seq()                                => Seq()
+    case Seq("sequential", "true", rest @ _*) => withoutSequential(rest)
+    case Seq(arg, rest @ _*)                  => arg +: withoutSequential(rest)
+  }
+
+  /** The test frameworks the build runs the specs through: specs2's and munit's own, each spec in a slot of the
+    * fork's specs in flight and the serial group alone (`testkit.GatedFramework`, testing practices §2.7).
+    */
+  val GatedSpecs2Framework = "testkit.GatedSpecs2Framework"
+  val GatedMunitFramework = "testkit.GatedMunitFramework"
+
   /** The expected seconds of each group, for the build's log line. */
   def groupSeconds(groups: Seq[Seq[String]], durations: Map[String, Double]): Seq[Double] = {
     val seconds = secondsOf(durations)

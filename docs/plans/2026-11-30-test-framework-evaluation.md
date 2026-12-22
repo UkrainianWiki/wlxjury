@@ -3082,7 +3082,8 @@ grouping, `specs2ThreadsNb`, dropping Play's `sequential true`, `parallelExecuti
   (and at least 2: 1 deadlocks). The flag also sizes the JIT's and the GC's threads, the ForkJoin common pool,
   Play's and Pekko's dispatchers in a test app and specs2's defaults, so that PR pins those it must keep
   (`-XX:CICompilerCount`, `-XX:ParallelGCThreads` and `-XX:ConcGCThreads`, specs2's thread counts) or bounds sbt's
-  pool another way;
+  pool another way (**done another way in the first PR**, the explicit-sessions plan's `parallel-specs` row: N slots of
+  `testkit.SpecGate` in a wrapped test framework, the JVM's processor count unchanged);
 - examples in flight need Play's `Tests.Argument(Specs2, "sequential", "true", …)` taken out of `Test /
   testOptions`, which makes every spec without its own `sequential` run its examples at once: the `AppSpec`
   specs without `PlayTestDb` too (the `RollbackDbSpec` 14 deadlock): that PR lists them first;
@@ -3117,6 +3118,10 @@ gain, and CI's time at 1, 2 and 3 forks.
 **Decided (the maintainer, 2026-12-22): `specs-first`, `pool-rule` and `play-sequential` as recommended** (below):
 specs in flight first; the pool at `max(8, inFlight + 4)`; Play's global `sequential true` removed in
 `parallel-specs`' first PR, with the bases declaring `sequential` themselves until each package is converted.
+**Decided (the maintainer, 2026-12-22, on #553): `slot-bound` and `gate-all`.** Specs in flight are bounded by N
+slots of `testkit.SpecGate` in the wrapped test frameworks, capped at the fork's cores, not by
+`-XX:ActiveProcessorCount` (the JVM's thread pools unchanged); every spec without the serial marker shares the gate,
+not only the database bases, since plain specs touch JVM-wide state too.
 
 **`ids-first`: does `parallel-specs` pay? Yes, but not before `db-assigned-ids`, and for the small budgets most.** Measured:
 no setting runs the set green today. Moving the cleanup once per spec alone fails 70 % of the examples, and specs

@@ -13,6 +13,7 @@ import org.specs2.mutable.Specification
   * until routed through a gated writer or listed with a reason.
   */
 class JurorVoteWritesSpec extends Specification {
+  sequential
 
   /** file -> why it may name an ungated vote writer. */
   private val Allowed: Map[String, String] = Map(

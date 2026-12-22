@@ -13,6 +13,7 @@ import services.distribution.RoundDistributionHandler.ResolveChunk
   * that stores them: [[controllers.round.source.RoundSourceCheckSpec]].
   */
 class ListLineOutcomesUnitSpec extends Specification {
+  sequential
 
   private val one = Image(101L, "File:One.jpg", None, None, 1000, 800)
   private val two = Image(102L, "File:New two.jpg", None, None, 1000, 800)

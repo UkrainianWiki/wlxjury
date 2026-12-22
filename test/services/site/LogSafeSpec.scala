@@ -11,6 +11,7 @@ import java.sql.SQLException
   * message, of the exception, its causes and suppressed exceptions; a cycle of causes ends.
   */
 class LogSafeSpec extends Specification {
+  sequential
 
   private def printed(t: Throwable): String = {
     val out = new StringWriter

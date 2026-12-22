@@ -26,6 +26,7 @@ import scala.jdk.CollectionConverters._
   * literal `https://` links.
   */
 class ExternalLinksViewSpec extends Specification {
+  sequential
 
   import LargeViewRenders._
 

@@ -16,6 +16,7 @@ import scala.jdk.CollectionConverters._
   * test run into a login, and a changed bot password into failed logins on the bot's account.
   */
 class TestConfigAnonymousSpec extends Specification {
+  sequential
 
   private val testConfig = new File("test/resources/application.conf")
 

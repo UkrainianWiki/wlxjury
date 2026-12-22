@@ -12,6 +12,7 @@ import java.nio.file.{Files, Paths}
   * fails here until the icon follows (and its PNGs are drawn again, browser-test/favicon.mjs).
   */
 class TabIconSpec extends Specification {
+  sequential
 
   private def read(path: String) = new String(Files.readAllBytes(Paths.get(path)), UTF_8)
 

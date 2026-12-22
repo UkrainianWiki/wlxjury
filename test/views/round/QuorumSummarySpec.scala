@@ -15,6 +15,7 @@ import java.nio.file.Paths
   * Pure: no database.
   */
 class QuorumSummarySpec extends Specification {
+  sequential
 
   private val langs = Seq("en", "fr", "uk", "ru")
 

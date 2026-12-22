@@ -8,6 +8,7 @@ import org.specs2.mutable.Specification
   * token or a secret. A call's text is read up to its closing parenthesis (or 600 characters).
   */
 class LogHygieneSpec extends Specification {
+  sequential
 
   /** "file:line" of a reviewed call, with why it is fine. */
   private val Allowed: Map[String, String] = Map.empty

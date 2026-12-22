@@ -21,6 +21,7 @@ import scala.util.matching.Regex
   * Their text never changes, so the policy can allow them by their hashes.
   */
 class NoInlineScriptsSpec extends Specification {
+  sequential
 
   /** Each template's text, without its Twirl comments. */
   private lazy val templates: Seq[(String, String)] = {

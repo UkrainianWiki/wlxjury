@@ -20,6 +20,7 @@ import scala.jdk.CollectionConverters._
   * Play app.
   */
 class LargeViewSideSpec extends Specification {
+  sequential
 
   import LargeViewRenders._
 

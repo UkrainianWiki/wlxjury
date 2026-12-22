@@ -11,6 +11,8 @@ import views.AppRoutes
   * (`SignedOutSpec`) sends each non-public route without a session.
   */
 class RouteAuthSpec extends Specification {
+  sequential
+
   import RouteAuthSpec._
 
   /** A Secured builder, or an unchecked way to build an action (`Action`, `EssentialAction {…}`,

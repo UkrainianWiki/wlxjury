@@ -17,6 +17,7 @@ import java.util.Locale
   * the page served [[AuthorsSpec]]'s.
   */
 class AuthorsPageSpec extends Specification {
+  sequential
 
   private val Petro = "Петро Грушко"
   private val contest = ContestJury(Some(1), "WLM", 2026, "Ukraine", None)

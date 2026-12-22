@@ -3,6 +3,7 @@ package org.intracer.wmua
 import org.specs2.mutable.Specification
 
 class ResizeSpec extends Specification {
+  sequential
 
   "resize" should {
     "be same" in {

@@ -1,13 +1,16 @@
 package org.intracer.wmua
 
 import org.specs2.mutable.Specification
+import testkit.ExamplesAtOnce
 
 import java.time.Instant
 
 /** [[Comment.parseTime]]: `comment.created_at` (varchar(40)) in the formats the app has written,
   * read leniently; anything else no time rather than a wrong one.
   */
-class CommentTimeSpec extends Specification {
+class CommentTimeSpec extends Specification with ExamplesAtOnce {
+
+  override protected def parallelReason: String = "pure: values in, values out; its examples share nothing"
 
   private def at(text: String) = Comment.parseTime(text)
 

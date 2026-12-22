@@ -18,6 +18,7 @@ import java.util.Locale
   * who may see it: [[ContestsFilterSpec]].
   */
 class ContestsFilterUnitSpec extends Specification {
+  sequential
 
   private val WLM = "Wiki Loves Monuments"
   private val WLE = "Wiki Loves Earth"

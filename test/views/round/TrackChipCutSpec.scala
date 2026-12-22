@@ -7,6 +7,7 @@ import org.specs2.mutable.Specification
   * its start and its end with "…" between, cut at words, never only a beginning that other tracks' names share.
   */
 class TrackChipCutSpec extends Specification {
+  sequential
 
   "a chip's text" should {
 

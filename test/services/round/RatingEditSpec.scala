@@ -13,6 +13,7 @@ import services.RatingEdit.{Form, Plan, Posted}
   * (Distribute) and `RoundRatingChangeSpec`'s (the Section) with the POST specs of the Rating section.
   */
 class RatingEditSpec extends Specification {
+  sequential
 
   private val Binary = Round.binaryRound
   private val Comments = Round.commentsOnlyRound

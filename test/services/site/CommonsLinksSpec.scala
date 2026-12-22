@@ -7,6 +7,7 @@ import play.api.inject.bind
 import play.api.inject.guice.GuiceInjectorBuilder
 
 class CommonsLinksSpec extends Specification {
+  sequential
 
   "the enable-email preload page" should {
     "default to a subpage of the tool's Commons page" in {

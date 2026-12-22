@@ -9,6 +9,7 @@ import scala.concurrent.duration._
 
 /** [[SessionLifetime]]'s rules without a database (S3). */
 class SessionLifetimeSpec extends Specification {
+  sequential
 
   private val settings = SessionLifetime.Settings(365.days, 30.days, 5.minutes)
   private val day = 24 * 3600L

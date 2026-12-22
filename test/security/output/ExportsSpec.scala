@@ -10,6 +10,7 @@ import org.specs2.mutable.Specification
   * after it writes its rows through `Csv.writeRow`/`Csv.write` (each cell through `Csv.cell`).
   */
 class ExportsSpec extends Specification {
+  sequential
 
   private val Allowed: Map[String, String] = Map(
     "app/controllers/Csv.scala" ->

@@ -39,6 +39,8 @@ import scala.concurrent.{Await, Future}
 import scala.jdk.CollectionConverters._
 
 class ProductionConfigSpec extends Specification {
+  sequential
+
   private def production = ConfigFactory.parseFile(new File("conf/wlxjury/production.conf"))
     .withFallback(ConfigFactory.defaultReference())
   private val variables = Map(

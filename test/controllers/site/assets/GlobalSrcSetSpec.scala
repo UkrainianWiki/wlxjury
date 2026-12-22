@@ -6,6 +6,7 @@ import org.specs2.mutable.Specification
 
 /** A gallery tile's larger sizes: of a file deleted on Commons, only those the cache keeps. */
 class GlobalSrcSetSpec extends Specification {
+  sequential
 
   private def image(width: Int, height: Int): Image =
     Image(1L, "File:Photo.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Photo.jpg"), None, width,

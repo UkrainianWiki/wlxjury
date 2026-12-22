@@ -16,6 +16,7 @@ import scala.concurrent.duration._
   * versions), and no other webjar on the classpath.
   */
 class WebJarsSpec extends Specification {
+  sequential
 
   // conf/application.conf's assets settings, as in production
   private lazy val config = Configuration(

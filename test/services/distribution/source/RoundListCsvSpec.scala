@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets
   * numbered as the file's rows, a `file_id` kept with its name; refusals by message key only.
   */
 class RoundListCsvSpec extends Specification {
+  sequential
 
   private def utf8(text: String) = text.getBytes(StandardCharsets.UTF_8)
 

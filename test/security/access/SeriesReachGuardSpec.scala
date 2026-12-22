@@ -23,6 +23,7 @@ import scala.util.matching.Regex
   *    left are listed with why.
   */
 class SeriesReachGuardSpec extends Specification {
+  sequential
 
   private lazy val sources = SourceScan.files("app", ".scala", ".html")
 

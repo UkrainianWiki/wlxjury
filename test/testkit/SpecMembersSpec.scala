@@ -10,6 +10,7 @@ import security.SourceScan
   * in Test). Other templates of such a file (a helper object beside the spec) are not checked.
   */
 class SpecMembersSpec extends Specification {
+  sequential
 
   /** Files whose spec keeps a member public because another spec reads it; one reason each. */
   private val Allowed: Map[String, String] = Map(

@@ -6,6 +6,8 @@ import java.net.URLClassLoader
 import scala.util.Try
 
 class CategoryOperationInitializationSpec extends Specification {
+  sequential
+
   private val prefix = "org.intracer.wmua.CategoryOperation"
   private val names = Seq("none", "include", "exclude", "and", "or", "minus")
 

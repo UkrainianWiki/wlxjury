@@ -5,6 +5,7 @@ import org.intracer.wmua.{BinaryOrder, Image, ImageWithRating, Vote}
 import org.specs2.mutable.Specification
 
 class ImageWithRatingSeqFilterSpec extends Specification {
+  sequential
 
   private val round = Some(Round(Some(5), 1, Some("Round"), 3))
   import ImageWithRatingSeqFilter._

@@ -13,6 +13,7 @@ import play.api.data.{Form, FormError}
   * [[RoundReviewController.distributeForm]]'s.
   */
 class RatingChoiceSpec extends Specification {
+  sequential
 
   private val required = Form(single("" -> of(RatingChoice.required)))
 

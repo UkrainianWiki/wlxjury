@@ -7,6 +7,7 @@ import org.specs2.mutable.Specification
   * script element.
   */
 class JsTextsSpec extends Specification {
+  sequential
 
   private val bs = 92.toChar.toString // a backslash
   private val q = "\""

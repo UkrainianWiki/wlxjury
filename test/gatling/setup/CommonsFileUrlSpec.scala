@@ -4,6 +4,7 @@ import org.specs2.mutable.Specification
 
 /** The expected urls are the Commons API's (imageinfo `url`) for these files. */
 class CommonsFileUrlSpec extends Specification {
+  sequential
 
   "CommonsFileUrl" should {
     "percent-encode a Cyrillic name" in {

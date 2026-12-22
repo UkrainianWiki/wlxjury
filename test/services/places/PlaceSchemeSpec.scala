@@ -3,12 +3,15 @@ package services.places
 import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import scalikejdbc.{DBSession, NoSession}
+import testkit.ExamplesAtOnce
 
 /** The shared place scheme's rule (the maintainer's review of 2026-11-16, from production's
   * contests): a monument id template makes a contest national, by regions, whatever its free-text
   * country; without one, a contest of many countries with a category is by countries; else none.
   */
-class PlaceSchemeSpec extends Specification {
+class PlaceSchemeSpec extends Specification with ExamplesAtOnce {
+
+  override protected def parallelReason: String = "pure: values in, values out; its examples share nothing"
 
   /** No contest here is of many countries: [[PlaceScheme.of]] reads none of their files. */
   private implicit val noReads: DBSession = NoSession

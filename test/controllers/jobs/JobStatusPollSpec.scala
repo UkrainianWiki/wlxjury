@@ -18,6 +18,7 @@ import scala.concurrent.duration._
   * them, without an injector.
   */
 class JobStatusPollSpec extends Specification {
+  sequential
 
   private def settings(entries: (String, Any)*) = JobScheduler.Settings.from(Configuration(entries: _*))
 

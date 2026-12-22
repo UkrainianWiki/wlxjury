@@ -15,6 +15,7 @@ import java.nio.file.Paths
   * messages files as shipped, in every language.
   */
 class RoundLabelRelabelSpec extends Specification {
+  sequential
 
   private val langs = Seq("en", "fr", "uk", "ru")
 

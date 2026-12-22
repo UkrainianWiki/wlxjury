@@ -24,6 +24,7 @@ import scala.jdk.CollectionConverters._
 
 /** The API paging of [[MwCommonsSource]], against canned responses. */
 class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
+  sequential
 
   private def source(bot: MwBot, login: MwBot => CommonsLogin = CommonsLogin.anonymous) =
     new MwCommonsSource(bot, login(bot)) {

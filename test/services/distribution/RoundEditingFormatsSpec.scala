@@ -14,6 +14,7 @@ import java.nio.file.Paths
   * one and for several (docs/plans/2026-11-16-round-editing.md §5, §7).
   */
 class RoundEditingFormatsSpec extends Specification {
+  sequential
 
   // ── the distribution state's JSON ─────────────────────────────────────────
 

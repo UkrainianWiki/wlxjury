@@ -21,6 +21,7 @@ import scala.jdk.CollectionConverters._
   * wiring the page's (`RoundChangesSpec`).
   */
 class RoundChangeTextSpec extends Specification {
+  sequential
 
   private val langs = Seq("en", "fr", "uk", "ru")
 

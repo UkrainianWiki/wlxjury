@@ -28,6 +28,7 @@ import java.time.Instant
   * round's database reads, for a round of every phase and every account.
   */
 class RoundRulesPageModelSpec extends Specification {
+  sequential
 
   import RoundRulesPage._
 

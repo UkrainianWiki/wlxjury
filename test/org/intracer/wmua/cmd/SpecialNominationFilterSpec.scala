@@ -9,6 +9,7 @@ import org.specs2.mutable.Specification
   * build's exclusion of scalawiki's chart jars (runtime jars investigation, 2026-11-04).
   */
 class SpecialNominationFilterSpec extends Specification {
+  sequential
 
   private def withMonument(pageId: Long, monumentId: String) =
     ImageWithRating(Image(pageId, s"File:$pageId.jpg", monumentId = Some(monumentId)), Nil)

@@ -8,6 +8,7 @@ import org.specs2.mutable.Specification
   * server's proxy. The thumbnails' widths: no wider than Wikimedia's widest size.
   */
 class GlobalLargeImageSpec extends Specification {
+  sequential
 
   private val Upload = "https://upload.wikimedia.org/wikipedia/commons"
 

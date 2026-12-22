@@ -23,6 +23,7 @@ import scala.util.matching.Regex
   * dynamic DDL is in them).
   */
 class MigrationSchemaSpec extends Specification {
+  sequential
 
   import MigrationSchemaSpec._
 

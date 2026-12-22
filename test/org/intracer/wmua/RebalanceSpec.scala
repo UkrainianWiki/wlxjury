@@ -6,6 +6,7 @@ import org.intracer.wmua.cmd.DistributeImages.{NoRebalance, Rebalance}
 import org.specs2.mutable.Specification
 
 class RebalanceSpec extends Specification {
+  sequential
 
   private val round = new Round(Some(1), number = 1, contestId = 1)
   private val selection = Vote(1, 1, 1)

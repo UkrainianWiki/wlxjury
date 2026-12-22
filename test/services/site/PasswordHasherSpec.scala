@@ -18,6 +18,8 @@ import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
 
 class PasswordHasherSpec extends Specification with SerialGroup {
+  sequential
+
   override protected def serialReason: String =
     "runs its work on threads of its own"
 

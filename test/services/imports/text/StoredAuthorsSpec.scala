@@ -9,6 +9,7 @@ import org.specs2.mutable.Specification
   * shown.
   */
 class StoredAuthorsSpec extends Specification {
+  sequential
 
   "hasMarkup" should {
 

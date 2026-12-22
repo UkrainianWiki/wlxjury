@@ -10,6 +10,7 @@ import org.specs2.mutable.Specification
   * `RoleAssignmentSpec`, the database by V76's constraint (`UserContestSpec`, "the role constraint").
   */
 class RoleValuesSpec extends Specification {
+  sequential
 
   /** Files whose form fields named `role`/`roles` have no allowlist `verifying`, with why that
     * is fine. Empty: every one is checked.

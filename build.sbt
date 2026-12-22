@@ -656,9 +656,10 @@ Test / scalacOptions ++= testUnusedPrivates
 Gatling / scalacOptions ~= (_.filterNot(testUnusedPrivates.contains))
 // Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec),
 // -Dwlxjury.test.mariadb-image (SharedTestDb.Image), -Dwlxjury.test.mariadb-args (db.scalikejdbc.MariaDbProfile)
-// and -Dwlxjury.test.db-direct (db.TestDbAddress) to the forked test JVM
+// -Dwlxjury.test.db-direct (db.TestDbAddress) and -Dwlxjury.test.pool-peak (db.scalikejdbc.PoolPeak) to the forked test JVM
 Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "import.scale", "import.latencyMs",
-  "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args", "wlxjury.test.db-direct").flatMap {
+  "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args", "wlxjury.test.db-direct",
+  "wlxjury.test.pool-peak").flatMap {
   key =>
     sys.props.get(key).map(v => s"-D$key=$v")
 }
@@ -684,6 +685,41 @@ lazy val testForks: wlxjury.build.TestForks.Plan =
     sys.env.get(wlxjury.build.TestForks.AdmittedAloneVariable)
   ).fold(message => throw new MessageOnlyException(message), identity)
 lazy val testForkCount: Int = testForks.forks
+
+// The specs in flight in each fork (testing practices §8.5; the explicit-sessions plan's parallel-specs,
+// specs-first): -Dwlxjury.test.specs-in-flight=N on sbt's command line, read when the build loads; 1
+// unset (each fork runs its specs one after another, as before). At most the cores' number: sbt's forked
+// runner runs a JVM's specs on as many threads (project/TestForks.scala, specsInFlightOn). The forks get
+// it as the same property: testkit.SpecGate holds them to it and the serial group alone, and the shared
+// pool is max(8, N + 4) (SharedTestDb.poolSize); specs2's own pool is 2N, at least 4 (TestForks.specs2Threads).
+lazy val testSpecsInFlightAsked: Int =
+  wlxjury.build.TestForks.specsInFlight(sys.props.get(wlxjury.build.TestForks.SpecsInFlightProperty))
+    .fold(message => throw new MessageOnlyException(message), identity)
+lazy val testSpecsInFlight: Int =
+  wlxjury.build.TestForks.specsInFlightOn(testSpecsInFlightAsked, java.lang.Runtime.getRuntime.availableProcessors)
+
+// The specs run through the frameworks of testkit.GatedFramework: specs2's and munit's own, each spec in a
+// slot of its fork's specs in flight and the serial group alone (testkit.SpecGate, testing practices §2.7).
+// Play's sbt plugin gives specs2 `sequential true`, which ran every spec's examples one after another; it is
+// dropped (play-sequential, decided 2026-12-22), and each spec says `sequential` itself or why its examples
+// may run at once (testkit.ExamplesAtOnceSpec). specs2's arguments go to the gated framework, without it.
+// The two take specs2's and munit's places in sbt's list, which keeps its order (sbt gives a class to the
+// first framework in the list whose fingerprint matches it); sbt's other frameworks stay as they were.
+Test / testFrameworks := (Test / testFrameworks).value.map {
+  case TestFrameworks.Specs2 => new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework)
+  case TestFrameworks.MUnit  => new TestFramework(wlxjury.build.TestForks.GatedMunitFramework)
+  case other                 => other
+}
+Test / testOptions := {
+  val gated = new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework)
+  val threads = wlxjury.build.TestForks.specs2Threads(testSpecsInFlight).toSeq
+    .flatMap(n => Seq("specs2ThreadsNb", n.toString))
+  (Test / testOptions).value.map {
+    case Tests.Argument(Some(TestFrameworks.Specs2), args) =>
+      Tests.Argument(gated, (wlxjury.build.TestForks.withoutSequential(args) ++ threads): _*)
+    case other => other
+  }
+}
 
 // Writes project/test-durations.tsv from the JUnit reports of the last run (target/test-reports): run it
 // after a full `sbt test`, so that every spec is there. The file is committed.
@@ -754,9 +790,12 @@ Test / testGrouping := {
   // javaOptions, so a -Xmx set there comes later and wins (plan §12, "The test forks' heap"). Here, not
   // in Test / javaOptions and envVars, which the Gatling configuration inherits: the benchmarks keep
   // their own JVM settings (performance §1).
+  // The specs in flight (testSpecsInFlight), passed only when more than one: a fork without the property runs one.
+  val inFlight =
+    if (testSpecsInFlight > 1) Seq(s"-D${wlxjury.build.TestForks.SpecsInFlightProperty}=$testSpecsInFlight") else Nil
   val options = {
     val test = (Test / forkOptions).value
-    test.withRunJVMOptions(wlxjury.build.TestForks.forkJvmOptions(test.runJVMOptions))
+    test.withRunJVMOptions(wlxjury.build.TestForks.forkJvmOptions(test.runJVMOptions) ++ inFlight)
       .withEnvVars(test.envVars + ("MALLOC_ARENA_MAX" -> "2"))
   }
   val ownJvm = options.withRunJVMOptions(options.runJVMOptions :+ "-Dwlxjury.query-plans.own-jvm=true")
@@ -773,6 +812,14 @@ Test / testGrouping := {
     log.info("QueryPlanSpec left out: -Dwlxjury.query-plans=true runs it (testing practices §4.5)")
   log.info(s"Serial group: ${others.count(t => serial(t.name))} of the ${others.size} specs, each run first in its " +
     "fork (testkit.SerialGroup, testing practices §2.7)")
+  if (testSpecsInFlightAsked > testSpecsInFlight)
+    log.warn(s"-D${wlxjury.build.TestForks.SpecsInFlightProperty}=$testSpecsInFlightAsked: $testSpecsInFlight in " +
+      "flight, the cores' number (sbt's forked runner runs a JVM's specs on as many threads)")
+  if (testSpecsInFlight > 1)
+    log.info(
+      s"Specs in flight: $testSpecsInFlight in each fork (-D${wlxjury.build.TestForks.SpecsInFlightProperty}), " +
+        "the serial group alone (testkit.SpecGate); specs2's pool " +
+        wlxjury.build.TestForks.specs2Threads(testSpecsInFlight).getOrElse(0) + " threads (testing practices §8.5)")
   val forks =
     if (testForks.groups == 1) Seq(new Tests.Group("<default>", ordered(others), Tests.SubProcess(options)))
     else {
@@ -803,8 +850,12 @@ Test / testGrouping := {
 // With one fork, the groups run one at a time in testGrouping's order (QueryPlanSpec last). With N,
 // in parallel and in no set order, up to N at once by sbt's limit on forked test groups below, also
 // when there are more groups than forks (recycled forks). Each forked JVM runs its specs one after
-// another either way (Test / testForkedParallel is off).
-Test / parallelExecution := testForkCount > 1
+// another, unless -Dwlxjury.test.specs-in-flight asks for more (testSpecsInFlight): sbt runs a forked
+// JVM's specs at once only with both Test / parallelExecution and Test / testForkedParallel on (the
+// parallel spike, the test-cost plan's §12), so the setting turns both on, also at one fork, and the
+// forks' testkit.SpecGate bounds them. sbt's limit on forked test groups keeps the groups as they are.
+Test / parallelExecution := testForkCount > 1 || testSpecsInFlight > 1
+Test / testForkedParallel := testSpecsInFlight > 1
 // sbt's own default rules (Defaults.defaultRestrictions), with N forked test groups at once instead of 1
 Global / concurrentRestrictions := {
   if (testForkCount == 1) (Global / concurrentRestrictions).value

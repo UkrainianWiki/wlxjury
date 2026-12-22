@@ -9,6 +9,7 @@ import scala.collection.mutable.ListBuffer
   * Docker, no container.
   */
 class TestDbAddressSpec extends Specification {
+  sequential
 
   private val mappedUrl = "jdbc:mariadb://localhost:32768/wlxjury"
   private val directUrl = "jdbc:mariadb://172.17.0.3:3306/wlxjury"

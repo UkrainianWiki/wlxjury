@@ -3,6 +3,8 @@ package org.intracer.wmua
 import org.specs2.mutable.Specification
 
 class CategoryRuleSpec extends Specification {
+  sequential
+
   private val a = Set[Long](2, 4)
   private val b = Set[Long](3, 4)
   private def selected(rule: CategoryRule, first: Set[Long] = a, second: Set[Long] = b) =

@@ -12,6 +12,7 @@ import org.specs2.mutable.Specification
   * (served through this server) or a deleted file. No database or Play app.
   */
 class LargeViewNextImageSpec extends Specification {
+  sequential
 
   import LargeViewRenders._
 

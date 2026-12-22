@@ -7,6 +7,8 @@ import wlxjury.build.BuildIdentity
 import java.io.File
 
 class BuildIdentitySpec extends Specification {
+  sequential
+
   "a development build" should {
     "name its version and commit, marked when the sources differ from it" in {
       BuildIdentity.buildId("0.13", Some("dbedca565807"), dirty = false, None) must beRight("0.13-dbedca565807")

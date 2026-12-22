@@ -2,8 +2,11 @@ package controllers
 package gallery
 
 import org.specs2.mutable.Specification
+import testkit.ExamplesAtOnce
 
-class PagerSpec extends Specification {
+class PagerSpec extends Specification with ExamplesAtOnce {
+
+  override protected def parallelReason: String = "pure: values in, values out; its examples share nothing"
 
   "pager" should {
 

@@ -9,6 +9,7 @@ import play.api.libs.json.Json
   * (testing §5.3); the default suite reads [[FakeMonumentListSource]].
   */
 class MwMonumentListSourceSpec extends Specification {
+  sequential
 
   skipAllUnless(sys.props.get("integration").contains("true"))
 

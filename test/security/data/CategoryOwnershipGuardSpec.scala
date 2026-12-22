@@ -27,6 +27,7 @@ import scala.util.matching.Regex
   * `findOrInsert(ImageService.ownCategory(other.getId))` would still pass.
   */
 class CategoryOwnershipGuardSpec extends Specification {
+  sequential
 
   private lazy val sources = SourceScan.files("app", ".scala")
 

@@ -5,6 +5,7 @@ import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 
 class ChangedImagesSpec extends Specification {
+  sequential
 
   private def image(id: Long) = Image(
     pageId = id, title = s"File:Image$id.jpg", url = Some(s"url$id"), pageUrl = None,

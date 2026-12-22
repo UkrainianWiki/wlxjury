@@ -15,6 +15,7 @@ import java.time.Instant
   * RoundMembershipAbandonSpec, …); the reasons' keys by MessagesCompletenessSpec.
   */
 class RoundEditStateSpec extends Specification {
+  sequential
 
   private def job(kind: String = "round_membership", status: String = JobStatus.Failed): Job =
     Job(id = 7L, kind = kind, contestId = Some(1L), subjectType = Some("round"), subjectId = Some(10L),

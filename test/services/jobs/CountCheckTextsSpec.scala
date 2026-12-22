@@ -12,6 +12,7 @@ import java.nio.file.Paths
   * those it should have, never the fill's "round N has 1 of 0 files"; a job row stored with the old key still renders.
   */
 class CountCheckTextsSpec extends Specification {
+  sequential
 
   private val langs = Seq("en", "fr", "uk", "ru")
 

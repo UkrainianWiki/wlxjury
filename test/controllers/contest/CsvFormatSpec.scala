@@ -14,6 +14,7 @@ import java.io.StringWriter
   * cell carries the BOM ([[Csv.addBom]]).
   */
 class CsvFormatSpec extends Specification {
+  sequential
 
   private val binaryRound = Round(None, 1, Some("br"), 0, rates = Round.binaryRound)
 

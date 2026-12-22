@@ -23,6 +23,7 @@ import scala.util.matching.Regex
   * type. A plain `val`/`def` of an auto session (not implicit, so used by name) is neither kind.
   */
 class SessionDefaultsSpec extends Specification {
+  sequential
 
   import SessionDefaultsSpec.Counts
 
