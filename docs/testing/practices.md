@@ -1063,7 +1063,9 @@ Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
   - One on a thread outside any scope (Play's dispatchers, which run a request's action; a job's executor; a
     `Future`; an example's thread outside a scope) can't be attributed: it fails every scope open at that moment,
     and the failure names the thread and says that an example running at the same time may have caused it. It is
-    still a missing fake, of whichever example made the call; at one spec at a time it is the example's own.
+    still a missing fake, of whichever example made the call. At one spec at a time it is usually the example's own,
+    but work an earlier example left running (a job, a `Future`) that is refused once the next example's scope is
+    open fails that next example.
   - An example that provokes a refusal on purpose (to test the guard or a page's error) takes it on its own thread
     in `LiveWikimedia.expecting { … }`, which returns the calls refused in it; no scope around it, and no other
     example's, sees them (`SharedWikimediaSpec`). One provoked on another thread can't be taken so.

@@ -1,8 +1,7 @@
 package testkit
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.{ConcurrentHashMap, ConcurrentLinkedQueue}
-import scala.jdk.CollectionConverters._
 
 /** A test guard's record of its refusals, by example scope: [[LiveWikimedia]]'s (testing practices §5.3) and the
   * nesting guard's ([[db.scalikejdbc.NestedBorrows]], §2.4a). An example's scope ([[checked]]) sees the refusals
@@ -14,7 +13,9 @@ import scala.jdk.CollectionConverters._
   *   - **on a thread outside any scope** (Play's dispatchers, a job's executor, a `Future`, an example's thread
   *     outside a scope): it can't be attributed, so it goes to every scope open at that moment, marked with its
   *     thread, and the failure says that a concurrent example may have caused it. Such a refusal is a real missing
-  *     fake (or a nested borrow) of some example; at one spec at a time it is the example's own, as before;
+  *     fake (or a nested borrow) of some example; at one spec at a time it is usually the example's own, but work an
+  *     earlier example left running (a job, a `Future`) that is refused once the next example's scope is open fails
+  *     that next example, as before;
   *   - **an expected refusal** (an example that provokes one on purpose, to test the guard or a page's error) is taken
   *     on the example's own thread inside [[expecting]], a scope whose refusals stay in it: no scope around it, and
   *     no other example's, sees them. One that the example's code provokes on another thread can't be taken so.
@@ -25,13 +26,25 @@ import scala.jdk.CollectionConverters._
   */
 final class RefusalRecord[R](kept: Int) {
 
+  /** A scope's refusals: added from any thread until it is closed, and read once, as it closes, under the same lock,
+    * so that the count and the refusals kept agree and nothing is added after the scope's last read.
+    */
   private final class Scope(val expecting: Boolean) {
-    private val first = new ConcurrentLinkedQueue[RefusalRecord.Refusal[R]]
-    private val count = new AtomicLong
+    private val first = Vector.newBuilder[RefusalRecord.Refusal[R]]
+    private var count = 0L
+    private var closed = false
 
-    def add(r: RefusalRecord.Refusal[R]): Unit = if (count.incrementAndGet() <= kept) first.add(r)
+    def add(r: RefusalRecord.Refusal[R]): Unit = synchronized {
+      if (!closed) {
+        count += 1
+        if (count <= kept) first += r
+      }
+    }
 
-    def seen: RefusalRecord.Seen[R] = RefusalRecord.Seen(first.asScala.toSeq, count.get)
+    def close(): RefusalRecord.Seen[R] = synchronized {
+      closed = true
+      RefusalRecord.Seen(first.result(), count)
+    }
   }
 
   /** The [[checked]] scopes open now, on every thread: an unattributed refusal goes to each. */
@@ -76,13 +89,15 @@ final class RefusalRecord[R](kept: Int) {
     val outer = scopes.get
     scopes.set(scope :: outer)
     if (!scope.expecting) open.add(scope)
-    try {
-      val result = body
-      (result, scope.seen)
-    } finally {
-      open.remove(scope)
-      scopes.set(outer)
-    }
+    val result =
+      try body
+      finally {
+        open.remove(scope)
+        scopes.set(outer)
+      }
+    // after it left `open` and its thread: a refusal from a thread outside any scope that reaches it later is dropped,
+    // the scope having ended
+    (result, scope.close())
   }
 }
 
