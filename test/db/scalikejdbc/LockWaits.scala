@@ -22,12 +22,15 @@ import scala.concurrent.duration._
   * [[FirstReadMillis]] after it starts (time for the waiter to ask for its lock), the next ones every [[IdleMillis]].
   * (They were 200 ms apart, the first one too, before 2026-12-16.)
   *
-  * What each wait proves, from the weakest: [[lockWait]], that some transaction of the server waits for some lock;
+  * What each wait proves, from the weakest: [[lockWait]], that some transaction of the server waits for some lock
+  * (InnoDB's own, or one a spec before left, counts too: never the check that a holder blocks nothing, [[blockedBy]]);
   * [[rowLockWaits]], that some transaction waits for that row's primary-key record lock in that mode (a wait on
   * another row, table or index is not counted, but any transaction's wait on that row is); [[waitsFor]], that some
   * transaction waits for a lock on that table, on any index, that the given holder's transaction holds. `of`, on
   * each, counts only the waits of that connection: the transaction's own, where the spec runs it on a connection it
-  * can record ([[Connection]]).
+  * can record ([[Connection]]). [[blockedBy]], the other way round: whether any transaction waits for a lock the
+  * holder's transaction holds, on any table, while the waiter runs; a wait of a transaction the holder doesn't hold
+  * up is not counted, and a wait it does is named in the answer.
   */
 object LockWaits {
 
@@ -109,7 +112,33 @@ object LockWaits {
       waiting.exists(w => w.lock.exists(l => l.in(table) && l.is(mode)) && holder.id.exists(w.blockers.contains))
     }
 
-  private def poll(waiter: Future[_], what: String, of: Option[Connection])(done: List[Waiting] => Boolean): String = {
+  /** "done without waiting" once `waiter` is done while no transaction waited for a lock that `holder`'s transaction
+    * holds (`INNODB_LOCK_WAITS`: any table, index or mode), else "LOCK WAIT: " and each such wait (its connection and
+    * the lock it asks for), or no answer in 20 s as [[lockWait]]: the check that a held transaction blocks nothing.
+    * Other transactions' waits don't count: InnoDB's own and those of anything a spec before left running, which
+    * [[lockWait]] counts. The holder must be recorded before.
+    */
+  def blockedBy(holder: Connection, waiter: Future[_]): String = {
+    require(holder.id.nonEmpty, "the holder's connection is not recorded: record it in its transaction first")
+    pollFor(waiter, s"wait for ${holder.id}'s locks", None) { waiting =>
+      val held = waiting.filter(w => holder.id.exists(w.blockers.contains))
+      Option.when(held.nonEmpty)(s"LOCK WAIT: ${held.map(describe).mkString("; ")}")
+    }
+  }
+
+  /** A wait as [[blockedBy]] names it: "connection 12 waits for X,GAP on `db`.`vote` vote_page_jury_round_uidx
+    * (1500000001, 1000002, 1000003)", or for a table lock.
+    */
+  private def describe(w: Waiting): String =
+    s"connection ${w.connection} waits for " + w.lock.fold("a table lock")(l =>
+      s"${l.mode} on ${l.table} ${l.index} (${l.data})")
+
+  private def poll(waiter: Future[_], what: String, of: Option[Connection])(done: List[Waiting] => Boolean): String =
+    pollFor(waiter, what, of)(waiting => Option.when(done(waiting))("LOCK WAIT"))
+
+  /** Reads the waits until `found` answers for them, `waiter` is done ("done without waiting") or 20 s passed. */
+  private def pollFor(waiter: Future[_], what: String, of: Option[Connection])(
+      found: List[Waiting] => Option[String]): String = {
     // trx_requested_lock_id: the lock a transaction in LOCK WAIT waits for (INNODB_LOCKS, kept by MariaDB);
     // INNODB_LOCK_WAITS: the transactions holding a lock it conflicts with
     def waiting(root: SqlConnection): List[Waiting] = {
@@ -140,7 +169,8 @@ object LockWaits {
     var outcome = Option.empty[String]
     while (outcome.isEmpty) {
       val now = asRoot(Some(firstRead))(waiting).filter(w => of.forall(_.id.contains(w.connection)))
-      if (done(now)) outcome = Some("LOCK WAIT")
+      val answer = found(now)
+      if (answer.nonEmpty) outcome = answer
       else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
       else if (deadline.isOverdue()) outcome = Some(s"no $what in 20 s: $now")
     }

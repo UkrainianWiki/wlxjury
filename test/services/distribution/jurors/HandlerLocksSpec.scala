@@ -22,7 +22,8 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * `RoundImageCheckHandler` (the criteria rates of no vote) read and lock the rows of their own round and files only
   * (db practices §7.3a): while a step is held open in its transaction, a writer of another round's rows, or of
   * another file's `images` row, is not blocked; and a step does not wait for a row of another round that another
-  * writer holds. Each example ends with `done without waiting` ([[LockWaits.lockWait]]), as `VoteMovesLockSpec`'s.
+  * writer holds. Each example ends with `done without waiting` ([[LockWaits.blockedBy]]: no transaction waited for a
+  * lock the held transaction holds), as `VoteMovesLockSpec`'s.
   *
   * The other round is of another contest with files of its own, so that nothing of it belongs to the step. The sizes
   * are those at which the statements these steps ran before (a list of ids or of files in the `WHERE`) read more than
@@ -87,12 +88,12 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
     Other(round.getId, juror.getId, votes, rate, first, free)
   }
 
-  /** What `LockWaits.lockWait` answered, and for a wait, what waits for which lock, read while it still waits
+  /** What `LockWaits.blockedBy` answered, and for a wait, what waits for which lock, read while it still waits
     * (`information_schema.INNODB_LOCK_WAITS`, as root; the rows of the wait's last read, if it was under 100 ms ago):
     * a failing example says which statement waited for which record.
     */
   private def withRecord(waited: String): String =
-    if (waited != "LOCK WAIT") waited
+    if (!waited.startsWith("LOCK WAIT")) waited
     else LockWaits.asRoot(fresh = false) { root =>
       val rows = root.createStatement().executeQuery(
         """SELECT CONCAT(rl.lock_mode, ' on ', rl.lock_table, ' ', rl.lock_index, ' (', rl.lock_data, '), held as ', bl.lock_mode,
@@ -111,15 +112,16 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
   private def whileHeld[A](lock: SQLSyntax)(job: => A)(implicit ec: ExecutionContext): (String, A) = {
     val ready = new CountDownLatch(1)
     val go = new CountDownLatch(1)
+    val held = new LockWaits.Connection
     val holder = Future(DB.localTx { implicit s =>
-      try sql"SELECT id FROM $lock FOR UPDATE".map(_.long(1)).list()
+      try { held.record(); sql"SELECT id FROM $lock FOR UPDATE".map(_.long(1)).list() }
       finally ready.countDown()
       go.await(60, TimeUnit.SECONDS)
     })
     try {
       ready.await(30, TimeUnit.SECONDS)
       val waiter = Future(job)
-      val waited = withRecord(LockWaits.lockWait(waiter))
+      val waited = withRecord(LockWaits.blockedBy(held, waiter))
       go.countDown()
       Await.result(holder, 60.seconds)
       (waited, Await.result(waiter, 120.seconds))
@@ -129,13 +131,14 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
   /** `writer` while `step` (a job run inline, whose handler counts `ready` down and waits for `go` inside a step's
     * transaction) is held open: whether a transaction had to wait for a lock before `writer` was done.
     */
-  private def beside[A, B](ready: CountDownLatch, go: CountDownLatch)(step: => A)(writer: => B)(implicit
+  private def beside[A, B](ready: CountDownLatch, go: CountDownLatch, held: LockWaits.Connection)(step: => A)(
+      writer: => B)(implicit
       ec: ExecutionContext): (String, A, B) = {
     val holder = Future(step)
     try {
       require(ready.await(120, TimeUnit.SECONDS), "the step did not reach its hold")
       val waiter = Future(writer)
-      val waited = withRecord(LockWaits.lockWait(waiter))
+      val waited = withRecord(LockWaits.blockedBy(held, waiter))
       go.countDown()
       (waited, Await.result(holder, 120.seconds), Await.result(waiter, 60.seconds))
     } finally go.countDown()
@@ -148,9 +151,13 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
       extends RoundRebalanceHandler(Configuration("jobs.roundRebalance.chunkRows" -> chunkRows)) {
     val ready = new CountDownLatch(1)
     val go = new CountDownLatch(1)
-    private def hold(): Unit = if (ready.getCount > 0) { ready.countDown(); go.await(60, TimeUnit.SECONDS); () }
-    override protected def beforeReassign(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Unit = hold()
-    override protected def beforeGive(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = hold()
+    val held = new LockWaits.Connection
+    private def hold(session: DBSession): Unit =
+      if (ready.getCount > 0) { held.record()(session); ready.countDown(); go.await(60, TimeUnit.SECONDS); () }
+    override protected def beforeReassign(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Unit =
+      hold(session)
+    override protected def beforeGive(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
+      hold(session)
   }
 
   private def plain = new RoundRebalanceHandler(Configuration())
@@ -180,7 +187,7 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
       val (round, js, _, admin, _) = own(1100, perFile = 0, jurors = 2)
       val o = other()
       val h = new Held
-      val (waited, job, voted) = beside(h.ready, h.go)(reassign(service(h), round, js.head, js.tail, admin))(
+      val (waited, job, voted) = beside(h.ready, h.go, h.held)(reassign(service(h), round, js.head, js.tail, admin))(
         CriteriaRate.updateRate(o.votes.head, 1L, 9)
       )
       (waited must startWith(NotBlocked)) and (voted must beTrue) and (job.status === JobStatus.Done) and
@@ -193,7 +200,7 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
         val o = other()
         val h = new Held
         val (waited, job, locked) =
-          beside(h.ready, h.go)(reassign(service(h), round, js.head, js.tail, admin))(lockFile(o.file))
+          beside(h.ready, h.go, h.held)(reassign(service(h), round, js.head, js.tail, admin))(lockFile(o.file))
         (waited must startWith(NotBlocked)) and (locked must beSome(o.file)) and (job.status === JobStatus.Done) and
           (rows(round.getId, js.head.getId) === 0)
     }
@@ -293,7 +300,7 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
       val h = new Held(chunkRows = 300)
       val s = service(h)
       val (waited, job, marked) =
-        beside(h.ready, h.go)(queued(s.add(round, outside.getId, admin, s.preview(round, 0L)(this.s).signature)))(
+        beside(h.ready, h.go, h.held)(queued(s.add(round, outside.getId, admin, s.preview(round, 0L)(this.s).signature)))(
           DB.localTx(implicit s =>
             sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${o.freeFile}".update())
         )
@@ -309,10 +316,13 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
         extends RoundImageCheckHandler(RoundImageCheckHandler.WindowRows, RoundImageCheckHandler.OrphanWindow) {
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
+      val held = new LockWaits.Connection
       override def step(job: Job, ctx: StepContext): StepResult = {
         val orphans = RoundImageCheckHandler.stateOf(job).phase == RoundImageCheckHandler.Phase.Orphans
         val result = super.step(job, ctx)
-        if (orphans && ready.getCount > 0) { ready.countDown(); go.await(60, TimeUnit.SECONDS) }
+        if (orphans && ready.getCount > 0) {
+          held.record()(ctx.session); ready.countDown(); go.await(60, TimeUnit.SECONDS)
+        }
         result
       }
     }
@@ -352,14 +362,14 @@ class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExamp
     "not block a juror's vote" in withPool { implicit ec =>
       val (o, _, h, run) = fixture()
       // a juror's criteria vote in the other round: its vote row for update, by id
-      val (waited, job, voted) = beside(h.ready, h.go)(run())(CriteriaRate.updateRate(o.votes.last, 1L, 5))
+      val (waited, job, voted) = beside(h.ready, h.go, h.held)(run())(CriteriaRate.updateRate(o.votes.last, 1L, 5))
       (waited must startWith(NotBlocked)) and (voted must beTrue) and (job.status === JobStatus.Done) and
         (archived must beSome(25)) and (left must beSome(0))
     }
 
     "not block a writer of a row aside" in withPool { implicit ec =>
       val (_, aside, h, run) = fixture()
-      val (waited, job, locked) = beside(h.ready, h.go)(run())(
+      val (waited, job, locked) = beside(h.ready, h.go, h.held)(run())(
         DB.localTx(implicit s =>
           sql"SELECT id FROM vote_aside WHERE id = $aside FOR UPDATE".map(_.long(1)).single())
       )

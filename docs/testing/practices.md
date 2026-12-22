@@ -433,7 +433,8 @@ carried, so that it still fails when the code writes a row for the example. Befo
 go on beside a lock spec's stuck operation (`HeldRoundLock`).
 - **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, a root-wide
   view or job that takes every row, a key of the whole table such as a category's title or a
-  monument's id, a check that nothing at all was written), the spec mixes in
+  monument's id, a check that nothing at all was written, a lock spec whose locks depend on where its
+  entries fall in an index's pages, `VoteMovesLockSpec`, db §7.6), the spec mixes in
   `testkit.CleanTablesEachExample` with its reason (`cleanTablesReason`; for munit,
   `AutoRollbackMunitDb.cleanTablesReason`), and the cleanup runs before each of its examples and once
   more after its last (a step, also after a failure), so what it wrote that the whole table keys on (a
@@ -873,7 +874,11 @@ at the earliest. Where the example
 knows what its waiter must wait for, the wait says so: `rowLockWaits` counts only waits for that
 row's primary-key record lock in that mode (not waits on other rows; any transaction's wait on
 that row still counts), `waitsFor` only waits for a lock the given holder's transaction holds on
-that table. Where it matters which transaction waits, pass the waiter's connection (`of`).
+that table. Where it matters which transaction waits, pass the waiter's connection (`of`). The
+opposite check, that a held transaction blocks nothing, is `blockedBy` (the holder's connection):
+never `lockWait`, which counts any transaction of the server waiting for any lock, InnoDB's own too
+(`VoteMovesLockSpec`, `HandlerLocksSpec`: the holder records its connection in its transaction, a
+job's held step too).
 Details: db §7.6. *Examples:* `CriteriaRateSpec`,
 `RoundImageLockSpec`, `WritePathLockSpec`.
 *Why:* a sleep is either too short on a slow runner or wastes time on a fast one, and proves
