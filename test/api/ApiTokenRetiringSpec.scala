@@ -8,7 +8,6 @@ import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.LogCapture
-import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
@@ -17,10 +16,7 @@ import testkit.Unique
   * logged by token id (never the value), nothing is recorded as a use, and a normal account is
   * not affected.
   */
-class ApiTokenRetiringSpec extends AppDbSpec with SerialGroup {
-
-  override protected def serialReason: String =
-    "counts the api_token_refused lines, which name a token's id and no account, on the app's threads"
+class ApiTokenRetiringSpec extends AppDbSpec {
 
   /** What [[setUp]] built: a contest, and root's and the retiring account's emails. */
   private final case class World(contestId: Long, rootEmail: String, retiringEmail: String)
@@ -64,7 +60,8 @@ class ApiTokenRetiringSpec extends AppDbSpec with SerialGroup {
         status(gql(full)) === OK
 
         holdJoin(w)
-        val (results, logs) = LogCapture.everyThread("services.ApiTokenService") {
+        // the refusals name the tokens' ids alone; a line that shows a token's value anywhere is ApiSpec's to find
+        val (results, logs) = LogCapture.ids(tokens = Seq(tokenId(full), tokenId(local)))("services.ApiTokenService") {
           Seq(rest(full), rest(local), gql(full), gql(local)).map(status(_))
         }
         results === Seq(UNAUTHORIZED, UNAUTHORIZED, UNAUTHORIZED, UNAUTHORIZED)

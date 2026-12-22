@@ -337,9 +337,9 @@ specs, such as names, verification, password and the admin's other contests, is 
 `verifiedRoot` (root alone); and `LogCapture`, what a block logs: one logger's lines or events
 (`lines`, `events`: at DEBUG and up, or at the level given, such as INFO), several loggers' lines
 (`apply`), every event the loggers' levels pass (`all`, with loggers to take at DEBUG; `errors`,
-with the exceptions' causes) and ScalikeJDBC's statement lines (`sql`), each kept by whose they
-are: `LogCapture.ids(contests, rounds, accounts)` (the example's own ids), `onThread` or, in the
-serial group, `everyThread` (§2.6a); a capture sets no logger's level, so captures nest and
+with the exceptions' causes) and, on `everyThread` alone, ScalikeJDBC's statement lines (`sql`),
+each kept by whose they are: `LogCapture.ids(contests, rounds, accounts, tokens)` (the example's
+own ids), `onThread` or, in the serial group, `everyThread` (§2.6a); a capture sets no logger's level, so captures nest and
 overlap; a spec attaches no appender of its own. `Statements.onThread` counts the statements a
 block runs on its own thread (§2.6a). A helper that a second spec needs moves there
 rather than being copied; one that differs in substance stays the spec's own. The authorization
@@ -744,34 +744,39 @@ fakes (the explicit-sessions plan's `parallel-specs`, about 150 failures at 4 in
 `testkit.LogCapture`). A spec that reads what a block logs takes it with `testkit.LogCapture`, which keeps each
 capture's lines by whose they are, so that the specs in flight in one JVM (`-Dwlxjury.test.specs-in-flight`, §8.5)
 neither read each other's lines nor undo each other's levels:
-- **By the example's ids:** `LogCapture.ids(contests = …, rounds = …, accounts = …)` keeps the lines that name one of
-  the example's own ids, from any thread (the app's dispatchers, a job's), and every line of the block's own thread.
-  Database-assigned ids are the example's own, and log lines identify accounts by id (secure-coding §13). A line names
-  an id in a `key=value` field of the log line format (operations practices §1.1), by the key's kind
+- **By the example's ids:** `LogCapture.ids(contests = …, rounds = …, accounts = …, tokens = …)` keeps the lines that
+  name one of the example's own ids, from any thread (the app's dispatchers, a job's), and every line of the block's
+  own thread. Database-assigned ids are the example's own, and log lines identify accounts by id (secure-coding §13). A
+  line names an id in a `key=value` field of the log line format (operations practices §1.1), by the key's kind
   (`testkit.LogIds`): a key ending in `contestId` (`contestId`, `currentContestId`, `targetContestId`,
   `sourceContestId`) or `contest` names contests; one ending in `roundId` or `round`, rounds; one ending in `accountId`
   (`byAccountId`, `keptAccountId`, `joinedAccountId`), or `userId`, `jurorId`, `targetId`, `rootId`, `by`, `startedBy`,
-  `account`, accounts. A value is an id or ids separated by commas, the whole value: `contestId=123` is not contest 12,
-  and an id of one kind never matches another kind's field (contest 12 is not `roundId=12`). A number elsewhere names
-  nothing: a path's `/round/12`, a count, a page id, a job's or a token's id, `from=`/`to=` (accounts in some lines,
+  `account`, accounts; one ending in `tokenId`, tokens (an API token's id and an account token's alike, two tables'
+  ids: a capture by tokens takes the logger whose tokens they are, `services.ApiTokenService` or
+  `services.AccountTokenService`). A value is an id or ids separated by commas, the whole value: `contestId=123` is not
+  contest 12, and an id of one kind never matches another kind's field (contest 12 is not `roundId=12`). A number
+  elsewhere names nothing: a path's `/round/12`, a count, a page id, a job's id, `from=`/`to=` (accounts in some lines,
   series in others).
 - **A line that names none of the ids, on another thread, is dropped.** So a scoped capture's assertion that a line is
   not logged (a denial, a refusal, `must beEmpty`) holds for a line that would name the example's ids, and its exact
   counts (`=== Seq(…)`, `haveSize(n)`) are of lines that name them. Each such assertion is about a line that always
-  carries one of them (a denial's `accountId=`, a round's `roundId=`), shown by mutation when it is converted (the
-  line logged with the example's id fails the example; the plan's `parallel-specs` row). An assertion about a line
-  that may carry none (a signed-out request's, `retired_round_page name=…`, `api_token_refused … tokenId=…`), or about
-  every line ("no line names an email or a token") is made on `LogCapture.everyThread`, in the serial group (§2.7):
-  an id filter would let it pass without reading the line.
+  carries one of them (a denial's `accountId=`, a round's `roundId=`), shown by mutation when it is converted (the line
+  logged with the example's id fails the example; the plan's `parallel-specs` row). An assertion about a line that may
+  carry none (a signed-out request's, `retired_round_page name=…`, an unknown token's `api_token_refused`), or about
+  every line ("no line names an email or a token") is made on `LogCapture.everyThread`, in the serial group (§2.7): an
+  id filter would let it pass without reading the line.
 - **By thread:** `LogCapture.onThread` keeps the block's own thread's lines alone: for work that stays on it (a
-  service's or a DAO's call, a job run inline; not a request to an app, whose actions run on its dispatchers). A
-  ScalikeJDBC statement line names no id, so a scoped `sql` keeps its own thread's.
-- **Every thread:** `LogCapture.everyThread`, for a spec of the serial group only; §2.7's guard holds it.
+  service's or a DAO's call, a job run inline; not a request to an app, whose actions run on its dispatchers).
+- **Every thread:** `LogCapture.everyThread`, for a spec of the serial group only; §2.7's guard holds it. It alone has
+  `sql`, ScalikeJDBC's statement lines, which turns on the JVM's statement log for the block (`GlobalSettings`, every
+  spec in flight): a scoped capture has no `sql` (it does not compile; `LogCaptureSpec` holds it).
 - **Levels:** a capture sets no logger's level: it sees each call before the logger's level does (a logback turbo
   filter), so a logger it takes at DEBUG answers `isDebugEnabled` with true while any capture of it is open, and by its
-  own level again once the last one ends; captures nest and overlap. The filter is put back when logback is reset, so
-  an app built inside a block keeps the capture's lines (an app of its own is serial anyway, §2.7). The block waits
-  for the work it starts (a result's body, a job) before it returns.
+  own level again once the last one ends; captures nest and overlap. The filter sees SLF4J's classic calls (the app
+  makes no other); SLF4J 2's fluent calls (`atDebug().log(…)`) go to the appenders past it, so a capture misses
+  them. The filter is put back when logback is reset, so an app built inside a block keeps the capture's lines (an app
+  of its own is serial anyway, §2.7). The block waits for the work it starts (a result's body, a job) before it
+  returns.
 - **Statements:** a spec that counts the statements a block runs takes them with `testkit.Statements.onThread`, the
   statements ScalikeJDBC completes on the block's own thread (its JVM-wide listener, set once ahead of the one it
   finds and again if a spec or an app replaced it, each statement counted once): for work on that thread. A spec that

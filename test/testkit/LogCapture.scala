@@ -8,16 +8,19 @@ import org.slf4j.Logger.ROOT_LOGGER_NAME
 import org.slf4j.{LoggerFactory, Marker}
 import scalikejdbc.GlobalSettings
 
-import java.util.concurrent.{ConcurrentLinkedQueue, CopyOnWriteArrayList}
+import java.util.concurrent.{ConcurrentLinkedQueue, CopyOnWriteArrayList, TimeUnit}
+import scala.annotation.tailrec
 import scala.jdk.CollectionConverters._
 
 /** What a block logs, for a spec's assertions: the lines of some loggers ([[Capture.apply]], [[Capture.lines]],
   * [[Capture.events]]), every event the loggers' levels pass ([[Capture.all]], [[Capture.errors]]), or ScalikeJDBC's
-  * statement lines ([[Capture.sql]]); each capture keeps the lines by whose they are, so that specs in flight
-  * (`-Dwlxjury.test.specs-in-flight`, testing practices §8.5) don't read each other's (testing practices §2.6a):
-  *   - [[ids]]: the lines that name one of the example's own contests, rounds or accounts in a field of the log line
-  *     format (`contestId=12`, `roundId=34`, `accountId=56`; [[LogIds]]): database-assigned ids are the example's
-  *     own, and log lines identify accounts by id (secure-coding §13); and every line of the block's own thread;
+  * statement lines ([[EveryThreadCapture.sql]], on every thread only); each capture keeps the lines by whose they
+  * are, so that specs in flight (`-Dwlxjury.test.specs-in-flight`, testing practices §8.5) don't read each other's
+  * (testing practices §2.6a):
+  *   - [[ids]]: the lines that name one of the example's own contests, rounds, accounts or tokens in a field of the
+  *     log line format (`contestId=12`, `roundId=34`, `accountId=56`, `tokenId=78`; [[LogIds]]): database-assigned
+  *     ids are the example's own, and log lines identify accounts by id (secure-coding §13); and every line of the
+  *     block's own thread;
   *   - [[onThread]]: the lines of the block's own thread only, for work that stays on it (a spec without the app);
   *   - [[everyThread]]: every thread's lines, for a spec of the serial group only (testing practices §2.7; its
   *     guard holds it), which runs alone in its JVM: for a line that carries no id (a signed-out request's, a
@@ -34,18 +37,25 @@ import scala.jdk.CollectionConverters._
   * it answers by its own level again. Captures nest and overlap, each with its own lines and level, and the block
   * waits for the work it starts (a result's body, a job) before it returns. The filter is put back when logback is
   * reset (a Play app's start reconfigures it), so a capture keeps its lines through an app built inside the block.
+  * The filter sees the lines of SLF4J's classic calls (`logger.debug(…)`, Play's `Logger`), which the app makes; not
+  * those of SLF4J 2's fluent API (`logger.atDebug().log(…)`, none in the app), whose events logback hands to the
+  * appenders without its turbo filters: a capture misses those lines, and while a capture takes a logger below its
+  * level, a fluent call's level check passes and its line goes to the logger's appenders.
   */
 object LogCapture {
 
   /** Every thread's lines: for a spec of the serial group (testing practices §2.7). */
-  val everyThread: Capture = new Capture(EveryThread)
+  val everyThread: EveryThreadCapture = new EveryThreadCapture
 
   /** The block's own thread's lines. */
   val onThread: Capture = new Capture(OnThread)
 
-  /** The lines that name one of these contests, rounds or accounts ([[LogIds]]), and the block's own thread's. */
-  def ids(contests: Iterable[Long] = Nil, rounds: Iterable[Long] = Nil, accounts: Iterable[Long] = Nil): Capture = {
-    val named = LogIds(contests.toSet, rounds.toSet, accounts.toSet)
+  /** The lines that name one of these contests, rounds, accounts or tokens ([[LogIds]]), and the block's own
+    * thread's.
+    */
+  def ids(contests: Iterable[Long] = Nil, rounds: Iterable[Long] = Nil, accounts: Iterable[Long] = Nil,
+      tokens: Iterable[Long] = Nil): Capture = {
+    val named = LogIds(contests.toSet, rounds.toSet, accounts.toSet, tokens.toSet)
     require(named.nonEmpty, "a capture by ids names at least one id: onThread is the block's own thread's lines")
     new Capture(Named(named))
   }
@@ -61,7 +71,7 @@ object LogCapture {
     e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(t => " " + ThrowableProxyUtil.asString(t))
 
   /** A capture's ways to take a block's lines, each keeping the lines by whose they are ([[LogCapture]]). */
-  final class Capture private[LogCapture] (whose: Whose) {
+  sealed class Capture private[LogCapture] (whose: Whose) {
 
     /** The lines logged on some loggers while a block runs, by logger name, at any level. */
     def apply[T](names: String*)(f: => T): (T, Map[String, Seq[String]]) = {
@@ -99,12 +109,29 @@ object LogCapture {
       (result, logged.filter(_.getLevel.isGreaterOrEqual(Level.ERROR)).map(withException))
     }
 
+    /** `f`'s result and the events each interest took while it ran, also when `f` throws. */
+    private def captured[T](interests: Seq[Interest])(f: => T): (T, Seq[Seq[ILoggingEvent]]) = {
+      val owner = Thread.currentThread
+      val opened = interests.map(new Open(_, whose, owner))
+      Hook.open(opened)
+      try {
+        val result = f
+        (result, opened.map(_.events))
+      } finally Hook.close(opened)
+    }
+  }
+
+  /** Every thread's capture ([[everyThread]]), the one that also takes ScalikeJDBC's statement lines: [[sql]] sets the
+    * JVM's settings, which a spec in flight beside others must not (testing practices §2.7).
+    */
+  final class EveryThreadCapture private[LogCapture] extends Capture(EveryThread) {
+
     /** What ScalikeJDBC logs while `f` runs, with both its logs on: the statement log and the failure log (which the
       * test config, as the app's, turns off), both of which print the bound values. For a check that a statement
       * binding a password hash is never logged: only a quiet session ([[db.scalikejdbc.TxRunner.quiet]]) logs nothing
       * here. The settings are the JVM's, set for the block and restored after, one block at a time (a lock); the
       * statements other specs run meanwhile are logged too, and kept only by the capture's rule: a statement's line
-      * names no id, so a scoped capture keeps its own thread's.
+      * names no id, so this is every thread's capture's alone.
       */
     def sql[T](f: => T): (T, Seq[String]) = SqlSettings.synchronized {
       val (statements, errors) = (GlobalSettings.loggingSQLAndTime, GlobalSettings.loggingSQLErrors)
@@ -117,17 +144,6 @@ object LogCapture {
         GlobalSettings.loggingSQLAndTime = statements
         GlobalSettings.loggingSQLErrors = errors
       }
-    }
-
-    /** `f`'s result and the events each interest took while it ran, also when `f` throws. */
-    private def captured[T](interests: Seq[Interest])(f: => T): (T, Seq[Seq[ILoggingEvent]]) = {
-      val owner = Thread.currentThread
-      val opened = interests.map(new Open(_, whose, owner))
-      Hook.open(opened)
-      try {
-        val result = f
-        (result, opened.map(_.events))
-      } finally Hook.close(opened)
     }
   }
 
@@ -203,11 +219,25 @@ object LogCapture {
 
     /** The filter and its listener in the logger context, under the lock a Play app's reconfiguration holds. */
     private def install(): Unit = {
-      val ctx = LoggerFactory.getILoggerFactory.asInstanceOf[LoggerContext]
+      val ctx = context()
       ctx.synchronized {
         if (!ctx.getCopyOfListenerList.contains(Reattach)) ctx.addListener(Reattach)
         attach(ctx)
       }
+    }
+
+    /** Logback's context, once SLF4J has started: while another thread starts it (the first capture of a JVM, opened
+      * on two threads at once), SLF4J answers with a stand-in factory, so this waits for the context, at most 10 s.
+      */
+    private def context(): LoggerContext = {
+      val deadline = System.nanoTime + TimeUnit.SECONDS.toNanos(10)
+      @tailrec def await(): LoggerContext = LoggerFactory.getILoggerFactory match {
+        case ctx: LoggerContext                  => ctx
+        case _ if System.nanoTime - deadline < 0 => Thread.sleep(5); await()
+        case other                               =>
+          throw new IllegalStateException(s"SLF4J's logger factory is not logback's: ${other.getClass.getName}")
+      }
+      await()
     }
 
     def attach(ctx: LoggerContext): Unit =
@@ -251,25 +281,28 @@ object LogCapture {
   private object SqlSettings
 }
 
-/** The ids a scoped capture keeps the lines of ([[LogCapture.ids]]): an example's own contests, rounds and accounts,
-  * as a line's `key=value` fields name them (the log line format, operations practices §1.1). A field whose key ends
-  * in `contestId` or is `contest` names contests (`contestId`, `currentContestId`, `targetContestId`,
+/** The ids a scoped capture keeps the lines of ([[LogCapture.ids]]): an example's own contests, rounds, accounts and
+  * tokens, as a line's `key=value` fields name them (the log line format, operations practices §1.1). A field whose
+  * key ends in `contestId` or is `contest` names contests (`contestId`, `currentContestId`, `targetContestId`,
   * `sourceContestId`); one that ends in `roundId` or is `round`, rounds (`roundId`, `byRoundId`); one that ends in
   * `accountId` or is `userId`, `jurorId`, `targetId`, `rootId`, `by`, `startedBy` or `account`, accounts
-  * (`accountId`, `byAccountId`, `keptAccountId`, `joinedAccountId`). Keys are compared ignoring case; a value is an
-  * id, or ids separated by commas. A number elsewhere names nothing (a path's `/round/12`, a count, a page id, a
-  * job's id, `from=` and `to=`, which name accounts in some lines and series in others), and an id of one kind never
-  * matches a number of another: a contest's 12 is not a round's 12.
+  * (`accountId`, `byAccountId`, `keptAccountId`, `joinedAccountId`); one that ends in `tokenId`, tokens: an API
+  * token's id (`services.ApiTokenService`'s lines) and an account token's (`services.AccountTokenService`'s) alike, two
+  * tables' ids, so a capture by tokens takes the logger whose tokens they are. Keys are compared ignoring case; a
+  * value is an id, or ids separated by commas. A number elsewhere names nothing (a path's `/round/12`, a count, a
+  * page id, a job's id, `from=` and `to=`, which name accounts in some lines and series in others), and an id of one
+  * kind never matches a number of another: a contest's 12 is not a round's 12.
   */
-final case class LogIds(contests: Set[Long], rounds: Set[Long], accounts: Set[Long]) {
+final case class LogIds(contests: Set[Long], rounds: Set[Long], accounts: Set[Long], tokens: Set[Long] = Set.empty) {
 
-  def nonEmpty: Boolean = contests.nonEmpty || rounds.nonEmpty || accounts.nonEmpty
+  def nonEmpty: Boolean = contests.nonEmpty || rounds.nonEmpty || accounts.nonEmpty || tokens.nonEmpty
 
   /** Whether `line` names one of these ids in a field of its kind. */
   def named(line: String): Boolean = LogIds.fields(line).exists {
     case (LogIds.Contest, id) => contests(id)
     case (LogIds.Round, id)   => rounds(id)
     case (LogIds.Account, id) => accounts(id)
+    case (LogIds.Token, id)   => tokens(id)
   }
 }
 
@@ -278,6 +311,7 @@ object LogIds {
   case object Contest extends Kind
   case object Round extends Kind
   case object Account extends Kind
+  case object Token extends Kind
 
   private val AccountKeys = Set("userid", "jurorid", "targetid", "rootid", "by", "startedby", "account")
 
@@ -287,6 +321,7 @@ object LogIds {
     if (k.endsWith("contestid") || k == "contest") Some(Contest)
     else if (k.endsWith("roundid") || k == "round") Some(Round)
     else if (k.endsWith("accountid") || AccountKeys(k)) Some(Account)
+    else if (k.endsWith("tokenid")) Some(Token)
     else None
   }
 

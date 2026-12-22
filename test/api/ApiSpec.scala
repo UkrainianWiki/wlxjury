@@ -34,7 +34,7 @@ import scala.concurrent.duration.Duration
 class ApiSpec extends AppDbSpec with JsonFormat with SerialGroup {
 
   override protected def serialReason: String =
-    "asserts the api_token_refused lines, which name no account, and that no line of any logger shows a token"
+    "asserts that no line of any logger shows a token, and the unknown tokens' refusals, which name no id"
 
   /** What [[setUp]] built: the two contests, the accounts' emails and the name of the contests the example
     * creates through the API, each the example's own.

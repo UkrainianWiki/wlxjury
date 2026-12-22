@@ -3,14 +3,16 @@ package testkit
 import ch.qos.logback.classic.joran.JoranConfigurator
 import ch.qos.logback.classic.{Level, Logger, LoggerContext}
 import org.slf4j.LoggerFactory
+import org.specs2.execute.{Typecheck, TypecheckError}
 import org.specs2.mutable.Specification
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.util.Try
 
 /** [[LogCapture]] itself: whose lines each capture keeps (two captures on threads of their own, each with its own ids'
-  * lines; a line without an id; the thread's own lines; every thread's), the levels of overlapping captures, the ids
-  * a line names ([[LogIds]]), a capture kept through a reset of logback, and an event's exception.
+  * lines; a line without an id; the thread's own lines; every thread's), the levels of overlapping captures, the
+  * statement lines on every thread's capture only, the ids a line names ([[LogIds]]), a capture kept through a reset
+  * of logback, and an event's exception.
   */
 class LogCaptureSpec extends Specification with SerialGroup {
   sequential
@@ -165,14 +167,26 @@ class LogCaptureSpec extends Specification with SerialGroup {
     }
   }
 
+  "ScalikeJDBC's statement lines" should {
+    "be taken by every thread's capture only, since sql sets the JVM's settings" in {
+      (Typecheck.typecheck("LogCapture.everyThread.sql(1)").isSuccess must beTrue) and
+        (Typecheck.typecheck("LogCapture.onThread.sql(1)").result must beLike { case TypecheckError(m) =>
+          m must contain("sql")
+        }) and
+        (Typecheck.typecheck("LogCapture.ids(accounts = Seq(1L)).sql(1)").result must beLike { case TypecheckError(m) =>
+          m must contain("sql")
+        })
+    }
+  }
+
   "the ids a line names" should {
-    import LogIds.{Account, Contest, Round}
+    import LogIds.{Account, Contest, Round, Token}
 
     "be its fields' ids by their keys' kind, lists too" in {
       LogIds.fields("authorization_denied ref=ab12 accountId=5 currentContestId=6 targetContestId=none " +
-        "roundId=7 byRoundId=8 byAccountId=9 jurorId=10,11 by=12 contest=13 round=14") ===
+        "roundId=7 byRoundId=8 byAccountId=9 jurorId=10,11 by=12 contest=13 round=14 tokenId=15") ===
         Seq(Account -> 5L, Contest -> 6L, Round -> 7L, Round -> 8L, Account -> 9L, Account -> 10L, Account -> 11L,
-          Account -> 12L, Contest -> 13L, Round -> 14L)
+          Account -> 12L, Contest -> 13L, Round -> 14L, Token -> 15L)
     }
 
     "never match a number of another kind or one outside an id's field" in {
@@ -183,7 +197,9 @@ class LogCaptureSpec extends Specification with SerialGroup {
         (ids.named("event contestId=123 contestId=112") must beFalse) and
         (ids.named("""event path="/contest/12/rounds" count=12 jobId=12 pageId=12""") must beFalse) and
         (ids.named("event contestId=12.5 contestId=12a contestId=12:3") must beFalse) and
-        (ids.named("event files=12:12:jury,12:13:jury from=12 to=12") must beFalse)
+        (ids.named("event files=12:12:jury,12:13:jury from=12 to=12") must beFalse) and
+        (ids.named("api_token_refused reason=revoked tokenId=12") must beFalse) and
+        (LogIds(Set.empty, Set.empty, Set.empty, tokens = Set(12)).named("api_token_refused tokenId=12") must beTrue)
     }
   }
 
