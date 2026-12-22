@@ -43,8 +43,8 @@ import scala.jdk.CollectionConverters._
   * of their answers, so that no example's answers reach the next; a truncate inside the body resets them as
   * well (not the refusals recorded). One
   * JVM-wide setting, for `sequential` specs: a fork runs its specs one after another, and each fork has its
-  * own shared app. Parallel runs: the fakes, like [[LiveWikimedia]]'s record of refusals, are JVM-wide state;
-  * examples that run at once in one JVM would need them per example.
+  * own shared app. Parallel runs: the fakes are JVM-wide state (unlike [[LiveWikimedia]]'s record of refusals, kept
+  * by scope); examples that run at once in one JVM would need them per example.
   */
 object SharedWikimedia {
 

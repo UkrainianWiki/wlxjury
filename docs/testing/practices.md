@@ -650,10 +650,11 @@ thread's stack, and `NestingGuardSpec` pins the list, so it only shrinks: today 
 column names (`SQLSyntaxSupport.columns`, once a table per JVM, on a connection of its own, at whichever query first
 needs them, so allowed whatever the specs' order). Production's pool (Play's) doesn't check; the mark costs it a
 thread-local counter per session. Not caught: work handed to another thread inside a session (the mark is the
-thread's); a refusal on a background thread after its example's scope ended (logged, then forgotten when the next
-scope starts); a spec's own `DB.localTx` (not marked); and the deliberate second connections of the lock-wait specs
-(`LockWaits`, `testkit.DbWrites`: root connections from `DriverManager`, not the pool). A spec that provokes a
-refusal on purpose forgets it (`NestedBorrows.forget()`, `NestingGuardSpec`).
+thread's); a refusal on a background thread after its example's scope ended (logged; it fails the scopes open at that
+moment, if any, §5.3's record by scope); a spec's own `DB.localTx` (not marked); and the deliberate second connections
+of the lock-wait specs (`LockWaits`, `testkit.DbWrites`: root connections from `DriverManager`, not the pool). A spec
+that provokes a refusal on purpose takes it on its own thread in `NestedBorrows.expecting { … }` (`NestingGuardSpec`),
+a scope whose refusals neither its example's scope nor another example's sees.
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
 ids start at 1,000,000, §2.1a) or on rows another spec left or didn't: the rows of the examples before it stay (§2.1a), so it reads its own. A
@@ -679,8 +680,9 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
   `RollbackDbSpec`) fails an example that returned after one ("N calls refused and caught: …"), so that
   a refusal the app turned into an error page or a job's error isn't hidden. A spec with an app of its
   own outside these (its own `GuiceApplicationBuilder`) or on `AppSpec` without them has no such check
-  (§5.3's "Not covered"). The outermost of these scopes
-  forgets them when it starts (a config's `testDbApp` included); a truncate inside the body keeps them.
+  (§5.3's "Not covered"). A scope sees only the refusals recorded while it is open, on its own thread
+  or on one outside any scope (§5.3's record by scope); nothing clears them, and a truncate inside the
+  body keeps them.
   `ProductionFilters`' shared app and `OwnApp` also forget their caches of Wikimedia's answers before
   each example, as the shared app does.
 - **The reset:** what runs before each example (`SharedTestDb.beforeExample`: `DbSpec`'s,
@@ -693,9 +695,9 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
   `testDbApp`) resets the fakes as well: set them again after it (`SharedWikimedia.set`).
 - **Sequential specs only:** the setting is JVM-wide, so `testDbAppFaking` is for a `sequential`
   spec (`AppDbSpec` is); a fork runs its specs one after another by default, and each fork has its own shared
-  app. So is the record of refusals (and the scopes' depth): examples or specs that run at once in one JVM
-  (`-Dwlxjury.test.specs-in-flight`, §8.5) would need both per example (a parallel-runs item; the first
-  measurement at 4 specs in flight is in the explicit-sessions plan's `parallel-specs` row).
+  app. Examples or specs that run at once in one JVM (`-Dwlxjury.test.specs-in-flight`, §8.5) would need
+  the fakes per example (a parallel-runs item; the measurements at 4 specs in flight are in the
+  explicit-sessions plan's `parallel-specs` row). The record of refusals is kept by scope already (§5.3).
 - **The apps of their own refuse too:** a per-test app, an `OwnDbApp` and `ProductionFilters`' apps
   bind the same swappable sources under their overrides (`SharedWikimedia.under`): a source a spec
   overrides is its fake, the rest refuse without one. A spec that binds something else keeps
@@ -711,7 +713,7 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
 
 `testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, the
 reset, the refusals (each source, the apps of their own, the bots at once and once, the thumbnail
-downloads, a caught refusal, also after a truncate) and the live sources when a flag is set (through
+downloads, a caught refusal, also after a truncate, one on a thread outside any scope) and the live sources when a flag is set (through
 `delegateWhen`, without setting one); a flagged run skips it.
 *Why:* an app built only to swap Commons cost about 0.2 s, and the suite built 235 of them
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "For `swappable-commons-source`").
@@ -746,8 +748,6 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `AllDedupeKey`, `AuthorNormalizeHandler.newJob` / `DedupeKey`, `FirstUploadBackfillHandler.newJob`,
   `ReuseScanHandler.newJob` / `DedupeKey` / `latest` / `latestDone`) or by its route (a reverse route, or its path
   as a string): another spec's job of the kind would hold the key, or be the latest one read;
-- **a JVM-wide record of the shared fixtures cleared** (`NestedBorrows.forget`, `LiveWikimedia.forget`): the
-  refusals of another spec in the same JVM go with it;
 - **what the scan can't see,** each in `SerialGroupSpec.Unseen` with what it is: none since
   `cleanup-per-fork` (`JobFollowUpSpec`, whose follow-ups read every job and queue a fixed dedupe key, cleans
   before each example, which the scan sees). Whole-table assertions that can be scoped to the example's own rows are
@@ -1055,6 +1055,19 @@ Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
   and downloads through: JVM-wide, while the flag is set, for the whole run (the flagged runs carry only
   the live specs above; `SharedWikimediaSpec` skips itself there); anonymous as ever (§5.1).
   `ImportScaleSpec` runs on a fake Commons and needs no live access.
+- **The record is kept by scope** (`testkit.RefusalRecord`, the nesting guard's too, §2.4a; the explicit-sessions
+  plan's `parallel-specs`), not JVM-wide, so that specs in flight (§8.5) neither fail on each other's refusals nor
+  lose their own. Nothing is cleared: a scope sees what is recorded while it is open, never what came before.
+  - A refusal on a thread inside a scope (the example's own: the scope marks it, a thread-local stack of scopes)
+    reaches that thread's scopes only, the ones it is nested in included.
+  - One on a thread outside any scope (Play's dispatchers, which run a request's action; a job's executor; a
+    `Future`; an example's thread outside a scope) can't be attributed: it fails every scope open at that moment,
+    and the failure names the thread and says that an example running at the same time may have caused it. It is
+    still a missing fake, of whichever example made the call; at one spec at a time it is the example's own.
+  - An example that provokes a refusal on purpose (to test the guard or a page's error) takes it on its own thread
+    in `LiveWikimedia.expecting { … }`, which returns the calls refused in it; no scope around it, and no other
+    example's, sees them (`SharedWikimediaSpec`). One provoked on another thread can't be taken so.
+  `testkit.RefusalRecordSpec` holds the rules on threads of its own, with a record of each example's own.
 - **What a spec takes:** one whose request runs an import or a distribution job (jobs run inline) or
   asks Commons on the request's thread takes the fakes it needs, or
   `testDbAppFaking(SharedWikimedia.Fakes.offline)` or `testDbAppWith(services.NoLiveWikimedia.bindings: _*)`

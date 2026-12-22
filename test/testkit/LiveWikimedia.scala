@@ -19,10 +19,8 @@ import services.imports.{
   NameProbe
 }
 
-import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.duration.FiniteDuration
 import scala.concurrent.{ExecutionContext, Future}
-import scala.jdk.CollectionConverters._
 
 /** The tests' live Wikimedia: refused unless a flag of testing practices §5.3 allows it.
   *
@@ -41,9 +39,11 @@ import scala.jdk.CollectionConverters._
   * the flag is set (the flagged runs carry only §5.3's live specs); the bots are anonymous there as everywhere
   * (§5.1).
   *
-  * Parallel runs: the record ([[refusals]], the scopes' depth) is JVM-wide, as [[SharedWikimedia]]'s fakes
-  * are: right while a fork runs one spec, and its examples, one at a time. Examples that run at once in one
-  * JVM would need it per example (a thread's or a scope's own record).
+  * Parallel runs: the record is kept by example scope ([[RefusalRecord]]), not JVM-wide: a refusal on an example's
+  * own thread fails that example only; one on a thread outside any scope (Play's dispatchers, a job's executor)
+  * fails every example open at the moment, and says that one running at the same time may have caused it. An
+  * example that expects a refusal takes it in [[expecting]], so that no other sees it. [[SharedWikimedia]]'s
+  * fakes are still JVM-wide.
   */
 object LiveWikimedia {
 
@@ -65,10 +65,14 @@ object LiveWikimedia {
   /** A source's refusal: `source` (Commons, the monument lists, the category files) and `call`. */
   final class Refused(val source: String, val call: String) extends IllegalStateException(message(source, call))
 
-  private val refused = new ConcurrentLinkedQueue[String]
+  /** The refusals a scope's failure names: the first ones; the rest are counted. */
+  val Kept = 100
+
+  /** The refusals, by example scope ([[RefusalRecord]]): each a call, `source.call`. */
+  private val byScope = new RefusalRecord[String](Kept)
 
   private def record(source: String, call: String): Unit = {
-    refused.add(s"$source.$call")
+    byScope.record(s"$source.$call")
     logger.error(message(source, call))
   }
 
@@ -81,40 +85,32 @@ object LiveWikimedia {
   /** Records and throws the refusal of `source`'s `call`. */
   def refuse(source: String, call: String): Nothing = throw refusal(source, call)
 
-  /** The calls refused since the last [[forget]], in order. */
-  def refusals: Seq[String] = refused.asScala.toSeq
+  /** The refusals recorded in this JVM, in a scope or not. */
+  def recorded: Long = byScope.recorded
 
-  /** Forgets the refusals: the start of a [[checked]] scope; and an example that expects its own. */
-  def forget(): Unit = refused.clear()
-
-  private var depth = 0
-
-  /** `body`, an example's scope (`testDbApp`, `testDbAppFaking`, `testDbAppWith`, a config's `testDbApp`, an
-    * `OwnDbApp`'s call, `readApp`, `ProductionFilters`' apps): the refusals forgotten when the outermost scope
-    * starts, and [[requireNoneRefused]] once `body` returns. A cleanup inside `body` (a truncate) keeps them.
+  /** `body`, an example's scope (the bases' `around`; `testDbApp`, `testDbAppFaking`, `testDbAppWith`, a config's
+    * `testDbApp`, an `OwnDbApp`'s call, `readApp`, `ProductionFilters`' apps): fails once `body` returns if a call was
+    * refused while it ran, on its own thread or on one outside any scope ([[RefusalRecord]]), whose code caught the
+    * refusal. A cleanup inside `body` (a truncate) keeps them.
     */
   def checked[T](body: => T): T = {
-    // the forget inside the lock: a scope entered meanwhile starts after it, and its refusals stay
-    synchronized {
-      depth += 1
-      if (depth == 1) forget()
+    val (result, seen) = byScope.checked(body)
+    if (!seen.isEmpty) {
+      val calls = seen.first.map(_.what)
+      throw new IllegalStateException(
+        s"live Wikimedia reached without a fake (${seen.total} calls refused and caught: " +
+          s"${calls.distinct.mkString(", ")}${seen.outsideNote}): set SharedWikimedia fakes or Fakes.offline " +
+          "(testing §5.3)")
     }
-    try {
-      val result = body
-      requireNoneRefused()
-      result
-    } finally synchronized { depth -= 1 }
+    result
   }
 
-  /** Fails if a call was refused since the last [[forget]]: at the end of a [[checked]] scope that returned, whose
-    * code caught the refusal.
+  /** `body`, whose refusals the example expects (provokes on purpose, on its own thread): its result, and the calls
+    * refused in it, in order, which no scope around it sees.
     */
-  def requireNoneRefused(): Unit = {
-    val calls = refusals
-    if (calls.nonEmpty)
-      throw new IllegalStateException(
-        s"live Wikimedia reached without a fake (${calls.size} calls refused and caught: " +
-          s"${calls.distinct.mkString(", ")}): set SharedWikimedia fakes or Fakes.offline (testing §5.3)")
+  def expecting[T](body: => T): (T, Seq[String]) = {
+    val (result, seen) = byScope.expecting(body)
+    (result, seen.first.map(_.what))
   }
 
   /** Commons without a fake: every call refused. Its batch size is the anonymous one, which asks nothing. */

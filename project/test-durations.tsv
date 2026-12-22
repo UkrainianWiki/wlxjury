@@ -468,6 +468,7 @@
 0.0	testkit.LogCaptureSpec
 0.0	testkit.PageLoadsSpec
 0.0	testkit.ReadOnlyFixtureBaseSpec
+0.3	testkit.RefusalRecordSpec
 4.8	testkit.SerialGroupSpec
 1.8	testkit.SharedWikimediaSpec
 2.6	testkit.SpecBasesSpec

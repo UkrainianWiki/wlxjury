@@ -1,10 +1,9 @@
 package db.scalikejdbc
 
 import play.api.Logger
+import testkit.RefusalRecord
 
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
-import scala.jdk.CollectionConverters._
 
 /** The nesting guard's refusals (the explicit-sessions plan's `nesting-guard`; testing practices §2.4a): the tests'
   * pool ([[HikariTestPool]]) refuses a borrow from a thread inside a session of the runner ([[OpenSessions]]), a
@@ -12,8 +11,9 @@ import scala.jdk.CollectionConverters._
   * [[Refused]] and is recorded: an example that caught one (an error page, a job's error, a `Try`) fails at its end
   * ([[checked]]), as [[testkit.LiveWikimedia]]'s refusals do.
   *
-  * Parallel runs: the record is JVM-wide, as [[testkit.LiveWikimedia]]'s is; a refusal fails its own example where
-  * it is thrown, and may fail an example running at once beside it where it is caught.
+  * Parallel runs: the record is kept by example scope ([[RefusalRecord]]), as [[testkit.LiveWikimedia]]'s is: a
+  * refusal on an example's own thread fails that example only; one on a thread outside any scope fails every example
+  * open at the moment. An example that provokes one on purpose takes it in [[expecting]].
   */
 object NestedBorrows {
 
@@ -58,50 +58,34 @@ object NestedBorrows {
   /** The refusals kept for a scope's failure: the first ones; the rest are counted. */
   val Kept = 100
 
-  private val refused = new ConcurrentLinkedQueue[Refused]
-  private val refusedCount = new AtomicLong
+  /** The refusals, by example scope ([[RefusalRecord]]). */
+  private val byScope = new RefusalRecord[Refused](Kept)
 
   /** Records the refusal of a borrow from the current thread, to be thrown. */
   def refusal(): Refused = {
     val r = new Refused
-    if (refusedCount.incrementAndGet() <= Kept) refused.add(r)
+    byScope.record(r)
     logger.error(Message, r)
     r
   }
 
-  /** The refusals since the last [[forget]], in order: the first [[Kept]]. */
-  def refusals: Seq[Refused] = refused.asScala.toSeq
-
-  /** Forgets the refusals: the start of a [[checked]] scope; and an example that expects its own. */
-  def forget(): Unit = synchronized {
-    refused.clear()
-    refusedCount.set(0)
-  }
-
-  private var depth = 0
-
-  /** `body`, an example's scope: the refusals forgotten when the outermost scope starts, and [[requireNoneRefused]]
-    * once `body` returns.
+  /** `body`, an example's scope: fails once `body` returns if a borrow was refused while it ran, on its own thread or
+    * on one outside any scope ([[RefusalRecord]]), caught or not, so its code (or another thread's) caught the
+    * refusal. The first refusal is the cause, with its stack.
     */
   def checked[T](body: => T): T = {
-    synchronized {
-      depth += 1
-      if (depth == 1) forget()
-    }
-    try {
-      val result = body
-      requireNoneRefused()
-      result
-    } finally synchronized { depth -= 1 }
+    val (result, seen) = byScope.checked(body)
+    if (!seen.isEmpty)
+      throw new IllegalStateException(
+        s"${seen.total} nested borrows refused (caught or not${seen.outsideNote}): $Message", seen.first.head.what)
+    result
   }
 
-  /** Fails if a borrow was refused since the last [[forget]], caught or not: at the end of a [[checked]] scope that
-    * returned, so its code caught the refusal (or another thread's code did). The first refusal is the cause, with
-    * its stack.
+  /** `body`, whose refusals the example expects (provokes on purpose, on its own thread): its result, and the
+    * refusals in it, in order (the first [[Kept]]), which no scope around it sees.
     */
-  def requireNoneRefused(): Unit = {
-    val all = refusals
-    if (all.nonEmpty)
-      throw new IllegalStateException(s"${refusedCount.get} nested borrows refused (caught or not): $Message", all.head)
+  def expecting[T](body: => T): (T, Seq[Refused]) = {
+    val (result, seen) = byScope.expecting(body)
+    (result, seen.first.map(_.what))
   }
 }

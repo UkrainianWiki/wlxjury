@@ -3,7 +3,7 @@ package platform
 
 import scalikejdbc._
 import testkit.Unique
-import testkit.{DbSpec, ExampleScope, SerialGroup}
+import testkit.{DbSpec, ExampleScope}
 
 import scala.util.Try
 
@@ -11,11 +11,10 @@ import scala.util.Try
   * ([[HikariTestPool]]) refuses a borrow from a thread inside a session of the runner ([[PoolTxRunner]]'s
   * transactions, reads and auto-commit sessions, its quiet ones) or an example's own transaction
   * ([[AutoRollbackDb]]), and an example that caught a refusal fails at its end ([[ExampleScope]]). Each example
-  * that provokes a refusal forgets it ([[NestedBorrows.forget]]), so that its own scope passes.
+  * that provokes a refusal takes it in a scope of its own ([[NestedBorrows.expecting]]), on its own thread, so that
+  * neither its example's scope nor another example's sees it.
   */
-class NestingGuardSpec extends DbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "provokes the nesting guard's refusals and clears its JVM-wide record of them"
+class NestingGuardSpec extends DbSpec {
 
   private val tx: TxRunner = PoolTxRunner
 
@@ -24,9 +23,11 @@ class NestingGuardSpec extends DbSpec with SerialGroup {
   /** A statement on an auto session: a connection of its own, borrowed for it. */
   private def autoOne(): Int = one(AutoSession)
 
-  private def refused[A](body: => A) =
-    try body must throwA[NestedBorrows.Refused]
-    finally NestedBorrows.forget()
+  /** `body` refused once, the refusal thrown and recorded, and taken as expected. */
+  private def refused[A](body: => A) = {
+    val (thrown, recorded) = NestedBorrows.expecting(body must throwA[NestedBorrows.Refused])
+    thrown and (recorded must haveSize(1))
+  }
 
   "the tests' pool" should {
 
@@ -45,8 +46,7 @@ class NestingGuardSpec extends DbSpec with SerialGroup {
 
     "leave the transaction refused in, which goes on on its own connection" in {
       val inside = tx.read { implicit s =>
-        val caught = Try(autoOne())
-        NestedBorrows.forget()
+        val (caught, _) = NestedBorrows.expecting(Try(autoOne()))
         (caught.isFailure, one)
       }
       inside === ((true, 1))
@@ -64,10 +64,9 @@ class NestingGuardSpec extends DbSpec with SerialGroup {
 
     "refuse an auto session's statement inside an example's own rolled-back transaction" in {
       var inside: Try[Int] = null
-      new AutoRollbackDb {
+      NestedBorrows.expecting(new AutoRollbackDb {
         inside = Try(autoOne())
-      }
-      NestedBorrows.forget()
+      })
       (inside.failed.toOption must beSome(beAnInstanceOf[NestedBorrows.Refused])) and (autoOne() === 1)
     }
 
@@ -85,8 +84,7 @@ class NestingGuardSpec extends DbSpec with SerialGroup {
     }
 
     "fail an example's scope whose code caught a refusal" in {
-      val scope = Try(ExampleScope.checked(Try(tx.read(_ => autoOne())).isFailure))
-      NestedBorrows.forget()
+      val (scope, _) = NestedBorrows.expecting(Try(ExampleScope.checked(Try(tx.read(_ => autoOne())).isFailure)))
       scope.failed.toOption.map(_.getCause) must beSome(beAnInstanceOf[NestedBorrows.Refused])
     }
   }

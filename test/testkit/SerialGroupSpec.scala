@@ -69,8 +69,6 @@ class SerialGroupSpec extends Specification {
         (scan.facilities("controllers.round.jurors.RoundJurorChangesSpec").keySet must
           contain(Facility.Truncates.label)) and
         (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
-        (scan.facilities("db.scalikejdbc.platform.NestingGuardSpec").keySet must
-          contain(Facility.ForgetsRecord.label)) and
         (scan.facilities("db.scalikejdbc.image.ImageSpec").keySet must contain(Facility.CleansEachExample.label)) and
         (scan.facilities("db.scalikejdbc.user.ContestSpec").keySet must contain(Facility.CleansEachExample.label))
     }
@@ -201,13 +199,6 @@ object SerialGroupSpec {
       case Text(t)                                                     => RootJobPaths.exists(t.startsWith)
     }
 
-    /** A JVM-wide record of the shared fixtures cleared: the nesting guard's refusals or the refused calls to live
-      * Wikimedia, which another spec's examples in the same JVM add to and are checked against.
-      */
-    val ForgetsRecord = refs("clears a JVM-wide record (NestedBorrows or LiveWikimedia)") {
-      case Call("db/scalikejdbc/NestedBorrows$" | "testkit/LiveWikimedia$", "forget", _) => true
-    }
-
     /** The cleanup before each example ([[CleanTablesEachExample]], or a munit suite's
       * `AutoRollbackMunitDb.cleanTablesReason`): the spec says why, in a `cleanTablesReason` of its own, and its
       * cleanup deletes the rows of any example beside it (testing practices §2.1a).
@@ -225,7 +216,7 @@ object SerialGroupSpec {
 
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler, RootJob, ForgetsRecord, CleansEachExample)
+        Scheduler, RootJob, CleansEachExample)
   }
 
   private def describe(r: Ref): String = r match {

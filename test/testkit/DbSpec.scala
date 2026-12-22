@@ -45,8 +45,8 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
   * test-cost plan's §12), until the package's fixtures take the ids the database assigns (the explicit-sessions
   * plan's `parallel-specs`). A spec that reads committed data (a DAO method on `autoSession`) extends
   * [[DbSpec]] instead: a rolled-back transaction is invisible to it (testing practices §2.1). Each example is
-  * a scope of [[LiveWikimedia.checked]], as [[DbSpec]]'s (its record is JVM-wide: for a spec whose examples
-  * overlap, a caught refusal may fail another of them).
+  * a scope of [[LiveWikimedia.checked]], as [[DbSpec]]'s (kept by scope, [[RefusalRecord]]: a refusal on an
+  * example's own thread fails only that example).
   */
 abstract class RollbackDbSpec extends Specification with TestDb with BeforeAll with AroundEach {
   sequential
