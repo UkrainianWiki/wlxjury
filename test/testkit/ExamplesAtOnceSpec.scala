@@ -8,8 +8,10 @@ import testkit.ClassRefs.{Call, ClassInfo, MethodInfo, Text}
   * [[ExamplesAtOnce.parallelReason]] of its own or a base's. And a spec that says `sequential` under a base that
   * gives such a reason (a base converted to examples at once) keeps it only with a reason of its own
   * ([[SequentialExamples.sequentialReason]], or its serial group's or cleanup's). Read from the compiled test classes'
-  * bytecode ([[ClassRefs]]): a call of specs2's `sequential` in the spec's class or a test class it extends, and the
-  * reasons' methods, each a one-line string literal; never the sources, and no spec is run or initialised.
+  * bytecode ([[ClassRefs]]): a call of specs2's `sequential` in the body of the spec's class or of a test class it
+  * extends (its constructor, a trait's or an object's initialiser, or an acceptance spec's `is`), and the reasons'
+  * methods, each a one-line string literal; never the sources, and no spec is run or initialised. A spec written as
+  * an `object` counts too (its class `Name$`), as specs2 runs those as well.
   *
   * Written for both ends of the explicit-sessions plan's `parallel-specs`: today the bases say `sequential` and give
   * no reason; a package's PR that converts a base drops its `sequential` and gives it a `parallelReason`, and this
@@ -18,7 +20,7 @@ import testkit.ClassRefs.{Call, ClassInfo, MethodInfo, Text}
 class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
   import ExamplesAtOnceSpec._
 
-  override protected def parallelReason: String = "reads compiled classes once into a lazy value; examples only read"
+  override protected def parallelReason: String = "scans the compiled classes once; its examples share only caches"
 
   private lazy val scan = new Scan(ClassRefs.testClasses)
 
@@ -61,7 +63,16 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
         (problem(classOf[KeepsSequentialWithReason]) must beNone) and
         (problem(classOf[KeepsSequentialAsSerial]) must beNone) and
         (problem(classOf[KeepsSequentialComputed]) must
-          beSome(startWith("a sequentialReason that is not a string literal")))
+          beSome(startWith("a sequentialReason that is not a string literal"))) and
+        (problem(AtOnceObject.getClass) must beSome(startWith("runs its examples at once with no reason"))) and
+        (problem(SequentialObject.getClass) must beNone) and
+        (problem(classOf[SequentialOnlyInAMethod]) must beSome(startWith("runs its examples at once with no reason")))
+    }
+
+    "take a spec written as an object, and no nested class" in {
+      (Seq("a/BSpec", "a/b/CSpec$", "CSpec").filterNot(topLevel) must beEmpty) and
+        (Seq("a/BSpec$Inner", "a/BSpec$Inner$", "a/BSpec$$anon$1", "a/BSpec$$anonfun$1").filter(topLevel) must
+          beEmpty)
     }
   }
 }
@@ -72,6 +83,18 @@ object ExamplesAtOnceSpec {
   private val Sequential = ("sequential", "()Lorg/specs2/main/Arguments;")
 
   private val StringGetter = "()Ljava/lang/String;"
+
+  /** Where a spec's body is in its bytecode: a class's constructor, a trait's initialiser, an object's (its
+    * constructor or its static initialiser), and an acceptance spec's `is`. A call in another method, which may never
+    * run, doesn't make the spec sequential.
+    */
+  private val BodyMethods = Set("<init>", "<clinit>", "$init$", "is")
+
+  /** A top-level class (`a/b/C`) or object (`a/b/C$`), not a nested one, an anonymous one or a lambda's. */
+  private[testkit] def topLevel(name: String): Boolean = {
+    val simple = name.substring(name.lastIndexOf('/') + 1)
+    !simple.stripSuffix("$").contains('$')
+  }
 
   /** The reasons a spec that says `sequential` may give for it under a converted base. */
   private val SequentialReasons = Seq("sequentialReason", "serialReason", "cleanTablesReason")
@@ -84,16 +107,21 @@ object ExamplesAtOnceSpec {
     private def internal(name: String): String = name.replace('.', '/')
     private def external(name: String): String = name.replace('/', '.')
 
-    /** The concrete top-level specs2 specs, by name (`a.b.CSpec`). */
+    /** The concrete top-level specs2 specs, by their classes' names: `a.b.CSpec`, and `a.b.CSpec$` for one written as
+      * an `object`.
+      */
     lazy val specs: Seq[String] = classes.values.toSeq.filter { c =>
-      !c.isAbstract && !c.name.contains("$") && specBase.isAssignableFrom(Class.forName(external(c.name), false, loader))
+      !c.isAbstract && topLevel(c.name) &&
+        specBase.isAssignableFrom(Class.forName(external(c.name), false, loader))
     }.map(c => external(c.name)).sorted
 
-    /** Whether the class itself (not a parent) calls `sequential` in its code. */
-    def saysSequential(name: String): Boolean = classes.get(internal(name)).exists(_.methods.exists(_.refs.exists {
-      case Call(_, n, d) => (n, d) == Sequential
-      case _             => false
-    }))
+    /** Whether the class itself (not a parent) calls `sequential` in its body. */
+    def saysSequential(name: String): Boolean =
+      classes.get(internal(name)).exists(_.methods.exists(m =>
+        BodyMethods(m.method.name) && m.refs.exists {
+          case Call(_, n, d) => (n, d) == Sequential
+          case _             => false
+        }))
 
     /** The nearest of the spec and the test classes it extends that says `sequential`, if one does. */
     def sequential(spec: String): Option[String] =

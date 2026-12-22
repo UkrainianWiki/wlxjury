@@ -17,6 +17,22 @@ object ExamplesAtOnceProbes {
     "a" >> ok
   }
 
+  /** A spec written as an `object`: specs2 runs those too. */
+  object AtOnceObject extends Specification {
+    "a" >> ok
+  }
+
+  object SequentialObject extends Specification {
+    sequential
+    "a" >> ok
+  }
+
+  /** `sequential` in a method of its own, which nothing calls: its examples run at once. */
+  class SequentialOnlyInAMethod extends Specification {
+    def never(): Unit = { val _ = sequential }
+    "a" >> ok
+  }
+
   abstract class SequentialBase extends Specification {
     sequential
   }

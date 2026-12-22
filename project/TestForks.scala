@@ -324,17 +324,17 @@ object TestForks {
   def specs2Threads(inFlight: Int): Option[Int] =
     if (inFlight <= 1) None else Some(math.max(4, 2 * inFlight))
 
-  /** specs2's arguments without `sequential` (`sequential true`, or the flag alone), wherever it is among them:
+  /** specs2's arguments without the pair `sequential true`, wherever it is among them:
     * Play's sbt plugin adds `sequential true` to specs2's arguments (`PlaySettings`: `sequential`, `true`,
     * `junitxml`, `console`), which runs every spec's examples one after another whatever the spec says. The build
     * drops it (decided 2026-12-22, `play-sequential`), and each spec says `sequential` itself, or why its examples
-    * may run at once (`testkit.ExamplesAtOnceSpec`). The other arguments stay, in their order.
+    * may run at once (`testkit.ExamplesAtOnceSpec`). Only that pair: a `sequential` alone may be another argument's
+    * value (`ex sequential`). The other arguments stay, in their order.
     */
   def withoutSequential(args: Seq[String]): Seq[String] = args match {
-    case Seq()                                                              => Seq()
-    case Seq("sequential", value, rest @ _*) if Set("true", "false")(value) => withoutSequential(rest)
-    case Seq("sequential", rest @ _*)                                       => withoutSequential(rest)
-    case Seq(arg, rest @ _*)                                                => arg +: withoutSequential(rest)
+    case Seq()                                => Seq()
+    case Seq("sequential", "true", rest @ _*) => withoutSequential(rest)
+    case Seq(arg, rest @ _*)                  => arg +: withoutSequential(rest)
   }
 
   /** The test frameworks the build runs the specs through: specs2's and munit's own, each spec in a slot of the

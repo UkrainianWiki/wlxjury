@@ -826,8 +826,10 @@ and wait on purpose) says `sequential` with a reason: `testkit.SequentialExample
 and a spec that is says why.
 
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
-and fails a specs2 spec that runs its examples at once (no call of specs2's `sequential` in it or a test class it
-extends) without a `parallelReason` of its own or a base's; one that says `sequential` beside a `parallelReason`
+and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in
+the body of it or of a test class it extends: a constructor, a trait's or an object's initialiser, or an acceptance
+spec's `is`; a call in another method, which may never run, doesn't count) without a `parallelReason` of its own or
+a base's; one that says `sequential` beside a `parallelReason`
 without a reason to keep it; and a reason that isn't a one-line string literal. Its probes
 (`testkit.ExamplesAtOnceProbes`, compiled, never run) cover today's bases and a converted one, so a package's PR
 switches a base over without changing the guard. `testkit.ExamplesAtOnceRunSpec` holds the build to it: its two
@@ -1234,7 +1236,7 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   reports, and commit it. Or take a master push's CI run instead of a local one: its `sbt test` job uploads the
   reports (the artifact `test-reports-0-attempt-1`, MariaDB 10.6; `gh run download <run> -n <artifact>`); copy its
   `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-22
-  from master `af934664`'s, 3 forks on CI's 4 cores: each spec's time there, not one fork's). A stale file only unbalances the forks. The build names no spec but
+  from a CI run of master `bc1d5162` with the explicit-sessions plan's `parallel-specs` first PR, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs). A stale file only unbalances the forks. The build names no spec but
   `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
   `testOnly`'s filter.
 - **The serial group first:** each group runs its specs of the serial group (§2.7) first, one after another,

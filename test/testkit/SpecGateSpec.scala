@@ -1,5 +1,6 @@
 package testkit
 
+import org.specs2.execute.Skipped
 import org.specs2.mutable.Specification
 import sbt.testing.{Event, EventHandler, Logger, Selector, Status, SubclassFingerprint, SuiteSelector, TaskDef}
 import testkit.SpecGateProbes.Ran
@@ -197,7 +198,11 @@ class SpecGateSpec extends Specification with SerialGroup {
 
   "the framework" should {
     "run this spec, of the serial group, through the JVM's gate, alone (the build's frameworks)" in {
-      (SpecGate.jvm.heldAlone must beTrue) and (SpecGate.jvm.inFlight must_== SpecGate.specsInFlight)
+      // Only sbt's forked runner (sbt.ForkMain) takes the build's frameworks; another runner (IntelliJ's) runs the
+      // spec through specs2's own, so the gate isn't held there and the example is skipped.
+      val bySbt = Thread.getAllStackTraces.values.asScala.exists(_.exists(_.getClassName.startsWith("sbt.ForkMain")))
+      if (!bySbt) Skipped("not run by sbt's forked runner, which alone takes the build's frameworks")
+      else ((SpecGate.jvm.heldAlone must beTrue) and (SpecGate.jvm.inFlight must_== SpecGate.specsInFlight)).toResult
     }
 
     "tell a spec of the serial group by its class, without initialising it" in {

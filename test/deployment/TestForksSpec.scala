@@ -285,8 +285,9 @@ class TestForksSpec extends Specification {
         Seq("junitxml", "console")) and
         (TestForks.withoutSequential(Seq("junitxml", "sequential", "true", "console")) must_==
           Seq("junitxml", "console")) and
-        (TestForks.withoutSequential(Seq("console", "sequential")) must_== Seq("console")) and
-        (TestForks.withoutSequential(Seq("sequential", "false", "xonly")) must_== Seq("xonly")) and
+        (TestForks.withoutSequential(Seq("ex", "sequential", "console")) must_== Seq("ex", "sequential", "console")) and
+        (TestForks.withoutSequential(Seq("sequential", "false", "xonly")) must_== Seq("sequential", "false",
+          "xonly")) and
         (TestForks.withoutSequential(Seq("specs2ThreadsNb", "8", "junitxml")) must_==
           Seq("specs2ThreadsNb", "8", "junitxml"))
     }

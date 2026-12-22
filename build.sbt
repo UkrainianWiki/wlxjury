@@ -703,12 +703,13 @@ lazy val testSpecsInFlight: Int =
 // Play's sbt plugin gives specs2 `sequential true`, which ran every spec's examples one after another; it is
 // dropped (play-sequential, decided 2026-12-22), and each spec says `sequential` itself or why its examples
 // may run at once (testkit.ExamplesAtOnceSpec). specs2's arguments go to the gated framework, without it.
-// sbt's other frameworks stay as they were (this build has no spec of theirs).
-Test / testFrameworks := (Test / testFrameworks).value.filterNot(
-  Set(TestFrameworks.Specs2, TestFrameworks.MUnit)) ++ Seq(
-  new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework),
-  new TestFramework(wlxjury.build.TestForks.GatedMunitFramework)
-)
+// The two take specs2's and munit's places in sbt's list, which keeps its order (sbt gives a class to the
+// first framework in the list whose fingerprint matches it); sbt's other frameworks stay as they were.
+Test / testFrameworks := (Test / testFrameworks).value.map {
+  case TestFrameworks.Specs2 => new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework)
+  case TestFrameworks.MUnit  => new TestFramework(wlxjury.build.TestForks.GatedMunitFramework)
+  case other                 => other
+}
 Test / testOptions := {
   val gated = new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework)
   val threads = wlxjury.build.TestForks.specs2Threads(testSpecsInFlight).toSeq
