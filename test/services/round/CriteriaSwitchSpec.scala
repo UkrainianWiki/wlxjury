@@ -12,6 +12,7 @@ import java.io.File
   * criteria off.
   */
 class CriteriaSwitchSpec extends Specification {
+  sequential
 
   private def hocon(text: String): Configuration = Configuration(ConfigFactory.parseString(text))
 

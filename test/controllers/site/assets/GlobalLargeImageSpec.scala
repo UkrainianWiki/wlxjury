@@ -8,6 +8,7 @@ import org.specs2.mutable.Specification
   * server's proxy.
   */
 class GlobalLargeImageSpec extends Specification {
+  sequential
 
   private val Upload = "https://upload.wikimedia.org/wikipedia/commons"
 

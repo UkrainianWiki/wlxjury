@@ -11,6 +11,7 @@ import java.time.Instant
   * never proposed with why. No database.
   */
 class SeriesProposalsSpec extends Specification {
+  sequential
 
   private var next = 0L
   private def c(name: String, year: Int, country: String, series: Option[Long] = None, retired: Boolean = false) = {

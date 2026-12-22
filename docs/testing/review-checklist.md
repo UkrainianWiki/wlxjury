@@ -41,6 +41,10 @@ For every change with tests, and every change that should have them. Each line p
   app of its own, cleans the tables inside an example or reads the whole server extends
   `testkit.SerialGroup` with a one-line reason (`SerialGroupSpec` holds the list to the code); a long spec with
   one such example moves it to a spec of its own rather than making all its examples serial (§2.7).
+- [ ] A new specs2 spec says `sequential` (through its base, or in its body if it extends `Specification` or
+  `PlaySpecification`), or is a pure spec of values with a one-line `parallelReason` (`testkit.ExamplesAtOnce`);
+  a spec that keeps `sequential` under a converted base gives a `sequentialReason`. When in doubt, `sequential`
+  (`ExamplesAtOnceSpec` holds it to the code, §2.7a).
 - [ ] The spec is fork-safe: no fixed path another spec reads, no fixed port, nothing another spec
   must have done first in its JVM. It sets up the state it needs itself (a group of its own is
   another JVM and doesn't help) and takes unique resources; a spec that must have a shared

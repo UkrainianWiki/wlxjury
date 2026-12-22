@@ -24,6 +24,7 @@ import play.api.test.Helpers.GET
   * [[controllers.gallery.comments.CommentsByPersonDbSpec]], [[controllers.gallery.comments.CommentsFilterDbSpec]]).
   */
 class RoundListUrlsUnitSpec extends Specification {
+  sequential
 
   private val ContestId = 3L
   private val R = 7L

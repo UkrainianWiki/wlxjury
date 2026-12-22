@@ -6,6 +6,7 @@ import org.specs2.mutable.Specification
 
 /** The titles of a pasted list of files, in the forms people paste them. */
 class FileTitlesSpec extends Specification {
+  sequential
 
   "FileTitles.title" should {
 

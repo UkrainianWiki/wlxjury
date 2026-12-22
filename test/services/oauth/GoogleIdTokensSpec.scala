@@ -21,6 +21,7 @@ import scala.util.Try
   * [[ProvidersSpec]] checks that a sign-in goes through this check.
   */
 class GoogleIdTokensSpec extends Specification {
+  sequential
 
   private val key: RSAKey = new RSAKeyGenerator(2048).keyID("test-key").generate()
   private val issuer = "https://issuer.example"

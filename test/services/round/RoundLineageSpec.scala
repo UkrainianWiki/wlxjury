@@ -14,6 +14,7 @@ import views.TrackChip
   * and name roots, missing previous rounds, a cycle, the tracks' order and the spines.
   */
 class RoundLineageSpec extends Specification {
+  sequential
 
   private val Prefix = "Category:WLM 2026 in Ukraine - "
 

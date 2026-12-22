@@ -11,6 +11,7 @@ import services.TopNCandidates._
   * for a region, and each reason's message arguments.
   */
 class TopNCandidatesSpec extends Specification {
+  sequential
 
   /** Rated files of these scores (best first), their keys the score alone (ties by the score, decided
     * 2026-11-26).

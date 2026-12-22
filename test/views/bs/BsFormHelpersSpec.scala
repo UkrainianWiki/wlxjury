@@ -22,6 +22,7 @@ import scala.jdk.CollectionConverters._
   * or Play app.
   */
 class BsFormHelpersSpec extends Specification {
+  sequential
 
   private implicit val messages: Messages = MessagesImpl(
     Lang("en"),

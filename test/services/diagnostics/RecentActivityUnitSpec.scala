@@ -17,6 +17,7 @@ import java.time.Instant
   * three contests whose jobs came the other way round.
   */
 class RecentActivityUnitSpec extends Specification {
+  sequential
 
   private val Now = Instant.parse("2026-12-18T12:00:00Z")
   private def minutesAgo(m: Long): Instant = Now.minusSeconds(m * 60)

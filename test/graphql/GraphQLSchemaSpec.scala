@@ -20,6 +20,7 @@ import scala.concurrent.duration.{Deadline, Duration}
   * served schema's, the document limits, the email rule, the body's shape and the error bodies.
   */
 class GraphQLSchemaSpec extends Specification {
+  sequential
 
   private val limits = QueryLimits.Limits(maxDepth = 8, maxIntrospectionDepth = 15, maxAliases = 30, maxFields = 1000)
 

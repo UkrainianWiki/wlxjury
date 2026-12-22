@@ -8,6 +8,7 @@ import services.imports.StoredAuthors
   * MediaWiki normalizes it, URL-encoded so that no character of the name changes the URL.
   */
 class CommonsUserUrlSpec extends Specification {
+  sequential
 
   private val prefix = "https://commons.wikimedia.org/wiki/User:"
 

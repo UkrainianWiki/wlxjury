@@ -9,6 +9,7 @@ import org.specs2.mutable.Specification
   * round form is not forgotten on the page; the rows' help links are topics of the guide's table. No database.
   */
 class RoundInfoRowsSpec extends Specification {
+  sequential
 
   private val rows: Seq[String] = RoundInfoRows.Groups.flatMap(_._2)
 

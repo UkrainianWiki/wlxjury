@@ -40,13 +40,17 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
   * each rolls back (`new AutoRollbackDb { }`) or reads only the schema; the rows the examples before it
   * committed stay (the cleanup runs once per JVM, testing practices §2.1a). The container and the migrations before the first
   * example (`SharedTestDb.init()`) and the DAO accessors and fixtures of [[TestDb]]; no truncation
-  * before each example, and not `sequential`: a spec whose examples must not overlap says
-  * `sequential` itself. A spec that reads committed data (a DAO method on `autoSession`) extends
+  * before each example. Its examples run one after another (`sequential`): a rolled-back example still takes
+  * InnoDB's locks on the keys it inserts, so examples of fixed ids at once deadlock (the parallel spike, the
+  * test-cost plan's §12), until the package's fixtures take the ids the database assigns (the explicit-sessions
+  * plan's `parallel-specs`). A spec that reads committed data (a DAO method on `autoSession`) extends
   * [[DbSpec]] instead: a rolled-back transaction is invisible to it (testing practices §2.1). Each example is
   * a scope of [[LiveWikimedia.checked]], as [[DbSpec]]'s (its record is JVM-wide: for a spec whose examples
   * overlap, a caught refusal may fail another of them).
   */
 abstract class RollbackDbSpec extends Specification with TestDb with BeforeAll with AroundEach {
+  sequential
+
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def around[R: AsResult](r: => R): Result = ExampleScope.checked(AsResult(r))
 

@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 
 /** [[RoundList]]'s URLs and how a request names a list, without a database. */
 class RoundListSpec extends Specification {
+  sequential
 
   private val round = Round(id = Some(7), number = 1, contestId = 1, active = true, rates = Round.ratesById(5))
 

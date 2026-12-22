@@ -18,6 +18,8 @@ import java.nio.file.Files
   * the B44__Baseline.sql this once wrote into conf/db/migration/default never ran anywhere.
   */
 class SchemaBaselineSpec extends Specification with SerialGroup {
+  sequential
+
   override protected def serialReason: String =
     "starts a container or a database of its own, swaps the JVM's default pool, builds and stops a Play app of its own, opens a connection outside the pools and runs its work on threads of its own"
 

@@ -16,6 +16,7 @@ import java.nio.file.{Files, Paths}
   * browser test (voting.spec.js, J-25) checks the box's size. No database or Play app.
   */
 class LargeViewImageBoxSpec extends Specification {
+  sequential
 
   import LargeViewRenders._
 

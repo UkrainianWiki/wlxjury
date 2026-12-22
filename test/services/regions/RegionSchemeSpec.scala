@@ -8,6 +8,7 @@ import testkit.CsvRows
 import java.io.File
 
 class RegionSchemeSpec extends Specification {
+  sequential
 
   private def contest(name: String, country: String, year: Int = 2025) =
     ContestJury(None, name, year, country, None)

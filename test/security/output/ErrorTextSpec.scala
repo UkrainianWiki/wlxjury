@@ -8,6 +8,7 @@ import org.specs2.mutable.Specification
   * call or at a reviewed site that tests it and never shows it.
   */
 class ErrorTextSpec extends Specification {
+  sequential
 
   /** File, and how many of its reads of a message are not in a log call, with why. */
   private val Allowed: Map[String, (Int, String)] = Map(

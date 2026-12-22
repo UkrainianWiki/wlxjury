@@ -8,6 +8,7 @@ import play.api.Configuration
   * deployment.ProductionConfigSpec).
   */
 class MigrationsSettingsSpec extends Specification {
+  sequential
 
   private def read(pairs: (String, Any)*) =
     Migrations.Settings.fromConfig(Configuration(pairs.map { case (k, v) => s"db.default.migration.$k" -> v }: _*))

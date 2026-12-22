@@ -10,6 +10,7 @@ import java.time.{Instant, LocalDate, ZoneId}
   * upload is its own decision, never late.
   */
 class UploadWindowSpec extends Specification {
+  sequential
 
   private val kyiv = ZoneId.of("Europe/Kyiv")
 

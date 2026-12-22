@@ -16,6 +16,7 @@ import play.api.test.FakeRequest
   * two 413 examples, which also check that a large body's permit is given back once it is refused.
   */
 class FormFileParserUnitSpec extends Specification {
+  sequential
 
   private val KiB = 1024L
   private val MiB = 1024L * KiB

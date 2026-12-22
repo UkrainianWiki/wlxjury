@@ -146,6 +146,7 @@ class UserContestSpec extends RollbackDbSpec {
 
 /** The membership reader: one allowlisted role, compared exactly; anything else grants nothing. */
 class UserContestRolesSpec extends Specification {
+  sequential
 
   "UserContest.roles" should {
     "be the role for each contest role" in {

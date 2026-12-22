@@ -8,6 +8,8 @@ import org.specs2.mutable.Specification
   * failed read-only specs on CI while it waited for a CPU.
   */
 class DbWritesSpec extends Specification with SerialGroup {
+  sequential
+
   override protected def serialReason: String =
     "reads the whole server's state as root"
 

@@ -6,6 +6,7 @@ import org.specs2.mutable.Specification
 
 /** A title as an admin pastes it from a wiki page, read as the plain title (#111). */
 class WikiTitleSpec extends Specification {
+  sequential
 
   "WikiTitle.normalize" should {
 

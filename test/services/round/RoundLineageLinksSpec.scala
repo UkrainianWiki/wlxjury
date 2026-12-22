@@ -8,6 +8,7 @@ import org.specs2.mutable.Specification
   * contest's rounds as read; and [[RoundLineage.Links.visibleTo]].
   */
 class RoundLineageLinksSpec extends Specification {
+  sequential
 
   private def round(id: Long, previous: Seq[Long] = Nil, contestId: Long = 10L, cancelled: Boolean = false): Round =
     Round(id = Some(id), number = id, name = Some(s"R$id"), contestId = contestId,

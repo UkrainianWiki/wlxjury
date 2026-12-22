@@ -12,6 +12,7 @@ import javax.xml.parsers.DocumentBuilderFactory
   * Both are parsed as XML, so a commented-out logger or appender doesn't count.
   */
 class LogbackTestConfigSpec extends Specification {
+  sequential
 
   private def parse(xml: String): Document =
     DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(UTF_8)))

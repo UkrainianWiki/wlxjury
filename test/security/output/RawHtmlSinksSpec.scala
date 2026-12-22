@@ -11,6 +11,7 @@ import org.specs2.mutable.Specification
   * (`gallery.scala.html`'s caption and description, GalleryDescriptionViewSpec).
   */
 class RawHtmlSinksSpec extends Specification {
+  sequential
 
   private val Vendored = Set("unitegallery.js", "jquery.raty.js", "jquery.hotkeys.js")
 

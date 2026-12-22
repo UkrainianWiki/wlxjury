@@ -8,6 +8,7 @@ import services.distribution.RoundListCsv
 import testkit.CsvRows
 
 class CsvSpec extends Specification {
+  sequential
 
   private val binaryRound = Round(None, 1, Some("br"), 0, rates = Round.binaryRound)
   private def ratedRound(maxRate: Int) = Round(None, 1, Some("rr"), 0, rates = Round.ratesById(maxRate))

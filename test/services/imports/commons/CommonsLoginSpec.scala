@@ -17,6 +17,8 @@ import scala.concurrent.{Await, ExecutionContext, Future, Promise}
 
 /** [[CommonsLogin]] against canned `meta=userinfo` and login answers. */
 class CommonsLoginSpec extends Specification with JuryTestHelpers with SerialGroup {
+  sequential
+
   override protected def serialReason: String =
     "runs its work on threads of its own"
 

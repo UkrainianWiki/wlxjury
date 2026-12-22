@@ -21,6 +21,7 @@ import scala.jdk.CollectionConverters._
   * the browser's triangle.
   */
 class CollapsibleIndicatorViewSpec extends Specification {
+  sequential
 
   private implicit val messages: Messages = Helpers.stubMessages()
 

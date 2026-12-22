@@ -6,7 +6,7 @@ import org.intracer.wmua.Criterion
 import org.testcontainers.utility.DockerImageName
 import scalikejdbc.SQL
 import scalikejdbc.{ConnectionPool, DB}
-import testkit.LiveWikimedia
+import testkit.{LiveWikimedia, SpecGate}
 
 import java.sql.DriverManager
 import java.util.{Map => JMap}
@@ -317,10 +317,23 @@ object SharedTestDb {
     true
   }
 
+  /** The shared pool's size for the specs in flight in the JVM (testing practices §2.4; the pool rule of the
+    * explicit-sessions plan's `parallel-specs`, decided 2026-12-22): the specs in flight plus 4, never below 8. One
+    * spec at a time (the default) keeps the 8 the tests ran with on ScalikeJDBC's old commons-dbcp2 pool. The
+    * parallel spike (the test-cost plan's §12, "The pool") measured a peak of up to the examples in flight plus 4
+    * (an example's code holding a second connection) and a pool of only the examples in flight starving; production's
+    * pool is its own (30), untouched.
+    */
+  def poolSize(specsInFlight: Int): Int = math.max(MinPoolSize, specsInFlight + PoolMargin)
+
+  /** The shared pool's size one spec at a time, and its margin above the specs in flight ([[poolSize]]). */
+  val MinPoolSize = 8
+  val PoolMargin = 4
+
   /** ScalikeJDBC's default pool: a HikariCP pool, as production's (Play's, db.default.hikaricp),
     * at READ COMMITTED as production's (`transactionIsolation`, W1 of
-    * docs/plans/2026-11-03-write-path-simplification.md; CriteriaRateSpec checks it). 8
-    * connections at most, the size the tests ran with on ScalikeJDBC's old commons-dbcp2 pool,
+    * docs/plans/2026-11-03-write-path-simplification.md; CriteriaRateSpec checks it). [[poolSize]]
+    * connections at most for the specs in flight ([[SpecGate.specsInFlight]]): 8 one spec at a time,
     * where production has 30: one JVM of tests against one container needs no more.
     * Registering it makes ScalikeJDBC close the pool it replaces if that is a HikariTestPool (the
     * one a spec registered of its own); a replaced Play pool is not closed so (its close throws,
@@ -329,10 +342,11 @@ object SharedTestDb {
     * something replaced it ([[reregisterDefault]]).
     */
   private def registerPools(): Unit = {
-    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8,
-      refuseNested = true)
+    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2,
+      maximumPoolSize = poolSize(SpecGate.specsInFlight), refuseNested = true)
     ConnectionPool.singleton(registered)
     pool = registered
+    PoolPeak.start(() => Option(pool))
   }
 
   /** The shared pool last registered. */

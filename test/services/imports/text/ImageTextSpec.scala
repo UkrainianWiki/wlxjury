@@ -6,6 +6,7 @@ import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 
 class ImageTextSpec extends Specification {
+  sequential
 
   private val image = Image(11L, "File:Image11.jpg", None, None, 0, 0, None, None)
 

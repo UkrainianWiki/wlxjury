@@ -14,6 +14,8 @@ import scala.collection.concurrent.TrieMap
   * examples and the shared app's, not the spec's.
   */
 class SerialGroupSpec extends Specification {
+  sequential
+
   import SerialGroupSpec._
 
   private lazy val scan = new Scan(ClassRefs.testClasses)

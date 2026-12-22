@@ -19,6 +19,7 @@ import scala.jdk.CollectionConverters._
   * pager leaves a comments-only round's empty slot out (roundStat.scala.html: RoundsFilterSpec).
   */
 class RoundIconViewSpec extends Specification {
+  sequential
 
   private implicit val messages: Messages = LargeViewRenders.realMessages
 

@@ -13,6 +13,7 @@ import services.RoundLineage.{Context, Kind, Track}
   * with; with every token taken, the next least used token, so the colliding pair still differs.
   */
 class TrackChipColourSpec extends Specification {
+  sequential
 
   private def context(year: Int) =
     Context(contestCategory = Some(s"Category:Images from Wiki Loves Monuments $year in Ukraine"))

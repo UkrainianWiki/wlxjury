@@ -23,6 +23,7 @@ import java.nio.file.Paths
   * `RoundReviewJurorsReapplyPageSpec` (the jurors forms' summaries).
   */
 class RoundFormErrorsUnitSpec extends Specification {
+  sequential
 
   /** A form-level error's message key and the field the form shows it at. */
   private val KeyToField: Seq[(String, String)] = Seq(

@@ -11,6 +11,7 @@ import java.nio.file.Files
   * V45a-V45g index migrations never ran because "45a" is not a version.
   */
 class MigrationNamingSpec extends Specification {
+  sequential
 
   // V<version>__<description>.sql, the version numeric parts separated by '.' or '_'
   // (no B baseline script: the example below)

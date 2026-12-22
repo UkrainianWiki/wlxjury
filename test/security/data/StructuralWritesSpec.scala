@@ -13,6 +13,7 @@ import org.specs2.mutable.Specification
   * where they touch the tables (`ImageJdbc.updateIn`'s monument id), not scanned.
   */
 class StructuralWritesSpec extends Specification {
+  sequential
 
   /** file#method (an object's member) -> its lock rule. */
   private val Allowed: Map[String, String] = Map(

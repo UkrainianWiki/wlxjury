@@ -15,6 +15,7 @@ import scala.util.{Failure, Success, Try}
   * [[ImportSourceCheckSpec]].
   */
 class ImportSourceCheckUnitSpec extends Specification {
+  sequential
 
   private val names = Map(
     "Only a page" -> NameProbe(page = true, category = false),

@@ -20,6 +20,7 @@ import scala.jdk.CollectionConverters._
   * `Assets.versioned` caches such a name for a year, a plain name for an hour.
   */
 class AssetDigestSpec extends Specification {
+  sequential
 
   private val md5 = "0123456789abcdef0123456789abcdef"
 

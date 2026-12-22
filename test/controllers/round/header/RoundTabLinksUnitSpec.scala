@@ -22,6 +22,7 @@ import services.RoundLineage
   * `RoundsFilterReadSpec`, the bar and its menus `RoundFrameReadSpec` and `RoundFrameSpec` (a track the contest has).
   */
 class RoundTabLinksUnitSpec extends Specification {
+  sequential
 
   private val ContestId = 3L
   private val contest = ContestJury(Some(ContestId), "WLM", 2026, "Ukraine", None)

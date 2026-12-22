@@ -7,6 +7,8 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 
 /** [[Unique]]'s values: never twice in the JVM, also from threads at once (testing practices §1.9a). */
 class UniqueSpec extends Specification with SerialGroup {
+  sequential
+
   override protected def serialReason: String =
     "runs its work on threads of its own"
 

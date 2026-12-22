@@ -18,6 +18,7 @@ import java.io.File
   * view, a distribution's candidate): both give the same everywhere.
   */
 class AverageRuleSpec extends Specification {
+  sequential
 
   private implicit val messages: Messages = LargeViewRenders.realMessages
 

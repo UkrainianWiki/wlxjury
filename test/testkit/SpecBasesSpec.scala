@@ -12,6 +12,7 @@ import security.SourceScan.Source
   * database (`truncateAll()`), which is [[DbSpec]]'s.
   */
 class SpecBasesSpec extends Specification {
+  sequential
 
   /** The files allowed a raw spec on the database, each with its reason. */
   private val Allowed: Map[String, String] = Map.empty

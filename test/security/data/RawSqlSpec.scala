@@ -10,6 +10,7 @@ import org.specs2.mutable.Specification
   * the SHA-256 of an API token.
   */
 class RawSqlSpec extends Specification {
+  sequential
 
   private val Allowed: Map[String, String] = Map(
     "app/db/scalikejdbc/ImageJdbc.scala" -> "regionOf over a fixed column name",

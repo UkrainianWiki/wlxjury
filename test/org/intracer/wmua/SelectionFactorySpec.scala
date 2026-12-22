@@ -4,6 +4,7 @@ import db.scalikejdbc.{Round, User}
 import org.specs2.mutable.Specification
 
 class SelectionFactorySpec extends Specification {
+  sequential
 
   private val juror = User(fullname = "juror", email = "j@test.com", id = Some(5L))
   private val round = Round(id = Some(10L), number = 1L, contestId = 1L)

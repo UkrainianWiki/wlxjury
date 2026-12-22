@@ -10,6 +10,7 @@ import scala.collection.mutable
   * met yet. In the default test group, as any spec.
   */
 class PlanCheckSpec extends Specification {
+  sequential
 
   private def shape(group: String, sql: String, scenario: String): Shape = {
     val s = new Shape(group, StatementCapture.shortHash(sql), sql, StatementCapture.normalize(sql))

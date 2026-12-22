@@ -16,6 +16,7 @@ import java.time.Instant
   * [[RoundChanges.detail]].
   */
 class RoundChangeHashSpec extends Specification {
+  sequential
 
   private implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
 

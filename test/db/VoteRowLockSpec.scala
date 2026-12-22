@@ -19,6 +19,7 @@ import java.util.regex.Pattern
   * fragment built from parts, or a CRUDMapper/QueryDSL write isn't read.
   */
 class VoteRowLockSpec extends Specification {
+  sequential
 
   /** File, with why its statement may lock by the unique key. */
   private val Allowed: Map[String, String] = Map.empty

@@ -16,6 +16,7 @@ import scala.jdk.CollectionConverters._
   * URL built from the request shows the host. No database or Play app.
   */
 class LargeViewUrlsSpec extends Specification {
+  sequential
 
   import LargeViewRenders._
 

@@ -22,6 +22,7 @@ import scala.jdk.CollectionConverters._
   * name, never a URL; where each origin goes, with the Rounds page's filter (D3); the link into a page carrying it.
   */
 class RoundOriginUnitSpec extends Specification {
+  sequential
 
   // in memory, never written: the ids are the URLs' expected values
   private val round = Round(Some(7L), 2, Some("R"), contestId = 3L)

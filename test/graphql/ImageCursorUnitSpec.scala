@@ -23,6 +23,7 @@ import java.util.Base64
   * `bad_cursor`, is [[GraphQLRoundsSpec]]'s: one request per field of the list.
   */
 class ImageCursorUnitSpec extends Specification {
+  sequential
 
   private val RoundId = 7L
   private val JurorId = 11L

@@ -9,6 +9,7 @@ import java.nio.file.Files
 import javax.imageio.ImageIO
 
 class DocsPhotosSpec extends Specification {
+  sequential
 
   "DocsPhotos.fileName" should {
     "name the file of a thumbnail path, whatever its width" in {

@@ -16,6 +16,7 @@ import scala.jdk.CollectionConverters._
   * `[[links]]` become links, and any other markup is shown as text ([[WikiLinks]]).
   */
 class WikiLinksSpec extends Specification {
+  sequential
 
   private val host = "uk.wikipedia.org"
 

@@ -5,6 +5,7 @@ import org.scalawiki.wlx.dto.ContestType
 import org.specs2.mutable.Specification
 
 class ContestKindSpec extends Specification {
+  sequential
 
   private def contest(name: String, country: String, year: Int = 2025, campaign: Option[String] = None) =
     ContestJury(None, name, year, country, None, campaign = campaign)

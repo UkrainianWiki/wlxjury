@@ -9,6 +9,7 @@ import services.diagnostics.ContestIdentity.{OtherCountry, OtherKind, OtherYear,
   * differ are the differences, the country by its ISO code, only where both resolve.
   */
 class ContestIdentitySpec extends Specification {
+  sequential
 
   private def contest(name: String, year: Int, country: String) =
     ContestJury(Some(1L), name, year, country, None)

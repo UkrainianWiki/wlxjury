@@ -19,6 +19,7 @@ import scala.jdk.CollectionConverters._
   * says, for screen readers, that the guide is in English.
   */
 class HelpLinksSpec extends Specification {
+  sequential
 
   private val userDocs = Paths.get("docs", "user")
   private val langs = Seq("en", "fr", "ru", "uk")

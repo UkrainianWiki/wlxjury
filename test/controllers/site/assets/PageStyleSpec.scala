@@ -19,6 +19,7 @@ import scala.collection.mutable
   * cookie: [[StyleSpec]].
   */
 class PageStyleSpec extends Specification {
+  sequential
 
   private def contest(name: String, campaign: Option[String] = None, country: String = "Ukraine") =
     ContestJury(Some(1), name, 2025, country, None, campaign = campaign)

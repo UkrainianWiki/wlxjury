@@ -18,6 +18,7 @@ import java.util.Locale
   * decides (deleted accounts, the memberships loaded) and who may see it: [[UsersFilterSpec]].
   */
 class UsersFilterUnitSpec extends Specification {
+  sequential
 
   private val WLM = "Wiki Loves Monuments"
   private val WLE = "Wiki Loves Earth"

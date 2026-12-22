@@ -7,6 +7,7 @@ import org.specs2.mutable.Specification
 import scalikejdbc._
 
 class SelectionQuerySpec extends Specification {
+  sequential
 
   /** The statements are built, never run: none of these reads (a read would fail). */
   private implicit val s: DBSession = NoSession

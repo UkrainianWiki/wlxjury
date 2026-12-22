@@ -4,9 +4,12 @@ package texts
 import org.specs2.mutable.Specification
 import play.api.i18n.{Lang, Messages, MessagesImpl}
 import play.api.test.Helpers
+import testkit.ExamplesAtOnce
 
 /** [[Plural]]'s forms of the app's languages, and [[CommentCount]]'s words for a badge. */
-class PluralSpec extends Specification {
+class PluralSpec extends Specification with ExamplesAtOnce {
+
+  override protected def parallelReason: String = "pure: values in, values out; its examples share nothing"
 
   "the plural form" should {
 

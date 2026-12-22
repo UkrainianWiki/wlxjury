@@ -1,8 +1,11 @@
 package org.intracer.wmua
 
 import org.specs2.mutable.Specification
+import testkit.ExamplesAtOnce
 
-class RankSpec extends Specification {
+class RankSpec extends Specification with ExamplesAtOnce {
+
+  override protected def parallelReason: String = "pure: values in, values out; its examples share nothing"
 
   import ImageWithRating.rank
 

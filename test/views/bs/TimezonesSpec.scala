@@ -11,6 +11,7 @@ import java.time.{Instant, ZoneOffset}
   * an abbreviation ("EEST") finds it in the searchable list.
   */
 class TimezonesSpec extends Specification {
+  sequential
 
   private val winter = Instant.parse("2026-01-15T12:00:00Z")
   private val summer = Instant.parse("2026-07-15T12:00:00Z")

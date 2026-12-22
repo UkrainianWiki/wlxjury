@@ -12,6 +12,7 @@ import java.nio.file.{Files, Paths}
   * the previews, "Count new files", the cut picker and R4's apply call. A source scan and pure functions: no database.
   */
 class PerImageFiltersSpec extends Specification {
+  sequential
 
   private val distributeImages = new DistributeImages(ImageJdbc)
 

@@ -8,6 +8,7 @@ import org.specs2.mutable.Specification
   * settings give the same hash whatever order their sets were entered in; another setting another hash.
   */
 class SettingsHashSpec extends Specification {
+  sequential
 
   private val round = Round(Some(7L), 1, Some("R"), 10L, excludeRounds = Seq(5L, 3L), regions = Some("14,12"),
     prevMinAvgRate = Some(BigDecimal("1.5000")))

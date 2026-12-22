@@ -36,6 +36,7 @@ import scala.collection.mutable.ListBuffer
   *    examples below count and print those constructions.
   */
 class RoundArgIdsSpec extends Specification {
+  sequential
 
   private val sources = SourceScan.files("app", ".scala")
 

@@ -11,6 +11,7 @@ import org.specs2.mutable.Specification
 import scalikejdbc.{DBSession, NoSession}
 
 class DistributeImagesSpec extends Specification with Mockito {
+  sequential
 
   "imagesByRound" should {
     "work with no images" in {
