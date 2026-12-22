@@ -10,16 +10,18 @@ import testkit.{SerialGroup, TestData}
 import java.sql.SQLException
 import java.sql.SQLTransactionRollbackException
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
+import java.util.concurrent.{ConcurrentHashMap, CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.jdk.CollectionConverters._
 
 /** A criteria round's votes ([[CriteriaRate]]): a criterion vote is one transaction that
   * locks the vote and sets its rate to the sum of its criteria's, and no vote delete or move
   * leaves criteria rates without their vote (`criteria_rate.vote_id` has no foreign key).
   *
   * Service-level: [[CriteriaRate.updateRate]] and the vote deletes open their own
-  * transactions, so the tables are truncated before each example (CLAUDE.md).
+  * transactions, so they commit, beside the rows of other examples (testing practices §2.1a): an example reads
+  * its own files' votes and its own votes' rates ([[created]]).
   */
 class CriteriaRateSpec extends DbSpec with SerialGroup {
   override protected def serialReason: String =
@@ -28,6 +30,14 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
   // votes aside keep the ids they had in selection: theirs here are apart from vote's, below the database's first
   // generated id (1,000,000), so no vote of any example has one
   private val asideIds = new AtomicLong(1000L)
+
+  /** The ids of the votes the example created ([[vote]]), in `vote` or `vote_aside`: its rates' rows are theirs. */
+  private val created = ConcurrentHashMap.newKeySet[Long]()
+
+  override protected def before: Any = {
+    super.before
+    created.clear()
+  }
 
   /** A criteria round, of `criteria` (V83's 1, 2 by default). */
   private def round(contest: ContestJury, number: Int = 1, criteria: Seq[Long] = Seq(1L, 2L),
@@ -53,6 +63,7 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
         asideId
       }
     }
+    created.add(id)
     // the file's row in the round (round_image, V84), as the app's writers keep it
     DB.localTx { implicit s =>
       RoundWrites.lock(Seq(round.getId))
@@ -74,14 +85,22 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
   private def rateOf(voteId: Long, table: String = "vote"): Option[Int] =
     SQL(s"SELECT rate FROM $table WHERE id = ?").bind(voteId).map(_.int(1)).single()
 
-  /** criteria_rate rows whose vote is in neither vote nor vote_aside. */
-  private def orphans: Long = sql"""SELECT COUNT(*) FROM criteria_rate cr
-          WHERE NOT EXISTS (SELECT 1 FROM vote s WHERE s.id = cr.vote_id)
+  /** The example's criteria_rate rows ([[created]]) whose vote is in neither vote nor vote_aside. */
+  private def orphans: Long =
+    if (created.isEmpty) 0L
+    else sql"""SELECT COUNT(*) FROM criteria_rate cr
+          WHERE cr.vote_id IN (${created.asScala.toSeq})
+            AND NOT EXISTS (SELECT 1 FROM vote s WHERE s.id = cr.vote_id)
             AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.id = cr.vote_id)"""
-    .map(_.long(1)).single().get
+      .map(_.long(1)).single().get
 
-  private def ids(table: String): Set[Long] =
-    SQL(s"SELECT id FROM $table").map(_.long(1)).list().toSet
+  /** The criteria_rate rows of `voteIds`. */
+  private def rateRows(voteIds: Long*): Option[Long] =
+    sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id IN ($voteIds)".map(_.long(1)).single()
+
+  /** The ids of `table`'s votes of the example's files. */
+  private def ids(table: String, file: Files): Set[Long] =
+    SQL(s"SELECT id FROM $table WHERE page_id IN (${file.ids.mkString(", ")})").map(_.long(1)).list().toSet
 
   /** The example's files, by their page ids ([[Unique.pageIds]]): `file(n)` is the n-th, from 1. */
   private final case class Files(ids: Seq[Long]) {
@@ -130,7 +149,7 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
       CriteriaRate.updateRate(id, 1, 2) must beTrue
       ratesOf(id) === Map(1L -> 2, 2L -> 5)
       rateOf(id) === Some(7)
-      sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single() === Some(2L)
+      rateRows(id) === Some(2L)
     }
 
     "take the round's criteria, whatever their ids, and only them" in {
@@ -151,7 +170,7 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
       CriteriaRate.updateRate(999999L, 1, 5) must beFalse // no vote has it: below the database's first id
       ratesOf(id) === Map(1L -> 3, 2L -> 4)
       rateOf(id) === Some(7)
-      sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single() === Some(2L)
+      rateRows(id, 999999L) === Some(2L)
     }
 
     "wait for another criterion's vote on the same vote, and then sum both" in {
@@ -375,8 +394,8 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
       TestVoteWrites.removeImage(file(1), round.getId)
       TestVoteWrites.removeImage(file(3), round.getId)
 
-      ids("vote") === Set(kept)
-      ids("vote_aside") must beEmpty
+      ids("vote", file) === Set(kept)
+      ids("vote_aside", file) must beEmpty
       forall(removed :+ aside)(ratesOf(_) must beEmpty)
       ratesOf(kept) === Map(1L -> 1, 2L -> 2)
       orphans === 0
@@ -395,8 +414,8 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
 
       TestVoteWrites.removeUnrated(round.getId)
 
-      ids("vote") === Set(rated.head, rated(2), elsewhere)
-      ids("vote_aside") === Set(rated(1))
+      ids("vote", file) === Set(rated.head, rated(2), elsewhere)
+      ids("vote_aside", file) === Set(rated(1))
       forall(unrated)(ratesOf(_) must beEmpty)
       ratesOf(rated.head) === Map(1L -> 0, 2L -> 2)
       ratesOf(elsewhere) === Map(1L -> 0, 2L -> 0)
@@ -412,7 +431,8 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
 
       TestVoteWrites.setRound(file(1), round.getId, target.getId)
 
-      sql"SELECT id, round_id FROM vote".map(rs => rs.long(1) -> rs.long(2)).list().toMap ===
+      sql"SELECT id, round_id FROM vote WHERE page_id IN (${file.ids})".map(rs =>
+        rs.long(1) -> rs.long(2)).list().toMap ===
         Map(moved -> target.getId, there -> target.getId)
       ratesOf(moved) === Map(1L -> 3, 2L -> 4)
       ratesOf(there) === Map(1L -> 1, 2L -> 1)
@@ -425,13 +445,13 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
       val votes = Seq(vote(file(1), juror, round, Seq(3, 4)), vote(file(1), other, round, Seq(0, 0)))
 
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(file(1))))
-      ids("vote") must beEmpty
-      ids("vote_aside") === votes.toSet
+      ids("vote", file) must beEmpty
+      ids("vote_aside", file) === votes.toSet
       ratesOf(votes.head) === Map(1L -> 3, 2L -> 4)
 
       DB.localTx(implicit s => DeletedFiles.restore(Seq(file(1))))
-      ids("vote") === votes.toSet
-      ids("vote_aside") must beEmpty
+      ids("vote", file) === votes.toSet
+      ids("vote_aside", file) must beEmpty
       ratesOf(votes.head) === Map(1L -> 3, 2L -> 4)
       rateOf(votes.head) === Some(7)
       ratesOf(votes(1)) === Map(1L -> 0, 2L -> 0)
@@ -458,8 +478,8 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
 
       // a rated (or partly rated) vote wins over an unrated one, a new one over one aside: the
       // juror's moved back, the other's new one stays, its partial rates kept
-      ids("vote") === Set(asideRated, newRated, asidePartial, newPartial2)
-      ids("vote_aside") must beEmpty
+      ids("vote", file) === Set(asideRated, newRated, asidePartial, newPartial2)
+      ids("vote_aside", file) must beEmpty
       ratesOf(asideRated) === Map(1L -> 3, 2L -> 4)
       ratesOf(newRated) === Map(1L -> 2, 2L -> 0)
       ratesOf(asidePartial) === Map(1L -> 0, 2L -> 5)
@@ -475,8 +495,8 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
 
       DB.localTx { implicit s => RoundWrites.lock(Seq(round.getId)); ImageJdbc.restoreVotes(Seq(file(1))) }
 
-      ids("vote") must beEmpty
-      ids("vote_aside") must beEmpty
+      ids("vote", file) must beEmpty
+      ids("vote_aside", file) must beEmpty
       ratesOf(aside) must beEmpty
       orphans === 0
     }
@@ -491,8 +511,8 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
         RoundWrites.lock(Seq(round.getId)); ImageJdbc.archiveVotes(Seq(file(1)), Set(round.getId))
       }
 
-      ids("vote") must beEmpty
-      ids("vote_aside") === Set(newer)
+      ids("vote", file) must beEmpty
+      ids("vote_aside", file) === Set(newer)
       ratesOf(newer) === Map(1L -> 1, 2L -> 2)
       ratesOf(older) must beEmpty
       orphans === 0
@@ -530,8 +550,8 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
         lockAside.countDown()
         Await.result(holder, 30.seconds) === 1
         Await.result(restore, 30.seconds) === Seq(round.getId)
-        ids("vote") === Set(aside, live)
-        ids("vote_aside") must beEmpty
+        ids("vote", file) === Set(aside, live)
+        ids("vote_aside", file) must beEmpty
         ratesOf(aside) === Map(1L -> 3, 2L -> 4)
         ratesOf(live) === Map(1L -> 1, 2L -> 1)
         orphans === 0
@@ -569,8 +589,8 @@ class CriteriaRateSpec extends DbSpec with SerialGroup {
         Await.result(holder, 30.seconds) === 1
         // no votes back; the file's row, kept with none (P3-1), is `in` again
         Await.result(restore, 30.seconds) === Seq(round.getId)
-        ids("vote") must beEmpty
-        ids("vote_aside") must beEmpty
+        ids("vote", file) must beEmpty
+        ids("vote_aside", file) must beEmpty
         ratesOf(aside) must beEmpty
         orphans === 0
       } finally pool.shutdownNow(): Unit

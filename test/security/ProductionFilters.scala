@@ -49,7 +49,7 @@ object ProductionFilters {
       .map(d => d.name -> d.value.trim.split("\\s+").toSeq).toMap
 
   /** `body` with the JVM-wide app that has the release's filters and their settings (CSRF on),
-    * on the shared database, truncated first: started at its first use, like
+    * on the shared database ([[SharedTestDb.beforeExample]] first): started at its first use, like
     * [[db.scalikejdbc.SharedPlayApp]], and never stopped by a spec (a shutdown hook stops it).
     * So `body` must not stop it: no `running(app)`, no `app.stop()`, no `TestServer` (whose stop
     * stops the app). Its app-level state lives as long as the JVM: the pre-S3 upgrade window
@@ -61,8 +61,8 @@ object ProductionFilters {
     val app = shared
     require(!app.actorSystem.whenTerminated.isCompleted,
       "the shared production-filter app was stopped by a spec: never use running(app), TestServer or app.stop() on it")
-    SharedTestDb.truncateAll()
-    // what the app's singletons kept of Wikimedia's answers, as the shared app's cleanup does
+    SharedTestDb.beforeExample()
+    // what the app's singletons kept of Wikimedia's answers, as the shared app's reset does
     SharedPlayApp.forgetAnswers(app)
     ExampleScope.checked(body(app))
   }
@@ -90,7 +90,7 @@ object ProductionFilters {
   }
 
   /** `body` with a fresh app that has the release's filters and their settings (CSRF on), on the
-    * shared, truncated database, stopped after it: for an example that the shared app
+    * shared database, stopped after it: for an example that the shared app
     * ([[withSharedApp]]) can't serve.
     */
   def withApp[T](body: Application => T): T = withAppWith(Map.empty)(body)
@@ -98,7 +98,7 @@ object ProductionFilters {
   /** [[withApp]] with more `config` and binding `overrides`. */
   def withAppWith[T](config: Map[String, Any], overrides: GuiceableModule*)(body: Application => T): T = {
     SharedTestDb.init()
-    SharedTestDb.truncateAll()
+    SharedTestDb.beforeExample()
     val app = build(config, overrides)
     ExampleScope.checked {
       try body(app)
@@ -107,7 +107,7 @@ object ProductionFilters {
   }
 
   /** An app with the release's filters and `config` that a spec's examples share: started at
-    * its first use, the shared database truncated before each, stopped by [[stop]] (the spec's
+    * its first use, [[SharedTestDb.beforeExample]] before each example, stopped by [[stop]] (the spec's
     * `afterAll`). For examples that need the same config of their own, so that it starts once
     * per spec instead of once per example.
     */
@@ -123,7 +123,7 @@ object ProductionFilters {
           built
         }
       }
-      SharedTestDb.truncateAll()
+      SharedTestDb.beforeExample()
       SharedPlayApp.forgetAnswers(started)
       ExampleScope.checked(body(started))
     }

@@ -1,7 +1,6 @@
 package controllers
 package contest.series
 
-import db.scalikejdbc.SharedTestDb
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
@@ -17,6 +16,7 @@ import services.jobs.JobStatus
 import services.jobs.{JobJdbc, Progress}
 import services.series.ReuseScanState
 import services.series.{ReuseReport, ReuseScanHandler}
+import testkit.CleanTablesEachExample
 import testkit.TestData.createRoot
 import testkit.{AppDbSpec, LogCapture}
 import testkit.{CsrfTestApp, SerialGroup}
@@ -31,9 +31,12 @@ import scala.jdk.CollectionConverters._
   * contests it reports; a contest's page shows its clusters; the series proposals leave out the
   * contests it reports; the scan writes nothing but its job.
   */
-class ReuseReportControllerSpec extends AppDbSpec with SerialGroup {
+class ReuseReportControllerSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
-    "scans every contest's files and empties the tables inside its examples"
+    "scans every contest's files and empties the tables before each example"
+
+  override protected def cleanTablesReason: String =
+    "the reuse scan is one root-wide job over every contest, and the examples count its runs"
 
   private def send(method: String, path: String, by: Option[User])(implicit app: Application): Future[Result] = {
     val base = FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")
@@ -69,7 +72,6 @@ class ReuseReportControllerSpec extends AppDbSpec with SerialGroup {
 
     "refuse everyone but root, queuing nothing; signed out, the login page" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val (contest, _) = reused()
         val gets = Seq("/admin/contests/reuse", s"/admin/contests/${contest.getId}/reuse")
         val signedOut = gets.map(p => send(GET, p, None))
@@ -93,7 +95,6 @@ class ReuseReportControllerSpec extends AppDbSpec with SerialGroup {
 
     "scan every contest for root, show the totals and the contests reported, and a contest's clusters" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val (contest, r2021) = reused()
         // contests of their own years: the eras' file ids (S1) lie near theirs
         val clean = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Ukraine", None, 5001L to 5005L)
@@ -173,7 +174,6 @@ class ReuseReportControllerSpec extends AppDbSpec with SerialGroup {
 
     "disable Scan every contest, with the reason beside it, while a scan is queued or running, and only then" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val root = createRoot()
         def page() = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
         def setStatus(job: Long, status: String): Unit = DB.localTx(implicit s =>
@@ -243,7 +243,6 @@ class ReuseReportControllerSpec extends AppDbSpec with SerialGroup {
 
     "link to the report from the series pages" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val (contest, _) = reused()
         val root = createRoot()
         Jsoup.parse(contentAsString(send(GET, "/admin/series", Some(root)))).select("#series-reuse-link").attr(

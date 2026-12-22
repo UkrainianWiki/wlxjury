@@ -21,8 +21,10 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
     "take a contest the account worked in (a round) as its contest, for the scope and for Keep separate" in {
       val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
       val (admin, contest, other) = (ac.admin, ac.contests(0), ac.contests(1))
-      val a = person("A", Unique.email("a", "example.org"), None, wiki = Some("Shared"))
-      val b = person("B", Unique.email("b", "example.org"), None, wiki = Some("shared"))
+      // a wiki account of the example's own: other examples' accounts stay (testing practices §2.1a)
+      val n = Unique.tag()
+      val a = person("A", Unique.email("a", "example.org"), None, wiki = Some(s"Shared$n"))
+      val b = person("B", Unique.email("b", "example.org"), None, wiki = Some(s"shared$n"))
       groups(admin, contest.id) must beEmpty
       val round10 = TestData.insertRound(Round(None, 1, Some("R1"), contest.getId)).getId
       sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${a.getId}, $round10, 'jury', FALSE)".update()
@@ -33,7 +35,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${b.getId}, $round20, 'jury', TRUE)".update()
       DuplicateAccounts.report(loaded(admin), contest.id).groups.head.mayKeepSeparate must beFalse
       DuplicateAccounts.keepSeparate(loaded(admin), contest.id, idsOf(a, b), None) === DuplicateAccounts.NotAllowed
-      keptRows() must beEmpty
+      keptRows(a, b) must beEmpty
     }
 
     "group a verified address with another account's sign-in of that address, for root only" in {
@@ -52,7 +54,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       UserIdentityJdbc.create(UserIdentity("google", s"g-2$t", third.getId, Some(unverifiedEmail), None))
       val unlinked = person("Unlinked", Unique.email("unlinked", "example.org"), contest.id)
       UserIdentityJdbc.create(UserIdentity("google", s"g-3$t", unlinked.getId, Some(proved2), None))
-      person("Proved Two", proved2, contest.id)
+      val provedTwo = person("Proved Two", proved2, contest.id)
       sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE subject = ${s"g-3$t"}".update()
       UserIdentityJdbc.create(UserIdentity("wikimedia", s"w-1$t", proved.getId, Some(same), None))
       unverified.getId must be_>(0L)
@@ -61,30 +63,33 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       // an admin, the address in full for root
       DuplicateAccounts.report(loaded(admin), contest.id).groups must beEmpty
       val root = verifiedRoot(named = true)
+      // every group of the database: the example's, as other examples' accounts stay
+      val ours = idsOf(proved, signIn, unverified, third, unlinked, provedTwo, admin).toSet
       val report = DuplicateAccounts.report(root, None)
-      report.groups.map(g => (g.found.criterion, g.shared, g.found.ids)) ===
+      report.groups.filter(_.found.ids.exists(ours)).map(g => (g.found.criterion, g.shared, g.found.ids)) ===
         Seq((DuplicateAccounts.SameEmail, same, idsOf(proved, signIn)))
       // kept apart from both holders of its address: the holders stay a group, the address in full
       val other = person("Other sign-in", Unique.email("other2", "example.org"), contest.id, verified = false)
       UserIdentityJdbc.create(UserIdentity("google", s"g-4$t", other.getId, Some(same), None))
       DuplicateAccounts.keepSeparate(root, None, idsOf(proved, signIn, other), Some(proved.getId)) ===
         DuplicateAccounts.KeptApart(2)
-      DuplicateAccounts.report(root, None).groups.map(g => (g.shared, g.found.ids)) ===
+      DuplicateAccounts.report(root, None).groups.filter(_.found.ids.exists(ours)).map(g => (g.shared, g.found.ids)) ===
         Seq((same, idsOf(signIn, other)))
     }
 
     "lock the accounts' rows in ascending id, and drop a deleted account from the groups" in {
       val ac = adminContest(adminName = Some("Admin Ten"))
       val (admin, contest) = (ac.admin, ac.contest)
-      val a = person("A", Unique.email("a", "example.org"), contest.id, wiki = Some("Gone"))
-      val b = person("B", Unique.email("b", "example.org"), contest.id, wiki = Some("Gone"))
+      val n = Unique.tag()
+      val a = person("A", Unique.email("a", "example.org"), contest.id, wiki = Some(s"Gone$n"))
+      val b = person("B", Unique.email("b", "example.org"), contest.id, wiki = Some(s"Gone$n"))
       DB.localTx { implicit s =>
         AccountJoinRequestJdbc.lockAccounts(Seq(b.getId, a.getId, a.getId)).map(_.getId) === idsOf(a, b)
       }
       delete(b)
       groups(admin, contest.id) must beEmpty
       DuplicateAccounts.keepSeparate(loaded(admin), contest.id, idsOf(a, b), None) === DuplicateAccounts.Changed
-      keptRows() must beEmpty
+      keptRows(a, b) must beEmpty
     }
 
     "read users once and account_join_request by its keys, on 2,800 accounts" in {
@@ -129,9 +134,10 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
         WHERE state = 'kept_apart' AND first_account_id IN ($ids) AND second_account_id IN ($ids)""")
       println(s"[duplicates] report on 2,800 accounts: $ms ms; plans: wiki $wiki; email $email; kept $kept")
       // one read of users for the names (a range of its wiki account index, measured 280 rows,
-      // or a scan of at most all accounts), the email path driven by user_identity (a handful of
-      // rows) and users by their keys
-      (wiki.map(_._1) === List("users")) and (wiki.head._4 must be_<=(3000L)) and
+      // or a scan of at most all accounts: the example's 2,800 and those other examples left, testing practices
+      // §2.1a), the email path driven by user_identity (a handful of rows) and users by their keys
+      val accounts = sql"SELECT COUNT(*) FROM users".map(_.long(1)).single().getOrElse(0L)
+      (wiki.map(_._1) === List("users")) and (wiki.head._4 must be_<=(accounts + 200L)) and
         (email.count(_._2 == "ALL") must be_<=(1)) and (email.size === 3)
     }
   }
@@ -142,10 +148,14 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
   */
 private[duplicates] object DuplicateAccountsFixture {
 
-  def keptRows(): List[(Long, Long, String, Long, Option[Long], Option[Long])] = DB.readOnly { implicit s =>
-    sql"""SELECT first_account_id, second_account_id, state, requested_by, decided_by, contest_id
-          FROM account_join_request ORDER BY first_account_id, second_account_id"""
-      .map(rs => (rs.long(1), rs.long(2), rs.string(3), rs.long(4), rs.longOpt(5), rs.longOpt(6))).list()
+  /** The requests on pairs of `accounts`: the example's own, as other examples' rows stay (testing practices §2.1a). */
+  def keptRows(accounts: User*): List[(Long, Long, String, Long, Option[Long], Option[Long])] = DB.readOnly {
+    implicit s =>
+      val ids = accounts.map(_.getId)
+      sql"""SELECT first_account_id, second_account_id, state, requested_by, decided_by, contest_id
+          FROM account_join_request WHERE first_account_id IN ($ids) OR second_account_id IN ($ids)
+          ORDER BY first_account_id, second_account_id"""
+        .map(rs => (rs.long(1), rs.long(2), rs.string(3), rs.long(4), rs.longOpt(5), rs.longOpt(6))).list()
   }
 
   def idsOf(users: User*): Seq[Long] = users.map(_.getId).sorted

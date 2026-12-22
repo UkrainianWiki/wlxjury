@@ -13,7 +13,10 @@ import scala.concurrent.duration._
   *  == Shared app (default) ==
   *  Call `testDbApp { implicit app => ... }` directly.  On first call the
   *  shared [[SharedPlayApp]] is initialised (reusing [[SharedTestDb]]'s
-  *  container) and all tables are truncated for isolation.
+  *  container); each call resets the id-keyed caches and the app's Wikimedia
+  *  ([[SharedTestDb.beforeExample]]). The tables are emptied once per JVM, not per
+  *  call: an example's rows sit beside those of the examples before it (testing
+  *  practices §2.1a).
   *
   *  == Per-test with custom config (e.g. ImageProxyControllerSpec) ==
   *  Place `implicit val cfg: Map[String, String] = Map(...)` in scope before
@@ -36,30 +39,31 @@ trait PlayTestDb extends TestDb {
   /** Run `body` with a Play application.
     *
     *  With an empty `additionalConfig` (the common case), uses [[SharedPlayApp]]
-    *  and truncates all tables first.
+    *  ([[SharedTestDb.beforeExample]] first).
     *
     *  With a non-empty `additionalConfig`, starts a fresh Play app for this
-    *  single call (sharing [[SharedTestDb]]'s container but with extra config).
+    *  single call (sharing [[SharedTestDb]]'s container but with extra config; [[SharedTestDb.beforeExample]]
+    *  first too).
     */
   def testDbApp[T](
       body: Application => T
   )(implicit additionalConfig: Map[String, String] = Map.empty): T = {
     if (additionalConfig.isEmpty) {
       SharedPlayApp.init()
-      SharedPlayApp.truncateAll()
+      SharedTestDb.beforeExample()
       ExampleScope.checked(body(SharedPlayApp.app))
     } else perTestApp(additionalConfig, Nil)(body)
   }
 
-  /** Run `body` with the shared app (truncated first, as [[testDbApp]]) whose Commons, monument lists
+  /** Run `body` with the shared app (as [[testDbApp]]) whose Commons, monument lists
     * and category files answer from `fakes` for this example ([[testkit.SharedWikimedia]], testing
-    * practices §2.6): set after the cleanup, and reset when `body` ends (also on a failure), with
+    * practices §2.6): set after [[SharedTestDb.beforeExample]], and reset when `body` ends (also on a failure), with
     * the app's caches of their answers, so that nothing outlives the example. A source left out of `fakes`
     * refuses ([[testkit.LiveWikimedia]]). For a `sequential` spec only: the setting is JVM-wide.
     */
   def testDbAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T = {
     SharedPlayApp.init()
-    SharedPlayApp.truncateAll()
+    SharedTestDb.beforeExample()
     ExampleScope.checked {
       SharedWikimedia.set(fakes)
       try body(SharedPlayApp.app)
@@ -68,20 +72,21 @@ trait PlayTestDb extends TestDb {
   }
 
   /** Run `body` with a fresh Play application whose bindings `overrides` replace (e.g. a
-    * fake [[services.imports.CommonsSource]]), on [[SharedTestDb]]'s container, truncated
-    * first. The Wikimedia sources it doesn't override refuse ([[SharedWikimedia.under]]).
+    * fake [[services.imports.CommonsSource]]), on [[SharedTestDb]]'s container
+    * ([[SharedTestDb.beforeExample]] first). The Wikimedia sources it doesn't override refuse ([[SharedWikimedia.under]]).
     */
   def testDbAppWith[T](overrides: GuiceableModule*)(
       body: Application => T
   )(implicit additionalConfig: Map[String, String] = Map.empty): T = {
-    SharedTestDb.init()
-    SharedTestDb.truncateAll()
     perTestApp(additionalConfig, overrides)(body)
   }
 
   private def perTestApp[T](additionalConfig: Map[String, String], overrides: Seq[GuiceableModule])(
       body: Application => T
   ): T = {
+    // the container first, and the caches reset, as for the shared app
+    SharedTestDb.init()
+    SharedTestDb.beforeExample()
     ExampleScope.checked {
       val perTestApp = PlayTestDb.build(additionalConfig, overrides)
       try body(perTestApp)

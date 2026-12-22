@@ -342,8 +342,9 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
           Seq((invitee.getId, Some(contestId), Some(AccountTokenJdbc.Invitation), Some(true), None, None))
 
         // a shared invitation
+        // the example's own wiki account: the name it signs in with, held by no other account (testing practices §1.9a)
         val wiki = TestData.createAccount(
-          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some("Wiki juror")))
+          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(Unique.name("Wiki juror"))))
         status(accept(linkIn(shareInvitation(admin, wiki.getId, contestId)), "wiki-password")) === SEE_OTHER
         passwordSet(wiki.getId).map(e => (e.actorId, e.contestId, e.newValue, e.mailSent)) ===
           Seq((wiki.getId, Some(contestId), Some(AccountTokenJdbc.Invitation), Some(false)))

@@ -16,6 +16,7 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import services.{PasswordHasher, SMTPOrWikiMail, UserService}
+import testkit.CleanTablesEachExample
 import testkit.Unique
 import testkit.{AppDbSpec, LogCapture}
 import testkit.{SerialGroup, TestData}
@@ -29,9 +30,12 @@ import scala.concurrent.Future
 /** Passwords are stored as bcrypt hashes (the tests' cost, 4); a legacy SHA-1 hash signs in
   * once and is replaced. See [[services.PasswordHasher]].
   */
-class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup {
+class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
     "runs DDL or locks tables and runs its work on threads of its own"
+
+  override protected def cleanTablesReason: String =
+    "the legacy passwords' retirement replaces every legacy hash of the database and counts them, and the examples check every stored hash"
 
   private val Bcrypt4 = """\$2b\$04\$[./A-Za-z0-9]{53}"""
   private val Legacy = "[0-9a-f]{40}"

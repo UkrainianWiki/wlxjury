@@ -74,7 +74,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
       roundDao.findById(plain.getId).map(_.hasCriteria) must beSome(false)
       // gone with their round
       sql"DELETE FROM round WHERE id = ${round.getId}".update()
-      sql"SELECT COUNT(*) FROM round_criterion".map(_.int(1)).single() === Some(0)
+      sql"SELECT COUNT(*) FROM round_criterion WHERE round_id = ${round.getId}".map(_.int(1)).single() === Some(0)
     }
 
     "change freely before the round's first vote, to none too, changing nothing when the same" in new AutoRollbackDb {

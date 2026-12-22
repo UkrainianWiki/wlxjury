@@ -1,16 +1,15 @@
 package controllers
 package contest
 
-import db.scalikejdbc.{Round, SeriesJdbc}
-import db.scalikejdbc.{SharedTestDb, User}
+import db.scalikejdbc.{Round, User}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
+import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, Unique}
-import testkit.{SerialGroup, TestData}
 
 import scala.concurrent.Future
 
@@ -19,9 +18,7 @@ import scala.concurrent.Future
   * health, rounds and round form are refused, and no vote is written. Root still opens it. A series
   * POST needs the CSRF token.
   */
-class RetiredContestAccessSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
+class RetiredContestAccessSpec extends AppDbSpec {
 
   private def send(method: String, path: String, by: User, current: Long, form: (String, String)*)(implicit
       app: Application): Future[Result] =
@@ -31,8 +28,10 @@ class RetiredContestAccessSpec extends AppDbSpec with SerialGroup {
         .withFormUrlEncodedBody(form: _*).withCSRFToken)
       .get
 
-  private def votes(): Long =
-    sql"SELECT COUNT(*) FROM vote".map(_.long(1)).single.apply().getOrElse(0L)
+  /** The votes of the example's file, juror or round. */
+  private def votes(page: Long, juror: User, round: Round): Long =
+    sql"""SELECT COUNT(*) FROM vote WHERE page_id = $page OR jury_id = ${juror.getId}
+          OR round_id = ${round.getId}""".map(_.long(1)).single.apply().getOrElse(0L)
 
   "a retired contest" should {
     "refuse its members' pages and votes while the session still names it; root opens it" in {
@@ -56,7 +55,7 @@ class RetiredContestAccessSpec extends AppDbSpec with SerialGroup {
           send(GET, s"/large/round/${round.getId}/user/${juror.getId}/pageid/$page", juror, id),
           send(POST, s"/rate/round/${round.getId}/pageid/$page/select/1?rates=${round.rates.id}", juror, id))
         jurorPages.map(status(_)).forall(_ != OK) must beTrue
-        votes() === 0L
+        votes(page, juror, round) === 0L
 
         val adminPages = Seq(s"/admin/contests/$id/health", s"/admin/rounds?contestId=$id",
           s"/admin/rounds/${round.getId}/rules", s"/admin/users?contestId=$id")
@@ -75,17 +74,18 @@ class RetiredContestAccessSpec extends AppDbSpec with SerialGroup {
 
     "need the CSRF token on a series POST" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        SharedTestDb.truncateAll()
         val root = TestData.createAccount(
           User("Root", Unique.email("root.csrf", "example.org"), None, Set(User.ROOT_ROLE), isRoot = true))
+        val name = Unique.name("Sneaky")
         val refused = route(app,
           FakeRequest(POST, "/admin/series")
             .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> root.email, "csrfToken" -> CsrfTestApp.token(app))
-            .withFormUrlEncodedBody("name" -> "Sneaky"))
+            .withFormUrlEncodedBody("name" -> name))
           .get
         status(refused) === FORBIDDEN
-        SeriesJdbc.findAll() must beEmpty
+        sql"""SELECT COUNT(*) FROM series WHERE LOWER(name) LIKE ${"%" + name.toLowerCase + "%"}
+              OR created_by = ${root.getId}""".map(_.long(1)).single.apply() === Some(0L)
       }
     }
   }

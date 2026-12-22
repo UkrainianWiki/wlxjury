@@ -12,6 +12,7 @@ import play.api.i18n.{Lang, MessagesImpl}
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.{SMTPOrWikiMail, UserService}
 import testkit.Fixtures.adminContest
 import testkit.{AppDbSpec, TestData, Unique}
@@ -23,6 +24,13 @@ import scala.concurrent.Future
 class MultiContestUserSpec extends AppDbSpec with Mockito {
 
   private def mailer = mock[SMTPOrWikiMail]
+
+  /** The accounts whose email holds `email`'s local part, in any case or form: the example's own, as other
+    * examples' accounts stay (testing practices §2.1a).
+    */
+  private def accountsLike(email: String): List[User] =
+    // not followed by a digit: a longer unique counter is another example's
+    User.findAllBy(sqls"LOWER(${User.u.email}) REGEXP ${s"\\Q${email.takeWhile(_ != '@').toLowerCase}\\E([^0-9]|$$)"}")
 
   private def userService(mail: SMTPOrWikiMail)(implicit app: Application) =
     new UserService(mail, app.configuration, tx = PoolTxRunner)
@@ -80,7 +88,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
         added.id === alice.id
         added.contestId === Some(second)
-        User.findAll().map(_.getId) === Seq(alice.getId)
+        accountsLike(alice.email).map(_.getId) === Seq(alice.getId)
         User.findById(alice.getId).flatMap(_.password) === Some("hash")
         UserContestJdbc.findByUser(alice.getId) ===
           Seq(UserContest(alice.getId, second, "organizer"), UserContest(alice.getId, first, "jury"))
@@ -114,7 +122,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
           "roles" -> "jury", "contest" -> second.toString)
 
         status(result) === SEE_OTHER
-        User.findAll().size === 2
+        accountsLike(carol.email).map(_.getId) === Seq(carol.getId)
         UserContestJdbc.findByUser(carol.getId).map(_.contestId) === Seq(second, first)
       }
     }
@@ -288,7 +296,9 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         (status(save(admin, first, "id" -> "0", "fullname" -> "Mallory", "email" -> mallory,
           "roles" -> User.ROOT_ROLE, "contest" -> first.toString)) === BAD_REQUEST) and
           (User.findByEmail(mallory) === Nil) and
-          (User.findAll().count(_.isRoot) === 0)
+          (accountsLike(mallory) must beEmpty) and
+          // nor did the admin's own account become root
+          (User.findById(admin.getId).map(_.isRoot) === Some(false))
       }
     }
 

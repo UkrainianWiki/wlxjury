@@ -64,7 +64,7 @@ import scala.jdk.CollectionConverters._
   */
 class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
   override protected def serialReason: String =
-    "builds and stops a Play app of its own, runs another request on a thread of its own and empties the tables inside an example or a fixture"
+    "builds and stops a Play app of its own and runs another request on a thread of its own"
 
   private val Sections = Seq("round-jurors-jurors", "round-jurors-per-file", "round-jurors-share", "round-jurors-rating",
     "round-jurors-texts", "round-jurors-deadline")
@@ -713,8 +713,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
     sql"SELECT COUNT(*) FROM vote WHERE round_id = ${r.getId} AND jury_id = ${u.getId}"
       .map(_.long(1)).single().getOrElse(0L)
 
-  private def rebalanceJobs(): Long =
-    sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}"
+  /** The rebalance jobs of the example's contest: other examples' jobs stay (testing practices §2.1a). */
+  private def rebalanceJobs(c: PhaseContest): Long =
+    sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind} AND contest_id = ${c.id}"
       .map(_.long(1)).single().getOrElse(0L)
 
   private def jury(r: Round): String = RoundRebalanceService.signature(
@@ -876,7 +877,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
           (reassign.select("#round-jurors-reassign #round-juror-reassign-form").size === 1) and
           (reassign.select("#round-juror-reassign-locked").size === 0) and
           (status(posted) === SEE_OTHER) and (roundDao.findById(
-            round.getId).get.distribution === 1) and (rebalanceJobs() === 1L)
+            round.getId).get.distribution === 1) and (rebalanceJobs(c) === 1L)
       }
     }
 
@@ -992,7 +993,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
         val badReassign = postTo(app, c.admin, reassign, "juror" -> c.jurors.head.getId.toString)
         val badQuorum = postTo(app, c.admin, quorum, "to" -> "1")
         val codes = Seq(staleAdd, staleReassign, staleQuorum, refused, badAdd, badReassign, badQuorum).map(status(_))
-        val before = rebalanceJobs()
+        val before = rebalanceJobs(c)
         // the reason taken into view: the notice focused on load; an ordinary GET of the page focuses nothing
         def focused(r: Future[Result]) = doc(r).select("[autofocus]").asScala.map(e => e.id -> e.attr("tabindex")).toSeq
         val plain = page(app, c.admin, round, s"?add=${cand.getId}")
@@ -1100,9 +1101,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
         val half = roundIn(c, Phase.Stopped)
         val cand = candidate(c)
         job(c, busy, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
-        job(c, half, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> half.getId)
-        sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${RoundMembershipHandler.Kind}""".update()
-        val jobs = rebalanceJobs()
+        val membership = job(c, half, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> half.getId)
+        sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE id = $membership""".update()
+        val jobs = rebalanceJobs(c)
         val results = Seq(busy, half).map { r =>
           val added =
             postTo(app, c.admin, s"/admin/rounds/${r.getId}/add-juror", "juror" -> cand.getId.toString, "jury" -> jury(r))
@@ -1139,16 +1140,14 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
             "has a job running")) and
           (halfAddDoc.select("#round-jurors-add #round-juror-add-notice").text must contain("half applied")) and
           (halfAddDoc.select("#round-juror-add-form").size === 0) and
-          (rebalanceJobs() === jobs) and (votes(busy, cand) === 0L) and (votes(half, cand) === 0L) and
+          (rebalanceJobs(c) === jobs) and (votes(busy, cand) === 0L) and (votes(half, cand) === 0L) and
           (Seq(busy, half).map(r => roundDao.findById(r.getId).get.distribution) === Seq(0, 0))
       }
     }
 
     "remind, after each change queued and not yet done, that each juror's share may change, and where the job shows" in {
-      // jobs in the background with no worker free for them: a confirmed change stays queued (an app of its own,
-      // whose tables are not truncated for it)
+      // jobs in the background with no worker free for them: a confirmed change stays queued (an app of its own)
       testDbApp { app =>
-        SharedTestDb.truncateAll()
         val c = phaseContest()
         val (forAdd, forReassign, forQuorum) = (roundIn(c, Phase.Open), roundIn(c, Phase.Open), roundIn(c, Phase.Open))
         val cand = candidate(c)

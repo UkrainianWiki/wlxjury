@@ -14,7 +14,7 @@ import java.time.temporal.ChronoUnit
 /** Personal API tokens (V75, [[ApiTokenJdbc]], [[ApiTokenService]]): only the hash is stored,
   * and a token lets its user in only while it is well-formed, known, neither revoked nor
   * expired, and its user is not deleted. The service writes with autoSession, so the
-  * tables are truncated before each example.
+  * examples commit, each reading its own rows (testing practices §2.1a).
   */
 class ApiTokenJdbcSpec extends DbSpec {
 
@@ -50,7 +50,8 @@ class ApiTokenJdbcSpec extends DbSpec {
       val token = TestData.createApiToken(user.getId, "laptop", Some(90))
       token must beMatching("wlxj_[A-Za-z0-9_-]{43}")
 
-      val row = sql"SELECT * FROM api_token".map(_.toMap().values.map(String.valueOf).toSeq).list.apply()
+      val row = sql"SELECT * FROM api_token WHERE user_id = ${user.getId}".map(
+        _.toMap().values.map(String.valueOf).toSeq).list.apply()
       row must haveSize(1)
       row.head.exists(_.contains(token)) must beFalse
       row.head.exists(_.contains(token.drop(ApiTokenService.Prefix.length + 6))) must beFalse

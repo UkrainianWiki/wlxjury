@@ -119,17 +119,20 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
       val bcrypt = PasswordHasher.default.hash("pw")
       val values = Seq(legacy("a"), legacy("b").toUpperCase, bcrypt, bcrypt.replace("$2b$", "$2B$"),
         "$2y$04$" + bcrypt.drop(7), "hash", "")
-      values.zipWithIndex.foreach { case (p, i) =>
-        TestData.createAccount(User(s"U$i", Unique.email(s"u$i"), password = Some(p)))
-      }
-      TestData.createAccount(User("None", Unique.email("none")))
+      val ids = values.zipWithIndex.map { case (p, i) =>
+        TestData.createAccount(User(s"U$i", Unique.email(s"u$i"), password = Some(p))).getId
+      } :+ TestData.createAccount(User("None", Unique.email("none"))).getId
+      // the example's accounts: other examples' rows stay (testing practices §2.1a)
+      val ofExample = s" AND id IN (${ids.mkString(", ")})"
 
       // the queries in the B4 results (98a8a79e:docs/plans/2026-11-01-open-followups.md)
       val neverMatch =
-        SQL("""SELECT COUNT(*) FROM users WHERE password IS NOT NULL AND password NOT REGEXP BINARY '^([0-9a-f]{40}|\\$2[ab]\\$[0-9]{2}\\$[./A-Za-z0-9]{53})$'""")
+        SQL(
+          """SELECT COUNT(*) FROM users WHERE password IS NOT NULL AND password NOT REGEXP BINARY '^([0-9a-f]{40}|\\$2[ab]\\$[0-9]{2}\\$[./A-Za-z0-9]{53})$'""" + ofExample)
           .map(_.long(1)).single.apply()
       val legacyCount =
-        SQL("""SELECT COUNT(*) FROM users WHERE password REGEXP BINARY '^[0-9a-f]{40}$'""").map(_.long(1)).single.apply()
+        SQL("""SELECT COUNT(*) FROM users WHERE password REGEXP BINARY '^[0-9a-f]{40}$'""" + ofExample)
+          .map(_.long(1)).single.apply()
       // uppercase hex, $2B$, $2y$, "hash" and ""
       neverMatch === Some(5L)
       legacyCount === Some(1L)

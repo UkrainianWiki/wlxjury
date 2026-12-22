@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** A contest with an account of each kind and a round in each phase (`flow.Phase`), made as the specs of the
   * round's states make them: for specs that hold what a round page offers to `flow.RoundActions`. For a spec with
-  * the test database, its tables truncated before each example.
+  * the test database, whose rows of other examples stay (testing practices §2.1a): the ids each insert returns.
   *
   * What the rounds are not: a job here is a row, never run, so a round "being matched" has its files already
   * (a re-apply queued), and a round whose creation failed, was cancelled or did not finish has no file, no juror

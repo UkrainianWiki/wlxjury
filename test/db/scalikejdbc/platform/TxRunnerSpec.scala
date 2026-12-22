@@ -2,6 +2,7 @@ package db.scalikejdbc
 package platform
 
 import scalikejdbc._
+import testkit.Unique
 import testkit.{DbSpec, LogCapture, SerialGroup}
 
 import java.sql.SQLTransactionRollbackException
@@ -11,7 +12,8 @@ import scala.util.{Try, Using}
 /** The production transaction runner ([[PoolTxRunner]], db practices §5.1): what it commits, what it
   * rolls back, the retry of a deadlock's victim, the auto-commit and the read-only sessions, and its quiet
   * sessions that log neither statements nor failures (secure-coding §13). Its transactions
-  * commit on the shared pool, so the tables are truncated before each example ([[DbSpec]]).
+  * commit on the shared pool, where the rows of other examples stay (testing practices §2.1a): each example's
+  * titles carry a suffix of its own ([[suffix]]), and it reads only those.
   */
 class TxRunnerSpec extends DbSpec with SerialGroup {
   override protected def serialReason: String =
@@ -19,15 +21,26 @@ class TxRunnerSpec extends DbSpec with SerialGroup {
 
   private val tx: TxRunner = PoolTxRunner
 
+  /** The example's own suffix on its titles (a category's title is a unique key): set before each example. */
+  @volatile private var suffix: String = ""
+
+  override protected def before: Any = {
+    super.before
+    suffix = Unique.tag()
+  }
+
   private def add(title: String)(implicit s: DBSession): Int =
-    sql"INSERT INTO category (title) VALUES ($title)".update.apply()
+    sql"INSERT INTO category (title) VALUES (${title + suffix})".update.apply()
+
+  /** The example's titles in `rows`, without its suffix. */
+  private def own(rows: List[String]): List[String] = rows.filter(_.endsWith(suffix)).map(_.dropRight(suffix.length))
 
   /** The titles committed, read on a connection of their own, outside the pool: inside a session of the runner
     * the pool refuses a second connection (testing practices §2.4a).
     */
   private def titles(): Set[String] =
     Using.resource(DriverManager.getConnection(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password)) {
-      c => DB(c).readOnly(implicit s => sql"SELECT title FROM category".map(_.string(1)).list.apply().toSet)
+      c => DB(c).readOnly(implicit s => own(sql"SELECT title FROM category".map(_.string(1)).list.apply()).toSet)
     }
 
   private def deadlock = new SQLException("Deadlock found when trying to get lock", "40001", DbErrors.DeadlockErrorCode)
@@ -142,7 +155,7 @@ class TxRunnerSpec extends DbSpec with SerialGroup {
 
     "read what was committed" in {
       tx.localTx(implicit s => add("seen"))
-      tx.read(implicit s => sql"SELECT title FROM category".map(_.string(1)).list.apply()) === List("seen")
+      tx.read(implicit s => own(sql"SELECT title FROM category".map(_.string(1)).list.apply())) === List("seen")
     }
 
     "refuse a write" in {

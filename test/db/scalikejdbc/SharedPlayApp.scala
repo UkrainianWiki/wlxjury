@@ -16,8 +16,8 @@ import scala.util.Try
   *  ScalikeJDBC's default: its own Play pool serves only what injects `DBApi`.
   *
   *  Tests that need a Play `Application` call `testDbApp { implicit app => … }`
-  *  (provided by [[PlayTestDb]]).  `truncateAll()` is called before each test
-  *  for data isolation.
+  *  (provided by [[PlayTestDb]]), which resets its caches and Wikimedia before each
+  *  ([[SharedTestDb.beforeExample]]); the tables are emptied once per JVM (testing practices §2.1a).
   */
 object SharedPlayApp {
 
@@ -42,7 +42,7 @@ object SharedPlayApp {
     _app
   }
 
-  /** Before each example ([[SharedTestDb.truncateAll]]): the example's Wikimedia reset to the app's own
+  /** Before each example ([[SharedTestDb.beforeExample]]): the example's Wikimedia reset to the app's own
     * ([[testkit.SharedWikimedia]], testing practices §2.6), and, once the app is built, what its singletons
     * kept of the last example's answers forgotten: the category files of the cut picker and "Count new files"
     * and the file checks' answers.
@@ -62,7 +62,7 @@ object SharedPlayApp {
     app.injector.instanceOf[CommonsFileCheck].forget()
   }
 
-  /** Cleans the tables so each test starts with an empty database: [[SharedTestDb.truncateAll]]. */
+  /** Empties the tables: [[SharedTestDb.truncateAll]] (a [[testkit.ReadOnlyFixtureSpec]]'s build). */
   def truncateAll(): Unit = {
     require(initialized, "SharedPlayApp must be initialized before truncateAll()")
     SharedTestDb.cleanTables()

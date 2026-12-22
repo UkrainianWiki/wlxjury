@@ -434,8 +434,9 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
                     String.valueOf(e.getMessage).contains("empty jury") => Refused("round.new.files.locked")
               case e: IllegalArgumentException => Refused(s"require: ${e.getMessage}")
             }
-          sql"DELETE FROM contest_change WHERE id > $changes".update()
-          sql"DELETE FROM job WHERE id > $jobs".update(): Unit
+          // the round's contest's rows only: other examples' rows stay (testing practices §2.1a)
+          sql"DELETE FROM contest_change WHERE id > $changes AND contest_id = ${stored.contestId}".update()
+          sql"DELETE FROM job WHERE id > $jobs AND contest_id = ${stored.contestId}".update(): Unit
           answer
         }
       }

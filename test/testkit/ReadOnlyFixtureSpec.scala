@@ -19,13 +19,12 @@ import scala.util.Try
   * fixture's after the example (a row written, a `TRUNCATE`, an `ALTER`, by the app's request, the
   * test's own code or a thread left running) fails it, naming the tables, and the fixture is built
   * again before the next example, so that a writing example fails alone. An example that writes
-  * belongs in a spec that cleans per example ([[AppDbSpec]]): a spec that mixes the two splits in
+  * belongs in an [[AppDbSpec]]: a spec that mixes the two splits in
   * two. Page GETs write nothing (the contest switch and `last_seen` are the cookie); a Bearer request
   * (`api_token.last_used_at`) or an OAuth sign-in writes.
   *
-  * `testDbApp` and its variants clean the tables, so here they refuse, and so does every cleanup in
-  * an example (`SharedTestDb.truncateAll`, `withCsrfApp`, `ProductionFilters.withSharedApp`): they
-  * end in `SharedTestDb.refusingCleanups`'s error. A failed build is every example's error, with its
+  * `testDbApp` and its variants are a writing spec's, so here they refuse, and so does every cleanup in
+  * an example (`SharedTestDb.truncateAll`): it ends in `SharedTestDb.refusingCleanups`'s error. A failed build is every example's error, with its
   * own cause.
   */
 abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with AroundEach with SerialGroup {
@@ -80,7 +79,7 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
   }
 
   private def refuse(what: String): Nothing = throw new UnsupportedOperationException(
-    s"$what cleans the tables, and a ReadOnlyFixtureSpec builds its fixture once: use readApp, or an AppDbSpec")
+    s"$what is a writing spec's, and a ReadOnlyFixtureSpec builds its fixture once: use readApp, or an AppDbSpec")
 
   override def testDbApp[T](body: Application => T)(implicit additionalConfig: Map[String, String]): T =
     refuse("testDbApp")
@@ -98,8 +97,8 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
       check {
         SharedTestDb.resetCaches()
         SharedTestDb.refusingCleanups(
-          "a cleanup in a ReadOnlyFixtureSpec's example would take the fixture away (truncateAll, withCsrfApp, " +
-            "withSharedApp): an example that needs one goes to a spec that cleans per example (testing practices §2.1b)"
+          "a cleanup in a ReadOnlyFixtureSpec's example would take the fixture away (truncateAll): an example " +
+            "that needs one goes to a spec that cleans per example (testing practices §2.1b)"
         )(r)
       }
   }

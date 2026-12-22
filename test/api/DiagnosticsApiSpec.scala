@@ -11,7 +11,9 @@ import services.ApiTokenService
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
+import testkit.CleanTablesEachExample
 import testkit.LogCapture
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, Unique}
 
@@ -28,7 +30,12 @@ import scala.concurrent.duration.Duration
   *  - `GET /api/diagnostics/recent`, every contest's jobs and round status changes of the window,
   *    the worst first: root only; a window out of range is a 400.
   */
-class DiagnosticsApiSpec extends AppDbSpec {
+class DiagnosticsApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
+
+  override protected def cleanTablesReason: String =
+    "the report's window reads only the newest 500 round changes of every contest, so other specs' changes can push the example's out"
 
   private def root(): User =
     TestData.createAccount(User("Root", Unique.email("root", "example.org"), None, Set(User.ROOT_ROLE), isRoot = true))
@@ -164,7 +171,11 @@ class DiagnosticsApiSpec extends AppDbSpec {
         status(r) === OK
         val body = json(r)
         (body \ "hours").as[Int] === 24
-        val contests = (body \ "contests").as[JsArray].value.toSeq
+        // the report is every contest of the window: the example's (other examples' rows stay, testing practices §2.1a)
+        val ownIds = Set(n.contest, slow, quiet, old).map(_.getId)
+        def own(report: JsValue) =
+          (report \ "contests").as[JsArray].value.toSeq.filter(c => ownIds((c \ "contest" \ "id").as[Long]))
+        val contests = own(body)
         contests.map(c => (c \ "contest" \ "id").as[Long]) === Seq(n.contest.getId, slow.getId, quiet.getId)
         contests.map(c => (c \ "outcome").as[String]) === Seq("fail", "warn", "pass")
         val nepalJobs = (contests.head \ "jobs").as[JsArray].value
@@ -180,7 +191,7 @@ class DiagnosticsApiSpec extends AppDbSpec {
 
         // a wider window takes the older round change
         val week = json(get(app, "/api/diagnostics/recent?hours=168", as = Some(rootUser)))
-        ((week \ "contests")(0) \ "roundChanges").as[JsArray].value.map(c => (c \ "number").as[Long]) === Seq(1L, 2L)
+        (own(week).head \ "roundChanges").as[JsArray].value.map(c => (c \ "number").as[Long]) === Seq(1L, 2L)
       }
     }
 

@@ -32,16 +32,21 @@ import scala.concurrent.duration.Duration
   */
 class ApiSpec extends AppDbSpec with JsonFormat {
 
-  private val newContest = ContestJury(None, "Wiki Loves Earth", 2026, "Ukraine", images = None)
-
-  /** What [[setUp]] built: the two contests and the accounts' emails, each the example's own. */
+  /** What [[setUp]] built: the two contests, the accounts' emails and the name of the contests the example
+    * creates through the API, each the example's own.
+    */
   private final case class World(ten: ContestJury, twenty: ContestJury, rootEmail: String, adminEmail: String,
-      jurorEmail: String)
+      jurorEmail: String, name: String) {
+
+    /** The contest the example creates through the API. */
+    def newContest: ContestJury = ContestJury(None, name, 2026, "Ukraine", images = None)
+  }
 
   /** Two contests; root (no contest), an admin of the first who is not root and a juror of the first. */
   private def setUp(): World = {
     val Seq(ten, twenty) = newContests(2)
-    val w = World(ten, twenty, Unique.email("root"), Unique.email("admin"), Unique.email("juror"))
+    val w = World(ten, twenty, Unique.email("root"), Unique.email("admin"), Unique.email("juror"),
+      Unique.name("Wiki Loves Earth"))
     TestData.createAccount(User(w.rootEmail, w.rootEmail, password = Some(TestPasswords.secretHash), isRoot = true))
     val admin = TestData.createAccount(User(w.adminEmail, w.adminEmail, password = Some(TestPasswords.secretHash)))
     TestData.addMembership(admin.getId, ten.getId, User.ADMIN_ROLE)
@@ -59,7 +64,13 @@ class ApiSpec extends AppDbSpec with JsonFormat {
 
   private def bearer(token: String): (String, String) = AUTHORIZATION -> s"Bearer $token"
 
-  private def contestNames: Seq[String] = ContestJuryJdbc.findAll().map(_.name).sorted
+  /** The names of the example's contests: its two, and those named after [[World.name]] (other examples' rows stay,
+    * testing practices §2.1a).
+    */
+  private def contestNames(w: World): Seq[String] =
+    ContestJuryJdbc.findAllBy(
+      sqls"id IN (${w.ten.getId}, ${w.twenty.getId}) OR name = ${w.name} OR name LIKE ${w.name + " %"}")
+      .map(_.name).sorted
 
   /** A request: its method, path and JSON body. */
   private case class Req(method: String, path: String, body: Option[JsValue] = None)
@@ -68,7 +79,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
   private def endpoints(w: World): Seq[Req] = Seq(
     Req(GET, "/api/contests"),
     Req(GET, s"/api/contests/${w.ten.getId}"),
-    Req(POST, "/api/contests", Some(Json.toJson(newContest))),
+    Req(POST, "/api/contests", Some(Json.toJson(w.newContest))),
     Req(PUT, "/api/contests", Some(Json.toJson(ContestJury(w.ten.id, "renamed", 2026, "Ukraine", images = None))))
   )
 
@@ -108,11 +119,11 @@ class ApiSpec extends AppDbSpec with JsonFormat {
     "answer 401 with WWW-Authenticate, changing nothing" in {
       testDbApp { app =>
         val w = setUp()
-        val before = contestNames
+        val before = contestNames(w)
         forall(endpoints(w)) { request =>
           isUnauthorized(send(app, request))
         }
-        contestNames === before
+        contestNames(w) === before
       }
     }
   }
@@ -121,7 +132,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
     "refuse a juror's and an admin's session (403, logged with its reference), changing nothing" in {
       testDbApp { app =>
         val w = setUp()
-        val before = contestNames
+        val before = contestNames(w)
         forall(Seq(w.jurorEmail, w.adminEmail)) { email =>
           forall(endpoints(w)) { request =>
             val (result, lines) = withLog(done(send(app, request, contest = w.ten.getId, as = Some(email))))
@@ -133,7 +144,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
                 line.contains("auth=session") && line.contains("requiredRoles=\"root\"")) === 1
           }
         }
-        contestNames === before
+        contestNames(w) === before
       }
     }
 
@@ -166,7 +177,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
           s"Bearer $revoked", s"Bearer $expired", s"Bearer $unknown", "Bearer wlxj_short", "Bearer ", "Bearer",
           s"Basic $basic", s"Token $unknown"
         )
-        val before = contestNames
+        val before = contestNames(w)
         val (_, lines) = withLog {
           forall(authorizations) { authorization =>
             forall(endpoints(w)) { request =>
@@ -175,7 +186,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
           }
           ()
         }
-        contestNames === before
+        contestNames(w) === before
         Seq(revoked, expired, unknown, basic).exists(t => lines.exists(_.contains(t))) must beFalse
         lines must contain("WARN api_token_refused reason=revoked tokenId=" + tokenId(revoked))
         lines must contain("WARN api_token_refused reason=expired tokenId=" + tokenId(expired))
@@ -203,12 +214,12 @@ class ApiSpec extends AppDbSpec with JsonFormat {
     "not be rescued by root's session cookie" in {
       testDbApp { app =>
         val w = setUp()
-        val before = contestNames
+        val before = contestNames(w)
         forall(endpoints(w)) { request =>
           isUnauthorized(
             send(app, request, Seq(bearer(ApiTokenService.generate())), contest = w.ten.getId, as = Some(w.rootEmail)))
         }
-        contestNames === before
+        contestNames(w) === before
       }
     }
   }
@@ -219,12 +230,14 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         val w = setUp()
         val list = send(app, endpoints(w).head, contest = w.ten.getId, as = Some(w.rootEmail))
         status(list) === OK
-        json(list).as[List[ContestJury]].map(_.name) === Seq(w.ten.name, w.twenty.name)
+        // root's list is every contest: the example's two, in their order
+        json(list).as[List[ContestJury]].filter(c => Set(w.ten.id, w.twenty.id).contains(c.id)).map(_.name) ===
+          Seq(w.ten.name, w.twenty.name)
         forall(endpoints(w).tail) { request =>
           status(send(app, request, contest = w.ten.getId, as = Some(w.rootEmail))) === OK
         }
         ContestJuryJdbc.findById(w.ten.getId).map(_.name) === Some("renamed")
-        contestNames must contain(newContest.name)
+        contestNames(w) must contain(w.newContest.name)
       }
     }
 
@@ -235,7 +248,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         val (list, lines) = withLog(done(send(app, endpoints(w).head, Seq(bearer(token)))))
         status(list) === OK
         lines.exists(_.contains(token)) must beFalse
-        json(list).as[List[ContestJury]].map(_.id) === Seq(w.ten.id, w.twenty.id)
+        json(list).as[List[ContestJury]].map(_.id).filter(Set(w.ten.id, w.twenty.id)) === Seq(w.ten.id, w.twenty.id)
         ApiTokenJdbc.find(tokenId(token)).get.lastUsedAt must beSome
 
         val one = send(app, Req(GET, s"/api/contests/${w.twenty.getId}"), Seq(bearer(token)))
@@ -243,14 +256,14 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         json(one).as[ContestJury].name === w.twenty.name
 
         // an id in the body does not pick the new contest's
-        val created = send(app, Req(POST, "/api/contests", Some(Json.toJson(newContest.copy(id = w.ten.id)))),
+        val created = send(app, Req(POST, "/api/contests", Some(Json.toJson(w.newContest.copy(id = w.ten.id)))),
           Seq(bearer(token)))
         status(created) === OK
         val createdId = json(created).as[ContestJury].id
         createdId must beSome
         createdId must not(beSome(w.ten.getId))
         ContestJuryJdbc.findById(w.ten.getId).map(_.name) === Some(w.ten.name)
-        ContestJuryJdbc.findById(createdId.get).map(_.name) === Some(newContest.name)
+        ContestJuryJdbc.findById(createdId.get).map(_.name) === Some(w.newContest.name)
 
         val updated = send(app,
           Req(PUT, "/api/contests", Some(Json.toJson(ContestJury(w.twenty.id, "renamed", 2026, "Ukraine", images = None)))),
@@ -303,15 +316,15 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         status(updateUnknown) === NOT_FOUND
         ContestJuryJdbc.findById(999) must beNone
 
-        val updateWithoutId = send(app, Req(PUT, "/api/contests", Some(Json.toJson(newContest))), Seq(bearer(token)))
+        val updateWithoutId = send(app, Req(PUT, "/api/contests", Some(Json.toJson(w.newContest))), Seq(bearer(token)))
         status(updateWithoutId) === BAD_REQUEST
-        contestNames must not(contain(newContest.name))
+        contestNames(w) must not(contain(w.newContest.name))
 
         // over the parser's limit (play.http.parser.maxMemoryBuffer, 100 KB): Play answers,
         // through the app's error handler
         val oversized = send(app,
           Req(POST, "/api/contests",
-            Some(Json.toJson(newContest.copy(images = Some("x" * 200000))))),
+            Some(Json.toJson(w.newContest.copy(images = Some("x" * 200000))))),
           Seq(bearer(token)))
         status(oversized) === REQUEST_ENTITY_TOO_LARGE
         json(oversized) === Json.obj("error" -> "payload_too_large")
@@ -326,23 +339,27 @@ class ApiSpec extends AppDbSpec with JsonFormat {
       testDbApp { app =>
         val w = setUp()
         val token = tokenOf(w.rootEmail)
-        val before = ContestJuryJdbc.findAll().sortBy(_.getId)
+        val before = ContestJuryJdbc.findById(w.ten.getId)
+        def exactOnes = ContestJuryJdbc.findAllBy(sqls"name = ${"\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength}").size
+        val exactBefore = exactOnes
         val long = "N" * 600
-        val tooLong = Seq(newContest.copy(name = long), newContest.copy(country = long),
-          newContest.copy(images = Some("Category:" + "x" * ContestJuryJdbc.ImagesMaxLength)),
-          newContest.copy(monumentIdTemplate = Some(long)), newContest.copy(campaign = Some(long)))
+        val tooLong = Seq(w.newContest.copy(name = long), w.newContest.copy(country = long),
+          w.newContest.copy(images = Some("Category:" + "x" * ContestJuryJdbc.ImagesMaxLength)),
+          w.newContest.copy(monumentIdTemplate = Some(long)), w.newContest.copy(campaign = Some(long)))
         val created = tooLong.map(c => send(app, Req(POST, "/api/contests", Some(Json.toJson(c))), Seq(bearer(token))))
         val updated = tooLong.map(c =>
           send(app, Req(PUT, "/api/contests", Some(Json.toJson(c.copy(id = w.ten.id)))),
             Seq(bearer(token))))
         val exact = send(app,
           Req(POST, "/api/contests",
-            Some(Json.toJson(newContest.copy(name = "\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength)))),
+            Some(Json.toJson(w.newContest.copy(name = "\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength)))),
           Seq(bearer(token)))
         ((created ++ updated).map(r => (status(r), json(r))) === Seq.fill(10)(
           (BAD_REQUEST, Json.obj("error" -> "bad_request")))) and
-          (ContestJuryJdbc.findAll().sortBy(_.getId).take(before.size) === before) and (status(exact) === OK) and
-          (ContestJuryJdbc.findAll().size === before.size + 1)
+          // nothing of the example's written but the exact one: the contests are the example's (testing practices §2.1a)
+          (ContestJuryJdbc.findById(w.ten.getId) === before) and (contestNames(w) === Seq(w.ten.name,
+            w.twenty.name).sorted) and
+          (status(exact) === OK) and (exactOnes === exactBefore + 1)
       }
     }
   }
@@ -395,13 +412,13 @@ class ApiSpec extends AppDbSpec with JsonFormat {
       withCsrfApp { app =>
         val w = setUp()
         val sessionToken = csrfToken(app)
-        val before = contestNames
+        val before = contestNames(w)
         forall(endpoints(w).filter(r => r.method == POST || r.method == PUT)) { request =>
           val result = browser(app, w, request, sessionToken)
           status(result) === FORBIDDEN
           (json(result) \ "error").as[String] === "csrf"
         }
-        contestNames === before
+        contestNames(w) === before
       }
     }
 
@@ -423,7 +440,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         val sessionToken = csrfToken(app)
         val created = browser(app, w, endpoints(w)(2), sessionToken, "Csrf-Token" -> sessionToken)
         status(created) === OK
-        contestNames must contain(newContest.name)
+        contestNames(w) must contain(w.newContest.name)
         val updated = browser(app, w, endpoints(w)(3), sessionToken, "Csrf-Token" -> sessionToken)
         status(updated) === OK
         ContestJuryJdbc.findById(w.ten.getId).map(_.name) === Some("renamed")
@@ -436,28 +453,30 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         val token = tokenOf(w.rootEmail)
         val tool = send(app, endpoints(w)(2), Seq(bearer(token)))
         status(tool) === OK
-        contestNames.count(_ == newContest.name) === 1
+        contestNames(w).count(_ == w.newContest.name) === 1
 
-        val withCookie = browser(app, w, Req(POST, "/api/contests", Some(Json.toJson(newContest.copy(name = "second")))),
-          csrfToken(app), bearer(token))
+        val withCookie =
+          browser(app, w, Req(POST, "/api/contests", Some(Json.toJson(w.newContest.copy(name = s"${w.name} second")))),
+            csrfToken(app), bearer(token))
         status(withCookie) === FORBIDDEN
         (json(withCookie) \ "error").as[String] === "csrf"
-        contestNames must not(contain("second"))
+        contestNames(w) must not(contain(s"${w.name} second"))
 
         // the session cookie, even invalid or empty, makes a Bearer write need the CSRF token
         forall(Seq("not-a-signed-session", "")) { value =>
-          val result = send(app, Req(POST, "/api/contests", Some(Json.toJson(newContest.copy(name = "third")))),
+          val result = send(app, Req(POST, "/api/contests", Some(Json.toJson(w.newContest.copy(name = s"${w.name} third")))),
             Seq(bearer(token)), cookies = Seq(Cookie("PLAY_SESSION", value)))
           status(result) === FORBIDDEN
           (json(result) \ "error").as[String] === "csrf"
         }
-        contestNames must not(contain("third"))
+        contestNames(w) must not(contain(s"${w.name} third"))
 
         // another cookie (the theme's) does not
-        val withTheme = send(app, Req(POST, "/api/contests", Some(Json.toJson(newContest.copy(name = "fourth")))),
+        val withTheme = send(app,
+          Req(POST, "/api/contests", Some(Json.toJson(w.newContest.copy(name = s"${w.name} fourth")))),
           Seq(bearer(token)), cookies = Seq(Cookie(Theme.CookieName, "dark")))
         status(withTheme) === OK
-        contestNames must contain("fourth")
+        contestNames(w) must contain(s"${w.name} fourth")
 
         // a Bearer POST outside /api is checked as any other
         val page = route(app,

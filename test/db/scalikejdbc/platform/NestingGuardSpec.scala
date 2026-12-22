@@ -2,6 +2,7 @@ package db.scalikejdbc
 package platform
 
 import scalikejdbc._
+import testkit.Unique
 import testkit.{DbSpec, ExampleScope, SerialGroup}
 
 import scala.util.Try
@@ -52,9 +53,12 @@ class NestingGuardSpec extends DbSpec with SerialGroup {
     }
 
     "let a lone read follow a committed transaction, and one that threw" in {
-      tx.localTx(implicit s => sql"INSERT INTO category (title) VALUES ('committed')".update.apply())
+      // a title of the example's own: other examples' categories stay (testing practices §2.1a)
+      val title = Unique.name("committed")
+      tx.localTx(implicit s => sql"INSERT INTO category (title) VALUES ($title)".update.apply())
       Try(tx.localTx[Int](_ => throw new IllegalStateException("rolled back")))
-      (tx.read(implicit s => sql"SELECT title FROM category".map(_.string(1)).list.apply()) === List("committed")) and
+      (tx.read(implicit s =>
+        sql"SELECT title FROM category WHERE title = $title".map(_.string(1)).list.apply()) === List(title)) and
         (autoOne() === 1)
     }
 

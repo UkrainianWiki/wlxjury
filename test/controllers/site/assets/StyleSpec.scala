@@ -2,7 +2,7 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, User, UserContestJdbc}
 import modules.{BlockingExecutionContext, StyleCookieFilter}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -36,7 +36,7 @@ import scala.concurrent.Future
   */
 class StyleSpec extends AppDbSpec with Mockito with SerialGroup {
   override protected def serialReason: String =
-    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
+    "builds and stops a Play app of its own"
 
   /** What [[setUp]] built: the contests' ids and the accounts' emails, each the example's own. */
   private final case class World(wlm: Long, wle: Long, photo: Long, seriesPhoto: Long, email: String,
@@ -199,8 +199,6 @@ class StyleSpec extends AppDbSpec with Mockito with SerialGroup {
     "be Secure when the session cookie is" in {
       implicit val cfg: Map[String, String] = Map("play.http.session.secure" -> "true")
       testDbApp { implicit app =>
-        // a fresh app with this config: the shared one's truncation doesn't run
-        SharedTestDb.truncateAll()
         val w = setUp()
         styleCookie(page(app, w.email, w.in(w.wlm))).map(_.secure) === Some(true)
       }
@@ -265,7 +263,8 @@ class StyleSpec extends AppDbSpec with Mockito with SerialGroup {
         val switch = signedOut(s"/switch-contest/${w.wle}")
         status(style) === status(switch)
         redirectLocation(style) === redirectLocation(switch)
-        User.findAll().flatMap(_.style) must beEmpty
+        // signed out, no account's style is stored: none of the example's
+        Seq(w.email, w.otherEmail, w.rootEmail, w.loneEmail, w.seriesEmail, w.photoEmail).flatMap(styleOf) must beEmpty
       }
     }
 

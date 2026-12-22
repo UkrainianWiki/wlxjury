@@ -9,6 +9,7 @@ import play.api.mvc.RequestHeader
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.CleanTablesEachExample
 import testkit.TestData.createRoot
 import testkit.{AppDbSpec, SerialGroup}
 
@@ -19,11 +20,16 @@ import java.time.Instant
   * not grouped as a number ("job 1,234"). Production's job ids are past 999. So is a series
   * batch's number on root's series page (its Undo button's label, "Undone by batch").
   */
-class JobNumberFlashSpec extends AppDbSpec with SerialGroup {
+class JobNumberFlashSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
     "queues the round-images check and the reuse scan, each under one global dedupe key"
 
-  private def lastJobId(): Long = sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
+  override protected def cleanTablesReason: String =
+    "root-wide jobs over every stored file: the author normalisation and the reuse scan read every file and contest, and other specs' files with credit templates reach the refusing Commons source"
+
+  /** The latest job root queued: the example's (the request records its account as the job's creator). */
+  private def lastJobId(root: User): Long =
+    sql"SELECT MAX(id) FROM job WHERE created_by = ${root.getId}".map(_.long(1)).single().get
 
   private def queue(app: Application, root: User, path: String): Option[String] = {
     val result = route(app,
@@ -41,8 +47,8 @@ class JobNumberFlashSpec extends AppDbSpec with SerialGroup {
       testDbApp { app =>
         val root = createRoot()
         val shown = queue(app, root, "/admin/round-images/check")
-        (lastJobId() must beGreaterThan(999L)) and
-          (shown must beSome(s"Repair of every round's file list queued (job ${lastJobId()})"))
+        (lastJobId(root) must beGreaterThan(999L)) and
+          (shown must beSome(s"Repair of every round's file list queued (job ${lastJobId(root)})"))
       }
     }
 
@@ -50,8 +56,8 @@ class JobNumberFlashSpec extends AppDbSpec with SerialGroup {
       testDbApp { app =>
         val root = createRoot()
         val shown = queue(app, root, "/admin/authors/normalize")
-        (lastJobId() must beGreaterThan(999L)) and
-          (shown must beSome(s"Author normalization queued (job ${lastJobId()})"))
+        (lastJobId(root) must beGreaterThan(999L)) and
+          (shown must beSome(s"Author normalization queued (job ${lastJobId(root)})"))
       }
     }
 
@@ -59,8 +65,8 @@ class JobNumberFlashSpec extends AppDbSpec with SerialGroup {
       testDbApp { app =>
         val root = createRoot()
         val shown = queue(app, root, "/admin/contests/reuse/scan")
-        (lastJobId() must beGreaterThan(999L)) and
-          (shown must beSome(s"The scan is queued (job ${lastJobId()})."))
+        (lastJobId(root) must beGreaterThan(999L)) and
+          (shown must beSome(s"The scan is queued (job ${lastJobId(root)})."))
       }
     }
 

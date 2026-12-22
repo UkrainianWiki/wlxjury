@@ -284,14 +284,15 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
       }
     }
 
-    "not reach a spec's own app of a config, which its calls share, truncated before each, until stopped" in {
+    "not reach a spec's own app of a config, which its calls share, the rows kept between them, until stopped" in {
       val own = new OwnDbApp(Map("gallery.regionCounts" -> "off"))
       val (first, checked) =
         try {
-          val first = own { app => TestData.createContest(); app }
+          val (first, contest) = own(app => (app, TestData.createContest()))
           (first,
             own { app =>
-              (app must be(first)) and (contestDao.findAll() must beEmpty) and
+              // the cleanup runs once per JVM (testing practices §2.1a): the first call's rows are there
+              (app must be(first)) and (contestDao.findById(contest.getId) must beSome) and
                 (app.configuration.getOptional[String]("gallery.regionCounts") must beSome("off")) and
                 (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource)))
             })

@@ -63,7 +63,9 @@ class RoundImageJdbcSpec extends DbSpec {
         (statuses(r2) === Seq(f(1) -> "in", f(2) -> "in")) and
         ((row.addedHow, row.addedByJobId, row.monumentId, row.region) === (("manual", None, Some("07-101-0001"),
           Some("07")))) and
-        (sql"SELECT COUNT(*) FROM round_image WHERE added_at IS NULL".map(_.int(1)).single() === Some(0)) and
+        (sql"SELECT COUNT(*) FROM round_image WHERE added_at IS NULL AND round_id IN ($r1, $r2)".map(
+          _.int(1)).single() ===
+          Some(0)) and
         clean(r1, r2)
     }
 
@@ -230,11 +232,14 @@ class RoundImageJdbcSpec extends DbSpec {
     }
 
     "find a criteria rate of no vote (7), and no longer a row with no votes (8 ended, P3-1)" in {
-      val (r1, _, _, f) = setUp()
+      val (r1, r2, _, f) = setUp()
       exec(sqls"DELETE FROM vote WHERE round_id = $r1 AND page_id = ${f(3)}")
-      exec(sqls"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (99999, 6, 1)")
-      (found(r1) must beEmpty) and (RoundImageInvariants.criteriaOrphans().size === 1) and
-        (RoundImageInvariants.all().map(_.invariant).sorted === Seq(7))
+      val orphan = sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (99999, 6, 1)"
+        .updateAndReturnGeneratedKey()
+      // the example's rounds and its rate: other examples' rows stay (testing practices §2.1a)
+      val violations = Seq(r1, r2).flatMap(RoundImageInvariants.violations(_)).map(_.invariant) ++
+        RoundImageInvariants.criteriaOrphans().filter(_ == orphan).map(_ => 7)
+      (found(r1) must beEmpty) and (violations === Seq(7))
     }
 
     "ignore the votes of a round that doesn't exist" in {

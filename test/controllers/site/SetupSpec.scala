@@ -2,7 +2,7 @@ package controllers
 package site
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{SharedTestDb, User}
+import db.scalikejdbc.User
 import play.api.Application
 import play.api.Configuration
 import play.api.mvc.SessionCookieBaker
@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
 import services.UserService
+import testkit.CleanTablesEachExample
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, SerialGroup}
 
 import java.util.concurrent.{Callable, Executors}
@@ -20,9 +21,12 @@ import java.util.concurrent.{Callable, Executors}
   */
 // Fixed emails kept (testing practices §1.9a): /setup creates root only on an empty database, so these examples run
 // alone (no example beside them has an account), and the emails' case and spaces are what the examples test.
-class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
-    "builds and stops a Play app of its own, runs its work on threads of its own and empties the tables inside an example or a fixture"
+    "builds and stops a Play app of its own, runs its work on threads of its own and empties the tables before each example"
+
+  override protected def cleanTablesReason: String =
+    "/setup creates root only on a database without accounts, and its examples count them all"
 
   private val SetupToken = "s" * 40
 
@@ -49,7 +53,6 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
 
     "create root once with the right token, verified, and then be gone" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll() // a per-test app's database is not truncated
         status(route(app, FakeRequest(GET, "/setup").withCSRFToken).get) === OK
 
         val wrong = post(form(token = "x" * 40): _*)
@@ -79,7 +82,6 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
 
     "create root from an email pasted with a tab and non-breaking spaces, stored clean" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll() // a per-test app's database is not truncated
         // inside the address a non-breaking space is no email
         status(post(form(email = "root\u00a0@example.com"): _*)) === BAD_REQUEST
         User.count() === 0L
@@ -92,7 +94,6 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
 
     "never put root's password hash in the SQL log, ScalikeJDBC's statement and failure logs on" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val (created, lines) = LogCapture.sql(status(post(form(): _*)))
         created === SEE_OTHER
         val hash = User.findByEmail("root@example.com").flatMap(_.password)
@@ -105,7 +106,6 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
 
     "create one root of two concurrent setups" in {
       testDbApp { implicit app =>
-        SharedTestDb.truncateAll()
         val hash = PasswordHasher.default.hash("root-password")
         val pool = Executors.newFixedThreadPool(2)
         try {

@@ -37,10 +37,11 @@ import scala.jdk.CollectionConverters._
   * [[LiveWikimedia.Flags]], for §5.3's live specs.
   *
   * A spec sets them with `testDbAppFaking(fakes) { implicit app => }` ([[db.scalikejdbc.PlayTestDb]]),
-  * after the example's cleanup, for its body: they are reset when the body ends. Every cleanup
-  * (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`, `SharedTestDb.truncateAll`, `DbSpec`
-  * and `AutoRollbackDb`) resets them too, with the shared app's caches of their answers, so that no example's
-  * answers reach the next; a truncate inside the body resets them as well (not the refusals recorded). One
+  * after `SharedTestDb.beforeExample`, for its body: they are reset when the body ends. What runs before each
+  * example (`SharedTestDb.beforeExample`: `DbSpec`, `AutoRollbackDb`, `testDbApp` and the other apps) and every
+  * cleanup (`SharedTestDb.truncateAll`) reset them too (`SharedTestDb.resetCaches`), with the shared app's caches
+  * of their answers, so that no example's answers reach the next; a truncate inside the body resets them as
+  * well (not the refusals recorded). One
   * JVM-wide setting, for `sequential` specs: a fork runs its specs one after another, and each fork has its
   * own shared app. Parallel runs: the fakes, like [[LiveWikimedia]]'s record of refusals, are JVM-wide state;
   * examples that run at once in one JVM would need them per example.

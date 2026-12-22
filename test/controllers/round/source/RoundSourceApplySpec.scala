@@ -144,7 +144,9 @@ class RoundSourceApplySpec extends AppDbSpec {
       .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list(),
     sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r".map(_.long(1)).single(),
     Round.findById(r).map(x => (x.minMpx, x.minImageSize, x.active, x.lifecycle)),
-    sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single(),
+    // the round's contest's change log: other examples' rows stay (testing practices §2.1a)
+    sql"SELECT COUNT(*) FROM contest_change WHERE contest_id = (SELECT contest_id FROM round WHERE id = $r)"
+      .map(_.long(1)).single(),
     memberships(r))
 
   private def dqCodes(r: Long): Map[Long, Option[String]] =
@@ -214,7 +216,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           val result = post(app, Some(f.email("admin")), apply(r, pv), "reason" -> "  Only 1 Mpx and up  ")
           val code = status(result)
           val entry = sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment
-          FROM contest_change ORDER BY id DESC LIMIT 1""".map(rs => (rs.stringOpt(1), rs.stringOpt(2))).single()
+          FROM contest_change WHERE contest_id = ${f.contestId} ORDER BY id DESC LIMIT 1""".map(rs =>
+            (rs.stringOpt(1), rs.stringOpt(2))).single()
           val shown = contentAsString(get(app, Some(f.email("admin")), page(r, pv)))
           val codes = dqCodes(r)
           (code === SEE_OTHER) and (redirectLocation(result) must beSome(page(r, pv))) and
@@ -246,7 +249,7 @@ class RoundSourceApplySpec extends AppDbSpec {
         // runs that); its deltas in base 36 (Removals)
         sql"""UPDATE job SET state = JSON_SET(state,
           '$$.votedAfter', JSON_OBJECT('deltas', ${BigInt(f.p(3)).toString(36)}, 'last', ${f.p(3)}, 'count', 1), '$$.counts.votedAfterCheck', 1)
-          WHERE kind = ${RoundMembershipHandler.Kind}""".update()
+          WHERE kind = ${RoundMembershipHandler.Kind} AND subject_id = $r""".update()
         def shown(email: String) = Jsoup.parse(contentAsString(get(app, Some(email), page(r, pv))))
         forall(Seq(f.email("admin"), f.email("organizer"))) { email =>
           val doc = shown(email)
@@ -437,7 +440,8 @@ class RoundSourceApplySpec extends AppDbSpec {
         val busyCode = status(busy)
         val busyHtml = contentAsString(busy)
         DB.localTx(implicit s =>
-          sql"DELETE FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND status = 'queued'".update())
+          sql"DELETE FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND status = 'queued' AND subject_id = $r"
+            .update())
         val running = DB.localTx(implicit s =>
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
           VALUES (${SourcePreview.Kind}, ${f.contestId}, 'round', $r, 'failed', ${s"""{"roundId": $r}"""}, '{"phase": "members"}')"""
@@ -1097,7 +1101,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           val others = running(root.getId)
           val refused = post(app, Some(f.email("admin")), submit(r), narrowed: _*)
           val refusedHtml = contentAsString(refused)
-          val jobsAfter = sql"SELECT COUNT(*) FROM job WHERE kind = ${SourcePreview.Kind}".map(_.int(1)).single()
+          val jobsAfter =
+            sql"SELECT COUNT(*) FROM job WHERE kind = ${SourcePreview.Kind} AND subject_id = $r".map(_.int(1)).single()
           DB.localTx(implicit s => sql"DELETE FROM job WHERE id = $others".update())
           val own = running(admin.getId)
           val shown = post(app, Some(f.email("admin")), submit(r), narrowed: _*)
@@ -1402,7 +1407,7 @@ class RoundSourceApplySpec extends AppDbSpec {
           val pv = listPreview(app, r, withOutsideList, box(on = true, confirmed = true))
           val code = status(post(app, Some(f.email("admin")), apply(r, pv), "reason" -> "Outside"))
           val logged =
-            sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%'
+            sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%' AND contest_id = ${f.contestId}
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single()
           (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
             (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
@@ -1513,7 +1518,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           val (open, _) = f.rounds
           val r = open.getId
           val shared = {
-            val id = sql"INSERT INTO category (title) VALUES ('Category:Shared')".updateAndReturnGeneratedKey()
+            val id =
+              sql"INSERT INTO category (title) VALUES (${Unique.name("Category:Shared")})".updateAndReturnGeneratedKey()
             sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, ${f.p(1)})".update()
             id
           }

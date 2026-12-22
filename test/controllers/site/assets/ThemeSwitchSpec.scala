@@ -2,7 +2,7 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{SharedTestDb, User, UserContestJdbc}
+import db.scalikejdbc.{User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
@@ -26,7 +26,7 @@ import scala.concurrent.Future
   */
 class ThemeSwitchSpec extends AppDbSpec with Mockito with SerialGroup {
   override protected def serialReason: String =
-    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
+    "builds and stops a Play app of its own"
 
   /** What [[setUp]] built: the two contests' ids and the accounts' emails, each the example's own. */
   private final case class World(ten: Long, twenty: Long, email: String, otherEmail: String, rootEmail: String,
@@ -93,7 +93,8 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito with SerialGroup {
         status(theme) === status(switch)
         redirectLocation(theme) === redirectLocation(switch)
         themeCookie(theme) must beNone
-        User.findAll().flatMap(_.theme) must beEmpty
+        // signed out, no account's theme is stored: none of the example's
+        Seq(w.email, w.otherEmail, w.rootEmail, w.loneEmail).flatMap(themeOf) must beEmpty
       }
     }
 
@@ -392,8 +393,6 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito with SerialGroup {
     "be Secure when the session cookie is" in {
       implicit val cfg: Map[String, String] = Map("play.http.session.secure" -> "true")
       testDbApp { implicit app =>
-        // a fresh app with this config: the shared one's truncation doesn't run
-        SharedTestDb.truncateAll()
         val w = setUp()
         val result = route(app,
           FakeRequest(POST, "/theme")

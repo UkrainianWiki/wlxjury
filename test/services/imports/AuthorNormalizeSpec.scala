@@ -5,6 +5,7 @@ import org.intracer.wmua.Image
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
+import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
@@ -15,9 +16,12 @@ import java.util.concurrent.atomic.AtomicInteger
   * as wikitext become the accounts an import stores today, by page id, window by window; a
   * second run changes nothing. Commons is faked: no test calls it.
   */
-class AuthorNormalizeSpec extends DbSpec with SerialGroup {
+class AuthorNormalizeSpec extends DbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
     "runs the author normalisation, a root-wide job over every file, under its one global dedupe key"
+
+  override protected def cleanTablesReason: String =
+    "the normalisation (one root-wide job with one dedupe key) rewrites every file's author in the database: its steps and counts take them all"
 
   /** A root account of its own, who starts the job. */
   private def root: User = TestData.createRoot()

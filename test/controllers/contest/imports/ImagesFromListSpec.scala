@@ -1,7 +1,6 @@
 package controllers
 package contest.imports
 
-import db.scalikejdbc.CategoryJdbc
 import org.intracer.wmua.JuryTestHelpers
 import services.TestImportServices
 import services.imports.{CommonsLogin, ImportSource, MwCommonsSource}
@@ -10,8 +9,6 @@ import testkit.TestData
 
 /** Importing a pasted list of files, over the live Commons: only with -Dintegration=true. */
 class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
-
-  private val categoryDao = CategoryJdbc
 
   private val categoryName = "Category:Category Name"
 
@@ -28,9 +25,8 @@ class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
       val commons = new MwCommonsSource(Global.commons, CommonsLogin.anonymous(Global.commons))
       new TestImportServices(commons).imageService.importFiles(contest, categoryName, list)
 
-      val dbCategories = categoryDao.findAll()
-
-      val images = imageDao.findByCategory(dbCategories.last.id)
+      // the contest's own category, which the import fills (not the latest category of the database)
+      val images = imageDao.findByCategory(contestDao.findById(contest.getId).flatMap(_.categoryId).get)
 
       // a file renamed on Commons since the list was made: imported by the title it redirects to
       val renamed = "File:-1 Բնություն S-N 01.jpg" -> "File:Մեծ Պառնի գյուղի շրջակայքը 16-05-2020.jpg"

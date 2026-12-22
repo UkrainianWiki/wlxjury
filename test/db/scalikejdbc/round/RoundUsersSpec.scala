@@ -4,6 +4,7 @@ package round
 import org.intracer.wmua.ContestJury
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** `TestData.addRoundUsers` commits in a transaction of its own, so the example's data is committed: a [[DbSpec]]. */
 class RoundUsersSpec extends DbSpec {
@@ -17,10 +18,12 @@ class RoundUsersSpec extends DbSpec {
       val round1 = TestData.insertRound(Round(None, 1, Some("Round 1"), 10))
       val round2 = TestData.insertRound(Round(None, 2, Some("Round 2"), 10))
 
-      val jurorActive = TestData.createAccount(User("activeJuror", "email1", None, Set("jury"), contestId = contest.id))
+      val jurorActive =
+        TestData.createAccount(User("activeJuror", Unique.email("email1"), None, Set("jury"), contestId = contest.id))
       val jurorNonActive =
-        TestData.createAccount(User("nonActiveJuror", "email2", None, Set("jury"), contestId = contest.id))
-      val organiser = TestData.createAccount(User("organiser", "email3", None, Set("jury"), contestId = contest.id))
+        TestData.createAccount(User("nonActiveJuror", Unique.email("email2"), None, Set("jury"), contestId = contest.id))
+      val organiser =
+        TestData.createAccount(User("organiser", Unique.email("email3"), None, Set("jury"), contestId = contest.id))
 
       User.findRoundJurorsToView(round1.getId) === Nil
       User.findRoundJurorsToView(round2.getId) === Nil
@@ -34,7 +37,8 @@ class RoundUsersSpec extends DbSpec {
       TestData.addRoundUsers(round1, roundUsers)
 
       eventually {
-        RoundUser.findAll() === roundUsers
+        // the example's rounds' rows: other examples' rows stay (testing practices §2.1a)
+        RoundUser.findAll().filter(ru => Set(round1.getId, round2.getId).contains(ru.roundId)) === roundUsers
 
         // the round's assigned accounts, active or not, read explicitly (the Round mapper joins nothing)
         User.findRoundJurorsToView(round1.getId).map(_.fullname) ===

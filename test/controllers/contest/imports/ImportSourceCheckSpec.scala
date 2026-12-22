@@ -28,6 +28,7 @@ import services.imports.{
   NameProbe
 }
 import services.jobs.{JobJdbc, JobStatus, Progress}
+import testkit.CleanTablesEachExample
 import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture, Unique}
 import testkit.{SerialGroup, TestData}
@@ -44,9 +45,12 @@ import scala.jdk.CollectionConverters._
   * may send it. The rule's cases: [[ImportSourceCheckUnitSpec]]. And an import that found no files
   * says so on the page.
   */
-class ImportSourceCheckSpec extends AppDbSpec with SerialGroup {
+class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
     "builds and stops a Play app of its own"
+
+  override protected def cleanTablesReason: String =
+    "the monument lists' update is one job per country's lists (its dedupe key), whatever the contest, and the examples count every job of its kind"
 
   private val names = Map(
     "Only a page" -> NameProbe(page = true, category = false),

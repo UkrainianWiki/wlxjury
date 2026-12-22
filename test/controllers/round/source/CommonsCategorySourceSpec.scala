@@ -160,7 +160,9 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         }
         val signedOut = postAs(app, None, fields(contest.getId))
         status(signedOut) // refused before the versions are counted
-        val versions = sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get
+        // the versions of the example's contests: other examples' rows stay (testing practices §2.1a)
+        val versions = sql"SELECT COUNT(*) FROM round_source WHERE contest_id IN (${contest.getId}, ${other.getId})"
+          .map(_.int(1)).single().get
         (denied === Seq.fill(4)(FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
           (Round.findByContest(contest.getId) must beEmpty) and (versions === 0)
@@ -333,7 +335,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
             .withSession(Secured.UserName -> admin.email))
           .get
         (status(response) === FORBIDDEN) and (Round.findByContest(contest.getId) must beEmpty) and
-          (sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get === 0)
+          (sql"SELECT COUNT(*) FROM round_source WHERE contest_id = ${contest.getId}".map(_.int(1)).single().get === 0)
       }
     }
   }

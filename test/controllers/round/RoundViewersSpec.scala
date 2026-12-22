@@ -160,7 +160,7 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       val session = sessionOf(c.admin, c.id)
       job(c, r, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
       RoundActionFacts.read(session, r).busy must beTrue
-      sql"DELETE FROM job".update()
+      sql"DELETE FROM job WHERE contest_id = ${c.id}".update()
       sql"DELETE FROM round_user WHERE round_id = ${r.getId}".update()
       sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
       val read = RoundActionFacts.read(session, r)
@@ -170,8 +170,8 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
     "say a change half applied, with the refusal's key, which root may abandon" in {
       val c = phaseContest()
       val r = roundIn(c, Phase.Stopped)
-      job(c, r, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> r.getId)
-      sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${RoundMembershipHandler.Kind}""".update()
+      val membership = job(c, r, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> r.getId)
+      sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE id = $membership""".update()
       val read = facts(c, c.root, r)
       read.halfApplied must beSome(RoundMembershipHandler.HalfAppliedKey)
       read.abandonable must beTrue

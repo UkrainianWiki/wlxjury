@@ -8,6 +8,7 @@ import services.diagnostics.HealthFixtures
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import testkit.DbSpec
+import testkit.Unique
 
 /** The inline reuse check (contest series plan §3.2; D-1a's H1 logic, and every round's signals:
   * the maintainer's refinement of 2026-11-20) and how it keeps contests out of the assignment
@@ -91,16 +92,19 @@ class ContestReuseSpec extends DbSpec {
       val other = contestWithFiles("Wiki Loves Monuments", 2024, "Armenia", None, p(41 to 50))
       val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), p(1 to 10) ++ p(41 to 50))
       // the other contest's category is the row every unnamed import once shared (production's 248)
-      val blank = {
-        val id = sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply()
+      // (one per database, as titles are unique: the examples that use it share its row)
+      def categoryOfOther(title: String): Unit = {
+        sql"INSERT IGNORE INTO category (title) VALUES ($title)".update.apply()
+        val id = sql"SELECT id FROM category WHERE title = $title".map(_.long(1)).single.apply().get
         CategoryLinkJdbc.linkIgnore(id, p(41 to 50))
         sql"UPDATE contest_jury SET category_id = $id WHERE id = ${other.getId}".update.apply()
-        id
       }
+      categoryOfOther("")
       round(c, 1, "Mixed", files = p(1 to 10) ++ p(41 to 50))
       signs(c) must beEmpty
-      // titled, the same category is the other contest's: a sign
-      sql"UPDATE category SET title = 'Category:Other files' WHERE id = $blank".update.apply()
+      // titled, a category of the same files is the other contest's: a sign (the blank row stays untitled, as other
+      // examples share it)
+      categoryOfOther(Unique.name("Category:Other files"))
       signs(c).collect { case ContestReuse.RoundFiles(_, named, n, of) => (named.year, n, of) } === Seq(
         (Some(2024), 10L, 20L))
     }

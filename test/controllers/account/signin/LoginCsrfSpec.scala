@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import security.ProductionFilters
 import services.ApiTokenService
+import testkit.CleanTablesEachExample
 import testkit.Fixtures.verifiedRoot
 import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
@@ -25,9 +26,13 @@ import scala.concurrent.Future
   * email-confirmation forms. The sign-in page sets the token (in the session cookie and the
   * form), which lets the sign-in in. A tool's Bearer request to the API still needs none.
   */
-class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat with AfterAll with SerialGroup {
+class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat with AfterAll with SerialGroup
+    with CleanTablesEachExample {
   override protected def serialReason: String =
     "builds and stops a Play app of its own"
+
+  override protected def cleanTablesReason: String =
+    "the setup page exists only on a database without accounts, and its examples count them all"
 
   /** A setup token (at least 32 characters), configured where /setup is tested. */
   private val SetupToken = "s" * 40

@@ -8,6 +8,7 @@ import play.api.Configuration
 import scalikejdbc._
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.Unique
@@ -29,9 +30,12 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * one waited for), and 1,000 values and more (the list becomes a subquery, and the table is read whole and stays
   * locked).
   */
-class HandlerLocksSpec extends DbSpec with SerialGroup {
+class HandlerLocksSpec extends DbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
     "waits on another transaction's locks, seen as root and runs its work on threads of its own"
+
+  override protected def cleanTablesReason: String =
+    "the round-images check of every round (one root-wide job) archives every rate of no vote: the examples count the archive whole, on made-up vote ids"
 
   private val NotBlocked = "done without waiting"
 

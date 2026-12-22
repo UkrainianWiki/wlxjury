@@ -172,7 +172,7 @@ class RoundStatePageSpec extends AppDbSpec {
           s"(?s).*id=\"round-state-reload\" href=\"/large/round/${f.round.getId}/user/${f.juror.getId}/[^\"]*pageid/${f.pageId}.*")
         logs("round.access") must haveSize(1)
         logs("security.authz") must beEmpty
-        CommentJdbc.findAll() must beEmpty
+        CommentJdbc.findBySubject(f.pageId) must beEmpty
         // a gallery's state page has no such line
         contentAsString(get(app, galleryUrl(f.round, f.juror), f.juror)) must not(contain("round-state-comment-lost"))
       }
@@ -214,7 +214,7 @@ class RoundStatePageSpec extends AppDbSpec {
         result._2 must contain("""data-reason="round_stopped"""")
         logs("round.access") must haveSize(1)
         logs("security.authz") must beEmpty
-        CommentJdbc.findAll() must beEmpty
+        CommentJdbc.findBySubject(f.pageId) must beEmpty
       }
     }
 
@@ -258,7 +258,7 @@ class RoundStatePageSpec extends AppDbSpec {
         }
         logs("round.access") must beEmpty
         logs("security.authz") must haveSize(8)
-        CommentJdbc.findAll() must beEmpty
+        CommentJdbc.findBySubject(f.pageId) must beEmpty
         // a juror of the contest who is not one of the round: the generic reason, as before
         logs("security.authz").head must contain(s"accountId=${stranger.getId}")
       }

@@ -22,6 +22,12 @@ class CoiMembersSpec extends DbSpec {
     u
   }
 
+  /** The members of `coi` among the example's `accounts`: [[CoiMembers.forContest]] holds every root user,
+    * other examples' too, whose rows stay (testing practices §2.1a).
+    */
+  private def ofExample(coi: Map[String, CoiMembers.Member], accounts: User*): Map[String, CoiMembers.Member] =
+    coi.filter { case (_, m) => accounts.exists(_.getId == m.userId) }
+
   "normalize" should {
     "normalize a user name as MediaWiki does" in {
       CoiMembers.normalize("User:Some_user") === "Some user"
@@ -39,33 +45,38 @@ class CoiMembersSpec extends DbSpec {
       val Seq(contest, other) = newContests(2).map(_.getId)
       val roles = Seq("admin", "organizer", "jury", "board", "auditor", "staff")
       val members = roles.map(r => r -> user(r, Some(s"${r}_account"), Some(contest -> r))).toMap
-      user("no", Some("no account"), Some(contest -> User.NO_ROLE))
-      user("other", Some("Other contest"), Some(other -> "jury"))
-      user("noaccount", None, Some(contest -> "board"))
-      val root = user("root", Some("root user"), root = true)
+      val no = user("no", Some("no account"), Some(contest -> User.NO_ROLE))
+      val otherJuror = user("other", Some("Other contest"), Some(other -> "jury"))
+      val noAccount = user("noaccount", None, Some(contest -> "board"))
+      // every root user is in every contest's map: a wiki account of the example's own (other examples' roots stay)
+      val rootAccount = Unique.name("root user")
+      val root = user("root", Some(rootAccount), root = true)
 
-      val coi = CoiMembers.forContest(contest)
-      coi.keySet === roles.map(r => CoiMembers.normalize(s"${r}_account")).toSet + "Root user"
+      val coi =
+        ofExample(CoiMembers.forContest(contest), members.values.toSeq ++ Seq(no, otherJuror, noAccount, root): _*)
+      coi.keySet === roles.map(r => CoiMembers.normalize(s"${r}_account")).toSet + CoiMembers.normalize(rootAccount)
       coi("Board account") === CoiMembers.Member(members("board").getId, "board_account", "board")
-      coi("Root user") === CoiMembers.Member(root.getId, "root user", "root")
+      coi(CoiMembers.normalize(rootAccount)) === CoiMembers.Member(root.getId, rootAccount, "root")
     }
 
     "report a root user who is a member with their contest role, and leave out deleted users" in {
       val contest = newContest().getId
-      val rootJuror = user("rootjuror", Some("Rooty"), Some(contest -> "jury"), root = true)
-      val deletedRoot = user("deletedroot", Some("Gone"), root = true)
+      val rooty = Unique.name("Rooty")
+      val rootJuror = user("rootjuror", Some(rooty), Some(contest -> "jury"), root = true)
+      val deletedRoot = user("deletedroot", Some(Unique.name("Gone")), root = true)
       val deletedJuror = user("deletedjuror", Some("Gone juror"), Some(contest -> "jury"))
       sql"UPDATE users SET deleted_at = NOW() WHERE id IN (${Seq(deletedRoot.getId, deletedJuror.getId)})".update()
 
-      CoiMembers.forContest(contest) === Map("Rooty" -> CoiMembers.Member(rootJuror.getId, "Rooty", "jury"))
+      ofExample(CoiMembers.forContest(contest), rootJuror, deletedRoot, deletedJuror) ===
+        Map(rooty -> CoiMembers.Member(rootJuror.getId, rooty, "jury"))
     }
 
     "count a membership's change at once" in {
       val contest = newContest().getId
       val board = user("board", Some("Board member"), Some(contest -> "board"))
-      CoiMembers.forContest(contest).keySet === Set("Board member")
+      ofExample(CoiMembers.forContest(contest), board).keySet === Set("Board member")
       TestData.setRole(board.getId, contest, User.NO_ROLE)
-      CoiMembers.forContest(contest) must beEmpty
+      ofExample(CoiMembers.forContest(contest), board) must beEmpty
     }
   }
 
@@ -95,7 +106,8 @@ class CoiMembersSpec extends DbSpec {
       val b = TestData.createAccount(User("", "", None, Set("staff"), Some("hash"), contest, wikiAccount = Some("B")))
       User.findById(a.getId).map(_.email) === Some("")
       User.findById(b.getId).map(_.email) === Some("")
-      sql"SELECT COUNT(*) FROM users WHERE email IS NULL".map(_.int(1)).single() === Some(2)
+      sql"SELECT COUNT(*) FROM users WHERE email IS NULL AND id IN (${a.getId}, ${b.getId})".map(_.int(1)).single() ===
+        Some(2)
     }
   }
 

@@ -5,6 +5,7 @@ import controllers.round.jurors.RoundQuorumFixture.{
   Fixture,
   FormLink,
   body,
+  changeCount,
   distribution,
   form,
   get,
@@ -43,15 +44,13 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
     f
   }
 
-  private def changeCount: Long = sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single().getOrElse(0L)
-
   "the jurors per file page [A-38]" should {
 
     "show its admin and root the figures and the confirm; send an organizer from the old address to the page's refusal; write nothing" in {
       readApp { app =>
         val f = fixture
         val r = f.round.getId
-        val (jobs, changes) = (rebalanceJobs(), changeCount)
+        val (jobs, changes) = (rebalanceJobs(f), changeCount(f))
         val admin = get(app, f, Some(f.cast.email("admin")), page(r, Some(1)))
         val organizerOld = get(app, f, Some(f.cast.email("organizer")), old(r, Some(1)))
         val organizer = get(app, f, Some(f.cast.email("organizer")), page(r, Some(1)))
@@ -65,7 +64,7 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
           (status(root) === OK) and (contentAsString(root) must contain("round-quorum-form")) and
           (status(form) === OK) and (contentAsString(form) must contain("round-quorum-choose")) and
           (contentAsString(form) must not(contain("round-quorum-figures"))) and
-          (rebalanceJobs() === jobs) and (changeCount === changes) and (distribution(r) === 2)
+          (rebalanceJobs(f) === jobs) and (changeCount(f) === changes) and (distribution(r) === 2)
       }
     }
 
@@ -135,7 +134,7 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
         val otherRound = status(post(app, f, Some(f.cast.email("admin")), f.otherRound.getId, body(f.otherRound, 1)))
         val signedOut = post(app, f, None, r, b)
         (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (otherRound === FORBIDDEN) and
-          (status(signedOut) === SEE_OTHER) and (rebalanceJobs() === 0L) and (distribution(r) === 2)
+          (status(signedOut) === SEE_OTHER) and (rebalanceJobs(f) === 0L) and (distribution(r) === 2)
       }
     }
   }

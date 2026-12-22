@@ -6,14 +6,14 @@ import testkit.ExampleScope
 import scala.util.{Failure, Try}
 
 /** An app with `config` that a spec's examples share, for a config key the shared app doesn't have
-  * (testing practices §2.6): started at its first use, the shared database truncated before each
+  * (testing practices §2.6): started at its first use, [[SharedTestDb.beforeExample]] before each
   * example, stopped by [[stop]] (the spec's `afterAll`). So the app starts once per spec instead of
   * once per example, as `testDbApp`'s implicit config map does. As [[security.ProductionFilters.OwnApp]],
   * without the release's filters. For a `sequential` spec: the examples share the app.
   *
   * Like the shared app, it keeps no answer of Wikimedia's from one example to the next
   * ([[SharedPlayApp.forgetAnswers]]), and its sources are the swappable ones ([[testkit.SharedWikimedia.under]]):
-  * without the example's fakes (`SharedWikimedia.set` in the body, after the cleanup) they refuse.
+  * without the example's fakes (`SharedWikimedia.set` in the body) they refuse.
   */
 final class OwnDbApp(config: Map[String, String]) {
   private var app: Option[Application] = None
@@ -29,7 +29,7 @@ final class OwnDbApp(config: Map[String, String]) {
     }
     require(!started.actorSystem.whenTerminated.isCompleted,
       "an OwnDbApp's app was stopped by a spec: never use running(app) or app.stop() on it, only stop()")
-    SharedTestDb.truncateAll()
+    SharedTestDb.beforeExample()
     SharedPlayApp.forgetAnswers(started)
     ExampleScope.checked(body(started))
   }

@@ -5,6 +5,8 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, User}
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService}
+import testkit.CleanTablesEachExample
+import testkit.SerialGroup
 import testkit.{AccountTestSupport, DbSpec}
 import testkit.{TestData, Unique}
 
@@ -13,7 +15,12 @@ import testkit.{TestData, Unique}
   * wiki name, auth versions, sign-in by a wiki account with underscores, and the pending invitations listed. The
   * examples through a request, a controller or the app's mailer stay in [[AccountReviewFixesSpec]].
   */
-class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
+class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport with SerialGroup with CleanTablesEachExample {
+  override protected def serialReason: String =
+    "empties the tables before each example (CleanTablesEachExample)"
+
+  override protected def cleanTablesReason: String =
+    "User.createFirstRoot creates the root only on a database without accounts"
 
   "H2: a session" should {
     "end when an admin changes the account's wiki account or email" in {

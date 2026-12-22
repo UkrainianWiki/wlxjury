@@ -221,10 +221,11 @@ class RegionMenuSpec extends AppDbSpec {
     "list a Віа Регіа round's sub-regions, without counts" in {
       testDbApp { implicit app =>
         val f = fixture(specialNomination = Some("Віа Регіа"))
-        TestData.insertMonuments(
+        val monumentIds =
           Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306")
-            .map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
-        sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update()
+        TestData.insertMonuments(monumentIds.map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
+        // the example's monuments only: the other examples' and specs' rows of the fork stay as they were
+        sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6) WHERE id IN ($monumentIds)".update()
         val listed = counts(regions(s"/regions/round/${f.binary.getId}/user/${f.juror.getId}/region/all", f.juror))
         val before = SelectionQuery(userId = f.juror.id, roundId = f.binary.id, subRegions = true).byRegionStat()
         listed.keySet === before.keySet

@@ -99,8 +99,15 @@ private[jurors] object RoundQuorumFixture extends TestDb {
       "outcome" -> RoundQuorum.preview(fresh, Some(to)).plan.fold("-")(_.outcome))
   }
 
-  def rebalanceJobs(): Long =
-    sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().getOrElse(0L)
+  /** The rebalance jobs of the fixture's contests: other examples' jobs stay (testing practices §2.1a). */
+  def rebalanceJobs(f: Fixture): Long =
+    sql"""SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}
+          AND contest_id IN (${f.now}, ${f.old}, ${f.other})""".map(_.long(1)).single().getOrElse(0L)
+
+  /** The change log of the fixture's contests. */
+  def changeCount(f: Fixture): Long =
+    sql"SELECT COUNT(*) FROM contest_change WHERE contest_id IN (${f.now}, ${f.old}, ${f.other})"
+      .map(_.long(1)).single().getOrElse(0L)
 
   def distribution(r: Long): Int = Round.findById(r).get.distribution
 

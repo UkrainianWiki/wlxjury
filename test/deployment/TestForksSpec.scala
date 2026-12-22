@@ -194,6 +194,26 @@ class TestForksSpec extends Specification {
     }
   }
 
+  "the order inside a group (-Dwlxjury.test.order)" should {
+    val specs = Seq("c", "a", "d", "b", "e")
+    def order(setting: Option[String]) = TestForks.order(specs, identity[String], setting)
+
+    "keep the defined order when unset or blank, and reverse it" in {
+      (order(None) === Right(specs)) and (order(Some(" ")) === Right(specs)) and
+        (order(Some("reverse")) === Right(specs.reverse))
+    }
+    "shuffle every spec once, the same for the same seed whatever the order given, another for another seed" in {
+      val shuffled = order(Some("shuffle:42"))
+      (shuffled.map(_.sorted) === Right(specs.sorted)) and
+        (TestForks.order(specs.reverse, identity[String], Some("shuffle:42")) === shuffled) and
+        (order(Some("shuffle:43")) must not(beEqualTo(shuffled)))
+    }
+    "refuse any other setting, naming the property" in {
+      (order(Some("random")).left.toOption must beSome(contain("-Dwlxjury.test.order=random"))) and
+        (order(Some("shuffle:x")).left.toOption must beSome(contain("shuffle:<seed>")))
+    }
+  }
+
   "a fork's order" should {
     "run the serial group's specs first, then the others, each in the group's order" in {
       TestForks.serialFirst(Seq("a", "s1", "b", "s2", "c"), Set("s2", "s1", "gone")) ===
@@ -201,6 +221,18 @@ class TestForksSpec extends Specification {
     }
     "leave a fork without a serial spec as it was" in {
       TestForks.serialFirst(Seq("c", "a", "b"), Set("s")) === Seq("c", "a", "b")
+    }
+    "keep the serial group's specs first, reversed or shuffled, each part in that order on its own" in {
+      val fork = Seq("s1", "s2", "s3", "a", "b", "c", "d")
+      val serial = Set("s1", "s2", "s3")
+      def inOrder(setting: String) = TestForks.inForkOrder(fork, identity[String], serial, Some(setting))
+      val shuffled = inOrder("shuffle:42").toOption.get
+      (inOrder("reverse") === Right(Seq("s3", "s2", "s1", "d", "c", "b", "a"))) and
+        (shuffled.take(3).toSet === serial) and (shuffled.drop(3).sorted === Seq("a", "b", "c", "d")) and
+        (Seq("shuffle:1", "shuffle:7", "shuffle:20261222").map(s => inOrder(s).map(_.take(3).toSet)) ===
+          Seq.fill(3)(Right(serial))) and
+        (TestForks.inForkOrder(fork, identity[String], serial, None) === Right(fork)) and
+        (TestForks.inForkOrder(fork, identity[String], serial, Some("random")).isLeft must beTrue)
     }
   }
 

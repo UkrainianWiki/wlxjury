@@ -18,6 +18,7 @@ import services.RoundService
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
+import testkit.CleanTablesEachExample
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, Unique}
@@ -33,9 +34,13 @@ import scala.jdk.CollectionConverters._
   * line's outcome as a value: [[services.distribution.source.ListLineOutcomesUnitSpec]]; here, that they
   * reach the version and the round.
   */
-class RoundSourceCheckSpec extends AppDbSpec with SerialGroup {
+class RoundSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
     "builds and stops a Play app of its own and runs its work on threads of its own"
+
+  override protected def cleanTablesReason: String =
+    "its files have fixed Commons titles (File:One.jpg), which a list source finds among every stored file; " +
+      "it counts every round_source row and every stored file"
 
   /** An example's page ids: `pg(n)` the n-th (up to 340) of a block no other example has ([[Unique.pageIds]]), so its
     * files' keys are its own (testing practices §1.9a).

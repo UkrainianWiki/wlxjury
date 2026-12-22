@@ -46,6 +46,14 @@ class SerialGroupSpec extends Specification {
       bad.sorted must beEmpty
     }
 
+    "find no cleanup reason of its own in a shared base, which the scan doesn't follow" in {
+      // a `cleanTablesReason` there would make each spec on the base clean before every example, unseen
+      def ownReason(owner: String) = ClassRefs.testClasses.get(owner)
+        .flatMap(_.method("cleanTablesReason", "()Ljava/lang/String;")).filterNot(_.isAbstract)
+      (Shared.toSeq.sorted.filter(ownReason(_).nonEmpty) must beEmpty) and
+        (ownReason("db/scalikejdbc/image/ImageSpec") must beSome)
+    }
+
     "find the facilities in the real specs and fixtures (it is not vacuous)" in {
       val labels = specs.flatMap(scan.facilities(_).keys).toSet
       (specs.size must beGreaterThan(400)) and
@@ -60,7 +68,9 @@ class SerialGroupSpec extends Specification {
           contain(Facility.Truncates.label)) and
         (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
         (scan.facilities("db.scalikejdbc.platform.NestingGuardSpec").keySet must
-          contain(Facility.ForgetsRecord.label))
+          contain(Facility.ForgetsRecord.label)) and
+        (scan.facilities("db.scalikejdbc.image.ImageSpec").keySet must contain(Facility.CleansEachExample.label)) and
+        (scan.facilities("db.scalikejdbc.user.ContestSpec").keySet must contain(Facility.CleansEachExample.label))
     }
 
     "read the reason only from a one-line string literal" in {
@@ -89,10 +99,7 @@ class SerialGroupSpec extends Specification {
 object SerialGroupSpec {
 
   /** The specs in the serial group for what the scan doesn't see, each with what that is. */
-  private val Unseen: Map[String, String] = Map(
-    "services.jobs.JobFollowUpSpec" ->
-      "reads every row of job and queues a fixed dedupe key (follow:1), one per server"
-  )
+  private val Unseen: Map[String, String] = Map.empty
 
   /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a
     * field, a class made or named, a string constant), described.
@@ -199,9 +206,24 @@ object SerialGroupSpec {
       case Call("db/scalikejdbc/NestedBorrows$" | "testkit/LiveWikimedia$", "forget", _) => true
     }
 
+    /** The cleanup before each example ([[CleanTablesEachExample]], or a munit suite's
+      * `AutoRollbackMunitDb.cleanTablesReason`): the spec says why, in a `cleanTablesReason` of its own, and its
+      * cleanup deletes the rows of any example beside it (testing practices §2.1a).
+      */
+    val CleansEachExample = Facility("empties the tables before each example (CleanTablesEachExample)",
+      info => {
+        // a mixin's forwarder to the trait's default (`AutoRollbackMunitDb`'s None) is not the spec's own reason
+        val forwarder = info.refs.nonEmpty && info.refs.forall {
+          case Call(_, n, _) => n == "cleanTablesReason$"; case _ => false
+        }
+        if (info.method.name == "cleanTablesReason" && !info.isAbstract && !forwarder)
+          Seq(s"${info.method.show} (its reason)")
+        else Nil
+      })
+
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler, RootJob, ForgetsRecord)
+        Scheduler, RootJob, ForgetsRecord, CleansEachExample)
   }
 
   private def describe(r: Ref): String = r match {
@@ -221,7 +243,7 @@ object SerialGroupSpec {
     "testkit/LiveWikimedia", "testkit/CsrfTestApp", "db/scalikejdbc/SharedTestDb", "db/scalikejdbc/SharedPlayApp",
     "db/scalikejdbc/SharedDbApp", "db/scalikejdbc/HikariTestPool", "db/scalikejdbc/NestedBorrows",
     "db/scalikejdbc/PlayTestDb", "db/scalikejdbc/AutoRollbackDb", "db/scalikejdbc/AutoRollbackMunitDb",
-    "security/ProductionFilters")
+    "security/ProductionFilters", "testkit/CleanTablesEachExample")
 
   /** The facilities' own helpers: a call into one is the hit, and what it does inside is not followed. */
   private val Helpers: Set[String] = Set("db/scalikejdbc/LockWaits", "testkit/DbWrites", "testkit/AnotherRequest")

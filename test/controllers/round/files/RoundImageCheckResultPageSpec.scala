@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{ImageCheckState, RoundImageCheckHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
+import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, SerialGroup, Unique}
@@ -20,9 +21,12 @@ import testkit.{AppDbSpec, SerialGroup, Unique}
   * form, not its contest's admins), as a summary line
   * when done and as the polled job status otherwise.
   */
-class RoundImageCheckResultPageSpec extends AppDbSpec with SerialGroup {
+class RoundImageCheckResultPageSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
     "queues the round-images check of every round under its one global dedupe key"
+
+  override protected def cleanTablesReason: String =
+    "the all-rounds check is one root-wide job, one dedupe key (round_image_check:all): the page shows the latest of the database"
 
   /** The contest, its round, its admin and root. */
   private final case class Fx(contest: ContestJury, round: Round, admin: User, root: User) {

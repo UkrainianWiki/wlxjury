@@ -102,9 +102,10 @@ class GroupedListSpec extends DbSpec {
       Image(base + n, s"File:Image${base + n}.jpg", None, None, 640, 480, monument)
     }
     TestData.insertImages(images)
-    TestData.insertMonuments(
-      images.flatMap(_.monumentId).distinct.map(id => new Monument(id = id, name = id, page = "Test")))
-    sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update()
+    val monuments = images.flatMap(_.monumentId).distinct
+    TestData.insertMonuments(monuments.map(id => new Monument(id = id, name = id, page = "Test")))
+    // the example's monuments: the other rows of the table stay (testing practices §2.1a)
+    if (monuments.nonEmpty) sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6) WHERE id IN ($monuments)".update()
     TestData.insertVotes(images.zip(votes).flatMap { case (image, (_, _, rates)) =>
       users.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
     })

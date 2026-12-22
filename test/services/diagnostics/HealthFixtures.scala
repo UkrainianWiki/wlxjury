@@ -14,8 +14,8 @@ import testkit.Unique
 import java.sql.Timestamp
 import java.time.{Duration, Instant}
 
-/** Committed rows for the health report's specs (the service reads with `autoSession`): run after
-  * `SharedTestDb.truncateAll()`.
+/** Committed rows for the health report's specs (the service reads with `autoSession`), on a page block and unique
+  * values of their own: other examples' rows stay (testing practices §2.1a).
   */
 object HealthFixtures {
 

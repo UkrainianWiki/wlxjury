@@ -424,7 +424,7 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val created = Timestamp.valueOf("2020-01-02 03:04:05")
-        sql"UPDATE round SET created_at = $created".update()
+        sql"UPDATE round SET created_at = $created WHERE contest_id = ${f.contest.getId}".update()
         def createdAt(r: Round) = sql"SELECT created_at FROM round WHERE id = ${r.getId}".map(_.timestamp(1)).single()
         (status(save(app, f.admin, Some(f.merge), f.contest.getId, "trackLabel" -> "  Final   line ",
           "trackShown" -> "true")) ===

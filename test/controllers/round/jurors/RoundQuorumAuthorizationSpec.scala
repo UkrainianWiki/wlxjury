@@ -70,12 +70,12 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val r = f.round.getId
         val result = post(app, f, Some(f.cast.email("admin")), r, body(f.round, 1))
         // back to the page's jurors per file
-        (status(result) === SEE_OTHER) and (distribution(r) === 1) and (rebalanceJobs() === 1L) and
+        (status(result) === SEE_OTHER) and (distribution(r) === 1) and (rebalanceJobs(f) === 1L) and
           (redirectLocation(result) must beSome(page(r) + "#round-jurors-per-file")) and
           (flash(result).get("success") must beSome) and
           (sql"SELECT COUNT(*) FROM vote WHERE round_id = $r".map(_.long(1)).single() must beSome(4L)) and
-          (sql"""SELECT COUNT(*) FROM contest_change WHERE JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = 'quorum'"""
-            .map(_.long(1)).single() must beSome(1L))
+          (sql"""SELECT COUNT(*) FROM contest_change WHERE contest_id = ${f.now}
+                  AND JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = 'quorum'""".map(_.long(1)).single() must beSome(1L))
       }
     }
 
@@ -120,7 +120,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val result = post(app, f, Some(f.cast.email("admin")), r, shownAt2)
         val page = contentAsString(result)
         (status(result) === CONFLICT) and (page must contain("name=\"from\" value=\"3\"")) and
-          (page must contain("data-distribution=\"3\"")) and (rebalanceJobs() === 0L) and (distribution(r) === 3)
+          (page must contain("data-distribution=\"3\"")) and (rebalanceJobs(f) === 0L) and (distribution(r) === 3)
       }
     }
 
@@ -143,7 +143,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         (staleStatus === CONFLICT) and (stalePage must contain("round-quorum-notice")) and
           (retired must beOneOf(CONFLICT, FORBIDDEN)) and (status(finished) === CONFLICT) and
           (contentAsString(finished) must contain("round-quorum-refused")) and
-          (rebalanceJobs() === 0L) and (distribution(r) === 2)
+          (rebalanceJobs(f) === 0L) and (distribution(r) === 2)
       }
     }
 
@@ -162,7 +162,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
             .get
         val b = body(f.round, 1)
         (status(send(b: _*)) === FORBIDDEN) and (status(send(b :+ ("csrfToken" -> "forged"): _*)) === FORBIDDEN) and
-          (rebalanceJobs() === 0L) and
+          (rebalanceJobs(f) === 0L) and
           (status(send(b :+ ("csrfToken" -> sessionToken): _*)) === SEE_OTHER) and (distribution(r) === 1)
       }
     }
@@ -194,7 +194,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         }
         (seen === Seq((SEE_OTHER, true, OK, true, SEE_OTHER, false),
           (SEE_OTHER, true, FORBIDDEN, false, FORBIDDEN, false))) and
-          (rebalanceJobs() === 1L) and
+          (rebalanceJobs(f) === 1L) and
           (distribution(r) === 1)
       }
     }
@@ -204,7 +204,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val f = setUp()
         val r = f.round.getId
         status(post(app, f, Some(f.cast.email("admin")), r, body(f.round, 1))) must_=== SEE_OTHER
-        val job = sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().get
+        val job = sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind} AND subject_id = $r"
+          .map(_.long(1)).single().get
         val u = member(f.cast.email("admin-juror"), "admin", f.now)
         sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
         def jobPost(action: String) =
@@ -286,7 +287,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
           (contentAsString(stats) must not(contain("round-quorum-link"))) and
           (status(quorum) === SEE_OTHER) and (status(posted) === SEE_OTHER) and
           (jurors must not(contain("round-quorum-locked"))) and (jurors must contain("round-quorum-figures")) and
-          (rebalanceJobs() === 1L) and
+          (rebalanceJobs(f) === 1L) and
           // never switching the session's contest to the round's
           (session(posted).get(Secured.CurrentContestId) must not(beSome(f.now.toString)))
       }
