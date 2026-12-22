@@ -5,7 +5,7 @@ import db.scalikejdbc.rewrite.ImageDbNew
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
 import org.specs2.matcher.ThrownExpectations
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -21,7 +21,7 @@ import java.time.{Instant, ZoneId, ZonedDateTime}
   * Service-level: the writes open their own transactions, so the tables are truncated before
   * each example (CLAUDE.md). Thrown expectations: a check in the middle of an example counts.
   */
-class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
+class VoteVotedAtSpec extends ScopedDbSpec with ThrownExpectations {
 
   /** `files`: the page ids of the five files, ascending ([[Unique.pageIds]]). */
   private case class Fixture(contest: ContestJury, juror: User, round: Round, files: Seq[Long])

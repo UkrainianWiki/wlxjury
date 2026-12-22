@@ -7,7 +7,7 @@ import db.scalikejdbc.rewrite.ImageDbNew
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -18,7 +18,7 @@ import scala.util.Try
   * finding each kind of drift. Service-level writers use auto-commit sessions: truncation,
   * not AutoRollback.
   */
-class RoundImageJdbcSpec extends DbSpec {
+class RoundImageJdbcSpec extends ScopedDbSpec {
 
   /** `n` new page ids, ascending, as file 1..n of an example. */
   private def files(n: Int): Int => Long = {
@@ -233,8 +233,10 @@ class RoundImageJdbcSpec extends DbSpec {
 
     "find a criteria rate of no vote (7), and no longer a row with no votes (8 ended, P3-1)" in {
       val (r1, r2, _, f) = setUp()
+      // the rate of a vote deleted here: an id the database gave, which no vote has now
+      val gone = sql"SELECT MIN(id) FROM vote WHERE round_id = $r1 AND page_id = ${f(3)}".map(_.long(1)).single().get
       exec(sqls"DELETE FROM vote WHERE round_id = $r1 AND page_id = ${f(3)}")
-      val orphan = sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (99999, 6, 1)"
+      val orphan = sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($gone, 6, 1)"
         .updateAndReturnGeneratedKey()
       // the example's rounds and its rate: other examples' rows stay (testing practices §2.1a)
       val violations = Seq(r1, r2).flatMap(RoundImageInvariants.violations(_)).map(_.invariant) ++

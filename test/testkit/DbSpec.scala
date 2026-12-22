@@ -6,22 +6,16 @@ import org.specs2.mutable.Specification
 import org.specs2.specification.{AroundEach, BeforeAll, BeforeEach}
 import scalikejdbc.{AutoSession, DBSession}
 
-/** The base of a spec on the shared test database without a Play app, through services or
-  * `autoSession`: the container and the migrations before the first example
-  * (`SharedTestDb.init()`, which empties the tables once per JVM), the id-keyed caches reset before each
-  * example (`SharedTestDb.beforeExample()`; the examples run beside the rows of the examples before them,
-  * isolated by the ids the database assigns: testing practices §2.1a, §1.9a), the examples one after another
-  * (`sequential`), each a scope of [[LiveWikimedia.checked]] (a refusal of the live Wikimedia caught by the
-  * example's code fails it, testing practices §5.3), and the DAO accessors and fixtures of [[TestDb]].
-  *
-  * A spec that needs more before each example overrides `before` and calls `super.before`; one
-  * that still needs empty tables before each example mixes in [[CleanTablesEachExample]] with its reason; one
-  * whose examples roll back instead (`new AutoRollbackDb { }`) extends [[RollbackDbSpec]]. An
-  * abstract class, so that the traits' forwarders are generated once, not in each spec (plan
-  * 2026-11-30-test-framework-evaluation.md §5.1's base classes).
+/** What [[DbSpec]] and [[ScopedDbSpec]] share: a spec on the shared test database without a Play app, through
+  * services or `autoSession`: the container and the migrations before the first example (`SharedTestDb.init()`,
+  * which empties the tables once per JVM), the id-keyed caches reset before each example
+  * (`SharedTestDb.beforeExample()`; the examples run beside the rows of the examples before them, isolated by the
+  * ids the database assigns: testing practices §2.1a, §1.9a), each example a scope of [[LiveWikimedia.checked]] (a
+  * refusal of the live Wikimedia caught by the example's code fails it, testing practices §5.3), and the DAO
+  * accessors and fixtures of [[TestDb]]. It says neither `sequential` nor why its examples may run at once: a spec
+  * extends one of the two, which say it.
   */
-abstract class DbSpec extends Specification with TestDb with BeforeAll with BeforeEach with AroundEach {
-  sequential
+abstract class DbSpecBase extends Specification with TestDb with BeforeAll with BeforeEach with AroundEach {
 
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.beforeExample()
@@ -34,6 +28,33 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
     * where another name would make the two ambiguous.
     */
   protected implicit val s: DBSession = AutoSession
+}
+
+/** The base of a spec on the shared test database without a Play app, through services or `autoSession`
+  * ([[DbSpecBase]]), whose examples run one after another (`sequential`) until its package's fixtures are
+  * converted (the explicit-sessions plan's `parallel-specs`): then it extends [[ScopedDbSpec]].
+  *
+  * A spec that needs more before each example overrides `before` and calls `super.before`; one
+  * that still needs empty tables before each example mixes in [[CleanTablesEachExample]] with its reason; one
+  * whose examples roll back instead (`new AutoRollbackDb { }`) extends [[RollbackDbSpec]]. An
+  * abstract class, so that the traits' forwarders are generated once, not in each spec (plan
+  * 2026-11-30-test-framework-evaluation.md §5.1's base classes).
+  */
+abstract class DbSpec extends DbSpecBase {
+  sequential
+}
+
+/** [[DbSpec]] with its examples at once: the base of a converted spec (the explicit-sessions plan's
+  * `parallel-specs`, testing practices §2.7a), whose every example builds its own rows (the ids the database assigns,
+  * [[Unique]] values) and reads and writes only them (no whole-table count, `findAll` without a filter, or `DELETE`
+  * or `UPDATE` without its ids), and whose examples share no mutable state. specs2 runs them on its own pool
+  * (`specs2ThreadsNb`: by default the cores; testing practices §8.5). A spec under it whose examples must still run
+  * in order says `sequential` with a [[SequentialExamples.sequentialReason]] (`ExamplesAtOnceSpec`). When every spec
+  * on [[DbSpec]] is converted, `DbSpec` drops its `sequential` and gives this reason, and this base goes.
+  */
+abstract class ScopedDbSpec extends DbSpecBase with ExamplesAtOnce {
+  override protected def parallelReason: String =
+    "each example's rows are its own (database-assigned ids, Unique values), read and written by their ids alone"
 }
 
 /** The base of a DAO spec on the shared test database whose examples clean up after themselves:

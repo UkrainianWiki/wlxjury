@@ -2,7 +2,7 @@ package db.scalikejdbc
 package user
 
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -12,7 +12,7 @@ import scala.util.Try
   * purpose it doesn't know and a role that is not a contest role, byte for byte, and an account's
   * links go with the account. Raw inserts, as a DB browser or a bug past the DAO would write them.
   */
-class AccountTokenJdbcSpec extends DbSpec {
+class AccountTokenJdbcSpec extends ScopedDbSpec {
 
   private def insertToken(userId: Long, purpose: String, role: Option[String], hash: String): Unit =
     sql"""INSERT INTO account_token (user_id, purpose, token_hash, email, role, expires_at)

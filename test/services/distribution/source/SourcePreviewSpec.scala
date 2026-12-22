@@ -269,7 +269,8 @@ class SourcePreviewSpec extends DbSpec {
       (rows(r), VoteJdbc.byRound(r).map(v => (v.pageId, v.juryId, v.rate)).sortBy(identity),
         sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r".map(_.long(1)).single(),
         round(r), prev.map(p => round(p).freezeCount), DistributionSource.currentSource(r),
-        sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single(),
+        // the round's contest's change log: other examples' rows stay (testing practices §2.1a)
+        sql"SELECT COUNT(*) FROM contest_change WHERE contest_id = ${round(r).contestId}".map(_.long(1)).single(),
         JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(r)).get(r).map(
           _.id))
 

@@ -3,7 +3,7 @@ package vote
 
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -13,17 +13,18 @@ import java.sql.SQLException
   * and goes with it (V58's foreign key, ON DELETE CASCADE), and `vote_aside` has `vote`'s columns
   * in `vote`'s order, since a move aside copies the rows by `SELECT s.*` ([[ImageJdbc]]).
   */
-class VoteTableSpec extends DbSpec {
+class VoteTableSpec extends ScopedDbSpec {
 
   "the vote table" should {
 
     "delete an image's vote rows with the image" in {
       implicit val contest: ContestJury = newContest()
       val juror = createUsers("jury", 1).head
+      val Seq(r1, r2) = (1 to 2).map(n => TestData.insertRound(Round(None, n, None, contest.getId)).getId)
       val Seq(p1, p2) = Unique.pageIds(2)
       TestData.insertImages(Seq(p1, p2).map(id => Image(id, s"File:$id.jpg", None, None, 1, 1, None)))
-      Seq(p1, p2).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = 1L))
-      Seq(p1, p2).foreach(p => TestData.insertVote(p, rate = 1, juryId = juror.getId, roundId = 2L))
+      Seq(p1, p2).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = r1))
+      Seq(p1, p2).foreach(p => TestData.insertVote(p, rate = 1, juryId = juror.getId, roundId = r2))
 
       sql"DELETE FROM images WHERE page_id = $p1".execute.apply()
 

@@ -6,7 +6,7 @@ import db.scalikejdbc.RoundImageEventJdbc.{Action, Change}
 import db.scalikejdbc.RoundImageJdbc.DqCode
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -17,7 +17,7 @@ import java.sql.SQLException
   * transaction, after the `round_image` rows, with the round locked first: a failure rolls the
   * rows, the moved votes and the event back together.
   */
-class RoundImageEventSpec extends DbSpec {
+class RoundImageEventSpec extends ScopedDbSpec {
 
   /** A round with a juror's votes on files 1 and 2: the round, the juror and the files' page ids ([[Unique.pageIds]],
     * ascending).

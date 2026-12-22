@@ -2,7 +2,7 @@ package db.scalikejdbc
 package image
 
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -10,7 +10,7 @@ import testkit.Unique
   * titles carry a suffix of its own (a title is a unique key, and other examples' rows stay: testing
   * practices §2.1a), and it counts the rows of its titles.
   */
-class CategoryFindOrInsertSpec extends DbSpec {
+class CategoryFindOrInsertSpec extends ScopedDbSpec {
 
   private def rows(titles: String*): Int =
     sql"SELECT COUNT(*) FROM category WHERE title IN ($titles)".map(_.int(1)).single().getOrElse(0)

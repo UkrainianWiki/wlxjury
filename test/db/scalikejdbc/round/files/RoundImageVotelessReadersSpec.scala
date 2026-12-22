@@ -10,7 +10,7 @@ import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -21,7 +21,7 @@ import testkit.Unique
   * round takes it unfiltered only; a re-fill never adds it again; the recompute gives it zero
   * counts. Service-level reads: truncation, not AutoRollback.
   */
-class RoundImageVotelessReadersSpec extends DbSpec {
+class RoundImageVotelessReadersSpec extends ScopedDbSpec {
 
   private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 

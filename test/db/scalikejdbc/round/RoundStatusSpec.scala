@@ -6,7 +6,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
 
@@ -19,7 +19,7 @@ import scala.collection.mutable.Buffer
   * closing a previous round; never a freeze or a plain release; a creation's job `draft`, then
   * `active`. A round without a status (a rollback's) reads its flags.
   */
-class RoundStatusSpec extends DbSpec {
+class RoundStatusSpec extends ScopedDbSpec {
 
   private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 

@@ -2,14 +2,14 @@ package db.scalikejdbc
 package vote
 
 import org.intracer.wmua.ContestJury
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
-/** User.findByRoundSelection reads with autoSession, so each test commits its data (the
-  * database emptied before it, [[DbSpec]]) instead of running in a rolled-back transaction.
+/** User.findByRoundSelection reads committed data, so each example commits its own contest, rounds, jurors and
+  * files ([[testkit.ScopedDbSpec]]) instead of running in a rolled-back transaction.
   */
-class FindByRoundSelectionSpec extends DbSpec {
+class FindByRoundSelectionSpec extends ScopedDbSpec {
 
   /** The example's `count` files, inserted with page ids of their own ([[Unique.pageIds]]): a vote row needs its
     * image (vote_page_id_fk).

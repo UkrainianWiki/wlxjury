@@ -7,7 +7,7 @@ import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.{ContestJury, Image}
 import services.RoundService
 import services.TestRoundServices
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
@@ -16,7 +16,7 @@ import testkit.Unique
   * images, without the cache being cleared by hand. The writes and the counts use
   * autoSession, so the tests commit their data (emptying the database before each).
   */
-class RoundImageCountsDbSpec extends DbSpec {
+class RoundImageCountsDbSpec extends ScopedDbSpec {
 
   private lazy val distributor = new DistributeImages(ImageJdbc)
   private lazy val roundService = TestRoundServices.roundService()

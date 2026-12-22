@@ -4,7 +4,7 @@ package user
 import org.intracer.wmua.ContestJury
 import org.intracer.wmua.Image
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -12,7 +12,7 @@ import testkit.Unique
 /** The people whose files are conflicts of interest in a contest ([[CoiMembers]]): its
   * members in [[User.COI_ROLES]] and the root users, by their normalized wiki accounts.
   */
-class CoiMembersSpec extends DbSpec {
+class CoiMembersSpec extends ScopedDbSpec {
 
   private def user(name: String, account: Option[String], contestRole: Option[(Long, String)] = None,
       root: Boolean = false): User = {

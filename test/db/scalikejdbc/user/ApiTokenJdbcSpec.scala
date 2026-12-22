@@ -3,7 +3,7 @@ package user
 
 import scalikejdbc._
 import services.ApiTokenService
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -16,7 +16,7 @@ import java.time.temporal.ChronoUnit
   * expired, and its user is not deleted. The service writes with autoSession, so the
   * examples commit, each reading its own rows (testing practices §2.1a).
   */
-class ApiTokenJdbcSpec extends DbSpec {
+class ApiTokenJdbcSpec extends ScopedDbSpec {
 
   /** An account of its own, named by its email `<name>-<n>@example.com` ([[Unique.email]]). */
   private def newUser(name: String): User = {

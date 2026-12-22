@@ -4,7 +4,7 @@ package files
 
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -13,7 +13,7 @@ import testkit.Unique
   * locked its rounds (or a file's rounds) first in its transaction fails before it writes, and
   * writes nothing; with the lock it runs.
   */
-class RoundWritesGuardSpec extends DbSpec {
+class RoundWritesGuardSpec extends ScopedDbSpec {
 
   /** A round, its juror, and two new page ids: the first an image with the juror's vote, the
     * second not yet in the images.

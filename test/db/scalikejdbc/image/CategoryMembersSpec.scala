@@ -2,7 +2,7 @@ package db.scalikejdbc
 package image
 
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -12,7 +12,7 @@ import java.sql.SQLException
   * category that exist, and goes with either. [[CategoryLinkJdbc]] relies on them, as the deletes of
   * images and categories do.
   */
-class CategoryMembersSpec extends DbSpec {
+class CategoryMembersSpec extends ScopedDbSpec {
 
   /** The members of the example's categories or files: other examples' members stay (testing practices §2.1a). */
   private def members(categories: Seq[Long], pages: Seq[Long]): List[(Long, Long)] =

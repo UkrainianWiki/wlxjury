@@ -4,7 +4,7 @@ package image
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -12,7 +12,7 @@ import testkit.Unique
   * filter regions on: changing an image's monument id must change it too. The updates
   * run in their own transaction, so the tests commit their data.
   */
-class ImageMonumentIdSyncSpec extends DbSpec {
+class ImageMonumentIdSyncSpec extends ScopedDbSpec {
 
   private def image(id: Long, monumentId: String) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(monumentId))

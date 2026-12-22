@@ -4,7 +4,7 @@ package round
 import org.intracer.wmua.Image
 import scalikejdbc._
 import services.TestConflicts
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -16,7 +16,7 @@ import testkit.Unique
   * (Round.writeExcludeCoi, and the Disqualified tab's disqualify on a stopped and an open round), the criteria's flag set
   * and cleared. Truncation (autocommit reads).
   */
-class RoundCreatedAtSpec extends DbSpec {
+class RoundCreatedAtSpec extends ScopedDbSpec {
 
   private val Past = "2020-01-02 03:04:05"
 

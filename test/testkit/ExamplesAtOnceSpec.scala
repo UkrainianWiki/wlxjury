@@ -32,7 +32,7 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
       problems.map { case (problem, specs) => s"$problem: ${specs.map(_._2).mkString(", ")}" } must beEmpty
     }
 
-    "find the bases sequential and the specs on them (it is not vacuous)" in {
+    "find the bases sequential, the specs on them, and a converted one at once (it is not vacuous)" in {
       (scan.specs.size must beGreaterThan(400)) and
         (Seq("testkit.DbSpec", "testkit.RollbackDbSpec", "testkit.AppSpec", "testkit.AppDbSpec")
           .filterNot(scan.saysSequential) must beEmpty) and
@@ -41,6 +41,9 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
         (scan.sequential("ErrorHandlerSpec") must beSome("testkit.AppDbSpec")) and
         (scan.sequential("controllers.round.edit.form.MinJurorsChoiceSpec") must beSome("testkit.AppSpec")) and
         (scan.sequential("controllers.gallery.PagerSpec") must beNone) and
+        // a converted package's spec: its base gives the reason, and nothing in its lineage says sequential
+        (scan.sequential("db.scalikejdbc.round.RoundStatusSpec") must beNone) and
+        (scan.parallelReason("db.scalikejdbc.round.RoundStatusSpec") must beSome("testkit.ScopedDbSpec")) and
         (scan.sequential("testkit.SerialGroupSpec") must beSome("testkit.SerialGroupSpec")) and
         (scan.sequential(classOf[ExamplesAtOnceSpec].getName) must beNone) and
         (scan.parallelReason(classOf[ExamplesAtOnceSpec].getName) must beSome)
