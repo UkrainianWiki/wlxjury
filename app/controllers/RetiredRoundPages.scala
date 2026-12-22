@@ -23,7 +23,8 @@ import javax.inject.Inject
   * one who may not open the target gets the page's refusal (403, 404, the sign-in page), never a redirect that then
   * refuses, so that a redirect tells nothing about a round. The target is built by the reverse router from parsed
   * values, never a URL taken from the request. Each redirect writes one INFO line on `round.retired` with the fixed
-  * name of its address ([[RetiredRoundPages.used]]), so that their use can be checked before they go.
+  * name of its address and the account's, the round's and the contest's ids ([[RetiredRoundPages.used]]), so that their
+  * use can be checked before they go.
   *
   * When the set goes (question C5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, decided 2026-12-08): the
   * maintainer reads the `round.retired` log four weeks after the release that has design D's step 6 (the Rounds row and
@@ -39,10 +40,10 @@ import javax.inject.Inject
   *    docs/operations/practices.md §1.3;
   *  - this file's entry in `security.access.SeriesReachGuardSpec`'s derived opt-ins;
   *  - the old-address examples of `controllers.round.files.RoundFilesPageSpec` ("the review page's old addresses"),
-  *    `RoundFilesDisqualifiedSpec` ("the retired page's address, …/conflicts", and its old address in two examples) and
-  *    `RoundFilesLinesSpec` ("the old address of a list's lines", and its statements example's old address),
-  *    `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and `RoundQuorumAuthorizationSpec` (their GETs of
-  *    `…/add-juror`, `…/reassign-juror`, `…/quorum`).
+  *    `RoundFilesDisqualifiedSpec` ("the retired page's address, …/conflicts", and its old address in two examples),
+  *    `RoundFilesLinesSpec` ("the old address of a list's lines"), `RoundFilesStatementsSpec` (the old address in its
+  *    lines example), `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and
+  *    `RoundQuorumAuthorizationSpec` (their GETs of `…/add-juror`, `…/reassign-juror`, `…/quorum`).
   */
 class RetiredRoundPages @Inject() (
     cc: ControllerComponents,
@@ -57,8 +58,8 @@ class RetiredRoundPages @Inject() (
   /** The old add page's address: to the page's add section, the juror chosen (`add`), the donors ticked kept. */
   def addJuror(id: Long, juror: Option[Long]): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      withAdminRound(sessionUser, id) { (_, round) =>
-        used(AddJuror)
+      withAdminRound(sessionUser, id) { (user, round) =>
+        used(AddJuror, user, round)
         SeeOther(choiceUrl(round, juror.map("add" -> _.toString), Some("donor"), request, Section.Add.anchor))
       }
     }
@@ -68,8 +69,8 @@ class RetiredRoundPages @Inject() (
     */
   def reassignJuror(id: Long, juror: Option[Long]): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      withAdminRound(sessionUser, id) { (_, round) =>
-        used(ReassignJuror)
+      withAdminRound(sessionUser, id) { (user, round) =>
+        used(ReassignJuror, user, round)
         SeeOther(choiceUrl(round, juror.map("reassign" -> _.toString), Some("receiver"), request,
           if (juror.isDefined) Section.ReassignPreviewAnchor else Section.Reassign.anchor))
       }
@@ -81,8 +82,8 @@ class RetiredRoundPages @Inject() (
   def quorum(id: Long, to: Option[Int]): EssentialAction =
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) {
       sessionUser => implicit request =>
-        withViewRound(sessionUser, id, RoundReviewController.ViewRoles) { (_, round) =>
-          used(Quorum)
+        withViewRound(sessionUser, id, RoundReviewController.ViewRoles) { (user, round) =>
+          used(Quorum, user, round)
           SeeOther(choiceUrl(round, to.map("perFile" -> _.toString), None, request, Section.PerFile.anchor))
         }
     }
@@ -93,8 +94,8 @@ class RetiredRoundPages @Inject() (
   def review(id: Long, status: Option[String], page: Int, region: String, country: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) {
       sessionUser => implicit request =>
-        withReviewRound(sessionUser, id) { (_, round) =>
-          used(Review)
+        withReviewRound(sessionUser, id) { (user, round) =>
+          used(Review, user, round)
           Redirect(movedTo(request, status)(
             routes.RoundReviewController.files(round.getId, _, page, region, country).url))
         }
@@ -105,8 +106,8 @@ class RetiredRoundPages @Inject() (
       : EssentialAction =
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) {
       sessionUser => implicit request =>
-        withReviewRound(sessionUser, id) { (_, round) =>
-          used(ReviewFile)
+        withReviewRound(sessionUser, id) { (user, round) =>
+          used(ReviewFile, user, round)
           Redirect(movedTo(request, status)(
             routes.RoundReviewController.file(round.getId, pageId, _, region, country).url))
         }
@@ -129,7 +130,7 @@ class RetiredRoundPages @Inject() (
           if (!user.canViewRoundConflicts(round.contestId))
             onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.RoundConflictsRoles))
           else {
-            used(Conflicts)
+            used(Conflicts, user, round)
             Redirect(RoundsFilter.fromRequest(request).addTo(
               routes.RoundReviewController.files(round.getId, RoundImageJdbc.Status.Dq).url))
           }
@@ -153,7 +154,7 @@ class RetiredRoundPages @Inject() (
           NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.not.found")(
             messagesApi.preferred(request), request))
         case Some((round, _, _)) =>
-          used(SourceLines)
+          used(SourceLines, sessionUser, round)
           val shown = RoundSourceSnapshot.Show.Values.find(_ == show)
             .getOrElse(RoundSourceSnapshot.Show.All)
           Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.files(round.getId,
@@ -177,7 +178,6 @@ class RetiredRoundPages @Inject() (
       : EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        used(EditRound)
         val filter = RoundsFilter.fromRequest(request)
         val token = if (id.isDefined) None else RoundController.validToken(submitToken)
         // one read: the round asked for, else the round of the contest the token saved
@@ -187,6 +187,7 @@ class RetiredRoundPages @Inject() (
             if (asked.isDefined) None
             else token.flatMap(Round.findBySubmitToken(_)).filter(_.contestId == contestId))
         }
+        used(EditRound, user, contestId, asked.orElse(saved).map(_.getId))
         asked match {
           case Some(round) =>
             request.getQueryString("section").filter(RoundRulesPage.OldSections) match {
@@ -224,7 +225,7 @@ class RetiredRoundPages @Inject() (
             if (!user.canViewOrgInfo(round))
               onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
             else {
-              used(RoundInfoPage)
+              used(RoundInfoPage, user, round)
               Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.rules(round.getId).url))
             }
         }
@@ -248,7 +249,7 @@ class RetiredRoundPages @Inject() (
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           if (RoundSourcePreviewController.mayEditSource(sessionUser, round)) {
-            used(SourceEdit)
+            used(SourceEdit, user, round)
             SeeOther(RoundsFilter.fromRequest(request).addTo(routes.RoundController.rules(round.getId).url) + "#" +
               RoundRulesPage.anchor(RoundRulesPage.Files))
           } else if (!Secured.realAdminOf(sessionUser, Some(round.contestId)) &&
@@ -308,7 +309,7 @@ class RetiredRoundPages @Inject() (
 
 object RetiredRoundPages {
 
-  /** The log of their use: one INFO line per redirect, `retired_round_page name=…`. */
+  /** The log of their use: one INFO line per redirect, `retired_round_page name=… accountId=… roundId=… contestId=…`. */
   val Log: Logger = Logger("round.retired")
 
   /** The fixed names of the retired addresses, as their log lines name them. */
@@ -323,8 +324,17 @@ object RetiredRoundPages {
   val RoundInfoPage = "round-info"
   val SourceEdit = "source-edit"
 
-  /** Writes that the retired address `name` (one of the fixed names above) was used: never its query, nor the account. */
-  def used(name: String): Unit = Log.info(s"retired_round_page name=$name")
+  /** Writes that the retired address `name` (one of the fixed names above) was used by `user` for `round`: by ids only
+    * (`accountId=`, `roundId=`, `contestId=`), never its query.
+    */
+  def used(name: String, user: User, round: Round): Unit = used(name, user, round.contestId, Some(round.getId))
+
+  /** As above, for the address of `contestId` and `roundId`, a round of that contest it names or its token saved (none:
+    * no round, a missing one or one of another contest, whose id is never written).
+    */
+  def used(name: String, user: User, contestId: Long, roundId: Option[Long]): Unit =
+    Log.info(s"retired_round_page name=$name accountId=${user.getId}" + roundId.fold("")(id => s" roundId=$id") +
+      s" contestId=$contestId")
 
   /** Where an old page's address (`…/add-juror`, `…/reassign-juror`, `…/quorum`) sends: the page with the choice
     * (`choice`, the page's parameter and its value), the old page's ticks for its preview (`picked` and each value of

@@ -9,7 +9,7 @@ import play.api.mvc.{EssentialAction, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import security.SourceScan
-import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, SerialGroup}
+import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures}
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
@@ -24,7 +24,8 @@ import scala.util.matching.Regex
   * retired it, and nothing else routes to it; each answers an account that may open its target a redirect (303) to an
   * address of this application that answers 200; nothing in `app/` or `public/javascripts` links one, by a reverse
   * route or a retired path written as text (the paths read from the block itself, also as a script would concatenate
-  * them; comments apart); a redirect writes its fixed name on `round.retired`. Deleting the set deletes the
+  * them; comments apart); a redirect writes its fixed name and the account's, the round's and the contest's ids on
+  * `round.retired`. Deleting the set deletes the
   * class, the block and this spec together.
   *
   * The rules of each redirect (what it carries, whom it refuses) are its page's specs': `RoundFilesPageSpec` for the
@@ -32,10 +33,7 @@ import scala.util.matching.Regex
   * lines, `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and `RoundQuorumAuthorizationSpec` for the
   * jurors page's three, `RoundRulesPageSpec` for the round form's and Round info's.
   */
-class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
-
-  override protected def serialReason: String =
-    "asserts that a refused request logs no retired_round_page line, a line with no id, on the app's threads"
+class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val Header = "# RETIRED ROUND PAGES"
   private val End = "# END OF RETIRED ROUND PAGES"
@@ -242,10 +240,16 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures with Seria
       }
     }
 
-    "write its fixed name on round.retired when it redirects, never the query or the account; nothing when it refuses" in {
+    "write its fixed name and the account's, the round's and the contest's ids on round.retired when it redirects, never the query; nothing when it refuses" in {
       testDbApp { app =>
         val c = phaseContest()
         val r = roundIn(c, Phase.Ready).getId
+        // the lines that name the contest's accounts: a request's line names its account (a refused one's would too)
+        def retiredLog[T](f: => T): (T, Seq[String]) =
+          LogCapture.ids(accounts = (Seq(c.admin, c.organizer) ++ c.jurors).map(_.getId))
+            .lines("round.retired", Level.INFO)(f)
+        def line(name: String, who: User) = Seq(s"retired_round_page name=$name accountId=${who.getId} roundId=$r " +
+          s"contestId=${c.id}")
         val (used, refused) = retiredLog {
           val ok = status(get(app, c.admin, c.id, s"/admin/rounds/$r/review?status=dq&type=rated&page=2"))
           ok
@@ -260,26 +264,37 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures with Seria
         val editRound =
           retiredLog(status(get(app, c.admin, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}&from=info")))
         val refusedEdit = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}")))
+        // another contest's round and a missing one: Add round of the address's contest, as before, the line without a
+        // roundId (never the request's id unchecked)
+        val foreign = roundIn(phaseContest("WLE", "Nepal"), Phase.Ready).getId
+        def toNew(id: Long) = retiredLog {
+          val res = get(app, c.admin, c.id, s"/admin/rounds/edit?id=$id&contestId=${c.id}")
+          (status(res), redirectLocation(res))
+        }
+        val foreignEdit = toNew(foreign)
+        val missingEdit = toNew(Long.MaxValue)
+        val noRound = Seq(s"retired_round_page name=edit-round accountId=${c.admin.getId} contestId=${c.id}")
         val info = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/info?status=active")))
         val refusedInfo = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/info")))
         val sourceEdit = retiredLog(status(get(app, c.admin, c.id, s"/admin/rounds/$r/source/edit?from=review")))
         val refusedSourceEdit = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/source/edit")))
-        (used._1 === SEE_OTHER) and (used._2 === Seq("retired_round_page name=review")) and
+        (used._1 === SEE_OTHER) and (used._2 === line("review", c.admin)) and
           (refused._1 === FORBIDDEN) and (refused._2 must beEmpty) and
-          (conflicts._1 === SEE_OTHER) and (conflicts._2 === Seq("retired_round_page name=conflicts")) and
+          (conflicts._1 === SEE_OTHER) and (conflicts._2 === line("conflicts", c.organizer)) and
           (refusedConflicts._1 === FORBIDDEN) and (refusedConflicts._2 must beEmpty) and
-          (sourceLines._1 === SEE_OTHER) and (sourceLines._2 === Seq("retired_round_page name=source-lines")) and
+          (sourceLines._1 === SEE_OTHER) and (sourceLines._2 === line("source-lines", c.organizer)) and
           (refusedLines._1 === NOT_FOUND) and (refusedLines._2 must beEmpty) and
-          (editRound._1 === SEE_OTHER) and (editRound._2 === Seq("retired_round_page name=edit-round")) and
+          (editRound._1 === SEE_OTHER) and (editRound._2 === line("edit-round", c.admin)) and
           (refusedEdit._1 === FORBIDDEN) and (refusedEdit._2 must beEmpty) and
-          (info._1 === SEE_OTHER) and (info._2 === Seq("retired_round_page name=round-info")) and
+          (foreignEdit._1 === ((SEE_OTHER, Some(s"/admin/rounds/new?contestId=${c.id}")))) and
+          (foreignEdit._2 === noRound) and
+          (missingEdit._1 === ((SEE_OTHER, Some(s"/admin/rounds/new?contestId=${c.id}")))) and
+          (missingEdit._2 === noRound) and
+          (info._1 === SEE_OTHER) and (info._2 === line("round-info", c.organizer)) and
           (refusedInfo._1 === FORBIDDEN) and (refusedInfo._2 must beEmpty) and
-          (sourceEdit._1 === SEE_OTHER) and (sourceEdit._2 === Seq("retired_round_page name=source-edit")) and
+          (sourceEdit._1 === SEE_OTHER) and (sourceEdit._2 === line("source-edit", c.admin)) and
           (refusedSourceEdit._1 === FORBIDDEN) and (refusedSourceEdit._2 must beEmpty)
       }
     }
   }
-
-  /** The lines the `round.retired` logger writes while `f` runs, at INFO whatever the configuration says. */
-  private def retiredLog[T](f: => T): (T, Seq[String]) = LogCapture.everyThread.lines("round.retired", Level.INFO)(f)
 }

@@ -110,14 +110,16 @@ final case class GraphQLContext(caller: ApiAuth.Caller, request: RequestHeader, 
         }
     }
 
-  /** After the run: the denials after the first, counted on the first's line's logger. Repeats of a
-    * check cached by [[memo]] are not among them (the same denial, not checked again).
+  /** After the run: the denials after the first, counted on the first's line's logger, with the caller's
+    * `accountId` as the first's line has it. Repeats of a check cached by [[memo]] are not among them (the
+    * same denial, not checked again).
     */
   def logRepeatedDenials(): Unit = {
     val more = moreDenials.get
     if (more > 0)
-      GraphQLContext.authzLogger.warn(s"authorization_denied_repeated ref=${firstDenial.get} more=$more " +
-        s"resource=${Secured.logValue("api:graphql")} ${caller.via.logFields.map { case (k, v) => s"$k=$v" }.mkString(" ")}")
+      GraphQLContext.authzLogger.warn(s"authorization_denied_repeated ref=${firstDenial.get} accountId=${user.getId} " +
+        s"more=$more resource=${Secured.logValue("api:graphql")} " +
+        caller.via.logFields.map { case (k, v) => s"$k=$v" }.mkString(" "))
   }
 }
 

@@ -41,7 +41,8 @@ by event and field, not by prose that changes.
 server error show a short reference on the page or in the JSON (`{error, reference}`); the same
 `ref=` is in the log line. Users never see the exception (secure-coding §12).
 
-**1.3 Named loggers by concern.** `security.authz` (denials, WARN), `security.account`
+**1.3 Named loggers by concern.** `security.authz` (denials, WARN; a GraphQL request's denials after its first, one
+`authorization_denied_repeated ref=… accountId=… more=…` line with the first's reference), `security.account`
 (invitations, links, OAuth: `oauth_*`; a user import line that failed,
 `user_import_line_failed byAccountId=… contestId=… error=<class name>`, WARN; the account actions
 of secure-coding §14, INFO, by ids only: `account_search`, `account_added_notice`,
@@ -70,8 +71,9 @@ and root's contest series work: `series_created`, `series_renamed`, `series_reti
 left= by=`, `contest_created contestId= how= by=`, `contest_identity`, `contest_retired`,
 `contest_unretired`; §9);
 `round.access` (a juror refused a round's gallery or large view, §1.7); `round.retired` (a retired address of a round's
-page used, `retired_round_page name=review`: the address's fixed name only, `controllers.RetiredRoundPages`, INFO, so
-that their use can be checked before the redirects go; ui §3.7); `services.imports` and
+page used, `retired_round_page name=review accountId=… roundId=… contestId=…`: the address's fixed name and ids,
+`roundId` only for a round of the contest it names or its token saved, never its query, `controllers.RetiredRoundPages`, INFO, so that their use can be checked before the redirects go; ui
+§3.7); `services.imports` and
 `services.jobs` (the class loggers of the imports and the job scheduler, §1.7). A new class of security event gets a `security.*` logger and a level the production
 logback writes.
 

@@ -165,8 +165,9 @@
 1.3	controllers.round.edit.steps.RoundSetupWizardSpec
 0.6	controllers.round.files.FilesCommentReturnSpec
 17.6	controllers.round.files.RoundFilesDisqualifiedSpec
-4.0	controllers.round.files.RoundFilesLinesSpec
-6.1	controllers.round.files.RoundFilesPageSpec
+3.7	controllers.round.files.RoundFilesLinesSpec
+6.0	controllers.round.files.RoundFilesPageSpec
+0.4	controllers.round.files.RoundFilesStatementsSpec
 0.6	controllers.round.files.RoundImageCheckAuthorizationSpec
 0.5	controllers.round.files.RoundImageCheckResultPageSpec
 0.9	controllers.round.files.RoundImagesReviewSpec
