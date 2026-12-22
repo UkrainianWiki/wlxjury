@@ -264,6 +264,16 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         val editRound =
           retiredLog(status(get(app, c.admin, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}&from=info")))
         val refusedEdit = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}")))
+        // another contest's round and a missing one: Add round of the address's contest, as before, the line without a
+        // roundId (never the request's id unchecked)
+        val foreign = roundIn(phaseContest("WLE", "Nepal"), Phase.Ready).getId
+        def toNew(id: Long) = retiredLog {
+          val res = get(app, c.admin, c.id, s"/admin/rounds/edit?id=$id&contestId=${c.id}")
+          (status(res), redirectLocation(res))
+        }
+        val foreignEdit = toNew(foreign)
+        val missingEdit = toNew(Long.MaxValue)
+        val noRound = Seq(s"retired_round_page name=edit-round accountId=${c.admin.getId} contestId=${c.id}")
         val info = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/info?status=active")))
         val refusedInfo = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/info")))
         val sourceEdit = retiredLog(status(get(app, c.admin, c.id, s"/admin/rounds/$r/source/edit?from=review")))
@@ -276,6 +286,10 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
           (refusedLines._1 === NOT_FOUND) and (refusedLines._2 must beEmpty) and
           (editRound._1 === SEE_OTHER) and (editRound._2 === line("edit-round", c.admin)) and
           (refusedEdit._1 === FORBIDDEN) and (refusedEdit._2 must beEmpty) and
+          (foreignEdit._1 === ((SEE_OTHER, Some(s"/admin/rounds/new?contestId=${c.id}")))) and
+          (foreignEdit._2 === noRound) and
+          (missingEdit._1 === ((SEE_OTHER, Some(s"/admin/rounds/new?contestId=${c.id}")))) and
+          (missingEdit._2 === noRound) and
           (info._1 === SEE_OTHER) and (info._2 === line("round-info", c.organizer)) and
           (refusedInfo._1 === FORBIDDEN) and (refusedInfo._2 must beEmpty) and
           (sourceEdit._1 === SEE_OTHER) and (sourceEdit._2 === line("source-edit", c.admin)) and

@@ -187,7 +187,7 @@ class RetiredRoundPages @Inject() (
             if (asked.isDefined) None
             else token.flatMap(Round.findBySubmitToken(_)).filter(_.contestId == contestId))
         }
-        used(EditRound, user, contestId, asked.map(_.getId))
+        used(EditRound, user, contestId, asked.orElse(saved).map(_.getId))
         asked match {
           case Some(round) =>
             request.getQueryString("section").filter(RoundRulesPage.OldSections) match {
@@ -329,8 +329,8 @@ object RetiredRoundPages {
     */
   def used(name: String, user: User, round: Round): Unit = used(name, user, round.contestId, Some(round.getId))
 
-  /** As above, for the address of `contestId` that names `roundId`, a round of it (none: no round, or one of another
-    * contest).
+  /** As above, for the address of `contestId` and `roundId`, a round of that contest it names or its token saved (none:
+    * no round, a missing one or one of another contest, whose id is never written).
     */
   def used(name: String, user: User, contestId: Long, roundId: Option[Long]): Unit =
     Log.info(s"retired_round_page name=$name accountId=${user.getId}" + roundId.fold("")(id => s" roundId=$id") +
