@@ -48,7 +48,8 @@ abstract class DbSpec extends DbSpecBase {
   * `parallel-specs`, testing practices §2.7a), whose every example builds its own rows (the ids the database assigns,
   * [[Unique]] values) and reads and writes only them (no whole-table count, `findAll` without a filter, or `DELETE`
   * or `UPDATE` without its ids), and whose examples share no mutable state. specs2 runs them on its own pool
-  * (`specs2ThreadsNb`: by default the cores; testing practices §8.5). A spec under it whose examples must still run
+  * (`specs2ThreadsNb`: 2N for N specs in flight, at least 4, also at the default, so at most 3 examples at once
+  * there; testing practices §8.5). A spec under it whose examples must still run
   * in order says `sequential` with a [[SequentialExamples.sequentialReason]] (`ExamplesAtOnceSpec`). When every spec
   * on [[DbSpec]] is converted, `DbSpec` drops its `sequential` and gives this reason, and this base goes.
   */

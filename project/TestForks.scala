@@ -315,14 +315,17 @@ object TestForks {
     */
   def specsInFlightOn(asked: Int, cores: Int): Int = math.max(1, math.min(asked, cores))
 
-  /** specs2's own pool (`specs2ThreadsNb`, the executor its runner runs a spec's steps and examples on; by default
-    * the cores, at least 4) for `inFlight` specs at once, or None to leave specs2's default (one spec at a time).
-    * A spec in flight holds one of its threads while it waits on its examples, which take another (the parallel
-    * spike: at 2 threads two specs ran one after another, at 4 at once; at 1 specs2 deadlocks), so two a spec,
-    * at least 4: set, so that it follows the setting and not the host's cores.
+  /** specs2's own pool (`specs2ThreadsNb`, the executor its runner runs a spec's steps and examples on; specs2's
+    * default is the cores, at least 4) for `inFlight` specs at once, one spec at a time too. A spec in flight holds
+    * one of its threads while it waits on its examples, which take another (the parallel spike: at 2 threads two
+    * specs ran one after another, at 4 at once; at 1 specs2 deadlocks), so two a spec, at least 4: set, so that it
+    * follows the setting and not the host's cores. The examples at once are then at most `max(3, inFlight)`, within
+    * the shared pool's `inFlight + 4`, at least 8 (`SharedTestDb.poolSize`): with specs2's default, a spec whose
+    * examples run at once ran 11 of them on 12 cores against the pool's 8, and each one's first read of a mapper's
+    * column names, a second connection (ScalikeJDBC's `SQLSyntaxSupport.columns`), waited for a pool its 8
+    * neighbours held (the explicit-sessions plan's `parallel-specs`, package 1).
     */
-  def specs2Threads(inFlight: Int): Option[Int] =
-    if (inFlight <= 1) None else Some(math.max(4, 2 * inFlight))
+  def specs2Threads(inFlight: Int): Int = math.max(4, 2 * inFlight)
 
   /** specs2's arguments without the pair `sequential true`, wherever it is among them:
     * Play's sbt plugin adds `sequential true` to specs2's arguments (`PlaySettings`: `sequential`, `true`,

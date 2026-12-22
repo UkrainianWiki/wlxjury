@@ -14,6 +14,8 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
+import scala.concurrent.duration._
+
 /** The readers of `round_image` as a round's file list, with a file `in` the round and no votes
   * (P3-1, invariant 8 ended: a file filled and not distributed yet), each as the round-editing
   * plan's §6.1 table says: the votes' and the counts' lists leave it out; the counts of the
@@ -42,7 +44,16 @@ class RoundImageVotelessReadersSpec extends ScopedDbSpec {
     TestData.insertVotes(for (p <- Seq(p1, p2); j <- jurors) yield Vote(p, j, r, if (p == p1) 1 else 0))
     exec(sqls"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)
                 SELECT $r, page_id, 'in', 'fill', monument_id FROM images WHERE page_id = $p3""")
-    new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false)).untilClean()
+    // a pass leaves a round another transaction holds (busy) for a later tick, as the background job's next one
+    // recounts it: an example beside this one may be recounting this round in its own pass, so the pass repeats,
+    // as those ticks would, until this round is clean
+    val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
+    val deadline = 10.seconds.fromNow
+    recompute.untilClean()
+    while (!RoundCounts.isClean(r) && deadline.hasTimeLeft()) {
+      Thread.sleep(50)
+      recompute.untilClean()
+    }
     (round, files)
   }
 

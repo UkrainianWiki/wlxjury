@@ -941,10 +941,11 @@ is converted, `DbSpec` drops its `sequential` and takes the reason, and `ScopedD
   `DB.readOnly { implicit s => }` (`RoundSelectSpec`), since the auto session's statements may each take another of
   the pool's connections, which the examples beside it use too.
 
-specs2 runs a converted spec's examples on its own pool (`specs2ThreadsNb`: by default the cores, at least 4; with
-specs in flight 2N, §8.5), so at the default, one spec at a time, up to that many examples of the spec at once, less
-the spec's own thread. On a host of more than 8 cores they can outnumber the shared pool's 8 connections (§2.4, whose
-rule counts specs in flight): they wait for a connection, as the package 1 runs measured (8 active, up to 5 waiting).
+specs2 runs a converted spec's examples on its own pool (`specs2ThreadsNb`: 2N for N specs in flight, at least 4, the
+default's one spec too, §8.5), less the spec's own thread: at the default 3 examples of the spec at once, within the
+shared pool's 8 (§2.4). Not the host's cores, specs2's own default: with it, 11 examples at once on 12 cores held the
+pool's 8 connections and each waited for a second one, its first read of a mapper's column names (§2.4a), until the
+pool's 30 s timeout.
 
 **Converted** (package 1, the explicit-sessions plan's `parallel-specs`): the `DbSpec` specs of `db.scalikejdbc`'s
 `round`, `round.files`, `vote`, `user` and `image` packages, 20 specs: `RoundUsersSpec`, `RoundSelectSpec`,
@@ -1459,10 +1460,14 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   `testkit.SpecGate`'s N slots (§2.7's gate), not the JVM's processor count, which `-XX:ActiveProcessorCount` would
   change for the GC, the JIT, the ForkJoin common pool, Play's and Pekko's dispatchers and specs2's defaults too (the
   parallel spike's way). So N is at most the cores' number (the build caps it there and warns): on CI's 4 cores, 4.
-  specs2's own pool (`specs2ThreadsNb`, the executor it runs a spec's steps and examples on; by default the cores, at
-  least 4) is set to 2N, at least 4 (`TestForks.specs2Threads`): a spec in flight holds one of its threads while it
-  waits on its examples, which take another (at 1 specs2 deadlocks); `threadsNb` (the examples' own futures) keeps
-  its default. The shared pool follows N (§2.4: N + 4, at least 8). The specs keep their examples one at a time
+  specs2's own pool (`specs2ThreadsNb`, the executor it runs a spec's steps and examples on; specs2's default is the
+  cores, at least 4) is set to 2N, at least 4, at every N, the default's 1 too (`TestForks.specs2Threads`): a spec in
+  flight holds one of its threads while it waits on its examples, which take another (at 1 specs2 deadlocks); so the
+  examples at once are at most N, 3 at the default, within the shared pool, which follows N (§2.4: N + 4, at least 8).
+  Not specs2's default: on 12 cores a spec whose examples run at once ran 11 of them against the pool's 8, and each
+  one's first read of a mapper's column names (ScalikeJDBC's `SQLSyntaxSupport.columns`, a second connection, §2.4a)
+  waited for a pool its neighbours held, until Hikari's 30 s timeout (the plan's `parallel-specs`, package 1).
+  `threadsNb` (the examples' own futures) keeps its default. Specs not converted keep their examples one at a time
   (§2.7a) and the serial group runs alone (§2.7); the munit suites run as a block after the specs2 specs. Until the
   packages are converted it is a measurement setting: what fails at 4 is in the plan's `parallel-specs` row.
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary

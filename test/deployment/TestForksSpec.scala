@@ -271,11 +271,11 @@ class TestForksSpec extends Specification {
         (TestForks.specsInFlightOn(8, cores = 4) must_== 4) and
         (TestForks.specsInFlightOn(1, cores = 1) must_== 1)
     }
-    "give specs2 two threads a spec in flight, at least 4, and leave its default one spec at a time" in {
-      (TestForks.specs2Threads(1) must beNone) and
-        (TestForks.specs2Threads(2) must beSome(4)) and
-        (TestForks.specs2Threads(4) must beSome(8)) and
-        (TestForks.specs2Threads(8) must beSome(16))
+    "give specs2 two threads a spec in flight, at least 4, one spec at a time too" in {
+      (TestForks.specs2Threads(1) === 4) and
+        (TestForks.specs2Threads(2) === 4) and
+        (TestForks.specs2Threads(4) === 8) and
+        (TestForks.specs2Threads(8) === 16)
     }
   }
 
