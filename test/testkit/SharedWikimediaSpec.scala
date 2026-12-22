@@ -29,7 +29,7 @@ import services.{LocalImageCacheService, NoLiveThumbnails, RoundService}
 import testkit.SharedWikimedia.Fakes
 
 import scala.concurrent.duration._
-import scala.concurrent.{Await, Future}
+import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.Try
 
 /** The test apps' Commons as each example sets it (testing practices §2.6, §5.3): the sources are
@@ -102,14 +102,13 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
     "refuse each source's call without a fake, naming the source and the call" in testDbApp { implicit app =>
       val distribute = app.injector.instanceOf[DistributeImages]
       val lists = app.injector.instanceOf[MonumentListSource]
-      val refusals = Seq(
+      // the example's own refusals, expected here: taken in their own scope, so that it ends as an example that set
+      // its fakes
+      val (refusals, recorded) = LiveWikimedia.expecting(Seq(
         Try(commonsOf(app).files(Seq(501L), info = true, text = false)),
         Try(lists.monuments(Contest.WLMUkraine(2024), Seq("List"), None)),
         Try(distribute.categoryFileIds(Some(category)))
-      ).map(_.failed.toOption.map(_.getMessage))
-      val recorded = LiveWikimedia.refusals
-      // the example's own refusals, expected here: forgotten so that it ends as an example that set its fakes
-      LiveWikimedia.forget()
+      ).map(_.failed.toOption.map(_.getMessage)))
       (refusals === Seq(
         Some(LiveWikimedia.message("Commons", "files")),
         Some(LiveWikimedia.message("MonumentLists", "monuments")),
@@ -137,12 +136,23 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
       } must throwA[IllegalStateException](message = "1 calls refused and caught: Commons.missingFiles")
     }
 
+    "fail an example on a refusal on a thread outside any scope, saying a concurrent example may have caused it" in {
+      testDbApp { implicit app =>
+        // a thread of no example's scope, as Play's dispatchers or a job's executor
+        Await.ready(Future(Try(commonsOf(app).missingFiles(Seq(501L))))(ExecutionContext.global), 5.seconds)
+        "returned"
+      } must throwA[IllegalStateException](message =
+        "1 calls refused and caught: Commons.missingFiles; 1 of them on a thread outside any example's scope")
+    }
+
     "start an example of its own config without the refusals of an earlier one" in {
-      // a refusal outside any example's scope, as one a spec without testDbApp caught
+      // a refusal outside any example's scope, as one a spec without testDbApp caught: recorded before the scope
+      // opens, which sees only what comes after
+      val before = LiveWikimedia.recorded
       Try(LiveWikimedia.RefusingCommonsSource.files(Seq(501L), info = true, text = false))
-      val leftOver = LiveWikimedia.refusals
+      val recorded = LiveWikimedia.recorded - before
       implicit val config: Map[String, String] = Map("gallery.regionCounts" -> "off")
-      (leftOver.lastOption must beSome("Commons.files")) and
+      (recorded === 1L) and
         (testDbApp(app => app.configuration.getOptional[String]("gallery.regionCounts")) must beSome("off"))
     }
 
@@ -161,10 +171,8 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
     )) { case (what, request) =>
       s"refuse $what through a bot at once, recorded once, never retried" in testDbApp { _ =>
         val started = System.nanoTime()
-        val answer = Try(Await.result(request(), 10.seconds))
+        val (answer, recorded) = LiveWikimedia.expecting(Try(Await.result(request(), 10.seconds)))
         val took = (System.nanoTime() - started).nanos
-        val recorded = LiveWikimedia.refusals
-        LiveWikimedia.forget()
         (took must be_<(1.second)) and (recorded === Seq(
           s"${MwBot.commons}.${if (what == "a GET") "get" else "post"}")) and
           // a query fails with the API's error; a GET answers its body, the error, unparsed
@@ -176,12 +184,10 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
 
     "refuse a test app's thumbnail download from Wikimedia" in testDbApp { implicit app =>
       val cache = app.injector.instanceOf[LocalImageCacheService]
-      val download = cache match {
-        case c: NoLiveThumbnails => Try(Await.result(c.download(file.url.get), 5.seconds))
+      val (download, recorded) = cache match {
+        case c: NoLiveThumbnails => LiveWikimedia.expecting(Try(Await.result(c.download(file.url.get), 5.seconds)))
         case other               => throw new IllegalStateException(s"not the tests' image cache: $other")
       }
-      val recorded = LiveWikimedia.refusals
-      LiveWikimedia.forget()
       (download.failed.toOption.map(_.getMessage) must beSome(LiveWikimedia.message("Thumbnails", "download"))) and
         (recorded === Seq("Thumbnails.download")) and
         (NoLiveThumbnails.wikimedia("http://127.0.0.1:8080/wikipedia/commons/a/ab/Wired.jpg") must beFalse)
