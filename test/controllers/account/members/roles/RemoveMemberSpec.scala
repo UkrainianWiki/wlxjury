@@ -92,7 +92,9 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         invitation(j, contest.getId, AccountTokenJdbc.PasswordReset)
         invitation(j, other.getId)
         val (result, log) =
-          accountLog(LogCapture.ids(contests = contest.id, accounts = a.id))(Await.result(post(a, j.getId), 30.seconds))
+          accountLog(LogCapture.ids(contests = contest.id, accounts = a.id ++ j.id))(
+            Await.result(post(a, j.getId), 30.seconds)
+          )
         val notices = AccountNotices.pending(j.getId, 0L)
         (result.header.status === SEE_OTHER) and
           (result.header.headers.get(LOCATION) must beSome(routes.UserController.users(contest.id).url)) and
@@ -444,7 +446,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.createMembership(elsewhere.getId, other.getId, "jury")
         val lonePage = contentAsString(page(a, alone.getId))
         val elsewherePage = contentAsString(page(a, elsewhere.getId))
-        val (done, log) = accountLog(LogCapture.ids(contests = contest.id, accounts = a.id))(
+        val (done, log) = accountLog(LogCapture.ids(contests = contest.id, accounts = a.id ++ alone.id))(
           Await.result(post(a, alone.getId), 30.seconds)
         )
         (lonePage must contain("so it will be closed too")) and (elsewherePage must not(contain("closed too"))) and
