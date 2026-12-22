@@ -32,18 +32,20 @@ final class RefusalRecord[R](kept: Int) {
   private final class Scope(val expecting: Boolean) {
     private val first = Vector.newBuilder[RefusalRecord.Refusal[R]]
     private var count = 0L
+    private var outsideCount = 0L
     private var closed = false
 
     def add(r: RefusalRecord.Refusal[R]): Unit = synchronized {
       if (!closed) {
         count += 1
+        if (r.outside.nonEmpty) outsideCount += 1
         if (count <= kept) first += r
       }
     }
 
     def close(): RefusalRecord.Seen[R] = synchronized {
       closed = true
-      RefusalRecord.Seen(first.result(), count)
+      RefusalRecord.Seen(first.result(), count, outsideCount)
     }
   }
 
@@ -108,8 +110,8 @@ object RefusalRecord {
     */
   final case class Refusal[R](what: R, outside: Option[String])
 
-  /** The refusals a scope saw: the first ones, and how many in all. */
-  final case class Seen[R](first: Seq[Refusal[R]], total: Long) {
+  /** The refusals a scope saw: the first ones, how many in all, and how many of those on a thread outside any scope. */
+  final case class Seen[R](first: Seq[Refusal[R]], total: Long, outsideTotal: Long) {
     def isEmpty: Boolean = total == 0
 
     /** What a failure adds for the refusals recorded outside any scope: their threads, and that a concurrent example
@@ -117,9 +119,9 @@ object RefusalRecord {
       */
     def outsideNote: String = {
       val outside = first.flatMap(_.outside)
-      if (outside.isEmpty) ""
+      if (outsideTotal == 0) ""
       else
-        s"; ${outside.size} of them on a thread outside any example's scope (${outside.distinct.mkString(", ")}): " +
+        s"; $outsideTotal of them on a thread outside any example's scope (${outside.distinct.mkString(", ")}): " +
           "an example running at the same time may have caused them"
     }
   }

@@ -29,7 +29,7 @@ class RefusalRecordSpec extends Specification with SerialGroup {
   private def await(latch: CountDownLatch): Unit =
     if (!latch.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("a latch of the example timed out")
 
-  private def own(what: String*): Seen[String] = Seen(what.map(Refusal(_, None)), what.size.toLong)
+  private def own(what: String*): Seen[String] = Seen(what.map(Refusal(_, None)), what.size.toLong, 0L)
 
   "a refusal record" should {
 
@@ -63,7 +63,7 @@ class RefusalRecordSpec extends Specification with SerialGroup {
       // this example's thread is in no scope of the record
       onThread("dispatcher-1")(record.record("x"))()
       recorded.countDown()
-      val outside = Seen(Seq(Refusal("x", Some("dispatcher-1"))), 1L)
+      val outside = Seen(Seq(Refusal("x", Some("dispatcher-1"))), 1L, 1L)
       (a() === outside) and (b() === outside) and
         (outside.outsideNote must contain("(dispatcher-1): an example running at the same time may have caused them"))
     }
@@ -95,15 +95,15 @@ class RefusalRecordSpec extends Specification with SerialGroup {
 
     "keep an expected refusal in its own scope, out of the scope around it" in {
       val record = new RefusalRecord[String](10)
-      val (expected, outer) = record.checked {
-        val (_, expected) = record.expecting {
+      val ((nested, expected), outer) = record.checked {
+        val ((_, nested), expected) = record.expecting {
           // a scope nested in the expected one: it sees the refusal too
           record.checked(record.record("expected"))
         }
         record.record("after")
-        expected
+        (nested, expected)
       }
-      (expected === own("expected")) and (outer === own("after"))
+      (nested === own("expected")) and (expected === own("expected")) and (outer === own("after"))
     }
 
     "not take a refusal of a thread outside any scope as expected" in {
@@ -111,12 +111,18 @@ class RefusalRecordSpec extends Specification with SerialGroup {
       val (expected, outer) = record.checked {
         record.expecting(onThread("dispatcher-1")(record.record("x"))())._2
       }
-      (expected === own()) and (outer === Seen(Seq(Refusal("x", Some("dispatcher-1"))), 1L))
+      (expected === own()) and (outer === Seen(Seq(Refusal("x", Some("dispatcher-1"))), 1L, 1L))
     }
 
     "keep a scope's first refusals and count the rest" in {
       val record = new RefusalRecord[String](2)
-      record.checked(Seq("1", "2", "3").foreach(record.record))._2 === Seen(own("1", "2").first, 3L)
+      record.checked(Seq("1", "2", "3").foreach(record.record))._2 === Seen(own("1", "2").first, 3L, 0L)
+    }
+
+    "count every refusal outside any scope in its note, also past the ones it keeps" in {
+      val record = new RefusalRecord[String](1)
+      val seen = record.checked(onThread("dispatcher-1")(Seq("x", "y", "z").foreach(record.record))())._2
+      (seen.first must haveSize(1)) and (seen.outsideNote must startWith("; 3 of them on a thread outside"))
     }
 
     "leave the thread outside any scope once a scope's body has thrown" in {

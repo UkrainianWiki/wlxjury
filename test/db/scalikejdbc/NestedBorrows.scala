@@ -3,6 +3,7 @@ package db.scalikejdbc
 import play.api.Logger
 import testkit.RefusalRecord
 
+import java.lang.{Long => JLong}
 import java.util.concurrent.atomic.AtomicLong
 
 /** The nesting guard's refusals (the explicit-sessions plan's `nesting-guard`; testing practices §2.4a): the tests'
@@ -42,18 +43,26 @@ object NestedBorrows {
 
   private val allowedCount = new AtomicLong
 
+  private val allowedOnThread = ThreadLocal.withInitial[JLong](() => 0L)
+
   /** Whether the current thread's stack holds a method of [[Allowed]] (counted in [[allowed]]). Walked only for a
     * borrow that would be refused.
     */
   def allowedHere: Boolean = {
     val yes =
       StackWalker.getInstance().walk(frames => frames.anyMatch(f => allowedFrames(f.getClassName + "." + f.getMethodName)))
-    if (yes) allowedCount.incrementAndGet()
+    if (yes) {
+      allowedCount.incrementAndGet()
+      allowedOnThread.set(allowedOnThread.get + 1)
+    }
     yes
   }
 
   /** The borrows let through by [[Allowed]] in this JVM. */
   def allowed: Long = allowedCount.get
+
+  /** The borrows let through by [[Allowed]] on the current thread: an example's own, whatever runs beside it. */
+  def allowedHereSoFar: Long = allowedOnThread.get
 
   /** The refusals kept for a scope's failure: the first ones; the rest are counted. */
   val Kept = 100

@@ -46,10 +46,10 @@ class NestingGuardSpec extends DbSpec {
 
     "leave the transaction refused in, which goes on on its own connection" in {
       val inside = tx.read { implicit s =>
-        val (caught, _) = NestedBorrows.expecting(Try(autoOne()))
-        (caught.isFailure, one)
+        val (caught, recorded) = NestedBorrows.expecting(Try(autoOne()))
+        (caught.isFailure, recorded.size, one)
       }
-      inside === ((true, 1))
+      inside === ((true, 1, 1))
     }
 
     "let a lone read follow a committed transaction, and one that threw" in {
@@ -64,10 +64,11 @@ class NestingGuardSpec extends DbSpec {
 
     "refuse an auto session's statement inside an example's own rolled-back transaction" in {
       var inside: Try[Int] = null
-      NestedBorrows.expecting(new AutoRollbackDb {
+      val (_, recorded) = NestedBorrows.expecting(new AutoRollbackDb {
         inside = Try(autoOne())
       })
-      (inside.failed.toOption must beSome(beAnInstanceOf[NestedBorrows.Refused])) and (autoOne() === 1)
+      (inside.failed.toOption must beSome(beAnInstanceOf[NestedBorrows.Refused])) and (recorded must haveSize(1)) and
+        (autoOne() === 1)
     }
 
     "let the ORM read a table's column names on a connection of its own inside a session (NestedBorrows.Allowed)" in {
@@ -75,8 +76,9 @@ class NestingGuardSpec extends DbSpec {
       // table), so that the read below borrows whatever ran before in the JVM
       object Probe extends SQLSyntaxSupport[Nothing] { override val tableName = "job" }
       Probe.clearLoadedColumns()
-      val before = NestedBorrows.allowed
-      (tx.read(_ => Probe.columns) must contain("kind")) and (NestedBorrows.allowed must be_>(before))
+      // counted on this thread: the probe's own borrow, whatever the specs beside it borrow
+      val before = NestedBorrows.allowedHereSoFar
+      (tx.read(_ => Probe.columns) must contain("kind")) and (NestedBorrows.allowedHereSoFar - before === 1L)
     }
 
     "allow only what its allowance lists, which only shrinks" in {

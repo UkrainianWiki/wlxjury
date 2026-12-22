@@ -654,7 +654,8 @@ thread's); a refusal on a background thread after its example's scope ended (log
 moment, if any, §5.3's record by scope); a spec's own `DB.localTx` (not marked); and the deliberate second connections
 of the lock-wait specs (`LockWaits`, `testkit.DbWrites`: root connections from `DriverManager`, not the pool). A spec
 that provokes a refusal on purpose takes it on its own thread in `NestedBorrows.expecting { … }` (`NestingGuardSpec`),
-a scope whose refusals neither its example's scope nor another example's sees.
+a scope whose refusals neither its example's scope nor another example's sees; one provoked on another thread can't be
+taken so.
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
 ids start at 1,000,000, §2.1a) or on rows another spec left or didn't: the rows of the examples before it stay (§2.1a), so it reads its own. A
