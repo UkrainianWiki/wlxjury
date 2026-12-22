@@ -34,7 +34,10 @@ import scala.jdk.CollectionConverters._
   */
 class CommonsCategorySourceSpec extends AppDbSpec {
 
-  private val Intake = "Category:Intake"
+  /** The category of every example's round: the spec's own ([[Unique]]), its examples running one at a time, each
+    * owning it while it runs (testing practices §2.6).
+    */
+  private val Intake = Unique.name("Category:Intake")
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 1000, 800)
 
@@ -61,12 +64,11 @@ class CommonsCategorySourceSpec extends AppDbSpec {
       if (intakeEmptied && category == Intake) Some(0L) else super.categoryFileCount(category)
   }
 
-  /** A category with no file on Commons. */
-  private lazy val Empty = "Category:Empty"
+  /** A category with no file on Commons: the spec's own, as [[Intake]]. */
+  private lazy val Empty = Unique.name("Category:Empty")
 
   /** The category filter's files, from the same members. */
-  private def categoryFiles(files: Files)(category: Option[String]): Iterable[Long] =
-    category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(files.id(1), files.outside))
+  private def categoryFiles(files: Files): Map[String, Seq[Long]] = Map(Intake -> Seq(files.id(1), files.outside))
 
   /** The example's app, with its files' Commons. */
   private def app[T](body: Files => Application => T): T = {
@@ -139,7 +141,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val refused = (status(none),
           page.select("#category-first").text.contains(messages(EditRound.CommonsCategoryRequiredKey)),
           page.text.contains(messages("round.source.mode.required")), Round.findByContest(contest.getId).size)
-        status(postAs(app, Some(admin.email), fields(contest.getId, "Intake"))) must_== SEE_OTHER
+        status(postAs(app, Some(admin.email), fields(contest.getId, Intake.stripPrefix("Category:")))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         (refused === ((BAD_REQUEST, true, false, 0))) and (round.category must beSome(Intake)) and
           (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(files.id(1), files.outside))

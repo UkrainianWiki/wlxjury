@@ -13,6 +13,11 @@ class FakeMonumentListSource(
     monumentsOn: Map[String, Seq[Monument]] = Map.empty
 ) extends MonumentListSource {
 
+  /** The names this fake answers for, the keys an example that sets it owns (`testkit.SharedWikimedia.Keys`, testing
+    * practices §2.6): the templates of `embedding`, the list pages embedding them and those of `monumentsOn`.
+    */
+  def knownNames: Set[String] = (embedding.keys ++ embedding.values.flatten ++ monumentsOn.keys).toSet
+
   val parsed = new CopyOnWriteArrayList[(String, Option[String])]()
 
   /** Fails parsing this page, once. */

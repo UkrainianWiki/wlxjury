@@ -33,11 +33,11 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.Try
 
 /** The test apps' Commons as each example sets it (testing practices §2.6, §5.3): the sources are
-  * [[SharedWikimedia]]'s, the app's services answer from the example's fakes, and the cleanup before each
-  * example resets them and the app's caches of their answers. Without a fake each source refuses
+  * [[SharedWikimedia]]'s, the app's services answer the example's keys from its fakes until its scope ends, with
+  * what the app keeps of their answers, and no cleanup resets them. A key no example owns is refused
   * ([[LiveWikimedia]]), on the shared app and on the apps of their own (`testDbAppWith`,
   * [[db.scalikejdbc.OwnDbApp]]), which keep a source they override; so do the test JVM's scalawiki bots.
-  * Under a live flag the sources are the app's own.
+  * Under a live flag the sources are the app's own. The keys' rules on threads: [[FakesRegistrySpec]].
   */
 class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
   override protected def serialReason: String =
@@ -46,27 +46,26 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
   // the refusals are the default; a flagged run (integration, docker.tests) allows the live Wikimedia JVM-wide
   skipAllIf(LiveWikimedia.allowed)
 
-  /** A Commons file, as stored. */
+  /** A Commons file, as stored: no example owns it (the refusals' examples). */
   private val file = Image(501L, "File:Wired.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Wired.jpg"),
     None, 1000, 800)
 
+  /** A file of the example's own ([[Unique.pageIds]]), as stored. */
+  private def ownFile(): Image = {
+    val id = Unique.pageIds(1).head
+    Image(id, s"File:Wired $id.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Wired_$id.jpg"),
+      None, 1000, 800)
+  }
+
   private val category = "Category:Wired"
+
+  /** A category of the example's own. */
+  private def ownCategory(): String = Unique.name("Category:Wired")
 
   private def commonsOf(app: Application) = app.injector.instanceOf[CommonsSource]
 
-  /** The swappable source's delegate now, as an instance of the app's or a fake. */
-  private def commonsDelegate(app: Application) = commonsOf(app) match {
-    case s: SwappableCommonsSource => Some(s.delegate)
-    case _                         => None
-  }
-
-  private def listsDelegate(app: Application) = app.injector.instanceOf[MonumentListSource] match {
-    case s: SwappableMonumentListSource => Some(s.delegate)
-    case _                              => None
-  }
-
   /** What Commons says of `file` through the app's file check. */
-  private def fileCheck(app: Application): FileCheck =
+  private def fileCheck(app: Application, file: Image): FileCheck =
     Await.result(app.injector.instanceOf[CommonsFileCheck].check(file, 10.seconds), 15.seconds)
 
   /** Three page ids of the example's own ([[Unique.pageIds]]): the files of [[newFilesInCategory]]'s contest, which
@@ -74,29 +73,30 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
     */
   private def ownPages(): Seq[Long] = Unique.pageIds(3)
 
-  /** "Count new files" of a round whose category rule is [[category]], over a contest of the files of `pages`. */
-  private def newFilesInCategory(app: Application, pages: Seq[Long]): Long = {
+  /** A round whose category rule is `category`, over a contest of the files of `pages`: its id. */
+  private def roundInCategory(category: String, pages: Seq[Long]): Long = {
     val contest = TestData.createContest()
     val files = pages.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some("01-101-0001")))
     TestData.addContestFiles(contest.getId, files)
-    val round =
-      TestData.insertRound(Round(None, 1, Some("Wired"), contest.getId, category = Some(category), active = true))
-    app.injector.instanceOf[RoundService].newFilesCount(round.getId)
+    TestData.insertRound(Round(None, 1, Some("Wired"), contest.getId, category = Some(category), active = true)).getId
   }
 
-  private def categoryFiles(ids: Long*): Option[String] => Iterable[Long] = {
-    case Some(`category`) => ids
-    case _                => Nil
-  }
+  /** "Count new files" of the round. */
+  private def newFiles(app: Application, roundId: Long): Long =
+    app.injector.instanceOf[RoundService].newFilesCount(roundId)
+
+  /** "Count new files" of a round whose category rule is `category`, over a contest of the files of `pages`. */
+  private def newFilesInCategory(app: Application, category: String, pages: Seq[Long]): Long =
+    newFiles(app, roundInCategory(category, pages))
 
   "the shared app's Wikimedia" should {
 
-    "be the swappable sources, refusing when no example set fakes" in testDbApp { implicit app =>
+    "be the keyed sources, refusing a key when no example set fakes" in testDbApp { implicit app =>
       (commonsOf(app) must beAnInstanceOf[SwappableCommonsSource]) and
-        (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))) and
-        (listsDelegate(app) must beSome(be(LiveWikimedia.RefusingMonumentListSource: MonumentListSource))) and
+        (app.injector.instanceOf[MonumentListSource] must beAnInstanceOf[SwappableMonumentListSource]) and
         (app.injector.instanceOf[DistributeImages] must beAnInstanceOf[SwappableDistributeImages]) and
-        (SharedWikimedia.fakes === Fakes())
+        (SharedWikimedia.fakingHere must beFalse) and
+        (SharedWikimedia.registry.ownerOfPage(file.pageId) must beNone)
     }
 
     "refuse each source's call without a fake, naming the source and the call" in testDbApp { implicit app =>
@@ -130,7 +130,7 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
     "fail an example that caught a refusal and then truncated" in {
       testDbApp { implicit app =>
         Try(commonsOf(app).missingFiles(Seq(501L)))
-        // a cleanup inside the body resets the fakes, not the refusals recorded
+        // a cleanup inside the body keeps the refusals recorded
         SharedTestDb.truncateAll()
         "returned"
       } must throwA[IllegalStateException](message = "1 calls refused and caught: Commons.missingFiles")
@@ -200,93 +200,92 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
         (LiveWikimedia.allowedBy(Map("integration" -> "false").get) must beFalse)
     }
 
-    "be the app's own sources when a live flag is set, without asking them anything" in testDbApp { implicit app =>
-      val commons = commonsOf(app) match {
-        case s: SwappableCommonsSource => s
-        case other                     => throw new IllegalStateException(s"not swappable: $other")
+    "take the keys no example owns to the app's own sources when a live flag is set, without asking them anything" in
+      testDbApp { implicit app =>
+        val commons = commonsOf(app) match {
+          case s: SwappableCommonsSource => s
+          case other                     => throw new IllegalStateException(s"not swappable: $other")
+        }
+        val lists = app.injector.instanceOf[MonumentListSource] match {
+          case s: SwappableMonumentListSource => s
+          case other                          => throw new IllegalStateException(s"not swappable: $other")
+        }
+        val distribute = app.injector.instanceOf[DistributeImages] match {
+          case d: SwappableDistributeImages => d
+          case other                        => throw new IllegalStateException(s"not swappable: $other")
+        }
+        (commons.unownedWhen(liveAllowed = true) must beAnInstanceOf[MwCommonsSource]) and
+          (lists.unownedWhen(liveAllowed = true) must beAnInstanceOf[MwMonumentListSource]) and
+          (distribute.unownedWhen(liveAllowed = true) must not(be(LiveWikimedia.refusingCategoryFiles))) and
+          (distribute.unownedWhen(liveAllowed = false) must be(LiveWikimedia.refusingCategoryFiles)) and
+          (lists.unownedWhen(liveAllowed = false) must be(
+            LiveWikimedia.RefusingMonumentListSource: MonumentListSource)) and
+          (commons.unownedWhen(liveAllowed = false) must be(LiveWikimedia.RefusingCommonsSource: CommonsSource))
       }
-      val lists = app.injector.instanceOf[MonumentListSource] match {
-        case s: SwappableMonumentListSource => s
-        case other                          => throw new IllegalStateException(s"not swappable: $other")
-      }
-      val distribute = app.injector.instanceOf[DistributeImages] match {
-        case d: SwappableDistributeImages => d
-        case other                        => throw new IllegalStateException(s"not swappable: $other")
-      }
-      (commons.delegateWhen(liveAllowed = true) must beAnInstanceOf[MwCommonsSource]) and
-        (lists.delegateWhen(liveAllowed = true) must beAnInstanceOf[MwMonumentListSource]) and
-        (distribute.categoryFilesWhen(liveAllowed = true) must not(be(LiveWikimedia.refusingCategoryFiles))) and
-        (distribute.categoryFilesWhen(liveAllowed = false) must be(LiveWikimedia.refusingCategoryFiles)) and
-        (commons.delegateWhen(liveAllowed = false) must be(LiveWikimedia.RefusingCommonsSource: CommonsSource))
-    }
 
-    "answer the app's services from the example's fakes" in {
-      val commons = new FakeCommonsSource(Seq(FakeFile(file)))
+    "answer the app's services from the example's fakes, for its keys" in {
+      val own = ownFile()
+      val commons = new FakeCommonsSource(Seq(FakeFile(own)))
       val lists = new FakeMonumentListSource()
       val pages = ownPages()
-      testDbAppFaking(Fakes.commons(commons).withMonumentLists(lists).withCategoryFiles(categoryFiles(pages.take(2): _*))) {
+      val wired = ownCategory()
+      testDbAppFaking(Fakes.commons(commons).withMonumentLists(lists).withCategoryFiles(Map(wired -> pages.take(2)))) {
         implicit app =>
-          (fileCheck(app) === FileCheck.Unchanged) and (commons.detailCalls.get === 1) and
-            (newFilesInCategory(app, pages) === 2L) and
-            (commonsDelegate(app) must beSome(be_==(commons: CommonsSource))) and
-            (listsDelegate(app) must beSome(be_==(lists: MonumentListSource)))
+          (fileCheck(app, own) === FileCheck.Unchanged) and (commons.detailCalls.get === 1) and
+            (newFilesInCategory(app, wired, pages) === 2L) and
+            (SharedWikimedia.registry.ownerOfPage(own.pageId).flatMap(_.fakes.commons) must beSome(be(
+              commons: CommonsSource))) and
+            (SharedWikimedia.registry.ownerOf(wired) must beSome) and SharedWikimedia.fakingHere
       }
     }
 
-    "be reset by the cleanup to refusing" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil)).withMonumentLists(new FakeMonumentListSource())
-        .withCategoryFiles(categoryFiles(ownPages().head))) { implicit app =>
+    "keep the example's fakes through a cleanup inside its body" in {
+      val own = ownFile()
+      val commons = new FakeCommonsSource(Seq(FakeFile(own)))
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         SharedTestDb.truncateAll()
-        (SharedWikimedia.fakes === Fakes()) and
-          (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))) and
-          (listsDelegate(app) must beSome(be(LiveWikimedia.RefusingMonumentListSource: MonumentListSource)))
+        (fileCheck(app, own) === FileCheck.Unchanged) and (commons.detailCalls.get === 1)
       }
     }
 
-    "have the file checks' answers forgotten by the cleanup" in {
-      val before = new FakeCommonsSource(Seq(FakeFile(file)))
+    "forget the file checks' answers of an example's keys as its fakes end" in {
+      val own = ownFile()
+      val before = new FakeCommonsSource(Seq(FakeFile(own)))
       // Commons has the file at another size now
-      val after = new FakeCommonsSource(Seq(FakeFile(file.copy(width = 2000, height = 1600))))
-      testDbAppFaking(Fakes.commons(before)) { implicit app =>
-        val first = fileCheck(app)
-        SharedTestDb.truncateAll()
-        SharedWikimedia.set(Fakes.commons(after))
-        // a kept answer would be the first one, Unchanged, without asking
-        (first === FileCheck.Unchanged) and (fileCheck(app) must beAnInstanceOf[FileCheck.Changed]) and
-          (after.detailCalls.get === 1)
-      }
+      val after = new FakeCommonsSource(Seq(FakeFile(own.copy(width = 2000, height = 1600))))
+      val first = testDbAppFaking(Fakes.commons(before))(app => fileCheck(app, own))
+      // a kept answer would be the first one, Unchanged, without asking
+      (first === FileCheck.Unchanged) and
+        (testDbAppFaking(Fakes.commons(after))(app => fileCheck(app, own)) must beAnInstanceOf[FileCheck.Changed]) and
+        (after.detailCalls.get === 1)
     }
 
-    "have the category files of Count new files forgotten by the cleanup" in {
+    "forget the category files of Count new files of an example's keys as its fakes end" in {
       val pages = ownPages()
-      testDbAppFaking(Fakes.offline.withCategoryFiles(categoryFiles(pages.take(2): _*))) { implicit app =>
-        val first = newFilesInCategory(app, pages)
-        SharedTestDb.truncateAll()
-        SharedWikimedia.set(Fakes.offline.withCategoryFiles(categoryFiles(pages(2))))
-        // kept files would count 2 again
-        (first === 2L) and (newFilesInCategory(app, pages) === 1L)
-      }
+      val wired = ownCategory()
+      val round = roundInCategory(wired, pages)
+      val first = testDbAppFaking(Fakes.offline.withCategoryFiles(Map(wired -> pages.take(2))))(newFiles(_, round))
+      // kept files would count 2 again
+      (first === 2L) and
+        (testDbAppFaking(Fakes.offline.withCategoryFiles(Map(wired -> Seq(pages(2)))))(newFiles(_, round)) === 1L)
     }
 
-    "leave no fake of one example to the next" in {
-      testDbAppFaking(Fakes.offline) { implicit app =>
-        commonsDelegate(app) must beSome(beAnInstanceOf[FakeCommonsSource])
+    "leave no key of an example's fakes once it ends" in {
+      val own = ownFile()
+      val owned = testDbAppFaking(Fakes.offline.owningPages(Seq(own.pageId))) { _ =>
+        SharedWikimedia.registry.ownerOfPage(own.pageId) must beSome
       }
-    }
-
-    "be refusing again in the next example" in testDbApp { implicit app =>
-      (SharedWikimedia.fakes === Fakes()) and
-        (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))) and
-        (listsDelegate(app) must beSome(be(LiveWikimedia.RefusingMonumentListSource: MonumentListSource)))
+      owned and (SharedWikimedia.registry.ownerOfPage(own.pageId) must beNone) and
+        (SharedWikimedia.fakingHere must beFalse)
     }
 
     "refuse on the apps of their own too, which keep their override" in {
       val fake = new FakeCommonsSource(Nil)
       testDbAppWith(bind[CommonsSource].toInstance(fake)) { implicit app =>
         (commonsOf(app) must be(fake)) and
-          (listsDelegate(app) must beSome(be(LiveWikimedia.RefusingMonumentListSource: MonumentListSource)))
+          (app.injector.instanceOf[MonumentListSource] must beAnInstanceOf[SwappableMonumentListSource])
       } and testDbAppWith() { implicit app =>
-        commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))
+        commonsOf(app) must beAnInstanceOf[SwappableCommonsSource]
       }
     }
 
@@ -300,7 +299,7 @@ class SharedWikimediaSpec extends AppDbSpec with SerialGroup {
               // the cleanup runs once per JVM (testing practices §2.1a): the first call's rows are there
               (app must be(first)) and (contestDao.findById(contest.getId) must beSome) and
                 (app.configuration.getOptional[String]("gallery.regionCounts") must beSome("off")) and
-                (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource)))
+                (commonsOf(app) must beAnInstanceOf[SwappableCommonsSource])
             })
         } finally own.stop()
       checked and (first.actorSystem.whenTerminated.isCompleted must beTrue)

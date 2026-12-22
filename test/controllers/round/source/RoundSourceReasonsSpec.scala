@@ -25,16 +25,17 @@ import scala.jdk.CollectionConverters._
   */
 class RoundSourceReasonsSpec extends AppDbSpec {
 
-  /** Of the page ids given (an example's own, [[Unique.pageIds]]): the 1st eligible; the 2nd under 1 Mpx; the 3rd by
+  /** Of the page ids given (an example's own, [[Unique.pageIds]]), titled by them (keys no other example's fakes
+    * hold, testing practices §2.6): the 1st eligible; the 2nd under 1 Mpx; the 3rd by
     * the contest's board member (a conflict of interest); the 4th under 1 Mpx, its reason cleared below as a version
     * written before V124 has none.
     */
   private def filesOf(ids: Seq[Long]) = Seq(
-    FakeFile(Image(ids(0), "File:One.jpg", None, None, 2000, 1600)),
-    FakeFile(Image(ids(1), "File:Small.jpg", None, None, 100, 80)),
-    FakeFile(Image(ids(2), "File:Three.jpg", None, None, 2000, 1600),
+    FakeFile(Image(ids(0), s"File:One ${ids(0)}.jpg", None, None, 2000, 1600)),
+    FakeFile(Image(ids(1), s"File:Small ${ids(1)}.jpg", None, None, 100, 80)),
+    FakeFile(Image(ids(2), s"File:Three ${ids(2)}.jpg", None, None, 2000, 1600),
       text = Some("{{Information|author=[[User:Board_member|Board member]]}}")),
-    FakeFile(Image(ids(3), "File:Old.jpg", None, None, 100, 80)))
+    FakeFile(Image(ids(3), s"File:Old ${ids(3)}.jpg", None, None, 100, 80)))
 
   "a list round's not-eligible files" should {
 
@@ -100,10 +101,10 @@ class RoundSourceReasonsSpec extends AppDbSpec {
             contentAsString(getAs(app, user, reportPath, Some(contest.getId)))(defaultAwaitTimeout, app.materializer))
             .drop(1).collect { case row if row.size >= 7 => row(6) -> row(5) }.toMap
           val shown = Map(
-            "File:One.jpg" -> m("round.source.status.eligible"),
-            "File:Small.jpg" -> m("round.source.status.ineligible.mpx"),
-            "File:Three.jpg" -> m("round.source.status.ineligible.coi"),
-            "File:Old.jpg" -> m("round.source.status.ineligible"))
+            files(0).image.title -> m("round.source.status.eligible"),
+            files(1).image.title -> m("round.source.status.ineligible.mpx"),
+            files(2).image.title -> m("round.source.status.ineligible.coi"),
+            files(3).image.title -> m("round.source.status.ineligible"))
           val breakdown = m("round.source.reasons",
             Seq(
               m("round.source.reasons.part", m("round.source.reason.coi"), 1),

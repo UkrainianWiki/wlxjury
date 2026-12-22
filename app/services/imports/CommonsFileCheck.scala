@@ -178,6 +178,17 @@ class CommonsFileCheck(
     answers.clear()
   }
 
+  /** [[forget]] for the page ids `which` takes only: for the tests' shared app, an example's own files as its
+    * fakes start and end (testing practices §2.6), leaving the answers and the waiting checks of the examples
+    * beside it.
+    */
+  def forget(which: Long => Boolean): Unit = {
+    pending.removeIf { case (image, promise) =>
+      which(image.pageId) && { promise.trySuccess(FileCheck.Unknown); true }
+    }
+    answers.keySet.removeIf(id => which(id))
+  }
+
   private def waitAtMost(result: Future[FileCheck], within: FiniteDuration): Future[FileCheck] = {
     val promise = Promise[FileCheck]()
     try {

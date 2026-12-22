@@ -16,8 +16,9 @@ import scala.util.Try
   *  ScalikeJDBC's default: its own Play pool serves only what injects `DBApi`.
   *
   *  Tests that need a Play `Application` call `testDbApp { implicit app => … }`
-  *  (provided by [[PlayTestDb]]), which resets its caches and Wikimedia before each
-  *  ([[SharedTestDb.beforeExample]]); the tables are emptied once per JVM (testing practices §2.1a).
+  *  (provided by [[PlayTestDb]]), which resets its id-keyed caches before each
+  *  ([[SharedTestDb.beforeExample]]); the tables are emptied once per JVM (testing practices §2.1a). Its Wikimedia
+  *  answers by key, from the fakes of the example that owns each ([[testkit.SharedWikimedia]]).
   */
 object SharedPlayApp {
 
@@ -27,6 +28,8 @@ object SharedPlayApp {
     // the shared DB container is up and its pool is the default (SharedDbApp.builder); its Commons,
     // monument lists and category files are those each example sets (testkit.SharedWikimedia)
     _app = SharedDbApp.builder().overrides(SharedWikimedia.bindings: _*).build()
+    val app = _app
+    SharedWikimedia.registry.forgettingWith(keys => forgetAnswers(app, keys))
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       Try(Await.result(_app.stop(), 30.seconds))
@@ -42,24 +45,22 @@ object SharedPlayApp {
     _app
   }
 
-  /** Before each example ([[SharedTestDb.beforeExample]]): the example's Wikimedia reset to the app's own
-    * ([[testkit.SharedWikimedia]], testing practices §2.6), and, once the app is built, what its singletons
-    * kept of the last example's answers forgotten: the category files of the cut picker and "Count new files"
-    * and the file checks' answers.
-    */
-  private[scalikejdbc] def resetWikimedia(): Unit = {
-    SharedWikimedia.reset()
-    val app = _app
-    if (app != null) forgetAnswers(app)
-  }
-
   /** What `app`'s singletons keep of Wikimedia's answers, forgotten: the category files of the cut picker
-    * and "Count new files", and the file checks' answers. The shared app's before each example, and an
-    * [[OwnDbApp]]'s and `security.ProductionFilters`' apps', whose examples share them.
+    * and "Count new files", and the file checks' answers. An [[OwnDbApp]]'s and `security.ProductionFilters`'
+    * own apps' before each example, whose examples share them one at a time.
     */
   def forgetAnswers(app: Application): Unit = {
     app.injector.instanceOf[RoundDistributionHandler].forgetCategoryIds()
     app.injector.instanceOf[CommonsFileCheck].forget()
+  }
+
+  /** [[forgetAnswers]] for an example's own keys only: the shared app's, and `security.ProductionFilters`' shared
+    * app's, as an example's fakes start and end ([[testkit.FakesRegistry.forgettingWith]]), leaving the examples
+    * beside it theirs.
+    */
+  def forgetAnswers(app: Application, keys: SharedWikimedia.Keys): Unit = {
+    app.injector.instanceOf[RoundDistributionHandler].forgetCategoryIds(n => keys.names(SharedWikimedia.name(n)))
+    app.injector.instanceOf[CommonsFileCheck].forget(id => keys.pageIds(id))
   }
 
   /** Empties the tables: [[SharedTestDb.truncateAll]] (a [[testkit.ReadOnlyFixtureSpec]]'s build). */

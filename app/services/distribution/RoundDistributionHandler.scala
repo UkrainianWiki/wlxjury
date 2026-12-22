@@ -2023,6 +2023,12 @@ class RoundDistributionHandler @Inject() (
     * category's files their own way (testing practices §2.6).
     */
   def forgetCategoryIds(): Unit = categoryIdsCache.clear()
+
+  /** Forgets the cached files of the categories `which` takes: for the tests' shared app, an example's own
+    * categories as its fakes start and end (testing practices §2.6), leaving those of the examples beside it.
+    */
+  def forgetCategoryIds(which: String => Boolean): Unit =
+    categoryIdsCache.synchronized(categoryIdsCache.filterInPlace { case (name, _) => !which(name) })
 }
 
 object RoundDistributionHandler {

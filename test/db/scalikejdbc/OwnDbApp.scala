@@ -12,8 +12,8 @@ import scala.util.{Failure, Try}
   * without the release's filters. For a `sequential` spec: the examples share the app.
   *
   * Like the shared app, it keeps no answer of Wikimedia's from one example to the next
-  * ([[SharedPlayApp.forgetAnswers]]), and its sources are the swappable ones ([[testkit.SharedWikimedia.under]]):
-  * without the example's fakes (`SharedWikimedia.set` in the body) they refuse.
+  * ([[SharedPlayApp.forgetAnswers]]), and its sources are the keyed ones ([[testkit.SharedWikimedia.under]]):
+  * without the example's fakes (`SharedWikimedia.faking(fakes) { … }` in the body) they refuse.
   */
 final class OwnDbApp(config: Map[String, String]) {
   private var app: Option[Application] = None

@@ -61,11 +61,13 @@ class RoundListCsvSpec extends AppDbSpec with SerialGroup with CleanTablesEachEx
         FakeFile(Image(pg(102), "File:New two.jpg", None, None, 1000, 800)),
         FakeFile(Image(pg(103), "File:Three.jpg", None, None, 1000, 800)))
       val commons = new FakeCommonsSource(files, renamed = Map("File:Old two.jpg" -> "File:New two.jpg"))
-      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
+      // the titles Commons doesn't know: the example's own missing one, and the one of a bad file_id
+      val missing = s"Missing ${pg(101)}.jpg"
+      testDbAppFaking(Fakes.commons(commons).owning(s"File:$missing", "File:Four.jpg")) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         // 999: a file_id no file of the example has (its page ids are Unique.pageIds', from 1,500,000,000)
         val csv = s"filename;file_id;note\r\nOne.jpg;${pg(101)};a\r\nOld two.jpg;${pg(102)};b\r\nOne.jpg;;c\r\n" +
-          s"Missing.jpg;;d\r\nThree.jpg;999;e\r\nFour.jpg;1.2E+5;f\r\nThree.jpg;${pg(103)};g\r\n"
+          s"$missing;;d\r\nThree.jpg;999;e\r\nFour.jpg;1.2E+5;f\r\nThree.jpg;${pg(103)};g\r\n"
         val saved =
           status(postMultipart(app, admin, listFields(contest.getId, ""), Some(csv.getBytes(StandardCharsets.UTF_8))))
         val round = Round.findByContest(contest.getId).head
@@ -103,12 +105,14 @@ class RoundListCsvSpec extends AppDbSpec with SerialGroup with CleanTablesEachEx
       val listed = Unique.pageIds(3).zipWithIndex.map { case (id, i) =>
         Image(id, s"File:Real ${i + 1}.jpg", None, None, 1000, 800)
       }
+      // the titles Commons doesn't know, the example's own
+      val missing = (4 to RoundSourceSnapshot.MaxLines).map(i => s"Missing $i of ${listed.head.pageId}.jpg")
       // Commons answers 5,000 titles a step: 20 lookup steps for the list
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(listed.map(FakeFile(_)), 5000))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(listed.map(FakeFile(_)), 5000))
+        .owning(missing.map("File:" + _): _*)) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Nil)
-          val rows =
-            listed.map(_.title.stripPrefix("File:")) ++ (4 to RoundSourceSnapshot.MaxLines).map(i => s"Missing $i.jpg")
+          val rows = listed.map(_.title.stripPrefix("File:")) ++ missing
           def csv(names: Seq[String]) = Some(("filename\n" + names.mkString("\n")).getBytes(StandardCharsets.UTF_8))
           val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
           // the save and the job's 20 lookup steps for 100,000 lines take longer than the default 20 s
@@ -318,7 +322,7 @@ class RoundListCsvSpec extends AppDbSpec with SerialGroup with CleanTablesEachEx
     }
 
     "count a line whose marker is in another case as an ordinary one, in the summary and the filters (#269)" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil)).owning("File:One.jpg")) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -399,40 +403,43 @@ class RoundListCsvSpec extends AppDbSpec with SerialGroup with CleanTablesEachEx
     "download its lines as CSV for the contest's admins and organizers, 404 for anyone else [A-35]" in {
       val pg = new Pages
       val files = Seq(FakeFile(Image(pg(101), "File:=SUM(A1).jpg", None, None, 1000, 800)))
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
-        val (contest, admin) = contestWithFiles(Nil)
-        val other = TestData.insertContest("WLM", 2026, "Nepal")
-        // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
-        val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
-          root = false, admin = false, tag = Unique.tag()).create()
-        val (organizer, juror, outsider, inactive) = (cast.organizer, cast.juror, cast.otherAdmin, cast.inactive.get)
-        status(postMultipart(app, admin, listFields(contest.getId, ""),
-          Some(s"filename,file_id\n=SUM(A1).jpg,${pg(101)}\nMissing.jpg,\nBad.jpg,1.2E+5\n".getBytes(
-            StandardCharsets.UTF_8)))) must_== SEE_OTHER
-        val round = Round.findByContest(contest.getId).head
-        val sourceId = DistributionSource.currentList(round.getId).get
-        val path = s"/admin/rounds/source/$sourceId/report"
-        val report = getAs(app, Some(organizer), path)
-        val rows = contentAsString(report)(defaultAwaitTimeout, app.materializer).stripPrefix(Bom).split("\r\n").toSeq
-        // its link on Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before)
-        val page = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files?tab=lines")))
-        (status(report) === OK) and (contentType(report) must beSome("text/csv")) and
-          (header(CONTENT_DISPOSITION, report) must beSome(contain(".csv"))) and
-          (rows.head === RoundSourceController.ReportHeader.mkString(",")) and
-          // the formula guard: the name and the title start with '
-          (rows(1) must startWith(
-            s"2,'=SUM(A1).jpg,${pg(101)},found,eligible,Eligible,File:=SUM(A1).jpg,${pg(101)}")) and
-          (rows(2) must startWith("3,Missing.jpg,,missing,missing,")) and
-          // a file_id that is no page id: exported as given (#258)
-          (rows(3) must startWith("4,Bad.jpg,1.2E+5,unreadable,badid,")) and
-          (page.select(s"a[href='$path']").size === 1) and
-          (status(getAs(app, Some(admin), path)) === OK) and
-          (status(getAs(app, Some(juror), path)) === NOT_FOUND) and
-          (status(getAs(app, Some(outsider), path, other.getId)) === NOT_FOUND) and
-          (status(getAs(app, Some(inactive), path, other.getId)) === NOT_FOUND) and
-          // 999999: a source version id the database never assigns (testing practices §2.1a)
-          (status(getAs(app, Some(admin), "/admin/rounds/source/999999/report")) === NOT_FOUND) and
-          (status(getAs(app, None, path)) === SEE_OTHER)
+      // the titles Commons doesn't know: the example's own missing one, and the one of a bad file_id
+      val missing = s"Missing ${pg(101)}.jpg"
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files)).owning(s"File:$missing", "File:Bad.jpg")) {
+        implicit app =>
+          val (contest, admin) = contestWithFiles(Nil)
+          val other = TestData.insertContest("WLM", 2026, "Nepal")
+          // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
+          val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
+            root = false, admin = false, tag = Unique.tag()).create()
+          val (organizer, juror, outsider, inactive) = (cast.organizer, cast.juror, cast.otherAdmin, cast.inactive.get)
+          status(postMultipart(app, admin, listFields(contest.getId, ""),
+            Some(s"filename,file_id\n=SUM(A1).jpg,${pg(101)}\n$missing,\nBad.jpg,1.2E+5\n".getBytes(
+              StandardCharsets.UTF_8)))) must_== SEE_OTHER
+          val round = Round.findByContest(contest.getId).head
+          val sourceId = DistributionSource.currentList(round.getId).get
+          val path = s"/admin/rounds/source/$sourceId/report"
+          val report = getAs(app, Some(organizer), path)
+          val rows = contentAsString(report)(defaultAwaitTimeout, app.materializer).stripPrefix(Bom).split("\r\n").toSeq
+          // its link on Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before)
+          val page = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files?tab=lines")))
+          (status(report) === OK) and (contentType(report) must beSome("text/csv")) and
+            (header(CONTENT_DISPOSITION, report) must beSome(contain(".csv"))) and
+            (rows.head === RoundSourceController.ReportHeader.mkString(",")) and
+            // the formula guard: the name and the title start with '
+            (rows(1) must startWith(
+              s"2,'=SUM(A1).jpg,${pg(101)},found,eligible,Eligible,File:=SUM(A1).jpg,${pg(101)}")) and
+            (rows(2) must startWith(s"3,$missing,,missing,missing,")) and
+            // a file_id that is no page id: exported as given (#258)
+            (rows(3) must startWith("4,Bad.jpg,1.2E+5,unreadable,badid,")) and
+            (page.select(s"a[href='$path']").size === 1) and
+            (status(getAs(app, Some(admin), path)) === OK) and
+            (status(getAs(app, Some(juror), path)) === NOT_FOUND) and
+            (status(getAs(app, Some(outsider), path, other.getId)) === NOT_FOUND) and
+            (status(getAs(app, Some(inactive), path, other.getId)) === NOT_FOUND) and
+            // 999999: a source version id the database never assigns (testing practices §2.1a)
+            (status(getAs(app, Some(admin), "/admin/rounds/source/999999/report")) === NOT_FOUND) and
+            (status(getAs(app, None, path)) === SEE_OTHER)
       }
     }
   }

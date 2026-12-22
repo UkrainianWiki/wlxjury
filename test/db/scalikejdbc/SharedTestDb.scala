@@ -160,15 +160,14 @@ object SharedTestDb {
     resetCaches()
   }
 
-  /** What a cleanup resets beside the tables: the caches keyed by ids, and the shared app's
-    * Wikimedia. [[beforeExample]] and [[testkit.ReadOnlyFixtureSpec]] call it before each example.
+  /** What a cleanup resets beside the tables: the caches keyed by ids. [[beforeExample]] and
+    * [[testkit.ReadOnlyFixtureSpec]] call it before each example. Not the shared app's Wikimedia: each example's
+    * fakes end with its own scope, and what the app keeps of their answers with them ([[testkit.SharedWikimedia]]).
     */
   def resetCaches(): Unit = {
     // ids a spec chooses (contest 10) come again: drop what the caches hold for them
     RoundImageCounts.clear()
     RegionCountCache.clear()
-    // the shared app's Commons as the app's own again, and its caches of the fakes' answers cleared
-    SharedPlayApp.resetWikimedia()
   }
 
   // Exposed so that the test apps (SharedDbApp) can reuse this container (one container per JVM).

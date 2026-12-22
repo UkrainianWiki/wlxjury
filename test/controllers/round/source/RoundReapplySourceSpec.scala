@@ -32,7 +32,10 @@ import testkit.{AppDbSpec, Unique}
   */
 class RoundReapplySourceSpec extends AppDbSpec {
 
-  private val Intake = "Category:Intake"
+  /** The category of the examples' rounds: the spec's own ([[Unique]]), its examples running one at a time, each
+    * owning it while it runs (testing practices §2.6).
+    */
+  private val Intake = Unique.name("Category:Intake")
 
   /** An example's files, their page ids its own ([[Unique.pageIds]]), allocated before its app (whose fake Commons
     * lists them): the n-th, from 1, `File:F<page id>.jpg`; the contest's 1-3, the 4th ([[outside]]) outside it.
@@ -60,8 +63,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
   }
 
   /** The category filter's files, from the same members. */
-  private def categoryFiles(files: Files)(category: Option[String]): Iterable[Long] =
-    category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(files.id(1), files.outside))
+  private def categoryFiles(files: Files): Map[String, Seq[Long]] = Map(Intake -> Seq(files.id(1), files.outside))
 
   /** The example's app, with its files' Commons. */
   private def app[T](body: Files => Application => T): T = {

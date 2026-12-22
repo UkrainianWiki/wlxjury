@@ -25,8 +25,9 @@ import scala.concurrent.{ExecutionContext, Future}
 /** The tests' live Wikimedia: refused unless a flag of testing practices §5.3 allows it.
   *
   * A test that relies on the live Wikimedia passes or fails for reasons nobody controls (the maintainer,
-  * 2026-12-20). So a test app's sources ([[SharedWikimedia]]'s swappable ones, on the shared app and on the
-  * apps of their own) answer from the example's fakes, and without one they refuse ([[RefusingCommonsSource]],
+  * 2026-12-20). So a test app's sources ([[SharedWikimedia]]'s keyed ones, on the shared app and on the
+  * apps of their own) answer from the fakes of the example that owns the key asked, and for a key no example owns
+  * they refuse ([[RefusingCommonsSource]],
   * [[RefusingMonumentListSource]], [[refusingCategoryFiles]]); scalawiki's bots of the test JVM (commons and
   * uk.wikipedia, `MwBot.cache`: [[controllers.Global.commons]], the app's `MwBot`, scalawiki's own default
   * calls) refuse every request ([[RefusingHttpClient]]), and so do a test app's thumbnail downloads from
@@ -43,7 +44,7 @@ import scala.concurrent.{ExecutionContext, Future}
   * own thread fails that example only; one on a thread outside any scope (Play's dispatchers, a job's executor)
   * fails every example open at the moment, and says that one running at the same time may have caused it. An
   * example that expects a refusal takes it in [[expecting]], so that no other sees it. [[SharedWikimedia]]'s
-  * fakes are still JVM-wide.
+  * fakes are by example too, keyed by what is asked.
   */
 object LiveWikimedia {
 

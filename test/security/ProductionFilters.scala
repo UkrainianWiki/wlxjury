@@ -62,27 +62,22 @@ object ProductionFilters {
     require(!app.actorSystem.whenTerminated.isCompleted,
       "the shared production-filter app was stopped by a spec: never use running(app), TestServer or app.stop() on it")
     SharedTestDb.beforeExample()
-    // what the app's singletons kept of Wikimedia's answers, as the shared app's reset does
-    SharedPlayApp.forgetAnswers(app)
     ExampleScope.checked(body(app))
   }
 
-  /** [[withSharedApp]] whose Commons, monument lists and category files answer from `fakes` for this example
-    * (testing practices §2.6), reset when `body` ends; a source left out refuses ([[LiveWikimedia]]).
+  /** [[withSharedApp]] whose Commons, monument lists and category files answer from `fakes` the keys they own
+    * (testing practices §2.6), until `body` ends, with what the app keeps of their answers for those keys; a source
+    * left out, and a key no example owns, refuses ([[LiveWikimedia]]).
     */
   def withSharedAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T =
-    withSharedApp { app =>
-      SharedWikimedia.set(fakes)
-      try body(app)
-      finally {
-        SharedWikimedia.reset()
-        SharedPlayApp.forgetAnswers(app)
-      }
-    }
+    withSharedApp(app => SharedWikimedia.faking(fakes)(body(app)))
 
   private lazy val shared: Application = {
     SharedTestDb.init()
     val app = build(Map.empty, Nil)
+    // what the app's singletons keep of Wikimedia's answers, forgotten for an example's keys as its fakes start
+    // and end, as the shared app's
+    SharedWikimedia.registry.forgettingWith(keys => SharedPlayApp.forgetAnswers(app, keys))
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       Try(Await.result(app.stop(), Duration(30, "seconds")))
     }))

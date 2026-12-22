@@ -428,7 +428,7 @@ example's contest, round, accounts or page ids; "exactly N rows" as N of the exa
 `UPDATE` with the example's scope. A negative ("none written") is scoped by every value the request
 carried, so that it still fails when the code writes a row for the example. Before each example
 `SharedTestDb.beforeExample()` resets only the id-keyed caches (`RoundImageCounts`,
-`RegionCountCache`) and the shared app's Wikimedia (§2.6) (`DbSpec`'s `before`, `AutoRollbackDb`,
+`RegionCountCache`; the shared app's Wikimedia is keyed by example, §2.6) (`DbSpec`'s `before`, `AutoRollbackDb`,
 `dbTest`, `testDbApp` and its variants, `OwnDbApp`'s and `ProductionFilters`' apps), and refuses to
 go on beside a lock spec's stuck operation (`HeldRoundLock`).
 - **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, a root-wide
@@ -662,19 +662,43 @@ ids start at 1,000,000, §2.1a) or on rows another spec left or didn't: the rows
 spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundImageJdbc.sync`
 ([db](../db/practices.md) §3.7).
 
-**2.6 Commons answers on the shared app** (enforced). The shared app binds `CommonsSource`,
-`MonumentListSource` and `DistributeImages`' category files (`categoryFileIds`) to swappable classes
-(`testkit.SharedWikimedia`): each answers from the example's fake, and without one it refuses
-(`testkit.LiveWikimedia`, §5.3): the call fails with "live Wikimedia reached without a fake:
+**2.6 Commons answers on the shared app, by key** (enforced). The shared app binds `CommonsSource`,
+`MonumentListSource` and `DistributeImages`' category files (`categoryFileIds`) to keyed classes
+(`testkit.SharedWikimedia`): each call goes to the fakes of the example that owns its key (a file's page id or
+title, a category, a template, a list page, a name probed; `testkit.FakesRegistry`), and a key no example owns is
+refused (`testkit.LiveWikimedia`, §5.3): the call fails with "live Wikimedia reached without a fake:
 <source>.<call>: set SharedWikimedia fakes or Fakes.offline (testing §5.3)". Only under a live flag of
-§5.3 is it the app's own live, anonymous source. A spec sets its fakes with
+§5.3 do the keys no example owns go to the app's own live, anonymous source. A spec sets its fakes with
 `testDbAppFaking(SharedWikimedia.Fakes.commons(fake)) { implicit app => }`, adding
-`.withMonumentLists(lists)` and `.withCategoryFiles(category => ids)` as needed (a source left out
-refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
-- **When they hold:** `testDbAppFaking` resets first (`SharedTestDb.beforeExample`, as `testDbApp`
-  does), then sets the fakes for its body, and resets them when the body ends, also on a
-  failure: nothing outlives its example, so a spec that uses `SharedPlayApp.app` without these
-  (`ReadinessDatabaseSpec`) still gets no fakes, and its sources refuse.
+`.withMonumentLists(lists)` and `.withCategoryFiles(Map(category -> ids))` as needed (a source left out
+refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
+- **What an example owns** (`Fakes.keys`): what its fakes know (a `FakeCommonsSource`'s files, by page id and
+  title, their categories, its renamed titles, categories, templates and names probed; a
+  `FakeMonumentListSource`'s templates and list pages; the categories of `withCategoryFiles` and their files),
+  and what it names besides with `.owning(names*)` and `.owningPages(ids)`: what it asks that its fakes answer by
+  their default (a missing file's title, a stored file Commons no longer has, a category whose files are all the
+  fake's, a source `Fakes.offline` answers empty). Names are compared as Commons compares titles (underscores as
+  spaces). Each is the example's own (`testkit.Unique`: a name with `Unique.name` or the example's page id in it,
+  page ids from `Unique.pageIds`), never a literal another spec uses: a key another running example holds is
+  refused at the registration, naming it, so that two examples never answer each other.
+- **Dispatch:** a call whose keys are one example's goes to its fake as it came (an example's own request or job:
+  its keys are its own); one whose keys are several examples' (the file checks' batch, `CommonsFileCheck`, which
+  gathers the checks of every request within its window) is split between their fakes and the answers put
+  together; one with a key no example owns is refused before any fake is asked. A call without a key:
+  `maxIdsPerRequest` is the smallest of the Commons fakes registered at the time (the anonymous 50 with none), so
+  that a batch never exceeds its owner's fake's limit; an empty batch is answered empty, unasked.
+- **When they hold:** `testDbAppFaking` registers them after `SharedTestDb.beforeExample` for its body,
+  and they end with it, also on a failure (`SharedWikimedia.faking`): nothing outlives its example, and nothing
+  else ends them, neither a cleanup (a truncate inside the body keeps them) nor another example's start or end, so
+  examples that run at once in one JVM (`-Dwlxjury.test.specs-in-flight`, §8.5) each keep their own. A spec that
+  uses `SharedPlayApp.app` without these (`ReadinessDatabaseSpec`) owns no key, and its calls are refused.
+- **What the app keeps of their answers** (the category files that the cut picker and "Count new files" cache,
+  `RoundDistributionHandler`; the file checks' answers and the checks still waiting for their batch,
+  `CommonsFileCheck`) is keyed the same way: forgotten for the example's keys as its fakes start and end
+  (`FakesRegistry.forgettingWith`: the shared app's and `ProductionFilters`' shared app's), never for the keys of
+  the examples beside it. So one example's answers never reach the next, also when a spec's examples reuse a key one
+  after another. `OwnDbApp` and `ProductionFilters`' `OwnApp`, one spec's at a time, forget all of theirs before
+  each example.
 - **A caught refusal fails the example:** every refusal is recorded, and an example scope
   (`LiveWikimedia.checked`: `testDbApp`, `testDbAppFaking`, `testDbAppWith`, an `OwnDbApp`'s call,
   `ReadOnlyFixtureSpec`'s `readApp`, `ProductionFilters`' apps, and each example of `DbSpec` and
@@ -684,41 +708,31 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
   (§5.3's "Not covered"). A scope sees only the refusals recorded while it is open, on its own thread
   or on one outside any scope (§5.3's record by scope); nothing clears them, and a truncate inside the
   body keeps them.
-  `ProductionFilters`' shared app and `OwnApp` also forget their caches of Wikimedia's answers before
-  each example, as the shared app does.
-- **The reset:** what runs before each example (`SharedTestDb.beforeExample`: `DbSpec`'s,
-  `AutoRollbackDb`'s, `testDbApp`'s and the other apps') and every cleanup (`SharedTestDb.truncateAll`,
-  `SharedPlayApp.truncateAll`) reset them too (`SharedTestDb.resetCaches`), and clear what the
-  shared app's singletons keep of their answers: the category files that the cut picker and "Count
-  new files" cache (`RoundDistributionHandler.forgetCategoryIds`), and the file checks' answers and
-  the checks still waiting for their batch (`CommonsFileCheck.forget`). So one example's answers
-  never reach the next. A truncate inside a faked body (`SharedTestDb.truncateAll()` or a nested
-  `testDbApp`) resets the fakes as well: set them again after it (`SharedWikimedia.set`).
-- **Sequential specs only:** the setting is JVM-wide, so `testDbAppFaking` is for a `sequential`
-  spec (`AppDbSpec` is); a fork runs its specs one after another by default, and each fork has its own shared
-  app. Examples or specs that run at once in one JVM (`-Dwlxjury.test.specs-in-flight`, §8.5) would need
-  the fakes per example (a parallel-runs item; the measurements at 4 specs in flight are in the
-  explicit-sessions plan's `parallel-specs` row). The record of refusals is kept by scope already (§5.3).
-- **The apps of their own refuse too:** a per-test app, an `OwnDbApp` and `ProductionFilters`' apps
-  bind the same swappable sources under their overrides (`SharedWikimedia.under`): a source a spec
-  overrides is its fake, the rest refuse without one. A spec that binds something else keeps
-  `testDbAppWith(bind[CommonsSource].toInstance(fake), …)` and its own app; one that needs another
-  config key for several examples shares one app among them (`db.scalikejdbc.OwnDbApp`, stopped in
-  `afterAll`), which forgets the caches of Wikimedia's answers before each, as the shared app does,
-  and takes its fakes with `SharedWikimedia.set(fakes)` in the body; `ProductionFilters`' shared app
-  takes them with `withSharedAppFaking(fakes)`.
+- **The apps of their own** (a per-test app, an `OwnDbApp`, `ProductionFilters`' apps) bind the same keyed
+  sources under their overrides (`SharedWikimedia.under`): a source a spec overrides is its fake, the rest answer
+  by key. A spec that binds something else keeps `testDbAppWith(bind[CommonsSource].toInstance(fake), …)` and its
+  own app; one that needs another config key for several examples shares one app among them
+  (`db.scalikejdbc.OwnDbApp`, stopped in `afterAll`) and takes its fakes with `SharedWikimedia.faking(fakes) { … }`
+  in the body; `ProductionFilters`' shared app takes them with `withSharedAppFaking(fakes)`. These specs are
+  serial (§2.7) for their app; the keys are the same.
 - **Any fake:** `Fakes.commons` takes any `CommonsSource`: a spec's subclass of `FakeCommonsSource`
   with state of its own (`FlakyCommons`' `down`, `RoundUploadDatesSpec`'s answers) works as it did on
-  an app of its own. A spec's `DistributeImages` that overrides only `categoryFileIds` is a
-  `.withCategoryFiles(category => ids)`.
+  an app of its own, owning what its base class knows. A spec's `DistributeImages` that overrides only
+  `categoryFileIds` is a `.withCategoryFiles(Map(category -> ids))`.
 
-`testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, the
-reset, the refusals (each source, the apps of their own, the bots at once and once, the thumbnail
-downloads, a caught refusal, also after a truncate, one on a thread outside any scope) and the live sources when a flag is set (through
-`delegateWhen`, without setting one); a flagged run skips it.
+`testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, the fakes kept through
+a truncate and gone with their example, the kept answers forgotten by key, the refusals (each source, the apps of
+their own, the bots at once and once, the thumbnail downloads, a caught refusal, also after a truncate, one on a
+thread outside any scope) and the live sources when a flag is set (through `unownedWhen`, without setting one); a
+flagged run skips it. `testkit.FakesRegistrySpec` holds the keys' rules on a registry of each example's own:
+two examples on threads of their own each answered by their fakes, a key of no example refused, one example's end
+leaving the other's, an owned key's default answer, a key another example holds refused at the registration, a
+batch of two examples' keys split, the batch size, the category files and the forgetting.
 *Why:* an app built only to swap Commons cost about 0.2 s, and the suite built 235 of them
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "For `swappable-commons-source`").
-On the shared app the examples cost what a `testDbApp` example does.
+On the shared app the examples cost what a `testDbApp` example does. Keyed, not one set of fakes for the JVM:
+with specs in flight, one example's fakes answered another's requests and one example's cleanup wiped another's
+fakes (the explicit-sessions plan's `parallel-specs`, about 150 failures at 4 in flight).
 
 **2.7 The serial group** (enforced; the explicit-sessions plan's `serial-group`, §7). A spec that must run
 alone in its fork, with no other spec of the fork beside it once specs run at once (`parallel-specs`), extends
@@ -1075,7 +1089,10 @@ Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
   asks Commons on the request's thread takes the fakes it needs, or
   `testDbAppFaking(SharedWikimedia.Fakes.offline)` or `testDbAppWith(services.NoLiveWikimedia.bindings: _*)`
   when it needs nothing back (an empty Commons, no monument lists, empty categories); the users page's
-  wiki-account look-up (`Global.commons`) is answered by the account specs' `OfflineWikiAccounts`.
+  wiki-account look-up (`Global.commons`) is answered by the account specs' `OfflineWikiAccounts`. On the shared
+  app the fakes answer only the keys the example owns (§2.6): a call with a key no running example owns is
+  refused as a missing fake, `Fakes.offline` included, so an example owns what its requests ask, also what it
+  makes in its body (`SharedWikimedia.own`, `ownPages`: a contest's files, a source named after a database id).
 
 A sweep: the suite under `strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address
 is a leak (`jsTest`'s `npm ci` reaches the npm registry, which is not a spec). *Why:* a test that relied

@@ -14,6 +14,7 @@ import services.distribution.RoundDistributionHandler
 import services.imports.ImageImportHandler
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.AppDbSpec
+import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
@@ -118,6 +119,8 @@ class JobControlsReturnSpec extends AppDbSpec {
       testDbAppFaking(Fakes.offline) { app =>
         val w = setUp()
         val contestId = w.contestId
+        // the contest's source, its own (named after the contest), which the offline Commons answers
+        SharedWikimedia.own(ContestJuryJdbc.findById(contestId).flatMap(_.images).toSeq: _*)
         val job = failedJob(w, ImageImportHandler.Kind, ImageImportHandler.SubjectType, contestId,
           s"""{"contestId": $contestId, "mode": "${ImageImportHandler.Mode.Import}", "source": "Category:Some files"}""")
         val page = s"/contest/$contestId/images"

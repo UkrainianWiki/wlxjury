@@ -67,16 +67,11 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
   protected final def readApp[T](body: Application => T): T = ExampleScope.checked(body(SharedPlayApp.app))
 
   /** [[readApp]] with the shared app's Commons, monument lists and category files answering from
-    * `fakes` for this example (testing practices §2.6), reset when `body` ends, with the app's caches
-    * of their answers.
+    * `fakes` the keys they own (testing practices §2.6), until `body` ends, with what the app keeps of
+    * their answers for those keys.
     */
-  protected final def readAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T = {
-    ExampleScope.checked {
-      SharedWikimedia.set(fakes)
-      try body(SharedPlayApp.app)
-      finally SharedTestDb.resetCaches()
-    }
-  }
+  protected final def readAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T =
+    ExampleScope.checked(SharedWikimedia.faking(fakes)(body(SharedPlayApp.app)))
 
   private def refuse(what: String): Nothing = throw new UnsupportedOperationException(
     s"$what is a writing spec's, and a ReadOnlyFixtureSpec builds its fixture once: use readApp, or an AppDbSpec")
