@@ -7,6 +7,7 @@ import org.testcontainers.utility.DockerImageName
 import scalikejdbc.SQL
 import scalikejdbc.{ConnectionPool, DB}
 import testkit.{LiveWikimedia, SharedWikimedia, SpecGate}
+import wlxjury.build.TestForks
 
 import java.sql.DriverManager
 import java.util.{Map => JMap}
@@ -320,15 +321,19 @@ object SharedTestDb {
   }
 
   /** The shared pool's size for the specs in flight in the JVM (testing practices §2.4; the pool rule of the
-    * explicit-sessions plan's `parallel-specs`, decided 2026-12-22): the specs in flight plus 4, never below 8. One
-    * spec at a time (the default) keeps the 8 the tests ran with on ScalikeJDBC's old commons-dbcp2 pool. The
+    * explicit-sessions plan's `parallel-specs`, decided 2026-12-22, then counted by specs2's threads in package 1):
+    * specs2's threads plus 4 ([[TestForks.specs2Threads]]: 2N, at least 4), never below 8. One spec at a time (the
+    * default) keeps the 8 the tests ran with on ScalikeJDBC's old commons-dbcp2 pool. The examples at once are at
+    * most specs2's threads less the specs running (each holds one while it waits on its examples), at the tail of a
+    * fork one spec's: counted by the specs in flight (N + 4), 5 in flight gave a spec 9 examples at once against a
+    * pool of 9, each holding a connection and asking for a second (a mapper's first read of its column names). The
     * parallel spike (the test-cost plan's §12, "The pool") measured a peak of up to the examples in flight plus 4
     * (an example's code holding a second connection) and a pool of only the examples in flight starving; production's
     * pool is its own (30), untouched.
     */
-  def poolSize(specsInFlight: Int): Int = math.max(MinPoolSize, specsInFlight + PoolMargin)
+  def poolSize(specsInFlight: Int): Int = math.max(MinPoolSize, TestForks.specs2Threads(specsInFlight) + PoolMargin)
 
-  /** The shared pool's size one spec at a time, and its margin above the specs in flight ([[poolSize]]). */
+  /** The shared pool's size one spec at a time, and its margin above specs2's threads ([[poolSize]]). */
   val MinPoolSize = 8
   val PoolMargin = 4
 

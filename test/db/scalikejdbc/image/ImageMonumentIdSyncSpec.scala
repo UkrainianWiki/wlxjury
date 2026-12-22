@@ -42,14 +42,13 @@ class ImageMonumentIdSyncSpec extends ScopedDbSpec {
       val (jurors, rounds, Seq(p1, p2)) = setUp()
       ImageJdbc.updateMonumentId(p1, "14-101-0001")
 
-      ImageJdbc.findById(p1).flatMap(_.monumentId) === Some("14-101-0001")
-      selectionMonumentIds(p1) === Seq.fill(4)(Some("14-101-0001"))
-      selectionMonumentIds(p2) === Seq.fill(4)(Some("07-101-0002"))
-
-      // the region gallery and its count follow the new monument id
-      regionGallery(jurors.head, rounds.head, "14") === Seq(p1)
-      regionGallery(jurors.head, rounds.head, "07") === Seq(p2)
-      SelectionQuery(userId = Some(jurors.head), roundId = Some(rounds.head), regions = Set("14")).count() === 1
+      (ImageJdbc.findById(p1).flatMap(_.monumentId) === Some("14-101-0001")) and
+        (selectionMonumentIds(p1) === Seq.fill(4)(Some("14-101-0001"))) and
+        (selectionMonumentIds(p2) === Seq.fill(4)(Some("07-101-0002"))) and
+        // the region gallery and its count follow the new monument id
+        (regionGallery(jurors.head, rounds.head, "14") === Seq(p1)) and
+        (regionGallery(jurors.head, rounds.head, "07") === Seq(p2)) and
+        (SelectionQuery(userId = Some(jurors.head), roundId = Some(rounds.head), regions = Set("14")).count() === 1)
     }
   }
 
@@ -58,9 +57,9 @@ class ImageMonumentIdSyncSpec extends ScopedDbSpec {
       val (_, _, Seq(p1, p2)) = setUp()
       val changed = ImageJdbc.findById(p2).get.copy(monumentId = Some("26-101-0002"), width = 800)
       ImageJdbc.update(changed)
-      ImageJdbc.findById(p2).map(i => (i.monumentId, i.width)) === Some((Some("26-101-0002"), 800))
-      selectionMonumentIds(p2) === Seq.fill(4)(Some("26-101-0002"))
-      selectionMonumentIds(p1) === Seq.fill(4)(Some("07-101-0001"))
+      (ImageJdbc.findById(p2).map(i => (i.monumentId, i.width)) === Some((Some("26-101-0002"), 800))) and
+        (selectionMonumentIds(p2) === Seq.fill(4)(Some("26-101-0002"))) and
+        (selectionMonumentIds(p1) === Seq.fill(4)(Some("07-101-0001")))
     }
 
     "clear the vote rows' copy when the image loses its monument id" in {

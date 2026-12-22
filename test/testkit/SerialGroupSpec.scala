@@ -108,6 +108,9 @@ object SerialGroupSpec {
 
   /** The specs in the serial group for what the scan doesn't see, each with what that is. */
   private val Unseen: Map[String, String] = Map(
+    "db.scalikejdbc.round.files.RoundImageCountsDbSpec" ->
+      ("checks that writes invalidate RoundImageCounts, the JVM's cache, which every other example's start empties " +
+        "(SharedTestDb.resetCaches): beside one, a missed invalidation could pass"),
     "services.imports.RegionCountInvalidationSpec" ->
       ("counts RegionCountCache.loads, the JVM's, and empties the cache: another spec's loads, cache resets and " +
         "monument id changes would be its")

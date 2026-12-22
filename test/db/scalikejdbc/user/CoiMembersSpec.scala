@@ -30,12 +30,12 @@ class CoiMembersSpec extends ScopedDbSpec {
 
   "normalize" should {
     "normalize a user name as MediaWiki does" in {
-      CoiMembers.normalize("User:Some_user") === "Some user"
-      CoiMembers.normalize("user: some  user ") === "Some user"
-      CoiMembers.normalize("example") === "Example"
-      CoiMembers.normalize("ǆungla") === "ǅungla" // title case, not upper case
-      CoiMembers.normalize("ირაკლი") === "ირაკლი" // Georgian Mkhedruli stays as it is
-      CoiMembers.normalize("ёлка") === "Ёлка"
+      (CoiMembers.normalize("User:Some_user") === "Some user") and
+        (CoiMembers.normalize("user: some  user ") === "Some user") and
+        (CoiMembers.normalize("example") === "Example") and
+        (CoiMembers.normalize("ǆungla") === "ǅungla") and // title case, not upper case
+        (CoiMembers.normalize("ირაკლი") === "ირაკლი") and // Georgian Mkhedruli stays as it is
+        (CoiMembers.normalize("ёлка") === "Ёлка")
     }
   }
 
@@ -54,9 +54,10 @@ class CoiMembersSpec extends ScopedDbSpec {
 
       val coi =
         ofExample(CoiMembers.forContest(contest), members.values.toSeq ++ Seq(no, otherJuror, noAccount, root): _*)
-      coi.keySet === roles.map(r => CoiMembers.normalize(s"${r}_account")).toSet + CoiMembers.normalize(rootAccount)
-      coi("Board account") === CoiMembers.Member(members("board").getId, "board_account", "board")
-      coi(CoiMembers.normalize(rootAccount)) === CoiMembers.Member(root.getId, rootAccount, "root")
+      (coi.keySet === roles.map(r => CoiMembers.normalize(s"${r}_account")).toSet + CoiMembers.normalize(
+        rootAccount)) and
+        (coi.get("Board account") === Some(CoiMembers.Member(members("board").getId, "board_account", "board"))) and
+        (coi.get(CoiMembers.normalize(rootAccount)) === Some(CoiMembers.Member(root.getId, rootAccount, "root")))
     }
 
     "report a root user who is a member with their contest role, and leave out deleted users" in {
@@ -74,9 +75,9 @@ class CoiMembersSpec extends ScopedDbSpec {
     "count a membership's change at once" in {
       val contest = newContest().getId
       val board = user("board", Some("Board member"), Some(contest -> "board"))
-      ofExample(CoiMembers.forContest(contest), board).keySet === Set("Board member")
+      val before = ofExample(CoiMembers.forContest(contest), board).keySet
       TestData.setRole(board.getId, contest, User.NO_ROLE)
-      ofExample(CoiMembers.forContest(contest), board) must beEmpty
+      (before === Set("Board member")) and (ofExample(CoiMembers.forContest(contest), board) must beEmpty)
     }
   }
 
@@ -94,8 +95,8 @@ class CoiMembersSpec extends ScopedDbSpec {
       addContestFiles(contest.getId, images)
       val categoryId = contestDao.findById(contest.getId).get.categoryId.get
 
-      CoiMembers.files(categoryId, CoiMembers.forContest(contest.getId)).keySet === Set(p1)
-      CoiMembers.filesWithoutAuthor(categoryId) === 1L
+      (CoiMembers.files(categoryId, CoiMembers.forContest(contest.getId)).keySet === Set(p1)) and
+        (CoiMembers.filesWithoutAuthor(categoryId) === 1L)
     }
   }
 
@@ -104,18 +105,18 @@ class CoiMembersSpec extends ScopedDbSpec {
       val contest = newContest().id
       val a = TestData.createAccount(User("", "", None, Set("board"), Some("hash"), contest, wikiAccount = Some("A")))
       val b = TestData.createAccount(User("", "", None, Set("staff"), Some("hash"), contest, wikiAccount = Some("B")))
-      User.findById(a.getId).map(_.email) === Some("")
-      User.findById(b.getId).map(_.email) === Some("")
-      sql"SELECT COUNT(*) FROM users WHERE email IS NULL AND id IN (${a.getId}, ${b.getId})".map(_.int(1)).single() ===
-        Some(2)
+      (User.findById(a.getId).map(_.email) === Some("")) and (User.findById(b.getId).map(_.email) === Some("")) and
+        (sql"SELECT COUNT(*) FROM users WHERE email IS NULL AND id IN (${a.getId}, ${b.getId})".map(
+          _.int(1)).single() ===
+          Some(2))
     }
   }
 
   "a membership with only a role without access" should {
     "not be active: never the contest a request runs in" in {
-      User.NON_ACCESS_ROLES.forall(r => !UserContest(1, 10, r).active) must beTrue
-      UserContest(1, 10, User.NO_ROLE).active must beFalse
-      Seq("jury", "organizer", "admin").forall(r => UserContest(1, 10, r).active) must beTrue
+      (User.NON_ACCESS_ROLES.forall(r => !UserContest(1, 10, r).active) must beTrue) and
+        (UserContest(1, 10, User.NO_ROLE).active must beFalse) and
+        (Seq("jury", "organizer", "admin").forall(r => UserContest(1, 10, r).active) must beTrue)
     }
   }
 }

@@ -22,17 +22,15 @@ class CategoryFindOrInsertSpec extends ScopedDbSpec {
       val (underscored, spaced) =
         (s"Category:Images_from_Wiki_Loves_Earth$tag", s"Category:Images from Wiki Loves Earth$tag")
       val saved = TestData.findOrInsertCategory(underscored)
-      TestData.findOrInsertCategory(spaced) === saved
-      rows(underscored, spaced) === 1
+      (TestData.findOrInsertCategory(spaced) === saved) and (rows(underscored, spaced) === 1)
     }
 
     "reuse the row of the exact title, and insert a title it has none of" in {
       val tag = Unique.tag()
       val (foo, other) = (s"Category:Foo bar$tag", s"Category:Other$tag")
       val saved = TestData.findOrInsertCategory(foo)
-      TestData.findOrInsertCategory(foo) === saved
-      TestData.findOrInsertCategory(other) !== saved
-      rows(foo, other) === 2
+      (TestData.findOrInsertCategory(foo) === saved) and (TestData.findOrInsertCategory(other) !== saved) and
+        (rows(foo, other) === 2)
     }
   }
 }

@@ -27,8 +27,8 @@ class RoundUsersSpec extends ScopedDbSpec {
       val organiser =
         TestData.createAccount(User("organiser", Unique.email("email3"), None, Set("jury"), contestId = contest.id))
 
-      User.findRoundJurorsToView(round1.getId) === Nil
-      User.findRoundJurorsToView(round2.getId) === Nil
+      val none =
+        (User.findRoundJurorsToView(round1.getId) === Nil) and (User.findRoundJurorsToView(round2.getId) === Nil)
 
       val roundUsers = Seq(
         RoundUser(round1, jurorActive),
@@ -38,13 +38,12 @@ class RoundUsersSpec extends ScopedDbSpec {
 
       TestData.addRoundUsers(round1, roundUsers)
 
-      eventually {
+      none and eventually {
         // the example's rounds' rows: other examples' rows stay (testing practices §2.1a)
-        RoundUser.findAll().filter(ru => Set(round1.getId, round2.getId).contains(ru.roundId)) === roundUsers
-
-        // the round's assigned accounts, active or not, read explicitly (the Round mapper joins nothing)
-        User.findRoundJurorsToView(round1.getId).map(_.fullname) ===
-          Seq(jurorActive, jurorNonActive, organiser).map(_.fullname)
+        (RoundUser.findAll().filter(ru => Set(round1.getId, round2.getId).contains(ru.roundId)) === roundUsers) and
+          // the round's assigned accounts, active or not, read explicitly (the Round mapper joins nothing)
+          (User.findRoundJurorsToView(round1.getId).map(_.fullname) ===
+            Seq(jurorActive, jurorNonActive, organiser).map(_.fullname))
       }
     }
   }

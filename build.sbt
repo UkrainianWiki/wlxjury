@@ -691,7 +691,8 @@ lazy val testForkCount: Int = testForks.forks
 // unset (each fork runs its specs one after another, as before). At most the cores' number: sbt's forked
 // runner runs a JVM's specs on as many threads (project/TestForks.scala, specsInFlightOn). The forks get
 // it as the same property: testkit.SpecGate holds them to it and the serial group alone, and the shared
-// pool is max(8, N + 4) (SharedTestDb.poolSize); specs2's own pool is 2N, at least 4, also at 1 (TestForks.specs2Threads).
+// pool is specs2's threads plus 4, at least 8 (SharedTestDb.poolSize); specs2's own pool is 2N, at least 4, also at 1
+// (TestForks.specs2Threads).
 lazy val testSpecsInFlightAsked: Int =
   wlxjury.build.TestForks.specsInFlight(sys.props.get(wlxjury.build.TestForks.SpecsInFlightProperty))
     .fold(message => throw new MessageOnlyException(message), identity)

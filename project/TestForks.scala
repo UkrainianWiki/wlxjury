@@ -319,11 +319,14 @@ object TestForks {
     * default is the cores, at least 4) for `inFlight` specs at once, one spec at a time too. A spec in flight holds
     * one of its threads while it waits on its examples, which take another (the parallel spike: at 2 threads two
     * specs ran one after another, at 4 at once; at 1 specs2 deadlocks), so two a spec, at least 4: set, so that it
-    * follows the setting and not the host's cores. The examples at once are then at most `max(3, inFlight)`, within
-    * the shared pool's `inFlight + 4`, at least 8 (`SharedTestDb.poolSize`): with specs2's default, a spec whose
+    * follows the setting and not the host's cores. The examples at once are then at most these threads less the
+    * specs running (specs2 starts a spec's examples in batches of `batchSize`, by default the cores, so at most that
+    * many of one spec): `2N - 1` at a fork's tail, one spec left, with N in flight. The shared pool is these threads
+    * plus 4, at least 8 (`SharedTestDb.poolSize`), so above them at every N: with specs2's default, a spec whose
     * examples run at once ran 11 of them on 12 cores against the pool's 8, and each one's first read of a mapper's
     * column names, a second connection (ScalikeJDBC's `SQLSyntaxSupport.columns`), waited for a pool its 8
-    * neighbours held (the explicit-sessions plan's `parallel-specs`, package 1).
+    * neighbours held (the explicit-sessions plan's `parallel-specs`, package 1); a pool of N + 4 left the same stall
+    * at N = 5 (a spec's 9 examples against 9 connections).
     */
   def specs2Threads(inFlight: Int): Int = math.max(4, 2 * inFlight)
 

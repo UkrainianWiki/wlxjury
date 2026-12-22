@@ -150,16 +150,16 @@ class RoundWritesGuardSpec extends ScopedDbSpec {
     }
     "run with it, and the restore from Commons leave the votes aside" in {
       val (round, _, p1, _) = setUp()
-      DB.localTx { implicit s =>
+      val marked = DB.localTx { implicit s =>
         RoundWrites.lock(Seq(round))
         val prior = RoundImageJdbc.statuses(round, Seq(p1))
         ImageJdbc.moveVotesAsideInRound(round, Seq(p1))
         RoundImageJdbc.disqualify(round, Map(p1 -> "x"), RoundImageJdbc.DqCode.Coi, None, prior)
-      } === 1
+      }
       val restored = DB.localTx { implicit s =>
         ImageJdbc.lockRoundsOfArchived(Seq(p1)); ImageJdbc.lockFiles(Seq(p1)); ImageJdbc.restoreVotes(Seq(p1))
       }
-      (restored must beEmpty) and (votes(round) === 0) and
+      (marked === 1) and (restored must beEmpty) and (votes(round) === 0) and
         (RoundImageJdbc.find(round, p1).map(_.status) === Some("dq")) and
         (DB.localTx(implicit s => ImageJdbc.deletedOrArchived(Seq(p1))) must beEmpty) and
         (RoundImageInvariants.violations(round) must beEmpty)

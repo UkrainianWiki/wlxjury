@@ -14,7 +14,7 @@ import testkit.Unique
   * `created_at` is set to a fixed past time first, and each changes the column it writes (MariaDB fires ON UPDATE
   * only for a row that changes): a freeze and its release, a nested freeze, "Leave out conflicts of interest"
   * (Round.writeExcludeCoi, and the Disqualified tab's disqualify on a stopped and an open round), the criteria's flag set
-  * and cleared. Truncation (autocommit reads).
+  * and cleared. Committed (autocommit reads), each example on its own rows (testing practices §2.1a).
   */
 class RoundCreatedAtSpec extends ScopedDbSpec {
 

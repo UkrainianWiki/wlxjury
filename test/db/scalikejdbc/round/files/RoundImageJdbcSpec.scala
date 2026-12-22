@@ -15,8 +15,8 @@ import scala.util.Try
 
 /** round_image (V84) kept in step with the votes by every writer of vote and vote_aside
   * (docs/plans/2026-11-02-round-images-two-step.md, §5, P1), and [[RoundImageInvariants]]
-  * finding each kind of drift. Service-level writers use auto-commit sessions: truncation,
-  * not AutoRollback.
+  * finding each kind of drift. Service-level writers use auto-commit sessions: committed, each
+  * example on its own rows (testing practices §2.1a), not AutoRollback.
   */
 class RoundImageJdbcSpec extends ScopedDbSpec {
 

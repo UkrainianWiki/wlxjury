@@ -48,8 +48,9 @@ class FindByRoundSelectionSpec extends ScopedDbSpec {
           TestData.insertVote(pageId = p, rate = 0, juryId = jurors(0).getId, roundId = round.getId))
         TestData.insertVote(pageId = p1, rate = 1, juryId = jurors(1).getId, roundId = other.getId)
 
-        User.findByRoundSelection(round.getId) must_== Seq(jurors(0), jurors(2)).map(u => userDao.findById(u.getId).get)
-        User.findByRoundSelection(other.getId).map(_.id) must_== Seq(jurors(1).id)
+        (User.findByRoundSelection(round.getId) must_== Seq(jurors(0), jurors(2)).map(u =>
+          userDao.findById(u.getId).get)) and
+          (User.findByRoundSelection(other.getId).map(_.id) must_== Seq(jurors(1).id))
       }
     }
 
@@ -133,8 +134,8 @@ class FindByRoundSelectionSpec extends ScopedDbSpec {
         TestData.insertVote(pageId = p1, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
         TestData.setRoundUserActive(round.getId, jurors(1).getId, active = false)
 
-        User.distributionJurors(round.getId).map(_.id) must_== Seq(jurors(0).id, jurors(2).id)
-        User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(1).id) // the edit page: by selection
+        (User.distributionJurors(round.getId).map(_.id) must_== Seq(jurors(0).id, jurors(2).id)) and
+          (User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(1).id)) // the edit page: by selection
       }
     }
 
