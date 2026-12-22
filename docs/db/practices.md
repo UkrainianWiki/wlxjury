@@ -462,8 +462,21 @@ another level it writes nothing and logs `round_counts_skipped reason=isolation`
     waited for an entry of `vote_aside`'s key the other's `REPLACE` check held, while that one's `DELETE … FROM vote`
     of round 2 waited for an entry of `vote`'s key the first's `INSERT` check held. No vote is lost: the victim is
     rolled back whole and retried (`JobScheduler`'s transient retry, `WriteTx`).
-  - `VoteMovesLockSpec`'s last two examples hold two typical cases (a move back in the next round and a delete of the
-    next round's vote wait; a juror's vote does not), with purge held back; its other examples wait for purge first.
+  - **Also with nothing marked deleted, at a leaf page's separator** (found 2026-12-22, `VoteMovesLockSpec`'s CI
+    failures). Where the vote's entry was the first of a leaf page of the unique key when InnoDB split the page there,
+    the parent keeps its key as that page's separator after the entry is moved and purged. An insert of the same key
+    matches the separator on every column of the key, so InnoDB checks for a duplicate though there is none: from the
+    previous page's end, shared next-key locks on that page's supremum and on the page's first entry now (the same
+    juror's vote of the file in the next round present). Seen: a move back of a file's votes in round A, held open,
+    locked its vote in round C, and a move back of the file in round B, inserting into that gap, waited;
+    `History list length 0`, purge done to the transaction id counter. The same "what waits" applies, whatever purge
+    does. Production's indexes have a separator for every leaf page; a separator's key comes back where the page was
+    split at a vote that is later moved aside and back. Of the ways out below, not moving rows avoids it; keys that
+    start with the round leave it only for the round's own neighbouring entries and its last.
+  - `VoteMovesLockSpec`'s accepted-limit examples hold two typical cases (a move back in the next round and a delete
+    of the next round's vote wait; a juror's vote does not), with purge held back, and the separator case (the key's
+    last leaf page filled so that the file's round A vote starts the next, `INNODB_BUFFER_PAGE`; purge waited for);
+    its other examples wait for purge first, on emptied tables.
     The two ways out, neither built, are in the conflicts job's plan ("As built: part 1", open points).
 - **Each statement sees the latest commit.** Two plain reads in one transaction can disagree;
   a value a write depends on is read with a lock (§7.4) or re-checked in the write's `WHERE`.
@@ -785,9 +798,17 @@ thread, wait until it blocks (`information_schema.INNODB_TRX`, `trx_state = 'LOC
 read every 120 ms since the view refreshes only after 100 ms unread, 20 s at most, read as
 root for PROCESS), assert nothing changed, release, assert the outcome. No sleeps. Check that
 the spec fails without the lock (C1 M3). *Examples:* `CriteriaRateSpec`, `RoundImageLockSpec`,
-`WritePathLockSpec`; `VoteMovesLockSpec` asserts the opposite, that a writer is not blocked (`LockWaits.lockWait`
+`WritePathLockSpec`; `VoteMovesLockSpec` asserts the opposite, that a writer is not blocked (`LockWaits.blockedBy`
 answers `done without waiting`), after InnoDB's purge has caught up (`SET GLOBAL innodb_max_purge_lag_wait = 0`: an
-index entry still marked deleted makes an insert of its key lock the next entry, §6.2). Every lock spec waits through `LockWaits`, and reads the view only through it
+index entry still marked deleted makes an insert of its key lock the next entry, §6.2). "Not blocked" is checked
+against the held transaction (`blockedBy`, its connection recorded): no transaction waits for a lock it holds, on any
+table. A wait of InnoDB's own transaction or of one a spec before left is not the holder's: `lockWait`, which counts
+any transaction of the server, could fail such an example with one. A wait `blockedBy` finds is named in its answer
+(the connection, the lock's mode, table, index and key); that named the cause of its CI failures of 2026-12-22: beside other examples' rows a page split of `vote`'s unique
+key fell at a file's vote, and the move back of that vote checked for a duplicate from the previous page's end,
+locking the page's next entry (§6.2, the separator). It empties the tables before each example
+(`CleanTablesEachExample`), so an example's entries of each key are on one page, and one example builds the
+separator case on purpose. Every lock spec waits through `LockWaits`, and reads the view only through it
 (`LockWaits.asRoot`): a read within 100 ms of the last one gets that one's rows (and counts as a
 read, so faster reads never see anything new), so the lock wait the example before saw, seen
 again, once ended the wait before the waiter had asked for its lock (`RoundRatingChangeSpec`,
