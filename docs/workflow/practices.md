@@ -123,9 +123,15 @@ overrides it for `agent-check.py`). Slot 0 is that directory, slot N the directo
 it. A slot is held while its directory exists (`mkdir`, so two runs never take one), with an
 `owner` file inside: `owner=` (the agent or person), `pid=`, `host=`, `started=` (ISO time with
 offset), `timeout=` (seconds, 0 for none), `cwd=` and `command=`, one per line, and, if the run shares
-the lock, `slots=` (the number of slots it counted) and `run_gb=` (the memory it reserves).
+the lock, `slots=` (the number of slots it counted) and `run_gb=` (the memory it reserves). Then
+`tree=`, what the command's processes are, by which a gone owner is judged (*Abandoned slots*
+below): `not-started` while the run waits or is admitted, `starting` just before the command
+starts, and once it runs how its tree is stopped: `process-group` with `pgid=` (POSIX: the command
+leads a process group of its own, whose id is its pid, and sbt's test JVMs are in it),
+`job-object` (Windows) or `taskkill` (Windows without a job object); and on Linux `pid_start=`, the
+owner's start in clock ticks since boot (`/proc/<pid>/stat`), which tells a reused pid apart.
 `agent-check.py` writes it as `owner.new` inside the slot and renames it to `owner`, so `owner` is
-never seen empty or half-written.
+never seen empty or half-written, and rewrites it the same way when `tree=` changes.
 
 *How many.* `agent-check.py` counts the slots on the host it runs on: as many runs of 5 GB as fit
 the total memory less 8 GB, one for every 4 cores, at least 1, with no fixed cap (`default_slots`;
@@ -208,7 +214,10 @@ SIGTERM, SIGHUP or SIGINT (POSIX), on Ctrl+C or Ctrl+Break (Windows), and when t
 `--stop-file` appears (exit 143; it looks every 2 s, also while it waits for a slot and just
 before the command starts, which then never starts). A hard kill
 runs none of that: SIGKILL, and on Windows any terminate (`TerminateProcess`: Node's
-`child.kill()`, Python's `Popen.terminate()`), which leaves the slot to read as `LOCK OWNER GONE`.
+`child.kill()`, Python's `Popen.terminate()`), which leaves the slot behind. On Windows the job
+takes the command's tree with it, and the next run removes the slot; on POSIX the command's
+process group runs on, and the slot reads as `LOCK OWNER GONE` until the group has ended
+(*Abandoned slots*).
 A script that starts `agent-check.py` and must stop it creates the stop file and kills only if
 that fails: `fixture-server.mjs` (`target/ui-shots/server-lock.stop`, on its start deadline, on
 Ctrl+C or SIGTERM before the server is ready, and in `stop` when the start was cut short: a
@@ -231,20 +240,42 @@ the directory exists, another run holds it: wait and retry, never delete it. Rel
 between runs, not at the end of a session, and never chain the lock, the run or the release with
 `git commit` in one command.
 
-*Abandoned slots.* Not waited on, but reported (`agent-check.py` exits 75) with the `owner` file
-to the orchestrator or the user, who releases it only under §4.6 (removing `owner`, an
-`owner.new` if there is one, which `LOCK WITHOUT OWNER` prints, then the directory; no script or agent removes it on
-its own): a slot whose `pid=` on this `host=` no longer runs (`agent-check` prints `LOCK OWNER
-GONE`: a run killed hard, e.g. by a tool's time limit), and one older than max(1 h, `timeout=` +
-5 min) by `started=`, or the directory's time if there is no `owner` (`STALE LOCK`); and a slot
-directory that has had no `owner` for over 60 s (`LOCK WITHOUT OWNER`: a run killed between its
-`mkdir` and its `owner`; a younger one is a claim or a release in progress, looked at again
-within a second). An `owner` that is empty or has neither `pid=` nor `started=` counts as none:
-there is no process to look at and no start time, so it too is a claim in progress for 60 s, by
-the later of the directory's and the file's time, and then `LOCK WITHOUT OWNER` (an older copy
-of the script, which writes `owner` in place, can still leave one empty). While any
-slot is in that state no run is admitted, also when another slot is free: the killed run's JVM and
-container may still hold its memory.
+*Abandoned slots.* A slot whose owner is verifiably gone is removed by `agent-check.py` itself,
+which then takes a slot or waits as usual and prints one line, `agent-check: removed the slot
+<directory>: its owner, pid N on this host, <why>. Its owner file was:` followed by the file.
+Verifiably gone means all of: `host=` is this host; its `pid=` no longer runs, or on Linux runs
+as another process (its start isn't `pid_start=`); and nothing of its command can be left:
+`tree=not-started`, `tree=process-group` whose `pgid=` has no process left (`killpg` with signal
+0: a killed `agent-check.py` leaves its command's group running, and a killed sbt can leave its
+test JVMs, which hold the memory the slot counts), or `tree=job-object` (the job, whose only
+handle the owner held, closed with it and killed its tree). Two runs may see the same gone owner
+while a third takes the slot once one of them has removed it, so the removal is done under the
+reapers' mutex, an OS lock (`flock`; `msvcrt.locking` on Windows) on the file `$LOCK-reap`
+beside the slots, which the kernel gives back when its holder dies, a hard kill included: under
+it the `owner` file is read again and must still be the one judged gone, and the slot is renamed
+to `$LOCK-reaped-<ns>-<pid>` in one step and deleted. A slot taken meanwhile has another `owner`,
+and `mkdir` can't take a slot until the rename has moved it, so a new owner's slot is never
+removed. `$LOCK-reap` stays; don't remove it.
+
+Every other abandoned slot is not waited on, but reported (`agent-check.py` exits 75) with the
+`owner` file to the orchestrator or the user, who releases it only under §4.6 (removing `owner`,
+an `owner.new` if there is one, which `LOCK WITHOUT OWNER` prints, then the directory). An agent
+never removes a slot by hand, whatever it reads. Reported: a gone owner that isn't verifiably gone
+(`LOCK OWNER GONE`, saying why: its process group still has processes; `tree=starting`, a run
+killed while it started its command; `tree=taskkill`, whose tree can't be looked at; no `tree=`
+line, an `owner` written by a copy of the script from before the reaper, which records the
+script's pid but not its command's group); one older than max(1 h, `timeout=` + 5 min) by
+`started=`, or the directory's time if there is no `owner` (`STALE LOCK`; its pid runs, or names
+another host); and a slot directory that has had no `owner` for over 60 s (`LOCK WITHOUT OWNER`:
+a run killed between its `mkdir` and its `owner`; a younger one is a claim or a release in
+progress, looked at again within a second). An `owner` that is empty or has neither `pid=` nor
+`started=` counts as none: there is no process to look at and no start time, so it too is a
+claim in progress for 60 s, by the later of the directory's and the file's time, and then `LOCK
+WITHOUT OWNER` (an older copy of the script, which writes `owner` in place, can still leave one
+empty). A pid reused since its owner died reads as alive where `pid_start=` can't be compared
+(macOS, Windows, an older `owner`): that slot is waited for and then reported as `STALE LOCK`.
+While any slot is reported no run is admitted, also when another slot is free: the killed run's
+JVM and container may still hold its memory.
 
 *A copy of `agent-check.py` without slots* (a branch that hasn't merged the master that has them)
 knows slot 0 only. While its run holds slot 0 nobody else is admitted, and it waits for a held
@@ -260,7 +291,10 @@ what others read; the reasons for each figure, and what two runs share, are in
 minutes each, none failed, and the host kept 43.8 GB available (2026-12-10); a fixture server that
 waited for the whole lock held every builder. A lock removed by a chained command that failed halfway is held forever or
 released for someone else's run; and a lock without an owner, left by an agent that stopped while
-its host slept, had others waiting all night with nobody to ask. A run killed between its `mkdir`
+its host slept, had others waiting all night with nobody to ask. Twice in one day (2026-12-22) a
+session that ended left a slot whose `agent-check.py` was gone, and every agent stopped until the
+maintainer removed it by hand: hence the reaper, which removes such a slot once nothing of its run
+is left, and only then. A run killed between its `mkdir`
 and its owner write left an empty `owner`, which had no pid to check and no start time, so
 waiters waited for it until the hour-long stale limit (2026-12-15). Waiters looked every 15 s, so
 a run that ended and at once started another `--exclusive` run retook the lock within seconds,
