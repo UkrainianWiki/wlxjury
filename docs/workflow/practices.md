@@ -257,7 +257,16 @@ leave its test JVMs, which hold the memory the slot counts), or `tree=job-object
 what the command forks, not what runs elsewhere: Docker containers run under `dockerd`, so
 Testcontainers' MariaDB is outside it and is removed by Ryuk about 10 s after the JVM ends, and
 anything that calls `setsid` (Playwright's browsers) leaves it; admission reads `MemAvailable`, so
-such leftovers' memory is still counted. Two runs may see the same gone owner
+such leftovers' memory is still counted.
+
+A slot from a previous boot of this host is removed too, whatever its pid, tree or namespace,
+since every process of that boot is gone (on this host most restarts are power cuts): on Linux,
+when `host=` is this host, `started=` is over a minute before this boot (`/proc/stat`'s `btime`,
+else now less `/proc/uptime`), and `boot_id=` isn't this boot's, or the file has none and is an
+older copy's (no `tree=` line, a `cwd=` starting with `/`). The start time keeps a live run on
+another machine of the same name that shares the folder, which started after this boot; the
+`cwd=` keeps a Windows run beside WSL, whose virtual machine may have booted after the run
+started. Two runs may see the same gone owner
 while a third takes the slot once one of them has removed it, so the removal is done under the
 reapers' mutex, an OS lock (`flock`; `msvcrt.locking` on Windows) on the file `$LOCK-reap`
 beside the slots, which the kernel gives back when its holder dies, a hard kill included: under
@@ -275,8 +284,9 @@ never removes a slot by hand, whatever it reads. Reported: a gone owner that isn
 (`LOCK OWNER GONE`, saying why: its process group still has processes; `tree=starting`, a run
 killed while it started its command; `tree=taskkill`, whose tree can't be looked at; no `tree=`
 line, an `owner` written by a copy of the script from before the reaper, which records the
-script's pid but not its command's group; a boot, pid namespace or tree another than this run's,
-or none on Linux; a removal blocked or failing for 60 s); one older than max(1 h, `timeout=` + 5 min) by
+script's pid but not its command's group, unless it is from before this boot; a boot that started
+before the owner did, a pid namespace or a tree another than this run's, or none on Linux; a
+removal blocked or failing for 60 s); one older than max(1 h, `timeout=` + 5 min) by
 `started=`, or the directory's time if there is no `owner` (`STALE LOCK`; its pid runs, or names
 another host); and a slot directory that has had no `owner` for over 60 s (`LOCK WITHOUT OWNER`:
 a run killed between its `mkdir` and its `owner`; a younger one is a claim or a release in

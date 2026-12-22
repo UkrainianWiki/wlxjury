@@ -56,7 +56,10 @@ another process: `pid_start=`, the process's start in clock ticks since boot, di
 `tree=` says nothing of its command can be left: `not-started` (it was waiting or about to
 start), `process-group` read on POSIX with a `pgid=` that has no process left (the command runs
 in a group of its own, its test JVMs in it), or `job-object` read on Windows (the job, whose one
-handle the owner held, closed with it). If `tree=starting` can't be written before the command
+handle the owner held, closed with it). An owner from a previous boot of this host (Linux: it
+started over a minute before this boot, /proc/stat's btime, and its `boot_id=` isn't this
+boot's, or it has none and is an older copy's file from a POSIX `cwd=`) is gone with that boot:
+removed whatever its pid or tree. If `tree=starting` can't be written before the command
 starts, the command isn't started (exit 2): the file would say `not-started` under it. The removal is
 done under the reapers' mutex, an OS lock on the file <lock>-reap (flock; msvcrt.locking on
 Windows), which the kernel releases when its holder dies: the owner file is read again under it
@@ -158,6 +161,7 @@ YOUNG_SECONDS = 600       # a run this young may not have reached its memory yet
 OWNERLESS_SECONDS = 60    # a slot without its owner file is a claim in progress this long, then abandoned
 REAP_WAIT_SECONDS = 5.0   # how long a reaper waits for the reapers' mutex before it looks again later
 REAP_GIVE_UP_SECONDS = 60.0  # a removal blocked (the mutex held) or failing this long is reported
+BOOT_MARGIN_SECONDS = 60.0  # an owner started this long before this boot ran in a previous one (clock skew)
 # The owner file's `tree=`: what the command's processes are, so that a gone owner's slot can be
 # judged (owner_verdict). Before the command starts, `not-started`; just before it, `starting`;
 # once it runs, how its tree is stopped: `process-group` (with `pgid=`), `job-object` or `taskkill`.
@@ -375,6 +379,59 @@ def this_namespace():
     except OSError:
         pass
     return fields
+
+
+def boot_time():
+    """When this host booted, as a wall-clock time (Linux: /proc/stat's `btime`, else now less
+    /proc/uptime); None where neither can be read (macOS, Windows)."""
+    if ON_WINDOWS:
+        return None
+    try:
+        for line in Path("/proc/stat").read_text(encoding="ascii", errors="replace").splitlines():
+            if line.startswith("btime "):
+                return float(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        return time.time() - float(Path("/proc/uptime").read_text(encoding="ascii").split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def owner_started(fields):
+    """The owner file's `started=` as a wall-clock time, or None."""
+    try:
+        started = datetime.datetime.fromisoformat(fields.get("started", ""))
+    except ValueError:
+        return None
+    if started.tzinfo is None:
+        started = started.astimezone()
+    return started.timestamp()
+
+
+def previous_boot(fields):
+    """Why the owner ran in a previous boot of this host (Linux), or None: it started more than
+    BOOT_MARGIN_SECONDS before this boot (boot_time), and its `boot_id=` isn't this boot's, or it
+    has none and was written by a copy of this script from before the reaper on a Linux or macOS
+    (no `tree=` line, a `cwd=` starting with "/"). The start time keeps a run on another machine
+    of the same name that shares the folder, which started after this boot; the `cwd=` keeps a
+    Windows run beside WSL, whose virtual machine may have booted after it started. The caller
+    has checked `host=`."""
+    mine = this_namespace()
+    booted = boot_time()
+    started = owner_started(fields)
+    if mine is None or booted is None or started is None or started >= booted - BOOT_MARGIN_SECONDS:
+        return None
+    when = "started={}, before this boot at {}".format(
+        fields.get("started"), datetime.datetime.fromtimestamp(booted).astimezone().isoformat(timespec="seconds"))
+    theirs = fields.get("boot_id")
+    if theirs:
+        if theirs == mine.get("boot_id"):
+            return None
+        return "which ran in a previous boot (boot_id={}, not this boot's; {})".format(theirs, when)
+    if "tree" in fields or not fields.get("cwd", "").startswith("/"):
+        return None
+    return "which ran before this boot ({}; an owner file of a copy of agent-check.py without boot_id=)".format(when)
 
 
 def pid_reused(pid, fields):
@@ -628,9 +685,14 @@ def owner_verdict(fields):
     whose file names no pid namespace and boot, or others (this_namespace: a container, WSL);
     elsewhere one whose file names any (a Linux beside this host under its name); and a tree only
     the other platform has (`job-object` read outside Windows, `process-group` read on it).
-    `why` completes "names pid N on this host, "."""
+    An owner from a previous boot of this host (previous_boot) is gone with every process of that
+    boot, whatever its pid, tree or namespace: removable. `why` completes "names pid N on this
+    host, "."""
     if fields.get("host") != socket.gethostname():
         return None
+    previous = previous_boot(fields)
+    if previous is not None:
+        return True, previous
     try:
         pid = int(fields.get("pid", ""))
     except ValueError:

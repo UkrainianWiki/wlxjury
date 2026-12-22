@@ -1782,3 +1782,72 @@ class ReapTest(unittest.TestCase):
                       "and the slot is given back".format(self.lock), err)
         self.assertFalse(marker.exists())
         self.assertFalse(self.lock.exists())
+
+    # a previous boot (Linux): every process of it is gone
+
+    def booted(self, minutes_ago):
+        """This boot as if it had started `minutes_ago`."""
+        return mock.patch.object(helper, "boot_time", return_value=time.time() - minutes_ago * 60)
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_an_owner_from_a_previous_boot_is_removed_whatever_its_pid_and_tree(self):
+        # its pid runs now (another process of this boot) and its tree would be reported
+        text = owner_text("before-the-outage", minutes_ago=120) + "tree=process-group\npgid=1\n" + \
+            "boot_id=an-earlier-boot\npid_ns={}\n".format(NAMESPACE["pid_ns"])
+        hold(self.lock, text)
+        with self.booted(30):
+            slot, held = self.acquire()
+        self.assertEqual(slot, self.lock)
+        self.assertIn("removed the slot {}: its owner, pid {} on this host, which ran in a previous boot "
+                      "(boot_id=an-earlier-boot, not this boot's; started=".format(self.lock, os.getpid()),
+                      self.out.getvalue())
+        self.assertIn("owner=before-the-outage", self.out.getvalue())
+        helper.release_lock(slot, held)
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_another_boot_id_that_started_after_this_boot_is_kept_and_reported(self):
+        # a machine of the same name sharing the folder: its run started after this boot
+        text = gone_text(boot_id="another-machine")
+        hold(self.lock, text)
+        with self.booted(30):
+            self.assertIsNone(self.reap())
+            self.assertIsNone(self.acquire(wait=600))
+        self.assertIn("LOCK OWNER GONE: {} names pid".format(self.lock), self.err.getvalue())
+        self.assertIn("boot_id=another-machine isn't this run's", self.err.getvalue())
+        self.assertEqual((self.lock / "owner").read_text(), text)
+        # with a pid that runs here, it is waited for and left
+        alive = text.replace("pid={}\n".format(helper.owner_fields(self.lock)["pid"]), "pid={}\n".format(os.getpid()))
+        (self.lock / "owner").write_text(alive)
+        with self.booted(30):
+            self.assertIsNone(self.acquire())
+        self.assertIn("LOCK BUSY", self.err.getvalue())
+        self.assertEqual((self.lock / "owner").read_text(), alive)
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_an_older_scripts_owner_file_from_before_this_boot_is_removed(self):
+        # no boot_id=, tree= or namespace: as the script before the reaper wrote it, from a POSIX checkout
+        text = owner_text("old-script", minutes_ago=120).replace("cwd=.\n", "cwd=/srv/checkout\n")
+        hold(self.lock, text)
+        with self.booted(60):
+            self.assertEqual(self.reap(), "reaped")
+        self.assertIn("which ran before this boot (started=", self.out.getvalue())
+        self.assertFalse(self.lock.exists())
+        # kept: one that started after this boot; one from a Windows checkout (WSL's machine may
+        # have booted after it started); a newer copy's file without boot_id= (another platform's);
+        # and any where the boot time can't be read
+        for kept, booted in [(text, 150), (text.replace("cwd=/srv/checkout", "cwd=C:\\work\\checkout"), 60),
+                             (text + "tree=job-object\n", 60), (text, None)]:
+            with self.subTest(kept=kept, booted=booted):
+                hold(self.lock, kept)
+                with mock.patch.object(helper, "boot_time",
+                                       return_value=None if booted is None else time.time() - booted * 60):
+                    self.assertIsNone(self.reap())
+                self.assertEqual((self.lock / "owner").read_text(), kept)
+                (self.lock / "owner").unlink()
+                self.lock.rmdir()
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_the_boot_time_is_read_from_proc(self):
+        booted = helper.boot_time()
+        self.assertLess(booted, time.time())
+        self.assertGreater(booted, time.time() - 400 * 24 * 3600)
