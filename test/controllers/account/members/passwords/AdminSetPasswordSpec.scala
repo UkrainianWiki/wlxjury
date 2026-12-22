@@ -16,6 +16,7 @@ import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.SerialGroup
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, Unique}
@@ -29,7 +30,10 @@ import scala.concurrent.Future
   * does: the email and wiki account unverified, every session ended, API tokens revoked,
   * identities unlinked, unused links revoked.
   */
-class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
+class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
+
+  override protected def serialReason: String =
+    "asserts that no security.account line of the app's threads names an email, the password or its hash"
 
   private def save(by: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application): Future[Result] = saveWith(userController(new RecordingMail), by, contestId, fields: _*)
@@ -83,7 +87,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         page must contain("Give it to them in person.")
         page must contain("csrfToken")
 
-        val (result, lines) = accountLog {
+        val (result, lines) = accountLog(LogCapture.everyThread) {
           val r = save(admin, Some(contestId), form(juror, Some(contestId), "jury", "password" -> "given-password"): _*)
           status(r)
           r
@@ -119,7 +123,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
           account(Unique.email("admin"), Some(contestId), "admin", password = Some("old-admin"), verified = true)
         editPage(root, otherRoot.getId, None) must contain("id=\"set-password\"")
 
-        val (results, lines) = accountLog {
+        val (results, lines) = accountLog(LogCapture.everyThread) {
           val a = save(root, Some(contestId), form(admin, Some(contestId), "admin", "password" -> "admin-password"): _*)
           val r = save(root, None, form(otherRoot, None, "no", "root" -> "true", "password" -> "root-password"): _*)
           (status(a), status(r))
@@ -334,7 +338,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val actor = User.findInContest(admin.getId, contestId).get
         // the controller's check passed on the page; the account joins the other contest before the save
         TestData.addMembership(juror.getId, otherId, "jury")
-        val (result, lines) = accountLog {
+        val (result, lines) = accountLog(LogCapture.everyThread) {
           AccountTokenService.setPasswordByAdmin(actor, juror.getId, Some(contestId), hash("late-password"),
             wikimediaSignIn = false)
         }
@@ -355,7 +359,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val inactive =
           account(Unique.email("inactive"), Some(contestId), "no", password = Some("pw-inactive"), verified = true)
 
-        val (statuses, logged) = LogCapture.events("security.authz") {
+        val (statuses, logged) = LogCapture.everyThread.events("security.authz") {
           Seq(
             status(save(admin, Some(contestId), form(coAdmin, Some(contestId), "admin", "password" -> "taken-over"): _*)),
             status(save(admin, Some(contestId), form(inactive, Some(contestId), "no", "password" -> "taken-over"): _*)))

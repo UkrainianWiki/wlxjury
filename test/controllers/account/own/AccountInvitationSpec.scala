@@ -18,6 +18,7 @@ import services.{AccountNotices, LinkHost, UserService}
 import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.LogCapture
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 import testkit.{SerialGroup, TestData}
@@ -827,7 +828,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         val mail = new RecordingMail
         mail.failing = true
 
-        val (result, lines) = accountLog {
+        val (result, lines) = accountLog(LogCapture.everyThread) {
           val r = add(mail, admin, contestId, newEmail)
           status(r)
           r
@@ -851,7 +852,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         val juror = account(jurorEmail, Some(contestId), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
 
-        val (reset, lines) = accountLog {
+        val (reset, lines) = accountLog(LogCapture.everyThread) {
           val r = call(userController(mail).resetPassword(juror.getId),
             FakeRequest(POST, s"/users/resetpasswd/${juror.getId}").signedInAs(root).withCSRFToken)
           status(r)
@@ -956,7 +957,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
           app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
-        val (result, entries) = accountLogWithThrowables {
+        val (result, entries) = accountLogWithThrowables(LogCapture.everyThread) {
           val r = call(controller.importUsers(Some(contestId)),
             FakeRequest(POST, s"/admin/importusers?contestId=$contestId").signedInAs(admin, Some(contestId))
               .withFormUrlEncodedBody("sendInvitation" -> "true",

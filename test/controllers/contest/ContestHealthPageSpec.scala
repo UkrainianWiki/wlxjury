@@ -134,7 +134,7 @@ class ContestHealthPageSpec extends AppDbSpec {
         val board =
           TestData.createAccount(
             User("board", Unique.email("board", "example.org"), None, Set("board"), contestId = n.contest.id))
-        val (_, logs) = LogCapture("security.authz") {
+        val (_, logs) = LogCapture.ids(contests = Seq(id))("security.authz") {
           for (user <- Seq(cast.organizer, cast.juror, cast.inactive.get, board)) {
             val r = page(Some(user), id, n.contest.id)
             status(r) === FORBIDDEN

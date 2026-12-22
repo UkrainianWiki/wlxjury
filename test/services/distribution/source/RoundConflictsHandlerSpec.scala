@@ -179,7 +179,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
       val r = f.r
       val before = votes(sqls"vote", r)
       val rates = criteriaRates(r)
-      val (job, log) = LogCapture.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
+      val (job, log) = LogCapture.everyThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       val st = RoundConflictsHandler.stateOf(job)
       val d = details(f, job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
@@ -223,7 +223,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
       f.run(Action.Disqualify, f.conflictIds).status === JobStatus.Done
       f.handler.windows.set(0)
       f.handler.during.clear()
-      val (job, log) = LogCapture.lines("coi", Level.INFO)(
+      val (job, log) = LogCapture.everyThread.lines("coi", Level.INFO)(
         f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.ConflictEnded)))
       val st = RoundConflictsHandler.stateOf(job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
@@ -246,7 +246,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
       val votesBefore = votes(sqls"vote", r)
       val ratesBefore = criteriaRates(r)
       f.handler.crashAtWindow = Some(2)
-      val (failed, failLog) = LogCapture.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
+      val (failed, failLog) = LogCapture.everyThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       // after the crash: the first window's files aside, the others' votes as they were
       val firstFiles = f.conflictIds.take(500).toSet
       val atCrash = (votes(sqls"vote", r) === votesBefore.filterNot(v => firstFiles(v._2))) and
@@ -305,7 +305,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
           f.conflictIds, None, RoundConflictsHandler.Source.Tab, f.admin.getId)))
         .toOption.get
       jobId.set(queued.id)
-      val (_, log) = LogCapture.lines("coi", Level.INFO)(f.scheduler.started(queued.id))
+      val (_, log) = LogCapture.everyThread.lines("coi", Level.INFO)(f.scheduler.started(queued.id))
       val job = JobJdbc.findById(queued.id).get
       val firstWindow = f.conflictIds.take(500)
       (job.status === JobStatus.Cancelled) and (f.handler.windows.get === 1) and (roundState(r) === Stopped) and

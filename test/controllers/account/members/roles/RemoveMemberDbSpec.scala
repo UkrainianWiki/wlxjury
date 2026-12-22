@@ -8,6 +8,7 @@ import scalikejdbc._
 import services.MembershipRemoval._
 import services.distribution.RoundDistributionHandler
 import services.{MembershipRemoval, TestRoundServices}
+import testkit.LogCapture
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.{AccountTestSupport, DbSpec, SerialGroup}
 import testkit.{TestData, Unique}
@@ -67,7 +68,7 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport with SerialGroup
       }
       held.await()
       val (removing, log) = {
-        val f = Future(accountLog(MembershipRemoval.remove(a, p.getId, contest.getId)))
+        val f = Future(accountLog(LogCapture.everyThread)(MembershipRemoval.remove(a, p.getId, contest.getId)))
         val waited = LockWaits.lockWait(f)
         sql"""INSERT INTO job (kind, contest_id, status, params, state)
               VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'running', '{}', '{}')""".update()

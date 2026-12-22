@@ -15,10 +15,9 @@ import services.distribution.{RoundFreezes, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AppDbSpec, RoundPhaseFixtures, Statements}
 import views.RoundLabel
 
-import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 
 /** The buttons of a round's header against the app (design D, step 3, task 2; docs/plans/2026-12-04-round-pages-d.md
@@ -42,16 +41,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val open = stored(roundIn(c, Phase.Open))
         val user = builderUser(c.admin, c.id)
-        def statements(run: => Any): Set[String] = {
-          val seen = ListBuffer.empty[String]
-          val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-            seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
-          }
-          try run
-          finally GlobalSettings.queryCompletionListener = previous
-          seen.synchronized(seen.toSet)
-        }
+        def statements(run: => Any): Set[String] = Statements.onThread(run)._2.map(_.shown).toSet
         val base = statements { RoundViewers.of(user, open); RoundPhases.reading(open) }
         val load = statements(RoundHeader.load(open, user, MenuTab.Files, None, filter))
         val unnamed = Seq(c.admin, c.root).flatMap(u =>

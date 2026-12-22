@@ -249,7 +249,7 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
         val expired = Seq(Secured.UserName -> "juror@example.com", Secured.AccountId -> "1",
           Secured.AuthVersion -> "0", SessionLifetime.IssuedAt -> "1",
           SessionLifetime.LastSeen -> "1")
-        val (results, lines) = LogCapture.lines("security.auth") {
+        val (results, lines) = LogCapture.everyThread.lines("security.auth") {
           Seq(old, expired).map { session =>
             val result = route(app,
               FakeRequest(POST, "/auth")
@@ -266,7 +266,7 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
         }
         lines must beEmpty
         // the same expired session for this host is signed out: the sessions' filter runs and logs it
-        val (_, here) = LogCapture.lines("security.auth") {
+        val (_, here) = LogCapture.everyThread.lines("security.auth") {
           status(route(app, FakeRequest(GET, "/auth").withHeaders(ACCEPT -> BrowserAccept).withSession(expired: _*)).get)
         }
         here must contain(startWith("session_expired"))

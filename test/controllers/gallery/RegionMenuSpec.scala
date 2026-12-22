@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
@@ -22,7 +23,10 @@ import scala.concurrent.Future
   * regions with their counts only when the menu is opened (GalleryController.regions), by the
   * gallery's rules.
   */
-class RegionMenuSpec extends AppDbSpec {
+class RegionMenuSpec extends AppDbSpec with SerialGroup {
+
+  override protected def serialReason: String =
+    "counts the statements of requests to the app, run on its threads, by ScalikeJDBC's JVM-wide listener"
 
   private case class Fixture(contest: ContestJury, admin: User, juror: User, other: User, binary: Round, rated: Round)
 

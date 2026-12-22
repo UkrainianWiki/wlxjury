@@ -13,7 +13,7 @@ import scalikejdbc.{DB, SQL}
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler, RoundStartBlock}
 import services.{RoundService, TestRoundServices}
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AppDbSpec, RoundPhaseFixtures, SerialGroup}
 
 import scala.jdk.CollectionConverters._
 
@@ -21,7 +21,10 @@ import scala.jdk.CollectionConverters._
   * C1): what a GET of the page reads. Each round's phase and its menu of tabs come from what the page read before the
   * menu (the rounds' latest jobs, holds, freezes and setup steps): no statement per round more.
   */
-class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
+
+  override protected def serialReason: String =
+    "counts the statements of requests to the app, run on its threads, by ScalikeJDBC's JVM-wide listener"
 
   /** The statements of one GET of `path` for `who`, after a first GET that fills the caches. The session is a sign-in's
     * ([[Secured.signedInSession]]), as the browser sends it: a session of the user name alone is one from before S3,

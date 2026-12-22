@@ -450,7 +450,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         val admin = Who("admin", Some(a.admin.email), Some(a.id))
         val name = saveForms(doc(app, admin, rules(open))).collectFirst { case (Some(RoundRulesPage.Name), f) => f }.get
         val newOne = RoundFormSource.withSource(oneForm(doc(app, admin, s"/admin/rounds/new?contestId=${a.id}")))
-        val (answers, lines) = LogCapture.lines("security.authz")(
+        val (answers, lines) = LogCapture.ids(accounts = a.organizer.id).lines("security.authz")(
           Seq(name, newOne).map(f => answer(save(app, Who("organizer", Some(a.organizer.email), Some(b.id)), f)))
         )
         (answers === Seq("403", "403")) and (lines must haveSize(2)) and
@@ -469,7 +469,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         val setUp =
           withField(oneForm(doc(app, Who("in A", Some(both.email), Some(a.id)), rules(ready))), "contest", b.id.toString)
         val posts = Seq(renamed(setUp, "Crafted"), withField(renamed(setUp, "Crafted"), "number", "x"))
-        val (answers, lines) = LogCapture.lines("security.authz")(for {
+        val (answers, lines) = LogCapture.ids(accounts = both.id).lines("security.authz")(for {
           current <- Seq(a.id, b.id)
           fields <- posts
         } yield answer(save(app, Who("both", Some(both.email), Some(current)), fields)))

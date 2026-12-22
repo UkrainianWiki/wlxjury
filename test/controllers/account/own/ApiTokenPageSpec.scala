@@ -9,6 +9,7 @@ import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.LogCapture
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -20,7 +21,10 @@ import scala.concurrent.Future
   * apiTokens.scala.html): a signed-in session creates one with the CSRF token and sees it in
   * that response only; a user revokes only their own; a token signs nothing in here.
   */
-class ApiTokenPageSpec extends AppDbSpec {
+class ApiTokenPageSpec extends AppDbSpec with SerialGroup {
+
+  override protected def serialReason: String =
+    "asserts that no line ApiTokenService logs on the app's threads names an account or a token, with or without an id"
 
   /** An example's contest and the emails of its people: Tina (`email`), Omar (`otherEmail`), and a root and an admin
     * of the contest (Adam) where an example creates them; emails no other example has.
@@ -419,7 +423,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         contentAsString(listed) must contain("omar-cli")
         contentAsString(listed) must contain(routes.ApiTokenAdminController.revoke(omar, id).url)
 
-        val (result, lines) = LogCapture.lines("services.ApiTokenService") {
+        val (result, lines) = LogCapture.everyThread.lines("services.ApiTokenService") {
           val r = post(app, s"/admin/users/$omar/tokens/$id/revoke", token(app), as = Some(rootEmail)); status(r); r
         }
         status(result) === SEE_OTHER

@@ -107,7 +107,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         val elsewhere = signedIn(juror, issuedAgo = 3600)
         signedInAs(app, juror, elsewhere) must beTrue
 
-        val (result, lines) = accountLog { val r = send(app, POST, "/logout/everywhere", here, Some(csrf)); status(r); r }
+        val (result, lines) = accountLog(LogCapture.everyThread) {
+          val r = send(app, POST, "/logout/everywhere", here, Some(csrf)); status(r); r
+        }
         status(result) === SEE_OTHER
         redirectLocation(result) === Some(routes.LoginController.login(None).url)
         session(result).get(Secured.UserName) must beNone
@@ -154,7 +156,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         val rootSession = withToken(signedIn(root), csrf)
         signedInAs(app, juror, jurorSession) must beTrue
 
-        val (result, lines) = accountLog {
+        val (result, lines) = accountLog(LogCapture.everyThread) {
           val r = send(app, POST, s"/users/${juror.getId}/sessions/end", rootSession, Some(csrf)); status(r); r
         }
         status(result) === SEE_OTHER
@@ -207,7 +209,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
 
         val form = Seq("id" -> juror.getId.toString, "fullname" -> juror.fullname, "email" -> juror.email,
           "wikiAccount" -> "", "password" -> "new-password", "currentPassword" -> "old-password")
-        val (result, lines) = accountLog {
+        val (result, lines) = accountLog(LogCapture.everyThread) {
           val r = send(app, POST, "/users/save", here, Some(csrf), form); status(r); r
         }
         status(result) === SEE_OTHER
@@ -413,7 +415,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         try {
           val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString,
             "csrfToken" -> token(app))
-          val (refused, lines) = LogCapture.lines("security.auth") {
+          val (refused, lines) = LogCapture.everyThread.lines("security.auth") {
             val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
           }
           status(refused) === SEE_OTHER
@@ -437,7 +439,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
           SessionUpgradeWindowJdbc.secondsLeft() must beNone
           val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString,
             "csrfToken" -> token(app))
-          val (refused, lines) = LogCapture.lines("security.auth") {
+          val (refused, lines) = LogCapture.everyThread.lines("security.auth") {
             val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
           }
           status(refused) === SEE_OTHER
@@ -469,7 +471,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         })
         val old = FakeRequest(GET, "/").withSession(Secured.UserName -> juror.email)
 
-        val (during, lines) = LogCapture.lines("security.auth") {
+        val (during, lines) = LogCapture.everyThread.lines("security.auth") {
           val r: Future[Result] = call(echo, old); status(r); r
         }
         contentAsString(during) === s"${juror.email} no-times signed-in"

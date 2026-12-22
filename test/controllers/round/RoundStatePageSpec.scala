@@ -72,9 +72,13 @@ class RoundStatePageSpec extends AppDbSpec {
   private def largeUrl(f: Fixture, round: Round, user: User) =
     s"/large/round/${round.getId}/user/${user.getId}/pageid/${f.pageId}"
 
+  /** The lines of the fixture's contest, rounds and juror, and of `more` accounts. */
+  private def ownLines(f: Fixture, more: User*) = LogCapture.ids(contests = Seq(f.contestId),
+    rounds = Seq(f.open.getId, f.round.getId), accounts = (f.juror +: more).map(_.getId))
+
   /** The page's and the logs' answer for the juror in the gallery and the large view. */
   private def statePages(app: Application, f: Fixture, reason: String, text: String) = {
-    val ((gallery, large), logs) = LogCapture("round.access", "security.authz") {
+    val ((gallery, large), logs) = ownLines(f)("round.access", "security.authz") {
       val g = get(app, galleryUrl(f.round, f.juror), f.juror)
       val l = get(app, largeUrl(f, f.round, f.juror), f.juror)
       ((status(g), contentAsString(g)), (status(l), contentAsString(l)))
@@ -161,7 +165,7 @@ class RoundStatePageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Previous one"), contestId = c, active = true))
         DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
-        val (page, logs) = LogCapture("round.access", "security.authz") {
+        val (page, logs) = ownLines(f)("round.access", "security.authz") {
           val r = comment(app, f, f.juror)
           (status(r), contentAsString(r))
         }
@@ -181,7 +185,7 @@ class RoundStatePageSpec extends AppDbSpec {
     "say so to a script: the vote path's 409 round_closed with the reason, logged on round.access" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
-        val (results, logs) = LogCapture("round.access", "security.authz") {
+        val (results, logs) = ownLines(f)("round.access", "security.authz") {
           Seq(
             get(app, galleryUrl(f.round, f.juror), f.juror, script = true),
             // the large view asked for JSON
@@ -202,7 +206,7 @@ class RoundStatePageSpec extends AppDbSpec {
     "refuse a juror's comment on a stopped round with the state page, logged on round.access" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
-        val (result, logs) = LogCapture("round.access", "security.authz") {
+        val (result, logs) = ownLines(f)("round.access", "security.authz") {
           val r = route(app,
             FakeRequest(POST, s"/comment/region/all/pageid/${f.pageId}?round=${f.round.getId}")
               .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody("id" -> "0", "text" -> "late")
@@ -223,7 +227,7 @@ class RoundStatePageSpec extends AppDbSpec {
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
         val admin =
           TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = Some(f.contestId)))
-        val (pages, logs) = LogCapture("round.access") {
+        val (pages, logs) = ownLines(f, admin)("round.access") {
           Seq(get(app, galleryUrl(f.open, f.juror), f.juror), get(app, galleryUrl(f.round, admin), admin),
             get(app, galleryUrl(f.round, f.juror), admin)).map(r => (status(r), contentAsString(r)))
         }
@@ -243,7 +247,7 @@ class RoundStatePageSpec extends AppDbSpec {
         val elsewhere = TestData.insertContest("WLM", 2024, "Poland")
         val foreign =
           TestData.createAccount(User("Foreign", Unique.email("foreign"), None, Set("jury"), contestId = elsewhere.id))
-        val (codes, logs) = LogCapture("round.access", "security.authz") {
+        val (codes, logs) = ownLines(f, stranger, foreign)("round.access", "security.authz") {
           Seq(stranger, foreign).flatMap(u =>
             Seq(get(app, galleryUrl(f.round, u), u), get(app, largeUrl(f, f.round, u), u),
               // the region menu and a comment, the paths the state reaches too

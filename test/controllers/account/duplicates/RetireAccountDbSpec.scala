@@ -12,6 +12,7 @@ import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
 import services.{AccountRetirement, TestRoundServices}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.LogCapture
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.{AccountTestSupport, DbSpec, SerialGroup}
 import testkit.{TestData, Unique}
@@ -62,7 +63,8 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport with SerialGrou
       refusalOf(admin10, adminTarget) === Some(AdminAccount)
       refusalOf(admin10, invitedAdmin) === Some(AdminAccount)
       // refused: nothing written, logged by ids with the reason
-      val (refused, lines) = accountLog(AccountRetirement.retire(admin10, adminTarget.getId, contest.id, None))
+      val (refused, lines) =
+        accountLog(LogCapture.everyThread)(AccountRetirement.retire(admin10, adminTarget.getId, contest.id, None))
       refused === Left(AdminAccount)
       lines === Seq(
         s"account_retire_refused accountId=${adminTarget.getId} byAccountId=${admin10.getId} contestId=$c " +

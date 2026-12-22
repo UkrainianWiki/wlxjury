@@ -237,7 +237,7 @@ class RoundStatCountsSpec extends AppDbSpec {
     "refuse a juror of the round's contest with JSON 403, logged on security.authz with its reference" in {
       testDbApp { app =>
         val f = fixture()
-        val ((code, reference), log) = LogCapture.lines("security.authz") {
+        val ((code, reference), log) = LogCapture.ids(accounts = f.juror.id).lines("security.authz") {
           val result = counts(app, f.round, Some(f.juror))
           (status(result), (contentAsJson(result) \ "reference").asOpt[String])
         }

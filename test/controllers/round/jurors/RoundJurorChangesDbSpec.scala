@@ -29,10 +29,10 @@ class RoundJurorChangesDbSpec extends DbSpec with SerialGroup {
           previous = Some(f.round.getId.toString))
         service.submit(r, Seq(f.juror.getId), createdBy = Some(by.getId), review = false).round
       }
-      val (created, logs) = LogCapture("security.authz")(next("R2", f.adminJ))
+      val (created, logs) = LogCapture.everyThread("security.authz")(next("R2", f.adminJ))
       val closed = roundDao.findById(f.round.getId).map(_.active)
       TestData.setRoundActive(f.round.getId, active = true)
-      val (_, otherLogs) = LogCapture("security.authz")(next("R3", f.admin))
+      val (_, otherLogs) = LogCapture.everyThread("security.authz")(next("R3", f.admin))
       (closed === Some(false)) and
         (entries(f).map(e =>
           (e.kind, e.actorId, (e.detail \ "byRound").asOpt[Long], (e.detail \ "byRoundNumber").asOpt[Long])) ===
@@ -48,10 +48,12 @@ class RoundJurorChangesDbSpec extends DbSpec with SerialGroup {
       val service = TestRoundServices.roundService()
       val other = TestData.insertRound(
         Round(None, 2, Some("R2"), contestId = f.contest.getId, rates = Round.binaryRound, active = false))
-      val (_, logs) = LogCapture("security.authz")(service.setCurrentRound(Seq(f.round.getId), other, f.adminJ.id))
+      val (_, logs) =
+        LogCapture.everyThread("security.authz")(service.setCurrentRound(Seq(f.round.getId), other, f.adminJ.id))
       val stopped = roundDao.findById(f.round.getId).map(_.active)
       TestData.setRoundActive(f.round.getId, active = true)
-      val (_, otherLogs) = LogCapture("security.authz")(service.setCurrentRound(Seq(f.round.getId), other, f.admin.id))
+      val (_, otherLogs) =
+        LogCapture.everyThread("security.authz")(service.setCurrentRound(Seq(f.round.getId), other, f.admin.id))
       (stopped === Some(false)) and
         (entries(f).map(e => (e.kind, e.actorId)) === Seq((ContestChangeJdbc.RoundJurorStopped, f.adminJ.getId))) and
         (logs("security.authz") === Seq(line(ContestChangeJdbc.RoundJurorStopped, f.adminJ, f))) and

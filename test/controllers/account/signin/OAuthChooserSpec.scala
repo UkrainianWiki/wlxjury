@@ -14,7 +14,7 @@ import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.oauth._
 import testkit.TestData
 import testkit.Unique
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, SerialGroup}
 
 import java.net.URI
 import scala.concurrent.Future
@@ -22,7 +22,10 @@ import scala.concurrent.Future
 /** The account chooser (OAuthChooserController): a Wikimedia sign-in whose username several
   * accounts have. A fake provider; no call leaves the JVM.
   */
-class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
+class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport with SerialGroup {
+
+  override protected def serialReason: String =
+    "asserts that no security.auth line of the app's threads names an email, wiki name or password, with or without an id"
 
   private implicit def materializer(implicit app: Application): Materializer = app.materializer
 
@@ -177,8 +180,9 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       val direct = choose("flow" -> flow, "option" -> optionOf(ps, juror), "proof" -> "direct")
       flash(direct).get(OAuthController.FlashError) === Some("oauth.choose.proof.needed")
 
-      val (wrong, lines) = LogCapture.lines("security.auth")(await(choose("flow" -> flow, "option" -> optionOf(ps, juror),
-        "proof" -> "password", "password" -> "not-it")))
+      val (wrong, lines) =
+        LogCapture.everyThread.lines("security.auth")(await(choose("flow" -> flow, "option" -> optionOf(ps, juror),
+          "proof" -> "password", "password" -> "not-it")))
       flash(Future.successful(wrong)).get(OAuthController.FlashError) === Some("oauth.choose.password.wrong")
       lines.exists(_.startsWith(s"oauth_choose_proof_failed accountId=${juror.getId} proof=password ip=")) must beTrue
       // the whole line, and any other, names the account by its id only: no email, wiki name or password

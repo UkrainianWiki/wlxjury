@@ -70,7 +70,15 @@ class SerialGroupSpec extends Specification {
           contain(Facility.Truncates.label)) and
         (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
         (scan.facilities("db.scalikejdbc.image.ImageSpec").keySet must contain(Facility.CleansEachExample.label)) and
-        (scan.facilities("db.scalikejdbc.user.ContestSpec").keySet must contain(Facility.CleansEachExample.label))
+        (scan.facilities("db.scalikejdbc.user.ContestSpec").keySet must contain(Facility.CleansEachExample.label)) and
+        (scan.facilities("controllers.account.signin.SessionsSpec").keySet must contain(
+          Facility.EveryThreadLog.label)) and
+        (scan.facilities("controllers.round.list.RoundsRowSpec").keySet must contain(
+          Facility.ScalikeSettings.label)) and
+        (scan.facilities("testkit.LogCaptureSpec").keySet must contain(Facility.ResetsLogging.label)) and
+        // the scoped captures are not a hit: a spec on them alone is not in the group
+        (scan.facilities("SupportErrorLogLinesSpec") must beEmpty) and
+        (scan.facilities("controllers.round.header.RoundHeaderDbSpec") must beEmpty)
     }
 
     "read the reason only from a one-line string literal" in {
@@ -214,9 +222,30 @@ object SerialGroupSpec {
         else Nil
       })
 
+    /** A log capture of every thread's lines ([[LogCapture.everyThread]]): another spec's lines would be its too
+      * (testing practices §2.6a). The scoped captures (`ids`, `onThread`) are not a hit.
+      */
+    val EveryThreadLog = refs("captures every thread's log lines (LogCapture.everyThread)") {
+      case Call("testkit/LogCapture$", "everyThread", _) => true
+    }
+
+    /** ScalikeJDBC's settings, the JVM's: its statement listeners (a count of every thread's statements) and its
+      * logs. [[Statements.onThread]], a count of the thread's own, is not a hit.
+      */
+    val ScalikeSettings = refs("sets ScalikeJDBC's JVM-wide statement listener or logging") {
+      case Call("scalikejdbc/GlobalSettings$", n, _) => n.endsWith("_$eq")
+    }
+
+    /** logback reset (as a Play app's start reconfigures it): every logger's level and appender. A context's `stop`
+      * is not a hit: a spec stops a context of its own (`ProductionConfigSpec`'s), never the JVM's.
+      */
+    val ResetsLogging = refs("resets logback's configuration") {
+      case Call("ch/qos/logback/classic/LoggerContext", "reset", _) => true
+    }
+
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler, RootJob, CleansEachExample)
+        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging)
   }
 
   private def describe(r: Ref): String = r match {
@@ -238,8 +267,12 @@ object SerialGroupSpec {
     "db/scalikejdbc/PlayTestDb", "db/scalikejdbc/AutoRollbackDb", "db/scalikejdbc/AutoRollbackMunitDb",
     "security/ProductionFilters", "testkit/CleanTablesEachExample")
 
-  /** The facilities' own helpers: a call into one is the hit, and what it does inside is not followed. */
-  private val Helpers: Set[String] = Set("db/scalikejdbc/LockWaits", "testkit/DbWrites", "testkit/AnotherRequest")
+  /** The facilities' own helpers: a call into one is the hit, and what it does inside is not followed; and the
+    * captures, whose JVM-wide hooks keep each block's own lines and statements (only `LogCapture.everyThread` is a
+    * hit).
+    */
+  private val Helpers: Set[String] = Set("db/scalikejdbc/LockWaits", "testkit/DbWrites", "testkit/AnotherRequest",
+    "testkit/LogCapture", "testkit/Statements")
 
   /** This guard: its facilities' routes and calls are what it looks for, not what it does. */
   private val Itself: Set[String] = Set("testkit/SerialGroupSpec")

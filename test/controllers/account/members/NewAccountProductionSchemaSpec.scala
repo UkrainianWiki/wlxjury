@@ -15,6 +15,7 @@ import scalikejdbc._
 import services.UserService
 import testkit.CleanTablesEachExample
 import testkit.Fixtures.adminContest
+import testkit.LogCapture
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup, Unique}
 
@@ -102,7 +103,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport w
           productionShape() // a new account fails, as on production before V98
           val lines = s"${existing.email}\nСергій Тестовий <$newTag>, User:Bad#name\n\n" +
             s"$plainNew\n${invitee.email}"
-          val (posted, log) = accountLog {
+          val (posted, log) = accountLog(LogCapture.everyThread) {
             val r = importUsers(mail, admin, contestId, lines, sendInvitation = true)
             status(r)
             r
@@ -192,7 +193,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport w
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failingFlag,
           app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
-        val (result, entries) = accountLogWithThrowables {
+        val (result, entries) = accountLogWithThrowables(LogCapture.everyThread) {
           val r = call(controller.saveUser(),
             FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))
               .withFormUrlEncodedBody("id" -> "0", "contest" -> contestId.toString, "fullname" -> "Flagged",

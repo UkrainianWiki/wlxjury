@@ -19,6 +19,7 @@ import services.{AccountJoin, AccountJoinHandler, AccountJoinMail, TestRoundServ
 import services.{AccountTokenService, ApiTokenService, DuplicateAccounts, ShareLinkService, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.TestData.addToContestCategory
 import testkit.{AccountTestSupport, AnotherRequest, AppDbSpec, RecordingMail, SerialGroup}
@@ -453,13 +454,15 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
         val ac = adminContest(contests = 2, alsoAdminOf = Seq(1), named = true)
         val (admin, contestId, otherId) = (ac.admin, ac.contests(0).getId, ac.contests(1).getId)
         val t = Unique.tag()
-        val k = person("Kept", Unique.email("kept", "example.org"), Some(contestId), "jury", wiki = Some("Shared Wiki"))
+        // the example's own wiki account: a "Shared Wiki" left here would show in WikiTakenPanelSpec's panels
+        val k =
+          person("Kept", Unique.email("kept", "example.org"), Some(contestId), "jury", wiki = Some(s"Shared Wiki$t"))
         val j = person("Joined", Unique.email("joined", "example.org"), Some(contestId), "organizer",
-          wiki = Some("shared_wiki"))
+          wiki = Some(s"shared_wiki$t"))
         UserContestJdbc.createMembership(j.getId, otherId, "jury")
         val other = person("Other", Unique.email("other", "example.org"), Some(contestId))
         sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${j.getId}".update()
-        UserIdentityJdbc.create(UserIdentity("wikimedia", s"w-j$t", j.getId, None, Some("Shared Wiki")))
+        UserIdentityJdbc.create(UserIdentity("wikimedia", s"w-j$t", j.getId, None, Some(s"Shared Wiki$t")))
         ApiTokenJdbc.create(k.getId, "k", s"hash-k$t", "pk", None)
         ApiTokenJdbc.create(j.getId, "j", s"hash-j$t", "pj", None)
         AccountTokenJdbc.create(k.getId, AccountTokenJdbc.Invitation, s"inv-k$t", k.email, Some(otherId), Some("jury"),
@@ -488,7 +491,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
 
         val mail = new RecordingMail
         val h = new TestJoin(mail)
-        val (outcome, log) = accountLog(serviceStart(h, admin, Some(contestId), k, j)._1)
+        val (outcome, log) = accountLog(LogCapture.everyThread)(serviceStart(h, admin, Some(contestId), k, j)._1)
         val job = startedJob(outcome)
         job.status === JobStatus.Done
         val st = AccountJoinHandler.stateOf(job)
@@ -514,7 +517,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
           otherId -> "jury")
         UserContestJdbc.findByUser(j.getId) must beEmpty
         // the CoI: the same name, verified by the joined account, so verified on the kept one
-        stored(k).wikiAccount === Some("Shared Wiki")
+        stored(k).wikiAccount === Some(s"Shared Wiki$t")
         stored(k).wikiAccountVerified must beTrue
         // retired: deleted, the email freed, sessions of both ended, tokens and links revoked
         val retired = stored(j)
@@ -752,7 +755,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
           FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
             .withSession(sessionFor(admin, Some(contestId)): _*))
           .get) === FORBIDDEN
-        val (abandoned, log) = accountLog {
+        val (abandoned, log) = accountLog(LogCapture.everyThread) {
           val r = route(app,
             FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
               .withSession(sessionFor(root, None): _*))
@@ -829,7 +832,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
           TestData.createAccountIn(User("P", Unique.email("p", "example.org"), None, Set("jury"), None, Some(contestId)))
         AccountTokenService.create(placeholder.getId, AccountTokenJdbc.Invitation, placeholder.email, Some(otherId),
           Some("jury"), admin.id)
-        val (_, providerLog) = accountLog {
+        val (_, providerLog) = accountLog(LogCapture.everyThread) {
           val other = heldJoinFor(root, placeholder, contestId)
           AccountTokenService.acceptByProvider[String](placeholder.getId, placeholder.email)((_, _) =>
             Right(())) ===
@@ -897,7 +900,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
         stuck.failure.map(_.key) === Some(AccountJoinHandler.PerformerKey)
         stored(j).deletedAt must beNone
         // Admin B retries through the job's page: finished for B
-        val (retried, log) = accountLog {
+        val (retried, log) = accountLog(LogCapture.everyThread) {
           val r = route(app,
             FakeRequest(POST, s"/admin/jobs/${held.id}/retry")
               .withSession(sessionFor(adminB, Some(contestId)): _*))

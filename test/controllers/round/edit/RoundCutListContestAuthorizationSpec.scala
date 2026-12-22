@@ -203,7 +203,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val both = account(Unique.email("both"), User.ADMIN_ROLE, a.id)
         TestData.addMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
         val crafted = reapply.filterNot(_._1 == "contest") :+ ("contest" -> b.id.toString)
-        val (answers, lines) = LogCapture.lines("security.authz")(
+        val (answers, lines) = LogCapture.ids(accounts = both.id).lines("security.authz")(
           Seq(a.id, b.id).map(current => answer(cutList(app, Some(both.email), Some(current), crafted)))
         )
         (answers === Seq.fill(2)("403 forbidden")) and (lines must haveSize(2)) and

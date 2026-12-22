@@ -94,7 +94,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
 
     "never put root's password hash in the SQL log, ScalikeJDBC's statement and failure logs on" in {
       testDbApp { implicit app =>
-        val (created, lines) = LogCapture.sql(status(post(form(): _*)))
+        val (created, lines) = LogCapture.everyThread.sql(status(post(form(): _*)))
         created === SEE_OTHER
         val hash = User.findByEmail("root@example.com").flatMap(_.password)
         (hash must haveSize(1)) and

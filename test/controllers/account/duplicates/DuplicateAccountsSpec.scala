@@ -10,6 +10,7 @@ import play.api.test._
 import services.DuplicateAccounts
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, Unique}
 
@@ -62,7 +63,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         val sameName = person("Anna Member", Unique.email("anna.same.name", "example.org"), contest.id)
         person("Solo", Unique.email("solo", "example.org"), contest.id, wiki = Some(s"Solo$n"))
 
-        val (r, lines) = accountLog {
+        val (r, lines) = accountLog(LogCapture.ids(accounts = admin.id)) {
           val r = page(admin, c)
           status(r)
           r
@@ -118,7 +119,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         val html = contentAsString(page(admin, id))
         html must contain("Keep separate from the others").and(contain("Keep all separate"))
 
-        val (r, lines) = accountLog {
+        val (r, lines) = accountLog(LogCapture.ids(accounts = admin.id)) {
           val r = keep(admin, contest.id, Seq(a, b, c), Some(a))
           status(r)
           r

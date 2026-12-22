@@ -182,7 +182,7 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
       withCommons(commons) { implicit app =>
         val (contest, admin) = fixture()
         val name = "Only a category"
-        val (down, logs) = LogCapture("services.imports.SourceName") {
+        val (down, logs) = LogCapture.everyThread("services.imports.SourceName") {
           val r = send(app, contest, admin, "source" -> name)
           (status(r), contentAsString(r))
         }
@@ -446,7 +446,7 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
       val empty = new FakeCommonsSource(Nil, names = names)
       withCommons(empty) { implicit app =>
         val (contest, admin) = fixture()
-        val (_, logs) = LogCapture("services.imports") {
+        val (_, logs) = LogCapture.everyThread("services.imports") {
           status(send(app, contest, admin, "source" -> "Category:Empty")) === SEE_OTHER
         }
         logs("services.imports").filter(_.startsWith("import_done ")) must contain(beMatching(

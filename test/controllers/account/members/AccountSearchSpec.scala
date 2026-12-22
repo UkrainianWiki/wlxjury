@@ -31,6 +31,7 @@ import services.{AccountNotices, LinkHost}
 import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup, Unique}
 
@@ -100,7 +101,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         val noEmail = person("Anna Without", "", None, password = None, wiki = Some("Without"))
         person("Bohdan", Unique.email("bohdan", "example.org"), Some(otherId))
 
-        val (r, lines) = accountLog {
+        val (r, lines) = accountLog(LogCapture.everyThread) {
           val r = search(admin, contestId, "  aNNa ")
           status(r)
           r
@@ -279,7 +280,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         ids(results(r)) === many.take(20).map(_.getId)
         (contentAsJson(r) \ "more").as[Boolean] must beTrue
 
-        val (short, lines) = accountLog {
+        val (short, lines) = accountLog(LogCapture.everyThread) {
           val s = search(admin, contestId, " bu ")
           status(s)
           s
@@ -549,7 +550,8 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         val contest = ContestJuryJdbc.findById(contestId).get
 
         // unticked: no mail, the notice in the tool, logged
-        val (joined, lines) = accountLog(service.addAccountToContest(admin, verified.getId, contest, "jury"))
+        val (joined, lines) =
+          accountLog(LogCapture.everyThread)(service.addAccountToContest(admin, verified.getId, contest, "jury"))
         joined.added must beAnInstanceOf[UserService.JoinedContest]
         joined.notice === UserService.SearchNotice.NotSent
         mail.sent must beEmpty
@@ -582,7 +584,8 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         // "No role": a membership, but nothing for its owner to open or do: no notice, no mail, ticked or not
         mail.sent.clear()
         val (noRoleAdd, noRoleLines) =
-          accountLog(service.addAccountToContest(unnamed, noRole.getId, contest, User.NO_ROLE, tellOwner = true))
+          accountLog(LogCapture.everyThread)(
+            service.addAccountToContest(unnamed, noRole.getId, contest, User.NO_ROLE, tellOwner = true))
         noRoleAdd.notice === UserService.SearchNotice.NoRole
         noRoleAdd.added must beAnInstanceOf[UserService.JoinedContest]
         UserContestJdbc.find(noRole.getId, contestId) must beSome(UserContest(noRole.getId, contestId, User.NO_ROLE))

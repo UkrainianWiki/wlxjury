@@ -15,6 +15,7 @@ import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.LogCapture
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -30,7 +31,10 @@ import scala.concurrent.duration.Duration
   * checked for every session write, and skipped only for a Bearer request without the
   * session cookie.
   */
-class ApiSpec extends AppDbSpec with JsonFormat {
+class ApiSpec extends AppDbSpec with JsonFormat with SerialGroup {
+
+  override protected def serialReason: String =
+    "asserts the api_token_refused lines, which name no account, and that no line of any logger shows a token"
 
   /** What [[setUp]] built: the two contests, the accounts' emails and the name of the contests the example
     * creates through the API, each the example's own.
@@ -111,7 +115,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
 
   /** `f`'s result and the lines logged meanwhile, at any logger, the API's and the tokens' DEBUG lines included. */
   private def withLog[T](f: => T): (T, Seq[String]) = {
-    val (result, events) = LogCapture.all("api", "services.ApiTokenService")(f)
+    val (result, events) = LogCapture.everyThread.all("api", "services.ApiTokenService")(f)
     (result, events.map(LogCapture.leveled))
   }
 

@@ -6,6 +6,7 @@ import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc}
 import scalikejdbc.DBSession
 import services.AccountTokenService
 import testkit.Fixtures.verifiedRoot
+import testkit.LogCapture
 import testkit.{AccountTestSupport, DbSpec}
 import testkit.{TestData, Unique}
 
@@ -23,7 +24,9 @@ class LastAdminGuardDbSpec extends DbSpec with AccountTestSupport {
       // no password: the provider's verified address accepts the link
       val b = account(Unique.email("b"), c.id, User.ADMIN_ROLE, password = None)
       invitation(b, "jury", b, c.getId)
-      val (accepted, log) = accountLog(AccountTokenService.acceptByProvider[String](b.getId, b.email)((_, _) => Right(())))
+      val (accepted, log) = accountLog(LogCapture.ids(contests = c.id, accounts = b.id))(
+        AccountTokenService.acceptByProvider[String](b.getId, b.email)((_, _) => Right(()))
+      )
       (accepted must beRight) and (role(b, c.getId) === Some(User.ADMIN_ROLE)) and (dropped(log, b, c.getId) must beTrue)
     }
 
@@ -31,8 +34,10 @@ class LastAdminGuardDbSpec extends DbSpec with AccountTestSupport {
       val c = newContest()
       val b = admin(Unique.email("b"), c.getId, verified = false)
       invitation(b, "jury", b, c.getId)
-      val (set, log) = accountLog(AccountTokenService.setPasswordByAdmin(verifiedRoot(), b.getId, c.id,
-        hash("a new secret 1"), wikimediaSignIn = false))
+      val (set, log) = accountLog(LogCapture.ids(contests = c.id, accounts = b.id))(
+        AccountTokenService.setPasswordByAdmin(verifiedRoot(), b.getId, c.id,
+          hash("a new secret 1"), wikimediaSignIn = false)
+      )
       (set must beRight) and (role(b, c.getId) === Some(User.ADMIN_ROLE)) and (dropped(log, b, c.getId) must beTrue)
     }
   }

@@ -148,22 +148,24 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
   /** `f`'s result and the lines logged meanwhile on `name`, as `LEVEL message`: INFO lines too (round.access), whatever
     * the test config's level.
     */
-  def withLog[T](name: String)(f: => T): (T, Seq[String]) = {
-    val (result, events) = LogCapture.events(name, Level.INFO)(f)
+  def withLog[T](whose: LogCapture.Capture, name: String)(f: => T): (T, Seq[String]) = {
+    val (result, events) = whose.events(name, Level.INFO)(f)
     (result, events.map(LogCapture.leveled))
   }
 
-  /** `field` is null with one error of `code`, whose reference is on exactly one `security.authz` line. */
-  def deniedAs(field: String, code: String)(result: => Future[Result]) = {
-    val (r, lines) = withLog("security.authz")(result)
+  /** `field` is null with one error of `code`, whose reference is on exactly one `security.authz` line of those
+    * `whose` keeps.
+    */
+  def deniedAs(whose: LogCapture.Capture)(field: String, code: String)(result: => Future[Result]) = {
+    val (r, lines) = withLog(whose, "security.authz")(result)
     val withRef = lines.filter(_.contains(s"ref=${reference(r)}"))
     (data(r, field) === JsNull) and (codes(r) === Seq(code)) and (withRef must haveSize(1)) and
       (withRef.head must startWith("WARN"))
   }
 
   /** `field` is null with `NOT_FOUND`, a reference, and no denial logged (a missing resource). */
-  def missingAs(field: String)(result: => Future[Result]) = {
-    val (r, lines) = withLog("security.authz")(result)
+  def missingAs(whose: LogCapture.Capture)(field: String)(result: => Future[Result]) = {
+    val (r, lines) = withLog(whose, "security.authz")(result)
     (data(r, field) === JsNull) and (codes(r) === Seq("NOT_FOUND")) and
       ((errors(r).head \ "extensions" \ "reference").asOpt[String] must beSome) and (lines must beEmpty)
   }

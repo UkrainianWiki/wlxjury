@@ -26,6 +26,7 @@ import services.{AccountTokenService, LinkHost, PasswordHasher}
 import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.LogCapture
 import testkit.SerialGroup
 import testkit.SignIn.sessionFor
 import testkit.TestData
@@ -122,7 +123,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         pickerHtml must contain(s"${ac.contests(3).name} 2025 in")
         pickerHtml must not(contain("id=\"add-from-form\""))
 
-        val (listed, listLines) = accountLog {
+        val (listed, listLines) = accountLog(LogCapture.everyThread) {
           val r = page(admin, contestId, s"&from=$otherId")
           status(r)
           r
@@ -215,7 +216,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         val wikiPassword =
           person("Wiki Password", "", Some(otherId), "board", verified = false, wiki = Some("WikiPassword"))
 
-        val (r, lines) = accountLog {
+        val (r, lines) = accountLog(LogCapture.everyThread) {
           val r = add(admin, contestId, otherId.toString,
             Seq(verified.getId -> "organizer", unverified.getId -> "jury",
               member.getId -> "admin", wikiOnly.getId -> "jury", wikiPassword.getId -> "jury")
@@ -433,7 +434,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
           status(add(admin, contestId, from, Seq(in30.getId.toString -> "jury"))) === NOT_FOUND
         }
         // a member of another contest, with a member of the source: nobody is added
-        val (forged, lines) = accountLog {
+        val (forged, lines) = accountLog(LogCapture.everyThread) {
           val r =
             add(admin, contestId, otherId.toString, Seq(inSource.getId.toString -> "jury", in40.getId.toString -> "jury"))
           status(r)
@@ -827,7 +828,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
       testDbApp { implicit app =>
         val bothEmail = Unique.email("both")
         val Seq(contestId, sourceId) = newContests(2).map(_.getId)
-        val ((outcome, message), lines) = accountLog(matrix(contestId, sourceId,
+        val ((outcome, message), lines) = accountLog(LogCapture.everyThread)(matrix(contestId, sourceId,
           join(person("Admin Both", bothEmail, Some(contestId), "admin"), sourceId, "admin")))
         outcome === expected
         message must contain("Joined the contest: 20. Invited, as their email address isn't verified yet")
@@ -1153,7 +1154,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
               case UserService.JoinedContest(u, m) => UserService.JoinedContest(u.copy(id = None), m)
               case other                           => other
             }))
-        val (outcome, lines) = accountLog(AddFromContest.add(failing, admin, source, contest,
+        val (outcome, lines) = accountLog(LogCapture.everyThread)(AddFromContest.add(failing, admin, source, contest,
           Seq(anna.getId -> "jury"), sendInvitation = false))
         (outcome.joined, outcome.skippedCount, outcome.reference.nonEmpty) === ((1, 0, true))
         UserContestJdbc.find(anna.getId, contestId) must beSome(UserContest(anna.getId, contestId, "jury"))

@@ -8,7 +8,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AppDbSpec, RoundPhaseFixtures, SerialGroup}
 
 import scala.collection.mutable.ListBuffer
 
@@ -17,7 +17,10 @@ import scala.collection.mutable.ListBuffer
   * many rounds; the Rounds page reads them so. The readings' values, on the database alone, are [[RoundPhasesSpec]]'s;
   * here, their statements and the pages that read them.
   */
-class RoundPhasesBatchSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundPhasesBatchSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
+
+  override protected def serialReason: String =
+    "counts the statements of requests to the app, run on its threads, by ScalikeJDBC's JVM-wide listener"
 
   import RoundPhasesBatchFixture.twentyRounds
 

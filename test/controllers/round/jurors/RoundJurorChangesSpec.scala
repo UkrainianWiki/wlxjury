@@ -44,7 +44,7 @@ class RoundJurorChangesSpec extends AppDbSpec with SerialGroup {
     "be logged on stop and on start again, with an entry each, and none for an admin who doesn't judge it" in {
       testDbApp { app =>
         val f = fixture()
-        val (codes, logs) = LogCapture("security.authz") {
+        val (codes, logs) = LogCapture.everyThread("security.authz") {
           Seq(
             status(setRound(app, f.adminJ, f.round, active = false)),
             status(setRound(app, f.adminJ, f.round, active = true)),

@@ -51,7 +51,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
   /** Each page without `contestId` is denied, logged with the session's contest as the target. */
   private def deniedInCurrentContest(user: User, currentContest: Long, reason: String)(implicit app: Application) =
     pages.foreach { path =>
-      val (result, log) = LogCapture.lines("security.authz") {
+      val (result, log) = LogCapture.ids(accounts = user.id).lines("security.authz") {
         val result = get(path, user, Some(currentContest))
         status(result)
         result
@@ -161,7 +161,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
         val f = fixture()
         val nobody = memberOf(Unique.email("nobody"))
         pages.foreach { path =>
-          val (result, log) = LogCapture.lines("security.authz") {
+          val (result, log) = LogCapture.ids(accounts = nobody.id).lines("security.authz") {
             val result = get(path, nobody, None)
             status(result)
             result
@@ -203,7 +203,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
         val f = fixture()
         val ann = f.ann
         pages.foreach { path =>
-          val (result, log) = LogCapture.lines("security.authz") {
+          val (result, log) = LogCapture.ids(accounts = ann.id).lines("security.authz") {
             val result = get(s"$path?contestId=${f.thirty}", ann, Some(f.ten))
             status(result)
             result

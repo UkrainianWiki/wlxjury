@@ -149,7 +149,7 @@ class RoundSourcePreviewReadSpec extends ReadOnlyFixtureSpec[RoundSourcePreviews
           val required = app.injector.instanceOf[MessagesApi]
             .preferred(Seq(Lang("en")))("round.source.mode.required")
           val body = narrowed.filterNot(p => p._1 == "sourceMode" || p._1 == "sourceControlsShown")
-          val (result, lines) = LogCapture("support.event") {
+          val (result, lines) = LogCapture.everyThread("support.event") {
             val res = post(app, Some(f.email("admin")), submit(r), body: _*)
             status(res)
             res
