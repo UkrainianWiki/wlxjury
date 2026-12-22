@@ -889,7 +889,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         mail.sent must beEmpty
 
         val (_, token) = TestData.createLink(juror.getId, AccountTokenJdbc.PasswordReset, juror.email)
-        sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND".update.apply()
+        sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(token)}"
+          .update.apply() === 1
         status(accept(token, "new-password")) === NOT_FOUND
         User.login(jurorEmail, "old-password") must beSome
       }

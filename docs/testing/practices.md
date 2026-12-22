@@ -1198,10 +1198,11 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   fork (§2.5): `sbt "show Test/testGrouping"` lists each fork's specs in their order (`fork-<n>`;
   its JVM has `-Dwlxjury.test.fork=<n>`).
 - **Another order, to find such a dependency before a merge does:** `-Dwlxjury.test.order=reverse` or
-  `=shuffle:<seed>` (a seeded shuffle, the same for the same seed and specs; `TestForks.order`) orders the
-  specs inside each fork's group; unset, they keep sbt's order. `testOnly` runs its patterns in the order
-  given, each pattern's specs in that order, so a run of several patterns also reverses or shuffles their
-  list. Since the cleanup runs once per fork
+  `=shuffle:<seed>` (a seeded shuffle, the same for the same seed and specs; `TestForks.inForkOrder`) orders
+  the specs inside each fork's group, the serial group's and the others each, the serial ones still first;
+  unset, they keep sbt's order. A `testOnly` of several patterns runs pattern by pattern, in the order given,
+  so the option reorders only the specs within each pattern: such a run also reverses or shuffles the
+  patterns' list. Since the cleanup runs once per fork
   (§2.1a), a spec that passes only after another (its fixed unique value inserted first, its whole-table
   count after a cleaning spec) fails in one of these: a change that moves specs off the cleanup runs the
   affected chunks once reversed and once shuffled.

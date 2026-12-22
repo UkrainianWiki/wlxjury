@@ -765,13 +765,9 @@ Test / testGrouping := {
   // the specs' order inside each group: -Dwlxjury.test.order=reverse|shuffle:<seed> (testing practices §8.5),
   // the serial group's and the others' each, the serial specs still first
   val orderSetting = sys.props.get(wlxjury.build.TestForks.OrderProperty)
-  def ordered(tests: Seq[TestDefinition]): Seq[TestDefinition] = {
-    def inOrder(part: Seq[TestDefinition]) =
-      wlxjury.build.TestForks.order(part, (t: TestDefinition) => t.name, orderSetting)
-        .fold(message => throw new MessageOnlyException(message), identity)
-    val (first, rest) = tests.partition(t => serial(t.name))
-    inOrder(first) ++ inOrder(rest)
-  }
+  def ordered(tests: Seq[TestDefinition]): Seq[TestDefinition] =
+    wlxjury.build.TestForks.inForkOrder(tests, (t: TestDefinition) => t.name, serial, orderSetting)
+      .fold(message => throw new MessageOnlyException(message), identity)
   orderSetting.filter(_.trim.nonEmpty).foreach(o => log.info(s"Specs ordered in each fork: $o"))
   if (!withPlans)
     log.info("QueryPlanSpec left out: -Dwlxjury.query-plans=true runs it (testing practices §4.5)")

@@ -277,6 +277,19 @@ object TestForks {
     first ++ rest
   }
 
+  /** A fork's specs in the order it runs them under `-Dwlxjury.test.order` (`setting`): the serial group's first,
+    * then the others, each part put in that order on its own ([[order]]), so the serial specs stay first whatever
+    * the order.
+    */
+  def inForkOrder[T](tests: Seq[T], name: T => String, serial: String => Boolean, setting: Option[String])
+      : Either[String, Seq[T]] = {
+    val (first, rest) = tests.partition(t => serial(name(t)))
+    for {
+      firstOrdered <- order(first, name, setting)
+      restOrdered <- order(rest, name, setting)
+    } yield firstOrdered ++ restOrdered
+  }
+
   /** The expected seconds of each group, for the build's log line. */
   def groupSeconds(groups: Seq[Seq[String]], durations: Map[String, Double]): Seq[Double] = {
     val seconds = secondsOf(durations)

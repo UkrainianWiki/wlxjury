@@ -222,6 +222,18 @@ class TestForksSpec extends Specification {
     "leave a fork without a serial spec as it was" in {
       TestForks.serialFirst(Seq("c", "a", "b"), Set("s")) === Seq("c", "a", "b")
     }
+    "keep the serial group's specs first, reversed or shuffled, each part in that order on its own" in {
+      val fork = Seq("s1", "s2", "s3", "a", "b", "c", "d")
+      val serial = Set("s1", "s2", "s3")
+      def inOrder(setting: String) = TestForks.inForkOrder(fork, identity[String], serial, Some(setting))
+      val shuffled = inOrder("shuffle:42").toOption.get
+      (inOrder("reverse") === Right(Seq("s3", "s2", "s1", "d", "c", "b", "a"))) and
+        (shuffled.take(3).toSet === serial) and (shuffled.drop(3).sorted === Seq("a", "b", "c", "d")) and
+        (Seq("shuffle:1", "shuffle:7", "shuffle:20261222").map(s => inOrder(s).map(_.take(3).toSet)) ===
+          Seq.fill(3)(Right(serial))) and
+        (TestForks.inForkOrder(fork, identity[String], serial, None) === Right(fork)) and
+        (TestForks.inForkOrder(fork, identity[String], serial, Some("random")).isLeft must beTrue)
+    }
   }
 
   "the durations file" should {

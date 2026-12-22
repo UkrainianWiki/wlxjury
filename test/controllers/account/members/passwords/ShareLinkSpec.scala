@@ -258,7 +258,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val juror = account(jurorEmail, Some(contestId), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
         val Seq(token) = linksIn(shareReset(mail, root, juror.getId, None))
-        sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND".update.apply()
+        sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(token)}"
+          .update.apply() === 1
         status(accept(token, "new-password")) === NOT_FOUND
         editPage(mail, root, juror.getId, Some(contestId)) must contain("link-expired")
         User.login(jurorEmail, "old-password") must beSome

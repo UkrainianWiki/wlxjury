@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext}
 import services.{GalleryService, RoundService, TestRoundServices}
+import testkit.CleanTablesEachExample
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
@@ -30,9 +31,12 @@ import scala.util.Try
   * resume, cancel and restart, the round's visibility, the previous rounds' freezing,
   * criteria rates, and equivalence with the in-memory path (DistributeImages).
   */
-class RoundDistributionJobSpec extends DbSpec with AfterEach with SerialGroup {
+class RoundDistributionJobSpec extends DbSpec with AfterEach with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
-    "runs another request on a thread of its own, runs its work on threads of its own and starts or polls a job scheduler, which reads every job"
+    "runs another request on a thread of its own, runs its work on threads of its own and starts or polls a job scheduler, which reads every job, and empties the tables before each example"
+
+  override protected def cleanTablesReason: String =
+    "the scheduler polls the whole job table: it would claim the jobs that other specs leave queued, and a running one whose heartbeat went stale"
 
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
@@ -913,7 +917,9 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach with SerialGroup {
       jobOf(roundId).status === JobStatus.Running // its instance "died" holding it
       pageIds(roundId).size === 6
       roundDao.findById(prev.getId).get.active must beFalse // still frozen
-      sql"UPDATE job SET heartbeat_at = NOW(3) - INTERVAL 5 MINUTE".update()(AutoSession)
+      // its own job's heartbeat stale, as a dead instance leaves it
+      sql"UPDATE job SET heartbeat_at = NOW(3) - INTERVAL 5 MINUTE WHERE id = ${jobOf(roundId).id}".update()(
+        AutoSession) === 1
 
       val (_, scheduler) = backgroundService(new TestHandler(chunkRows = 3))
       val fill = jobOf(roundId).id

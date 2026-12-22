@@ -46,6 +46,14 @@ class SerialGroupSpec extends Specification {
       bad.sorted must beEmpty
     }
 
+    "find no cleanup reason of its own in a shared base, which the scan doesn't follow" in {
+      // a `cleanTablesReason` there would make each spec on the base clean before every example, unseen
+      def ownReason(owner: String) = ClassRefs.testClasses.get(owner)
+        .flatMap(_.method("cleanTablesReason", "()Ljava/lang/String;")).filterNot(_.isAbstract)
+      (Shared.toSeq.sorted.filter(ownReason(_).nonEmpty) must beEmpty) and
+        (ownReason("db/scalikejdbc/image/ImageSpec") must beSome)
+    }
+
     "find the facilities in the real specs and fixtures (it is not vacuous)" in {
       val labels = specs.flatMap(scan.facilities(_).keys).toSet
       (specs.size must beGreaterThan(400)) and
