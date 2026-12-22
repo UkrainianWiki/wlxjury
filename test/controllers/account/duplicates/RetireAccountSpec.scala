@@ -17,6 +17,8 @@ import scalikejdbc._
 import services.{AccountRetirement, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.LogCapture
+import testkit.SerialGroup
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 import testkit.{TestData, Unique}
@@ -32,7 +34,10 @@ import scala.jdk.CollectionConverters._
   * `security.account` lines, and the races with `round_user` inserts (round creation and adding a
   * juror skip or refuse a retired account; a retirement after an assignment is refused).
   */
-class RetireAccountSpec extends AppDbSpec with AccountTestSupport with BeforeEach {
+class RetireAccountSpec extends AppDbSpec with AccountTestSupport with BeforeEach with SerialGroup {
+
+  override protected def serialReason: String =
+    "asserts that no security.account line of the app's threads names the retired account's email"
 
   // the example's names (testing practices §1.9a): its wiki accounts and its edited account's name, which the
   // search and the conflict-of-interest map read among every account; other examples' accounts stay (§2.1a)
@@ -108,7 +113,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport with BeforeEac
         val unticked = submitted(add)
         unticked.map(_._1).toSet === Set("csrfToken", "accountId", "role")
 
-        val (r, lines) = accountLog {
+        val (r, lines) = accountLog(LogCapture.everyThread) {
           val r = addExisting(admin, c, unticked :+ ("retireAccountId" -> edited.getId.toString), mail)
           status(r)
           r

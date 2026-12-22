@@ -325,7 +325,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       import w._
       val (contest, jurors) = setUp()
       commons.failCounts = 1
-      val (round, logged) = LogCapture(classOf[RoundDistributionHandler].getName)(
+      val (round, logged) = LogCapture.onThread(classOf[RoundDistributionHandler].getName)(
         submit(categoryRound(contest), jurors))
       val counting = fills(round.getId).head
       val reference = counting.failure.flatMap(_.reference)

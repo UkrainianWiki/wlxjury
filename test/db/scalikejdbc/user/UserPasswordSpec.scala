@@ -27,7 +27,7 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
 
   /** The log events (WARN and up, as the root logger passes them) while `body` runs, each with its exception. */
   private def logged[A](body: => A): (A, Seq[String]) = {
-    val (result, events) = LogCapture.all()(body)
+    val (result, events) = LogCapture.everyThread.all()(body)
     (result, events.map(LogCapture.withException))
   }
 
@@ -76,7 +76,7 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
       // config, as the test config does), an ordinary session logs the value, when the statement
       // runs and when it fails
       val stored1 = "STORED-" + "y" * 20
-      val (control, controlLines) = LogCapture.sql {
+      val (control, controlLines) = LogCapture.everyThread.sql {
         sql"UPDATE users SET password = $stored1 WHERE id = ${user.getId}".update.apply()
         Try(sql"UPDATE users SET password = $marker WHERE id = ${user.getId}".update.apply())
       }
@@ -85,7 +85,7 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
       controlLines.exists(_.contains("MARKER-")) must beTrue
 
       val stored2 = "STORED-" + "z" * 20
-      val (failed, lines) = LogCapture.sql {
+      val (failed, lines) = LogCapture.everyThread.sql {
         PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, stored2))
         Try(PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, marker)))
       }
@@ -94,12 +94,13 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
       lines.filter(l => l.contains("MARKER-") || l.contains("STORED-")) must beEmpty
 
       val (replaced, replaceLines) =
-        LogCapture.sql(Try(PoolTxRunner.quiet.autoCommit(implicit q => User.replaceHash(user.getId, stored2, marker))))
+        LogCapture.everyThread.sql(
+          Try(PoolTxRunner.quiet.autoCommit(implicit q => User.replaceHash(user.getId, stored2, marker))))
       replaced.isFailure must beTrue
       replaceLines.filter(_.contains("MARKER-")) must beEmpty
 
       val (created, createLines) =
-        LogCapture.sql(Try(TestData.createAccount(User("B", Unique.email("b"), password = Some(marker)))))
+        LogCapture.everyThread.sql(Try(TestData.createAccount(User("B", Unique.email("b"), password = Some(marker)))))
       created.isFailure must beTrue
       createLines.filter(_.contains("MARKER-")) must beEmpty
 

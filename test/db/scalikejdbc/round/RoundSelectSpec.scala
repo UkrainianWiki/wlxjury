@@ -4,10 +4,10 @@ package round
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.Statements
 import testkit.TestData
 
 import java.time.ZonedDateTime
-import scala.collection.mutable.Buffer
 
 /** The `Round` mapper's finders read the `round` table alone, as in production.
   *
@@ -23,14 +23,10 @@ import scala.collection.mutable.Buffer
   */
 class RoundSelectSpec extends DbSpec {
 
-  /** The statements `body` runs, as ScalikeJDBC reports them. */
+  /** The statements `body` runs on this thread, as ScalikeJDBC reports them. */
   private def statements[T](body: => T): (T, Seq[String]) = {
-    val seen = Buffer.empty[String]
-    val previous = GlobalSettings.queryCompletionListener
-    GlobalSettings.queryCompletionListener =
-      (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
-    try (body, seen.synchronized(seen.toList))
-    finally GlobalSettings.queryCompletionListener = previous
+    val (result, seen) = Statements.onThread(body)
+    (result, seen.map(_.sql))
   }
 
   private def diskTables(implicit s: DBSession): Long =

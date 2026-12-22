@@ -128,7 +128,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
         val signedIn = signIn(app, email)
         // a stale sign-in tab on a shared computer: another person's credentials, with that
         // page's token in the form and none in the session the first sign-in made
-        val (repost, logs) = LogCapture("CsrfErrorHandler") {
+        val (repost, logs) = LogCapture.ids(contests = contest.id, accounts = first.id)("CsrfErrorHandler") {
           val result = route(app,
             request(POST, "/auth", session(signedIn))
               .withFormUrlEncodedBody("login" -> second.email, "password" -> "other-secret",

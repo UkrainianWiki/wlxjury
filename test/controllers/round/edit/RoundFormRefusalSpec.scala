@@ -106,10 +106,10 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with Serial
 
   private def open(page: Document, collapse: String): Boolean = page.getElementById(collapse).hasClass("show")
 
-  private def errorsLogged[T](f: => T): (T, Seq[String]) = LogCapture.errors(f)
+  private def errorsLogged[T](f: => T): (T, Seq[String]) = LogCapture.everyThread.errors(f)
 
   private def supportLines[T](f: => T): (T, Seq[String]) = {
-    val (result, lines) = LogCapture("support.event")(f)
+    val (result, lines) = LogCapture.everyThread("support.event")(f)
     (result, lines("support.event"))
   }
 

@@ -94,17 +94,19 @@ trait AccountTestSupport {
       wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(ZonedDateTime.now) else None,
       wikiAccountVerifiedAt = if (wikiVerified) Some(ZonedDateTime.now) else None))
 
-  /** The lines a `security.account` logger wrote while `f` ran. */
-  def accountLog[T](f: => T): (T, Seq[String]) = {
-    val (result, entries) = accountLogWithThrowables(f)
+  /** The lines a `security.account` logger wrote while `f` ran, kept by `whose` ([[LogCapture]]: the example's ids,
+    * or every thread's in a serial spec).
+    */
+  def accountLog[T](whose: LogCapture.Capture)(f: => T): (T, Seq[String]) = {
+    val (result, entries) = accountLogWithThrowables(whose)(f)
     (result, entries.map(_._1))
   }
 
   /** The lines a `security.account` logger wrote while `f` ran, each with the exception logged
     * with it as the log file shows it (its stack trace, causes and suppressed ones), if any.
     */
-  def accountLogWithThrowables[T](f: => T): (T, Seq[(String, Option[String])]) = {
-    val (result, events) = LogCapture.events("security.account")(f)
+  def accountLogWithThrowables[T](whose: LogCapture.Capture)(f: => T): (T, Seq[(String, Option[String])]) = {
+    val (result, events) = whose.events("security.account")(f)
     (result,
       events.map(e =>
         e.getFormattedMessage -> Option(e.getThrowableProxy).map(ThrowableProxyUtil.asString)))

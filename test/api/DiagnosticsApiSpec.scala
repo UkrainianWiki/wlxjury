@@ -101,7 +101,7 @@ class DiagnosticsApiSpec extends AppDbSpec with SerialGroup with CleanTablesEach
         val otherAdmin = cast.otherAdmin
         val refused = Seq(cast.organizer, cast.juror, cast.inactive.get).map(_ -> n.contest.id) ++
           Seq(otherAdmin -> otherContest.id, otherAdmin -> n.contest.id)
-        val (_, logs) = LogCapture("security.authz") {
+        val (_, logs) = LogCapture.everyThread("security.authz") {
           forall(refused) { case (user, current) =>
             val r = get(app, s"/api/contests/$id/health", as = Some(user), current = current)
             status(r) === FORBIDDEN
@@ -124,7 +124,8 @@ class DiagnosticsApiSpec extends AppDbSpec with SerialGroup with CleanTablesEach
         val id = n.contest.getId
         sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $id".update.apply()
         val (r, logs) =
-          LogCapture("security.authz")(get(app, s"/api/contests/$id/health", as = Some(n.admin), current = n.contest.id))
+          LogCapture.everyThread("security.authz")(
+            get(app, s"/api/contests/$id/health", as = Some(n.admin), current = n.contest.id))
         status(r) === FORBIDDEN
         logs("security.authz").exists(_.contains("reason=contest_retired")) must beTrue
         val asRoot = get(app, s"/api/contests/$id/health", as = Some(root()))
@@ -200,7 +201,8 @@ class DiagnosticsApiSpec extends AppDbSpec with SerialGroup with CleanTablesEach
         val n = HealthFixtures.nepal()
         status(get(app, "/api/diagnostics/recent")) === UNAUTHORIZED
         val (r, logs) =
-          LogCapture("security.authz")(get(app, "/api/diagnostics/recent", as = Some(n.admin), current = n.contest.id))
+          LogCapture.everyThread("security.authz")(
+            get(app, "/api/diagnostics/recent", as = Some(n.admin), current = n.contest.id))
         status(r) === FORBIDDEN
         logs("security.authz").exists(_.contains("requiredRoles=\"root\"")) must beTrue
         val rootUser = root()

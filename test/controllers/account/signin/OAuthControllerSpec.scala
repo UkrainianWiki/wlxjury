@@ -19,6 +19,7 @@ import services.AccountTokenService
 import services.oauth._
 import services.{LinkHost, UserService}
 import testkit.Fixtures.verifiedRoot
+import testkit.LogCapture
 import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 import testkit.{SerialGroup, TestData}
@@ -317,7 +318,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         val root = account(Unique.email("root.person", "gmail.com"), None, "jury", verified = true, root = true)
         google.profile = googleProfile(subj("g-root"), root.email)
 
-        val (result, lines) = accountLog(await(signIn("google", good)))
+        val (result, lines) = accountLog(LogCapture.everyThread)(await(signIn("google", good)))
 
         actsAs(sessionOf(Future.successful(result))) === Some(root.getId)
         UserIdentityJdbc.find("google", subj("g-root")).map(_.userId) === Some(root.getId)

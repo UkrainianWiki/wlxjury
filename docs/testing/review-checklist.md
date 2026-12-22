@@ -37,8 +37,14 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] The spec seeds what it reads; a raw `INSERT INTO vote` keeps `round_image` (§2.5).
 - [ ] A new example that fakes only Commons, the monument lists or a category's files does it on
   the shared app (`testDbAppFaking`), not on an app of its own (§2.6).
+- [ ] A log capture keeps the example's own lines: `LogCapture.ids(…)` with the ids its lines carry, or
+  `onThread` for work on the block's thread; a statement count is `Statements.onThread`. A negative or exact
+  assertion on a scoped capture is about a line that always names one of the ids, shown by a mutation (the line
+  logged with the example's id fails it); one about a line that may carry none, or about every line, is on
+  `LogCapture.everyThread` in a serial spec (§2.6a).
 - [ ] A spec that locks, runs DDL, starts threads, opens a connection of its own, swaps the pool, builds an
-  app of its own, cleans the tables inside an example or reads the whole server extends
+  app of its own, captures every thread's log lines, sets ScalikeJDBC's settings (a request's statement count),
+  resets logback, cleans the tables inside an example or reads the whole server extends
   `testkit.SerialGroup` with a one-line reason (`SerialGroupSpec` holds the list to the code); a long spec with
   one such example moves it to a spec of its own rather than making all its examples serial (§2.7).
 - [ ] A new specs2 spec says `sequential` (through its base, or in its body if it extends `Specification` or

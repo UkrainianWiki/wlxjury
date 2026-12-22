@@ -385,7 +385,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         TestData.setRole(juror.getId, juror.contestId.get, "organizer")
 
         // the gallery's tiles and stars: a JSON 403 with the denial's reference, logged
-        val (inGallery, lines) = LogCapture.lines("security.authz") {
+        val (inGallery, lines) = LogCapture.ids(accounts = juror.id).lines("security.authz") {
           val result = gallery(app, rated, juror, 5)
           (status(result), contentAsJson(result))
         }
@@ -728,7 +728,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
           PoolTxRunner)
 
-        val (answers, logged) = LogCapture.lines("security.authz") {
+        val (answers, logged) = LogCapture.ids(accounts = admin.id).lines("security.authz") {
           for (id <- Seq(job.id, missing)) yield {
             val polled = controller.status(id).apply(sessionRequest(GET, s"/admin/jobs/$id", admin.email)).run()
             val cancelled =

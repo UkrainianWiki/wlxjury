@@ -13,6 +13,8 @@ import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
+import testkit.LogCapture
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
@@ -27,7 +29,13 @@ import scala.concurrent.Future
   * after votes changed, a cursor refused and the page size clamped, and a series grant from a session
   * and a token. The examples that only read are [[GraphQLRoundsReadSpec]]'s.
   */
-class GraphQLRoundsSpec extends AppDbSpec {
+class GraphQLRoundsSpec extends AppDbSpec with SerialGroup {
+
+  override protected def serialReason: String =
+    "counts the lines with a denial's reference, which an authorization_denied_repeated line names with no id"
+
+  /** The lines of every thread: the spec is serial. */
+  private val Every = LogCapture.everyThread
 
   import GraphQLRoundsFixture.{
     account,
@@ -97,14 +105,14 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "answer another contest's round, an inactive member's and a missing round as NOT_FOUND, the denials logged" in {
       testDbApp { app =>
         val f = setUp()
-        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.outsiderEmail, f.binary))
-        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.adminEmail, f.otherRound))
-        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.inactiveEmail, f.binary))
-        missingAs("roundStat")(f.stat(app, f.adminEmail, 999999))
-        missingAs("roundStat")(f.gql(app, statQuery, f.adminEmail, Json.obj("id" -> "x")))
+        deniedAs(Every)("roundStat", "NOT_FOUND")(f.stat(app, f.outsiderEmail, f.binary))
+        deniedAs(Every)("roundStat", "NOT_FOUND")(f.stat(app, f.adminEmail, f.otherRound))
+        deniedAs(Every)("roundStat", "NOT_FOUND")(f.stat(app, f.inactiveEmail, f.binary))
+        missingAs(Every)("roundStat")(f.stat(app, f.adminEmail, 999999))
+        missingAs(Every)("roundStat")(f.gql(app, statQuery, f.adminEmail, Json.obj("id" -> "x")))
         // a deleted round is a missing one
         sql"UPDATE round SET deleted_at = NOW() WHERE id = ${f.rated}".update.apply()
-        missingAs("roundStat")(f.stat(app, f.adminEmail, f.rated))
+        missingAs(Every)("roundStat")(f.stat(app, f.adminEmail, f.rated))
       }
     }
   }
@@ -174,8 +182,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "get no series reach through a personal token: NOT_FOUND, logged" in {
       testDbApp { app =>
         val s = seriesSetUp()
-        deniedAs("roundStat", "NOT_FOUND")(asToken(app, s.seriesAdmin, statQuery, Json.obj("id" -> s.free.toString)))
-        deniedAs("round", "NOT_FOUND")(asToken(app, s.seriesAdmin, roundQuery(s.free)))
+        deniedAs(Every)("roundStat", "NOT_FOUND")(
+          asToken(app, s.seriesAdmin, statQuery, Json.obj("id" -> s.free.toString)))
+        deniedAs(Every)("round", "NOT_FOUND")(asToken(app, s.seriesAdmin, roundQuery(s.free)))
       }
     }
   }
@@ -315,7 +324,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
           Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
         TestData.insertVotes(Seq(Vote(f.file(1), organizer.getId, f.binary, 1)))
         ratesOf(f.images(app, f.organizerEmail, f.binary)) === Seq(f.file(1) -> 1)
-        deniedAs("roundImages", "FORBIDDEN")(f.images(app, f.organizerEmail, f.binary, user = Some(userId(f.jurorAEmail))))
+        deniedAs(Every)("roundImages", "FORBIDDEN")(
+          f.images(app, f.organizerEmail, f.binary, user = Some(userId(f.jurorAEmail))))
         sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply()
         ratesOf(f.images(app, f.organizerEmail, f.binary, user = Some(userId(f.jurorAEmail)))).size === 6
       }
@@ -326,7 +336,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val f = setUp()
         sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(f.jurorBEmail)}".update.apply()
         def state(as: String, round: Long) = {
-          val ((r, authz), access) = withLog("round.access")(withLog("security.authz")(f.images(app, as, round)))
+          val ((r, authz), access) =
+            withLog(Every, "round.access")(withLog(Every, "security.authz")(f.images(app, as, round)))
           (data(r, "roundImages") === JsNull) and (codes(r) === Seq("CONFLICT")) and
             (messages(r) === Seq("round_closed")) and
             (authz must beEmpty) and (access must haveSize(1)) and
@@ -348,10 +359,10 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val f = setUp()
         sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${f.contest}".update.apply()
         val a = Some(userId(f.jurorAEmail))
-        deniedAs("round", "NOT_FOUND")(f.gql(app, roundQuery(f.binary), f.adminEmail))
-        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.adminEmail, f.binary))
-        deniedAs("roundImages", "NOT_FOUND")(f.images(app, f.adminEmail, f.binary, user = a))
-        deniedAs("roundImages", "NOT_FOUND")(f.images(app, f.jurorAEmail, f.binary))
+        deniedAs(Every)("round", "NOT_FOUND")(f.gql(app, roundQuery(f.binary), f.adminEmail))
+        deniedAs(Every)("roundStat", "NOT_FOUND")(f.stat(app, f.adminEmail, f.binary))
+        deniedAs(Every)("roundImages", "NOT_FOUND")(f.images(app, f.adminEmail, f.binary, user = a))
+        deniedAs(Every)("roundImages", "NOT_FOUND")(f.images(app, f.jurorAEmail, f.binary))
         (data(f.gql(app, roundQuery(f.binary), f.rootEmail), "round") \ "id").as[String] === f.binary.toString
         (data(f.stat(app, f.rootEmail, f.binary), "roundStat") \ "totalFiles").as[Int] === 6
         ratesOf(f.images(app, f.rootEmail, f.binary, user = a)).size === 6
@@ -362,10 +373,10 @@ class GraphQLRoundsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         sql"UPDATE round SET deleted_at = NOW() WHERE id = ${f.binary}".update.apply()
-        missingAs("round")(f.gql(app, roundQuery(f.binary), f.adminEmail))
-        missingAs("roundImages")(f.images(app, f.jurorAEmail, f.binary))
-        missingAs("roundImages")(f.images(app, f.adminEmail, f.binary, user = Some(userId(f.jurorAEmail))))
-        missingAs("image")(
+        missingAs(Every)("round")(f.gql(app, roundQuery(f.binary), f.adminEmail))
+        missingAs(Every)("roundImages")(f.images(app, f.jurorAEmail, f.binary))
+        missingAs(Every)("roundImages")(f.images(app, f.adminEmail, f.binary, user = Some(userId(f.jurorAEmail))))
+        missingAs(Every)("image")(
           f.gql(app, imageQuery, f.jurorAEmail, Json.obj("r" -> f.binary.toString, "p" -> f.file(1).toString)))
       }
     }
@@ -411,13 +422,13 @@ class GraphQLRoundsSpec extends AppDbSpec {
         TestData.insertVotes(Seq(Vote(f.file(1), root.getId, f.binary, -1), Vote(f.file(1), organizer.getId, f.binary, 1)))
         val a = userId(f.jurorAEmail)
         ratesOf(f.images(app, f.rootEmail, f.binary)) === Seq(f.file(1) -> -1)
-        deniedAs("roundImages", "FORBIDDEN")(f.images(app, f.rootEmail, f.binary, user = Some(a)))
+        deniedAs(Every)("roundImages", "FORBIDDEN")(f.images(app, f.rootEmail, f.binary, user = Some(a)))
         def image(as: String, user: Option[Long]) = f.gql(app, imageQuery, as,
           Json.obj("r" -> f.binary.toString, "p" -> f.file(1).toString) ++ user.fold(Json.obj())(u =>
             Json.obj("u" -> u.toString)))
         (data(image(f.organizerEmail, None), "image") \ "vote" \ "rate").as[Int] === 1
-        deniedAs("image", "FORBIDDEN")(image(f.organizerEmail, Some(a)))
-        deniedAs("image", "FORBIDDEN")(image(f.rootEmail, Some(a)))
+        deniedAs(Every)("image", "FORBIDDEN")(image(f.organizerEmail, Some(a)))
+        deniedAs(Every)("image", "FORBIDDEN")(image(f.rootEmail, Some(a)))
         // the round's statistics: their own row's votes only
         (data(f.stat(app, f.rootEmail, f.binary), "roundStat") \ "selectedFiles").toOption must beSome(JsNull: JsValue)
         // a juror stopped on the round: image tells the state too
@@ -463,9 +474,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val session = Seq(Secured.UserName -> seriesAdmin.email, Secured.CurrentContestId -> now.toString)
         ratesOf(imagesIn(app, session, free.getId, user = Some(juror.getId))).map(_._2) === Seq(1, 1, 1)
         ratesOf(imagesIn(app, session, coi.getId)).map(_._2) === Seq(0, 0, 0)
-        deniedAs("roundImages", "FORBIDDEN")(imagesIn(app, session, coi.getId, user = Some(juror.getId)))
+        deniedAs(Every)("roundImages", "FORBIDDEN")(imagesIn(app, session, coi.getId, user = Some(juror.getId)))
         val token = Seq(AUTHORIZATION -> s"Bearer ${TestData.createApiToken(seriesAdmin.getId, "cli", Some(90))}")
-        deniedAs("roundImages", "NOT_FOUND")(post(app, imagesQuery, headers = token,
+        deniedAs(Every)("roundImages", "NOT_FOUND")(post(app, imagesQuery, headers = token,
           variables = Json.obj("round" -> free.getId.toString, "user" -> juror.getId.toString)))
       }
     }

@@ -134,7 +134,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
           doc.select(".alert-danger form").size === 0
           doc.selectFirst(".alert-danger a.btn-primary").attr("href") must
             startWith(s"/large/round/${f.round.getId}/user/${viewer.getId}/pageid/${f.image.pageId}")
-          val (json, log) = LogCapture.lines("security.authz") {
+          val (json, log) = LogCapture.ids(accounts = viewer.id).lines("security.authz") {
             val result = comment(app, viewer, f, script = true)
             status(result)
             result

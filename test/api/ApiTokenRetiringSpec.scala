@@ -60,7 +60,8 @@ class ApiTokenRetiringSpec extends AppDbSpec {
         status(gql(full)) === OK
 
         holdJoin(w)
-        val (results, logs) = LogCapture("services.ApiTokenService") {
+        // the refusals name the tokens' ids alone; a line that shows a token's value anywhere is ApiSpec's to find
+        val (results, logs) = LogCapture.ids(tokens = Seq(tokenId(full), tokenId(local)))("services.ApiTokenService") {
           Seq(rest(full), rest(local), gql(full), gql(local)).map(status(_))
         }
         results === Seq(UNAUTHORIZED, UNAUTHORIZED, UNAUTHORIZED, UNAUTHORIZED)

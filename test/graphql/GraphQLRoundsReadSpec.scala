@@ -7,6 +7,7 @@ import play.api.Application
 import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 import play.api.mvc.Result
 import scalikejdbc._
+import testkit.LogCapture
 import testkit.ReadOnlyFixtureSpec
 import testkit.TestData
 import testkit.Unique
@@ -21,6 +22,9 @@ import scala.concurrent.Future
   * `last_used_at`), stay in [[GraphQLRoundsSpec]].
   */
 class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.WithPaging] {
+
+  /** The lines of every thread: the spec is serial. */
+  private val Every = LogCapture.everyThread
 
   import GraphQLRoundsFixture.{
     WithPaging,
@@ -126,11 +130,11 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
     "refuse a juror their own round's statistics with FORBIDDEN (the page's 403); another round as NOT_FOUND, both logged" in {
       readApp { app =>
         val f = fixture.rounds
-        deniedAs("roundStat", "FORBIDDEN")(f.stat(app, f.jurorAEmail, f.binary))
-        deniedAs("roundStat", "FORBIDDEN")(f.stat(app, f.jurorAEmail, f.rated))
+        deniedAs(Every)("roundStat", "FORBIDDEN")(f.stat(app, f.jurorAEmail, f.binary))
+        deniedAs(Every)("roundStat", "FORBIDDEN")(f.stat(app, f.jurorAEmail, f.rated))
         // a round the juror doesn't see: its existence not told
-        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.jurorBEmail, f.rated))
-        deniedAs("roundStat", "NOT_FOUND")(f.stat(app, f.jurorAEmail, f.distributing))
+        deniedAs(Every)("roundStat", "NOT_FOUND")(f.stat(app, f.jurorBEmail, f.rated))
+        deniedAs(Every)("roundStat", "NOT_FOUND")(f.stat(app, f.jurorAEmail, f.distributing))
       }
     }
 
@@ -164,12 +168,12 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
     "answer a round the juror doesn't judge, one being distributed, another contest's and an inactive member's as NOT_FOUND, logged" in {
       readApp { app =>
         val f = fixture.rounds
-        deniedAs("round", "NOT_FOUND")(f.gql(app, roundQuery(f.rated), f.jurorBEmail))
-        deniedAs("round", "NOT_FOUND")(f.gql(app, roundQuery(f.distributing), f.jurorAEmail))
-        deniedAs("round", "NOT_FOUND")(f.gql(app, roundQuery(f.binary), f.outsiderEmail))
-        deniedAs("round", "NOT_FOUND")(f.gql(app, roundQuery(f.otherRound), f.adminEmail))
-        deniedAs("round", "NOT_FOUND")(f.gql(app, roundQuery(f.binary), f.inactiveEmail))
-        missingAs("round")(f.gql(app, roundQuery(999999), f.adminEmail))
+        deniedAs(Every)("round", "NOT_FOUND")(f.gql(app, roundQuery(f.rated), f.jurorBEmail))
+        deniedAs(Every)("round", "NOT_FOUND")(f.gql(app, roundQuery(f.distributing), f.jurorAEmail))
+        deniedAs(Every)("round", "NOT_FOUND")(f.gql(app, roundQuery(f.binary), f.outsiderEmail))
+        deniedAs(Every)("round", "NOT_FOUND")(f.gql(app, roundQuery(f.otherRound), f.adminEmail))
+        deniedAs(Every)("round", "NOT_FOUND")(f.gql(app, roundQuery(f.binary), f.inactiveEmail))
+        missingAs(Every)("round")(f.gql(app, roundQuery(999999), f.adminEmail))
       }
     }
   }
@@ -266,10 +270,11 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
     "refuse a juror another juror's list or all jurors' (FORBIDDEN, logged), and a file not in their list (NOT_FOUND)" in {
       readApp { app =>
         val f = fixture.rounds
-        deniedAs("roundImages", "FORBIDDEN")(f.images(app, f.jurorAEmail, f.binary, user = Some(userId(f.jurorBEmail))))
-        deniedAs("roundImages", "FORBIDDEN")(f.images(app, f.jurorAEmail, f.binary, user = Some(0)))
+        deniedAs(Every)("roundImages", "FORBIDDEN")(
+          f.images(app, f.jurorAEmail, f.binary, user = Some(userId(f.jurorBEmail))))
+        deniedAs(Every)("roundImages", "FORBIDDEN")(f.images(app, f.jurorAEmail, f.binary, user = Some(0)))
         val (r, lines) =
-          withLog("security.authz")(f.images(app, f.jurorAEmail, f.binary, user = Some(userId(f.jurorBEmail))))
+          withLog(Every, "security.authz")(f.images(app, f.jurorAEmail, f.binary, user = Some(userId(f.jurorBEmail))))
         lines.head must contain("reason=other_users_votes")
         val imageQuery =
           "query I($r: ID!, $p: ID!, $u: ID) { image(roundId: $r, pageId: $p, userId: $u) { pageId vote { rate } } }"
@@ -279,8 +284,8 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
               user.fold(Json.obj())(u => Json.obj("u" -> u.toString)))
         (data(image(f.jurorAEmail, f.file(2)), "image") \ "vote" \ "rate").as[Int] === -1
         (data(image(f.organizerEmail, f.file(2), Some(userId(f.jurorBEmail))), "image") \ "vote" \ "rate").as[Int] === 1
-        deniedAs("image", "FORBIDDEN")(image(f.jurorAEmail, f.file(2), Some(userId(f.jurorBEmail))))
-        missingAs("image")(image(f.jurorAEmail, 999))
+        deniedAs(Every)("image", "FORBIDDEN")(image(f.jurorAEmail, f.file(2), Some(userId(f.jurorBEmail))))
+        missingAs(Every)("image")(image(f.jurorAEmail, 999))
       }
     }
 
@@ -295,7 +300,7 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
         val own = f.images(app, f.organizerEmail, f.binary)
         (pageIdsOf(own), (data(own, "roundImages") \ "totalCount").as[Int]) === ((Nil, 0))
         val (notJuror, lines) =
-          withLog("security.authz")(f.images(app, f.organizerEmail, f.binary, user = Some(userId(f.adminEmail))))
+          withLog(Every, "security.authz")(f.images(app, f.organizerEmail, f.binary, user = Some(userId(f.adminEmail))))
         (codes(notJuror), messages(notJuror), lines) === ((Seq("NOT_FOUND"), Seq("juror_not_found"), Nil))
         messages(f.images(app, f.organizerEmail, f.binary, user = Some(0))) === Seq("all_jurors_not_supported")
         ratesOf(f.images(app, f.rootEmail, f.otherRound, user = Some(userId(f.outsiderEmail)))).map(_._2) === Seq.fill(6)(
@@ -306,12 +311,12 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
     "answer another contest's round, an inactive member's and a round the juror doesn't judge as NOT_FOUND, logged" in {
       readApp { app =>
         val f = fixture.rounds
-        deniedAs("roundImages", "NOT_FOUND")(f.images(app, f.outsiderEmail, f.binary))
-        deniedAs("roundImages", "NOT_FOUND")(
+        deniedAs(Every)("roundImages", "NOT_FOUND")(f.images(app, f.outsiderEmail, f.binary))
+        deniedAs(Every)("roundImages", "NOT_FOUND")(
           f.images(app, f.adminEmail, f.otherRound, user = Some(userId(f.outsiderEmail))))
-        deniedAs("roundImages", "NOT_FOUND")(f.images(app, f.inactiveEmail, f.binary))
-        deniedAs("roundImages", "NOT_FOUND")(f.images(app, f.jurorBEmail, f.rated))
-        missingAs("roundImages")(f.images(app, f.jurorAEmail, 999999))
+        deniedAs(Every)("roundImages", "NOT_FOUND")(f.images(app, f.inactiveEmail, f.binary))
+        deniedAs(Every)("roundImages", "NOT_FOUND")(f.images(app, f.jurorBEmail, f.rated))
+        missingAs(Every)("roundImages")(f.images(app, f.jurorAEmail, 999999))
       }
     }
   }
@@ -322,7 +327,7 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
       readApp { app =>
         val f = fixture.rounds
         val query = (1 to 5).map(i => s"s$i: roundStat(roundId: ${f.binary}) { totalFiles }").mkString("{ ", " ", " }")
-        val (result, lines) = withLog("security.authz")(f.gql(app, query, f.jurorAEmail))
+        val (result, lines) = withLog(Every, "security.authz")(f.gql(app, query, f.jurorAEmail))
         // one denial line for the five (the same error, its reference), no repeat count: one check
         codes(result) === Seq.fill(5)("FORBIDDEN")
         errors(result).map(e => (e \ "extensions" \ "reference").as[String]).distinct must haveSize(1)

@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.LastAdminGuard
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.Fixtures.verifiedRoot
+import testkit.LogCapture
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup, Unique}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -212,7 +213,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport with SerialGr
         // a password and an unverified email; its own invitation, made while another admin remained
         val b = admin(Unique.email("b"), c.getId, verified = false)
         val token = invitation(b, "jury", b, c.getId)
-        val (accepted, log) = accountLog(accept(token))
+        val (accepted, log) = accountLog(LogCapture.everyThread)(accept(token))
         (accepted.header.status must beLessThan(400)) and (role(b, c.getId) === Some(User.ADMIN_ROLE)) and
           (dropped(log, b, c.getId) must beTrue)
       }
@@ -223,7 +224,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport with SerialGr
         val c = newContest()
         val b = admin(Unique.email("b"), c.getId, verified = false)
         val token = invitation(b, "jury", verifiedRoot(), c.getId)
-        val (accepted, log) = accountLog(accept(token))
+        val (accepted, log) = accountLog(LogCapture.everyThread)(accept(token))
         (accepted.header.status must beLessThan(400)) and (role(b, c.getId) === Some(User.JURY_ROLE)) and
           (dropped(log, b, c.getId) must beFalse)
       }
@@ -238,7 +239,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport with SerialGr
         // the later contest's first: the writes go in the invitations' order, the locks in contest order
         val token = invitation(b, "organizer", r, other.getId)
         invitation(b, "jury", r, c.getId)
-        val (accepted, log) = accountLog(accept(token))
+        val (accepted, log) = accountLog(LogCapture.everyThread)(accept(token))
         (accepted.header.status must beLessThan(400)) and (role(b, c.getId) === Some("jury")) and
           (role(b, other.getId) === Some("organizer")) and (dropped(log, b, c.getId) must beFalse) and
           (dropped(log, b, other.getId) must beFalse)
@@ -252,7 +253,7 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport with SerialGr
         UserContestJdbc.createMembership(b.getId, other.getId, User.ADMIN_ROLE)
         val token = invitation(b, "jury", b, other.getId)
         invitation(b, "organizer", b, c.getId)
-        val (accepted, log) = accountLog(accept(token))
+        val (accepted, log) = accountLog(LogCapture.everyThread)(accept(token))
         (accepted.header.status must beLessThan(400)) and (role(b, c.getId) === Some("admin")) and
           (role(b, other.getId) === Some("admin")) and
           (dropped(log, b, c.getId) must beTrue) and (dropped(log, b, other.getId) must beTrue)

@@ -47,7 +47,7 @@ class DenialContestReasonSpec extends AppDbSpec {
         val round = f.round
         val admin = memberOf(Unique.email("ann"), f.own.getId -> "admin")
 
-        val (result, log) = LogCapture.lines("security.authz") {
+        val (result, log) = LogCapture.ids(accounts = admin.id).lines("security.authz") {
           val result = get(gallery(round), admin, f.own.id)
           status(result)
           result
@@ -139,7 +139,7 @@ class DenialContestReasonSpec extends AppDbSpec {
         val f = fixture()
         val admin = memberOf(Unique.email("ann"), f.own.getId -> "admin")
 
-        val (result, log) = LogCapture.lines("security.authz") {
+        val (result, log) = LogCapture.ids(accounts = admin.id).lines("security.authz") {
           val result =
             get(s"/contest/${f.other.getId}/files/regions", admin, f.own.id, "X-Requested-With" -> "XMLHttpRequest")
           status(result)
@@ -254,8 +254,9 @@ class DenialContestReasonSpec extends AppDbSpec {
         }
 
         val (result, log) =
-          LogCapture.lines("security.authz")(controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
-            Secured.Denial.round(round, Secured.ViewerRoles)))
+          LogCapture.ids(accounts = user.id).lines("security.authz")(
+            controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
+              Secured.Denial.round(round, Secured.ViewerRoles)))
         val html = contentAsString(Future.successful(result))
 
         result.header.status === FORBIDDEN
@@ -282,8 +283,9 @@ class DenialContestReasonSpec extends AppDbSpec {
         }
 
         val (result, log) =
-          LogCapture.lines("security.authz")(controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
-            Secured.Denial.round(round, Secured.ViewerRoles)))
+          LogCapture.ids(accounts = user.id).lines("security.authz")(
+            controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
+              Secured.Denial.round(round, Secured.ViewerRoles)))
         val html = contentAsString(Future.successful(result))
 
         result.header.status === FORBIDDEN

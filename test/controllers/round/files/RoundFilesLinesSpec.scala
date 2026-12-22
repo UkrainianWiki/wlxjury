@@ -21,7 +21,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, Unique}
+import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, SerialGroup, Unique}
 import views.RoundLabel
 
 import scala.collection.mutable.ListBuffer
@@ -39,7 +39,10 @@ import scala.jdk.CollectionConverters._
   * tab in their own specs (`RoundSourceCheckSpec`, `RoundSourceReasonsSpec`, `CommonsCategorySourceSpec`,
   * `RoundListCsvSpec`, `RoundSourcePreviewSpec`, `RoundUploadDatesSpec`).
   */
-class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
+
+  override protected def serialReason: String =
+    "counts the statements of requests to the app, run on its threads, by ScalikeJDBC's JVM-wide listener"
 
   // ---------------------------------------------------------------------------------------------------------------
   // Requests as the viewers of a phase contest ([[viewers]]).
@@ -382,7 +385,9 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           Option.when(got != expected)(s"${who.name}, $kind: $got, expected $expected")
         }
         // no denial logged for the lines any more
-        val (opened, denials) = LogCapture.lines("security.authz")(answer(get(app, a.adminJuror, tab(r, proposed))))
+        val (opened, denials) =
+          LogCapture.everyThread.lines("security.authz")(
+            answer(get(app, a.adminJuror, tab(r, proposed))))
         // the admin who judges the open round: the latest change's line as the admin (the maintainer, 2026-12-10; was
         // nothing of the proposed list or its preview); an organizer who judges it: RoundFilesLinesSpec's next example
         val judgingPage = Jsoup.parse(contentAsString(get(app, a.adminJuror, files(r))))

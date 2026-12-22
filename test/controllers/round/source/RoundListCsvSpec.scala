@@ -244,7 +244,7 @@ class RoundListCsvSpec extends AppDbSpec with SerialGroup with CleanTablesEachEx
         val fields = listFields(contest.getId, "") :+ ("submitToken" -> UUID.randomUUID().toString)
         val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
         status(postMultipart(app, admin, fields, csv)) must_== SEE_OTHER
-        val (again, lines) = LogCapture("support.event") {
+        val (again, lines) = LogCapture.everyThread("support.event") {
           val r = postMultipart(app, admin, fields, csv)
           status(r)
           r

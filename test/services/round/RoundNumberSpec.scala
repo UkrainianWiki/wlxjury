@@ -5,10 +5,9 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.Statements
 import testkit.TestData.addContestFiles
 import testkit.Unique
-
-import scala.collection.mutable.Buffer
 
 /** A new round's number is the number of its contest's rounds plus one (`RoundService.insert`,
   * `Round.countByContest`), whoever their jurors are.
@@ -34,14 +33,10 @@ class RoundNumberSpec extends DbSpec {
   private def create(contest: ContestJury, name: String, jurorIds: Seq[Long]): Round =
     service.createNewRound(Round(None, 0, Some(name), contest.getId, distribution = 1, active = true), jurorIds)
 
-  /** The statements `body` runs, as ScalikeJDBC reports them. */
+  /** The statements `body` runs on this thread, as ScalikeJDBC reports them. */
   private def statements[T](body: => T): (T, Seq[String]) = {
-    val seen = Buffer.empty[String]
-    val previous = GlobalSettings.queryCompletionListener
-    GlobalSettings.queryCompletionListener =
-      (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
-    try (body, seen.synchronized(seen.toList))
-    finally GlobalSettings.queryCompletionListener = previous
+    val (result, seen) = Statements.onThread(body)
+    (result, seen.map(_.sql))
   }
 
   "a new round's number" should {

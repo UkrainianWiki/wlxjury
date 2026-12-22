@@ -12,11 +12,10 @@ import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.LogCapture
+import testkit.Statements
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
-
-import scala.collection.mutable.ListBuffer
 
 /** A round that leaves out conflicts of interest ([[Round.excludeCoi]]): its distribution
   * leaves out the files of the contest's members in [[User.COI_ROLES]] and of root users,
@@ -524,16 +523,10 @@ class CoiRoundSpec extends DbSpec {
       RoundImageEventJdbc.byRound(r).map(_.action).toSet === Set("disqualify")
     }
 
-    /** `f`'s result and the statements it ran (their SQL and bound values), on any connection. */
+    /** `f`'s result and the statements it ran on this thread (their SQL and bound values). */
     def statementsOf[T](f: => T): (T, Seq[(String, Seq[Any])]) = {
-      val seen = ListBuffer.empty[(String, Seq[Any])]
-      val previous = GlobalSettings.queryCompletionListener
-      GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-        seen.synchronized(seen += (sql -> params.toSeq)); previous(sql, params, ms)
-      }
-      val result = try f
-      finally GlobalSettings.queryCompletionListener = previous
-      (result, seen.synchronized(seen.toList))
+      val (result, seen) = Statements.onThread(f)
+      (result, seen.map(s => s.sql -> s.params))
     }
 
     def requalifyLocked(roundId: Long, pageIds: Seq[Long], by: User, openNow: Boolean)(
@@ -603,7 +596,7 @@ class CoiRoundSpec extends DbSpec {
         RoundWrites.lock(Seq(r))
         RoundConflicts.disqualifyLocked(r, contest.getId, admin.getId)
       }
-      val (_, dq) = LogCapture.lines("coi", Level.INFO)(RoundConflicts.logDisqualified(r, admin.getId, files))
+      val (_, dq) = LogCapture.onThread.lines("coi", Level.INFO)(RoundConflicts.logDisqualified(r, admin.getId, files))
       (dq.head === s"coi_disqualified roundId=$r accountId=${admin.getId} files=3") and
         // who each file matched: page id, account id, role code (review X6)
         (dq.last must startWith(s"coi_matched roundId=$r jobId=- files=${pages(2)}:")) and

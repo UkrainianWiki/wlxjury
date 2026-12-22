@@ -23,7 +23,7 @@ class SupportErrorLogLinesSpec extends AppDbSpec {
         val errors = app.injector.instanceOf[ErrorHandler]
         val csrf = app.injector.instanceOf[CsrfErrorHandler]
 
-        val (_, logs) = LogCapture("ErrorHandler", "CsrfErrorHandler") {
+        val (_, logs) = LogCapture.ids(contests = contest.id, accounts = admin.id)("ErrorHandler", "CsrfErrorHandler") {
           status(errors.onServerError(signedIn(GET, "/rounds"), new RuntimeException("boom")))
           status(errors.onServerError(FakeRequest(GET, "/rounds"), new RuntimeException("boom")))
           status(csrf.handle(signedIn(POST, "/rate/round/1/pageid/2/select/1"), "No CSRF token found"))

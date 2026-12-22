@@ -16,6 +16,7 @@ import services.distribution.RoundDistributionHandler
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
+import testkit.LogCapture
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 
@@ -90,7 +91,10 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         invitation(j, contest.getId)
         invitation(j, contest.getId, AccountTokenJdbc.PasswordReset)
         invitation(j, other.getId)
-        val (result, log) = accountLog(Await.result(post(a, j.getId), 30.seconds))
+        val (result, log) =
+          accountLog(LogCapture.ids(contests = contest.id, accounts = a.id ++ j.id))(
+            Await.result(post(a, j.getId), 30.seconds)
+          )
         val notices = AccountNotices.pending(j.getId, 0L)
         (result.header.status === SEE_OTHER) and
           (result.header.headers.get(LOCATION) must beSome(routes.UserController.users(contest.id).url)) and
@@ -191,7 +195,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val selfPage = contentAsString(page(c, c.getId))
         val self = Await.result(post(c, c.getId), 30.seconds)
         // awaited inside the capture: the refusal's line is written when the action runs
-        val (lastResult, log) = accountLog(Await.result(post(a, a.getId), 30.seconds))
+        val (lastResult, log) =
+          accountLog(LogCapture.ids(contests = contest.id, accounts = a.id))(Await.result(post(a, a.getId), 30.seconds))
         val last = Future.successful(lastResult)
         (other.header.status === SEE_OTHER) and (selfPage must contain(
           "You will no longer be able to open this contest.")) and
@@ -441,7 +446,9 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.createMembership(elsewhere.getId, other.getId, "jury")
         val lonePage = contentAsString(page(a, alone.getId))
         val elsewherePage = contentAsString(page(a, elsewhere.getId))
-        val (done, log) = accountLog(Await.result(post(a, alone.getId), 30.seconds))
+        val (done, log) = accountLog(LogCapture.ids(contests = contest.id, accounts = a.id ++ alone.id))(
+          Await.result(post(a, alone.getId), 30.seconds)
+        )
         (lonePage must contain("so it will be closed too")) and (elsewherePage must not(contain("closed too"))) and
           (done.header.status === SEE_OTHER) and (retired(alone) must beTrue) and
           (changes(alone, AccountChangeJdbc.AccountRetired).size === 1) and

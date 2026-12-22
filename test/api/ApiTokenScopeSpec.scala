@@ -111,11 +111,11 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat with SerialGroup {
         val token = tokenOf(w.rootEmail, ApiTokenScope.LocalRead)
         forall(writes(w)) { case (method, body) =>
           val (result, logs) =
-            LogCapture("security.authz")(send(app, method, "/api/contests", token, body = Some(body)))
+            LogCapture.everyThread("security.authz")(send(app, method, "/api/contests", token, body = Some(body)))
           refused(result, logs("security.authz"), token, "token_read_only")
         }
         // and from a remote address, the method checked first
-        val (result, logs) = LogCapture("security.authz")(
+        val (result, logs) = LogCapture.everyThread("security.authz")(
           send(app, PUT, "/api/contests", token, from = Some(remote), body = Some(writes(w)(1)._2)))
         refused(result, logs("security.authz"), token, "token_read_only", from = "203.0.113.9")
         contestNames(w) === before
@@ -128,7 +128,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat with SerialGroup {
         val token = tokenOf(w.rootEmail, ApiTokenScope.LocalRead)
         forall(Seq("/api/contests", s"/api/contests/${w.ten.getId}", s"/api/contests/${w.ten.getId}/health",
           "/api/diagnostics/recent")) { path =>
-          val (result, logs) = LogCapture("security.authz")(send(app, GET, path, token, from = Some(remote)))
+          val (result, logs) = LogCapture.everyThread("security.authz")(send(app, GET, path, token, from = Some(remote)))
           refused(result, logs("security.authz"), token, "token_not_local", from = "203.0.113.9")
           contentAsString(result) must not(contain(w.ten.name))
         }
@@ -152,7 +152,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat with SerialGroup {
           "X-Forwarded-Server" -> "jury.example.org"
         )
         forall(forwarded) { header =>
-          val (result, logs) = LogCapture("security.authz")(send(app, GET, "/api/contests", token, Seq(header)))
+          val (result, logs) =
+            LogCapture.everyThread("security.authz")(send(app, GET, "/api/contests", token, Seq(header)))
           refused(result, logs("security.authz"), token, "token_not_local")
         }
       }
@@ -194,7 +195,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat with SerialGroup {
         try {
           sql"ALTER TABLE api_token DROP CONSTRAINT api_token_scope_chk".execute.apply()
           sql"UPDATE api_token SET scope = 'future' WHERE id = $id".update.apply()
-          val (result, logs) = LogCapture("services.ApiTokenService")(send(app, GET, "/api/contests", token))
+          val (result, logs) = LogCapture.everyThread("services.ApiTokenService")(send(app, GET, "/api/contests", token))
           status(result) === UNAUTHORIZED
           logs("services.ApiTokenService") must contain(s"api_token_refused reason=unknown_scope tokenId=$id")
           ApiTokenJdbc.find(id).map(_.scope) === Some(None)

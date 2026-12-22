@@ -4,6 +4,7 @@ import org.apache.pekko.util.ByteString
 import play.api.Application
 import play.api.libs.json.{JsNull, Json}
 import play.api.test.FakeRequest
+import testkit.LogCapture
 import testkit.ReadOnlyFixtureSpec
 
 import scala.concurrent.duration._
@@ -16,6 +17,9 @@ import scala.concurrent.{Await, Promise, TimeoutException}
   * (`api_token.last_used_at`), so those examples stay in [[GraphQLApiSpec]].
   */
 class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] {
+
+  /** The lines of every thread: the spec is serial. */
+  private val Every = LogCapture.everyThread
 
   import GraphQLApiFixture.{codes, errors, ids, json, meQuery, messages, postJson, ready, roundIds, userId, withAuthzLog}
 
@@ -146,7 +150,7 @@ class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] 
         val cases = Seq(f.jurorEmail -> f.second, f.outsiderEmail -> f.first, f.inactiveEmail -> f.first,
           f.retiredEmail -> f.retired).map { case (email, id) => email -> id.toString }
         forall(cases) { case (email, id) =>
-          val (result, lines) = withAuthzLog(ready(f.ask(app, email, id)))
+          val (result, lines) = withAuthzLog(Every)(ready(f.ask(app, email, id)))
           status(result) === OK
           (json(result) \ "data" \ "contest").get === JsNull
           codes(result) === Seq("NOT_FOUND")
@@ -164,7 +168,7 @@ class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] 
       readApp { app =>
         val f = fixture
         forall(Seq("999", "abc", "-1")) { id =>
-          val (result, lines) = withAuthzLog(ready(f.ask(app, f.jurorEmail, id)))
+          val (result, lines) = withAuthzLog(Every)(ready(f.ask(app, f.jurorEmail, id)))
           (json(result) \ "data" \ "contest").get === JsNull
           codes(result) === Seq("NOT_FOUND")
           (errors(result).head \ "extensions" \ "reference").as[String] must beMatching("[0-9a-f]{8}")
@@ -190,7 +194,7 @@ class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] 
     "log one denial line per request, however many fields are denied, all carrying its reference" in {
       readApp { app =>
         val f = fixture
-        val (result, lines) = withAuthzLog(ready(f.gql(app,
+        val (result, lines) = withAuthzLog(Every)(ready(f.gql(app,
           s"{ a: contest(id: ${f.second}) { id } b: contest(id: ${f.second}) { id } c: contest(id: ${f.retired}) { id } }",
           as = Some(f.jurorEmail))))
         codes(result) === Seq("NOT_FOUND", "NOT_FOUND", "NOT_FOUND")

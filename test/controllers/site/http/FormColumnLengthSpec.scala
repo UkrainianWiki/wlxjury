@@ -162,7 +162,7 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport with Serial
           val longEmail = "a" * (User.EmailMaxLength + 1 - "@example.com".length) + "@example.com"
           val (first, named, last) = (Unique.email("first"), Unique.email("named"), Unique.email("last"))
           val lines = Seq(first, s"$longName <$named>", longEmail, last)
-          val (imported, errors) = LogCapture.errors {
+          val (imported, errors) = LogCapture.everyThread.errors {
             val r = post(app, s"/admin/importusers?contestId=$contestId", Some(admin), Some(contestId),
               "sendInvitation" -> "false",
               "userstoimport" -> lines.mkString("\n"), "role" -> "jury")

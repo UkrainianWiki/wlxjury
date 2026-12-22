@@ -57,7 +57,7 @@ class JobControllerSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (contest, admin, scheduler, controller) = setup(app)
-        val (failed, logged) = LogCapture.events(classOf[JobScheduler].getName) {
+        val (failed, logged) = LogCapture.ids(contests = contest.id).events(classOf[JobScheduler].getName) {
           val job = DB.localTx { implicit s =>
             scheduler.enqueue(NewJob(Crashing.kind, contestId = contest.id)).toOption.get
           }

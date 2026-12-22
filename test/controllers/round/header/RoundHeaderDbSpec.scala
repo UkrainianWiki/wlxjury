@@ -7,9 +7,7 @@ import flow.{Availability, MenuTab, Phase, RoundActions, Viewer}
 import scalikejdbc._
 import services.distribution.RoundMembershipHandler
 import services.jobs.JobStatus
-import testkit.{DbSpec, RoundPhaseFixtures}
-
-import scala.collection.mutable.ListBuffer
+import testkit.{DbSpec, RoundPhaseFixtures, Statements}
 
 /** The header of a round's pages on the database, without the Play app: its buttons against `flow.RoundActions` with
   * the full facts, its tabs' addresses, the statements `RoundHeader.load` runs and the round form's header
@@ -103,16 +101,9 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
       val open = stored(roundIn(c, Phase.Open))
       val held = stored(roundIn(c, Phase.HeldOpen))
       val user = builderUser(c.admin, c.id)
-      def statements(r: Round): Seq[String] = {
-        val seen = ListBuffer.empty[String]
-        val previous = GlobalSettings.queryCompletionListener
-        GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-          seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
-        }
-        try RoundHeader.load(r, user, MenuTab.Statistics, Some(RoundOrigin.Stat), filter) must beSome
-        finally GlobalSettings.queryCompletionListener = previous
-        seen.synchronized(seen.toList)
-      }
+      def statements(r: Round): Seq[String] =
+        Statements.onThread(RoundHeader.load(r, user, MenuTab.Statistics, Some(RoundOrigin.Stat), filter) must beSome)
+          ._2.map(_.shown)
       val (o, h) = (statements(open), statements(held))
       def repeated(all: Seq[String]) = all.groupBy(identity).collect { case (sql, n) if n.size > 1 => s"${n.size}x $sql" }
       // the counts, for the report
@@ -127,16 +118,7 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
       val c = phaseContest()
       val open = stored(roundIn(c, Phase.Open))
       val ready = stored(roundIn(c, Phase.Ready))
-      def statements(run: => Any): Set[String] = {
-        val seen = ListBuffer.empty[String]
-        val previous = GlobalSettings.queryCompletionListener
-        GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-          seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
-        }
-        try run
-        finally GlobalSettings.queryCompletionListener = previous
-        seen.synchronized(seen.toSet)
-      }
+      def statements(run: => Any): Set[String] = Statements.onThread(run)._2.map(_.shown).toSet
       def check(account: User, r: Round, viewer: Viewer) = {
         val user = builderUser(account, c.id)
         // the viewer and the phase's reading first, then the facts, then load: a statement load runs is one of the first
@@ -165,16 +147,7 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
       val c = phaseContest()
       val open = stored(roundIn(c, Phase.Open))
       val user = builderUser(c.admin, c.id)
-      def statements(run: => Any): Seq[String] = {
-        val seen = ListBuffer.empty[String]
-        val previous = GlobalSettings.queryCompletionListener
-        GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-          seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
-        }
-        try run
-        finally GlobalSettings.queryCompletionListener = previous
-        seen.synchronized(seen.toList)
-      }
+      def statements(run: => Any): Seq[String] = Statements.onThread(run)._2.map(_.shown)
       val base = statements { RoundViewers.of(user, open); RoundPhases.reading(open) }.toSet
       val facts = statements {
         val rd = RoundPhases.reading(open);

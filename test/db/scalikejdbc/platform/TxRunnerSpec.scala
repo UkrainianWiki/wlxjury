@@ -121,7 +121,8 @@ class TxRunnerSpec extends DbSpec with SerialGroup {
 
   /** The contract of [[TxRunner.quiet]], for any runner (`runner`; this spec runs it on [[PoolTxRunner]], and a
     * test's runner is to run it too): its sessions commit as the runner's do, and ScalikeJDBC logs neither their
-    * statements nor their failures, where the same runner's ordinary sessions log both ([[LogCapture.sql]]).
+    * statements nor their failures, where the same runner's ordinary sessions log both
+    * ([[testkit.LogCapture.EveryThreadCapture.sql]]).
     */
   private def quietContract(runner: TxRunner) = {
 
@@ -132,11 +133,11 @@ class TxRunnerSpec extends DbSpec with SerialGroup {
 
     "log neither its statements nor their failures, where an ordinary session logs both" in {
       runner.localTx(implicit s => add("MARKER-taken"))
-      val (_, loud) = LogCapture.sql {
+      val (_, loud) = LogCapture.everyThread.sql {
         runner.autoCommit(implicit s => add("MARKER-loud"))
         Try(runner.autoCommit(implicit s => add("MARKER-taken")))
       }
-      val (failed, quiet) = LogCapture.sql {
+      val (failed, quiet) = LogCapture.everyThread.sql {
         runner.quiet.autoCommit(q => add("MARKER-quiet")(q.session))
         Try(runner.quiet.localTx(q => add("MARKER-taken")(q.session)))
       }

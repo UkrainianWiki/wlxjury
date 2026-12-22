@@ -13,7 +13,7 @@ import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
+import testkit.{AppDbSpec, LogCapture, SerialGroup}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -26,6 +26,10 @@ import scala.concurrent.duration._
   * read are [[GraphQLApiReadSpec]]'s.
   */
 class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
+
+  /** The lines of every thread: the spec is serial. */
+  private val Every = LogCapture.everyThread
+
   override protected def serialReason: String =
     "runs DDL or locks tables, builds and stops a Play app of its own and empties the tables inside an example or a fixture"
 
@@ -202,7 +206,7 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
         forall(Seq("mutation { me { id } }", "subscription { me { id } }",
           s"mutation M { deleteContest(id: ${f.first}) }")) {
           query =>
-            val (result, lines) = withAuthzLog(ready(f.gql(app, query, headers = Seq(bearer(token)))))
+            val (result, lines) = withAuthzLog(Every)(ready(f.gql(app, query, headers = Seq(bearer(token)))))
             status(result) === FORBIDDEN
             (json(result) \ "error").as[String] === "forbidden"
             codes(result) === Seq("FORBIDDEN")
@@ -235,7 +239,8 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
       testDbApp { app =>
         val f = setUp()
         val (result, lines) =
-          withAuthzLog(ready(f.gql(app, meQuery, headers = Seq(bearer(tokenOf(f.rootEmail, ApiTokenScope.LocalRead))))))
+          withAuthzLog(Every)(
+            ready(f.gql(app, meQuery, headers = Seq(bearer(tokenOf(f.rootEmail, ApiTokenScope.LocalRead))))))
         status(result) === FORBIDDEN
         val reference = (json(result) \ "reference").as[String]
         lines.find(_.contains(s"ref=$reference")).get must contain("reason=token_read_only")
@@ -401,7 +406,7 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
     "not see another series' contests, logging the denial; another series' admin and a non-member see none of A's" in {
       testDbApp { app =>
         val f = seriesSetUp()
-        val (result, lines) = withAuthzLog(ready(asSession(app, f.seriesAdmin, f.now, roundsQuery(f.b))))
+        val (result, lines) = withAuthzLog(Every)(ready(asSession(app, f.seriesAdmin, f.now, roundsQuery(f.b))))
         notFound(result)
         val reference = (errors(result).head \ "extensions" \ "reference").as[String]
         lines.filter(_.contains(s"ref=$reference")) must haveSize(1)

@@ -114,7 +114,8 @@ class ReuseApiSpec extends AppDbSpec with SerialGroup {
 
         val admin = TestData.createAccount(
           User("Admin", Unique.email("admin", "example.org"), None, Set("admin"), contestId = c.id))
-        val (statuses, logs) = LogCapture("security.authz")(paths.map(p => status(get(app, p, as = Some(admin)))))
+        val (statuses, logs) =
+          LogCapture.everyThread("security.authz")(paths.map(p => status(get(app, p, as = Some(admin)))))
         statuses.distinct === Seq(FORBIDDEN)
         logs("security.authz").count(_.contains("requiredRoles=\"root\"")) === 2
         // the admin's own read-only token: the account decides
@@ -123,7 +124,7 @@ class ReuseApiSpec extends AppDbSpec with SerialGroup {
 
         val token = TestData.createApiToken(createRoot().getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         val remote = RemoteConnection("203.0.113.9", secure = false, clientCertificateChain = None)
-        val (refused, lines) = LogCapture("security.authz") {
+        val (refused, lines) = LogCapture.everyThread("security.authz") {
           paths.flatMap(p =>
             Seq(
               status(get(app, p, token = Some(token), from = Some(remote))),

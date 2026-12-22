@@ -194,7 +194,8 @@ class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup with C
     "say once that the grace period's table or row is gone, and retire nothing" in {
       var calls = 0
       val task = new LegacyPasswordRetirement(() => { calls += 1; 5 }, () => None)
-      val (results, log) = LogCapture.lines("security.password", Level.INFO)(Seq(task.runOnce(), task.runOnce()))
+      val (results, log) =
+        LogCapture.everyThread.lines("security.password", Level.INFO)(Seq(task.runOnce(), task.runOnce()))
       results === Seq(0, 0)
       calls === 0
       log === Seq("legacy_password_grace_missing")
@@ -205,7 +206,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup with C
         () =>
           throw new LegacyPasswordRetirementJdbc.RetireFailed(500, new SQLTransientException("x")),
         () => Some(-1L))
-      val (replaced, log) = LogCapture.lines("security.password", Level.INFO)(task.runOnce())
+      val (replaced, log) = LogCapture.everyThread.lines("security.password", Level.INFO)(task.runOnce())
       replaced === 500
       log === Seq("legacy_passwords_retire_failed replaced=500 error=SQLTransientException")
     }
@@ -234,7 +235,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup with C
         val invited =
           TestData.createAccount(User("", Unique.email("invited"), password = None, roles = Set(User.ROOT_ROLE)))
         withGraceEnd(-1) {
-          val (replaced, log) = LogCapture.lines("security.password", Level.INFO)(retireNow())
+          val (replaced, log) = LogCapture.everyThread.lines("security.password", Level.INFO)(retireNow())
           replaced === 2
           log === Seq("legacy_passwords_retired count=2")
           stored(user.getId) === Some(PasswordHasher.RetiredLegacy)
@@ -532,7 +533,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup with C
         val first = root()
         val invitee = TestData.createAccount(User("Invitee", Unique.email("invitee")))
         val old = root(Unique.email("legacy"), legacy("legacy-password"))
-        val (outcomes, lines) = LogCapture.sql {
+        val (outcomes, lines) = LogCapture.everyThread.sql {
           (status(saveProfile(first, "changed-password")), status(acceptLink(invitee, "accepted-password")),
             signedIn(signIn(old.email, "legacy-password")))
         }

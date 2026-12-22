@@ -80,7 +80,7 @@ class ReuseReportControllerSpec extends AppDbSpec with SerialGroup with CleanTab
         status(send(POST, "/admin/contests/reuse/scan", None)) must be_!=(OK)
         for (role <- Seq("jury", "organizer", "admin")) {
           val user = member(role, contest)
-          val (results, logs) = LogCapture("security.authz") {
+          val (results, logs) = LogCapture.everyThread("security.authz") {
             (gets.map(p => status(send(GET, p, Some(user)))), status(send(POST, "/admin/contests/reuse/scan", Some(user))))
           }
           results._1.distinct === Seq(FORBIDDEN)

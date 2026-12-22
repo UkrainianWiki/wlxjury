@@ -33,7 +33,7 @@ class SqlLoggingSpec extends RollbackDbSpec with SerialGroup {
         warningEnabled = true, warningThresholdMillis = 0, warningLogLevel = "warn")
       GlobalSettings.loggingSQLErrors = true
       SqlLogging.install(slowStatementMillis = 0)
-      LogCapture.all()(Try(f))._2.filter(_.getLevel.isGreaterOrEqual(Level.WARN))
+      LogCapture.everyThread.all()(Try(f))._2.filter(_.getLevel.isGreaterOrEqual(Level.WARN))
     } finally {
       SqlLogging.install(savedSlowMillis) // the threshold as it was; then the settings and listeners
       GlobalSettings.loggingSQLAndTime = saved._1

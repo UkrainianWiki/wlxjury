@@ -14,6 +14,7 @@ import services.AccountNotices
 import services.UserService
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 import testkit.{TestData, Unique}
@@ -91,7 +92,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         worked(o, elsewhere, Seq(1, 1), assigned = true)
         val mail = new RecordingMail
 
-        val (r, lines) = accountLog {
+        val (r, lines) = accountLog(LogCapture.ids(contests = Seq(c), accounts = admin.id)) {
           val r = save(mail, admin, c,
             form(edited, c, "organizer", "wikiAccount" -> " Shared Wiki ",
               "fullname" -> "Edited Renamed"))
@@ -266,7 +267,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         person("Shared Elsewhere", Unique.email("else.where", "example.org"), otherContest.id, wiki = Some("Shared Wiki"))
         val mail = new RecordingMail
 
-        val (r, lines) = accountLog {
+        val (r, lines) = accountLog(LogCapture.ids(contests = Seq(c), accounts = admin.id)) {
           val r = save(mail, admin, c, form(edited, c, "jury", "wikiAccount" -> "Shared Wiki"))
           status(r)
           r

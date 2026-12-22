@@ -135,8 +135,8 @@ private[graphql] object GraphQLApiFixture extends TestDb {
   }
 
   /** `f`'s result and the `security.authz` lines logged meanwhile, as `LEVEL message`. */
-  def withAuthzLog[T](f: => T): (T, Seq[String]) = {
-    val (result, events) = LogCapture.events("security.authz")(f)
+  def withAuthzLog[T](whose: LogCapture.Capture)(f: => T): (T, Seq[String]) = {
+    val (result, events) = whose.events("security.authz")(f)
     (result, events.map(LogCapture.leveled))
   }
 

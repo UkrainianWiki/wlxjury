@@ -1,67 +1,63 @@
 package testkit
 
-import ch.qos.logback.classic.spi.{ILoggingEvent, ThrowableProxyUtil}
-import ch.qos.logback.classic.{Level, Logger}
-import ch.qos.logback.core.read.ListAppender
+import ch.qos.logback.classic.spi.{ILoggingEvent, LoggerContextListener, LoggingEvent, ThrowableProxyUtil}
+import ch.qos.logback.classic.turbo.TurboFilter
+import ch.qos.logback.classic.{Level, Logger, LoggerContext}
+import ch.qos.logback.core.spi.FilterReply
 import org.slf4j.Logger.ROOT_LOGGER_NAME
-import org.slf4j.LoggerFactory
+import org.slf4j.{LoggerFactory, Marker}
 import scalikejdbc.GlobalSettings
 
+import java.util.concurrent.{ConcurrentLinkedQueue, CopyOnWriteArrayList, TimeUnit}
+import scala.annotation.tailrec
 import scala.jdk.CollectionConverters._
 
-/** What a block logs, for a spec's assertions: the lines of some loggers ([[apply]], [[lines]], [[events]]), every
-  * event the root logger passes ([[all]], [[errors]]), or ScalikeJDBC's statement lines ([[sql]]).
+/** What a block logs, for a spec's assertions: the lines of some loggers ([[Capture.apply]], [[Capture.lines]],
+  * [[Capture.events]]), every event the loggers' levels pass ([[Capture.all]], [[Capture.errors]]), or ScalikeJDBC's
+  * statement lines ([[EveryThreadCapture.sql]], on every thread only); each capture keeps the lines by whose they
+  * are, so that specs in flight (`-Dwlxjury.test.specs-in-flight`, testing practices §8.5) don't read each other's
+  * (testing practices §2.6a):
+  *   - [[ids]]: the lines that name one of the example's own contests, rounds, accounts or tokens in a field of the
+  *     log line format (`contestId=12`, `roundId=34`, `accountId=56`, `tokenId=78`; [[LogIds]]): database-assigned
+  *     ids are the example's own, and log lines identify accounts by id (secure-coding §13); and every line of the
+  *     block's own thread;
+  *   - [[onThread]]: the lines of the block's own thread only, for work that stays on it (a spec without the app);
+  *   - [[everyThread]]: every thread's lines, for a spec of the serial group only (testing practices §2.7; its
+  *     guard holds it), which runs alone in its JVM: for a line that carries no id (a signed-out request's, a
+  *     statement's) logged on a thread of the app.
   *
-  * A capture is an appender on a logger, so it gets the lines of every thread, not only the block's: the block waits
-  * for the work it starts (a result's body, a job) before it returns, and a caller is a `sequential` spec
-  * ([[DbSpec]], [[AppDbSpec]]), so that no other example's lines get in (sbt runs one spec at a time in a test
-  * fork). The levels a capture sets are the logger's own, shared too, and restored after the block, also when it
-  * throws. A capture only lowers a logger's level, never raises it, and keeps the lines at its own level by their
-  * level, so captures nest: an inner `lines(name, Level.INFO)` inside an outer capture of `name` at DEBUG leaves the
-  * logger at DEBUG and the outer one still gets the DEBUG lines. A Play app built inside the block reconfigures
-  * logback, which drops the appender: build the app first.
+  * A line of another thread that names none of the ids is dropped. So an assertion that a line is not logged holds
+  * for the lines that would name the ids: a scoped capture's negative assertion is about a line that names them (its
+  * mutation shows it: the line logged with the example's id fails the example), and one about a line that may carry
+  * none is made on [[everyThread]], in the serial group.
+  *
+  * A capture sees a logger's calls before its level does (a logback turbo filter), so no logger's level is set:
+  * while a capture of a logger at DEBUG is open, the logger answers `isDebugEnabled` with true, on any thread, and
+  * gives its calls below its own level to the open captures, not to its appenders; when the last capture of it ends,
+  * it answers by its own level again. Captures nest and overlap, each with its own lines and level, and the block
+  * waits for the work it starts (a result's body, a job) before it returns. The filter is put back when logback is
+  * reset (a Play app's start reconfigures it), so a capture keeps its lines through an app built inside the block.
+  * The filter sees the lines of SLF4J's classic calls (`logger.debug(…)`, Play's `Logger`), which the app makes; not
+  * those of SLF4J 2's fluent API (`logger.atDebug().log(…)`, none in the app), whose events logback hands to the
+  * appenders without its turbo filters: a capture misses those lines, and while a capture takes a logger below its
+  * level, a fluent call's level check passes and its line goes to the logger's appenders.
   */
 object LogCapture {
 
-  /** The lines logged on some loggers while a block runs, by logger name, at any level (the loggers are lowered to
-    * DEBUG meanwhile and restored after).
-    */
-  def apply[T](names: String*)(f: => T): (T, Map[String, Seq[String]]) = {
-    val (result, captured) = atLevels(names.map(_ -> Level.DEBUG))(appended(names)(f))
-    (result, names.zip(captured.map(_.map(_.getFormattedMessage))).toMap)
-  }
+  /** Every thread's lines: for a spec of the serial group (testing practices §2.7). */
+  val everyThread: EveryThreadCapture = new EveryThreadCapture
 
-  /** The lines logged on `name` (and the loggers below it) at `level` and up while `f` runs (DEBUG, every line;
-    * INFO, the lines at INFO and up), the logger lowered to `level` meanwhile if it is above it, and restored after.
-    */
-  def lines[T](name: String, level: Level = Level.DEBUG)(f: => T): (T, Seq[String]) = {
-    val (result, logged) = events(name, level)(f)
-    (result, logged.map(_.getFormattedMessage))
-  }
+  /** The block's own thread's lines. */
+  val onThread: Capture = new Capture(OnThread)
 
-  /** The events logged on `name` (and the loggers below it) while `f` runs, as [[lines]]: for a spec that reads an
-    * event's level or exception.
+  /** The lines that name one of these contests, rounds, accounts or tokens ([[LogIds]]), and the block's own
+    * thread's.
     */
-  def events[T](name: String, level: Level = Level.DEBUG)(f: => T): (T, Seq[ILoggingEvent]) = {
-    val (result, captured) = atLevels(Seq(name -> level))(appended(Seq(name))(f))
-    (result, captured.head.filter(_.getLevel.isGreaterOrEqual(level)))
-  }
-
-  /** Every event the root logger's appenders get while `f` runs, from any logger, as the loggers' levels pass them
-    * (the test config's: WARN and up but on the loggers it names); the `debug` loggers set to DEBUG meanwhile, so
-    * that their lines below WARN are there too. For a check that nothing at all logs a value.
-    */
-  def all[T](debug: String*)(f: => T): (T, Seq[ILoggingEvent]) = {
-    val (result, captured) = atLevels(debug.map(_ -> Level.DEBUG))(appended(Seq(ROOT_LOGGER_NAME))(f))
-    (result, captured.head)
-  }
-
-  /** The events logged at ERROR on any logger while `f` runs (the root logger's appender, its levels unchanged):
-    * each as [[withException]].
-    */
-  def errors[T](f: => T): (T, Seq[String]) = {
-    val (result, logged) = all()(f)
-    (result, logged.filter(_.getLevel.isGreaterOrEqual(Level.ERROR)).map(withException))
+  def ids(contests: Iterable[Long] = Nil, rounds: Iterable[Long] = Nil, accounts: Iterable[Long] = Nil,
+      tokens: Iterable[Long] = Nil): Capture = {
+    val named = LogIds(contests.toSet, rounds.toSet, accounts.toSet, tokens.toSet)
+    require(named.nonEmpty, "a capture by ids names at least one id: onThread is the block's own thread's lines")
+    new Capture(Named(named))
   }
 
   /** An event as `LEVEL message`. */
@@ -74,57 +70,269 @@ object LogCapture {
   def withException(e: ILoggingEvent): String =
     e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(t => " " + ThrowableProxyUtil.asString(t))
 
-  /** What ScalikeJDBC logs while `f` runs, with both its logs on: the statement log (the test config's
-    * level) and the failure log (which the test config, as the app's, turns off), both of which print
-    * the bound values. For a check that a statement binding a password hash is never logged: only a
-    * quiet session ([[db.scalikejdbc.TxRunner.quiet]]) logs nothing here. The settings are global,
-    * restored after. The lock makes these blocks run one at a time, and nothing else: a caller is a
-    * `sequential` spec ([[DbSpec]], [[AppSpec]]), so no example of its own runs beside the block, and
-    * sbt runs one spec at a time in a test fork, so no other spec's does.
-    */
-  def sql[T](f: => T): (T, Seq[String]) = SqlSettings.synchronized {
-    val (statements, errors) = (GlobalSettings.loggingSQLAndTime, GlobalSettings.loggingSQLErrors)
-    GlobalSettings.loggingSQLAndTime = statements.copy(enabled = true)
-    GlobalSettings.loggingSQLErrors = true
-    try {
-      val (result, lines) = apply("scalikejdbc")(f)
-      (result, lines.getOrElse("scalikejdbc", Nil))
-    } finally {
-      GlobalSettings.loggingSQLAndTime = statements
-      GlobalSettings.loggingSQLErrors = errors
+  /** A capture's ways to take a block's lines, each keeping the lines by whose they are ([[LogCapture]]). */
+  sealed class Capture private[LogCapture] (whose: Whose) {
+
+    /** The lines logged on some loggers while a block runs, by logger name, at any level. */
+    def apply[T](names: String*)(f: => T): (T, Map[String, Seq[String]]) = {
+      val (result, taken) = captured(names.map(n => Interest.Named(n, Level.DEBUG)))(f)
+      (result, names.zip(taken.map(_.map(_.getFormattedMessage))).toMap)
     }
+
+    /** The lines logged on `name` (and the loggers below it) at `level` and up while `f` runs (DEBUG, every line;
+      * INFO, the lines at INFO and up), whatever the logger's own level.
+      */
+    def lines[T](name: String, level: Level = Level.DEBUG)(f: => T): (T, Seq[String]) = {
+      val (result, logged) = events(name, level)(f)
+      (result, logged.map(_.getFormattedMessage))
+    }
+
+    /** The events logged on `name` (and the loggers below it) while `f` runs, as [[lines]]: for a spec that reads an
+      * event's level or exception.
+      */
+    def events[T](name: String, level: Level = Level.DEBUG)(f: => T): (T, Seq[ILoggingEvent]) = {
+      val (result, taken) = captured(Seq(Interest.Named(name, level)))(f)
+      (result, taken.head)
+    }
+
+    /** Every event from any logger while `f` runs that the loggers' own levels pass (the test config's: WARN and up
+      * but on the loggers it names), and the `debug` loggers' at DEBUG and up. For a check that nothing logs a value.
+      */
+    def all[T](debug: String*)(f: => T): (T, Seq[ILoggingEvent]) = {
+      val (result, taken) = captured(Seq(Interest.Passed(debug)))(f)
+      (result, taken.head)
+    }
+
+    /** The events logged at ERROR on any logger while `f` runs: each as [[withException]]. */
+    def errors[T](f: => T): (T, Seq[String]) = {
+      val (result, logged) = all()(f)
+      (result, logged.filter(_.getLevel.isGreaterOrEqual(Level.ERROR)).map(withException))
+    }
+
+    /** `f`'s result and the events each interest took while it ran, also when `f` throws. */
+    private def captured[T](interests: Seq[Interest])(f: => T): (T, Seq[Seq[ILoggingEvent]]) = {
+      val owner = Thread.currentThread
+      val opened = interests.map(new Open(_, whose, owner))
+      Hook.open(opened)
+      try {
+        val result = f
+        (result, opened.map(_.events))
+      } finally Hook.close(opened)
+    }
+  }
+
+  /** Every thread's capture ([[everyThread]]), the one that also takes ScalikeJDBC's statement lines: [[sql]] sets the
+    * JVM's settings, which a spec in flight beside others must not (testing practices §2.7).
+    */
+  final class EveryThreadCapture private[LogCapture] extends Capture(EveryThread) {
+
+    /** What ScalikeJDBC logs while `f` runs, with both its logs on: the statement log and the failure log (which the
+      * test config, as the app's, turns off), both of which print the bound values. For a check that a statement
+      * binding a password hash is never logged: only a quiet session ([[db.scalikejdbc.TxRunner.quiet]]) logs nothing
+      * here. The settings are the JVM's, set for the block and restored after, one block at a time (a lock); the
+      * statements other specs run meanwhile are logged too, and kept only by the capture's rule: a statement's line
+      * names no id, so this is every thread's capture's alone.
+      */
+    def sql[T](f: => T): (T, Seq[String]) = SqlSettings.synchronized {
+      val (statements, errors) = (GlobalSettings.loggingSQLAndTime, GlobalSettings.loggingSQLErrors)
+      GlobalSettings.loggingSQLAndTime = statements.copy(enabled = true)
+      GlobalSettings.loggingSQLErrors = true
+      try {
+        val (result, lines) = apply("scalikejdbc")(f)
+        (result, lines.getOrElse("scalikejdbc", Nil))
+      } finally {
+        GlobalSettings.loggingSQLAndTime = statements
+        GlobalSettings.loggingSQLErrors = errors
+      }
+    }
+  }
+
+  /** Whose lines a capture keeps. */
+  private sealed trait Whose {
+    def keeps(thread: Thread, owner: Thread, event: ILoggingEvent): Boolean
+  }
+
+  private case object EveryThread extends Whose {
+    def keeps(thread: Thread, owner: Thread, event: ILoggingEvent): Boolean = true
+  }
+
+  private case object OnThread extends Whose {
+    def keeps(thread: Thread, owner: Thread, event: ILoggingEvent): Boolean = thread eq owner
+  }
+
+  private final case class Named(ids: LogIds) extends Whose {
+    def keeps(thread: Thread, owner: Thread, event: ILoggingEvent): Boolean =
+      (thread eq owner) || ids.named(event.getFormattedMessage)
+  }
+
+  /** The loggers and levels a capture takes. */
+  private sealed trait Interest {
+
+    /** Whether a call on `logger` at `level` is the capture's. */
+    def takes(logger: Logger, level: Level): Boolean
+
+    /** Whether the capture needs a call made that the logger's own level would skip. */
+    def lowers(logger: Logger, level: Level): Boolean
+  }
+
+  private object Interest {
+    def under(logger: Logger, name: String): Boolean =
+      name == ROOT_LOGGER_NAME || logger.getName == name || logger.getName.startsWith(name + ".")
+
+    /** A logger (and the loggers below it) at `level` and up. */
+    final case class Named(name: String, level: Level) extends Interest {
+      def takes(logger: Logger, at: Level): Boolean = at.isGreaterOrEqual(level) && under(logger, name)
+      def lowers(logger: Logger, at: Level): Boolean = takes(logger, at)
+    }
+
+    /** What the loggers' own levels pass, and the `debug` loggers' calls at DEBUG and up. */
+    final case class Passed(debug: Seq[String]) extends Interest {
+      private def debugs(logger: Logger, at: Level) =
+        at.isGreaterOrEqual(Level.DEBUG) && debug.exists(under(logger, _))
+      def takes(logger: Logger, at: Level): Boolean =
+        at.isGreaterOrEqual(logger.getEffectiveLevel) || debugs(logger, at)
+      def lowers(logger: Logger, at: Level): Boolean = debugs(logger, at)
+    }
+  }
+
+  /** An open capture's interest and the events it kept, in the order they were logged. */
+  private final class Open(val interest: Interest, whose: Whose, owner: Thread) {
+    private val kept = new ConcurrentLinkedQueue[ILoggingEvent]
+
+    def offer(thread: Thread, event: ILoggingEvent): Unit = if (whose.keeps(thread, owner, event)) kept.add(event)
+
+    def events: Seq[ILoggingEvent] = kept.asScala.toList
+  }
+
+  /** The turbo filter every logger's calls pass before their level: a call goes to each open capture that takes it,
+    * and a level check passes where a capture lowers the logger. Put back by [[Reattach]] when logback is reset.
+    */
+  private object Hook extends TurboFilter {
+    private val captures = new CopyOnWriteArrayList[Open]
+
+    def open(opened: Seq[Open]): Unit = {
+      install()
+      captures.addAll(opened.asJava)
+    }
+
+    def close(opened: Seq[Open]): Unit = captures.removeAll(opened.asJava)
+
+    /** The filter and its listener in the logger context, under the lock a Play app's reconfiguration holds. */
+    private def install(): Unit = {
+      val ctx = context()
+      ctx.synchronized {
+        if (!ctx.getCopyOfListenerList.contains(Reattach)) ctx.addListener(Reattach)
+        attach(ctx)
+      }
+    }
+
+    /** Logback's context, once SLF4J has started: while another thread starts it (the first capture of a JVM, opened
+      * on two threads at once), SLF4J answers with a stand-in factory, so this waits for the context, at most 10 s.
+      */
+    private def context(): LoggerContext = {
+      val deadline = System.nanoTime + TimeUnit.SECONDS.toNanos(10)
+      @tailrec def await(): LoggerContext = LoggerFactory.getILoggerFactory match {
+        case ctx: LoggerContext                  => ctx
+        case _ if System.nanoTime - deadline < 0 => Thread.sleep(5); await()
+        case other                               =>
+          throw new IllegalStateException(s"SLF4J's logger factory is not logback's: ${other.getClass.getName}")
+      }
+      await()
+    }
+
+    def attach(ctx: LoggerContext): Unit =
+      if (!ctx.getTurboFilterList.contains(this)) {
+        setContext(ctx)
+        start()
+        ctx.addTurboFilter(this)
+      }
+
+    override def decide(marker: Marker, logger: Logger, level: Level, format: String, params: Array[AnyRef],
+        t: Throwable): FilterReply =
+      if (captures.isEmpty || logger == null || level == null) FilterReply.NEUTRAL
+      else {
+        val taking = captures.asScala.filter(_.interest.takes(logger, level))
+        if (taking.isEmpty) FilterReply.NEUTRAL
+        else if (format == null) {
+          // a level check (isDebugEnabled): passed where a capture lowers the logger, so that the line is made
+          if (taking.exists(_.interest.lowers(logger, level))) FilterReply.ACCEPT else FilterReply.NEUTRAL
+        } else {
+          val event = new LoggingEvent(classOf[Logger].getName, logger, level, format, t, params)
+          event.prepareForDeferredProcessing()
+          val thread = Thread.currentThread
+          taking.foreach(_.offer(thread, event))
+          // the captures have the line: the logger's own level decides whether its appenders get it too
+          FilterReply.NEUTRAL
+        }
+      }
+  }
+
+  /** Puts [[Hook]] back after a reset of logback (a Play app's start reconfigures it, after removing every turbo
+    * filter), before the new configuration is read.
+    */
+  private object Reattach extends LoggerContextListener {
+    override def isResetResistant: Boolean = true
+    override def onStart(context: LoggerContext): Unit = ()
+    override def onReset(context: LoggerContext): Unit = Hook.attach(context)
+    override def onStop(context: LoggerContext): Unit = ()
+    override def onLevelChange(logger: Logger, level: Level): Unit = ()
   }
 
   private object SqlSettings
+}
 
-  private def logger(name: String): Logger = LoggerFactory.getLogger(name).asInstanceOf[Logger]
+/** The ids a scoped capture keeps the lines of ([[LogCapture.ids]]): an example's own contests, rounds, accounts and
+  * tokens, as a line's `key=value` fields name them (the log line format, operations practices §1.1). A field whose
+  * key ends in `contestId` or is `contest` names contests (`contestId`, `currentContestId`, `targetContestId`,
+  * `sourceContestId`); one that ends in `roundId` or is `round`, rounds (`roundId`, `byRoundId`); one that ends in
+  * `accountId` or is `userId`, `jurorId`, `targetId`, `rootId`, `by`, `startedBy` or `account`, accounts
+  * (`accountId`, `byAccountId`, `keptAccountId`, `joinedAccountId`); one that ends in `tokenId`, tokens: an API
+  * token's id (`services.ApiTokenService`'s lines) and an account token's (`services.AccountTokenService`'s) alike, two
+  * tables' ids, so a capture by tokens takes the logger whose tokens they are. Keys are compared ignoring case; a
+  * value is an id, or ids separated by commas. A number elsewhere names nothing (a path's `/round/12`, a count, a
+  * page id, a job's id, `from=` and `to=`, which name accounts in some lines and series in others), and an id of one
+  * kind never matches a number of another: a contest's 12 is not a round's 12.
+  */
+final case class LogIds(contests: Set[Long], rounds: Set[Long], accounts: Set[Long], tokens: Set[Long] = Set.empty) {
 
-  /** `f` with the loggers lowered to these levels where they are above them (a logger already at the level or below
-    * keeps its own: an outer capture's lower level stays), restored after (in reverse order), also when `f` throws.
+  def nonEmpty: Boolean = contests.nonEmpty || rounds.nonEmpty || accounts.nonEmpty || tokens.nonEmpty
+
+  /** Whether `line` names one of these ids in a field of its kind. */
+  def named(line: String): Boolean = LogIds.fields(line).exists {
+    case (LogIds.Contest, id) => contests(id)
+    case (LogIds.Round, id)   => rounds(id)
+    case (LogIds.Account, id) => accounts(id)
+    case (LogIds.Token, id)   => tokens(id)
+  }
+}
+
+object LogIds {
+  sealed trait Kind
+  case object Contest extends Kind
+  case object Round extends Kind
+  case object Account extends Kind
+  case object Token extends Kind
+
+  private val AccountKeys = Set("userid", "jurorid", "targetid", "rootid", "by", "startedby", "account")
+
+  /** The kind of entity a field's key names, if any. */
+  def kind(key: String): Option[Kind] = {
+    val k = key.toLowerCase
+    if (k.endsWith("contestid") || k == "contest") Some(Contest)
+    else if (k.endsWith("roundid") || k == "round") Some(Round)
+    else if (k.endsWith("accountid") || AccountKeys(k)) Some(Account)
+    else if (k.endsWith("tokenid")) Some(Token)
+    else None
+  }
+
+  /** A `key=value` field at the line's start or after a space, a comma or an opening bracket, its value one or more
+    * ids, ending the field.
     */
-  private def atLevels[T](levels: Seq[(String, Level)])(f: => T): T = {
-    val saved = levels.map { case (name, level) =>
-      val l = logger(name)
-      val before = l.getLevel
-      if (!level.isGreaterOrEqual(l.getEffectiveLevel)) l.setLevel(level)
-      l -> before
-    }
-    try f
-    finally saved.reverse.foreach { case (l, before) => l.setLevel(before) }
-  }
+  private val Field = """(?:^|(?<=[\s(\[{,;]))([A-Za-z][A-Za-z0-9]*)=([0-9]+(?:,[0-9]+)*)(?![0-9A-Za-z_.:/-])""".r
 
-  /** `f`'s result and the events each logger's own appender got meanwhile, detached after, also when `f` throws. */
-  private def appended[T](names: Seq[String])(f: => T): (T, Seq[Seq[ILoggingEvent]]) = {
-    val attached = names.map { name =>
-      val appender = new ListAppender[ILoggingEvent]
-      appender.start()
-      val l = logger(name)
-      l.addAppender(appender)
-      l -> appender
+  /** The entity ids `line` names, each with its kind. */
+  def fields(line: String): Seq[(Kind, Long)] =
+    Field.findAllMatchIn(line).toSeq.flatMap { m =>
+      kind(m.group(1)).toSeq.flatMap(k => m.group(2).split(',').toSeq.flatMap(_.toLongOption).map(k -> _))
     }
-    try {
-      val result = f
-      (result, attached.map(_._2.list.asScala.toList))
-    } finally attached.foreach { case (l, appender) => l.detachAppender(appender) }
-  }
 }

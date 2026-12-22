@@ -110,8 +110,9 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec with SerialGroup with C
         val refused = Seq(fx.email("admin"), fx.email("other-admin"), fx.email("organizer"), fx.email("juror"),
           fx.email("inactive"))
         val (statuses, log) =
-          LogCapture.lines("security.authz")(refused.map(e => e -> status(post(app, Some(e), checkRound(r)))) ++
-            Seq(fx.email("other-admin") -> status(post(app, Some(fx.email("other-admin")), checkRound(other.getId)))))
+          LogCapture.everyThread.lines("security.authz")(
+            refused.map(e => e -> status(post(app, Some(e), checkRound(r)))) ++
+              Seq(fx.email("other-admin") -> status(post(app, Some(fx.email("other-admin")), checkRound(other.getId)))))
         forall(statuses) { case (e, s) => s aka e must_== FORBIDDEN } and
           (log.count(_.contains(s"/admin/rounds/$r/check-images")) === refused.size) and
           (jobs() must beEmpty)
