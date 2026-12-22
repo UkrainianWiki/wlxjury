@@ -6,7 +6,7 @@ import org.intracer.wmua.Criterion
 import org.testcontainers.utility.DockerImageName
 import scalikejdbc.SQL
 import scalikejdbc.{ConnectionPool, DB}
-import testkit.{LiveWikimedia, SpecGate}
+import testkit.{LiveWikimedia, SharedWikimedia, SpecGate}
 
 import java.sql.DriverManager
 import java.util.{Map => JMap}
@@ -161,10 +161,13 @@ object SharedTestDb {
   }
 
   /** What a cleanup resets beside the tables: the caches keyed by ids. [[beforeExample]] and
-    * [[testkit.ReadOnlyFixtureSpec]] call it before each example. Not the shared app's Wikimedia: each example's
-    * fakes end with its own scope, and what the app keeps of their answers with them ([[testkit.SharedWikimedia]]).
+    * [[testkit.ReadOnlyFixtureSpec]] call it before each example. Not the shared app's Wikimedia fakes: each
+    * example's end with its own scope, and what the app keeps of their answers with them
+    * ([[testkit.SharedWikimedia]]); here only what it keeps for keys no running example owns (an answer kept from a
+    * refusal, which must not answer this example's call).
     */
   def resetCaches(): Unit = {
+    SharedWikimedia.registry.forgetUnowned()
     // ids a spec chooses (contest 10) come again: drop what the caches hold for them
     RoundImageCounts.clear()
     RegionCountCache.clear()

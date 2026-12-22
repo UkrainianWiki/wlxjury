@@ -53,7 +53,9 @@ object SharedWikimedia {
     def isEmpty: Boolean = names.isEmpty && pageIds.isEmpty
   }
 
-  /** A name as a key: underscores as spaces, the spaces collapsed and trimmed, as Commons compares titles. */
+  /** A name as a key: underscores as spaces, the spaces collapsed and trimmed. Not all of Commons' rule: a title's
+    * first letter and `Image:` are not folded, so a spec names its keys as its requests ask them.
+    */
   def name(raw: String): String = raw.replace('_', ' ').replaceAll("""\s+""", " ").trim
 
   /** What an example's Wikimedia answers, for the keys it owns ([[keys]]); a source left out refuses
@@ -163,8 +165,8 @@ object SharedWikimedia {
   *   - **Keys of several examples** (the file checks' batch, [[services.imports.CommonsFileCheck]], which gathers the
   *     checks of every request within its window): each example's keys go to its fake, in the order they came, and
   *     the answers are put together.
-  *   - **A key no example owns:** the call goes to `unowned` first, before any fake is asked: refused, or the live
-  *     source under a flag. So does an owned key whose example set no Commons fake.
+  *   - **A key no example owns,** or one whose example set no Commons fake: the call goes to `unowned` first, before
+  *     any fake is asked: refused, or the live source under a flag.
   *   - **No key:** an empty batch is answered empty, unasked; [[maxIdsPerRequest]] is the smallest of the Commons
   *     fakes registered now, so that a batch never exceeds its example's fake's, or `unowned`'s without one.
   */
@@ -184,7 +186,10 @@ class KeyedCommonsSource(registry: FakesRegistry, live: => CommonsSource, liveAl
   private def ask[K, R](keys: Seq[K], owner: K => Option[FakesRegistry.Registration], empty: => R)(
       call: (CommonsSource, Seq[K]) => R)(merge: (R, R) => R): R =
     if (keys.isEmpty) empty
-    else FakesRegistry.byOwner(keys)(owner).map { case (o, ks) => call(sourceOf(o), ks) }.reduce(merge)
+    else
+      // an owner without a Commons fake is no owner here: its keys go with the unowned ones, first
+      FakesRegistry.byOwner(keys)(k => owner(k).filter(_.fakes.commons.isDefined))
+        .map { case (o, ks) => call(sourceOf(o), ks) }.reduce(merge)
 
   private def byId(id: Long) = registry.ownerOfPage(id)
   private def byName(name: String) = registry.ownerOf(name)
@@ -284,8 +289,10 @@ object KeyedCategoryFiles {
       case None           => Nil
       case Some(category) =>
         registry.ownerOf(category).flatMap(_.fakes.categoryFiles) match {
-          case Some(files) => files.getOrElse(category, files.getOrElse(SharedWikimedia.name(category), Nil))
-          case None        => unowned(maybeCategory)
+          case Some(files) =>
+            val key = SharedWikimedia.name(category)
+            files.collectFirst { case (listed, ids) if SharedWikimedia.name(listed) == key => ids }.getOrElse(Nil)
+          case None => unowned(maybeCategory)
         }
     }
 }

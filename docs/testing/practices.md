@@ -677,8 +677,8 @@ refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s emp
   `FakeMonumentListSource`'s templates and list pages; the categories of `withCategoryFiles` and their files),
   and what it names besides with `.owning(names*)` and `.owningPages(ids)`: what it asks that its fakes answer by
   their default (a missing file's title, a stored file Commons no longer has, a category whose files are all the
-  fake's, a source `Fakes.offline` answers empty). Names are compared as Commons compares titles (underscores as
-  spaces). Each is the example's own (`testkit.Unique`: a name with `Unique.name` or the example's page id in it,
+  fake's, a source `Fakes.offline` answers empty). Names are compared with underscores as spaces, the spaces
+  collapsed and trimmed (not all of Commons' rule: a title's first letter and `Image:` are not folded). Each is the example's own (`testkit.Unique`: a name with `Unique.name` or the example's page id in it,
   page ids from `Unique.pageIds`), never a literal another spec uses: a key another running example holds is
   refused at the registration, naming it, so that two examples never answer each other.
 - **Dispatch:** a call whose keys are one example's goes to its fake as it came (an example's own request or job:
@@ -686,7 +686,10 @@ refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s emp
   gathers the checks of every request within its window) is split between their fakes and the answers put
   together; one with a key no example owns is refused before any fake is asked. A call without a key:
   `maxIdsPerRequest` is the smallest of the Commons fakes registered at the time (the anonymous 50 with none), so
-  that a batch never exceeds its owner's fake's limit; an empty batch is answered empty, unasked.
+  that a batch never exceeds its owner's fake's limit; an empty batch is answered empty, unasked. So a spec whose
+  fake sets a `maxIdsPerRequest` other than the default and asserts how many requests it got stays in the serial
+  group (§2.7): another example's fake running beside it could lower the limit. A key whose example set no Commons
+  fake is refused as one no example owns.
 - **When they hold:** `testDbAppFaking` registers them after `SharedTestDb.beforeExample` for its body,
   and they end with it, also on a failure (`SharedWikimedia.faking`): nothing outlives its example, and nothing
   else ends them, neither a cleanup (a truncate inside the body keeps them) nor another example's start or end, so
@@ -695,9 +698,11 @@ refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s emp
 - **What the app keeps of their answers** (the category files that the cut picker and "Count new files" cache,
   `RoundDistributionHandler`; the file checks' answers and the checks still waiting for their batch,
   `CommonsFileCheck`) is keyed the same way: forgotten for the example's keys as its fakes start and end
-  (`FakesRegistry.forgettingWith`: the shared app's and `ProductionFilters`' shared app's), never for the keys of
-  the examples beside it. So one example's answers never reach the next, also when a spec's examples reuse a key one
-  after another. `OwnDbApp` and `ProductionFilters`' `OwnApp`, one spec's at a time, forget all of theirs before
+  (`FakesRegistry.forgettingWith`: the shared app's and `ProductionFilters`' shared app's), held until then, and
+  for the keys no running example owns at those moments and before each example (`SharedTestDb.beforeExample`,
+  `FakesRegistry.forgetUnowned`), never for the keys of the examples beside it. So one example's answers never
+  reach the next, also when a spec's examples reuse a key one after another, and an answer kept from a refusal (a
+  file check's "unknown") never answers a later example's key it doesn't own: that one is refused again. `OwnDbApp` and `ProductionFilters`' `OwnApp`, one spec's at a time, forget all of theirs before
   each example.
 - **A caught refusal fails the example:** every refusal is recorded, and an example scope
   (`LiveWikimedia.checked`: `testDbApp`, `testDbAppFaking`, `testDbAppWith`, an `OwnDbApp`'s call,
@@ -751,6 +756,9 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   start reconfigures logging and its stop may take the pool with it;
 - **a database, a container or a pool of its own** (the migration specs, `SchemaBaselineSpec`, the Docker and
   Gatling smoke specs);
+- **a Commons fake with a `maxIdsPerRequest` of its own whose requests the spec counts:** the shared app batches by
+  the smallest limit of the fakes registered at the time (§2.6), so another example's fake beside it changes the
+  count;
 - **a cleanup inside an example or a fixture** (`SharedTestDb.truncateAll()` / `cleanTables` outside the
   cleanup once per fork, §2.1a): it deletes the rows of the specs beside it;
 - **a cleanup before each example** (`CleanTablesEachExample`, or a munit suite's

@@ -9,6 +9,7 @@ import testkit.SharedWikimedia.{Fakes, Keys}
 import java.util.concurrent.{CopyOnWriteArrayList, CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Promise}
+import scala.jdk.CollectionConverters._
 import scala.util.Try
 
 /** Wikimedia's fakes keyed by what is asked ([[FakesRegistry]], testing practices §2.6), on a registry of each
@@ -110,7 +111,7 @@ class FakesRegistrySpec extends Specification with SerialGroup {
       }
     }
 
-    "own a name as Commons compares titles: underscores as spaces, the spaces collapsed and trimmed" in {
+    "own a name with underscores as spaces, the spaces collapsed and trimmed" in {
       val registry = new FakesRegistry
       val category = Unique.name("Category:Wired files")
       registry.faking(Fakes.offline.owning(category)) {
@@ -182,28 +183,45 @@ class FakesRegistrySpec extends Specification with SerialGroup {
       }
     }
 
-    "answer a category's files from the example that owns it: none for one it owns and doesn't list" in {
-      val registry = new FakesRegistry
-      val (listed, empty, nobodys) =
-        (Unique.name("Category:Listed"), Unique.name("Category:Empty"), Unique.name("Category:Nobody's"))
-      val pages = Unique.pageIds(2)
-      def filesOf(category: String) = KeyedCategoryFiles(registry, Some(category), LiveWikimedia.refusingCategoryFiles)
-      registry.faking(Fakes(categoryFiles = Some(Map(listed -> pages))).owning(empty)) {
-        (filesOf(listed) === pages) and (filesOf(empty) must beEmpty) and
-          (KeyedCategoryFiles(registry, None, LiveWikimedia.refusingCategoryFiles) must beEmpty) and
-          (LiveWikimedia.expecting(Try(filesOf(nobodys)))._2 === Seq("CategoryFiles.categoryFileIds"))
+    "answer a category's files from the example that owns it, by its title, underscores as spaces: none for one it " +
+      "owns and doesn't list" in {
+        val registry = new FakesRegistry
+        val (listed, empty, nobodys) =
+          (Unique.name("Category:Listed"), Unique.name("Category:Empty"), Unique.name("Category:Nobody's"))
+        val pages = Unique.pageIds(2)
+        def filesOf(category: String) =
+          KeyedCategoryFiles(registry, Some(category), LiveWikimedia.refusingCategoryFiles)
+        registry.faking(Fakes(categoryFiles = Some(Map(listed.replace(' ', '_') -> pages))).owning(empty)) {
+          (filesOf(listed) === pages) and (filesOf(empty) must beEmpty) and
+            (KeyedCategoryFiles(registry, None, LiveWikimedia.refusingCategoryFiles) must beEmpty) and
+            (LiveWikimedia.expecting(Try(filesOf(nobodys)))._2 === Seq("CategoryFiles.categoryFileIds"))
+        }
       }
-    }
 
-    "call what keeps the fakes' answers with the example's keys as its registration starts and ends" in {
-      val registry = new FakesRegistry
-      val forgotten = new CopyOnWriteArrayList[Keys]()
-      registry.forgettingWith(keys => forgotten.add(keys))
-      val own = file("Own")
-      val keys = Fakes.commons(new FakeCommonsSource(Seq(FakeFile(own))))
-      val during = registry.faking(keys)(forgotten.size)
-      (during === 1) and (forgotten.size === 2) and
-        (forgotten.get(1) === Keys(Set(own.title), Set(own.pageId)))
-    }
+    "call what keeps the fakes' answers as its registration starts and ends, for its keys and the unowned ones, " +
+      "not another running example's, while it holds its keys; and for the unowned ones before an example" in {
+        val registry = new FakesRegistry
+        val own = file("Own")
+        val others = file("Other's")
+        val nobody = file("Nobody's")
+        // at each call: the own, the other running example's and the unowned key, by title and page id; and whether
+        // the example still held its own page id
+        val calls = new CopyOnWriteArrayList[(Seq[Boolean], Boolean)]()
+        registry.forgettingWith { f =>
+          val asked = Seq(own, others, nobody).flatMap(i => Seq(f.name(i.title.replace(' ', '_')), f.pageId(i.pageId)))
+          val _ = calls.add((asked, registry.ownerOfPage(own.pageId).isDefined))
+        }
+        val forgets = Seq(true, true, false, false, true, true)
+        registry.faking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(others))))) {
+          calls.clear()
+          registry.faking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(own))))) {}
+          val started = calls.asScala.toList
+          // and before an example: the unowned keys only
+          calls.clear()
+          registry.forgetUnowned()
+          (started === List(forgets -> true, forgets -> true)) and
+            (calls.asScala.toList === List(Seq(true, true, false, false, true, true) -> false))
+        }
+      }
   }
 }

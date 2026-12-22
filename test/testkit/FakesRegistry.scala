@@ -1,5 +1,6 @@
 package testkit
 
+import testkit.FakesRegistry.Forgetting
 import testkit.SharedWikimedia.{Fakes, Keys}
 
 import java.util.concurrent.{ConcurrentHashMap, CopyOnWriteArrayList}
@@ -27,7 +28,7 @@ final class FakesRegistry {
   /** This thread's registrations, innermost first. */
   private val here = ThreadLocal.withInitial[List[Registration]](() => Nil)
 
-  private val forgetters = new CopyOnWriteArrayList[Keys => Unit]()
+  private val forgetters = new CopyOnWriteArrayList[Forgetting => Unit]()
 
   /** The example whose fakes own `name`, if one is running. */
   def ownerOf(name: String): Option[Registration] = Option(names.get(SharedWikimedia.name(name)))
@@ -41,11 +42,13 @@ final class FakesRegistry {
   /** Whether a registration is open on this thread. */
   def fakingHere: Boolean = here.get.nonEmpty
 
-  /** Has `forget` called with an example's keys as its registration starts and as it ends: what an app keeps of the
-    * fakes' answers (the category files of the cut picker and "Count new files", the file checks' answers), forgotten
-    * for those keys only, so that no answer outlives its example and none of the examples beside it is touched.
+  /** Has `forget` called as an example's registration starts and as it ends, with which keys to forget: what an app
+    * keeps of the fakes' answers (the category files of the cut picker and "Count new files", the file checks'
+    * answers), forgotten for the example's keys and for the keys no running example owns (an answer kept from a
+    * refusal: a later example that asks the same key without owning it is refused again, not answered from it), so
+    * that no answer outlives its example and none of a running example's is touched.
     */
-  def forgettingWith(forget: Keys => Unit): Unit = { val _ = forgetters.add(forget) }
+  def forgettingWith(forget: Forgetting => Unit): Unit = { val _ = forgetters.add(forget) }
 
   /** `body` with `fakes` answering the keys they own; their registration ends with `body`, also on a failure. Fails
     * before `body` if a key is another running example's.
@@ -104,15 +107,33 @@ final class FakesRegistry {
     live.remove(registration)
     here.set(here.get.filterNot(_ eq registration))
     val keys = registration.keys
+    // forgotten while still held, so that no example registering a key in between loses its answers
+    forget(keys)
     keys.names.foreach(names.remove(_, registration))
     keys.pageIds.foreach(pages.remove(_, registration))
-    forget(keys)
   }
 
-  private def forget(keys: Keys): Unit = if (!keys.isEmpty) forgetters.forEach(_(keys))
+  /** Forgets the answers kept for the keys no running example owns ([[forgettingWith]]), before an example
+    * (`SharedTestDb.beforeExample`), so that an answer kept from a refusal never answers it.
+    */
+  def forgetUnowned(): Unit = forget(Keys())
+
+  /** Forgets the answers kept for `keys` (normalized) and for the keys no running example owns. */
+  private def forget(keys: Keys): Unit = {
+    val forgetting = Forgetting(
+      raw => { val key = SharedWikimedia.name(raw); keys.names(key) || !names.containsKey(key) },
+      id => keys.pageIds(id) || !pages.containsKey(id)
+    )
+    forgetters.forEach(_(forgetting))
+  }
 }
 
 object FakesRegistry {
+
+  /** Which kept answers to forget: by a name as the app keeps it (compared as [[SharedWikimedia.name]] gives it), and
+    * by page id.
+    */
+  final case class Forgetting(name: String => Boolean, pageId: Long => Boolean)
 
   /** An example's fakes and the keys they own, while its body runs. */
   final class Registration private[testkit] (val fakes: Fakes) {

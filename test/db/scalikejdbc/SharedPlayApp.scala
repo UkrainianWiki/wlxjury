@@ -3,7 +3,7 @@ package db.scalikejdbc
 import play.api.Application
 import services.distribution.RoundDistributionHandler
 import services.imports.CommonsFileCheck
-import testkit.SharedWikimedia
+import testkit.{FakesRegistry, SharedWikimedia}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -29,7 +29,7 @@ object SharedPlayApp {
     // monument lists and category files are those each example sets (testkit.SharedWikimedia)
     _app = SharedDbApp.builder().overrides(SharedWikimedia.bindings: _*).build()
     val app = _app
-    SharedWikimedia.registry.forgettingWith(keys => forgetAnswers(app, keys))
+    SharedWikimedia.registry.forgettingWith(forgetting => forgetAnswers(app, forgetting))
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       Try(Await.result(_app.stop(), 30.seconds))
@@ -54,13 +54,13 @@ object SharedPlayApp {
     app.injector.instanceOf[CommonsFileCheck].forget()
   }
 
-  /** [[forgetAnswers]] for an example's own keys only: the shared app's, and `security.ProductionFilters`' shared
-    * app's, as an example's fakes start and end ([[testkit.FakesRegistry.forgettingWith]]), leaving the examples
-    * beside it theirs.
+  /** [[forgetAnswers]] for the keys `forgetting` names only (an example's, and those no running example owns): the
+    * shared app's, and `security.ProductionFilters`' shared app's, as an example's fakes start and end
+    * ([[testkit.FakesRegistry.forgettingWith]]), leaving the running examples theirs.
     */
-  def forgetAnswers(app: Application, keys: SharedWikimedia.Keys): Unit = {
-    app.injector.instanceOf[RoundDistributionHandler].forgetCategoryIds(n => keys.names(SharedWikimedia.name(n)))
-    app.injector.instanceOf[CommonsFileCheck].forget(id => keys.pageIds(id))
+  def forgetAnswers(app: Application, forgetting: FakesRegistry.Forgetting): Unit = {
+    app.injector.instanceOf[RoundDistributionHandler].forgetCategoryIds(forgetting.name)
+    app.injector.instanceOf[CommonsFileCheck].forget(forgetting.pageId)
   }
 
   /** Empties the tables: [[SharedTestDb.truncateAll]] (a [[testkit.ReadOnlyFixtureSpec]]'s build). */
