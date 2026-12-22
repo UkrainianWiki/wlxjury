@@ -701,9 +701,15 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   change scopes them to the example's own rows (the plan's `cleanup-per-fork`);
 - **a job scheduler started or polled** (`JobScheduler.start`, `poll`): its threads read every job. One made and
   not started only queues, and the tests' apps run their jobs inline;
-- **what no reference shows,** each in `SerialGroupSpec.Unseen` with what it is: a root-wide job's one global
-  dedupe key (the author normalisation, the first-upload backfill, the round-images check, the reuse scan),
-  `JobFollowUpSpec`'s reads of every job. Whole-table assertions that can be scoped to the example's own rows are
+- **a root-wide job under its one global dedupe key** (the author normalisation, the first-upload backfill, the
+  round-images check of every round, the reuse scan), by its handler's members (`RoundImageCheckHandler.allJob` /
+  `AllDedupeKey`, `AuthorNormalizeHandler.newJob` / `DedupeKey`, `FirstUploadBackfillHandler.newJob`,
+  `ReuseScanHandler.newJob` / `DedupeKey` / `latest` / `latestDone`) or by its route (a reverse route, or its path
+  as a string): another spec's job of the kind would hold the key, or be the latest one read;
+- **a JVM-wide record of the shared fixtures cleared** (`NestedBorrows.forget`, `LiveWikimedia.forget`): the
+  refusals of another spec in the same JVM go with it;
+- **what the scan can't see,** each in `SerialGroupSpec.Unseen` with what it is: `JobFollowUpSpec`, whose
+  follow-ups read every job and queue a fixed dedupe key. Whole-table assertions that can be scoped to the example's own rows are
   scoped instead (the plan's `cleanup-per-fork`); one that can't joins the group, listed here.
 
 A spec is serial as a whole, so a long spec with one lock example keeps all its examples out of the others'
@@ -713,12 +719,15 @@ them to a `<Name>ReadSpec` (§2.1b).
 **How the build runs it.** `Test / serialSpecs` (`build.sbt`) finds the specs that extend the marker in the
 test compile's analysis, as sbt finds the specs themselves, and each fork runs its serial specs first, one
 after another, then its others (`TestForks.serialFirst`, `deployment.TestForksSpec`); sbt logs how many there
-are ("Serial group: N of the M specs"). Until specs run at once every spec runs alone anyway, and the order is
+are ("Serial group: N of the M specs"). The order holds for `test` and for a `testOnly` with one pattern: a
+`testOnly` with several patterns runs them pattern by pattern, and the munit specs run as a block of their own,
+so nothing may rely on it. Until specs run at once every spec runs alone anyway, and the order is
 all this changes. The group stays in each fork, spread by the balance (§8.5): a serial spec needs its fork's
 JVM and container to itself, not the host, so the forks run their serial specs at the same time. When specs
 run at once (`Test / testForkedParallel`), `parallel-specs` holds a fork's serial specs alone (proposed: a
 JVM-wide gate that the marker takes exclusively and the bases on the database take shared, sized with specs2's
-pool so that a spec waiting at the gate starves no other); while a fork runs one spec at a time there is
+pool so that a spec waiting at the gate starves no other; the gate holds them alone in whatever order they
+come, never relying on the order above); while a fork runs one spec at a time there is
 nothing to hold. A serial spec's own examples stay one at a time as well: when `parallel-specs` drops Play's
 global `sequential true` (decided 2026-12-22, the plan's `parallel-specs` row), a serial spec keeps `sequential`,
 its `serialReason` being the reason.
@@ -727,7 +736,7 @@ run (on the plan's count, more than half of the suite's time, `serial-group`'s r
 a container and an app's start in every run, the one-fork runs too, which gain most from specs at once.
 
 **The guard:** `testkit.SerialGroupSpec` reads the compiled test classes (`testkit.ClassRefs`, ASM: no class
-is loaded or run, never the sources, §4.1a) and follows each spec's code, its class, nested and anonymous
+is initialised or run, never the sources, §4.1a) and follows each spec's code, its class, nested and anonymous
 classes, companion and the test classes it extends, through the calls into the other test classes (a lambda's
 body where it is made; a class made, its constructor and overrides; an object's static initializer), as far
 as the bases and shared fixtures, whose use of the facilities is the cleanup between examples and the shared
@@ -1143,7 +1152,8 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
   `testOnly`'s filter.
 - **The serial group first:** each group runs its specs of the serial group (§2.7) first, one after another,
-  then the others; `sbt "show Test/testGrouping"` shows the order.
+  then the others; `sbt "show Test/testGrouping"` shows the order. It holds for `test` and a `testOnly` with
+  one pattern, not for several patterns (run pattern by pattern) or the munit specs (a block of their own).
 - **`testOnly`** filters within the groups: a fork whose group has no selected spec doesn't start,
   so one spec is one JVM, and `testOnly controllers.*` is up to N.
 - **One fork, to rerun what a fork did:** `-Dwlxjury.test.forks=1 "testOnly <specs>"` runs them in
@@ -1592,7 +1602,7 @@ accumulate until `target/browser-test/` is deleted.
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
 | 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
-| 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds six specs with what no reference shows) | enforced |
+| 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds one spec with what the scan can't see) | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 2.4a no second connection inside a session of the runner or an example's transaction | `HikariTestPool` at run time (every spec on the shared pool), with `NestingGuardSpec`'s self-test | enforced in the tests; work handed to another thread not caught |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |

@@ -57,7 +57,10 @@ class SerialGroupSpec extends Specification {
         (scan.facilities("graphql.GraphQLApiReadSpec").keySet must contain(Facility.RootState.label)) and
         // through a fixture's object: RoundJurorChangesFixture's own cleanup
         (scan.facilities("controllers.round.jurors.RoundJurorChangesSpec").keySet must
-          contain(Facility.Truncates.label))
+          contain(Facility.Truncates.label)) and
+        (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
+        (scan.facilities("db.scalikejdbc.platform.NestingGuardSpec").keySet must
+          contain(Facility.ForgetsRecord.label))
     }
 
     "read the reason only from a one-line string literal" in {
@@ -88,17 +91,7 @@ object SerialGroupSpec {
   /** The specs in the serial group for what the scan doesn't see, each with what that is. */
   private val Unseen: Map[String, String] = Map(
     "services.jobs.JobFollowUpSpec" ->
-      "reads every row of job and queues a fixed dedupe key (follow:1), one per server",
-    "services.imports.AuthorNormalizeSpec" ->
-      "runs the author normalisation, a root-wide job over every file, under its one global dedupe key",
-    "services.imports.FirstUploadBackfillSpec" ->
-      "runs the first-upload backfill, a root-wide job over every file, under its one global dedupe key",
-    "controllers.jobs.AuthorNormalizeAuthorizationSpec" ->
-      "queues the author normalisation, whose one global dedupe key another spec's job would hold",
-    "controllers.jobs.FirstUploadBackfillAuthorizationSpec" ->
-      "queues the first-upload backfill, whose one global dedupe key another spec's job would hold",
-    "controllers.jobs.JobNumberFlashSpec" ->
-      "queues the round-images check and the reuse scan, each under one global dedupe key"
+      "reads every row of job and queues a fixed dedupe key (follow:1), one per server"
   )
 
   /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a
@@ -180,9 +173,35 @@ object SerialGroupSpec {
       case Call("services/jobs/JobScheduler", "start" | "poll", _) => true
     }
 
+    /** A root-wide job, over every contest's files under one global dedupe key, queued, run or read by that key: by
+      * its handler's members or its route (a reverse route or the path as a string). Another spec's job of the kind
+      * would hold the key, or be the latest one read.
+      */
+    private val RootJobPaths =
+      Seq("/admin/round-images/check", "/admin/authors/normalize", "/admin/uploads/backfill",
+        "/admin/contests/reuse/scan")
+    val RootJob = refs("a root-wide job under its one global dedupe key") {
+      case Call("services/distribution/RoundImageCheckHandler$", "allJob" | "AllDedupeKey", _)            => true
+      case Call("services/imports/AuthorNormalizeHandler$", "newJob" | "DedupeKey", _)                    => true
+      case Call("services/imports/FirstUploadBackfillHandler$", "newJob", _)                              => true
+      case Call("services/series/ReuseScanHandler$", "newJob" | "DedupeKey" | "latest" | "latestDone", _) => true
+      case Call("controllers/ReverseRoundImageCheckController", "checkAll", _)                            => true
+      case Call("controllers/ReverseAuthorNormalizeController" | "controllers/ReverseFirstUploadBackfillController",
+            "start", _) => true
+      case Call("controllers/ReverseReuseReportController", "scan", _) => true
+      case Text(t)                                                     => RootJobPaths.exists(t.startsWith)
+    }
+
+    /** A JVM-wide record of the shared fixtures cleared: the nesting guard's refusals or the refused calls to live
+      * Wikimedia, which another spec's examples in the same JVM add to and are checked against.
+      */
+    val ForgetsRecord = refs("clears a JVM-wide record (NestedBorrows or LiveWikimedia)") {
+      case Call("db/scalikejdbc/NestedBorrows$" | "testkit/LiveWikimedia$", "forget", _) => true
+    }
+
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler)
+        Scheduler, RootJob, ForgetsRecord)
   }
 
   private def describe(r: Ref): String = r match {
@@ -207,8 +226,11 @@ object SerialGroupSpec {
   /** The facilities' own helpers: a call into one is the hit, and what it does inside is not followed. */
   private val Helpers: Set[String] = Set("db/scalikejdbc/LockWaits", "testkit/DbWrites", "testkit/AnotherRequest")
 
+  /** This guard: its facilities' routes and calls are what it looks for, not what it does. */
+  private val Itself: Set[String] = Set("testkit/SerialGroupSpec")
+
   private def notFollowed(owner: String): Boolean =
-    (Shared ++ Helpers).exists(s => owner == s || owner.startsWith(s + "$"))
+    (Shared ++ Helpers ++ Itself).exists(s => owner == s || owner.startsWith(s + "$"))
 
   /** The once-per-spec cleanup of [[ReadOnlyFixtureSpec]] is the cleanup between specs, not an example's. */
   private val CleansPerSpec: Set[String] = Set("testkit/ReadOnlyFixtureSpec")
