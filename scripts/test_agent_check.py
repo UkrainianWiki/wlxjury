@@ -485,8 +485,10 @@ def owner_text(name, minutes_ago=0, pid=None, slots=None, timeout=1200):
     return text + ("slots={}\n".format(slots) if slots else "")
 
 
-# Linux's owner file names the owner's start (pid_start=, from /proc); other hosts' don't
-PID_START = ["pid_start"] if helper.process_start_ticks(os.getpid()) is not None else []
+# Linux's owner file names the owner's start (pid_start=), boot and pid namespace (from /proc);
+# other hosts' don't
+NAMESPACE = helper.this_namespace() or {}
+PID_START = (["pid_start"] if helper.process_start_ticks(os.getpid()) is not None else []) + sorted(NAMESPACE)
 
 
 def hold(slot, text):
@@ -1380,7 +1382,7 @@ def gone_text(name="killed-agent", pid=None, tree="not-started", **fields):
     text = owner_text(name, pid=pid or ended_pid())
     if tree is not None:
         text += "tree={}\n".format(tree)
-    return text + "".join("{}={}\n".format(k, v) for k, v in fields.items())
+    return text + "".join("{}={}\n".format(k, v) for k, v in dict(NAMESPACE, **fields).items() if v is not None)
 
 
 class ReapTest(unittest.TestCase):
@@ -1481,7 +1483,7 @@ class ReapTest(unittest.TestCase):
     def test_a_reused_pid_is_told_by_its_start_where_proc_shows_it(self):
         mine = str(helper.process_start_ticks(os.getpid()))
         host = helper.socket.gethostname()
-        fields = {"host": host, "pid": str(os.getpid()), "tree": "not-started"}
+        fields = dict(NAMESPACE, host=host, pid=str(os.getpid()), tree="not-started")
         self.assertIsNone(helper.owner_verdict(dict(fields, pid_start=mine)))  # the owner itself
         self.assertIsNone(helper.owner_verdict(fields))  # no pid_start=: reads as alive, kept
         removable, why = helper.owner_verdict(dict(fields, pid_start=str(int(mine) + 1)))
@@ -1521,21 +1523,34 @@ class ReapTest(unittest.TestCase):
         stop()
         self.assertEqual(self.reap(), "reaped")  # once the group is empty
 
-    def test_only_a_tree_that_can_be_checked_is_removed(self):
+    def test_only_a_tree_this_platform_can_check_is_removed(self):
         host = helper.socket.gethostname()
-        gone = {"host": host, "pid": str(ended_pid())}
-        for tree, removable, why in [
+        posix = os.name != "nt"
+        for on_windows in (False, True):
+            # the namespace this run would write, and read as its own, on that platform
+            with mock.patch.object(helper, "ON_WINDOWS", on_windows):
+                mine = helper.this_namespace() or {}
+            gone = dict(mine, host=host, pid=str(ended_pid()))
+            cases = [
                 ("not-started", True, "it had not started its command"),
-                ("job-object", True, "its command's job object closed with it"),
+                ("job-object", on_windows, "job object closed with it" if on_windows
+                 else "a Windows job object, which this host can't see"),
                 ("starting", False, "stopped while starting its command"),
                 ("taskkill", False, "without a job object"),
-                ("process-group", False, "names no process group"),  # no pgid=
                 ("something-else", False, "isn't one this script knows"),
-                (None, False, "has no tree= line")]:
-            fields = dict(gone, tree=tree) if tree else dict(gone)
-            verdict = helper.owner_verdict(fields)
-            self.assertEqual(verdict[0], removable, tree)
-            self.assertIn(why, verdict[1], tree)
+                (None, False, "has no tree= line")]
+            if on_windows:
+                cases.append(("process-group", False, "a POSIX process group, which Windows can't see"))
+            elif posix:
+                cases.append(("process-group", False, "names no process group"))  # no pgid=
+            for tree, removable, why in cases:
+                fields = dict(gone, tree=tree) if tree else dict(gone)
+                # the pid is gone on either platform (Windows' own pid_alive needs its kernel32)
+                with mock.patch.object(helper, "ON_WINDOWS", on_windows), \
+                        mock.patch.object(helper, "pid_alive", return_value=False):
+                    verdict = helper.owner_verdict(fields)
+                self.assertEqual(verdict[0], removable, (on_windows, tree))
+                self.assertIn(why, verdict[1], (on_windows, tree))
         for tree in ("starting", "taskkill", None):
             with self.subTest(tree=tree):
                 text = gone_text(tree=tree)
@@ -1547,6 +1562,36 @@ class ReapTest(unittest.TestCase):
         # no pid, or none that names a process
         self.assertIsNone(helper.owner_verdict({"host": host}))
         self.assertIsNone(helper.owner_verdict({"host": host, "pid": "0", "tree": "not-started"}))
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_on_linux_only_an_owner_of_this_pid_namespace_and_boot_is_removed(self):
+        self.assertEqual(sorted(NAMESPACE), ["boot_id", "pid_ns"])
+        for fields, why in [
+                ({"pid_ns": None, "boot_id": None}, "=(none) isn't this run's"),  # an older file, or another platform's
+                ({"pid_ns": "1"}, "pid_ns=1 isn't this run's"),  # a container that shares the hostname
+                ({"boot_id": "another-boot"}, "boot_id=another-boot isn't this run's")]:
+            with self.subTest(fields=fields):
+                text = gone_text(**fields)
+                hold(self.lock, text)
+                self.assertIsNone(self.reap())
+                self.assertIsNone(self.acquire(wait=600))
+                self.assertIn("LOCK OWNER GONE: {} names pid".format(self.lock), self.err.getvalue())
+                self.assertIn(why, self.err.getvalue())
+                self.assertEqual((self.lock / "owner").read_text(), text)
+                (self.lock / "owner").unlink()
+                self.lock.rmdir()
+        hold(self.lock, gone_text())
+        self.assertEqual(self.reap(), "reaped")  # its own namespace and boot
+
+    def test_where_there_is_no_proc_an_owner_without_a_namespace_is_judged_as_before(self):
+        host = helper.socket.gethostname()
+        gone = {"host": host, "pid": str(ended_pid()), "tree": "not-started"}
+        with mock.patch.object(helper, "this_namespace", return_value=None):  # macOS, Windows
+            self.assertTrue(helper.owner_verdict(gone)[0])
+            # a file a Linux wrote under this host's name (WSL beside Windows): its pids aren't these
+            removable, why = helper.owner_verdict(dict(gone, pid_ns="4026531836", boot_id="b"))
+        self.assertFalse(removable)
+        self.assertIn("names a Linux pid namespace", why)
 
     # races
 
@@ -1627,7 +1672,7 @@ class ReapTest(unittest.TestCase):
         with helper.reap_mutex(self.lock, 0.2) as mutex:
             self.assertFalse(mutex.held)
         with mock.patch.object(helper, "REAP_WAIT_SECONDS", 0.2):
-            self.assertEqual(self.reap(), "retry")
+            self.assertEqual(self.reap(), "busy")
             # a run waits for it, as for a held slot: neither removed nor reported
             self.assertIsNone(self.acquire(wait=0.5))
         self.assertIn("LOCK BUSY", self.err.getvalue())
@@ -1637,4 +1682,103 @@ class ReapTest(unittest.TestCase):
         holder.wait()
         holder.stdout.close()
         self.assertEqual(self.reap(), "reaped")
+        self.assertFalse(self.lock.exists())
+
+    def test_a_mutex_held_past_the_bound_is_reported_with_the_slot(self):
+        hold(self.lock, gone_text())
+        holder = subprocess.Popen([sys.executable, "-c", MUTEX_HOLDER, str(SCRIPT), str(self.lock)],
+                                  stdout=subprocess.PIPE, text=True, env=ENV)
+        self.addCleanup(lambda: holder.poll() is not None or (holder.kill(), holder.wait()))
+        self.addCleanup(holder.stdout.close)
+        self.assertEqual(holder.stdout.readline().strip(), "held")
+        started = time.monotonic()
+        with mock.patch.object(helper, "REAP_WAIT_SECONDS", 0.1), \
+                mock.patch.object(helper, "REAP_GIVE_UP_SECONDS", 0.5), \
+                mock.patch.object(helper, "LOCK_POLL_SECONDS", 0.2), \
+                mock.patch.object(helper, "HEAD_POLL_SECONDS", 0.2):
+            self.assertIsNone(self.acquire(wait=600))
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertIn("gave up removing {} after".format(self.lock), self.err.getvalue())
+        self.assertIn("the reapers' mutex {} is held by another process".format(helper.reap_mutex_path(self.lock)),
+                      self.err.getvalue())
+        self.assertIn("LOCK OWNER GONE: {} names pid".format(self.lock), self.err.getvalue())
+        self.assertIn("but it could not be removed", self.err.getvalue())
+        self.assertTrue((self.lock / "owner").exists())
+
+    def test_a_failed_rename_is_tried_again_on_the_next_look_and_reported_only_if_it_keeps_failing(self):
+        hold(self.lock, gone_text())
+        real = helper._entomb
+        failures = [PermissionError("sharing violation")] * 2
+
+        def flaky(slot, tomb):
+            if failures:
+                raise failures.pop()
+            real(slot, tomb)
+
+        with mock.patch.object(helper, "_entomb", side_effect=flaky), \
+                mock.patch.object(helper, "HEAD_POLL_SECONDS", 0.1):
+            slot, text = self.acquire(wait=600)
+        self.assertEqual(slot, self.lock)
+        self.assertIn("removed the slot", self.out.getvalue())
+        self.assertNotIn("LOCK OWNER GONE", self.err.getvalue())
+        helper.release_lock(slot, text)
+        # always failing: reported after the bound, with the error, and left
+        hold(self.lock, gone_text())
+        with mock.patch.object(helper, "_entomb", side_effect=PermissionError("sharing violation")), \
+                mock.patch.object(helper, "REAP_GIVE_UP_SECONDS", 0.5), \
+                mock.patch.object(helper, "HEAD_POLL_SECONDS", 0.1):
+            self.assertIsNone(self.acquire(wait=600))
+        self.assertIn("renaming it failed: sharing violation", self.err.getvalue())
+        self.assertIn("LOCK OWNER GONE", self.err.getvalue())
+        self.assertTrue((self.lock / "owner").exists())
+
+    # the command's start
+
+    def main(self, *args):
+        """main() in this process (its signal handlers mocked): (exit code, stdout, stderr)."""
+        argv = ["agent-check.py", "--lock", str(self.lock), "--log", str(self.dir / "main.log")] + list(args)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "argv", argv), mock.patch("signal.signal"), \
+                mock.patch.dict(os.environ, {"AGENT_CHECK_SLOTS": "1"}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = helper.main()
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_owner_file_says_starting_until_the_command_runs_and_such_a_slot_is_kept(self):
+        seen = []
+        real = helper._start
+
+        def spy(command, output, use_job):
+            # the moment before the command starts: what a kill of this script would leave
+            seen.append((self.lock / "owner").read_text())
+            return real(command, output, use_job)
+
+        with mock.patch.object(helper, "_start", side_effect=spy):
+            code, out, err = self.main("--", sys.executable, "-c", "print('ran')")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("\ntree=starting\n", seen[0])
+        left = seen[0].replace("pid={}\n".format(os.getpid()), "pid={}\n".format(ended_pid()))
+        hold(self.lock, left)
+        self.assertIsNone(self.reap())
+        removable, why = helper.owner_verdict(helper.parse_owner(left))
+        self.assertFalse(removable)
+        self.assertIn("tree=starting", why)
+        self.assertEqual((self.lock / "owner").read_text(), left)
+
+    def test_the_command_does_not_start_if_the_owner_file_cannot_say_it_is_starting(self):
+        marker = self.dir / "ran"
+        real = helper.write_owner
+
+        def full_disk(slot, text):
+            if "tree=starting" in text:
+                raise OSError("No space left on device")
+            return real(slot, text)
+
+        with mock.patch.object(helper, "write_owner", side_effect=full_disk):
+            code, out, err = self.main("--", sys.executable, "-c", "open(r'{}', 'w').close()".format(marker))
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("could not write tree=starting into the owner file of {}; the command was not started "
+                      "and the slot is given back".format(self.lock), err)
+        self.assertFalse(marker.exists())
         self.assertFalse(self.lock.exists())

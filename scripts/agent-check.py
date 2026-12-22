@@ -49,20 +49,24 @@ the memory available when it was admitted: alone_room) and $AGENT_CHECK_ADMITTED
 it holds the whole lock): build.sbt sizes the test forks by them (testing practices §8.5).
 
 A held slot is waited for (--lock-wait), and so is memory. A slot whose owner is verifiably
-gone is removed (reap_gone), and the run goes on: its owner file names this host and a PID that
-no longer runs (or, on Linux, that now names another process: `pid_start=`, the process's start
-in clock ticks since boot, differs), and `tree=` says nothing of its command can be left:
-`not-started` (it was waiting or about to start), `process-group` with a `pgid=` that has no
-process left (POSIX: the command runs in a group of its own, its test JVMs in it), or
-`job-object` (Windows: the job, whose one handle the owner held, closed with it). The removal is
+gone is removed (reap_gone), and the run goes on: its owner file names this host and, on Linux,
+this run's boot and pid namespace (`boot_id=`, `pid_ns=`; elsewhere neither: a container or WSL
+sharing the hostname sees other pids), a PID that no longer runs (or, on Linux, that now names
+another process: `pid_start=`, the process's start in clock ticks since boot, differs), and
+`tree=` says nothing of its command can be left: `not-started` (it was waiting or about to
+start), `process-group` read on POSIX with a `pgid=` that has no process left (the command runs
+in a group of its own, its test JVMs in it), or `job-object` read on Windows (the job, whose one
+handle the owner held, closed with it). If `tree=starting` can't be written before the command
+starts, the command isn't started (exit 2): the file would say `not-started` under it. The removal is
 done under the reapers' mutex, an OS lock on the file <lock>-reap (flock; msvcrt.locking on
 Windows), which the kernel releases when its holder dies: the owner file is read again under it
 and must be the one judged gone; the slot is then renamed to <lock>-reaped-<ns>-<pid> in one step
 and deleted. A slot taken meanwhile has another owner file, and take_slot can't take a slot until
-it is gone, so a new owner's slot is never removed. One line says what was removed and why, with
+it is gone, so a new owner's slot is never removed. A removal the mutex blocks or whose rename
+fails is tried again on the next look, and reported after REAP_GIVE_UP_SECONDS. One line says what was removed and why, with
 its owner file. Not waited for, but reported (exit 75), and not removed: a gone owner that isn't
 verifiably gone (its process group still has processes, `tree=starting` or `taskkill`, no `tree=`
-line: an older copy of this script), one older than max(an hour, its timeout + 5 min) (STALE
+line: an older copy of this script, another boot, pid namespace or platform), one older than max(an hour, its timeout + 5 min) (STALE
 LOCK), and one that has had no owner file for over a minute (a run killed between taking it and
 writing the file), an empty owner file or one with neither `pid=` nor `started=` counting as none
 (LOCK WITHOUT OWNER). A PID reused since reads as alive where `pid_start=` can't be compared
@@ -153,6 +157,7 @@ CORES_PER_RUN = 4         # sbt and scalac, the forked test JVM, MariaDB, Jest's
 YOUNG_SECONDS = 600       # a run this young may not have reached its memory yet (a cold compile)
 OWNERLESS_SECONDS = 60    # a slot without its owner file is a claim in progress this long, then abandoned
 REAP_WAIT_SECONDS = 5.0   # how long a reaper waits for the reapers' mutex before it looks again later
+REAP_GIVE_UP_SECONDS = 60.0  # a removal blocked (the mutex held) or failing this long is reported
 # The owner file's `tree=`: what the command's processes are, so that a gone owner's slot can be
 # judged (owner_verdict). Before the command starts, `not-started`; just before it, `starting`;
 # once it runs, how its tree is stopped: `process-group` (with `pgid=`), `job-object` or `taskkill`.
@@ -354,6 +359,24 @@ def process_start_ticks(pid):
         return None
 
 
+def this_namespace():
+    """Where this run's pids live (Linux): `pid_ns`, the inode of /proc/self/ns/pid, and `boot_id`
+    (/proc/sys/kernel/random/boot_id). A pid means a process only within one pid namespace and one
+    boot: a container that shares the hostname (`--network host`), or WSL beside Windows, sees
+    other pids under the same name. None where there is no /proc (macOS, Windows)."""
+    if ON_WINDOWS:
+        return None
+    try:
+        fields = {"pid_ns": str(os.stat("/proc/self/ns/pid").st_ino)}
+    except OSError:
+        return None
+    try:
+        fields["boot_id"] = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+    except OSError:
+        pass
+    return fields
+
+
 def pid_reused(pid, fields):
     """Whether the running process `pid` is not the owner whose fields these are: the owner file's
     `pid_start=` and the process's start (process_start_ticks) are both known and differ. False
@@ -540,7 +563,8 @@ def lock_owner_text(owner, command, timeout=0, slots=1, run_gb=DEFAULT_RUN_GB):
     (without that line the holder of slot 0 is alone: alone_hold) and `run_gb=`, the memory it
     reserves, which the admission of the runs after it counts (slot_run_gb). Then `tree=` (the
     command hasn't started: with_fields changes it when it does) and, on Linux, `pid_start=`
-    (process_start_ticks): what owner_verdict judges a gone owner by."""
+    (process_start_ticks), `boot_id=` and `pid_ns=` (this_namespace): what owner_verdict judges a
+    gone owner by."""
     fields = [
         ("owner", owner),
         ("pid", os.getpid()),
@@ -557,6 +581,7 @@ def lock_owner_text(owner, command, timeout=0, slots=1, run_gb=DEFAULT_RUN_GB):
     started = process_start_ticks(os.getpid())
     if started is not None:
         fields.append(("pid_start", started))
+    fields += sorted((this_namespace() or {}).items())
     return "".join("{}={}\n".format(k, v) for k, v in fields)
 
 
@@ -599,7 +624,11 @@ def owner_verdict(fields):
     counts), `starting` (killed while starting it: a group may run whose id the file doesn't
     have), `taskkill` (no job object: the tree can't be looked at), and no `tree=` line (an older
     copy of this script, whose command's group isn't in the file: its id is the command's pid,
-    not the owner's). `why` completes "names pid N on this host, "."""
+    not the owner's). Nor is an owner whose pids this run may not see as they are: on Linux one
+    whose file names no pid namespace and boot, or others (this_namespace: a container, WSL);
+    elsewhere one whose file names any (a Linux beside this host under its name); and a tree only
+    the other platform has (`job-object` read outside Windows, `process-group` read on it).
+    `why` completes "names pid N on this host, "."""
     if fields.get("host") != socket.gethostname():
         return None
     try:
@@ -618,11 +647,25 @@ def owner_verdict(fields):
     if tree is None:
         return False, gone + ", but its owner file has no tree= line (a copy of agent-check.py from before " \
                              "the reaper), so whether its command's processes are left can't be told"
+    mine = this_namespace()
+    if mine is not None:
+        for key in sorted(mine):
+            if fields.get(key) != mine[key]:
+                return False, gone + ", but its owner file's {}={} isn't this run's {}: its pid may be another " \
+                    "namespace's or boot's (a container, WSL), where it may still run".format(
+                        key, fields.get(key, "(none)"), mine[key])
+    elif fields.get("pid_ns") or fields.get("boot_id"):
+        return False, gone + ", but its owner file names a Linux pid namespace, whose pids this host " \
+                             "can't see (WSL beside Windows, a container)"
     if tree == TREE_NOT_STARTED:
         return True, gone + ", and it had not started its command"
     if tree == "job-object":
+        if not ON_WINDOWS:
+            return False, gone + ", but its command ran in a Windows job object, which this host can't see"
         return True, gone + ", and its command's job object closed with it"
     if tree == "process-group":
+        if ON_WINDOWS:
+            return False, gone + ", but its command ran in a POSIX process group, which Windows can't see"
         try:
             pgid = int(fields.get("pgid", ""))
         except ValueError:
@@ -951,12 +994,13 @@ def _entomb(slot, tomb):
     os.rename(str(slot), str(tomb))
 
 
-def reap_gone(lock, slot):
+def reap_gone(lock, slot, errors=None):
     """Removes the slot if its owner is verifiably gone (owner_verdict), and says so with its owner
-    file: "reaped". "retry" when that has to wait for a later look: the mutex is held past
-    REAP_WAIT_SECONDS, or the owner file changed before the mutex was taken (another reaper removed
-    the slot, and maybe a run took it). None when it isn't to be removed (abandoned() judges it),
-    or the removal failed."""
+    file: "reaped". "retry": the owner file changed before the mutex was taken (another reaper
+    removed the slot, and maybe a run took it): look again. "busy": the mutex is held past
+    REAP_WAIT_SECONDS; "failed": the rename failed (on Windows a handle open in the slot), its
+    error in `errors` under the slot's name: both tried again on a later look (acquire_lock gives
+    up after REAP_GIVE_UP_SECONDS). None when it isn't to be removed (abandoned() judges it)."""
     seen = read_owner_file(slot)
     if seen is None:
         return None
@@ -965,7 +1009,7 @@ def reap_gone(lock, slot):
         return None
     with reap_mutex(lock) as mutex:
         if not mutex.held:
-            return "retry"
+            return "busy"
         if read_owner_file(slot) != seen:
             return "retry"
         # judged again under the mutex: the pid or the group may have come back
@@ -976,8 +1020,9 @@ def reap_gone(lock, slot):
         try:
             _entomb(slot, tomb)
         except OSError as error:
-            print("agent-check: could not remove {}: {}".format(slot, error), file=sys.stderr)
-            return None
+            if errors is not None:
+                errors[str(slot)] = str(error)
+            return "failed"
         # this one, and any a reaper killed half-way left: nothing else names them
         prefix = lock.name + "-reaped-"
         try:
@@ -1238,6 +1283,8 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
     ticket = None  # this run's place in the queue while it waits
     ticket_body = ticket_text(owner, command, slots == 1, run_gb, wait_seconds)
     dropped = {}   # the dead queue tickets this run removed or skipped, by name: reported once
+    stuck = {}     # slots whose removal has been blocked or failing, by name: since when
+    reap_errors = {}  # the last rename error of each, by name
     try:
         while True:
             check_stop(stop_file)
@@ -1245,11 +1292,26 @@ def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SE
             indexes = set(index for index, _ in held)
             theirs = [slot for index, slot in held if claim is None or index != 0]
             # a slot whose owner is verifiably gone is removed, and the slots are looked at again
-            reaped = dict((slot, reap_gone(lock, slot)) for slot in theirs)
+            reaped = {}
+            for slot in theirs:
+                outcome = reap_gone(lock, slot, reap_errors)
+                if outcome in ("busy", "failed"):
+                    # held for now and tried again on a later look; reported once it keeps failing
+                    first = stuck.setdefault(str(slot), time.monotonic())
+                    if time.monotonic() - first >= REAP_GIVE_UP_SECONDS:
+                        print("agent-check: gave up removing {} after {:.0f} s: {}".format(
+                            slot, time.monotonic() - first,
+                            "the reapers' mutex {} is held by another process".format(reap_mutex_path(lock))
+                            if outcome == "busy" else "renaming it failed: " + reap_errors.get(str(slot), "?")),
+                            file=sys.stderr)
+                        outcome = None
+                else:
+                    stuck.pop(str(slot), None)
+                reaped[slot] = outcome
             if "reaped" in reaped.values():
                 continue
             # every other one is reported, not only the first; one whose removal waits for a later
-            # look ("retry") is held for now
+            # look is held for now
             if [slot for slot in theirs if reaped[slot] is None and abandoned(slot, stale_seconds)]:
                 return None
             retry = False
@@ -1457,9 +1519,11 @@ def main():
     texts = []  # the owner texts this run wrote into its slot, the newest last (own_text)
 
     def mark_tree(tree, pgid=None):
-        """The owner file says what the command's processes are (owner_verdict)."""
-        if held is not None:
-            restamp(held[0], texts, with_fields(texts[-1], {"tree": tree, "pgid": pgid}))
+        """The owner file says what the command's processes are (owner_verdict); False if it could
+        not be written (the file then keeps what it said)."""
+        if held is None:
+            return True
+        return restamp(held[0], texts, with_fields(texts[-1], {"tree": tree, "pgid": pgid}))
 
     def on_start(pid, method):
         mark_tree(method, pid if method == "process-group" else None)  # the group's id is the child's pid
@@ -1494,12 +1558,17 @@ def main():
             # the command and its children (sbt, which sizes its test forks by them) inherit these
             os.environ.update(admitted_environment(admitted_gb, slots == 1))
         check_stop(args.stop_file)  # a stop asked for before the command starts: it never starts
+        # killed from here until on_start has written the tree, this run's slot is kept; if the
+        # file can't say so, it would still say not-started while the command runs, and a kill of
+        # this script would get the slot removed under it: the command isn't started
+        if not mark_tree(TREE_STARTING):
+            print("agent-check: could not write tree={} into the owner file of {}; the command was not "
+                  "started and the slot is given back".format(TREE_STARTING, held[0]), file=sys.stderr)
+            return 2
         started = time.monotonic()
         try:
             # No shell interpolation; never overwrite evidence from an earlier check.
             with log.open("xb") as output:
-                # killed from here until on_start has written the tree, this run's slot is kept
-                mark_tree(TREE_STARTING)
                 code, timed_out, method = run_with_timeout(command, output, args.timeout,
                                                            keep_awake=not args.allow_sleep,
                                                            stop_file=args.stop_file, on_start=on_start)

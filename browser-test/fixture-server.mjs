@@ -28,9 +28,9 @@
 // not 0, false, no or off) each job is alone on its runner and sbt starts without the lock.
 //
 // agent-check is stopped through its stop file (target/ui-shots/server-lock.stop, --stop-file),
-// never by a kill: a kill on Windows (TerminateProcess) runs none of its cleanup and leaves its
-// slot to read as LOCK OWNER GONE. That is how `start` stops it when the server isn't ready in
-// time or `start` itself gets SIGINT or SIGTERM (on POSIX also a SIGTERM to it), and how `stop`
+// never by a kill: a kill (TerminateProcess on Windows) runs none of its cleanup and leaves its
+// slot until a later run finds nothing of it left (workflow §4.2). That is how `start` stops it
+// when the server isn't ready in time or `start` itself gets SIGINT or SIGTERM (on POSIX also a SIGTERM to it), and how `stop`
 // stops a server whose start was cut short (server.pid names a live process, no server.json):
 // signals only to a process whose command line shows it is this checkout's start (Linux's /proc),
 // the stop file alone where that can't be read, and nothing to any other process.
@@ -237,7 +237,7 @@ async function start() {
   * slot back: its stop file (every platform; agent-check looks every 2 s), on POSIX also a SIGTERM
   * to its process group (agent-check forwards it to sbt's); on CI, where sbt runs without
   * agent-check, the SIGTERM (POSIX) or a kill (Windows). A kill is the last resort after
-  * AGENT_STOP_MS: on Windows it leaves the slot to read as LOCK OWNER GONE (workflow §4.6).
+  * AGENT_STOP_MS: it leaves the slot until a later run finds nothing of it left (workflow §4.2).
   * With `signals` false (a pid that can't be verified as this checkout's start) only the stop
   * file is written: no signal or kill goes to a process that may be someone else's. `stopFile`:
   * the one the process watches (ui-shots.py's start names its own). Throws, keeping server.pid,
@@ -265,7 +265,7 @@ async function stopStarted(pid, ended = () => !alive(pid), signals = true, stopF
   }
   if (!ended()) {
     console.error(`[fixture-server] pid ${pid} did not stop in ${AGENT_STOP_MS / 1000} s: killed; a slot it held ` +
-      'reads as LOCK OWNER GONE (workflow practices §4.6)');
+      'is left until a later run finds nothing of it left (workflow practices §4.2)');
     try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
     const killed = Date.now() + 10 * 1000;
     while (!ended() && Date.now() < killed) await new Promise((resolve) => setTimeout(resolve, 200));

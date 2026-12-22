@@ -129,7 +129,10 @@ below): `not-started` while the run waits or is admitted, `starting` just before
 starts, and once it runs how its tree is stopped: `process-group` with `pgid=` (POSIX: the command
 leads a process group of its own, whose id is its pid, and sbt's test JVMs are in it),
 `job-object` (Windows) or `taskkill` (Windows without a job object); and on Linux `pid_start=`, the
-owner's start in clock ticks since boot (`/proc/<pid>/stat`), which tells a reused pid apart.
+owner's start in clock ticks since boot (`/proc/<pid>/stat`), which tells a reused pid apart, and
+`boot_id=` and `pid_ns=` (the boot and the pid namespace, `/proc/sys/kernel/random/boot_id` and
+the inode of `/proc/self/ns/pid`), which say where its pids mean something. If the `starting` line
+can't be written (a full disk), the command isn't started: the slot is given back and the exit is 2.
 `agent-check.py` writes it as `owner.new` inside the slot and renames it to `owner`, so `owner` is
 never seen empty or half-written, and rewrites it the same way when `tree=` changes.
 
@@ -243,19 +246,27 @@ between runs, not at the end of a session, and never chain the lock, the run or 
 *Abandoned slots.* A slot whose owner is verifiably gone is removed by `agent-check.py` itself,
 which then takes a slot or waits as usual and prints one line, `agent-check: removed the slot
 <directory>: its owner, pid N on this host, <why>. Its owner file was:` followed by the file.
-Verifiably gone means all of: `host=` is this host; its `pid=` no longer runs, or on Linux runs
-as another process (its start isn't `pid_start=`); and nothing of its command can be left:
-`tree=not-started`, `tree=process-group` whose `pgid=` has no process left (`killpg` with signal
-0: a killed `agent-check.py` leaves its command's group running, and a killed sbt can leave its
-test JVMs, which hold the memory the slot counts), or `tree=job-object` (the job, whose only
-handle the owner held, closed with it and killed its tree). Two runs may see the same gone owner
+Verifiably gone means all of: `host=` is this host; on Linux `boot_id=` and `pid_ns=` are this
+run's, and elsewhere the file has neither (a container that shares the hostname, `--network host`,
+or WSL beside Windows sees other pids under the same name); its `pid=` no longer runs, or on Linux
+runs as another process (its start isn't `pid_start=`); and nothing of its command can be left:
+`tree=not-started`, `tree=process-group` read on POSIX whose `pgid=` has no process left (`killpg`
+with signal 0: a killed `agent-check.py` leaves its command's group running, and a killed sbt can
+leave its test JVMs, which hold the memory the slot counts), or `tree=job-object` read on Windows
+(the job, whose only handle the owner held, closed with it and killed its tree). The group holds
+what the command forks, not what runs elsewhere: Docker containers run under `dockerd`, so
+Testcontainers' MariaDB is outside it and is removed by Ryuk about 10 s after the JVM ends, and
+anything that calls `setsid` (Playwright's browsers) leaves it; admission reads `MemAvailable`, so
+such leftovers' memory is still counted. Two runs may see the same gone owner
 while a third takes the slot once one of them has removed it, so the removal is done under the
 reapers' mutex, an OS lock (`flock`; `msvcrt.locking` on Windows) on the file `$LOCK-reap`
 beside the slots, which the kernel gives back when its holder dies, a hard kill included: under
 it the `owner` file is read again and must still be the one judged gone, and the slot is renamed
 to `$LOCK-reaped-<ns>-<pid>` in one step and deleted. A slot taken meanwhile has another `owner`,
 and `mkdir` can't take a slot until the rename has moved it, so a new owner's slot is never
-removed. `$LOCK-reap` stays; don't remove it.
+removed. A removal the mutex blocks (held past 5 s) or whose rename fails (on Windows, a handle
+open in the slot) is tried again on the next look; after 60 s of that it is reported, saying
+which. `$LOCK-reap` stays; don't remove it.
 
 Every other abandoned slot is not waited on, but reported (`agent-check.py` exits 75) with the
 `owner` file to the orchestrator or the user, who releases it only under §4.6 (removing `owner`,
@@ -264,7 +275,8 @@ never removes a slot by hand, whatever it reads. Reported: a gone owner that isn
 (`LOCK OWNER GONE`, saying why: its process group still has processes; `tree=starting`, a run
 killed while it started its command; `tree=taskkill`, whose tree can't be looked at; no `tree=`
 line, an `owner` written by a copy of the script from before the reaper, which records the
-script's pid but not its command's group); one older than max(1 h, `timeout=` + 5 min) by
+script's pid but not its command's group; a boot, pid namespace or tree another than this run's,
+or none on Linux; a removal blocked or failing for 60 s); one older than max(1 h, `timeout=` + 5 min) by
 `started=`, or the directory's time if there is no `owner` (`STALE LOCK`; its pid runs, or names
 another host); and a slot directory that has had no `owner` for over 60 s (`LOCK WITHOUT OWNER`:
 a run killed between its `mkdir` and its `owner`; a younger one is a claim or a release in
