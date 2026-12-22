@@ -243,7 +243,7 @@ estimated at the same ~0.46 B/pixel, so they are only indicative.
    only ever request a step or the original, for the `ImageProxyWidthSpec` size list
    (800×600, 4000×3000, 3000×4000, 10000×1000, …). Tests: `LocalImageCacheServiceSpec`,
    `LocalImageCacheFileCheckSpec`, `ImageProxyWidthSpec`.
-3. **Panoramas (optional).** **Done 2026-12-22 in #NNN:** every thumbnail width the pages
+3. **Panoramas (optional).** **Done 2026-12-22 in #552:** every thumbnail width the pages
    ask for, the proxy serves and the cache keeps is capped at 3840 (`Global.thumbnailPx`), and
    callers sharing a download share its decoded image. Cap `cachedWidths` at the source the cache will fetch (3840, or
    the file width). Alternatively, give the 250-px-tall box a maximum width in
