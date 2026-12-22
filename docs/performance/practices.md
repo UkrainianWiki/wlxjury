@@ -209,7 +209,13 @@ as jobs, 131–161 MB and form answers in ~100 ms (background distribution, 2026
 ask for (`LocalImageCacheService.servedWidths`); another width is a 302 to the nearest
 (secure-coding §18, P5), so a URL can't make the server rescale per request. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
-cascade from the next larger stored size (`saveResized`, `c60f6bb2`).
+cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
+large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest
+size (`Global.thumbnailPx`, 3840), so a file is downloaded whole only when it is no wider than that; a
+panorama shown wider in the binary gallery gets the 3840 px thumbnail, which the browser scales up.
+Callers that share a download (`fetchAndCacheAll`, a page asking several widths of a file at once) share
+its decoded image too. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
+(about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551).
 
 ## 4. Memory and capacity sizing
 

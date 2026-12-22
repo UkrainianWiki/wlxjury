@@ -32,14 +32,16 @@ object Global {
       )
     }.distinct
 
-  /** The widths a `width` × `height` image is shown at in the [[thumbnailBoxes]]. Those of
-    * them narrower than the file are cached ([[services.LocalImageCacheService]]).
+  /** The widths the pages ask for a `width` × `height` image's thumbnails at, to show it in the
+    * [[thumbnailBoxes]]: no wider than Wikimedia's widest thumbnail ([[thumbnailPx]]), also for a
+    * panorama shown wider than that in the height-only box. The image proxy serves these widths
+    * and those of them narrower than the file are cached ([[services.LocalImageCacheService]]).
     */
   def thumbnailWidths(width: Int, height: Int): Seq[Int] =
     thumbnailBoxes.map {
       case (None, y)    => ImageUtil.resizeTo(width, height, y)
       case (Some(x), y) => ImageUtil.resizeTo(width, height, x, y)
-    }.distinct.sorted
+    }.map(thumbnailPx).distinct.sorted
 
   /** Where the image is shown `px` wide, as [[resizeTo]] gives it. */
   def resizeToPx(info: Image, px: Int): String =
@@ -66,7 +68,11 @@ object Global {
     resizeToPx(info, resizeToHeight, px)
   }
 
-  private def resizeToPx(info: Image, resizeToHeight: Int, px: Int) = {
+  /** The thumbnail of the image shown `shownPx` wide, at [[thumbnailPx]] of that: as
+    * [[thumbnailWidths]] has it; the file itself if it is no wider (unless only thumbnails show it).
+    */
+  private def resizeToPx(info: Image, resizeToHeight: Int, shownPx: Int) = {
+    val px = thumbnailPx(shownPx)
     if (px < info.width || info.thumbnailOnly) {
       thumbUrl(info, px, resizeToHeight)
     } else {
@@ -113,6 +119,16 @@ object Global {
 
   /** The widths Wikimedia serves thumbnails at ($wgThumbnailSteps): it refuses others. */
   val wikimediaSteps: Seq[Int] = Seq(20, 40, 60, 120, 250, 330, 500, 960, 1280, 1920, 3840)
+
+  /** The widest thumbnail: Wikimedia's widest size ([[wikimediaSteps]]). */
+  val maxThumbnailPx: Int = wikimediaSteps.last
+
+  /** The width the thumbnail of an image shown `px` wide is asked for, cached and served at: `px`,
+    * but no wider than [[maxThumbnailPx]], which the browser scales up. A wider one would have no
+    * Wikimedia thumbnail to come from: the cache would download the file itself, a panorama's tens
+    * of thousands of pixels wide, and decode all of it ([[services.LocalImageCacheService]]).
+    */
+  def thumbnailPx(px: Int): Int = math.min(px, maxThumbnailPx)
 
   /** The narrowest of [[wikimediaSteps]] at least `px` wide, else the widest. */
   def wikimediaStep(px: Int): Int = wikimediaSteps.find(_ >= px).getOrElse(wikimediaSteps.last)

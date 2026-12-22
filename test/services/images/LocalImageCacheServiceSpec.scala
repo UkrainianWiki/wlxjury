@@ -992,7 +992,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
 
     "name the boxes the views fit thumbnails into" in {
-      paths.cachedSizes mustEqual "*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240"
+      paths.cachedSizes mustEqual "*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240 max3840"
     }
   }
 
@@ -1463,6 +1463,27 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       tmpDir.delete()
       ok
     }
+
+    "decode the shared download once for all the widths a page asks for at once" in {
+      val img = mkImage() // 4000×3000: every width cached comes from its 960 px thumbnail
+      val latch = new CountDownLatch(1)
+
+      withServer { _ =>
+        // held until every width is asked for: all of them share the download
+        latch.await(10, SECONDS)
+        HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(jpegBytes(960, 720))))
+      } { port =>
+        val svc = mkService(mkTempDir(), serverPort = Some(port))
+        val fetched = neededWidths.map(px => px -> svc.fetchAndCacheAll(img, px))
+        latch.countDown()
+
+        val widths = fetched.map { case (px, f) =>
+          px -> ImageIO.read(new ByteArrayInputStream(Await.result(f, 30.seconds))).getWidth
+        }
+        (svc.decodeCount must_== 1) and (widths.size must be_>(1)) and
+          forall(widths) { case (px, width) => width must_== px }
+      }
+    }
   }
 
   // ── widths asked of Wikimedia ────────────────────────────────────────────
@@ -1479,7 +1500,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     /** The paths asked of a Wikimedia that answers each with an image of the size asked for
       * (the file's for an original) and refuses non-standard widths ([[asWikimedia]]).
       */
-    def requested(fetch: LocalImageCacheService => Image => Future[Any]): Seq[String] = {
+    def requested(fetch: LocalImageCacheService => Image => Future[Any], of: Seq[Image] = files): Seq[String] = {
       val paths = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
@@ -1493,7 +1514,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         5.seconds
       )
       try {
-        files.foreach { file =>
+        of.foreach { file =>
           val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(binding.localAddress.getPort))
           Try(Await.result(fetch(svc)(file), 30.seconds))
         }
@@ -1514,6 +1535,22 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val paths = requested(svc => file => svc.downloadAndResize(file))
       paths.size must be_>=(files.size)
       forall(paths)(path => FakeWikimedia.refused(path) must beFalse)
+    }
+
+    "never be the original of a file wider than Wikimedia's widest size, for the proxy or the download job" in {
+      // the photos wider: 4000 × 3000, and 10000 × 1000, shown 5000 wide 500 tall, whose
+      // thumbnails come from the 3840 px one
+      val wide = files.filter(f => f.width > 3840 && !f.thumbnailOnly)
+      val paths =
+        requested(
+          svc =>
+            file =>
+              Future.sequence(
+                LocalImageCacheService.servedWidths(file).map(px => svc.fetchAndCacheAll(file, px).recover { case _ => () })),
+          wide) ++ requested(svc => file => svc.downloadAndResize(file), wide)
+      wide.map(f => (f.width, f.height)) === Seq((4000, 3000), (10000, 1000))
+      paths.filter(_.contains("Photo_10000x1000")).flatMap(FakeWikimedia.thumbnailWidth).distinct === Seq(3840)
+      forall(paths)(path => FakeWikimedia.thumbnailWidth(path) must beSome)
     }
 
     "be refused as Wikimedia does at other widths, so that a regression fails here" in {
