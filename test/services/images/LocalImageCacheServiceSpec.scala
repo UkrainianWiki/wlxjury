@@ -991,6 +991,29 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       new String(Files.readAllBytes(marker(tmpDir).toPath), "UTF-8") mustEqual svc.cachedSizes
     }
 
+    "delete a panorama's sizes wider than Wikimedia's widest once the cap is named, and keep the others" in {
+      val tmpDir = mkTempDir()
+      // the marker of before the cap
+      Files.write(marker(tmpDir).toPath,
+        "*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240".getBytes("UTF-8"))
+      val panorama = mkImage(id = 4, w = 10000, h = 1000, filename = "Panorama.jpg")
+      val narrower = mkImage(id = 5, w = 7700, h = 1000, filename = "Narrower_panorama.jpg")
+      val wider = Seq(
+        writeTo(tmpDir, panorama, 5000), // 500 tall, before the cap
+        writeTo(tmpDir, narrower, 3850) // 500 tall: within rounding of 3840, but wider
+      )
+      val kept = Seq(
+        writeTo(tmpDir, panorama, 3750), // 375 tall
+        writeTo(tmpDir, narrower, 2887) // 375 tall
+      )
+
+      val svc = start(tmpDir)
+      wider.exists(_.exists()) must beFalse
+      kept.forall(_.exists()) must beTrue
+      new String(Files.readAllBytes(marker(tmpDir).toPath), "UTF-8") mustEqual
+        "*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240 max3840"
+    }
+
     "name the boxes the views fit thumbnails into" in {
       paths.cachedSizes mustEqual "*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240 max3840"
     }

@@ -91,7 +91,7 @@ object Global {
   def cachedSrcSet(image: Image, resizeToWidth: Int, resizeToHeight: Int): String =
     Seq(1.5 -> "1.5x", 2.0 -> "2x").flatMap { case (factor, descriptor) =>
       val height = (resizeToHeight * factor).toInt
-      val px = image.resizeTo((resizeToWidth * factor).toInt, height)
+      val px = thumbnailPx(image.resizeTo((resizeToWidth * factor).toInt, height))
       Option.when(px < image.width)(s"${thumbUrl(image, px, height)} $descriptor")
     }.mkString(", ")
 

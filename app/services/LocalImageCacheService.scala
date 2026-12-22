@@ -294,7 +294,8 @@ class LocalImageCacheService(
 
   /** The files of widths the views don't show their image at ([[Global.thumbnailWidths]]):
     * the large view's, a panorama's wider than [[Global.maxThumbnailPx]] and other sizes
-    * cached before. A directory holds the sizes of one
+    * cached before; any wider than [[Global.maxThumbnailPx]], also one within rounding of it.
+    * A directory holds the sizes of one
     * image, so the dimensions of its widest file give those widths, within rounding: one
     * header read per image. A directory whose widest file can't be read is kept.
     */
@@ -306,7 +307,9 @@ class LocalImageCacheService(
       .flatMap { sizes =>
         imageSize(sizes.maxBy(_._2)._1).toSeq.flatMap { case (width, height) =>
           val used = Global.thumbnailWidths(width, height)
-          sizes.collect { case (p, px) if !used.exists(w => math.abs(w - px) <= 2 + w / 100) => p }
+          sizes.collect {
+            case (p, px) if px > Global.maxThumbnailPx || !used.exists(w => math.abs(w - px) <= 2 + w / 100) => p
+          }
         }
       }
       .toSet
