@@ -82,10 +82,12 @@ class RoundSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesEa
         override def titleTargets(titles: Seq[String]): Map[String, String] =
           super.titleTargets(titles) - "File:Asked.jpg"
       }
-      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
+      // the example's own title Commons doesn't know
+      val missing = s"File:Missing ${pg(101)}.jpg"
+      testDbAppFaking(Fakes.commons(commons).owning(missing)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val list = Seq("File:One.jpg", "File:One.jpg", "https://example.org/x", "File:Old two.jpg", "File:Old three.jpg",
-          "File:New two.jpg", "File:Missing.jpg", "File:Asked.jpg").mkString("\n")
+          "File:New two.jpg", missing, "File:Asked.jpg").mkString("\n")
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, list))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         (outcomes(round) === Seq("found" -> Some(pg(101)), "duplicate" -> None, "unreadable" -> None,
@@ -219,7 +221,9 @@ class RoundSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesEa
         FakeFile(Image(pg(101), "File:One.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/One.jpg"),
           None, 2000, 1600)),
         FakeFile(Image(pg(102), "File:Small.jpg", None, None, 100, 80)))
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
+      // the example's own title Commons doesn't know
+      val missingTitle = s"File:Missing ${pg(101)}.jpg"
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files)).owning(missingTitle)) { implicit app =>
         val (contest, other) = twoContests()
         TestDb.setSource(contest.getId, Some("Category:Contest"))
         // the inactive member: an admin of the other contest, with no role here
@@ -227,7 +231,7 @@ class RoundSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesEa
           root = false, tag = Unique.tag()).create()
         val (admin, organizer, juror) = (cast.admin.get, cast.organizer, cast.juror)
         val (outsider, inactive) = (cast.otherAdmin, cast.inactive.get)
-        val fields = listFields(contest.getId, "File:One.jpg\nFile:Small.jpg\nFile:Missing.jpg").map {
+        val fields = listFields(contest.getId, s"File:One.jpg\nFile:Small.jpg\n$missingTitle").map {
           case ("minMpx", _) => "minMpx" -> "1"; case p => p
         }
         status(postAs(app, Some(admin.email), "/admin/rounds/save", fields)) must_== SEE_OTHER
@@ -293,11 +297,13 @@ class RoundSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesEa
     }
 
     "stay in review with no file when no line names a file, and not be distributed" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
+      // the example's own title Commons doesn't know
+      val missing = s"File:Missing ${Unique.next()}.jpg"
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil)).owning(missing)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val juror = TestData.createAccount(User("Jury", Unique.email("jury"), None, Set("jury"), contestId = contest.id))
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
-          listFields(contest.getId, "File:Missing.jpg"))) must_== SEE_OTHER
+          listFields(contest.getId, missing))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val distributed = postAs(app, Some(admin.email), s"/admin/rounds/${round.getId}/distribute",
           Seq("jurorsShown" -> "true", "distribution" -> "1", "jurors[0]" -> juror.getId.toString, "rates" -> "1",

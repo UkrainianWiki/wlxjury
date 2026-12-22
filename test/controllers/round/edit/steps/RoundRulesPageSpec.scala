@@ -19,6 +19,7 @@ import services.TestRoundServices
 import services.distribution.{RoundConflictsHandler, RoundDistributionHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.RoundPhaseFixtures.Who
+import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures, Unique}
 import testkit.{SerialGroup, TestData}
@@ -882,9 +883,11 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGr
 
     "change on each section's POST only that section's columns, in each of the six phases given out, the box off and on, on a round of non-default values everywhere else: the whole row, its jurors, its criteria and its jobs [F9]" in {
       // the new files' jobs run inline and read the round's categories and upload dates: never on the live Commons
-      // (testing §5.3)
-      testDbAppFaking(Fakes.offline) { app =>
+      // (testing §5.3); the categories its rounds store (this spec's alone: it is serial) have none
+      testDbAppFaking(Fakes.offline.owning("Category:Stored cat", "Category:Out cat")) { app =>
         val c = phaseContest()
+        // and the upload dates of the contest's files (phaseContest's page ids), which the jobs ask
+        SharedWikimedia.ownPages((1L to 8L).map(1000L * c.id + _))
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val criterion = CriterionJdbc.add(Unique.name("Composition"), None).toOption.get.id
         val prev = roundIn(c, Phase.Stopped).getId

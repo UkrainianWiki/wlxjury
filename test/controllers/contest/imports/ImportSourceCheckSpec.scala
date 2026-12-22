@@ -22,6 +22,7 @@ import services.imports.{
   FakeMonumentListSource,
   ImageImportHandler,
   ImportState,
+  MonumentImportParams,
   MonumentImportState,
   MonumentListImportHandler,
   MonumentListSource,
@@ -29,6 +30,7 @@ import services.imports.{
 }
 import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.CleanTablesEachExample
+import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture, Unique}
 import testkit.{SerialGroup, TestData}
@@ -66,7 +68,18 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
     * no Wikipedia (the monument lists of "Update monuments").
     */
   private def withCommons[T](commons: FakeCommonsSource)(body: Application => T): T =
-    testDbAppFaking(Fakes.commons(commons).withMonumentLists(new FakeMonumentListSource()))(body)
+    testDbAppFaking(Fakes.commons(commons).withMonumentLists(new FakeMonumentListSource())
+      // the other sources the examples import or check: fixed names, the spec being serial
+      .owning("Wiki Loves Mistakes", "Category:Nepal", "Category:Empty"))(
+      body)
+
+  /** The monument lists the contest's "Update monuments" reads (its country's list template and the special
+    * nominations' pages), owned by the example's fakes: a country's, not the example's, which only a serial spec
+    * may own.
+    */
+  private def ownMonumentLists(contest: ContestJury)(implicit app: Application): Unit =
+    app.injector.instanceOf[MonumentListImportHandler].newJob(contest, None).foreach(job =>
+      SharedWikimedia.own(job.params.as[MonumentImportParams].sources.map(_.page): _*))
 
   private def fixture(name: String = "Wiki Loves Earth", country: String = "Nepal"): (ContestJury, User) = {
     val contest = TestData.insertContest(name, 2026, country)
@@ -202,6 +215,7 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
       withCommons(commons) { implicit app =>
         // a contest with a monument id template: the action is offered
         val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
+        ownMonumentLists(contest)
         val refused = send(app, contest, admin, "source" -> "Wiki Loves Mistakes", "action" -> "update.monuments")
         status(refused) === BAD_REQUEST
         // the form posts its list with either button: an update reads the source all the same
@@ -289,6 +303,7 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
     "be disabled with its reason while either is queued or running, also for another contest's update of the same lists" in {
       withCommons(new FakeCommonsSource(Seq(file), names = names)) { implicit app =>
         val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
+        ownMonumentLists(contest)
         // another year's contest: the same list template, so the same lists
         val otherYear = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine")
         val lists = app.injector.instanceOf[MonumentListImportHandler]
@@ -348,6 +363,7 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
     "start neither job when the monument lists are being updated already, and say what is running" in {
       withCommons(new FakeCommonsSource(Seq(file), names = names)) { implicit app =>
         val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
+        ownMonumentLists(contest)
         val otherYear = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine")
         val lists = app.injector.instanceOf[MonumentListImportHandler]
         val listJob = DB.localTx(implicit s => JobJdbc.insert(lists.newJob(otherYear, None).get, None))
@@ -374,6 +390,7 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
     "start neither job when an import of the contest runs already, and say what is running" in {
       withCommons(new FakeCommonsSource(Seq(file), names = names)) { implicit app =>
         val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
+        ownMonumentLists(contest)
         val fileJob = HealthFixtures.importJob(contest, "Category:Other", ImportState(), status = JobStatus.Queued)
 
         val refused = send(app, contest, admin, "source" -> "Category:Nepal", "action" -> "update.monuments")

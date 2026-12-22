@@ -27,6 +27,9 @@ import scala.concurrent.Future
 class ImportIdentityWarningSpec extends AppDbSpec {
 
   private val nepalCategory = "Category:Images from Wiki Loves Monuments 2026 in Nepal"
+
+  /** The category of the contest's own year and kind, which matches it. */
+  private val matching = "Category:Images from Wiki Loves Earth 2020"
   private val nepalName = "Wiki Loves Monuments 2026 in Nepal"
   private val warning =
     "This contest is Wiki Loves Earth 2020, but the source names Wiki Loves Monuments 2026 in Nepal."
@@ -38,6 +41,8 @@ class ImportIdentityWarningSpec extends AppDbSpec {
       Fakes.commons(new FakeCommonsSource(Seq(file),
         names = Map(nepalName -> NameProbe(page = true, category = true, categoryFiles = 12, pageFiles = Some(3)))))
         .withMonumentLists(new FakeMonumentListSource())
+        // the sources its examples import or the files page counts: this spec's alone
+        .owning(nepalCategory, matching)
     )(body)
   }
 
@@ -72,7 +77,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           """(?s).*<div id="source-identity-warning" class="alert alert-warning py-2" role="status"\s+data-src="[^"]+"\s+>This contest.*""")
         html must contain(s"""data-src="/contest/${contest.getId}/importimages/source-identity"""")
 
-        val (own, ownAdmin) = fixture(Some("Category:Images from Wiki Loves Earth 2020"), Unique.email("own.admin"))
+        val (own, ownAdmin) = fixture(Some(matching), Unique.email("own.admin"))
         val ownHtml = contentAsString(get(app, s"/contest/${own.getId}/images", ownAdmin))
         ownHtml must beMatching("""(?s).*<div id="source-identity-warning"[^>]*\s+hidden></div>.*""")
       }
@@ -156,7 +161,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
         val ok = route(app,
           FakeRequest(POST, s"/contest/${own.getId}/importimages")
             .withSession(Secured.UserName -> ownAdmin.email)
-            .withFormUrlEncodedBody("source" -> "Category:Images from Wiki Loves Earth 2020", "list" -> "",
+            .withFormUrlEncodedBody("source" -> matching, "list" -> "",
               "action" -> "import.files")
             .withCSRFToken)
           .get

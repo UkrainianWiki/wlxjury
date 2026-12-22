@@ -97,12 +97,14 @@ class ContestTemplateSpec extends AppDbSpec with SerialGroup with CleanTablesEac
 
     "be the campaign config's in an import's params" in {
       // the import job runs inline: over a fake Commons, never the live one (testing §5.3)
-      testDbAppFaking(Fakes.offline) { implicit app =>
+      // a category of the example's own, which no file is in
+      val source = Unique.name("Category:Wlxjury test category that does not exist")
+      testDbAppFaking(Fakes.offline.owning(source)) { implicit app =>
         val wlm = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine")
         val result = route(app,
           FakeRequest(POST, s"/contest/${wlm.getId}/importimages")
             .withSession(Secured.UserName -> admin(wlm).email)
-            .withFormUrlEncodedBody("source" -> "Category:Wlxjury test category that does not exist", "list" -> "",
+            .withFormUrlEncodedBody("source" -> source, "list" -> "",
               "action" -> "import.files")
             .withCSRFToken)
           .get

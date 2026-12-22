@@ -26,6 +26,7 @@ import services.jobs.JobError
 import services.jobs.{JobJdbc, JobStatus}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData
@@ -733,8 +734,11 @@ class RoundSourceApplySpec extends AppDbSpec {
           implicit val f: Built = setUp(files)
           val (open, _) = f.rounds
           val r = open.getId
-          // the two files and some thousands of lines Commons doesn't know: the form posts back none of them
-          val long = (f.twoFiles +: (1 to 3000).map(i => s"File:Missing file number $i.jpg")).mkString("\n")
+          // the two files and some thousands of lines Commons doesn't know (the example's own titles, which its fake
+          // answers missing): the form posts back none of them
+          val missing = (1 to 3000).map(i => s"File:Missing file number $i of ${f.p(1)}.jpg")
+          SharedWikimedia.own(missing: _*)
+          val long = (f.twoFiles +: missing).mkString("\n")
           require(status(post(app, Some(f.email("admin")), submit(r), listed(long): _*)) == SEE_OTHER)
           val pv = SourcePreview.latestPreview(r).get.id
           DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
@@ -762,8 +766,11 @@ class RoundSourceApplySpec extends AppDbSpec {
         val other =
           TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Other"), f.contestId, active = true),
             Seq(juror.getId)).getId
+        // a file of the example's own that Commons doesn't know
+        val onlyInOther = s"File:Only in the other round ${f.p(1)}.jpg"
+        SharedWikimedia.own(onlyInOther)
         require(status(post(app, Some(f.email("admin")), submit(other),
-          listed(f.twoFiles + "\nFile:Only in the other round.jpg"): _*)) == SEE_OTHER)
+          listed(f.twoFiles + "\n" + onlyInOther): _*)) == SEE_OTHER)
         val otherPv = SourcePreview.latestPreview(other).get.id
         require(status(post(app, Some(f.email("admin")), submit(r), listed(f.twoFiles): _*)) == SEE_OTHER)
         val pv = SourcePreview.latestPreview(r).get.id
@@ -815,8 +822,10 @@ class RoundSourceApplySpec extends AppDbSpec {
           implicit val f: Built = setUp(files)
           val (open, _) = f.rounds
           val r = open.getId
-          // long lines Commons doesn't know, over RoundSourceSnapshot.InlineChars together
-          val long = (f.twoFiles +: (1 to 2100).map(i => s"File:${"Long name " * 23}$i.jpg")).mkString("\n")
+          // long lines Commons doesn't know (the example's own titles), over RoundSourceSnapshot.InlineChars together
+          val unknown = (1 to 2100).map(i => s"File:${"Long name " * 22}$i of ${f.p(1)}.jpg")
+          SharedWikimedia.own(unknown: _*)
+          val long = (f.twoFiles +: unknown).mkString("\n")
           require(long.length > RoundSourceSnapshot.InlineChars)
           require(status(post(app, Some(f.email("admin")), submit(r), listed(long): _*)) == SEE_OTHER)
           val pv = SourcePreview.latestPreview(r).get.id

@@ -47,6 +47,20 @@ class FakeCommonsSource(
   private val byId = files.map(f => f.image.pageId -> f).toMap
   private val byTitle = files.map(f => f.image.title -> f).toMap
 
+  /** The names this fake answers for: its files' titles and categories, the old and new titles of `renamed`, the
+    * categories of `categoryCounts`, `parents` and `members`, the titles [[listFileTitles]] gives a member Commons has
+    * no file of, the templates, the names probed and their categories. With [[knownPageIds]], the keys an example that sets this fake
+    * owns (`testkit.SharedWikimedia.Keys`, testing practices §2.6).
+    */
+  def knownNames: Set[String] =
+    (files.flatMap(f => f.image.title +: f.categories) ++ renamed.keys ++ renamed.values ++ categoryCounts.keys ++
+      parents.keys ++ parents.values.flatten ++ members.keys ++
+      members.values.flatten.filterNot(byId.contains).map(id => s"File:Gone $id.jpg") ++ templates.keys ++
+      names.keys ++ names.keys.map(SourceName.category)).toSet
+
+  /** The page ids this fake answers for: its files' and the members' of `members` (see [[knownNames]]). */
+  def knownPageIds: Set[Long] = (files.map(_.image.pageId) ++ members.values.flatten).toSet
+
   val listCalls = new AtomicInteger()
 
   /** Calls of [[files]], [[missingFiles]] and [[filesByTitles]], each one API request on the real Commons. */

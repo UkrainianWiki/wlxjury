@@ -1,6 +1,7 @@
 package controllers
 package site.http
 
+import db.scalikejdbc.ContestJuryJdbc
 import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.mvc.Result
@@ -8,6 +9,7 @@ import play.api.test.FakeRequest
 import security.{ProductionFilters, SourceScan}
 import testkit.CleanTablesEachExample
 import testkit.Fixtures.verifiedRoot
+import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.{AccountTestSupport, AppDbSpec, SerialGroup, Unique}
 
@@ -153,6 +155,8 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
       // the import page counts the contest's category on Commons: none here
       ProductionFilters.withSharedAppFaking(Fakes.offline) { implicit app =>
         val c = newContest().getId
+        // the contest's source, its own (named after the contest), which the offline Commons answers
+        SharedWikimedia.own(ContestJuryJdbc.findById(c).flatMap(_.images).toSeq: _*)
         val root = verifiedRoot()
         val juror = account(Unique.email("juror"), Some(c), "jury", verified = true)
         val asRoot = Seq(Secured.UserName -> root.email, Secured.CurrentContestId -> c.toString)

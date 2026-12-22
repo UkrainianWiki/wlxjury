@@ -29,11 +29,7 @@ class PageLoadsSpec extends AppDbSpec {
         val pages = new PageLoads
         def refused(request: FakeRequest[AnyContentAsEmpty.type]) =
           pages(app, request) must throwA[IllegalArgumentException]
-        val faked =
-          try {
-            SharedWikimedia.set(SharedWikimedia.Fakes.offline)
-            refused(FakeRequest(GET, Login))
-          } finally SharedWikimedia.reset()
+        val faked = SharedWikimedia.faking(SharedWikimedia.Fakes.offline)(refused(FakeRequest(GET, Login)))
         refused(FakeRequest(POST, Login)) and refused(FakeRequest(GET, Login).withFlash("success" -> "done")) and
           refused(FakeRequest(GET, Login).withCookies(Cookie("style", "dark"))) and faked
       }

@@ -36,7 +36,7 @@ final class PageLoads {
     require(request.method == GET, s"a page is loaded by a GET, not ${request.method} ${request.uri}")
     require(request.flash.isEmpty && request.cookies.isEmpty,
       s"GET ${request.uri} with a flash or cookies: not part of the key, load it with route")
-    require(SharedWikimedia.fakes == SharedWikimedia.Fakes(),
+    require(!SharedWikimedia.fakingHere,
       s"GET ${request.uri} with Wikimedia faked (readAppFaking): not part of the key, load it with route")
     require(through.forall(_ eq app), s"GET ${request.uri} through another app than the first load's")
     through = Some(app)

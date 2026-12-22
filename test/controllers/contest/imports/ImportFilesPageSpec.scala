@@ -22,11 +22,12 @@ import testkit.{TestData, Unique}
   */
 class ImportFilesPageSpec extends AppDbSpec {
 
-  private val source = "Category:Wlxjury test category that does not exist"
+  /** The example's source: a category of its own, which no file is in. */
+  private def newSource(): String = Unique.name("Category:Wlxjury test category that does not exist")
 
-  /** An app whose imports read a fake Commons: the shared app's is the live one. */
-  private def withFakeCommons[T](body: Application => T): T =
-    testDbAppFaking(Fakes.offline)(body)
+  /** An app whose imports read a fake Commons, empty, which answers the example's `source`. */
+  private def withFakeCommons[T](source: String)(body: Application => T): T =
+    testDbAppFaking(Fakes.offline.owning(source))(body)
 
   private def fixture(): (ContestJury, User) = {
     val contest = TestData.insertContest("WLE", 2024, "Ukraine")
@@ -34,7 +35,7 @@ class ImportFilesPageSpec extends AppDbSpec {
     (contest, admin)
   }
 
-  private def importFiles(contestId: Long, user: User) =
+  private def importFiles(contestId: Long, user: User, source: String) =
     FakeRequest(POST, s"/contest/$contestId/importimages")
       .withSession(Secured.UserName -> user.email)
       .withFormUrlEncodedBody("source" -> source, "list" -> "", "action" -> "import.files")
@@ -46,9 +47,10 @@ class ImportFilesPageSpec extends AppDbSpec {
   "the files page [A-09]" should {
 
     "start an import job and show it" in {
-      withFakeCommons { implicit app =>
+      val source = newSource()
+      withFakeCommons(source) { implicit app =>
         val (contest, admin) = fixture()
-        val result = route(app, importFiles(contest.getId, admin)).get
+        val result = route(app, importFiles(contest.getId, admin, source)).get
         status(result) must_== SEE_OTHER
         redirectLocation(result) must beSome(s"/contest/${contest.getId}/images")
         flash(result).get("error") must beNone
@@ -64,19 +66,20 @@ class ImportFilesPageSpec extends AppDbSpec {
     }
 
     "say that an import left behind a list the contest shared with others" in {
-      withFakeCommons { implicit app =>
+      val source = newSource()
+      withFakeCommons(source) { implicit app =>
         val (contest, admin) = fixture()
         val other = TestData.insertContest("WLE", 2024, "Armenia")
         // the two contests' list is one category, as a source set by title once made it
         val shared = TestData.findOrInsertCategory("Category:Shared")
         Seq(contest, other).foreach(c => TestData.setContestCategory(c.getId, shared))
 
-        val result = route(app, importFiles(contest.getId, admin)).get
+        val result = route(app, importFiles(contest.getId, admin, source)).get
         status(result) must_== SEE_OTHER
         flash(result).get(ImageController.ListNotCopiedFlash) must beSome("1")
         contestDao.findById(contest.getId).get.categoryId must not(beSome(shared))
         // a second import has its own list to add to: nothing to say
-        val second = flash(route(app, importFiles(contest.getId, admin)).get)
+        val second = flash(route(app, importFiles(contest.getId, admin, source)).get)
         second.get("error") must beNone // started, not refused as running
         second.get(ImageController.ListNotCopiedFlash) must beNone
 
@@ -91,13 +94,14 @@ class ImportFilesPageSpec extends AppDbSpec {
 
     "not start a second import while one is running" in {
       testDbApp { implicit app =>
+        val source = newSource()
         val (contest, admin) = fixture()
         val handler = new ImageImportHandler(new FakeCommonsSource(Nil), Configuration.empty)
         val running = JobJdbc.insert(
           handler.newJob(ImportParams(contest.getId, ImageImportHandler.Mode.Import, "Category:Other"), None),
           owner = None)(AutoSession)
 
-        val result = route(app, importFiles(contest.getId, admin)).get
+        val result = route(app, importFiles(contest.getId, admin, source)).get
         status(result) must_== SEE_OTHER
         flash(result).get("error") must beSome(contain("Already running: Importing files from Category:Other"))
         JobJdbc.findById(running).map(_.status) must beSome(JobStatus.Queued)
@@ -107,6 +111,7 @@ class ImportFilesPageSpec extends AppDbSpec {
 
     "disable Import files, with the reason beside it, while an import of the contest is queued or running, and only then" in {
       testDbApp { implicit app =>
+        val source = newSource()
         val (contest, admin) = fixture()
         // another contest's import holds its own button, never this contest's
         val other = TestData.insertContest("WLE", 2024, "Armenia")

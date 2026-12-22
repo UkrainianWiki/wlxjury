@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{ContestCountries, DeletedFiles}
+import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.Unique
@@ -436,6 +437,8 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
       testDbAppFaking(Fakes.offline) { implicit app =>
         val f = fixture()
         val id = f.contest.getId
+        // the contest's source, its own, which the offline Commons answers
+        SharedWikimedia.own(ContestJuryJdbc.findById(id).flatMap(_.images).toSeq: _*)
         // the Pages menu's item, this page's
         val entry =
           s"""id="menu-contest-files" aria-current="page" href="/contest/$id/files"><i class="bi bi-images" aria-hidden="true"></i> Contest files</a>"""

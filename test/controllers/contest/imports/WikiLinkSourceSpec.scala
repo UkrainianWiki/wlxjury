@@ -20,11 +20,14 @@ import scala.concurrent.Future
   */
 class WikiLinkSourceSpec extends AppDbSpec {
 
-  private def withCommons[T](body: Application => T): T = {
+  /** The shared app over a stub Commons, which answers the example's `sources` too (each its own: [[Unique]]). */
+  private def withCommons[T](sources: String*)(body: Application => T): T = {
     // the stub Commons file: an import writes it, so its page id is the example's own
     val file = FakeFile(Image(Unique.pageIds(1).head, "File:Brazil 1.jpg", None, None, 640, 480, None))
-    testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(file))).withMonumentLists(new FakeMonumentListSource()))(
-      body)
+    testDbAppFaking(
+      Fakes.commons(new FakeCommonsSource(Seq(file))).withMonumentLists(new FakeMonumentListSource())
+        .owning(sources: _*)
+    )(body)
   }
 
   private def fixture(): (ContestJury, User) = {
@@ -48,24 +51,25 @@ class WikiLinkSourceSpec extends AppDbSpec {
   "an images source pasted as a wiki link (#111)" should {
 
     "import the plain category title" in {
-      withCommons { implicit app =>
+      val category = s"Category:Images from Wiki Loves Earth 2020 in Brazil - Best ${Unique.next()}"
+      withCommons(category) { implicit app =>
         val (contest, admin) = fixture()
-        val source = "[[Category:Images from Wiki Loves Earth 2020 in Brazil - Best 115]]"
-        status(send(app, contest, admin, source)) === SEE_OTHER
-        importSource(contest) must beSome("Category:Images from Wiki Loves Earth 2020 in Brazil - Best 115")
+        status(send(app, contest, admin, s"[[$category]]")) === SEE_OTHER
+        importSource(contest) must beSome(category)
       }
     }
 
     "import the plain title of a link with a colon and a sort key" in {
-      withCommons { implicit app =>
+      val category = Unique.name("Category:Foo bar")
+      withCommons(category) { implicit app =>
         val (contest, admin) = fixture()
-        status(send(app, contest, admin, " [[:Category:Foo_bar|sort key]] ")) === SEE_OTHER
-        importSource(contest) must beSome("Category:Foo bar")
+        status(send(app, contest, admin, s" [[:${category.replace(' ', '_')}|sort key]] ")) === SEE_OTHER
+        importSource(contest) must beSome(category)
       }
     }
 
     "refuse a source that is no title with a form error, not a server error" in {
-      withCommons { implicit app =>
+      withCommons() { implicit app =>
         val (contest, admin) = fixture()
         val answer = send(app, contest, admin, "[[[Category:Foo#bar]]]")
         status(answer) === BAD_REQUEST
@@ -75,7 +79,7 @@ class WikiLinkSourceSpec extends AppDbSpec {
     }
 
     "save the plain title with the files page's source form of the rounds page" in {
-      withCommons { implicit app =>
+      withCommons() { implicit app =>
         val (contest, admin) = fixture()
         val ok = route(app,
           FakeRequest(POST, s"/admin/setimages?contestId=${contest.getId}")

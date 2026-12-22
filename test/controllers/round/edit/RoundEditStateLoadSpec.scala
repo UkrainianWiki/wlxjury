@@ -64,14 +64,16 @@ class RoundEditStateLoadSpec extends AppDbSpec {
   "the rating type of a list round whose creation's fill failed (the form's rule, also under the save's lock; I2)" should {
 
     "be editable on the round form, taken by its re-apply and by a save without `reapply`, not offered by the jurors form" in {
-      val commons = new FlakyCommons(Seq(FakeFile(Image(Unique.pageIds(1).head, "File:One.jpg", None, None, 1000, 800))))
+      val oneId = Unique.pageIds(1).head
+      val one = s"File:One $oneId.jpg"
+      val commons = new FlakyCommons(Seq(FakeFile(Image(oneId, one, None, None, 1000, 800))))
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Nepal")
         TestDb.setSource(contest.getId, Some("Category:Contest"))
         val admin =
           TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
         commons.down = true
-        status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        status(postAs(app, admin, listFields(contest.getId, one))) must_== SEE_OTHER
         commons.down = false
         val round = Round.findByContest(contest.getId).head
         val failedCreation = RoundService.failedListCreation(round)
@@ -87,13 +89,13 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val jurorsSaid = jurorsPage.select("#round-jurors-state, #round-jurors-not-in-review").size
         // the form posted without its `reapply` field (saveEdit): taken under the round's lock by the same rule as the
         // form's (RoundService.ratingChangeRefusal), no longer refused there by a rule of its own
-        val plain = postAs(app, admin, editFields(round, "5"))
+        val plain = postAs(app, admin, editFields(round, one, "5"))
         val plainStatus = status(plain)
         val plainText = Jsoup.parse(contentAsString(plain)).text
         val ratesAfterPlain = Round.findById(round.getId).get.rates.id
         val stillSetUp = RoundService.failedListCreation(Round.findById(round.getId).get)
         // the form's own save, a re-apply: taken
-        val reapplied = status(postAs(app, admin, editFields(round, "1") :+ ("reapply" -> "true")))
+        val reapplied = status(postAs(app, admin, editFields(round, one, "1") :+ ("reapply" -> "true")))
         // any of the rating's refusals (round.rates.locked with its reason)
         val refusedText = "The vote type and the highest rate can’t change"
         (failedCreation must beTrue) and (state.reapply must beTrue) and
@@ -120,9 +122,9 @@ class RoundEditStateLoadSpec extends AppDbSpec {
       "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "sourceMode" -> "list",
       "sourceControlsShown" -> "true", "sourceFileList" -> list)
 
-  /** The round's form posted with the rating type `rates`, without `reapply`. */
-  private def editFields(round: Round, rates: String): Seq[(String, String)] =
-    listFields(round.contestId, "File:One.jpg").filterNot(f => f._1 == "number" || f._1 == "rates") ++
+  /** The round's form posted with its list `list` and the rating type `rates`, without `reapply`. */
+  private def editFields(round: Round, list: String, rates: String): Seq[(String, String)] =
+    listFields(round.contestId, list).filterNot(f => f._1 == "number" || f._1 == "rates") ++
       Seq("id" -> round.getId.toString, "number" -> round.number.toString, "rates" -> rates)
 
   private def getAs(app: Application, user: User, path: String) =

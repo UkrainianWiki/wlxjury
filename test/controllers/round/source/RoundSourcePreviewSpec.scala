@@ -20,6 +20,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData
@@ -57,7 +58,10 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         implicit val f: Previews = setUp()
         val (open, _, _) = f.rounds
         val admin = User.findByEmail(f.email("admin")).head
-        val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
+        // titles of the example's own, which Commons doesn't know
+        val saved = (1 to 40000).map(i => s"File:Saved $i of ${open.getId}.jpg")
+        SharedWikimedia.own(saved: _*)
+        val long = saved.mkString("\n")
         DB.localTx(implicit s =>
           RoundSourceSnapshot.write(open.getId, f.contestId, admin.getId, "list",
             Some(long)))
@@ -206,6 +210,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       // file 5's first upload is looked up, on a Commons that has no files: never the live one (testing §5.3)
       testDbAppFaking(Fakes.offline) { app =>
         implicit val f: Previews = setUp()
+        // the example's own files, which the offline Commons answers
+        SharedWikimedia.ownPages(f.files.stored)
         val (open, _, _) = f.rounds
         val juror = User.findByEmail(f.email("juror")).head
         // file 3 approved in the open round: it ranks first, the others tie at 0 below it
@@ -311,7 +317,10 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           val r = open.getId
           val judging = member(f.email("organizer-juror"), "organizer", f.contestId)
           val adminJudging = member(f.email("admin-juror"), "admin", f.contestId)
-          status(post(app, Some(f.email("admin")), submit(r), listed(s"${f.files.title(3)}\nFile:Missing.jpg"): _*))
+          // a title of the example's own that Commons doesn't know
+          val missing = s"File:Missing ${f.files.id(1)}.jpg"
+          SharedWikimedia.own(missing)
+          status(post(app, Some(f.email("admin")), submit(r), listed(s"${f.files.title(3)}\n$missing"): _*))
           val job = previews(r).head._1
           val version = RoundSourceSnapshot.proposedOf(job).get
           Seq(judging, adminJudging).foreach(u =>
@@ -335,10 +344,10 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           val reportSignedOut = get(app, None, report)
           (status(admin) === OK) and (contentAsString(admin) must contain("id=\"round-source-proposed\"")) and
             (contentAsString(admin) must contain(s"/admin/rounds/$r/source/preview/$job")) and
-            (contentAsString(admin) must contain("File:Missing.jpg")) and
+            (contentAsString(admin) must contain(missing)) and
             (contentAsString(admin) must not(contain("id=\"round-source-review\""))) and
             // an organizer who judges the open round: the lines, nothing of the preview; an admin who judges it: the link too
-            (judged must contain("File:Missing.jpg")) and (judged must contain("id=\"round-source-proposed\"")) and
+            (judged must contain(missing)) and (judged must contain("id=\"round-source-proposed\"")) and
             (judged must not(contain("/source/preview/"))) and
             (adminJudged must contain(s"/admin/rounds/$r/source/preview/$job")) and
             // the page's refusal (a juror, an inactive member, another contest's admin: 403); the page's staff all open it
@@ -355,7 +364,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       }
 
     "say on its proposed version's page why a listed file is not eligible, as a round's own list does (V124)" in {
-      val small = FakeFile(Image(Unique.pageIds(1).head, "File:Small.jpg", None, None, 1000, 800))
+      val smallId = Unique.pageIds(1).head
+      val small = FakeFile(Image(smallId, s"File:Small $smallId.jpg", None, None, 1000, 800))
       val files = previewFiles()
       testDbAppFaking(Fakes.commons(new FakeCommonsSource((1 to 7).map(n => FakeFile(files.image(n))) :+ small))) {
         app =>
@@ -363,7 +373,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           val (open, _, _) = f.rounds
           val r = open.getId
           status(post(app, Some(f.email("admin")), submit(r),
-            listed(s"${f.files.title(3)}\nFile:Small.jpg"): _*)) must_== SEE_OTHER
+            listed(s"${f.files.title(3)}\n${small.image.title}"): _*)) must_== SEE_OTHER
           val version = RoundSourceSnapshot.proposedOf(previews(r).head._1).get
           val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
           def statuses(email: String) = Jsoup.parse(
@@ -374,7 +384,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
             contentAsString(get(app, Some(email), s"/admin/rounds/$r/files?tab=lines&version=$version")))
             .select("#round-source-reasons").text
           val shown = Map(f.files.title(3) -> m("round.source.status.eligible"),
-            "File:Small.jpg" -> m("round.source.status.ineligible.mpx"))
+            small.image.title -> m("round.source.status.ineligible.mpx"))
           val counted = m("round.source.reasons", m("round.source.reasons.part", m("round.source.reason.mpx"), 1))
           Seq(f.email("admin"), f.email("organizer"), f.email("root")).map(e =>
             (statuses(e) aka e must_== shown) and (reasons(e) aka e must_== counted)).reduce(_ and _)
