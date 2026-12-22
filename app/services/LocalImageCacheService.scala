@@ -95,7 +95,27 @@ class LocalImageCacheService(
   private[services] val roundProgressMap = new ConcurrentHashMap[Long, CacheProgress]()
 
   private val registry = new ConcurrentHashMap[String, Unit]()
-  private val inFlight = new ConcurrentHashMap[String, Future[Array[Byte]]]()
+  private val inFlight = new ConcurrentHashMap[String, Flight]()
+
+  /** A download from Wikimedia that the concurrent callers for its url share ([[inFlight]]), and
+    * its image, decoded once, by the first of them that scales it: every caller that holds the
+    * flight shares both, also once it has left [[inFlight]]. The callers only read the image,
+    * scaling it down ([[cascadeScale]]) and writing it.
+    */
+  private final class Flight(url: String, val download: Future[Array[Byte]]) {
+    lazy val decoded: Future[BufferedImage] =
+      download.flatMap { bytes =>
+        decodes.incrementAndGet()
+        Option(ImageIO.read(new ByteArrayInputStream(bytes))) match {
+          case Some(sourceImg) => Future.successful(sourceImg)
+          case None            => Future.failed(new Exception(s"Could not decode image from $url"))
+        }
+      }
+  }
+
+  /** The downloads [[fetchAndCacheAll]] has decoded (specs). */
+  private val decodes = new AtomicInteger(0)
+  private[services] def decodeCount: Int = decodes.get
 
   private[services] def registrySize: Int = registry.size()
   private[services] def registryContains(file: File): Boolean =
@@ -115,6 +135,10 @@ class LocalImageCacheService(
     * cached one if it can be ([[localSource]]), else from Wikimedia. A size wider than all
     * of them (the large view's, [[cacheable]]) is fetched on its own and not cached: as
     * Wikimedia sends it, if it is one of its sizes or the file itself, else scaled.
+    *
+    * Concurrent callers for the same Wikimedia url (a page asks for several widths of a file at
+    * once) share one download and, those that scale it, one decoded image ([[Flight]]): the
+    * file is decoded once, not once a width.
     */
   def fetchAndCacheAll(image: Image, requestedPx: Int): Future[Array[Byte]] = {
     val widths = targetWidths(image)
@@ -148,26 +172,20 @@ class LocalImageCacheService(
         Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
       case (None, Some(url)) =>
         // Deduplicate concurrent downloads of the same URL: only one HTTP request fires;
-        // all concurrent callers share the resulting Future.
-        val download: Future[Array[Byte]] =
+        // all concurrent callers share the resulting flight, and its decoded image.
+        val flight: Flight =
           inFlight.computeIfAbsent(url,
             (_: String) =>
-              downloadWithRetry(url, attempt = 1)
-                .flatMap {
-                  case None    => Future.failed(new Exception(s"Failed to download $url"))
-                  case Some(b) => Future.successful(b)
-                }
-                .andThen { case _ => inFlight.remove(url) }
+              new Flight(url,
+                downloadWithRetry(url, attempt = 1)
+                  .flatMap {
+                    case None    => Future.failed(new Exception(s"Failed to download $url"))
+                    case Some(b) => Future.successful(b)
+                  }
+                  .andThen { case _ => inFlight.remove(url) })
           )
-        if (passOn) download
-        else
-          download.flatMap { bytes =>
-            val sourceImg = ImageIO.read(new ByteArrayInputStream(bytes))
-            if (sourceImg == null)
-              Future.failed(new Exception(s"Could not decode image from $url"))
-            else
-              Future.successful(resized(sourceImg, sourcePx))
-          }
+        if (passOn) flight.download
+        else flight.decoded.map(resized(_, sourcePx))
     }
   }
 
@@ -225,11 +243,13 @@ class LocalImageCacheService(
     */
   private[services] val SizesMarker = ".cache-sizes"
 
-  /** The sizes cached ([[Global.thumbnailBoxes]]): when they change, the files of the old
-    * ones are deleted once.
+  /** The sizes cached ([[Global.thumbnailBoxes]], no wider than [[Global.maxThumbnailPx]]):
+    * when they change, the files of the old ones are deleted once (a panorama's wider ones,
+    * cached before the cap, too).
     */
   private[services] val cachedSizes: String =
-    Global.thumbnailBoxes.map { case (x, y) => s"${x.fold("*")(_.toString)}x$y" }.mkString(" ")
+    (Global.thumbnailBoxes.map { case (x, y) => s"${x.fold("*")(_.toString)}x$y" } :+
+      s"max${Global.maxThumbnailPx}").mkString(" ")
 
   /** Deletes the files of sizes no longer cached ([[unusedFiles]]), unless the
     * [[SizesMarker]] says it was done for these sizes; then writes the marker. One image
@@ -273,7 +293,9 @@ class LocalImageCacheService(
   })
 
   /** The files of widths the views don't show their image at ([[Global.thumbnailWidths]]):
-    * the large view's, and other sizes cached before. A directory holds the sizes of one
+    * the large view's, a panorama's wider than [[Global.maxThumbnailPx]] and other sizes
+    * cached before; any wider than [[Global.maxThumbnailPx]], also one within rounding of it.
+    * A directory holds the sizes of one
     * image, so the dimensions of its widest file give those widths, within rounding: one
     * header read per image. A directory whose widest file can't be read is kept.
     */
@@ -285,7 +307,9 @@ class LocalImageCacheService(
       .flatMap { sizes =>
         imageSize(sizes.maxBy(_._2)._1).toSeq.flatMap { case (width, height) =>
           val used = Global.thumbnailWidths(width, height)
-          sizes.collect { case (p, px) if !used.exists(w => math.abs(w - px) <= 2 + w / 100) => p }
+          sizes.collect {
+            case (p, px) if px > Global.maxThumbnailPx || !used.exists(w => math.abs(w - px) <= 2 + w / 100) => p
+          }
         }
       }
       .toSet
@@ -486,6 +510,9 @@ class LocalImageCacheService(
   /** The Wikimedia image to scale down to `px`: the thumbnail of the nearest of its sizes
     * no narrower ([[Global.wikimediaSteps]]), or the file itself if that is no wider, unless
     * only thumbnails show it ([[Image.thumbnailOnly]]: a PDF, TIFF or SVG doesn't decode).
+    * The file itself is no wider than Wikimedia's widest size, 3840, for every cached width
+    * ([[cachedWidths]], at most [[Global.maxThumbnailPx]]): a wider file's thumbnails come from
+    * its thumbnail at one of those sizes.
     */
   private def source(image: Image, px: Int): WikimediaSource = {
     val step = Global.wikimediaSteps.find(_ >= px)
@@ -787,8 +814,10 @@ object LocalImageCacheService {
       case _                    => None
     }
 
-  /** The widths cached: those the views show the image at ([[Global.thumbnailWidths]]), if
-    * narrower than the file, narrowest first.
+  /** The widths cached: those the pages ask for the image's thumbnails at
+    * ([[Global.thumbnailWidths]], no wider than [[Global.maxThumbnailPx]]), if narrower than the
+    * file, narrowest first. A thumbnail, never a large image: none needs the file itself if that
+    * is wider than Wikimedia's widest size (the cache's `source`).
     */
   def cachedWidths(image: Image): Seq[Int] =
     Global.thumbnailWidths(image.width, image.height).filter(px => px > 0 && px < image.width)
