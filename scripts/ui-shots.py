@@ -13,8 +13,8 @@ ordinary slot of the shared sbt lock, through `agent-check.py --lock --run-gb 8`
 $AGENT_CHECK_OWNER, else ui-shots-fixture@<this checkout's folder name>, waits for
 target/ui-shots/server.json and stops the server afterwards, which gives the slot back; without
 it, the script uses a server that is already running). agent-check is stopped through its stop
-file (`--stop-file`), never by a kill, which on Windows would leave its slot to read as
-LOCK OWNER GONE:
+file (`--stop-file`), never by a kill, which runs none of its cleanup (its slot is left
+until the next run finds nothing of it left):
 
     target/ui-venv/Scripts/python scripts/ui-shots.py shoot --label baseline --start-server
 
@@ -302,14 +302,14 @@ def stop_process(proc, wait_seconds=AGENT_STOP_SECONDS):
     """Stops agent-check through its stop file, on every platform: it stops the server's tree and
     gives the slot back. A terminate would be a hard kill on Windows (TerminateProcess), which
     runs none of its cleanup; a kill is the last resort, after `wait_seconds`, and then the slot
-    reads as LOCK OWNER GONE (workflow practices §4.6)."""
+    is left until the next run finds nothing of it left (workflow practices §4.2)."""
     if proc.poll() is None:
         proc.stop_file.touch()
         try:
             proc.wait(timeout=wait_seconds)
         except subprocess.TimeoutExpired:
             print(f"[ui-shots] agent-check (pid {proc.pid}) did not stop in {wait_seconds} s: killed; "
-                  "its slot of the sbt lock reads as LOCK OWNER GONE", file=sys.stderr)
+                  "its slot of the sbt lock is left until the next run finds nothing of it left", file=sys.stderr)
             proc.kill()
             proc.wait()
     forget(proc)

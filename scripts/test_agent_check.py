@@ -175,7 +175,7 @@ class TreeTest(unittest.TestCase):
     """What stops the command's tree when this script is stopped, or can't make a job object."""
 
     @unittest.skipUnless(os.name == "nt", "a Windows job object")
-    def test_a_hard_kill_of_the_script_kills_its_tree_and_leaves_a_lock_reported_as_gone(self):
+    def test_a_hard_kill_of_the_script_kills_its_tree_and_the_next_run_removes_its_slot(self):
         with tempfile.TemporaryDirectory() as directory:
             lock = Path(directory) / "jvm.lock"
             log = Path(directory) / "check.log"
@@ -187,12 +187,15 @@ class TreeTest(unittest.TestCase):
             check.communicate()
             time.sleep(GRANDCHILD_DELAY + 2)
             self.assertFalse(marker.exists(), "the tree outlived the script")
-            self.assertTrue((lock / "owner").exists())  # stranded, as by any hard kill
+            self.assertIn("tree=job-object", (lock / "owner").read_text())  # stranded, as by any hard kill
             again = run_check("--lock", str(lock), "--lock-wait", "600", "--log", str(Path(directory) / "again.log"),
                               "--", sys.executable, "-c", "print('ran')")
-            self.assertEqual(again.returncode, 75, again.stdout + again.stderr)
-            self.assertIn("LOCK OWNER GONE", again.stderr)
-            self.assertTrue((lock / "owner").exists(), "a lock was removed automatically")
+            # the job closed with the script: nothing of the run is left, so its slot is removed
+            self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+            self.assertIn("removed the slot {}".format(lock), again.stdout)
+            self.assertIn("its command's job object closed with it", again.stdout)
+            self.assertIn("ran", (Path(directory) / "again.log").read_text())
+            self.assertFalse(lock.exists())
 
     @unittest.skipUnless(os.name == "nt", "the taskkill fallback")
     def test_without_a_job_object_taskkill_stops_the_tree(self):
@@ -304,6 +307,30 @@ class LockTest(unittest.TestCase):
             self.assertIn("command=" + sys.executable + " -c", owner)
             self.assertFalse(lock.exists())
 
+    def test_the_owner_file_names_the_commands_tree_once_it_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            lock = Path(directory) / "jvm.lock"
+            log = Path(directory) / "check.log"
+            # the owner file is rewritten once the command runs: it looks until it has been
+            show = ("import os, time\n"
+                    "for _ in range(100):\n"
+                    "    text = open(r'" + str(lock / "owner") + "').read()\n"
+                    "    if 'tree=' + 'starting' not in text: break\n"  # not in its own command= line
+                    "    time.sleep(0.1)\n"
+                    "print(text)\n"
+                    "print('OWN' + 'GROUP ' + str(os.getpgrp() if hasattr(os, 'getpgrp') else '-'))")
+            result = run_check("--lock", str(lock), "--log", str(log), "--", sys.executable, "-c", show)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            owner = log.read_text()
+            if os.name == "nt":
+                self.assertIn("tree=job-object", owner)
+                self.assertNotIn("pgid=", owner)
+            else:
+                self.assertIn("tree=process-group", owner)
+                # the command's own process group, which its children (sbt's test JVMs) are in
+                self.assertIn("pgid=" + owner.split("OWNGROUP ")[1].split()[0] + "\n", owner)
+            self.assertNotIn("tree=not-started", owner)
+
     def test_the_command_learns_what_it_was_admitted_as(self):
         show = ("import os; print('gb=' + os.environ.get('AGENT_CHECK_ADMITTED_GB', '-') + ' alone=' + "
                 "os.environ.get('AGENT_CHECK_ADMITTED_ALONE', '-'))")
@@ -352,7 +379,8 @@ class LockTest(unittest.TestCase):
                          {"AGENT_CHECK_ADMITTED_GB": "8", "AGENT_CHECK_ADMITTED_ALONE": "no"})
         self.assertEqual(helper.admitted_environment(5.5, True)["AGENT_CHECK_ADMITTED_ALONE"], "yes")
 
-    def test_a_lock_whose_owner_process_is_gone_is_reported_not_removed(self):
+    def test_a_lock_whose_owner_process_is_gone_without_a_tree_line_is_reported_not_removed(self):
+        # an owner file of a copy of this script from before the reaper: its command's group is unknown
         with tempfile.TemporaryDirectory() as directory:
             lock = Path(directory) / "jvm.lock"
             lock.mkdir()
@@ -367,6 +395,7 @@ class LockTest(unittest.TestCase):
             self.assertLess(time.monotonic() - started, 30)
             self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
             self.assertIn("LOCK OWNER GONE", result.stderr)
+            self.assertIn("has no tree= line", result.stderr)
             self.assertIn("owner=killed-agent", result.stderr)
             self.assertTrue((lock / "owner").exists())
 
@@ -454,6 +483,12 @@ def owner_text(name, minutes_ago=0, pid=None, slots=None, timeout=1200):
     text = "owner={}\npid={}\nhost={}\nstarted={}\ntimeout={}\ncwd=.\ncommand=sbt test\n".format(
         name, pid or os.getpid(), helper.socket.gethostname(), started.isoformat(timespec="seconds"), timeout)
     return text + ("slots={}\n".format(slots) if slots else "")
+
+
+# Linux's owner file names the owner's start (pid_start=), boot and pid namespace (from /proc);
+# other hosts' don't
+NAMESPACE = helper.this_namespace() or {}
+PID_START = (["pid_start"] if helper.process_start_ticks(os.getpid()) is not None else []) + sorted(NAMESPACE)
 
 
 def hold(slot, text):
@@ -560,7 +595,8 @@ class SlotTest(unittest.TestCase):
         slot, text = self.acquire(1, memory=(64.0, 0.1))  # one slot never asks about memory
         self.assertEqual(slot, self.lock)
         self.assertEqual([line.partition("=")[0] for line in text.splitlines()],
-                         ["owner", "pid", "host", "started", "timeout", "cwd", "command"])
+                         ["owner", "pid", "host", "started", "timeout", "cwd", "command", "tree"] + PID_START)
+        self.assertIn("\ntree=not-started\n", text)
         self.assertEqual((self.lock / "owner").read_text(), text)
         self.assertIsNone(self.acquire(1, owner="second"))
         self.assertIn("LOCK BUSY: gave up waiting for {} after".format(self.lock), self.err.getvalue())
@@ -712,7 +748,7 @@ class SlotTest(unittest.TestCase):
 
     # a gone or stale owner, slot by slot
 
-    def test_a_gone_owner_in_any_slot_is_reported_and_nothing_is_taken(self):
+    def test_a_gone_owner_without_a_tree_line_in_any_slot_is_reported_and_nothing_is_taken(self):
         hold(self.slot(1), owner_text("killed-agent", pid=ended_pid(), slots=3))
         for mode in (["--slots", "3"] + SMALL, ["--slots", "1"], ["--exclusive"]):
             started = time.monotonic()
@@ -770,7 +806,8 @@ class SlotTest(unittest.TestCase):
             self.lock.mkdir()  # its whole test
         fields = helper.owner_fields(self.lock)
         self.assertEqual(sorted(fields),
-                         ["command", "cwd", "host", "owner", "pid", "run_gb", "slots", "started", "timeout"])
+                         sorted(["command", "cwd", "host", "owner", "pid", "run_gb", "slots", "started", "timeout",
+                                 "tree"] + PID_START))
         self.assertEqual(fields["run_gb"], "5")
         self.assertFalse(helper.owner_gone(fields))
         self.assertLess(helper.lock_age(self.lock), helper.stale_after(fields))
@@ -1324,3 +1361,493 @@ class SlotTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# Holds the reapers' mutex of the lock named by its second argument until it is killed
+MUTEX_HOLDER = r"""
+import importlib.util, sys, time
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("agent_check", sys.argv[1])
+check = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check)
+with check.reap_mutex(Path(sys.argv[2]), 5) as mutex:
+    print("held" if mutex.held else "not held", flush=True)
+    time.sleep(60)
+"""
+
+
+def gone_text(name="killed-agent", pid=None, tree="not-started", **fields):
+    """An owner file of a run on this host whose pid no longer runs (or `pid`), with `tree=`
+    (None: no such line, as a copy of this script from before the reaper wrote it)."""
+    text = owner_text(name, pid=pid or ended_pid())
+    if tree is not None:
+        text += "tree={}\n".format(tree)
+    return text + "".join("{}={}\n".format(k, v) for k, v in dict(NAMESPACE, **fields).items() if v is not None)
+
+
+class ReapTest(unittest.TestCase):
+    """A slot whose owner is verifiably gone is removed by the next run; any other is left."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name)
+        self.lock = self.dir / "jvm.lock"
+        self.out = io.StringIO()
+        self.err = io.StringIO()
+
+    def reap(self, slot=None):
+        with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
+            return helper.reap_gone(self.lock, slot or self.lock)
+
+    def acquire(self, slots=1, wait=0.3):
+        with mock.patch.object(helper, "read_memory", return_value=(64.0, 60.0)), \
+                contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
+            return helper.acquire_lock(self.lock, "test-agent", ["sbt", "test"], wait, slots=slots)
+
+    def check(self, *args, log="check.log"):
+        return run_check("--lock", str(self.lock), "--lock-wait", "600", "--log", str(self.dir / log), *args,
+                         "--", sys.executable, "-c", "print('ran')")
+
+    def living_group(self):
+        """A process that leads a process group of its own until the test ends: (its pid, a stop)."""
+        release = self.dir / "release-{}".format(time.monotonic_ns())
+        member = subprocess.Popen([sys.executable, "-c", HOLD, str(release)], start_new_session=True)
+
+        def stop():
+            release.touch()
+            member.wait(timeout=30)
+        self.addCleanup(lambda: member.poll() is not None or stop())
+        return member.pid, stop
+
+    # what is removed
+
+    def test_a_gone_owner_that_had_not_started_its_command_is_removed_and_the_slot_taken(self):
+        hold(self.lock, gone_text())
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("agent-check: removed the slot {}: its owner, pid ".format(self.lock), result.stdout)
+        self.assertIn("which is not running, and it had not started its command. Its owner file was:\n"
+                      "owner=killed-agent\n", result.stdout)
+        self.assertIn("ran", (self.dir / "check.log").read_text())
+        # no slot, no tombstone: only the log and the reapers' mutex file
+        self.assertEqual(sorted(os.listdir(str(self.dir))), ["check.log", "jvm.lock-reap"])
+
+    def test_gone_owners_in_several_slots_are_all_removed(self):
+        hold(self.lock, gone_text("first", slots=3))
+        hold(helper.slot_path(self.lock, 2), gone_text("second", slots=3))
+        slot, text = self.acquire(slots=3)
+        self.assertEqual(slot, self.lock)
+        self.assertIn("owner=first", self.out.getvalue())
+        self.assertIn("owner=second", self.out.getvalue())
+        self.assertFalse(helper.slot_path(self.lock, 2).exists())
+        helper.release_lock(slot, text)
+
+    def test_a_gone_owner_whose_process_group_is_empty_is_removed(self):
+        if os.name == "nt":
+            self.skipTest("POSIX process groups")
+        pgid, stop = self.living_group()
+        stop()
+        hold(self.lock, gone_text(tree="process-group", pgid=pgid))
+        self.assertEqual(self.reap(), "reaped")
+        self.assertIn("and its command's process group {} has no process left".format(pgid), self.out.getvalue())
+        self.assertFalse(self.lock.exists())
+
+    @unittest.skipIf(os.name == "nt", "POSIX process groups")
+    def test_a_hard_killed_runs_slot_is_kept_while_its_command_runs_then_removed(self):
+        release = self.dir / "release"
+        check = start_check("--lock", str(self.lock), "--log", str(self.dir / "first.log"), "--",
+                            sys.executable, "-c", HOLD, str(release))
+        self.addCleanup(release.touch)
+        wait_for(self.lock / "owner", "tree=process-group")
+        pgid = int(helper.owner_fields(self.lock)["pgid"])
+        check.kill()  # SIGKILL: no cleanup; the command's group runs on
+        check.communicate()
+        kept = self.check(log="second.log")
+        self.assertEqual(kept.returncode, 75, kept.stdout + kept.stderr)
+        self.assertIn("LOCK OWNER GONE: {} names pid {}".format(self.lock, check.pid), kept.stderr)
+        self.assertIn("but its command's process group {} still has processes".format(pgid), kept.stderr)
+        self.assertTrue((self.lock / "owner").exists())
+        release.touch()
+        deadline = time.monotonic() + 20
+        while helper.group_alive(pgid) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        removed = self.check(log="third.log")
+        self.assertEqual(removed.returncode, 0, removed.stdout + removed.stderr)
+        self.assertIn("removed the slot {}: its owner, pid {} on this host, which is not running, and its "
+                      "command's process group {} has no process left".format(self.lock, check.pid, pgid),
+                      removed.stdout)
+        self.assertIn("ran", (self.dir / "third.log").read_text())
+
+    @unittest.skipUnless(helper.process_start_ticks(os.getpid()) is not None, "Linux's /proc")
+    def test_a_reused_pid_is_told_by_its_start_where_proc_shows_it(self):
+        mine = str(helper.process_start_ticks(os.getpid()))
+        host = helper.socket.gethostname()
+        fields = dict(NAMESPACE, host=host, pid=str(os.getpid()), tree="not-started")
+        self.assertIsNone(helper.owner_verdict(dict(fields, pid_start=mine)))  # the owner itself
+        self.assertIsNone(helper.owner_verdict(fields))  # no pid_start=: reads as alive, kept
+        removable, why = helper.owner_verdict(dict(fields, pid_start=str(int(mine) + 1)))
+        self.assertTrue(removable)
+        self.assertIn("which now names another process", why)
+
+    # what is left
+
+    def test_a_running_owner_is_not_touched(self):
+        hold(self.lock, gone_text(pid=os.getpid(), pid_start=helper.process_start_ticks(os.getpid()) or ""))
+        before = (self.lock / "owner").read_text()
+        self.assertIsNone(self.reap())
+        self.assertIsNone(self.acquire())
+        self.assertIn("LOCK BUSY", self.err.getvalue())
+        self.assertNotIn("removed", self.out.getvalue())
+        self.assertEqual((self.lock / "owner").read_text(), before)
+
+    def test_another_hosts_owner_is_not_touched(self):
+        text = gone_text().replace("host=" + helper.socket.gethostname(), "host=another-host")
+        hold(self.lock, text)
+        self.assertIsNone(self.reap())
+        self.assertIsNone(self.acquire())
+        self.assertIn("LOCK BUSY", self.err.getvalue())  # waited for: its pid can't be looked at
+        self.assertEqual((self.lock / "owner").read_text(), text)
+
+    def test_a_gone_owner_whose_process_group_has_a_process_left_is_reported_not_removed(self):
+        if os.name == "nt":
+            self.skipTest("POSIX process groups")
+        pgid, stop = self.living_group()
+        text = gone_text(tree="process-group", pgid=pgid)
+        hold(self.lock, text)
+        self.assertIsNone(self.reap())
+        self.assertIsNone(self.acquire(wait=600))
+        self.assertIn("LOCK OWNER GONE: {} names pid".format(self.lock), self.err.getvalue())
+        self.assertIn("but its command's process group {} still has processes".format(pgid), self.err.getvalue())
+        self.assertEqual((self.lock / "owner").read_text(), text)
+        stop()
+        self.assertEqual(self.reap(), "reaped")  # once the group is empty
+
+    def test_only_a_tree_this_platform_can_check_is_removed(self):
+        host = helper.socket.gethostname()
+        posix = os.name != "nt"
+        for on_windows in (False, True):
+            # the namespace this run would write, and read as its own, on that platform
+            with mock.patch.object(helper, "ON_WINDOWS", on_windows):
+                mine = helper.this_namespace() or {}
+            gone = dict(mine, host=host, pid=str(ended_pid()))
+            cases = [
+                ("not-started", True, "it had not started its command"),
+                ("job-object", on_windows, "job object closed with it" if on_windows
+                 else "a Windows job object, which this host can't see"),
+                ("starting", False, "stopped while starting its command"),
+                ("taskkill", False, "without a job object"),
+                ("something-else", False, "isn't one this script knows"),
+                (None, False, "has no tree= line")]
+            if on_windows:
+                cases.append(("process-group", False, "a POSIX process group, which Windows can't see"))
+            elif posix:
+                cases.append(("process-group", False, "names no process group"))  # no pgid=
+            for tree, removable, why in cases:
+                fields = dict(gone, tree=tree) if tree else dict(gone)
+                # the pid is gone on either platform (Windows' own pid_alive needs its kernel32)
+                with mock.patch.object(helper, "ON_WINDOWS", on_windows), \
+                        mock.patch.object(helper, "pid_alive", return_value=False):
+                    verdict = helper.owner_verdict(fields)
+                self.assertEqual(verdict[0], removable, (on_windows, tree))
+                self.assertIn(why, verdict[1], (on_windows, tree))
+        for tree in ("starting", "taskkill", None):
+            with self.subTest(tree=tree):
+                text = gone_text(tree=tree)
+                hold(self.lock, text)
+                self.assertIsNone(self.reap())
+                self.assertEqual((self.lock / "owner").read_text(), text)
+                (self.lock / "owner").unlink()
+                self.lock.rmdir()
+        # no pid, or none that names a process
+        self.assertIsNone(helper.owner_verdict({"host": host}))
+        self.assertIsNone(helper.owner_verdict({"host": host, "pid": "0", "tree": "not-started"}))
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_on_linux_only_an_owner_of_this_pid_namespace_and_boot_is_removed(self):
+        self.assertEqual(sorted(NAMESPACE), ["boot_id", "pid_ns"])
+        for fields, why in [
+                ({"pid_ns": None, "boot_id": None}, "=(none) isn't this run's"),  # an older file, or another platform's
+                ({"pid_ns": "1"}, "pid_ns=1 isn't this run's"),  # a container that shares the hostname
+                ({"boot_id": "another-boot"}, "boot_id=another-boot isn't this run's")]:
+            with self.subTest(fields=fields):
+                text = gone_text(**fields)
+                hold(self.lock, text)
+                self.assertIsNone(self.reap())
+                self.assertIsNone(self.acquire(wait=600))
+                self.assertIn("LOCK OWNER GONE: {} names pid".format(self.lock), self.err.getvalue())
+                self.assertIn(why, self.err.getvalue())
+                self.assertEqual((self.lock / "owner").read_text(), text)
+                (self.lock / "owner").unlink()
+                self.lock.rmdir()
+        hold(self.lock, gone_text())
+        self.assertEqual(self.reap(), "reaped")  # its own namespace and boot
+
+    def test_where_there_is_no_proc_an_owner_without_a_namespace_is_judged_as_before(self):
+        host = helper.socket.gethostname()
+        gone = {"host": host, "pid": str(ended_pid()), "tree": "not-started"}
+        with mock.patch.object(helper, "this_namespace", return_value=None):  # macOS, Windows
+            self.assertTrue(helper.owner_verdict(gone)[0])
+            # a file a Linux wrote under this host's name (WSL beside Windows): its pids aren't these
+            removable, why = helper.owner_verdict(dict(gone, pid_ns="4026531836", boot_id="b"))
+        self.assertFalse(removable)
+        self.assertIn("names a Linux pid namespace", why)
+
+    # races
+
+    def test_two_reapers_remove_a_gone_slot_once_and_never_the_slot_of_a_run_that_took_it(self):
+        dead = ended_pid()
+        for round_ in range(20):
+            hold(self.lock, gone_text(pid=dead))
+            fresh = helper.lock_owner_text("newcomer-{}".format(round_), ["sbt"])
+            start = threading.Barrier(3)
+            outcomes, taken = [], []
+
+            def reaper():
+                start.wait()
+                outcomes.append(helper.reap_gone(self.lock, self.lock))
+
+            def taker():
+                start.wait()
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    if helper.take_slot(self.lock, fresh):
+                        taken.append(True)
+                        return
+
+            threads = [threading.Thread(target=f) for f in (reaper, reaper, taker)]
+            with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(30)
+            self.assertEqual(taken, [True], round_)
+            self.assertEqual(outcomes.count("reaped"), 1, outcomes)
+            self.assertEqual((self.lock / "owner").read_text(), fresh, "the new run's slot was removed")
+            helper.release_lock(self.lock, fresh)
+        self.assertEqual(sorted(os.listdir(str(self.dir))), ["jvm.lock-reap"])  # no tombstone left
+
+    def test_a_slot_another_reaper_removed_and_a_run_took_before_the_mutex_is_left(self):
+        hold(self.lock, gone_text())
+        fresh = helper.lock_owner_text("newcomer", ["sbt"])
+        real = helper.reap_mutex
+        interleaved = []
+
+        def mutex(lock, wait=None):
+            if not interleaved:
+                interleaved.append(True)
+                # between this reaper's look and its mutex: the other reaper, then a new run
+                self.assertEqual(helper.reap_gone(self.lock, self.lock), "reaped")
+                self.assertTrue(helper.take_slot(self.lock, fresh))
+            return real(lock, wait)
+
+        with mock.patch.object(helper, "reap_mutex", side_effect=mutex):
+            self.assertEqual(self.reap(), "retry")
+        self.assertEqual((self.lock / "owner").read_text(), fresh)
+
+    def test_a_run_cannot_take_the_slot_between_the_reapers_check_and_its_rename(self):
+        hold(self.lock, gone_text())
+        fresh = helper.lock_owner_text("newcomer", ["sbt"])
+        real = helper._entomb
+        tried = []
+
+        def contested(slot, tomb):
+            tried.append(helper.take_slot(slot, fresh))  # the slot still exists: mkdir fails
+            real(slot, tomb)
+
+        with mock.patch.object(helper, "_entomb", side_effect=contested):
+            self.assertEqual(self.reap(), "reaped")
+        self.assertEqual(tried, [False])
+        self.assertTrue(helper.take_slot(self.lock, fresh))  # once it is gone
+        self.assertEqual((self.lock / "owner").read_text(), fresh)
+
+    # the reapers' mutex
+
+    def test_the_mutex_of_a_killed_holder_is_free_again_and_a_held_one_is_waited_for(self):
+        hold(self.lock, gone_text())
+        holder = subprocess.Popen([sys.executable, "-c", MUTEX_HOLDER, str(SCRIPT), str(self.lock)],
+                                  stdout=subprocess.PIPE, text=True, env=ENV)
+        self.addCleanup(lambda: holder.poll() is not None or (holder.kill(), holder.wait()))
+        self.assertEqual(holder.stdout.readline().strip(), "held")
+        with helper.reap_mutex(self.lock, 0.2) as mutex:
+            self.assertFalse(mutex.held)
+        with mock.patch.object(helper, "REAP_WAIT_SECONDS", 0.2):
+            self.assertEqual(self.reap(), "busy")
+            # a run waits for it, as for a held slot: neither removed nor reported
+            self.assertIsNone(self.acquire(wait=0.5))
+        self.assertIn("LOCK BUSY", self.err.getvalue())
+        self.assertNotIn("LOCK OWNER GONE", self.err.getvalue())
+        self.assertTrue((self.lock / "owner").exists())
+        holder.kill()  # a hard kill: the kernel gives its lock back, nothing is left to remove
+        holder.wait()
+        holder.stdout.close()
+        self.assertEqual(self.reap(), "reaped")
+        self.assertFalse(self.lock.exists())
+
+    def test_a_mutex_held_past_the_bound_is_reported_with_the_slot(self):
+        hold(self.lock, gone_text())
+        holder = subprocess.Popen([sys.executable, "-c", MUTEX_HOLDER, str(SCRIPT), str(self.lock)],
+                                  stdout=subprocess.PIPE, text=True, env=ENV)
+        self.addCleanup(lambda: holder.poll() is not None or (holder.kill(), holder.wait()))
+        self.addCleanup(holder.stdout.close)
+        self.assertEqual(holder.stdout.readline().strip(), "held")
+        started = time.monotonic()
+        with mock.patch.object(helper, "REAP_WAIT_SECONDS", 0.1), \
+                mock.patch.object(helper, "REAP_GIVE_UP_SECONDS", 0.5), \
+                mock.patch.object(helper, "LOCK_POLL_SECONDS", 0.2), \
+                mock.patch.object(helper, "HEAD_POLL_SECONDS", 0.2):
+            self.assertIsNone(self.acquire(wait=600))
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertIn("gave up removing {} after".format(self.lock), self.err.getvalue())
+        self.assertIn("the reapers' mutex {} is held by another process".format(helper.reap_mutex_path(self.lock)),
+                      self.err.getvalue())
+        self.assertIn("LOCK OWNER GONE: {} names pid".format(self.lock), self.err.getvalue())
+        self.assertIn("but it could not be removed", self.err.getvalue())
+        self.assertTrue((self.lock / "owner").exists())
+
+    def test_a_failed_rename_is_tried_again_on_the_next_look_and_reported_only_if_it_keeps_failing(self):
+        hold(self.lock, gone_text())
+        real = helper._entomb
+        failures = [PermissionError("sharing violation")] * 2
+
+        def flaky(slot, tomb):
+            if failures:
+                raise failures.pop()
+            real(slot, tomb)
+
+        with mock.patch.object(helper, "_entomb", side_effect=flaky), \
+                mock.patch.object(helper, "HEAD_POLL_SECONDS", 0.1):
+            slot, text = self.acquire(wait=600)
+        self.assertEqual(slot, self.lock)
+        self.assertIn("removed the slot", self.out.getvalue())
+        self.assertNotIn("LOCK OWNER GONE", self.err.getvalue())
+        helper.release_lock(slot, text)
+        # always failing: reported after the bound, with the error, and left
+        hold(self.lock, gone_text())
+        with mock.patch.object(helper, "_entomb", side_effect=PermissionError("sharing violation")), \
+                mock.patch.object(helper, "REAP_GIVE_UP_SECONDS", 0.5), \
+                mock.patch.object(helper, "HEAD_POLL_SECONDS", 0.1):
+            self.assertIsNone(self.acquire(wait=600))
+        self.assertIn("renaming it failed: sharing violation", self.err.getvalue())
+        self.assertIn("LOCK OWNER GONE", self.err.getvalue())
+        self.assertTrue((self.lock / "owner").exists())
+
+    # the command's start
+
+    def main(self, *args):
+        """main() in this process (its signal handlers mocked): (exit code, stdout, stderr)."""
+        argv = ["agent-check.py", "--lock", str(self.lock), "--log", str(self.dir / "main.log")] + list(args)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "argv", argv), mock.patch("signal.signal"), \
+                mock.patch.dict(os.environ, {"AGENT_CHECK_SLOTS": "1"}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = helper.main()
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_owner_file_says_starting_until_the_command_runs_and_such_a_slot_is_kept(self):
+        seen = []
+        real = helper._start
+
+        def spy(command, output, use_job):
+            # the moment before the command starts: what a kill of this script would leave
+            seen.append((self.lock / "owner").read_text())
+            return real(command, output, use_job)
+
+        with mock.patch.object(helper, "_start", side_effect=spy):
+            code, out, err = self.main("--", sys.executable, "-c", "print('ran')")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("\ntree=starting\n", seen[0])
+        left = seen[0].replace("pid={}\n".format(os.getpid()), "pid={}\n".format(ended_pid()))
+        hold(self.lock, left)
+        self.assertIsNone(self.reap())
+        removable, why = helper.owner_verdict(helper.parse_owner(left))
+        self.assertFalse(removable)
+        self.assertIn("tree=starting", why)
+        self.assertEqual((self.lock / "owner").read_text(), left)
+
+    def test_the_command_does_not_start_if_the_owner_file_cannot_say_it_is_starting(self):
+        marker = self.dir / "ran"
+        real = helper.write_owner
+
+        def full_disk(slot, text):
+            if "tree=starting" in text:
+                raise OSError("No space left on device")
+            return real(slot, text)
+
+        with mock.patch.object(helper, "write_owner", side_effect=full_disk):
+            code, out, err = self.main("--", sys.executable, "-c", "open(r'{}', 'w').close()".format(marker))
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("could not write tree=starting into the owner file of {}; the command was not started "
+                      "and the slot is given back".format(self.lock), err)
+        self.assertFalse(marker.exists())
+        self.assertFalse(self.lock.exists())
+
+    # a previous boot (Linux): every process of it is gone
+
+    def booted(self, minutes_ago):
+        """This boot as if it had started `minutes_ago`."""
+        return mock.patch.object(helper, "boot_time", return_value=time.time() - minutes_ago * 60)
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_an_owner_from_a_previous_boot_is_removed_whatever_its_pid_and_tree(self):
+        # its pid runs now (another process of this boot) and its tree would be reported
+        text = owner_text("before-the-outage", minutes_ago=120) + "tree=process-group\npgid=1\n" + \
+            "boot_id=an-earlier-boot\npid_ns={}\n".format(NAMESPACE["pid_ns"])
+        hold(self.lock, text)
+        with self.booted(30):
+            slot, held = self.acquire()
+        self.assertEqual(slot, self.lock)
+        self.assertIn("removed the slot {}: its owner, pid {} on this host, which ran in a previous boot "
+                      "(boot_id=an-earlier-boot, not this boot's; started=".format(self.lock, os.getpid()),
+                      self.out.getvalue())
+        self.assertIn("owner=before-the-outage", self.out.getvalue())
+        helper.release_lock(slot, held)
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_another_boot_id_that_started_after_this_boot_is_kept_and_reported(self):
+        # a machine of the same name sharing the folder: its run started after this boot
+        text = gone_text(boot_id="another-machine")
+        hold(self.lock, text)
+        with self.booted(30):
+            self.assertIsNone(self.reap())
+            self.assertIsNone(self.acquire(wait=600))
+        self.assertIn("LOCK OWNER GONE: {} names pid".format(self.lock), self.err.getvalue())
+        self.assertIn("boot_id=another-machine isn't this run's", self.err.getvalue())
+        self.assertEqual((self.lock / "owner").read_text(), text)
+        # with a pid that runs here, it is waited for and left
+        alive = text.replace("pid={}\n".format(helper.owner_fields(self.lock)["pid"]), "pid={}\n".format(os.getpid()))
+        (self.lock / "owner").write_text(alive)
+        with self.booted(30):
+            self.assertIsNone(self.acquire())
+        self.assertIn("LOCK BUSY", self.err.getvalue())
+        self.assertEqual((self.lock / "owner").read_text(), alive)
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_an_older_scripts_owner_file_from_before_this_boot_is_removed(self):
+        # no boot_id=, tree= or namespace: as the script before the reaper wrote it, from a POSIX checkout
+        text = owner_text("old-script", minutes_ago=120).replace("cwd=.\n", "cwd=/srv/checkout\n")
+        hold(self.lock, text)
+        with self.booted(60):
+            self.assertEqual(self.reap(), "reaped")
+        self.assertIn("which ran before this boot (started=", self.out.getvalue())
+        self.assertFalse(self.lock.exists())
+        # kept: one that started after this boot; one from a Windows checkout (WSL's machine may
+        # have booted after it started); a newer copy's file without boot_id= (another platform's);
+        # and any where the boot time can't be read
+        for kept, booted in [(text, 150), (text.replace("cwd=/srv/checkout", "cwd=C:\\work\\checkout"), 60),
+                             (text + "tree=job-object\n", 60), (text, None)]:
+            with self.subTest(kept=kept, booted=booted):
+                hold(self.lock, kept)
+                with mock.patch.object(helper, "boot_time",
+                                       return_value=None if booted is None else time.time() - booted * 60):
+                    self.assertIsNone(self.reap())
+                self.assertEqual((self.lock / "owner").read_text(), kept)
+                (self.lock / "owner").unlink()
+                self.lock.rmdir()
+
+    @unittest.skipUnless(NAMESPACE, "Linux's /proc")
+    def test_the_boot_time_is_read_from_proc(self):
+        booted = helper.boot_time()
+        self.assertLess(booted, time.time())
+        self.assertGreater(booted, time.time() - 400 * 24 * 3600)
