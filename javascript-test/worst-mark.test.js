@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The worst mark (rate -1, the icon bi-x-lg) of a rated round with the option (roadmap queue

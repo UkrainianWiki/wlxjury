@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The import form's identity warning (source-identity.js, support diagnostics plan DG10): an edit

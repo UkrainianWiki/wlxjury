@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The pager's page box (pager-jump.js): the page typed, kept within the list's pages, by the

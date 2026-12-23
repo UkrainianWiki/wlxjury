@@ -161,7 +161,13 @@ code, to a new one.
 **2.1 Exact versions everywhere.** sbt dependencies and plugins at exact versions (no `latest`,
 no ranges, no `-SNAPSHOT` but scalawiki's pinned build); webjars at exact versions (`jquery`
 3.7.1, `bootstrap` 5.3.8, `tom-select` 2.6.2); Jest's tools through `javascript-test/package-lock.json`
-and `npm ci`; the browser tests' `@playwright/test` 1.64.1 (released 2026-10-14) and
+and `npm ci` (Jest 30.5.2, its packages at `^30.5.2`), with `jsdom` 30.1.3 (released 2026-10-15)
+pinned exactly: the folder's own environments (`jsdom-environment.js`, Jest's jsdom environment
+given this jsdom; `node-jsdom-environment.js`, Jest's node environment with jsdom's `JSDOM`, for
+specs that build their own windows) run on it, since `jest-environment-jsdom` 30 depends on jsdom
+26, whose `parse5` 7 has GHSA-wp8c-jm64-5g84 (§5.4). jsdom 27.0.1 and later load `parse5` 8, an
+ES module, which a spec can't `require()` inside Jest on Node 22, so a spec takes `JSDOM` from
+the environment, not from `require("jsdom")`; the browser tests' `@playwright/test` 1.64.1 (released 2026-10-14) and
 `@axe-core/playwright` 4.14.0 (2026-10-15, with `axe-core` 4.14.0) at exact versions in
 `browser-test/package.json` and its lockfile, the browsers being the builds that Playwright
 version names (Chromium 156, Firefox 157, WebKit 27.2; CI caches them by the lockfile's hash);
@@ -381,10 +387,14 @@ version, the direct dependency moves within its major if a release two weeks old
 `package.json` pins the fixed version exactly, when the folder's tests, and for the browser tests
 `npm run report`, pass with it: `browser-test` overrides `dompurify` (3.5.1; `allure` 3.21.0 pins
 3.4.16, and only plugins this report doesn't enable import it) and `glob` (14.0.7; `allure`'s
-`^13.0.6`). An override goes when its direct dependency's own range takes the fix (recheck on
-every Allure update). A finding with no fixed version in reach (`glob` 7, which Jest 29's
-`test-exclude` calls as a callback API that glob 9 and later dropped) stays open, named in the
-PR with the reason. *Why:* a test tool runs on developers' machines and runners with their
+`^13.0.6`); `javascript-test` overrides `glob` (14.0.7; Jest 30.5's `^13.0.6` and `test-exclude`'s
+`^10.4.1`) and `test-exclude`'s `minimatch` (11.0.10; its `^10.2.2`), the Jest 30 update, 2026-12-23.
+An override goes when its direct dependency's own range takes the fix (recheck on every Allure
+and Jest update). Where the direct dependency is built to take the vulnerable package from us,
+that comes before an override: Jest 30's jsdom environment takes any jsdom, so `javascript-test`
+pins jsdom 30.1.3 (`parse5` 8.1.1) and runs it through `@jest/environment-jsdom-abstract`
+instead of overriding `parse5` 7 → 8 under jsdom 26 (§2.1). A finding with no fixed version in
+reach stays open, named in the PR with the reason. *Why:* a test tool runs on developers' machines and runners with their
 files and tokens; an override is the narrowest change that takes a fix the upstream range
 doesn't, and the tests show it still works.
 

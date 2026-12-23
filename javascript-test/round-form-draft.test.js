@@ -1,7 +1,8 @@
-/** @jest-environment node */
+/** @jest-environment <rootDir>/javascript-test/node-jsdom-environment.js */
 "use strict";
 
-const { JSDOM } = require("jsdom");
+// jsdom's JSDOM, given by the environment (node-jsdom-environment.js says why)
+const { JSDOM } = globalThis;
 const { init } = require("../public/javascripts/round-form-draft");
 
 const key = "b6a3881e-71e8-36df-8d1b-4af0801b6ae2";

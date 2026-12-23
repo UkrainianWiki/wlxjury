@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The Edit user form's "wiki account taken" panel (wiki-taken.js, accounts plan A-2): "Keep them

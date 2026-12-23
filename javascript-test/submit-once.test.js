@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The profile's API token create form (submit-once.js): a double click sends one request.

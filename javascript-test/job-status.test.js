@@ -1,3 +1,4 @@
+/** @jest-environment node */
 "use strict";
 
 const { formatJobStatus, formatJobProgress, pollJobStatus, reloadTarget, doneTarget, nextPollDelay, MIN_POLL_MS,

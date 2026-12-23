@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 const $ = require('jquery');
 const initCategoryFilter = require('../public/javascripts/category-filter');
 

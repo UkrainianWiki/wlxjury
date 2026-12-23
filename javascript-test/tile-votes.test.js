@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The stars on a rated round's gallery tiles (tile-votes.js, raty as the pages load it): drawn

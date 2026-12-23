@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The tiles' chips (tile-votes.js addVoteMark, addVoteTime, addTally, addComments) are the

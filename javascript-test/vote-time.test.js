@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // A vote's time (vote-time.js): day, short month and HH:mm in the viewer's time zone and the

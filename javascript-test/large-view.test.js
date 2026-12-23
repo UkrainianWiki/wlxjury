@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // large-view.js: votes posted by the vote form, the image failure listener that replaced

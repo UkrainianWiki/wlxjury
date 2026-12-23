@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The wlxjury patches of the vendored gallery (docs/vendor/unitegallery.md): unitegallery.js and

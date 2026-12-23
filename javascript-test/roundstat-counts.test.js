@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 const { pluralForm, conflictsLabel, authorsLabel, applyCounts, loadRoundStatCounts } =

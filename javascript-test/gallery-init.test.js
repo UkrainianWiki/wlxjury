@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // gallery-init.js: the justified tiles' options from #gallery's attributes (views.GalleryTiles),

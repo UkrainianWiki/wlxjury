@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // menu-fit.js: an open top-bar menu in a narrow window is moved left (or right) to stay inside it,

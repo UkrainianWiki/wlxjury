@@ -1,7 +1,8 @@
-/** @jest-environment node */
+/** @jest-environment <rootDir>/javascript-test/node-jsdom-environment.js */
 "use strict";
 
-const { JSDOM } = require("jsdom");
+// jsdom's JSDOM, given by the environment (node-jsdom-environment.js says why)
+const { JSDOM } = globalThis;
 const { init } = require("../public/javascripts/sign-out-drafts");
 
 // Signing out in a tab forgets its round drafts (round-form-draft.js's wlxjury:round-draft:<key>), nothing else of

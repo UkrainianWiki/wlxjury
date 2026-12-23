@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The round form's multiple selects (multi-select.js) on Tom Select, the build the pages load

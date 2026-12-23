@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The round's Directions button (round-directions.js, snippets/roundDirections): its unread dot

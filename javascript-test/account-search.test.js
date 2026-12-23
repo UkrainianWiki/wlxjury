@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The users page's "Find an existing account" (account-search.js, accounts plan A-1): the text

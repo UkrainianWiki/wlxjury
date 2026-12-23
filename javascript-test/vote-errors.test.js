@@ -1,3 +1,4 @@
+/** @jest-environment node */
 "use strict";
 
 const { voteErrorMessage, voteErrorTexts } = require("../public/javascripts/vote-errors");

@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 const initToContestConfirm = require('../public/javascripts/to-contest-confirm');
 
 /** The box and its "Yes, add them" as round/edit/toContestConfirm renders them. */

@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // file-anchor.js: a list's page opened at #file-<pageId> (Back or Esc from the large view)
