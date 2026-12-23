@@ -1099,8 +1099,7 @@ wait ends when the other example rolls back, in a chain of waits; not in a cycle
 next-record lock the other then needs, as another spec in flight may do the same (`CategoryLinkJdbc.addCountries`'
 `INSERT IGNORE` of a title already inserted, `RoundSourceInputJdbc.resolve`'s lookup of a missing line), deadlock,
 and InnoDB rolls one back as its victim. A spec's rollback transaction is not run again, as the app's `WriteTx` runs
-a victim again, so that example fails. Not seen in the runs. Found later (2026-12-23, the branch
-`fix/round-image-sync-flake`): `RoundImageJdbcSpec`'s sync example failed with `SyncResult(0,1)`, its rows aside
+a victim again, so that example fails. Not seen in the runs. Found later (2026-12-23, #575): `RoundImageJdbcSpec`'s sync example failed with `SyncResult(0,1)`, its rows aside
 inserted without an id (§1.9a; 1 in 30 runs of the spec alone, now `TestData.insertAside`); and its deadlock is with a
 restore of another example's file (`DeletedFiles.restore`), whose check that a row aside is not of a disqualified file
 (`ImageJdbc.notDisqualified`, a `NOT EXISTS` on `round_image`) the server runs, on a fork's statistics of a young
