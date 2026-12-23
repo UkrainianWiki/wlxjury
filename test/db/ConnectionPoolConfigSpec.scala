@@ -7,7 +7,7 @@ import db.scalikejdbc.{HikariTestPool, SharedDbApp, SharedTestDb}
 import org.specs2.mutable.Specification
 import play.api.db.DBApi
 import play.api.inject.guice.GuiceApplicationBuilder
-import testkit.{SerialGroup, SpecGate}
+import testkit.SerialGroup
 
 import java.io.File
 import javax.sql.DataSource
@@ -96,7 +96,7 @@ class ConnectionPoolConfigSpec extends Specification with SerialGroup {
         case h: HikariDataSource =>
           (h.isClosed must beFalse) and
             // the JVM's size, 8 one spec at a time, more with specs in flight (testing practices §2.4)
-            (h.getMaximumPoolSize must_== SharedTestDb.poolSize(SpecGate.specsInFlight)) and
+            (h.getMaximumPoolSize must_== SharedTestDb.sharedPoolSize) and
             (h.getTransactionIsolation must_== "TRANSACTION_READ_COMMITTED") and (h.isAutoCommit must beTrue)
       }) and (closed must beTrue) and (SharedTestDb.isDefault must beTrue)
     }

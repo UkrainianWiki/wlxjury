@@ -15,7 +15,7 @@ import services.distribution.{RoundFreezes, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures, Statements}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, Statements}
 import views.RoundLabel
 
 import scala.concurrent.Future
@@ -30,7 +30,7 @@ import scala.concurrent.Future
   * what it reads, and its buttons against the full facts, [[RoundHeaderDbSpec]]'s; each page's header, the pages' specs'
   * (`RoundActionsPagesSpec`).
   */
-class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundHeaderSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   private def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 

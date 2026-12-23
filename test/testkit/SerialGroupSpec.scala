@@ -316,7 +316,8 @@ object SerialGroupSpec {
     */
   private val Shared: Set[String] = Set(
     "testkit/DbSpecBase", "testkit/DbSpec", "testkit/ScopedDbSpec", "testkit/RollbackDbSpecBase",
-    "testkit/RollbackDbSpec", "testkit/ScopedRollbackDbSpec", "testkit/AppSpec", "testkit/AppDbSpec",
+    "testkit/RollbackDbSpec", "testkit/ScopedRollbackDbSpec", "testkit/AppSpec", "testkit/AppDbSpecBase",
+    "testkit/AppDbSpec", "testkit/ScopedAppDbSpec",
     "testkit/ExampleScope",
     "testkit/LiveWikimedia", "testkit/CsrfTestApp", "db/scalikejdbc/SharedTestDb", "db/scalikejdbc/SharedPlayApp",
     "db/scalikejdbc/SharedDbApp", "db/scalikejdbc/HikariTestPool", "db/scalikejdbc/NestedBorrows",

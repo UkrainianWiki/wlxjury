@@ -9,7 +9,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters._
   * (axe's `heading-order`; WCAG 1.3.1). The layout's item 2 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md,
   * part D "Visual consistency".
   */
-class RoundHeadingsSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundHeadingsSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   private def get(app: Application, user: User, path: String): Future[Result] =
     route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email).withCSRFToken).get

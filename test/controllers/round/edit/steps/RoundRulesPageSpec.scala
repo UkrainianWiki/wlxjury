@@ -793,8 +793,13 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
   }
 
   /** What changed between two snapshots: its keys. */
+  /** The columns that differ, but `counts_gen_done`: the counts' recount writes it for every round whose counts are
+    * dirty, and another spec in flight runs that recount for the whole database (`RoundCountsRecompute.untilClean`:
+    * `GroupedListSpec`, `RoundCountsVoteSpec`), so beside one it moves between two snapshots of this example's round
+    * (the explicit-sessions plan's `parallel-specs`, package 3: 3 examples at 4 specs in flight). No save writes it.
+    */
   private def moved(before: Map[String, String], after: Map[String, String]): Set[String] =
-    (before.keySet ++ after.keySet).filter(k => before.get(k) != after.get(k))
+    (before.keySet ++ after.keySet).filter(k => k != "counts_gen_done" && before.get(k) != after.get(k))
 
   "File rules of a round given out, the fix round [F1, F3, F4, F5, F7, F9]" should {
 

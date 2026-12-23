@@ -1,7 +1,12 @@
 package testkit
 
-import db.scalikejdbc.PlayTestDb
+import db.scalikejdbc.{HikariTestPool, PlayTestDb}
+import org.apache.pekko.stream.Materializer
+import play.api.http.Writeable
+import play.api.mvc.{EssentialAction, RequestHeader, Result}
 import play.api.test.PlaySpecification
+
+import scala.concurrent.Future
 
 /** The base of a spec that uses Play's test helpers (`FakeRequest`, `status`, `contentAsString`, the
   * HTTP verbs): a view's render, a form, a controller on stubbed components; with `PlayTestDb`, a spec
@@ -20,11 +25,62 @@ abstract class AppSpec extends PlaySpecification {
   sequential
 }
 
-/** The base of a spec through a Play app on the shared test database: [[PlayTestDb]]'s
-  * `testDbApp { implicit app => }` (the shared app; the tables cleaned once per JVM, testing practices §2.1a) and the DAO accessors of
-  * `TestDb`. Its examples run one after another (`sequential`, said here as well as in [[AppSpec]], so that either
-  * base's package can be converted first): they share the app and the database.
+/** What [[AppDbSpec]] and [[ScopedAppDbSpec]] share: a spec through a Play app on the shared test database,
+  * [[PlayTestDb]]'s `testDbApp { implicit app => }` (the shared app; the tables cleaned once per JVM, testing practices
+  * §2.1a), and the DAO accessors of `TestDb`. It says neither `sequential` nor why its examples may run at once: a spec
+  * extends one of the two, which say it. Not under [[AppSpec]], which says `sequential`.
   */
-abstract class AppDbSpec extends AppSpec with PlayTestDb {
+abstract class AppDbSpecBase extends PlaySpecification with PlayTestDb
+
+/** The base of a spec through a Play app on the shared test database ([[AppDbSpecBase]]), whose examples run one
+  * after another (`sequential`) until its package's fixtures are converted (the explicit-sessions plan's
+  * `parallel-specs`): then it extends [[ScopedAppDbSpec]].
+  */
+abstract class AppDbSpec extends AppDbSpecBase {
   sequential
+}
+
+/** [[AppDbSpec]] with its examples at once: the base of a converted app spec (the explicit-sessions plan's
+  * `parallel-specs`, package 3; testing practices §2.7a), whose every example builds its own rows (the ids the database
+  * assigns, [[Unique]] values), owns its Commons keys ([[SharedWikimedia]]), captures its log lines by its ids
+  * ([[LogCapture.ids]]) and reads and writes only its own rows, on the shared app, which keeps nothing of one example
+  * for another (its fakes and their answers are by key; its caches are id-keyed). specs2 runs them on its own pool
+  * (testing practices §8.5), and their requests on the app's dispatchers, beside the other examples' requests, as
+  * production's requests of other contests and rounds are.
+  *
+  * An example calls the app holding no connection ([[call]]): its request's thread borrows one of the shared pool,
+  * and an example that held one meanwhile would take two, or wait for itself on a lock its open transaction holds,
+  * which neither the nesting guard (its mark is the thread's) nor the pool's size (testing practices §2.4) covers. A
+  * spec under it whose examples must still run in order says `sequential` with a
+  * [[SequentialExamples.sequentialReason]] (`ExamplesAtOnceSpec`). When every spec on [[AppDbSpec]] is converted,
+  * `AppDbSpec` drops its `sequential` and gives this reason, and this base goes.
+  */
+abstract class ScopedAppDbSpec extends AppDbSpecBase with ExamplesAtOnce {
+  override protected def parallelReason: String =
+    "each example's rows, Commons keys and log lines are its own (database-assigned ids, Unique values)"
+
+  /** Every `route` and `call` of the spec (Play's `route` calls this), refused while the example's thread holds a
+    * connection of the shared pool ([[HikariTestPool.heldOnThread]]: its own `DB.localTx`, an `AutoRollbackDb`, a
+    * runner's session): the request runs on the app's threads and borrows another, so an example would hold two of
+    * the pool's connections, and a request that waited for a row the example's transaction locks would wait until
+    * the lock timed out.
+    */
+  override def call[T](action: EssentialAction, rh: RequestHeader, body: T)(implicit w: Writeable[T],
+      mat: Materializer): Future[Result] = {
+    ScopedAppDbSpec.requireNoConnection()
+    super.call(action, rh, body)
+  }
+}
+
+object ScopedAppDbSpec {
+
+  /** What the refusal of [[ScopedAppDbSpec.call]] says. */
+  val HeldMessage: String =
+    "an example of a ScopedAppDbSpec calls the app while its thread holds a connection of the shared pool (its own " +
+      "DB.localTx, an AutoRollbackDb or a runner's session): the request borrows another on the app's threads; " +
+      "commit first, then call the app (testing practices §2.4a)"
+
+  /** Fails when the current thread holds a connection of the shared pool. */
+  def requireNoConnection(): Unit =
+    if (HikariTestPool.heldOnThread > 0) throw new IllegalStateException(HeldMessage)
 }

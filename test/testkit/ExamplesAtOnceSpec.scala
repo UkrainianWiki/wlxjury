@@ -46,6 +46,8 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
         (scan.parallelReason("db.scalikejdbc.round.RoundStatusSpec") must beSome("testkit.ScopedDbSpec")) and
         (scan.sequential("db.scalikejdbc.image.ImageDbNewDbSpec") must beNone) and
         (scan.parallelReason("db.scalikejdbc.image.ImageDbNewDbSpec") must beSome("testkit.ScopedRollbackDbSpec")) and
+        (scan.sequential("controllers.round.RoundOriginSpec") must beNone) and
+        (scan.parallelReason("controllers.round.RoundOriginSpec") must beSome("testkit.ScopedAppDbSpec")) and
         (scan.sequential("testkit.SerialGroupSpec") must beSome("testkit.SerialGroupSpec")) and
         (scan.sequential(classOf[ExamplesAtOnceSpec].getName) must beNone) and
         (scan.parallelReason(classOf[ExamplesAtOnceSpec].getName) must beSome)

@@ -20,7 +20,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, Unique}
+import testkit.{LogCapture, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 import views.RoundLabel
 
 import scala.concurrent.Future
@@ -37,7 +37,7 @@ import scala.jdk.CollectionConverters._
   * tab in their own specs (`RoundSourceCheckSpec`, `RoundSourceReasonsSpec`, `CommonsCategorySourceSpec`,
   * `RoundListCsvSpec`, `RoundSourcePreviewSpec`, `RoundUploadDatesSpec`).
   */
-class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures with RoundListVersions {
+class RoundFilesLinesSpec extends ScopedAppDbSpec with RoundPhaseFixtures with RoundListVersions {
 
   // ---------------------------------------------------------------------------------------------------------------
   // Requests as the viewers of a phase contest ([[viewers]]).

@@ -1,7 +1,7 @@
 package db.scalikejdbc
 
 import scalikejdbc.ConnectionPool
-import testkit.{ScopedDbSpec, SpecGate}
+import testkit.ScopedDbSpec
 import wlxjury.build.TestForks
 
 /** The shared pool's size (testing practices §2.4): specs2's threads for the specs in flight in the JVM (2N, at least 4)
@@ -24,7 +24,7 @@ class SharedPoolSizeSpec extends ScopedDbSpec {
 
     "be registered at that size for this JVM's specs in flight" in {
       ConnectionPool.get() match {
-        case p: HikariTestPool => p.hikari.getMaximumPoolSize must_== SharedTestDb.poolSize(SpecGate.specsInFlight)
+        case p: HikariTestPool => p.hikari.getMaximumPoolSize must_== SharedTestDb.sharedPoolSize
         case other             => ko(s"the default pool is not the shared one: $other")
       }
     }

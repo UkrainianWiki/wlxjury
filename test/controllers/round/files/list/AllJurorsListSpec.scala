@@ -10,7 +10,7 @@ import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters._
   * a page at a time, the CSV streamed, both ranked among all the round's files
   * (docs/history/2026-11-01-binary-aggregate-votes.md, issue 4). Through the router.
   */
-class AllJurorsListSpec extends AppDbSpec {
+class AllJurorsListSpec extends ScopedAppDbSpec {
 
   private case class Fixture(contest: ContestJury, round: Round, organizer: User, jurors: Seq[User], images: Seq[Image])
 

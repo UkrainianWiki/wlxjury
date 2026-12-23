@@ -28,7 +28,7 @@ import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, AuthzCast, RoundPhaseFixtures, Unique}
+import testkit.{AuthzCast, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 import views.{HelpLinksCheck, Plural, RoundLabel}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -46,7 +46,7 @@ import scala.jdk.CollectionConverters._
   * The tab's statements per GET are [[RoundFilesDisqualifiedStatementsSpec]]'s; its Disqualify on an open round with
   * the jobs in the background, [[RoundFilesDisqualifiedJobSpec]]'s.
   */
-class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with RoundFilesDisqualifiedFixture {
+class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures with RoundFilesDisqualifiedFixture {
 
   private def requalify(r: Long) = s"/admin/rounds/$r/conflicts/requalify"
 

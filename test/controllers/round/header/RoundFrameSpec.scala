@@ -14,7 +14,7 @@ import controllers.round.header.RoundFrameFixture.{
 }
 import org.jsoup.nodes.Element
 import scalikejdbc.SQL
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Paths
@@ -31,7 +31,7 @@ import scala.jdk.CollectionConverters._
   * only read, the acceptance test among them, are [[RoundFrameReadSpec]]'s; here those that write (a preview, a list
   * version, a contest of monuments, the rounds' tracks) and the stylesheets' rules.
   */
-class RoundFrameSpec extends AppDbSpec {
+class RoundFrameSpec extends ScopedAppDbSpec {
 
   "the round's tabs" should {
 

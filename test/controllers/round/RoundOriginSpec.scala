@@ -12,7 +12,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 import views.RoundLabel
 
 import scala.concurrent.Future
@@ -87,7 +87,7 @@ class RoundOriginUnitSpec extends Specification {
   * statistics' links into the form, and its one link to the review page (D2); "Jurors and voting"'s table, its links and
   * its pause and resume, which come back to it (docs/plans/2026-12-04-jurors-and-voting.md, part 1).
   */
-class RoundOriginSpec extends AppDbSpec {
+class RoundOriginSpec extends ScopedAppDbSpec {
 
   private case class Fixture(a: ContestJury, stars: Round, admin: User, juror: User)
 

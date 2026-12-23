@@ -12,7 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,7 +24,7 @@ import scala.jdk.CollectionConverters._
   * view returns there as before, also with a crafted `review` parameter; who may comment does not change. From either
   * form a blank text (empty or only whitespace) is never saved (the maintainer, 2026-12-06); any other is saved as typed.
   */
-class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
+class FilesCommentReturnSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   private val q = "status=active&order=newest"
 

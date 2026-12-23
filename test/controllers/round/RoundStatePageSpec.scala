@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.{AutoSession, DB, SQL}
 import testkit.TestData
-import testkit.{AppDbSpec, LogCapture, Unique}
+import testkit.{LogCapture, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.util.Try
@@ -20,7 +20,7 @@ import scala.util.Try
   * line on `round.access` per refusal, no `security.authz` line. Anyone else is refused as before.
   * The vote's 409 `round_closed` is unchanged.
   */
-class RoundStatePageSpec extends AppDbSpec {
+class RoundStatePageSpec extends ScopedAppDbSpec {
 
   private case class Fixture(contestId: Long, juror: User, open: Round, round: Round, pageId: Long)
 

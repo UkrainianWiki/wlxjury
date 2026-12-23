@@ -14,7 +14,7 @@ import scalikejdbc.{AutoSession, SQL}
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -28,7 +28,7 @@ import scala.concurrent.Future
   * stopped round keeps its Start/Stop. The Rounds page and the start are for the contest's admins
   * only: an organizer is refused both.
   */
-class RoundStartBlockSpec extends AppDbSpec {
+class RoundStartBlockSpec extends ScopedAppDbSpec {
 
   /** `files`: the page ids of the two files a matched round has, written by its first [[matched]]. */
   private case class Fixture(contestId: Long, admin: User, organizer: User, files: Seq[Long])
