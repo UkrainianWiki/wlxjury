@@ -91,6 +91,20 @@ object FakeWikimedia {
       !LocalImageCacheService.thumbnailPx(path.substring(path.lastIndexOf('/') + 1))
         .exists(Global.wikimediaSteps.contains)
 
+  /** Puts a JPEG `px` wide in `cache` as the image's thumbnail at that width, as if cached before, and has the
+    * cache's registry read the disk again: once its own start has, so that the two walks don't meet.
+    */
+  def placeCached(cache: LocalImageCacheService, image: Image, px: Int): Unit = {
+    Await.result(cache.unusedSizesCleanedUp, 10.seconds)
+    val file = cache.localFile(image, px)
+    file.getParentFile.mkdirs()
+    ImageIO.write(
+      new BufferedImage(px, math.max(1, px * image.height / math.max(1, image.width)),
+        BufferedImage.TYPE_INT_RGB),
+      "JPEG", file)
+    Await.result(cache.initRegistry(), 10.seconds)
+  }
+
   /** The width of the thumbnail `url` (a path or a full url), if it is one; None for an original. */
   def thumbnailWidth(url: String): Option[Int] =
     Option.when(url.contains("/thumb/"))(url.substring(url.lastIndexOf('/') + 1)).flatMap(

@@ -8,7 +8,7 @@ import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model._
 import org.apache.pekko.pattern.after
 import org.apache.pekko.stream.scaladsl._
-import org.intracer.wmua.{Image, ImageUtil}
+import org.intracer.wmua.{Image, ImageUtil, ThumbSizes}
 import play.api.libs.json.{Json, Reads, Writes}
 import play.api.{Configuration, Logging}
 import services.imports.{CommonsFileCheck, FileCheck}
@@ -156,14 +156,15 @@ class LocalImageCacheService(
   }
 
   /** Whether the image's thumbnail `px` wide is cached, or scaled from a cached size: no
-    * wider than all its target sizes. A wider one (the large view's) is not.
+    * wider than all the sizes a miss on it fills ([[missWidths]]). A wider one (the large view's) is not.
     */
-  def cacheable(image: Image, px: Int): Boolean = targetWidths(image).exists(_ >= px)
+  def cacheable(image: Image, px: Int): Boolean = missWidths(image, px).exists(_ >= px)
 
-  /** The image `requestedPx` wide, caching all target sizes on the way: scaled from a
-    * cached one if it can be ([[localSource]]), else from Wikimedia. A size wider than all
-    * of them (the large view's, [[cacheable]]) is fetched on its own and not cached: as
-    * Wikimedia sends it, if it is one of its sizes or the file itself, else scaled.
+  /** The image `requestedPx` wide, caching the sizes of its scheme on the way ([[missWidths]]: the legacy set if it
+    * is one of its widths, else the standard one): scaled from a cached size of either scheme if one is wide enough
+    * ([[localSource]]), else from Wikimedia. A size wider than all of them (the large view's, [[cacheable]]) is
+    * fetched on its own and not cached: as Wikimedia sends it, if it is one of its sizes or the file itself, else
+    * scaled.
     *
     * Concurrent callers for the same Wikimedia url (a page asks for several widths of a file at
     * once) share one download and, those that scale it, one decoded image ([[Flight]]): the
@@ -175,7 +176,7 @@ class LocalImageCacheService(
     */
   def fetchAndCacheAll(image: Image, requestedPx: Int): Future[Array[Byte]] = {
     val evictionsAtRead = evictionCount(image) // before a cached source is read
-    val widths = targetWidths(image)
+    val widths = missWidths(image, requestedPx)
     val cacheable = widths.exists(_ >= requestedPx)
     val WikimediaSource(sourcePx, urlOpt, original) = source(image, if (cacheable) widths.max else requestedPx)
     val passOn = !cacheable && (sourcePx == requestedPx || original)
@@ -187,7 +188,7 @@ class LocalImageCacheService(
       // propagating a failed Future to the caller.
       val imgOpt = if (!cacheable) None
       else try {
-        saveResized(image, sourceImg, sourcePx, Some(requestedPx), Some(evictionsAtRead)).requested
+        saveResized(image, sourceImg, sourcePx, Some(requestedPx), Some(evictionsAtRead), Some(widths)).requested
       } catch {
         case ex: Exception =>
           logger.warn(s"Cascade failed for ${q(image.title)}: ${q(String.valueOf(ex.getMessage))}")
@@ -196,7 +197,7 @@ class LocalImageCacheService(
       jpegBytes(imgOpt.getOrElse(scale(sourceImg, requestedPx)))
     }
 
-    (if (cacheable) localSource(image, requestedPx) else None, urlOpt) match {
+    (if (cacheable) localSource(image, widths, requestedPx) else None, urlOpt) match {
       case (Some((localPx, localImg)), _) =>
         Future(resized(localImg, localPx, evictionsAtRead))
       case (None, None) =>
@@ -220,20 +221,23 @@ class LocalImageCacheService(
     }
   }
 
-  /** The narrowest cached target size of the image no narrower than `atLeast` and wider
-    * than all those not cached, if its widest is cached: those can be scaled from it,
-    * without asking Wikimedia, and the wider ones are not scaled again.
+  /** The narrowest cached size of the image, of either scheme ([[cachedWidths]], [[standardCachedWidths]]), no
+    * narrower than `atLeast` and than all the `widths` not cached: those can be scaled from it, without asking
+    * Wikimedia, and the wider ones are not scaled again. None if none is that wide: only then is Wikimedia asked.
     */
-  private def localSourceFile(image: Image, atLeast: Int = 0): Option[(Int, File)] = {
-    val sizes = targetWidths(image).map(px => px -> fileIfCached(image, px).filter(_.exists()))
-    val missing = sizes.collect { case (px, None) => px }
-    if (!sizes.lastOption.exists(_._2.isDefined)) None
-    else sizes.collectFirst { case (px, Some(file)) if px >= atLeast && missing.forall(_ < px) => px -> file }
+  private def localSourceFile(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, File)] = {
+    def onDisk(px: Int) = fileIfCached(image, px).filter(_.exists())
+    val needed = (widths.filter(onDisk(_).isEmpty) :+ atLeast).max
+    anySchemeWidths(image).iterator.filter(_ >= needed).flatMap(px => onDisk(px).map(px -> _)).nextOption()
   }
 
+  /** The widths cached in either scheme, narrowest first. */
+  private def anySchemeWidths(image: Image): Seq[Int] =
+    (cachedWidths(image) ++ standardCachedWidths(image)).distinct.sorted
+
   /** [[localSourceFile]], decoded. None if it can't be read. */
-  private def localSource(image: Image, atLeast: Int = 0): Option[(Int, BufferedImage)] =
-    localSourceFile(image, atLeast).flatMap { case (px, file) =>
+  private def localSource(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, BufferedImage)] =
+    localSourceFile(image, widths, atLeast).flatMap { case (px, file) =>
       Try(ImageIO.read(file)).toOption.flatMap(Option(_)).map(px -> _)
     }
 
@@ -253,7 +257,7 @@ class LocalImageCacheService(
       dirLock(dir).synchronized {
         evicting(image)
         val listed = Option(dir.listFiles()).toSeq.flatten.filter(_.isFile)
-        (targetWidths(image).map(localFile(image, _)) ++ listed).foreach(file => registry.remove(file.getAbsolutePath))
+        (anySchemeWidths(image).map(localFile(image, _)) ++ listed).foreach(file => registry.remove(file.getAbsolutePath))
         listed.foreach(file => Try(Files.deleteIfExists(file.toPath)))
         evictions.computeIfAbsent(dir.getAbsolutePath, _ => new AtomicLong).incrementAndGet() // last: see above
       }
@@ -436,16 +440,19 @@ class LocalImageCacheService(
   private def downloadable(img: Image): Boolean =
     img.isImage && img.url.isDefined && img.width > 0 && img.height > 0
 
-  private[services] def runDownload(contestId: Long, images: Seq[Image]): Future[Unit] = {
+  private[services] def runDownload(contestId: Long, images: Seq[Image],
+      sizes: ThumbSizes = ThumbSizes.Legacy): Future[Unit] = {
     logger.info(s"Download config: localPath=$localPath, parallelism=$parallelism, ratePerSec=$ratePerSec, maxAttempts=$maxAttempts")
-    runDownloadImpl(images, progressMap, contestId, s"Contest $contestId")
+    runDownloadImpl(images, sizes, progressMap, contestId, s"Contest $contestId")
   }
 
   private def runDownloadForRound(contestId: Long, roundId: Long, images: Seq[Image]): Future[Unit] =
-    runDownloadImpl(images, roundProgressMap, roundId, s"Contest $contestId, Round $roundId")
+    runDownloadImpl(images, ThumbSizes.Legacy, roundProgressMap, roundId, s"Contest $contestId, Round $roundId")
 
+  /** Caches the `sizes` scheme's filled widths of `images` ([[filledWidths]]), counting the progress in `tracker`. */
   private def runDownloadImpl(
       images: Seq[Image],
+      sizes: ThumbSizes,
       tracker: ConcurrentHashMap[Long, CacheProgress],
       key: Long,
       logLabel: String
@@ -467,7 +474,7 @@ class LocalImageCacheService(
           })
 
     registryReady.flatMap { _ =>
-      val toDownload = images.filterNot(allSizesCached)
+      val toDownload = images.filterNot(allSizesCached(_, sizes))
       val cached = images.size - toDownload.size
       logger.info(s"$logLabel: ${images.size} images total, $cached already cached, ${toDownload.size} to download")
 
@@ -489,12 +496,12 @@ class LocalImageCacheService(
       update(_ => mkProgress(0, running = true))
 
       // Those scaled from a cached size don't ask Wikimedia: first, and not throttled.
-      val (local, remote) = toDownload.partition(image => localSourceFile(image).isDefined)
+      val (local, remote) = toDownload.partition(image => localSourceFile(image, filledWidths(image, sizes)).isDefined)
       Source(local)
         .concat(Source(remote).throttle(ratePerSec, 1.second))
         .mapAsyncUnordered(parallelism) { image =>
-          downloadAndResize(image)
-            .recoverWith { case ex => afterFailedDownload(image, ex, counts) }
+          downloadAndResize(image, sizes)
+            .recoverWith { case ex => afterFailedDownload(image, sizes, ex, counts) }
             .map { _ =>
               val d = done.incrementAndGet()
               update(_ => mkProgress(d, running = true))
@@ -521,7 +528,7 @@ class LocalImageCacheService(
     * new name, a re-uploaded one for its new size; a deleted one is counted apart from the
     * errors.
     */
-  private def afterFailedDownload(image: Image, ex: Throwable, counts: FailureCounts): Future[Unit] = {
+  private def afterFailedDownload(image: Image, sizes: ThumbSizes, ex: Throwable, counts: FailureCounts): Future[Unit] = {
     def error(e: Throwable): Unit = {
       logger.warn(s"Failed to cache ${q(image.title)}: ${q(String.valueOf(e.getMessage))}")
       counts.errors.incrementAndGet()
@@ -529,12 +536,12 @@ class LocalImageCacheService(
     checkOnCommons(image, ex)
       .flatMap {
         case FileCheck.Renamed(current) =>
-          downloadAndResize(current)
+          downloadAndResize(current, sizes)
             .map(_ => counts.renamed.incrementAndGet(): Unit)
             .recover { case e => error(e) }
         case FileCheck.Changed(current) =>
           evict(image)
-          downloadAndResize(current).recover { case e => error(e) }
+          downloadAndResize(current, sizes).recover { case e => error(e) }
         case FileCheck.Deleted =>
           counts.deleted.incrementAndGet()
           Future.unit
@@ -554,11 +561,6 @@ class LocalImageCacheService(
         Future.fromTry(Try(check.check(image))).flatten.recover { case _ => FileCheck.Unknown }
       case _ => Future.successful(FileCheck.Unknown)
     }
-
-  /** The widths cached ([[LocalImageCacheService.cachedWidths]]). The large view's sizes are
-    * not cached: they would take most of the disk.
-    */
-  private def targetWidths(image: Image): Seq[Int] = cachedWidths(image)
 
   /** The Wikimedia image to scale down to `px`: the thumbnail of the nearest of its sizes
     * no narrower ([[Global.wikimediaSteps]]), or the file itself if that is no wider, unless
@@ -581,9 +583,10 @@ class LocalImageCacheService(
     }
   }
 
-  private[services] def allSizesCached(image: Image): Boolean =
+  /** Whether the `sizes` scheme's filled widths of the image ([[filledWidths]]) are cached. */
+  private[services] def allSizesCached(image: Image, sizes: ThumbSizes = ThumbSizes.Legacy): Boolean =
     CommonsFileCheck.isCommonsFile(image) &&
-      targetWidths(image).forall(px => registry.containsKey(localFile(image, px).getAbsolutePath))
+      filledWidths(image, sizes).forall(px => registry.containsKey(localFile(image, px).getAbsolutePath))
 
   /** Where Wikimedia serves the file `px` wide: its thumbnail, or the file itself if it is
     * no wider and a browser can show it ([[Image.thumbnailOnly]], as
@@ -618,22 +621,24 @@ class LocalImageCacheService(
     new File(localPath + decoded)
   }
 
-  /** Caches the target sizes of the image: scaled from a cached one if it can be
-    * ([[localSource]]), else downloaded from Wikimedia. Done once they are written: failed if a write failed
-    * ([[saveResized]]).
+  /** Caches the `sizes` scheme's filled widths of the image ([[filledWidths]]), asked for explicitly: the rule of a
+    * miss ([[missWidths]]) does not apply, so a width in both schemes fills the standard set when it is asked for.
+    * Scaled from a cached size of either scheme if one is wide enough ([[localSource]]), else downloaded from
+    * Wikimedia. Done once they are written: failed if a write failed ([[saveResized]]).
     */
-  private[services] def downloadAndResize(image: Image): Future[Unit] = {
+  private[services] def downloadAndResize(image: Image, sizes: ThumbSizes = ThumbSizes.Legacy): Future[Unit] = {
     val evictionsAtRead = evictionCount(image) // before the source is read
-    Future(localSource(image)).flatMap {
+    val widths = filledWidths(image, sizes)
+    Future(localSource(image, widths)).flatMap {
       case Some((localPx, localImg)) =>
-        saveResized(image, localImg, localPx, evictionsAtRead = Some(evictionsAtRead)).written
+        saveResized(image, localImg, localPx, evictionsAtRead = Some(evictionsAtRead), widths = Some(widths)).written
       case None =>
-        downloadFromWikimedia(image, evictionsAtRead)
+        downloadFromWikimedia(image, widths, evictionsAtRead)
     }
   }
 
-  private def downloadFromWikimedia(image: Image, evictionsAtRead: Long): Future[Unit] = {
-    val widest = targetWidths(image).lastOption.getOrElse(image.width)
+  private def downloadFromWikimedia(image: Image, widths: Seq[Int], evictionsAtRead: Long): Future[Unit] = {
+    val widest = widths.lastOption.getOrElse(image.width)
     val WikimediaSource(sourcePx, urlOpt, _) = source(image, widest)
 
     urlOpt match {
@@ -647,7 +652,8 @@ class LocalImageCacheService(
           case Some(bytes) =>
             val sourceImg = ImageIO.read(new ByteArrayInputStream(bytes))
             if (sourceImg != null) {
-              saveResized(image, sourceImg, sourcePx, evictionsAtRead = Some(evictionsAtRead)).written
+              saveResized(image, sourceImg, sourcePx, evictionsAtRead = Some(evictionsAtRead),
+                widths = Some(widths)).written
             } else {
               Future.failed(new Exception(s"Could not decode image from $url"))
             }
@@ -732,6 +738,7 @@ class LocalImageCacheService(
     *
     * @param requestedPx     if Some(px), returns the BufferedImage for that width if generated
     * @param evictionsAtRead the image's [[evictionCount]] when `sourceImg` was read; if None, now
+    * @param widths          the sizes to cache, of one scheme; if None, the legacy ones ([[cachedWidths]])
     * @return the image for the requested width if it was generated, and the writes
     */
   private[services] def saveResized(
@@ -739,10 +746,11 @@ class LocalImageCacheService(
       sourceImg: BufferedImage,
       sourcePx: Int,
       requestedPx: Option[Int] = None,
-      evictionsAtRead: Option[Long] = None
+      evictionsAtRead: Option[Long] = None,
+      widths: Option[Seq[Int]] = None
   ): Resized = {
     val startedUnder = evictionsAtRead.getOrElse(evictionCount(image))
-    val toGenerate = targetWidths(image)
+    val toGenerate = widths.getOrElse(cachedWidths(image))
       .filter(_ <= sourcePx)
       .distinct
       .sorted(Ordering[Int].reverse) // largest first for cascade
@@ -929,27 +937,54 @@ object LocalImageCacheService {
       case _                    => None
     }
 
-  /** The widths cached: those the pages ask for the image's thumbnails at
-    * ([[Global.thumbnailWidths]], no wider than [[Global.maxThumbnailPx]]), if narrower than the
-    * file, narrowest first. A thumbnail, never a large image: none needs the file itself if that
-    * is wider than Wikimedia's widest size (the cache's `source`).
+  /** The widths cached in the legacy scheme ([[ThumbSizes.Legacy]]): those its pages ask for the image's thumbnails at
+    * ([[Global.thumbnailWidths]], no wider than [[Global.maxThumbnailPx]]), if narrower than the file, narrowest
+    * first. A thumbnail, never a large image: none needs the file itself if that is wider than Wikimedia's widest
+    * size (the cache's `source`).
     */
   def cachedWidths(image: Image): Seq[Int] =
     Global.thumbnailWidths(image.width, image.height).filter(px => px > 0 && px < image.width)
 
+  /** The widths cached in the standard scheme ([[ThumbSizes.Standard]], [[Global.standardWidths]]): those narrower
+    * than the file, narrowest first.
+    */
+  def standardCachedWidths(image: Image): Seq[Int] =
+    Global.standardWidths(image.width, image.height).filter(_ < image.width)
+
+  /** The widths a scheme's run fills ahead of time ("Download images locally", the switch to the standard sizes):
+    * [[cachedWidths]] in the legacy scheme; in the standard one those that one download of Wikimedia's 500 px
+    * thumbnail fills ([[Global.standardFilledPx]]), the wider ones stored when first asked for.
+    */
+  def filledWidths(image: Image, sizes: ThumbSizes): Seq[Int] = sizes match {
+    case ThumbSizes.Legacy   => cachedWidths(image)
+    case ThumbSizes.Standard => standardCachedWidths(image).filter(_ <= Global.standardFilledPx)
+  }
+
+  /** The widths a miss on the image `px` wide fills ([[LocalImageCacheService.fetchAndCacheAll]]): the legacy set
+    * if `px` is one of its widths, checked first, so that a legacy contest's misses on a width in both (250, or a
+    * 4:3 file's 500) never fill the standard set; else the standard set's filled widths and `px`, if it is a
+    * standard width; else (a width cached in neither, the large view's) the legacy set, as before the schemes.
+    */
+  def missWidths(image: Image, px: Int): Seq[Int] = {
+    val legacy = cachedWidths(image)
+    if (legacy.contains(px) || !standardCachedWidths(image).contains(px)) legacy
+    else (filledWidths(image, ThumbSizes.Standard) :+ px).distinct.sorted
+  }
+
   /** The widths the image proxy serves the image at ([[controllers.ImageProxyController]]), the
-    * widths the pages ask for, narrowest first: the thumbnails' ([[Global.thumbnailWidths]],
-    * [[cachedWidths]] those narrower than the file) and the large view's fallback
-    * ([[Global.largeFallbackPx]]). None for a file of unknown width: the pages ask the proxy for
-    * none of its widths (they show the file itself); one of unknown height gets those the pages
-    * compute from its width, as they do. Any other width would be scaled again, or
+    * widths the pages of either scheme ask for, narrowest first: the legacy thumbnails'
+    * ([[Global.thumbnailWidths]], [[cachedWidths]] those narrower than the file), the standard ones
+    * ([[Global.standardWidths]]) and the large view's fallback ([[Global.largeFallbackPx]]). None for a file of
+    * unknown width: the pages ask the proxy for none of its widths (they show the file itself); one of unknown
+    * height gets those the pages compute from its width, as they do. Any other width would be scaled again, or
     * fetched from Wikimedia, on every request (P5): the proxy redirects it to the nearest of
-    * these ([[nearestWidth]]).
+    * these ([[nearestWidth]]), unless it is on disk.
     */
   def servedWidths(image: Image): Seq[Int] =
     if (image.width <= 0) Nil
     else
-      (Global.thumbnailWidths(image.width, image.height).filter(_ > 0) :+ Global.largeFallbackPx(image)).distinct.sorted
+      (Global.thumbnailWidths(image.width, image.height).filter(_ > 0) ++
+        Global.standardWidths(image.width, image.height) :+ Global.largeFallbackPx(image)).distinct.sorted
 
   /** Of `widths`, the nearest to `px`; of two as near, the wider. None if there are none. */
   def nearestWidth(widths: Seq[Int], px: Int): Option[Int] =

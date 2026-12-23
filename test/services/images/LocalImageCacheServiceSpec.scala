@@ -8,7 +8,7 @@ import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, _}
 import org.apache.pekko.util.ByteString
-import org.intracer.wmua.{Image, ImageUtil}
+import org.intracer.wmua.{Image, ImageUtil, ThumbSizes}
 import org.specs2.mutable.Specification
 import play.api.Configuration
 import testkit.SerialGroup
@@ -1655,6 +1655,118 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
   }
 
+  // ── the two size schemes ──────────────────────────────────────────────────
+
+  "the two size schemes" should {
+
+    /** Runs `body` with a service of an empty cache over a Wikimedia that answers each thumbnail with an image of
+      * the width asked for (an original with the file's own), and the paths asked of it.
+      */
+    def withSchemes[T](img: Image)(body: (LocalImageCacheService, ConcurrentLinkedQueue[String]) => T): T = {
+      val paths = new ConcurrentLinkedQueue[String]()
+      val binding = Await.result(
+        Http().newServerAt("127.0.0.1", 0).bindSync { req =>
+          val path = req.uri.path.toString
+          paths.add(path)
+          val w = FakeWikimedia.thumbnailWidth(path).getOrElse(img.width)
+          asWikimedia(req)(HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`,
+            ByteString(jpegBytes(w, math.max(1, w * img.height / img.width))))))
+        },
+        5.seconds
+      )
+      try body(mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(binding.localAddress.getPort)), paths)
+      finally Await.result(binding.unbind(), 5.seconds)
+    }
+
+    /** The widths of `img` among `widths` that are on disk in `svc`. */
+    def onDisk(svc: LocalImageCacheService, img: Image, widths: Seq[Int]): Seq[Int] =
+      widths.filter(px => svc.localFile(img, px).exists())
+
+    def cache(svc: LocalImageCacheService, img: Image, widths: Seq[Int]): Unit = {
+      widths.foreach { px =>
+        val f = svc.localFile(img, px)
+        f.getParentFile.mkdirs()
+        ImageIO.write(new BufferedImage(px, px * img.height / img.width, BufferedImage.TYPE_INT_RGB), "JPEG", f)
+      }
+      Await.result(svc.initRegistry(), 10.seconds)
+    }
+
+    // a 4:3 file whose 500 is in both schemes: legacy 150, 225, 300, 333, 450, 500, 600, 666; standard 250, 330,
+    // 500, 960
+    val photo = mkImage(filename = "Schemes_photo.jpg", w = 1600, h = 1200)
+    val legacy = Seq(150, 225, 300, 333, 450, 500, 600, 666)
+    val standardOnly = Seq(250, 330, 960)
+
+    "fill the legacy set on a miss on a width in both, and none of the standard set's own widths" in {
+      withSchemes(photo) { (svc, paths) =>
+        Await.result(svc.fetchAndCacheAll(photo, 500), 30.seconds)
+        awaitFiles(legacy.map(svc.localFile(photo, _)): _*)
+        (onDisk(svc, photo, standardOnly) must beEmpty) and
+          (paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(960))
+      }
+    }
+
+    "fill the legacy set on a miss on a square file's 250, in both" in {
+      // legacy 120, 180, 240, 250, 375, 500; standard 250, 330, 500, 960
+      val square = mkImage(filename = "Schemes_square.jpg", w = 1000, h = 1000)
+      withSchemes(square) { (svc, _) =>
+        Await.result(svc.fetchAndCacheAll(square, 250), 30.seconds)
+        awaitFiles(Seq(120, 180, 240, 250, 375, 500).map(svc.localFile(square, _)): _*)
+        onDisk(svc, square, Seq(330, 960)) must beEmpty
+      }
+    }
+
+    "fill the standard set's 250, 330 and 500 from Wikimedia's 500 on a miss on 330, and none of the legacy set" in {
+      withSchemes(photo) { (svc, paths) =>
+        val bytes = Await.result(svc.fetchAndCacheAll(photo, 330), 30.seconds)
+        awaitFiles(Seq(250, 330, 500).map(svc.localFile(photo, _)): _*)
+        (ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === 330) and
+          (onDisk(svc, photo, legacy.filterNot(_ == 500) :+ 960) must beEmpty) and
+          (paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(500))
+      }
+    }
+
+    "store a 960 when it is first asked for, the smaller standard widths scaled from it" in {
+      withSchemes(photo) { (svc, paths) =>
+        Await.result(svc.fetchAndCacheAll(photo, 960), 30.seconds)
+        awaitFiles(Seq(250, 330, 500, 960).map(svc.localFile(photo, _)): _*)
+        paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(960)
+      }
+    }
+
+    "fill the standard set from the cached legacy one, asking Wikimedia nothing" in {
+      withSchemes(photo) { (svc, paths) =>
+        cache(svc, photo, legacy)
+        Await.result(svc.fetchAndCacheAll(photo, 330), 30.seconds)
+        awaitFiles(Seq(250, 330).map(svc.localFile(photo, _)): _*)
+        paths.isEmpty must beTrue
+      }
+    }
+
+    "ask Wikimedia when no cached width is wide enough: a portrait's legacy set is narrower than 500" in {
+      // legacy 90, 135, 180, 187, 281, 375
+      val portrait = mkImage(filename = "Schemes_portrait.jpg", w = 1200, h = 1600)
+      withSchemes(portrait) { (svc, paths) =>
+        cache(svc, portrait, Seq(90, 135, 180, 187, 281, 375))
+        Await.result(svc.fetchAndCacheAll(portrait, 330), 30.seconds)
+        awaitFiles(Seq(250, 330, 500).map(svc.localFile(portrait, _)): _*)
+        paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(500)
+      }
+    }
+
+    "fill the standard set when it is asked for, a width in both too, and not the legacy one" in {
+      withSchemes(photo) { (svc, paths) =>
+        (svc.allSizesCached(photo, ThumbSizes.Standard) must beFalse) and {
+          Await.result(svc.downloadAndResize(photo, ThumbSizes.Standard), 30.seconds)
+          (onDisk(svc, photo, (Seq(250, 330, 500, 960) ++ legacy).distinct) === Seq(250, 330, 500)) and
+            (svc.allSizesCached(photo, ThumbSizes.Standard) must beTrue) and
+            (svc.allSizesCached(photo) must beFalse) and
+            (paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(500))
+        }
+      }
+    }
+  }
+
   // ── saveResized (concurrent) ─────────────────────────────────────────────
 
   "saveResized (concurrent)" should {
@@ -1853,7 +1965,9 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
                 LocalImageCacheService.servedWidths(file).map(px => svc.fetchAndCacheAll(file, px).recover { case _ => () })),
           wide) ++ requested(svc => file => svc.downloadAndResize(file), wide)
       wide.map(f => (f.width, f.height)) === Seq((4000, 3000), (10000, 1000))
-      paths.filter(_.contains("Photo_10000x1000")).flatMap(FakeWikimedia.thumbnailWidth).distinct === Seq(3840)
+      // 3840 for the legacy set, 500 for the standard one's 250, 330 and 500, 1280 for its panorama width
+      paths.filter(_.contains("Photo_10000x1000")).flatMap(FakeWikimedia.thumbnailWidth).distinct.sorted ===
+        Seq(500, 1280, 3840)
       forall(paths)(path => FakeWikimedia.thumbnailWidth(path) must beSome)
     }
 

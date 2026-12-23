@@ -118,7 +118,9 @@ class ImageProxyController(
             .getOrElse(None)
         ))
           .flatMap {
-            case Some((image, _)) if !LocalImageCacheService.servedWidths(image).contains(px) =>
+            // a width on disk is served as it is, also one no page asks for now (a file deleted on Commons keeps its
+            // thumbnails of an older scheme: the own-gallery plan §3.4)
+            case Some((image, _)) if !LocalImageCacheService.servedWidths(image).contains(px) && !onDisk(image, px) =>
               Future.successful(atServedWidth(image, px, path))
 
             case Some((image, direct)) =>
@@ -132,6 +134,9 @@ class ImageProxyController(
           }
     }
   }
+
+  /** Whether the image's thumbnail `px` wide is cached and on disk. */
+  private def onDisk(image: Image, px: Int): Boolean = cache.fileIfCached(image, px).exists(_.exists())
 
   /** A width the pages don't ask for the image at (an old page's, or made up): a redirect to
     * the same thumbnail at the nearest one they do ([[LocalImageCacheService.servedWidths]]),
