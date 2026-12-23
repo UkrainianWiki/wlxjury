@@ -1245,14 +1245,18 @@ each by one lookup of the statement's own row, and every function must have left
 pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02), and on a PR that can break it: one
 that changes its paths or is labelled `query-plans` (the maintainer, 2026-12-23). `ci.yml`'s step "Query plans in this
 run?" lists the PR's files (`git diff` against the merge commit's first parent) and runs it when one is under its
-paths: the DAOs (`app/db/scalikejdbc/`, its statements and `MapperColumns`), the migrations (`conf/db/migration/`,
-`db.Migrations`: the schema and indexes), and what its own database shares with the shared one (the tests' pool
-`HikariTestPool`, its nesting guard `NestedBorrows`, `SharedTestDb`, `TestDocker`, `TestDbAddress`, and `test/plans/`).
-The step's log names the files that matched. Of the 200 merges before 2026-12-23 these paths took 57 (37 without the
-DAOs), each about a minute longer; #563, which turned master red for 14 merges, was among them. Left out on purpose:
-the services and controllers (their SQL is the DAOs'), `build.sbt` (its group: a master run's 10.6 leg fails when the
-spec didn't run, `ci.yml`'s "Query plan summary"). The label is for a PR that changes its statements from elsewhere
-(a query built in a service, an optimizer setting); it counts from the PR's next push. Outside its group, or on 10.11, it skips and says why;
+paths: the SQL its scenarios run (the DAOs `app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
+`CriteriaRate` in `app/org/intracer/wmua/`; `RoundService` and `app/services/distribution/`, whose distribution its
+scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
+database and seed share with the shared one (the tests' pool `HikariTestPool`, its nesting guard `NestedBorrows`,
+`SharedTestDb`, `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, and `test/plans/`). The step's log names
+the files that matched; a failed `git diff` or `grep` fails the step rather than leaving the spec out. Of the 200
+merges before 2026-12-23 these paths took 71 (37 for the pool, guard, `MapperColumns`, `test/plans/` and migrations
+alone), each about a minute longer; #563, which turned master red for 14 merges, was among them. Left out on purpose:
+the other services with SQL (the spec doesn't run them) and controllers, and `build.sbt` (its group: a master run's
+10.6 leg fails when the spec didn't run, `ci.yml`'s "Query plan summary", which also fails a master, weekly or manual
+run's 10.6 leg whose step said not to run it). The label is for a PR that changes its statements from elsewhere (a
+service the spec reaches through another, an optimizer setting); it counts from the PR's next push. Outside its group, or on 10.11, it skips and says why;
 `testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
 
 **4.6 The flow module's specs.** The `flow` project (the round pages' flow model, UI practices §3.7) has specs of its

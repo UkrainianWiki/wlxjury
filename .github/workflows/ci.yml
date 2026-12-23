@@ -57,9 +57,10 @@ jobs:
       # QueryPlanSpec (its own MariaDB on disk, ~1M seeded votes, about a minute) only where it
       # guards a release or a PR can break it: master pushes, the weekly and manual runs, a release
       # PR (release/*), a PR labelled query-plans (the label counts from the next push, as a run
-      # keeps its event's labels), and a PR that changes one of PATHS: its statements (the DAOs,
-      # MapperColumns among them), the schema and indexes (the migrations), and what its own
-      # database shares with the shared one (the tests' pool, its nesting guard, the container's
+      # keeps its event's labels), and a PR that changes one of PATHS: the SQL its scenarios run
+      # (the DAOs with MapperColumns, CommentJdbc, CriteriaRate, RoundService and the distribution),
+      # the schema and indexes (the migrations), and what its own database and seed share with the
+      # shared one (the tests' pool, its nesting guard, TestDb, MigrationScript, the container's
       # start and address, test/plans). Other PRs and local runs leave it out (the maintainer,
       # 2026-12-02 and 2026-12-23; build.sbt, Test / testGrouping; testing practices §4.5). The
       # file names are the PR's data: only grep reads them and the log shows them; the output is
@@ -72,7 +73,7 @@ jobs:
             || startsWith(github.head_ref, 'release/')
             || contains(github.event.pull_request.labels.*.name, 'query-plans')) && 'true' || 'false' }}
           PATHS: >-
-            ^(app/db/scalikejdbc/|conf/db/migration/|app/db/Migrations\.scala$|test/plans/|test/db/scalikejdbc/(HikariTestPool|NestedBorrows|SharedTestDb)\.scala$|test/db/(TestDocker|TestDbAddress)\.scala$)
+            ^(app/db/scalikejdbc/|app/org/intracer/wmua/(Comment|CriteriaRate)\.scala$|app/services/RoundService\.scala$|app/services/distribution/|conf/db/migration/|app/db/Migrations\.scala$|test/plans/|test/db/scalikejdbc/(HikariTestPool|NestedBorrows|SharedTestDb|TestDb)\.scala$|test/db/(TestDocker|TestDbAddress)\.scala$|test/db/migrations/MigrationScript\.scala$)
         run: |
           if [ "$BY_EVENT" = true ]; then
             run=true
@@ -81,15 +82,22 @@ jobs:
             run=true
             echo "QueryPlanSpec runs: HEAD is not a merge commit, so the PR's files can't be listed."
           else
-            # --no-renames: a file moved out of a path counts by its old name too
-            matched=$(git diff --name-only --no-renames 'HEAD^1' HEAD | grep -E -- "$PATHS" || true)
-            if [ -n "$matched" ]; then
+            # --no-renames: a file moved out of a path counts by its old name too; quotePath off:
+            # a non-ASCII name as it is, not quoted. A failed diff fails the step (bash -e).
+            files=$(git -c core.quotePath=false diff --name-only --no-renames 'HEAD^1' HEAD)
+            # grep: 0 a match, 1 none; anything else (a bad pattern) fails the step
+            status=0
+            matched=$(printf '%s\n' "$files" | grep -E -- "$PATHS") || status=$?
+            if [ "$status" -eq 0 ]; then
               run=true
               echo "QueryPlanSpec runs: the PR changes files it depends on:"
-              printf '%s\n' "$matched" | head -n 20
-            else
+              printf '%s\n' "$matched" | sed -n 1,20p
+            elif [ "$status" -eq 1 ]; then
               run=false
               echo "QueryPlanSpec left out: the PR changes none of its paths, has no query-plans label and is not a release/* PR."
+            else
+              echo "::error::grep failed ($status) on the PR's files"
+              exit "$status"
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
@@ -235,6 +243,15 @@ jobs:
       - name: Query plan summary
         if: success() || failure()
         run: |
+          # Master pushes, the weekly and manual runs always run it: if the step above said otherwise
+          # (an output lost, a broken condition), the 10.6 leg fails instead of passing without it
+          if [ "$EVENT_NAME" != pull_request ] && [ "$QUERY_PLANS" != true ]; then
+            case "$MARIADB_IMAGE" in
+              mariadb:10.6*)
+                echo "::error::QueryPlanSpec must run on a $EVENT_NAME run, but QUERY_PLANS is '$QUERY_PLANS'"
+                exit 1 ;;
+            esac
+          fi
           if [ "$QUERY_PLANS" != true ]; then
             echo "QueryPlanSpec left out of this run: it runs on master pushes, the weekly and manual runs, release/* PRs, PRs labelled query-plans and PRs that change its paths (testing practices §4.5)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -256,6 +273,7 @@ jobs:
         env:
           MARIADB_IMAGE: ${{ matrix.mariadb }}
           QUERY_PLANS: ${{ steps.plans.outputs.run }}
+          EVENT_NAME: ${{ github.event_name }}
 
       # The supported browsers (.browserslistrc) against our scripts' APIs and the CSS features
       # caniuse lists, in seconds and without a browser (UI practices §6.1a), with its self-test.
