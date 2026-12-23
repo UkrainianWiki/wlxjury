@@ -394,7 +394,11 @@ contest with an id when it runs. What review still checks, since no type tells i
 other unique value written to the database (a fixture's own, not from `Unique`); a literal page id
 written to the database (`Image(501L, …)` inserted, `insertImagesFor(1L)`); an id chosen as "no such
 row", which stays below the database's first id, 1,000,000 (999, 999999); a direct DAO call with an
-id (`ContestJuryJdbc.create(Some(10), …)`); and the whole-table statements (`findAll()`, a count of
+id (`ContestJuryJdbc.create(Some(10), …)`); a row inserted in `vote_aside` without an id, which takes that
+table's own AUTO_INCREMENT, an id other examples' votes have too (both tables count from the first id), so the app's
+move of such a vote aside (`REPLACE INTO vote_aside`) drops the fixture's row, or the fixture's row makes that move
+a duplicate key: `TestData.insertAside` gives the row an id of `vote`'s, as the app's rows aside have (2026-12-23,
+`RoundImageJdbcSpec`'s sync saw `SyncResult(0,1)`); and the whole-table statements (`findAll()`, a count of
 every row, a cleanup inside an example): scoped to the example's rows, or the spec cleans before each
 example with its reason (§2.1a). A spec
 that asserts a migration's behaviour on known ids (`FlywayUpgradeSpec`'s databases of its own,
@@ -1095,7 +1099,14 @@ wait ends when the other example rolls back, in a chain of waits; not in a cycle
 next-record lock the other then needs, as another spec in flight may do the same (`CategoryLinkJdbc.addCountries`'
 `INSERT IGNORE` of a title already inserted, `RoundSourceInputJdbc.resolve`'s lookup of a missing line), deadlock,
 and InnoDB rolls one back as its victim. A spec's rollback transaction is not run again, as the app's `WriteTx` runs
-a victim again, so that example fails. Not seen in the runs.
+a victim again, so that example fails. Not seen in the runs. Found later (2026-12-23, the branch
+`fix/round-image-sync-flake`): `RoundImageJdbcSpec`'s sync example failed with `SyncResult(0,1)`, its rows aside
+inserted without an id (§1.9a; 1 in 30 runs of the spec alone, now `TestData.insertAside`); and its deadlock is with a
+restore of another example's file (`DeletedFiles.restore`), whose check that a row aside is not of a disqualified file
+(`ImageJdbc.notDisqualified`, a `NOT EXISTS` on `round_image`) the server runs, on a fork's statistics of a young
+table, as a materialized scan of the whole of `round_image` that share-locks each row in turn (`EXPLAIN`:
+`MATERIALIZED`, `ALL`; one lookup by key, `unique_subquery`, from 2,000 rows), so it waits on another example's
+row: open, the maintainer's decision.
 
 **Converted** (package 3): the first `AppDbSpec` package, 20 specs of `controllers.round` (its own pages, `header`,
 `files` and `files.list`), on `ScopedAppDbSpec`: `RoundStartBlockSpec`, `RoundNotDistributedSpec`, `RoundInfoPageSpec`,
