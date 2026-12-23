@@ -418,6 +418,22 @@ for a connection (`connectionTimeout = 30 seconds`, then an error). A new dispat
 size is checked against that budget. *Today:* `ImageProxyController.scala:104` runs its lookup
 as `Future(blocking(…))` on the default execution context (§11, V9).
 
+**5.6a The mappers' column names are read at the start.** ScalikeJDBC reads a mapper's column names (a
+`SQLSyntaxSupport` object without `columnNames`: all but `ImageJdbc`, whose `ImageColumns` `ImageColumnsSpec` checks)
+from the table's JDBC metadata at its first use, on a connection of its own from its pool (`NamedDB`), never the
+caller's session, and keeps them for the JVM by pool name and table; threads that miss at once each read. Read there,
+the first query of each table after a start holds a request's connection and borrows a second one, out of the
+margin §5.6's budget keeps in Hikari's 30. So the start reads them all, one after another, before
+the app serves: `modules.DatabaseMigrations`, after the migrations, through ScalikeJDBC's default pool (Play's,
+which `PlayDBApiAdapter` registers; built first there), and what uses the database at the start comes after it
+(its constructor dependency, `MigrationOrderSpec`). The list is `db.scalikejdbc.MapperColumns.Mappers`: a new mapper
+goes in it (`MapperColumnsSpec` finds every mapper in the compiled classes and fails on one missing). A table it can't
+read (a missing table, or no connection) fails the start, as a pending migration does, with
+`column_names_unreadable table=… error=…` logged (the table and the error's class only) and the table in the
+exception, the error its cause; `column_names_loaded mappers=… millis=…` is logged at INFO otherwise (the production
+logback names the logger, `ProductionConfigSpec`). The tests read them once per fork
+before any example (`SharedTestDb`), and their pool refuses a mapper's read inside a session (testing §2.4a).
+
 ## 6. Isolation
 
 **6.1 READ COMMITTED on every connection** (W1). Production's pool:

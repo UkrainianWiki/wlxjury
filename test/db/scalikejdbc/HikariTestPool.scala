@@ -33,7 +33,7 @@ final class HikariTestPool private (val hikari: HikariDataSource, refuseNested: 
   private def mx = Option(hikari.getHikariPoolMXBean)
 
   override def borrow(): Connection = {
-    if (refuseNested && OpenSessions.isOpen && !NestedBorrows.allowedHere) throw NestedBorrows.refusal()
+    if (refuseNested && OpenSessions.isOpen) throw NestedBorrows.refusal()
     super.borrow()
   }
 

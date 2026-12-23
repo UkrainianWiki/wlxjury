@@ -237,7 +237,8 @@ class ProductionConfigSpec extends Specification {
 
     "enable the app's INFO loggers and silence the noisy or value-quoting ones" in {
       levels must havePairs("application" -> "INFO", "coi" -> "INFO", "services.ApiTokenService" -> "INFO",
-        "play.filters.hosts.AllowedHostsFilter" -> "ERROR", "play.filters.CSRF" -> "ERROR",
+        "db.scalikejdbc.MapperColumns" -> "INFO", "play.filters.hosts.AllowedHostsFilter" -> "ERROR",
+        "play.filters.CSRF" -> "ERROR",
         "org.mariadb.jdbc" -> "ERROR")
       levels.values.toSeq must not(contain("DEBUG"))
       levels.values.toSeq must not(contain("TRACE"))
@@ -270,6 +271,8 @@ class ProductionConfigSpec extends Specification {
           "services.imports.ImageImportHandler").getEffectiveLevel must_== Level.INFO
         context.getLogger("services.jobs.JobScheduler").getEffectiveLevel must_== Level.INFO
         context.getLogger("round.access").getEffectiveLevel must_== Level.INFO
+        // the start's column_names_loaded line
+        context.getLogger("db.scalikejdbc.MapperColumns").getEffectiveLevel must_== Level.INFO
         context.getLogger("round.counts").getEffectiveLevel must_== Level.WARN
         context.getLogger("services.distribution.RoundDistributionHandler").getEffectiveLevel must_==
           Level.WARN

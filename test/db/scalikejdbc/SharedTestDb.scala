@@ -286,6 +286,13 @@ object SharedTestDb {
 
   @volatile private var _container: MariaDBContainer = _
 
+  @volatile private var _columnsLoadedAtStart = false
+
+  /** Whether the start ([[configure]]) completed [[MapperColumns.load]]: what `MapperColumnsSpec` checks, since
+    * ScalikeJDBC's cache of the column names is JVM-wide and an earlier spec's read outside a session fills it too.
+    */
+  private[db] def columnsLoadedAtStart: Boolean = _columnsLoadedAtStart
+
   /** The shared container, for a spec that runs a client in it (mariadb-dump, mariadb). */
   private[db] def container: MariaDBContainer = { require(initialized); _container }
 
@@ -306,6 +313,8 @@ object SharedTestDb {
     _schema = readSchema()
     // the cleanup once per JVM: what the migrations wrote outside the kept tables, and the guard's first count
     cleanTables()
+    // every mapper's column names, before any example: none borrows a second connection for them (testing §2.4a)
+    _columnsLoadedAtStart = { MapperColumns.load(); true }
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       MariaDbProfile.finish(_url, container.password,
@@ -326,7 +335,8 @@ object SharedTestDb {
     * default) keeps the 8 the tests ran with on ScalikeJDBC's old commons-dbcp2 pool. The examples at once are at
     * most specs2's threads less the specs running (each holds one while it waits on its examples), at the tail of a
     * fork one spec's: counted by the specs in flight (N + 4), 5 in flight gave a spec 9 examples at once against a
-    * pool of 9, each holding a connection and asking for a second (a mapper's first read of its column names). The
+    * pool of 9, each holding a connection and asking for a second (a mapper's first read of its column names, which
+    * [[MapperColumns.load]] now does before any example). The
     * parallel spike (the test-cost plan's §12, "The pool") measured a peak of up to the examples in flight plus 4
     * (an example's code holding a second connection) and a pool of only the examples in flight starving; production's
     * pool is its own (30), untouched.
@@ -366,11 +376,14 @@ object SharedTestDb {
   /** Makes the shared container's pool ScalikeJDBC's default again, after an app that kept
     *  `PlayDBApiAdapterModule` (which made its Play pool the default, and closed it at its stop)
     *  or a spec's own pool replaced it. A no-op while the shared pool is still the default, as
-    *  after an app of [[SharedDbApp]]: a registration sleeps 100 ms.
+    *  after an app of [[SharedDbApp]]: a registration sleeps 100 ms. Then the mappers' column names
+    *  ([[MapperColumns.load]]): `PlayDBApiAdapter` empties ScalikeJDBC's cache of them at its app's stop; with
+    *  the cache full, as after an app of [[SharedDbApp]], nothing is read.
     */
   def reregisterDefault(): Unit = {
     require(initialized, "SharedTestDb must be initialized before reregisterDefault()")
     if (!isDefault) registerPools()
+    MapperColumns.load()
   }
 
   /** Call from spec `beforeAll()` to trigger lazy initialisation: the container, started once per JVM, and,
