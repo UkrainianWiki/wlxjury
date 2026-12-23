@@ -96,7 +96,7 @@ class SerialGroupSpec extends Specification {
         (found(classOf[SerialGroupProbes.SwapsPoolInLambda]) must_== Set(Facility.SwapsPool.label)) and
         (found(classOf[SerialGroupProbes.MakesThreadClass]) must_== Set(Facility.Threads.label)) and
         (found(classOf[SerialGroupProbes.ThreadsWithoutDatabase]) must beEmpty) and
-        (found(classOf[SerialGroupProbes.ThreadsOnDatabaseBase]) must_== Set(Facility.Threads.label)) and
+        (found(classOf[SerialGroupProbes.ThreadsOnSharedBase]) must_== Set(Facility.Threads.label)) and
         (found(classOf[SerialGroupProbes.RunsDdl]) must_== Set(Facility.Ddl.label)) and
         (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.OwnApp.label)) and
         (found(classOf[SerialGroupProbes.SharedApp]) must beEmpty) and

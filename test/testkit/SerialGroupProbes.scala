@@ -37,8 +37,8 @@ object SerialGroupProbes {
     def run(): Unit = { val _ = new Worker }
   }
 
-  /** Threads of its own on a database base, whose own code reaches no database API. */
-  abstract class ThreadsOnDatabaseBase extends DbSpec {
+  /** Threads of its own on a shared base (the app's, [[AppSpec]]), whose own code reaches no database API. */
+  abstract class ThreadsOnSharedBase extends AppSpec {
     def run(): Unit = { val _ = new Worker }
   }
 
