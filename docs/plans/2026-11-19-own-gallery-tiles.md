@@ -1587,9 +1587,10 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
     - it never deletes a directory's widest file;
     - the aspect-only rule keeps both schemes;
     - specs cover each case.
-  - The v2 marker makes the first start after deploy walk the cache once. Its duration is
-    measured in G-0 (f) on the fixture's cache. Not measured in G-0: the fixture's cache was too
-    small (§9.6); G-1a times it on a full download.
+  - The v2 marker makes the first start after deploy walk the cache once. Not measured in G-0: the
+    fixture's cache was too small (§9.6). Timed in G-1a on a synthetic cache of a full contest
+    (38,370 directories, 268,590 files): 5.1–5.4 s warm, after the registry's own walk, without
+    delaying the start (§9.6).
 - **R5. Disk.**
   - Contests that switch keep their current-scheme files (Q13) and add the standard set. The
     960 px files (about 150 KB each) are stored for the jurors who need them (Q11), so the disk
@@ -1960,9 +1961,12 @@ From the fixture's 38,370 files (their stored width and height):
   cached width at least 500 px**: a portrait's widest current width is its height-500 width,
   under 500. They need a download, about 29 minutes at 10 a second if Wikimedia doesn't slow it
   down. The other 21,095 are scaled here from their widest current width, 500 px or more.
-- **Not measured: the v2 cleanup's walk of the cache** (§7 R1). The v2 marker doesn't exist yet,
-  and the fixture's cache held 3,440 files after these runs; a full contest's holds about
-  270,000. G-1a can time it on a full download.
+- **The v2 cleanup's walk of the cache** (§7 R4): not measurable in G-0 (the v2 marker didn't exist
+  yet, and the fixture's cache held 3,440 files after these runs; a full contest's holds about
+  270,000). **Timed in G-1a** (2026-12-24, `services.images.CleanupWalkTiming`) on a synthetic cache of
+  the fixture's size, 38,370 directories of 7 legacy widths (268,590 files), warm page cache, local
+  NVMe: the cleanup 5.1–5.4 s, the service's start (the registry's walk, then the cleanup) 8.2–9.0 s,
+  three runs. Nothing is deleted on such a cache: every width is in one scheme.
 
 ### 9.7 (g) The Continuous cap
 

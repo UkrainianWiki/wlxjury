@@ -254,7 +254,12 @@ sizes run off the request: the download job awaits them and counts a failed one 
 answers without waiting. An eviction (a file replaced on Commons, `evict`) waits on the image directory's
 lock only for a move under way, never for an encode or a download: it deletes the files, then raises the
 directory's eviction count, and a write whose source was read under the old count is dropped at its move
-(`saveResized`).
+(`saveResized`). When the sizes cached change (the marker `.cache-sizes`, `cachedSizes`), the next start deletes
+once the files of widths in neither scheme (`cleanUpUnusedSizes`, v2): one `Files.list` and one image header per
+image directory. Timed on a synthetic cache of a full contest (`services.images.CleanupWalkTiming`: 38,370
+directories, 268,590 files, warm page cache, local NVMe, 2026-12-24): the cleanup 5.1–5.4 s, the start with the
+registry's walk before it 8.2–9.0 s (three runs); it doesn't delay the start, which answers once the registry is
+read. A cold cache on slower disks is slower, in proportion to the directories read.
 
 ## 4. Memory and capacity sizing
 
