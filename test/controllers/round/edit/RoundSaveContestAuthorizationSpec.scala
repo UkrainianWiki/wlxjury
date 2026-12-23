@@ -284,9 +284,10 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
     }
 
     "save an uploaded CSV list (multipart) of a new round of their contest as with the session there" in {
+      // the listed files, their page ids and titles the example's own
       val Seq(one, two) = Unique.pageIds(2)
-      val listed = Seq(FakeFile(Image(one, "File:Listed one.jpg", None, None, 1000, 800)),
-        FakeFile(Image(two, "File:Listed two.jpg", None, None, 1000, 800)))
+      val listed = Seq(FakeFile(Image(one, s"File:Listed $one.jpg", None, None, 1000, 800)),
+        FakeFile(Image(two, s"File:Listed $two.jpg", None, None, 1000, 800)))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(listed))) { app =>
         val a = phaseContest()
         val b = phaseContest("WLE", "Nepal")
@@ -309,7 +310,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
             FakeRequest(POST, "/admin/rounds/save")
               .withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$boundary", ACCEPT_LANGUAGE -> "en")
               .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> current.toString).withCSRFToken,
-            multipart(fields, "filename\r\nListed one.jpg\r\nListed two.jpg\r\n")).get
+            multipart(fields, s"filename\r\nListed $one.jpg\r\nListed $two.jpg\r\n")).get
           val answered = answer(result)
           val round = Round.findByContest(a.id).find(_.name.contains(s"Listed $current"))
           val lines = round.flatMap(r => DistributionSource.currentList(r.getId))

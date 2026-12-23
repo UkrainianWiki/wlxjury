@@ -377,9 +377,11 @@ what it inserted and the spec passes that id on (`ac.contest.getId`, `round.getI
 10 or round 1. What a fixture picks itself and a unique key holds, or a spec asserts on, comes from
 `testkit.Unique`: an account's email (`Unique.email("admin")`, `admin-<n>@example.com`: one
 account per email), a live series' name (`Unique.name`), a cast's emails (`AuthzCast(…, tag =
-Unique.tag())`); and a file's Commons page id (`images.page_id`, the file's key, from Wikimedia,
-not the database) from `Unique.pageIds(n)` (`TestData.newFiles(n)`), or a file shared read-only
-by the spec's examples. The shared builders do so: `TestDb.newContests(n)` / `newContest()`,
+Unique.tag())`), a value the app looks up among every account (a wiki account, `Unique.name("Shared Wiki")`,
+`WikiTakenPanelSpec`), each made in the example, not once for the spec; and a file's Commons page
+id (`images.page_id`, the file's key, from Wikimedia, not the database) from `Unique.pageIds(n)`
+(`TestData.newFiles(n)`), or a file shared read-only by the spec's examples. The shared builders do so:
+`TestDb.newContests(n)` / `newContest()`,
 `Fixtures.adminContest(contests = n)` (its admin, root and jurors at unique emails), `verifiedRoot`,
 `TestData.createUser`, `createRoot`, `newFiles`, `TestDb.contestUser` / `createUsers` (`email<i>-<n>`),
 and `RoundPhaseFixtures.phaseContest` (its emails, root, series and grants; its page ids are
@@ -698,7 +700,11 @@ refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s emp
   fake's, a source `Fakes.offline` answers empty). Names are compared with underscores as spaces, the spaces
   collapsed and trimmed (not all of Commons' rule: a title's first letter and `Image:` are not folded). Each is the example's own (`testkit.Unique`: a name with `Unique.name` or the example's page id in it,
   page ids from `Unique.pageIds`), never a literal another spec uses: a key another running example holds is
-  refused at the registration, naming it, so that two examples never answer each other.
+  refused at the registration, naming it, so that two examples never answer each other. Made in the example, not
+  once for the spec (a spec's `private val` is shared by its examples, which may run at once, §2.7a): a file's title
+  with its page id in it (`File:Upload <page id>.jpg`), a category or a name probed from `Unique` in the example's
+  fixture (`CommonsCategorySourceSpec`'s `Files`, `ImportIdentityWarningSpec`'s `Sources`; the explicit-sessions
+  plan's `parallel-specs`, `fixed-keys`).
 - **Dispatch:** a call whose keys are one example's goes to its fake as it came (an example's own request or job:
   its keys are its own); one whose keys are several examples' (the file checks' batch, `CommonsFileCheck`, which
   gathers the checks of every request within its window) is split between their fakes and the answers put
