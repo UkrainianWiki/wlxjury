@@ -1550,7 +1550,12 @@ gets the JVM's default, a quarter of the memory available to it); a `-Xmx` in `T
 (a benchmark's, a measurement's) comes after it and wins. 384m is 1.6× the largest heap in use after
 a full collection in a full run (241 MB), as fast as 768m, since the Gatling fixture is built in
 batches; before, its build held about 0.5 GB and set the heap at 768m (plan §12, "The test forks'
-heap" and "The Gatling fixture in batches, the forks' heap in the build"):
+heap" and "The Gatling fixture in batches, the forks' heap in the build"). So a spec keeps what it builds large in
+itself, never in an `object` or another JVM-wide value: such a value stays to the fork's end, and every spec after
+it runs in what is left. Until 2026-12-23 the class scans of `SerialGroupSpec` and `ExamplesAtOnceSpec`
+(`ClassRefs.testClasses`, and the app's classes) held about 120 MB that way. With the forks of a refreshed
+durations file, `ImageProxyWidthSpec`, whose image proxy holds about 100 MB for a moment, came after them in one
+fork and ran out of heap. Each spec now reads the classes itself, and they go with it:
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
   without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
   its own: §8.3), and no more than a shared lock slot has room for ("Choosing N", "Recycled forks");
