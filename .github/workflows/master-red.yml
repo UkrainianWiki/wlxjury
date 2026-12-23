@@ -1,16 +1,21 @@
-# The "CI fails on master" issue: after each CI run of a push to master, a failure opens one
-# issue (or comments on the open one) with the commit, the failed jobs and a link to the run, and
-# a pass of master's current head closes it (workflow practices §6.6): CI's runs of different
-# commits overlap, so an older commit's pass can finish after a newer one's failure. Master was
-# red for 14 merges (#563–#576) because nobody looked at master's runs.
+# The "CI fails on master" issue (workflow practices §6.6): a CI run of master (a push or the
+# weekly run) that completes triggers this job, which reconciles the issue with the API's state,
+# not with its own event: the result of the latest finished CI run of master's current head. Red
+# (failed, timed out, failed to start, or cancelled, which is what a job past its timeout-minutes
+# gives) opens one issue, or comments on the open one, with the commit, the failed jobs and a link
+# to the run; green closes it; while the head's run runs, nothing changes. So an older commit's
+# pass that finishes after a newer one's failure (CI's runs of different commits overlap) closes
+# nothing, and an event dropped by the concurrency below loses nothing: the run that replaced it
+# reads the same state. Master was red for 14 merges (#563–#576) because nobody looked at
+# master's runs.
 #
 # Security: workflow_run runs this file and its script from the default branch, with a token
 # that can write issues, so it never checks out or runs a PR's code: it checks out only
-# scripts/master_red.py at the default branch's commit. It acts only on runs of pushes to master
-# from this repository (the script checks the event, branch and repository again). Nothing from
-# the event goes into a shell command or a `${{ }}` expression here; the script reads it from
-# GITHUB_EVENT_PATH, and a commit's title reaches the issue as text, its @ mentioning no one.
-# No secret but the job's GITHUB_TOKEN.
+# scripts/master_red.py at the default branch's commit. It acts only on push and weekly runs of
+# master from this repository (the script checks the event, branch and repository again, and
+# counts only such runs of the head). Nothing from the event goes into a shell command or a
+# `${{ }}` expression here; the script reads it from GITHUB_EVENT_PATH, and a commit's title
+# reaches the issue escaped, its @ mentioning no one. No secret but the job's GITHUB_TOKEN.
 # Actions are pinned by commit SHA, the release as a comment (dependencies practices §2.2).
 name: Master red
 
@@ -23,24 +28,24 @@ on:
 # Nothing at the top; the job asks for what it needs
 permissions: {}
 
-concurrency:
-  # One at a time, in the order the runs finished, so that two runs never open two issues
-  group: master-red
-  cancel-in-progress: false
-
 jobs:
   notice:
     name: Master red
-    # A push to master that passed or failed (a cancelled or skipped run says nothing)
+    # A push or weekly run of master in this repository, whatever its result: the trigger only
     if: >-
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      contains(fromJSON('["success", "failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    # On the job, after its `if`, so that a skipped event (a PR from a branch named master) takes
+    # no place in the group. One at a time, so that two never open two issues; GitHub keeps one
+    # pending, and a dropped one loses nothing, as each reads the state, not its event.
+    concurrency:
+      group: master-red
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read   # the checkout of the default branch's script; master's head
-      actions: read    # the run's jobs
+      actions: read    # the head's CI runs and their jobs
       issues: write    # the issue and its comments
     steps:
       # The default branch's commit (github.sha in a workflow_run)
@@ -50,7 +55,7 @@ jobs:
           sparse-checkout: scripts/master_red.py
           sparse-checkout-cone-mode: false
 
-      - name: Open, update or close the issue
+      - name: Reconcile the issue with master's head
         env:
           GH_TOKEN: ${{ github.token }}
         # -I: standard library only, nothing imported from the working directory

@@ -1,23 +1,33 @@
 #!/usr/bin/env python3
-"""Open, update and close the "CI fails on master" issue after each CI run on master (master-red.yml).
+"""Keep the "CI fails on master" issue in step with master's CI (master-red.yml).
 
-Runs in a `workflow_run` job after every completed CI run. Only a run of a push to master
-counts. A failed run opens the issue, or comments on the one that is open: the commit, the
-failed jobs and a link to the run. A passing run closes it with a comment, but only when its
-commit is master's current head (CI's runs of different commits overlap). A pass of an older
-commit, which can finish after a newer commit's failure, leaves the issue open.
+Runs in a `workflow_run` job after a CI run of master (a push or the weekly run) completes. The
+event is only a trigger: each run reconciles the issue with the state it reads from the API, so
+an event that GitHub's concurrency dropped, or that finished out of order, changes nothing. The
+state is the latest finished CI run (push or weekly) of master's current head:
+
+- red (failed, timed out, failed to start, or cancelled: a master run is never cancelled by
+  CI's concurrency, so a cancel is a job's `timeout-minutes` or a person's): open the issue
+  with the commit, the failed jobs and a link to the run, or comment on the open one;
+- green: comment and close the open issue;
+- the head's run not finished yet: nothing (its own completion triggers the next run).
+
+CI's runs of different commits overlap (ci.yml's concurrency group has the commit), so an older
+commit's result, finishing late, never decides: only the head's does.
 
 The issue is the open one that github-actions[bot] wrote with MARKER at the start of its body.
-Each failure carries a hidden mark with its commit (SHA_MARK, for the reader) and one with its
-run and attempt (RUN_MARK), so a rerun of this workflow posts nothing twice. Nothing read from the event or the
-API reaches a shell or a `${{ }}` expression: the script reads the event from GITHUB_EVENT_PATH
-and calls the API through the runner's `gh`.
+A failure entry carries a hidden mark of its run and attempt (RUN_MARK) and the closing comment
+one of its own (CLOSE_MARK), so a rerun of this job posts nothing twice. Commit titles and job
+names are escaped (no HTML comment can hide or forge a mark) and their @ mentions no one.
+Nothing read from the event or the API reaches a shell or a `${{ }}` expression: the script
+reads the event from GITHUB_EVENT_PATH and calls the API through the runner's `gh`.
 
     python3 -I scripts/master_red.py                         # in the workflow, with GH_TOKEN set
-    python3 scripts/master_red.py --dry-run --run-id N       # what it would do for CI run N
+    python3 scripts/master_red.py --dry-run --run-id N       # what it would do, CI run N the trigger
     python3 -B -m unittest discover -s scripts -p test_master_red.py
 """
 import argparse
+import html
 import json
 import os
 import re
@@ -27,28 +37,34 @@ import sys
 MARKER = "<!-- wlxjury-master-red -->"
 BOT = "github-actions[bot]"
 BRANCH = "master"
-SHA_MARK = re.compile(r"<!-- master-red-sha: ([0-9a-f]{40}) -->")
+KINDS = {"push", "schedule"}
 RUN_MARK = "<!-- master-red-run: {id}/{attempt} -->"
-FAILED = {"failure", "timed_out", "startup_failure"}
+CLOSE_MARK = "<!-- master-red-closed: {id}/{attempt} -->"
+RED = {"failure", "timed_out", "startup_failure", "cancelled"}
 JOB_FAILED = {"failure", "timed_out", "cancelled", "startup_failure"}
 SHA_RE = re.compile(r"\A[0-9a-f]{40}\Z")
 REPO_RE = re.compile(r"\A[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\Z")
 SERVER_RE = re.compile(r"\Ahttps://[A-Za-z0-9.-]+\Z")
 MAX_PAGES = 30
 MAX_TITLE = 200
+HEAD_RUNS = 30
 
 
 def _is_int(value):
     return type(value) is int  # bool is an int subclass: refused
 
 
+def _is_id(value):
+    return _is_int(value) and value > 0
+
+
 def quiet(text):
-    """A line of commit or job text as it may appear in the issue: one line, at most MAX_TITLE
-    characters, and an @ that mentions no one (a word joiner after it)."""
+    """A line of commit or job text as it may appear in the issue: its first non-empty line, at
+    most MAX_TITLE characters, < > & escaped, and an @ that mentions no one (a word joiner)."""
     line = next((part.strip() for part in (text or "").splitlines() if part.strip()), "")
     if len(line) > MAX_TITLE:
         line = line[:MAX_TITLE - 1] + "…"
-    return line.replace("@", "@\u2060")
+    return html.escape(line, quote=False).replace("@", "@\u2060")
 
 
 class Gh:
@@ -58,7 +74,9 @@ class Gh:
         result = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github+json"] + args,
                                 input=body, capture_output=True, check=False, timeout=120)
         if result.returncode != 0:
-            raise RuntimeError(f"gh api {args[-1]} failed ({result.returncode})")
+            first = next((line.strip() for line in result.stderr.decode("utf-8", "replace").splitlines()
+                          if line.strip()), "")
+            raise RuntimeError(f"gh api {args[-1]} failed ({result.returncode}): {first[:300]}")
         return result.stdout
 
     def get_json(self, path):
@@ -112,6 +130,33 @@ def bot_comments(api, repo, number):
             if (c.get("user") or {}).get("login") == BOT and isinstance(c.get("body"), str)]
 
 
+def branch_head(api, repo):
+    """Master's current head commit (40 hex), or None when the answer isn't one."""
+    branch = api.get_json(f"repos/{repo}/branches/{BRANCH}")
+    sha = (branch.get("commit") or {}).get("sha") if isinstance(branch, dict) else None
+    return sha if isinstance(sha, str) and SHA_RE.match(sha) else None
+
+
+def head_run(api, repo, workflow_id, head):
+    """(state, run): the CI result of master's head, from its push and weekly runs.
+    state is "finished" (run is the one that finished last), "running" (one of them, or a rerun,
+    hasn't finished) or "none" (no run of the head yet)."""
+    data = api.get_json(f"repos/{repo}/actions/workflows/{workflow_id}/runs"
+                        f"?branch={BRANCH}&head_sha={head}&per_page={HEAD_RUNS}")
+    runs = data.get("workflow_runs") if isinstance(data, dict) else None
+    ours = [r for r in runs or [] if isinstance(r, dict) and r.get("head_sha") == head
+            and r.get("event") in KINDS and r.get("head_branch") == BRANCH
+            and (r.get("head_repository") or {}).get("full_name") == repo
+            and _is_id(r.get("id")) and _is_id(r.get("run_attempt")) and isinstance(r.get("updated_at"), str)]
+    if not ours:
+        return "none", None
+    # While any run (or rerun: it keeps its id) of the head runs, the head has no result yet; then
+    # the one that finished last (ISO times compare as text) is the head's state
+    if any(r.get("status") != "completed" for r in ours):
+        return "running", None
+    return "finished", max(ours, key=lambda r: (r["updated_at"], r["id"]))
+
+
 def failed_jobs(api, repo, run_id, attempt):
     """[(name, url)] of the attempt's jobs that failed, timed out or were cancelled."""
     jobs = []
@@ -124,62 +169,72 @@ def failed_jobs(api, repo, run_id, attempt):
         for job in listed:
             if job.get("conclusion") in JOB_FAILED and isinstance(job.get("name"), str):
                 url = job.get("html_url")
-                jobs.append((quiet(job["name"]), url if isinstance(url, str) and url.startswith("https://") else None))
+                name = quiet(job["name"]) + (" (cancelled: a timeout or by hand)" if job["conclusion"] == "cancelled" else "")
+                jobs.append((name, url if isinstance(url, str) and url.startswith("https://") else None))
         if len(listed) < 100:
             break
     return jobs
 
 
-def failure_entry(run, run_url, jobs):
-    """The text that names one failed run: commit, title, run, jobs, and the hidden marks."""
-    sha, title = run["head_sha"], quiet(((run.get("head_commit") or {}).get("message")))
-    lines = [f"**{sha[:7]}** {title}".rstrip(), "",
-             f"[CI run {run['id']}, attempt {run['run_attempt']}]({run_url}) ended with `{run['conclusion']}`.",
-             ""]
+def run_url(server, repo, run):
+    url = f"{server}/{repo}/actions/runs/{run['id']}"
+    return url + (f"/attempts/{run['run_attempt']}" if run["run_attempt"] > 1 else "")
+
+
+def failure_entry(run, url, jobs):
+    """The text that names one red run: commit, title, run, jobs, and the hidden run mark."""
+    title = quiet((run.get("head_commit") or {}).get("message"))
+    kind = "weekly CI run" if run.get("event") == "schedule" else "CI run"
+    lines = [f"**{run['head_sha'][:7]}** {title}".rstrip(), "",
+             f"[{kind} {run['id']}, attempt {run['run_attempt']}]({url}) ended with `{run['conclusion']}`.", ""]
     if jobs:
         lines.append("Failed jobs:")
-        lines += [f"- [{name}]({url})" if url else f"- {name}" for name, url in jobs]
+        lines += [f"- [{name}]({job_url})" if job_url else f"- {name}" for name, job_url in jobs]
     else:
         lines.append("No failed job listed: see the run.")
-    lines += ["", f"<!-- master-red-sha: {sha} -->",
-              RUN_MARK.format(id=run["id"], attempt=run["run_attempt"])]
+    lines += ["", RUN_MARK.format(id=run["id"], attempt=run["run_attempt"])]
     return "\n".join(lines) + "\n"
 
 
 def issue_body(entry):
     return (f"{MARKER}\n"
-            "CI failed on a push to master. Each further failing run on master adds a comment; "
-            "the next passing run closes this issue (workflow practices §6.6).\n\n" + entry)
+            "CI failed on master's head. Each further red result of master's head adds a comment; "
+            "a passing run of master's head closes this issue (workflow practices §6.6).\n\n" + entry)
 
 
 def run(event, env, api, log=print):
-    """Do the job for one workflow_run event. Returns a short outcome for the log."""
+    """Reconcile the issue after one workflow_run event. Returns a short outcome for the log."""
     repo = env.get("GITHUB_REPOSITORY", "")
     server = env.get("GITHUB_SERVER_URL", "https://github.com")
     if not REPO_RE.match(repo) or not SERVER_RE.match(server):
         return "skipped: unexpected repository or server"
     wr = event.get("workflow_run") or {}
-    if wr.get("event") != "push" or wr.get("head_branch") != BRANCH:
-        return "skipped: not a push to master"
+    if wr.get("event") not in KINDS or wr.get("head_branch") != BRANCH:
+        return "skipped: not a push or weekly run of master"
     if (wr.get("head_repository") or {}).get("full_name") != repo:
         return "skipped: not this repository's branch"
-    run_id, attempt, sha, conclusion = wr.get("id"), wr.get("run_attempt"), wr.get("head_sha"), wr.get("conclusion")
-    if not (_is_int(run_id) and run_id > 0 and _is_int(attempt) and attempt > 0
-            and isinstance(sha, str) and SHA_RE.match(sha)):
+    workflow_id = wr.get("workflow_id")
+    if not _is_id(workflow_id):
         return "skipped: unexpected run fields"
-    run_url = f"{server}/{repo}/actions/runs/{run_id}"
-    if attempt > 1:
-        run_url += f"/attempts/{attempt}"
+
+    head = branch_head(api, repo)
+    if head is None:
+        return "skipped: master's head unknown"
+    state, latest = head_run(api, repo, workflow_id, head)
+    if state != "finished":
+        return f"waiting: master's head {head[:7]} has {'no finished run' if state == 'running' else 'no run'} yet"
+    conclusion = latest.get("conclusion")
+    url = run_url(server, repo, latest)
     found = open_issue(api, repo)
 
-    if conclusion in FAILED:
-        entry = failure_entry(wr, run_url, failed_jobs(api, repo, run_id, attempt))
+    if conclusion in RED:
+        entry = failure_entry(latest, url, failed_jobs(api, repo, latest["id"], latest["run_attempt"]))
         if found is None:
             created = api.send("POST", f"repos/{repo}/issues",
-                               {"title": f"CI fails on master at {sha[:7]}", "body": issue_body(entry)})
+                               {"title": f"CI fails on master at {head[:7]}", "body": issue_body(entry)})
             return f"opened #{created.get('number', '?')}"
         number, body = found
-        mark = RUN_MARK.format(id=run_id, attempt=attempt)
+        mark = RUN_MARK.format(id=latest["id"], attempt=latest["run_attempt"])
         if mark in body or any(mark in c for c in bot_comments(api, repo, number)):
             return f"#{number}: this run is already there"
         api.send("POST", f"repos/{repo}/issues/{number}/comments", {"body": entry})
@@ -188,32 +243,29 @@ def run(event, env, api, log=print):
     if conclusion == "success":
         if found is None:
             return "green, no open issue"
-        number, body = found
-        # CI's runs of different commits overlap (ci.yml's concurrency group has the commit), so
-        # an older commit's pass can finish after a newer one's failure: only a pass of the
-        # branch's current head closes the issue, as every failing commit is that head or before it
-        branch = api.get_json(f"repos/{repo}/branches/{BRANCH}")
-        head = ((branch.get("commit") or {}).get("sha")) if isinstance(branch, dict) else None
-        if head != sha:
-            return f"#{number}: left open, {sha[:7]} is not master's head"
-        api.send("POST", f"repos/{repo}/issues/{number}/comments",
-                 {"body": f"CI passes on master again at **{sha[:7]}**: [CI run {run_id}]({run_url}). Closing."})
+        number, _ = found
+        mark = CLOSE_MARK.format(id=latest["id"], attempt=latest["run_attempt"])
+        # A close comment already posted by an earlier try whose PATCH failed: only close now
+        if not any(mark in c for c in bot_comments(api, repo, number)):
+            api.send("POST", f"repos/{repo}/issues/{number}/comments",
+                     {"body": f"CI passes on master's head again at **{head[:7]}**: "
+                              f"[CI run {latest['id']}]({url}). Closing.\n\n{mark}\n"})
         api.send("PATCH", f"repos/{repo}/issues/{number}", {"state": "closed", "state_reason": "completed"})
         return f"#{number}: closed"
 
-    return f"skipped: conclusion {conclusion}"
+    return f"skipped: master's head ended with {conclusion}"
 
 
-def main(argv=None):
+def main(argv=None, api=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dry-run", action="store_true",
                         help="read through the API, print what would be sent, send nothing")
     parser.add_argument("--run-id", type=int,
-                        help="with --dry-run: take this CI run as the event (repository from --repo)")
+                        help="with --dry-run: take this CI run as the trigger (repository from --repo)")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""),
                         help="owner/name (default: GITHUB_REPOSITORY)")
     args = parser.parse_args(argv)
-    api = Gh()
+    api = api or Gh()
     env = dict(os.environ, GITHUB_REPOSITORY=args.repo)
     if args.run_id is not None:
         if not args.dry_run:

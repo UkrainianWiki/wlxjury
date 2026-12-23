@@ -141,9 +141,10 @@ python -B -m unittest discover -s scripts -p test_coverage_reports.py
 ## master_red.py
 
 `master-red.yml`'s step ([workflow practices](../docs/workflow/practices.md) §6.6), standard library
-only: after a CI run of a push to master it opens the "CI fails on master" issue, comments on the open
-one, or closes it when master passes again, through `gh`. `--dry-run --run-id N` reads CI run N and
-the issues through the API and prints what it would send, sending nothing. Tests in
+only: after a CI run of master (a push or the weekly run) it reconciles the "CI fails on master" issue
+with the latest finished CI run of master's head through `gh`: opens it or comments on it when that run
+is red, closes it when it is green. `--dry-run --run-id N` takes CI run N as the trigger, reads the
+state through the API and prints what it would send, sending nothing. Tests in
 `test_master_red.py`, a step of `ci.yml`.
 
 ```bash

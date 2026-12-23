@@ -550,15 +550,20 @@ a plain merge of master would conflict on the parent's own lines.
 `sbt test (mariadb:10.6.22)`, `private-strings` and `scalafmt`. The browser tests and coverage
 run on every PR but are not to be required until
 reruns on one master SHA separate flakes from failures; a red one is still looked at (testing §7).
-A red master is noticed by an issue: after each CI run of a push to master, `master-red.yml` (a `workflow_run`
-workflow, `scripts/master_red.py`) opens "CI fails on master at <commit>" with the commit, the failed jobs and a link
-to the run, or comments on that issue while it is open, and closes it on a passing run of master's current head
-(`workflow_run.head_sha` equal to the branch's head from the API). CI's runs of different commits overlap (`ci.yml`'s
-concurrency group has the commit), so an older commit's pass can finish after a newer commit's failure: that pass leaves
-the issue open. The maintainer, or the next PR's author, looks at it before merging more. Its job alone
-has `issues: write` (with `actions: read` for the run's jobs and `contents: read` for its script), uses no secret but
-`GITHUB_TOKEN`, and runs only the default branch's script, never a PR's code. *Why:* master was red for 14 merges
-(#563–#576) and nobody looked at master's runs.
+A red master is noticed by an issue: `master-red.yml` (a `workflow_run` workflow, `scripts/master_red.py`) runs after
+each CI run of master, a push or the weekly run, and reconciles the issue with the state it reads from the API, not
+with its event: the result of the CI run of master's current head that finished last (push or weekly). Red (failed,
+timed out, failed to start, or cancelled: a master run is never cancelled by CI's concurrency, and a job past its
+`timeout-minutes` ends `cancelled`, as the test job's 45 minutes did in run 45661742606 on 2026-11-25) opens "CI fails
+on master at <commit>" with the commit, the failed jobs and a link to the run, or comments on that issue while it is open; green closes it; while a
+run of the head runs, nothing changes. CI's runs of different commits overlap (`ci.yml`'s concurrency group has the
+commit), so an older commit's result that finishes late decides nothing, and an event the job's concurrency drops
+(GitHub keeps one pending) loses nothing, since the run that replaced it reads the same state. The weekly run counts
+because it is the 10.11 and query plan run that a quiet week has no push for. The maintainer, or the next PR's
+author, looks at it before merging more. Its job alone has `issues: write` (with `actions: read` for the head's runs and
+their jobs and `contents: read` for its script and master's head), uses no secret but `GITHUB_TOKEN`, and runs only
+the default branch's script, never a PR's code. *Why:* master was red for 14 merges (#563–#576) and nobody looked at
+master's runs.
 
 **6.7 Branches from before 2026-11-20.** Until then finished work collected on
 `ukwikidev/followups` and reached GitHub as stacked PRs (`[NN] <title>` on `stack/NN-<theme>`,
