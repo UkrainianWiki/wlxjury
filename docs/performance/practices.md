@@ -104,6 +104,35 @@ sbt in the checkout needs `-Dsbt.server.forcestart=true`. The server sets each i
 from its title in its own container only; thumbnails then need the network, and files deleted or
 renamed on Commons since the CSV are checked by the proxy as in production.
 
+**1.8 Gallery measurements in a browser.** `browser-test/measure/gallery.mjs` (Playwright, Chromium and
+Firefox) measures what the own-gallery plan's step G-0 measured
+([plan](../plans/2026-11-19-own-gallery-tiles.md) §9) and is run again after its steps G-1b, G-3 and
+G-5. It prints JSON lines for the plan; it is not a test and CI doesn't run it. Commands, run from
+`browser-test/`:
+
+- `pages`: time to first and last tile, bytes, proxy and direct Wikimedia requests;
+- `burst`: a cold fast scroll;
+- `srcset`: each engine's `srcset` choice;
+- `bytes`: bytes per width;
+- `cap`: memory and smoothness of a long tile list.
+
+The header lists their options. The server is §1.7's, with two more `Test / javaOptions`:
+
+- an empty cache folder of the run's own, `-Dwlxjury.thumbs.local-path=<worktree>/target/<folder>`;
+- `-Dgatling.timing=true`, for the proxy's per-request times.
+
+Leave out `-Dui.images`, so thumbnails come from Wikimedia through the proxy, as in production. *Why:*
+
+- "cold" means files the proxy hasn't cached, so each command opens list pages no earlier run
+  opened (`--first-page`), and a repeat run needs a fresh cache folder or other pages;
+- the commands fetch from Wikimedia anonymously, so keep runs few and short (§1.7's server already
+  runs without bot credentials);
+- `bytes` asks `upload.wikimedia.org` directly at widths the proxy doesn't serve, and is answered
+  with 429 after a few misses from one address: run it before `burst`, or read its 429s as
+  missing values.
+
+Report each number with its engine, DPR, viewport, cold or warm, and number of runs.
+
 ## 2. Benchmarks
 
 Benchmark progressively: reuse relevant measurements, run a small paired pilot on the actual

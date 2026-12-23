@@ -1,6 +1,7 @@
 # One gallery of our own tiles: replacing Unite Gallery (plan, 2026-11-19)
 
-**Status (2026-12-23):** started 2026-12-23 (the maintainer's choice): G-0 next, then G-1a once
+**Status (2026-12-23):** started 2026-12-23 (the maintainer's choice). G-0 is done: its
+measurements are in §9, with proposals for the maintainer. G-1a is next, once
 `fix/image-cache-writes` has merged (§5). **All questions (Q1–Q26) and the one-criterion rule are
 decided by the maintainer** (2026-11-19 to 2026-11-23); the decisions are applied in the sections
 they affect and listed in §8. The plan was checked against master on 2026-12-23 (revision history);
@@ -33,6 +34,9 @@ tiles"), which the maintainer chose on 2026-11-04 for "later". It also weighs li
   Also added: the order after `fix/image-cache-writes` and the parallel-tests plan's
   `image-cache-split`, scoped spec bases for new specs, the by-rate cut divider, the Modern Web
   Guidance rule and the browser floor. Three questions for the maintainer are listed in §8.
+- **2026-12-23 (G-0):** step G-0's measurements, in Chromium and Firefox on the fixture server, as
+  §9 "Measured". WebKit was not measured. Its proposals (Q12, Q24, the cap, the switch's cost)
+  are for the maintainer; §1–§8 are unchanged except for pointers to §9.
 
 Written from the code at the 26.11.13.1 hotfix and checked against master on 2026-12-23. Nothing
 was run for it: no sbt, fixture server, browser or Docker. Where a fact needs a browser, it is a
@@ -75,6 +79,7 @@ measurement step (§5, G-0), not a claim.
 - [6. Test plan](#6-test-plan)
 - [7. Risks](#7-risks)
 - [8. Questions and decisions](#8-questions-and-decisions)
+- [9. Measured (G-0, 2026-12-23)](#9-measured-g-0-2026-12-23)
 
 ## Goals and non-goals
 
@@ -612,6 +617,8 @@ each candidate's width by `sizes` to get its density, but **the engines choose d
   bytes and accepts a slightly soft image.
 - **WebKit** is not known here; G-0 (e) measures all three, and the browser tests then assert
   each engine's own choice.
+- **Measured (§9.5):** Chromium 156 chose as Firefox 157 did in every case, without the
+  geometric-mean step, so the soft DPR-2 tiles below did not occur. WebKit was not measured.
 
 **4:3 file, `sizes` = 329:**
 
@@ -780,7 +787,8 @@ contest.
 - **What the switch costs, told before it starts:** the number of files that need a download
   (the rest is scaled here) and the extra disk. **Unmeasured until G-0 (f):** the plan had
   assumed about an hour per 40,000 images and about 6 GB for 38k files, which holds only if all
-  were downloaded and all 960 px sizes stored. The button shows the counts.
+  were downloaded and all 960 px sizes stored. The button shows the counts. Measured on the
+  fixture (§9.6): 17,275 of 38,370 files need a download, and the standard set is about 4.0 GB.
   - The admins' guide's advice to download before a round opens says the same for a `legacy`
     contest.
 - **Races are harmless.** The proxy serves both schemes' widths at all times, so a page rendered
@@ -995,7 +1003,8 @@ below run only in Continuous; the failed-box and last-viewed parts run in both.
 - **Cap (Q18, decided by measurement):** G-0 (g) measures 100, 250, 500, 1,000 and 2,000 tiles
   (memory, scroll smoothness, vote response; Chromium and Firefox; a modest-laptop and a phone
   profile). The cap is set below the point where it degrades and rechecked in G-5b; about 480
-  tiles is a placeholder until then. At the cap the script stops loading by
+  tiles is a placeholder until then. Measured (§9.7): the slowed laptop degrades between 500 and
+  1,000 tiles. At the cap the script stops loading by
   itself and leaves the end link, "Continue with the next files", which opens them as a fresh
   page, with `after=…&k=…` where the list continues by key.
 - **Windowing** (removing far chunks and leaving a spacer of their height) is not in the first
@@ -1017,7 +1026,8 @@ boxes, not the page. Since #552 the misses of one file share one download (§1.2
 still fetch at once, and nothing paces them in the proxy (the download runs' `rate-per-second`
 does not apply to it).
 
-- G-0 (c) measures a cold, fast scroll.
+- G-0 (c) measures a cold, fast scroll. Measured (§9.3): no tile hung for good, but a batch of
+  80 cold tiles took 2 minutes and some misses gave up on 429; the proposal on Q24 is in §9.8.
 - **A queue for proxy misses in `ImageProxyController` only if stalls are observed** (Q24,
   decided); no queue is built before then.
 - Either way, the admins' guide advises "Download images locally" before a round opens.
@@ -1260,7 +1270,7 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 
 | Step | Content | Size |
 |---|---|---|
-| **G-0** | **Measure first, no product code.** On the fixture server (38k-file Gatling fixture DB), with Playwright's network log and traces, in Chromium, Firefox and WebKit, for the binary gallery, a by-rate list and contest files, at DPR 1, 2 and a phone viewport at DPR 3: <br>(a) does the hidden lightbox fetch large images; <br>(b) are both the hidden `srcset` image and the tile's `src` fetched (the binary gallery only: the contest files' `<img>` has no `srcset`); <br>(c) time to first tile and to all tiles, cold and warm cache, and a **cold, fast scroll** (proxy misses, 429s, stalled tiles); <br>(d) bytes per page; <br>(e) which candidate each engine takes at 100 %, 150 % and 200 % zoom, and bytes per chunk of about one screen (24 tiles), in the current and the standard widths (the latter fetched through the proxy at those widths); <br>(f) disk and download count for the standard set (250/330/500, and 960 as it is requested) against the current set, and the switch's number of files without a wide-enough source on the fixture; <br>(g) the Continuous cap: 100, 250, 500, 1,000 and 2,000 tiles, memory, scroll smoothness and vote response, in Chromium and Firefox, with a modest-laptop and a phone profile. <br>Results go into this plan as a "Measured" section. | S (2 days) |
+| **G-0** | **Measure first, no product code.** On the fixture server (38k-file Gatling fixture DB), with Playwright's network log and traces, in Chromium, Firefox and WebKit, for the binary gallery, a by-rate list and contest files, at DPR 1, 2 and a phone viewport at DPR 3: <br>(a) does the hidden lightbox fetch large images; <br>(b) are both the hidden `srcset` image and the tile's `src` fetched (the binary gallery only: the contest files' `<img>` has no `srcset`); <br>(c) time to first tile and to all tiles, cold and warm cache, and a **cold, fast scroll** (proxy misses, 429s, stalled tiles); <br>(d) bytes per page; <br>(e) which candidate each engine takes at 100 %, 150 % and 200 % zoom, and bytes per chunk of about one screen (24 tiles), in the current and the standard widths (the latter fetched through the proxy at those widths); <br>(f) disk and download count for the standard set (250/330/500, and 960 as it is requested) against the current set, and the switch's number of files without a wide-enough source on the fixture; <br>(g) the Continuous cap: 100, 250, 500, 1,000 and 2,000 tiles, memory, scroll smoothness and vote response, in Chromium and Firefox, with a modest-laptop and a phone profile. <br>Results go into this plan as a "Measured" section. **Done 2026-12-23: §9** (WebKit not measured). | S (2 days) |
 | **G-1a** | **Two size schemes, server side** (§3.5): migration (the next free number at merge, reserved in the roadmap) and `ContestJuryJdbc.thumbSizes` with its per-contest cache (no change to the `ContestJury` case class); `servedWidths` union, and any width on disk served first; a miss fills the file's current set first, else the standard set; `localSourceFile` from any cached width ≥ the target; "Download images locally" (contest or round) never switches: it fills missing files at the contest's current sizes (Q8); the separate admin button "Switch to standard sizes" scales from cached images and downloads only the files without a wide-enough source, requests the standard set explicitly and flips the contest on completion, with the counts on the button (Q8, Q9); 960 and 1280 px files stored on demand, with the screen profile table and the distribution job's paced prefetch (Q11, §3.5); new contests still `legacy` (Q10); cleanup v2 (marker, deleted files first or nothing, aspect-only rule, the widest file kept); deleted files' widths and `largestCached*` from their directory, moved to `LocalImageCacheService`; the large view's thumbnail bar per scheme (`/thumb_urls` was removed in #303). The tile pages keep their markup; their `src` follows the scheme. | L (7–8 days) |
 | **G-1b** | **The shared tile, first on by-rate** (the rated galleries and every by-rate list, already server-rendered): `snippets/galleryTile` and `galleryTiles` with `TileOptions`; the ratio classes and `wlx-tile-small`; the caption (rank line) moved in unchanged; the `rows` layout with the caption minimum width; `gallery-tiles.js` (failed box) and the shared CSS; `srcset`/`sizes` per scheme; lazy loading; `addListStars` on `.wlx-tile`; the one-criterion round's stars kept in the tile, the round menu's criterion name and the name above the list removed (§3.1); the cut divider kept (§1.6); the script's screen-profile report. The comments report gets the shared image partial. Unite Gallery is untouched. | M–L (3–4 days) |
 | **G-2** | **Contest files and round review (Matching files' In and Deleted tabs) on the shared tile** (`votes = none`): deleted badge with the "Request undeletion" link, COI text. Unite Gallery leaves these pages. | M (2 days) |
@@ -1577,24 +1587,27 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
     - the aspect-only rule keeps both schemes;
     - specs cover each case.
   - The v2 marker makes the first start after deploy walk the cache once. Its duration is
-    measured in G-0 (f) on the fixture's cache.
+    measured in G-0 (f) on the fixture's cache. Not measured in G-0: the fixture's cache was too
+    small (§9.6); G-1a times it on a full download.
 - **R5. Disk.**
   - Contests that switch keep their current-scheme files (Q13) and add the standard set. The
     960 px files (about 150 KB each) are stored for the jurors who need them (Q11), so the disk
     grows with use; the earlier figure of about 6 GB for 38k files is unmeasured and holds only
-    if every file's 960 is stored. G-0 (f) measures.
+    if every file's 960 is stored. G-0 (f) measures. Measured (§9.6): about 7.8 GB for the
+    current set and 4.0 GB for the standard set; a 960 is about 265 KB.
   - A `legacy` contest's misses never fill the standard set, since the current set is checked
     first.
   - Mitigation: switching is per contest, explicit and costed on its button; the images page
     shows the cache size.
 - **R5a. Switching takes time.** "Switch to standard sizes" scales most files here and
   downloads those without a wide-enough source, throttled at 10 a second. The count is
-  unmeasured until G-0 (f); the button and the admins' guide show it.
+  unmeasured until G-0 (f); the button and the admins' guide show it. Measured (§9.6): 45 % of
+  the fixture's files (the portraits), about 29 minutes.
 - **R6. Wikimedia load.** All sizes are fetched by the server, from its one IP, never by the
   browser (§3.4). A batch can burst up to 80 proxy misses, and a 429 backoff stalls those tiles.
   Mitigation: the paced prefetch at distribution time (§3.5) means most sizes are cached before
   a juror opens the round; lazy loading limits the remaining misses to tiles near the view;
-  G-0 (c) measures; Q24's queue only if stalls are observed.
+  G-0 (c) measures; Q24's queue only if stalls are observed. Measured: §9.3, proposal §9.8.
 - **R7. History and Back differ by engine.** bfcache is usually not used for `no-store` pages,
   but engines differ. The design relies on neither bfcache nor scroll restoration, and the
   browser tests cover Back in three engines.
@@ -1726,3 +1739,303 @@ meets code it did not mention; asked, not decided here):
   replaces the earlier "mark and jump button, no scroll by script" decision (§3.7).
 - **Q22.** The round review offers the same Pages / Continuous choice as the other galleries
   (2026-11-23).
+
+## 9. Measured (G-0, 2026-12-23)
+
+Step G-0's results, items (a)–(g) of §5's table. Nothing in §1–§8 is decided by them; the
+proposals at the end are for the maintainer.
+
+**How they were taken:**
+
+- **Server:** the fixture server (`UiShotsServer`, performance §1.7) at master 40205f7f, with live
+  thumbnails (no `-Dui.images`), so every thumbnail went through the image proxy to Wikimedia as
+  in production. Its cache was an empty folder of its own (`-Dwlxjury.thumbs.local-path`), and
+  per-request timing was on (`-Dgatling.timing=true`). The production CSP was on, and the server
+  used Wikimedia anonymously. Fixture: the 38,370 files of the Gatling CSV.
+- **Browsers:** Playwright 1.64.1, Chromium 156 and Firefox 157, headless, on Linux, from the
+  same machine as the server. Every number is from one run unless it says otherwise.
+- **The tool:** `browser-test/measure/gallery.mjs` (performance §1.8). It prints JSON lines and
+  is repeated after G-1b, G-3 and G-5 (§6). The (f) counts come from one-off probes over the
+  fixture database's `images.width`/`height` and the cache folder. They are not kept, and their
+  method is given below.
+- **Profiles:**
+  - desktop at DPR 1 and 2: 1440 × 900;
+  - phone at DPR 3: 390 × 844 (`isMobile` in Chromium only);
+  - a modest laptop for (g): 1366 × 768 at DPR 1, with Chromium's CPU slowed 4×.
+- **Cold and warm:** "cold" is the first visit to a list page no earlier run had opened, so its
+  files were not in the proxy's cache. "Warm" is the same page again in a new browser context:
+  the server's cache is filled and the browser's is empty.
+- **WebKit: not measured.** Playwright's WebKit build does not start on this host: it is missing
+  system libraries, and installing system packages for it was ruled out. The CI browser job runs
+  WebKit on the stub fixture, which has no live thumbnails and no measurement harness. WebKit's
+  `srcset` choice (§3.4) is therefore still unknown. The proposals below say how it can be
+  measured.
+
+### 9.1 (a) The hidden lightbox fetches large images: yes
+
+On every binary gallery page and every contest files page, Unite Gallery's unused lightbox loads
+large images **directly from `upload.wikimedia.org`** (the large view's `srcset`, not the proxy):
+
+- Chromium: 3 images per page (960, 1280 and 1280 px on the desktop), 580–1,454 KB;
+- Firefox: 6 requests on a binary page (952–1,188 KB) and 3 on a contest files page
+  (549–829 KB).
+
+On the desktop at DPR 1 that is 4–5 times the bytes of the page's 15 tiles (desktop, DPR 1, Chromium: 228 KB of tiles
+and 1,084 KB of lightbox on a binary page; 320 KB and 1,380 KB on a contest files page). The
+by-rate list has no lightbox and loads none. The fetch happens on every visit, cold or warm,
+since it is the browser's request, not the proxy's.
+
+### 9.2 (b) Both the hidden `srcset` image and the tile's `src`: yes, at DPR above 1
+
+Binary gallery, 15 files a page:
+
+| Profile | Engine | Files fetched at two widths | Proxy requests | Tile bytes (warm) |
+|---|---|---|---|---|
+| desktop, DPR 1 | Chromium | 0 of 15 | 15 | 228 KB |
+| desktop, DPR 2 | Chromium | 15 of 15 | 30 (warm), 45 (cold) | 977 KB |
+| desktop, DPR 2 | Firefox | 15 of 15 | 45 | 1,332 KB |
+| phone, DPR 3 | Chromium | 15 of 15 | 30 (warm), 45 (cold) | 1,139 KB |
+| phone, DPR 3 | Firefox | 15 of 15 | 45 | 1,669 KB |
+
+- At DPR 2 and 3 the browser fetches the template's hidden `<img>` at its 2x candidate and the
+  theme's own tile `<img>` at the 1x `src`, and shows the 1x one (§1.3 item 4 confirmed). The
+  tile bytes rise 4–7× over DPR 1 for no sharper picture.
+- A cold page also counts up to 14 aborted requests: Unite removes the hidden images while
+  their requests are still running.
+- The contest files page (one `src`, no `srcset`) fetches each file once at every DPR.
+
+### 9.3 (c) Time to the first tile and to all tiles
+
+Time from navigation to the first and the last thumbnail painted. A list page of 15 files, cold
+then warm, one run each (the matrix's other rows are in the tool's output, not repeated here):
+
+| Page | Profile | Engine | Cold: first tile | Cold: all | Warm: first | Warm: all |
+|---|---|---|---|---|---|---|
+| Binary gallery | desktop, DPR 1 | Chromium | 23.3 s | 23.3 s | 0.35 s | 0.35 s |
+| Binary gallery | desktop, DPR 1 | Firefox | 11.1 s | 11.0 s ¹ | 0.48 s | 0.48 s |
+| Binary gallery | desktop, DPR 2 | Chromium | 29.4 s | 29.4 s ¹ | 0.32 s | 0.32 s |
+| Binary gallery | phone, DPR 3 | Chromium | 17.1 s | 17.1 s | 0.33 s | 0.33 s |
+| Binary gallery | phone, DPR 3 | Firefox | 23.9 s | 23.9 s | 0.84 s | 0.84 s |
+| By-rate list | desktop, DPR 1 | Chromium | 0.53 s | 16.8 s | 0.35 s | 0.50 s |
+| By-rate list | desktop, DPR 1 | Firefox | 0.53 s | 14.7 s ¹ | 0.18 s | 0.30 s |
+| By-rate list | desktop, DPR 2 | Chromium | 0.66 s | 20.5 s | 0.25 s | 0.29 s |
+| By-rate list | phone, DPR 3 | Chromium | 0.55 s | 5.4 s | 0.50 s | 0.58 s |
+| Contest files | desktop, DPR 1 | Chromium | 25.0 s | 25.0 s | 0.45 s | 0.45 s |
+| Contest files | desktop, DPR 1 | Firefox | 24.8 s | 24.8 s | 0.29 s | 0.29 s |
+| Contest files | phone, DPR 3 | Firefox | 18.2 s | 18.2 s | 0.63 s | 0.63 s |
+
+¹ some thumbnails failed or were aborted; "all" is the last image that settled.
+
+- **§1.3 item 1 is confirmed.** On a Unite page, the first tile shows when the slowest one has
+  loaded: cold, a binary or contest files page is blank for 11–32 s, then shows at once. The
+  by-rate list (ours, lazy since #150) shows its first tile in about 0.5 s on the same cold
+  cache, and the rest as they arrive.
+- **Warm, every page is fast:** 0.2–1.2 s to the first tile in both engines.
+- **Why a cold page takes so long:**
+  - In the server's timing log over all the runs, 1,364 of 1,882 proxy requests took under 100 ms (cached).
+  - 337 took over 1 s: a miss, median 11.5 s, 90th percentile 21.3 s, longest 44.6 s.
+  - The browser opens 6 connections to the server, so 6 misses run at a time and the rest wait
+    in the browser.
+  - The server log shows 6 misses that gave up after 3 attempts on 429 and were redirected to
+    Wikimedia (303), and 11 that failed with 404 (files renamed or deleted on Commons since
+    the CSV).
+  - A miss fetches the Wikimedia step at or above the widest cached width: 960 for a landscape,
+    500 for a portrait (§9.6).
+
+**A cold, fast scroll** (contest files, Chromium, desktop DPR 1). N thumbnails of pages no run
+had opened were requested at once, as a fast scroll through a continuous list would ask:
+
+| Thumbnails at once | First | Median | 90th percentile | Last | Failed |
+|---|---|---|---|---|---|
+| 24 | 0.57 s | 14.4 s | 35.9 s | 37.8 s | 0 |
+| 80 | 0.01 s | 65.5 s | 124.7 s | 132.4 s | 0 |
+
+- No tile stalled for good: every request ended. A tile that gave up after its 429 retries was
+  answered with a redirect to Wikimedia, and the browser then loaded it from there.
+- The proxy filled about 0.6 files a second: 6 misses at a time, about 10 s each, with 429
+  backoffs among them. At that rate a batch of 80 cold tiles takes two minutes to fill.
+
+### 9.4 (d) Bytes per page
+
+One list page of 15 files, warm (the browser's cache empty). "Lightbox" is the direct
+`upload.wikimedia.org` images of §9.1:
+
+| Page | Engine | DPR 1 tiles + lightbox | DPR 2 tiles + lightbox | Phone DPR 3 tiles + lightbox |
+|---|---|---|---|---|
+| Binary gallery | Chromium | 228 + 1,084 KB | 977 + 580 KB | 1,139 + 750 KB |
+| Binary gallery | Firefox | 246 + 952 KB | 1,332 + 1,078 KB | 1,669 + 1,188 KB |
+| By-rate list | Chromium | 220 KB | 777 KB | 704 KB (26 of 30 requests) |
+| By-rate list | Firefox | 192 KB | 827 KB | 549 KB |
+| Contest files | Chromium | 320 + 1,380 KB | 232 + 1,454 KB | 343 KB + 0 ² |
+| Contest files | Firefox | 257 + 829 KB | 174 + 606 KB | 208 + 549 KB |
+
+² the phone's warm visit counted no lightbox bytes in Chromium; its cold visit had 771 KB.
+
+- The by-rate list's bytes at DPR 2 (777 KB) are the price of sharp tiles: its `srcset` takes
+  the 2x width once.
+- The binary gallery at DPR 2 pays a similar amount of tile bytes (977 KB), but for blurry tiles
+  (§9.2), plus the lightbox.
+
+### 9.5 (e) Which candidate each engine takes, and bytes per screen
+
+**The choice.** A synthetic page per engine and DPR (1, 1.5, 2 and 3; the page-zoom levels of
+§5's table give the same DPRs). Each page has one `<img>` with §3.4's `srcset` and `sizes` per
+aspect ratio and scheme; the candidates were answered by a stub, so no Wikimedia request was
+made. The engine's pick was read from `currentSrc`.
+
+**Chromium 156 and Firefox 157 chose identically in all 56 cases: the smallest candidate whose
+density reaches the DPR, else the widest.** Chromium's geometric-mean rule, which §3.4 expected
+from Chromium's source, did not occur. In particular, a 4:3 file at DPR 2 in the standard scheme
+gets 960w (2.92x) in Chromium as well, not 500w.
+
+| File (`sizes`) | Current scheme, DPR 1 / 1.5 / 2 / 3 | Standard scheme, DPR 1 / 1.5 / 2 / 3 |
+|---|---|---|
+| 4:3 (329) | 333 / 500 / 666 / 666 | 330 / 500 / 960 / 960 |
+| 3:2 (370) | 375 / 562 / 750 / 750 | **500** (1.35x) / 960 / 960 / 960 |
+| 3:4 (185) | 187 / 281 / 375 / 375 | 250 (1.35x) / 330 / 500 / 960 |
+| 1:1 (247) | 250 / 375 / 500 / 500 | 250 / 500 / 500 / 960 |
+| 16:9 (439) | 444 / 666 / 888 / 888 | 500 / 960 / 960 / 960 |
+| 2:1 (494) | 500 / 750 / 1000 / 1000 | 500 / 960 / 1280 / 1280 |
+| 5:1 (1235) | 1250 / 1875 / 2500 / 2500 | 1280 at every DPR (1.04x) |
+
+- **Current scheme:** 1.01x, 1.52x and 2.02x at DPR 1, 1.5 and 2 for every ratio, as §3.4
+  says. At DPR 3 it stays at 2x.
+- **Standard scheme:**
+  - sharp at every DPR, with the overshoot §3.4 expected. A 3:2 file, the fixture's most common
+    landscape, takes 500w at DPR 1 (1.35x, 1.8 times the pixels) and 960w from DPR 1.5;
+  - a panorama wider than about 4:1 gets 1280 at every DPR, so it is soft from DPR 1.5.
+
+**Bytes per screen of 24 tiles** (24 files of a contest files page; 9 are 4:3, 9 are 3:2, 6 are
+2:3):
+
+- Current scheme, measured through the proxy: 503 KB at DPR 1, 1,099 KB at DPR 1.5, 2,085 KB at
+  DPR 2 and 3.
+- Standard scheme, estimated: about 860 KB at DPR 1, 2.75 MB at 1.5, 4.9 MB at 2 and 5.3 MB at 3
+  (1.7–2.6 times the current scheme).
+  - The standard widths could not all be fetched. The proxy serves only cached widths, so they
+    were asked of `upload.wikimedia.org` directly, one at a time, after the bursts above, from
+    the same address.
+  - Wikimedia answered 80 of 96 with 429 (`x-cache-status: int-front`). 14 of the 16 that
+    passed were edge-cache hits (960s), and 2 were misses (250 and 330 of the first file).
+  - The estimate scales each file's three current-width sizes to the standard widths by a
+    power-law fit. For 500 and 960 it multiplies by 1.33: Wikimedia's own JPEGs were 1.33 times
+    the fit (median of the 11 measured 960s).
+- **Wikimedia's thumbnails are larger per pixel than this server's:** 0.30–0.49 bytes per pixel
+  (median 0.40, 16 files), against 0.26 for the proxy's own scaled files (3,440 files). A 960px
+  thumbnail weighed 182–338 KB (median about 265 KB), not the 150 KB §7 R5 assumed.
+
+### 9.6 (f) Disk and downloads: current set against standard set
+
+From the fixture's 38,370 files (their stored width and height):
+
+- **Shapes:** 17,288 portrait (45 %); 364 wider than 1.9:1; none under 200 px high. Aspect
+  ratio: 10th percentile 0.67, median 1.33, 90th percentile 1.5.
+- **Files on disk:**
+  - current set (`Global.thumbnailBoxes`, capped at 3840, below the file's width): 271,599
+    files, 7.08 per file;
+  - standard set 250/330/500: 115,057, 3.00 per file;
+  - with 960 (and 1280 above 1.9:1) for every file: 151,323.
+  - 10,890 widths are in both sets.
+- **What a miss fetches from Wikimedia** (the step at or above the widest width to fill):
+  - current set: 960 for 20,547 files, 500 for 15,499, 330 for 1,450, 250 for 445, 1280 for 311,
+    1920 for 29, 3840 for 6, and the original for 83;
+  - standard set: 500 for 38,319 files (250 or 330 for 51 narrow files).
+  - **So a current-scheme miss downloads a 960 for most landscapes, 3.7 times the pixels of the
+    500 the standard scheme needs.**
+- **Disk, estimated** (pixels × the bytes per pixel measured on the fixture's cache by width,
+  0.22–0.29; Wikimedia's own files, 0.30–0.49):
+  - current set: 31,069 megapixels, about 7.8 GB;
+  - standard set: 16,601 megapixels, about 4.0 GB;
+  - a 960/1280 for every file would add 33,283 megapixels: about 8.3 GB re-encoded here, 10–16 GB
+    as Wikimedia's own files. Q11 stores them only for jurors who need them.
+- **The switch** ("Switch to standard sizes"): **17,275 files (45.0 %, the portraits) have no
+  cached width at least 500 px**: a portrait's widest current width is its height-500 width,
+  under 500. They need a download, about 29 minutes at 10 a second if Wikimedia doesn't slow it
+  down. The other 21,095 are scaled here from their 666–1000 px current width.
+- **Not measured: the v2 cleanup's walk of the cache** (§7 R1). The v2 marker doesn't exist yet,
+  and the fixture's cache held 3,440 files after these runs; a full contest's holds about
+  270,000. G-1a can time it on a full download.
+
+### 9.7 (g) The Continuous cap
+
+A synthetic tile list on a by-rate page. The page's list was replaced with N tiles of §3.1's
+markup and §3.2's layout, and every image was answered with one cached thumbnail (333 × 249,
+15 KB), so neither the network nor Wikimedia counted. Measured per N, each in a fresh browser:
+
+- the frame intervals during a scroll from top to bottom at 0.8 screens every 50 ms;
+- a vote's click to its painted state (the endpoint stubbed);
+- appending one more chunk of 24 tiles to the next frame;
+- the browser's resident memory (all its processes) and, in Chromium, the JS heap.
+
+Frame intervals at the 95th percentile, frames over 50 ms of all frames, a vote's time, a chunk's
+insertion and the browser's resident memory:
+
+| Tiles | Chromium, laptop (CPU 4× slower) | Chromium, phone DPR 3 | Firefox, laptop ³ | Firefox, phone DPR 3 |
+|---|---|---|---|---|
+| 100 | 17 ms, 0 of 86; vote 43 ms, chunk 68 ms; 598 MB | 17 ms, 0 of 174; 29 / 30 ms; 570 MB | 17 ms, 0 of 84; 34 / 30 ms; 930 MB | 17 ms, 0 of 178; 23 / 30 ms; 941 MB |
+| 250 | 33 ms, 2 of 105; 42 / 39 ms; 678 MB | 17 ms, 0 of 344; 24 / 30 ms; 613 MB | 17 ms, 0 of 120; 32 / 29 ms; 1,048 MB | 17 ms, 0 of 352; 39 / 22 ms; 1,079 MB |
+| 500 | 33 ms, 4 of 143; 41 / 38 ms; 749 MB | 17 ms, 0 of 635; 51 / 16 ms; 702 MB | 17 ms, 0 of 186; 35 / 17 ms; 1,190 MB | 17 ms, 0 of 648; 27 / 29 ms; 1,309 MB |
+| 1,000 | **67 ms, 13 of 257**; 38 / 50 ms; 888 MB | 17 ms, 0 of 1,225; 39 / 29 ms; 864 MB | 17 ms, 0 of 305; 38 / 29 ms; 1,528 MB | 33 ms, 4 of 1,265; 35 / 40 ms; **1,756 MB** |
+| 2,000 | **100 ms, 107 of 442**; 75 / 93 ms; 1,030 MB | 17 ms, 4 of 2,628; 40 / 30 ms; 1,086 MB | 34 ms, 11 of 501; 40 / 27 ms; 1,928 MB | 33 ms, 7 of 2,512; 25 / 38 ms; **2,745 MB** |
+
+³ Firefox has no CPU slowdown in Playwright, so its "laptop" is the laptop's screen at full
+speed.
+
+- **Smoothness:** the slowed Chromium is the first to degrade. Its 95th-percentile frame
+  doubles between 500 tiles (33 ms, 3 % of frames over 50 ms) and 1,000 (67 ms, 5 %). At 2,000 a
+  quarter of its frames take over 50 ms. Unslowed, both engines stay smooth to 1,000.
+- **Memory:** Firefox grows by about 0.9 MB a tile at DPR 3 (941 MB at 100 tiles, 1,756 MB at
+  1,000), Chromium by about 0.25 MB. A phone with 3–4 GB of memory is at risk past about 1,000
+  tiles in Firefox.
+- **A vote and a chunk's insertion** stay under 100 ms at every size: 23–51 ms per vote below
+  2,000 tiles, and 75 ms per vote at 2,000 tiles in the slowed Chromium.
+- The tiles were simpler than the real ones: no captions, one small image, a stubbed vote. Real
+  tiles cost somewhat more, so the cap should sit below the measured knee.
+- The DOM: 11.25 elements per tile (Firefox's element count). Chromium's `Nodes` metric also
+  counts text nodes and nodes not yet collected, so it is not given.
+
+### 9.8 Proposals for the maintainer
+
+Each is a proposal; none is applied to §1–§8.
+
+1. **Q12 (revisit after G-0): the trade-off doesn't occur.** Chromium 156 chose as Firefox did,
+   so in the standard scheme no engine shows soft DPR-2 tiles (§9.5). What remains is the
+   overshoot's cost: about 1.7 times the current scheme's bytes per screen at DPR 1 and 2.3–2.6
+   times at DPR 1.5 and above, on a sample of 4:3, 3:2 and 2:3 files.
+   - Proposal: record Q12 as moot. Correct §3.4's Chromium paragraph and the browser tests'
+     sharpness expectations (§6) to the measured rule, both in G-1b, which writes those tests.
+   - Weigh the extra bytes against what the standard scheme saves: half the disk, and a
+     500 px source per miss instead of a 960 (§9.6).
+2. **Q24 (a proxy-miss queue only if stalls are observed): stalls were observed.** No tile hung
+   for good. But cold misses took 11.5 s at the median and up to 45 s, six misses gave up on 429
+   after three attempts, and a batch of 80 cold tiles took 2 minutes to fill (§9.3). Wikimedia's
+   limit is per address and counts misses, not only concurrent ones: shortly after the bursts,
+   one request at a time got 429 for 80 of 96 (§9.5).
+   - Proposal: build the Q24 queue as its separate small PR, after G-1a. It would allow a few
+     Wikimedia fetches at a time (2–4) and serve the newest request first, so the tiles in view
+     go before the ones scrolled past.
+   - Measure it with `burst` before and after.
+   - The paced prefetch (§3.5) and "Download images locally" before a round opens stay the main
+     defence.
+3. **The Continuous cap (Q18): keep about 480 tiles** (20 batches of 24). The slowed laptop
+   degrades between 500 and 1,000 tiles, and Firefox's memory at DPR 3 passes 1.7 GB at 1,000
+   (§9.7). 480 sits below both, with room for real tiles' captions. G-5b rechecks it with real
+   tiles.
+4. **The hidden lightbox and the double fetch** (§9.1, §9.2) cost 0.6–1.5 MB of direct
+   Wikimedia images on every binary and contest files page, and 4–7 times the tile bytes at
+   DPR 2 and above.
+   - G-2 (contest files) and G-3 (binary) remove both with Unite Gallery.
+   - Proposal: no stopgap in the vendored library unless G-3 is more than a release away. If
+     one is wanted, it would be a small vendor patch, recorded in docs/vendor/unitegallery.md,
+     that stops the theme building the lightbox.
+5. **The switch's cost and the disk figures** (§9.6), for the switch button and §7 R5/R5a:
+   - 17,275 of 38,370 files (45 %) need a download, about 29 minutes at 10 a second;
+   - the standard set is about 4.0 GB beside the current set's 7.8 GB, which stays on disk
+     (Q13);
+   - a 960 thumbnail is about 265 KB, not 150 KB.
+   - Proposal: G-1a takes these figures into §3.5 and §7 when it builds the button, and times
+     the v2 cleanup's walk on a full download.
+6. **WebKit (§3.4, §6).** `gallery.mjs srcset --engines webkit` needs no server. Proposal: run
+   it once in the CI browser job's WebKit container (a manual workflow run, or one step on a
+   branch), or on a Mac, before G-1b writes the sharpness tests. Until then, the WebKit browser
+   test asserts only that some candidate at least the DPR, or the widest, is taken.
