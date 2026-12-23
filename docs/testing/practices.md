@@ -74,10 +74,11 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
 | `testkit.ScopedDbSpec` | `DbSpec` without `sequential` (both on `testkit.DbSpecBase`), with a `parallelReason` | a converted `DbSpec` spec, whose examples' rows are their own: its examples run at once (§2.7a) |
 | `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
+| `testkit.ScopedRollbackDbSpec` | `RollbackDbSpec` without `sequential` (both on `testkit.RollbackDbSpecBase`), with a `parallelReason` | a converted `RollbackDbSpec` spec, whose examples' keys are their own: its examples run at once (§2.7a) |
 
 The database bases give a spec's reads and writes outside a transaction an implicit auto session,
 as the DAOs' defaults once did (the explicit-sessions plan's `readers-no-default`): `s` in `DbSpec`
-and `PlayTestDb` (so `AppDbSpec` and `ReadOnlyFixtureSpec`), `session` in `RollbackDbSpec` (the name
+and `PlayTestDb` (so `AppDbSpec` and `ReadOnlyFixtureSpec`), `session` in `RollbackDbSpecBase` (the name
 of `AutoRollbackDb`'s). A spec's own transaction names its session the same (`DB.localTx { implicit s => }`,
 `implicit session =>` in a `RollbackDbSpec`), and so does a hook's parameter (`(implicit s: DBSession)`),
 so that it shadows the base's: under another name the two are ambiguous, since Scala 2 gives an
@@ -97,7 +98,7 @@ transaction (a lock spec, a hook), where a local `implicit s` would otherwise ta
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
 before each example overrides `before` and calls `super.before`; one whose examples still need empty
 tables mixes in `testkit.CleanTablesEachExample` with its reason (§2.1a); more before the first, `beforeAll`
-and `super.beforeAll()`. Every base says `sequential` but `ScopedDbSpec`, a converted spec's (§2.7a). A spec on the database extends one of these,
+and `super.beforeAll()`. Every base says `sequential` but `ScopedDbSpec` and `ScopedRollbackDbSpec`, a converted spec's (§2.7a). A spec on the database extends one of these,
 never `Specification` or `PlaySpecification` with `TestDb`, `PlayTestDb` or its own truncation
 (`testkit.SpecBasesSpec`, §11); one that differs extends `AppSpec` with what it needs. A spec with a database or
 an app of its own (the migration specs, `SchemaBaselineSpec`, `ConnectionPoolConfigSpec`,
@@ -844,7 +845,10 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   examples' cache resets and its monument id changes would be its: the count can't be scoped to the example's
   category; the explicit-sessions plan's `parallel-specs`, package 1), and `RoundImageCountsDbSpec`, which checks
   that writes invalidate `RoundImageCounts`, the JVM's cache, which every other example's start empties
-  (`SharedTestDb.resetCaches`): beside one, a write that no longer invalidates could pass. (`JobFollowUpSpec`, whose follow-ups read
+  (`SharedTestDb.resetCaches`): beside one, a write that no longer invalidates could pass; and the two caches' own
+  specs, `RegionCountCacheSpec` and `RoundImageCountsSpec`, which empty them, count their loads of fixed keys and set
+  `RegionCountCache`'s clock: another spec's example start empties the cache between two of their reads, a hit then
+  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2). (`JobFollowUpSpec`, whose follow-ups read
   every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
   scoped instead (§2.1a); a spec whose can't cleans before each example and joins the group by that facility.
 
@@ -911,7 +915,8 @@ none ran its examples at once whatever it said; the build drops that argument (`
 value: specs2's other arguments stay), and each spec says it itself:
 - **the bases say `sequential`:** `DbSpec`, `RollbackDbSpec`, `AppSpec` and `AppDbSpec` (and `CleanTablesEachExample`),
   until a package's fixtures are converted (the examples' rows their own, §2.1a); a converted spec extends the base's
-  variant that runs its examples at once (`testkit.ScopedDbSpec` for `DbSpec`, below);
+  variant that runs its examples at once (`testkit.ScopedDbSpec` for `DbSpec`, `testkit.ScopedRollbackDbSpec` for
+  `RollbackDbSpec`, below);
 - **every other specs2 spec says `sequential`** in its body, unless it is shown to share no mutable state between its
   examples (a pure spec of values: `PagerSpec`, `RankSpec`, `PluralSpec`, `CommentTimeSpec`, `PlaceSchemeSpec`), which
   mixes in `testkit.ExamplesAtOnce` and says why in `parallelReason`, one line, a string literal. When in doubt,
@@ -932,8 +937,11 @@ scope, the session `s`), under `DbSpec`, which says `sequential`, and `testkit.S
 `ExamplesAtOnce` with the reason "each example's rows are its own (database-assigned ids, Unique values), read and
 written by their ids alone". A package's PR converts its specs (below) and changes their `extends DbSpec` to
 `extends ScopedDbSpec`; nothing else of the base changes, and the guard needs no change. When every spec on `DbSpec`
-is converted, `DbSpec` drops its `sequential` and takes the reason, and `ScopedDbSpec` goes; `AppDbSpec` and
-`RollbackDbSpec` get a variant the same way when their packages come.
+is converted, `DbSpec` drops its `sequential` and takes the reason, and `ScopedDbSpec` goes. `RollbackDbSpec` has
+its variant the same way since package 2: `testkit.RollbackDbSpecBase` (the container, the example's scope, the
+session `session`), under `RollbackDbSpec` (`sequential`) and `testkit.ScopedRollbackDbSpec`, with the reason "each
+example's keys are its own (database-assigned ids, Unique values) and its rows roll back with it". `AppDbSpec` gets
+one the same way when its package comes.
 
 **Converting a spec** for its examples at once:
 - every fixture takes the ids the database assigns and `testkit.Unique` values, per example, not per spec: no
@@ -946,6 +954,13 @@ is converted, `DbSpec` drops its `sequential` and takes the reason, and `ScopedD
 - what is a connection's own is read on one connection: a session's status counters (`SHOW SESSION STATUS`) in
   `DB.readOnly { implicit s => }` (`RoundSelectSpec`), since the auto session's statements may each take another of
   the pool's connections, which the examples beside it use too.
+- a rollback spec's examples (`ScopedRollbackDbSpec`) see none of each other's rows, which roll back unseen (READ
+  COMMITTED), so a read of a whole table sees what was committed and the example's own rows, as one at a time
+  (`CriterionJdbcSpec`'s catalogue counts); but they take InnoDB's locks as if they committed: an insert or an upsert
+  of a key another open example has inserted, and its duplicate check, waits for that example's rollback. So every
+  key an example writes is its own, as its ids are: a unique title or name (`category.title`, a former title in
+  `image_renames`, `criterion`'s names: `Unique.name`), a monument's id (`Unique.next()`), never a fixed one another
+  example or spec may write too.
 
 specs2 runs a converted spec's examples on its own pool (`specs2ThreadsNb`: 2N for N specs in flight, at least 4, the
 default's one spec too, §8.5), in batches of `batchSize` (by default the cores), less a thread for each spec
@@ -963,6 +978,20 @@ second one, its first read of a mapper's column names (§2.4a), until the pool's
 serial group (§2.7: the JVM's cache it checks). A converted spec without `ThrownExpectations` checks only an
 example's last expression, so its checks are joined with `and`, or the spec mixes the trait in (`ApiTokenJdbcSpec`,
 `VoteVotedAtSpec`).
+
+**Converted** (package 2): the `RollbackDbSpec` specs of the same packages and `authors`, 16 specs, on
+`ScopedRollbackDbSpec`: `AuthorStatsSpec`, `FirstUploadJdbcSpec`, `ContestFilesDbSpec`, `ImageColumnsSpec`,
+`ImageDbNewDbSpec`, `ImageJdbcSpec`, `MonumentSpec`, `RegionCountsSpec`, `RegionStatSpec`, `CriterionJdbcSpec`,
+`RoundCriteriaStarsSpec`, `RoundSourceInputJdbcSpec`, `UserContestSpec`, `UserIdentityJdbcSpec`, `JurorImagesSpec`,
+`VoteMoveIndexesSpec`; `SharedPoolSizeSpec` on `ScopedDbSpec`; and two pure specs with a `parallelReason`
+(`SelectionQuerySpec`, `UserContestRolesSpec`). Kept: the serial group's (`ImageSpec`, `RoundSpec`, `UserDbSpec`,
+`SelectionSpec`, `SharedCategoryGuardsSpec`, `RoundCountsSpec`, `RoundImageReadParitySpec`, `UserPasswordSpec`,
+`RoundImageCountsDbSpec`), now with `RegionCountCacheSpec` and `RoundImageCountsSpec` (§2.7). Their examples at once
+still wait for each other now and then, a few milliseconds: InnoDB locks the record next to the one a statement looks
+for, also at READ COMMITTED, in a unique index's duplicate check (an insert into `category.title`) and past a primary
+key that has no such row (`RoundSourceInputJdbc.resolve`'s line with no number), and with the ids the database
+assigns, that record is often another example's (0 to 6 waits a run of the package, at most 23 ms in all; no deadlock in
+any run). A wait ends when the other example rolls back.
 
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
 and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in

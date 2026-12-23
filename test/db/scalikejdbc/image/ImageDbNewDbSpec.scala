@@ -4,13 +4,13 @@ package image
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import org.intracer.wmua.{Image, Vote}
 import scalikejdbc.DBSession
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
 import scala.util.chaining._
 
-class ImageDbNewDbSpec extends RollbackDbSpec {
+class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
 
   /** The files of an example of `filesByVotes`, A, B and C, and their round. */
   private case class Files(round: Long, a: Long, b: Long, c: Long)

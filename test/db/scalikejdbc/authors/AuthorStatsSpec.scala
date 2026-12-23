@@ -4,7 +4,7 @@ package authors
 import org.intracer.wmua.{AverageRule, CriteriaRate, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -15,9 +15,7 @@ import testkit.Unique
   * criterion. Each example with the few files it needs; the order, the columns and the numbers'
   * form are the page model's ([[controllers.contest.AuthorsPageSpec]]).
   */
-class AuthorStatsSpec extends RollbackDbSpec {
-
-  sequential
+class AuthorStatsSpec extends ScopedRollbackDbSpec {
 
   private val J1 = 101L
   private val J2 = 102L

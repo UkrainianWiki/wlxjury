@@ -37,13 +37,15 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
         (Seq("testkit.DbSpec", "testkit.RollbackDbSpec", "testkit.AppSpec", "testkit.AppDbSpec")
           .filterNot(scan.saysSequential) must beEmpty) and
         (scan.sequential("controllers.gallery.comments.CommentsByPersonDbSpec") must beSome("testkit.DbSpec")) and
-        (scan.sequential("db.scalikejdbc.image.ImageDbNewDbSpec") must beSome("testkit.RollbackDbSpec")) and
+        (scan.sequential("db.ColumnLengthSpec") must beSome("testkit.RollbackDbSpec")) and
         (scan.sequential("ErrorHandlerSpec") must beSome("testkit.AppDbSpec")) and
         (scan.sequential("controllers.round.edit.form.MinJurorsChoiceSpec") must beSome("testkit.AppSpec")) and
         (scan.sequential("controllers.gallery.PagerSpec") must beNone) and
         // a converted package's spec: its base gives the reason, and nothing in its lineage says sequential
         (scan.sequential("db.scalikejdbc.round.RoundStatusSpec") must beNone) and
         (scan.parallelReason("db.scalikejdbc.round.RoundStatusSpec") must beSome("testkit.ScopedDbSpec")) and
+        (scan.sequential("db.scalikejdbc.image.ImageDbNewDbSpec") must beNone) and
+        (scan.parallelReason("db.scalikejdbc.image.ImageDbNewDbSpec") must beSome("testkit.ScopedRollbackDbSpec")) and
         (scan.sequential("testkit.SerialGroupSpec") must beSome("testkit.SerialGroupSpec")) and
         (scan.sequential(classOf[ExamplesAtOnceSpec].getName) must beNone) and
         (scan.parallelReason(classOf[ExamplesAtOnceSpec].getName) must beSome)

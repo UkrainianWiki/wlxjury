@@ -2,13 +2,13 @@ package db.scalikejdbc
 package user
 
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
 import java.sql.SQLIntegrityConstraintViolationException
 
-class UserIdentityJdbcSpec extends RollbackDbSpec {
+class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
 
   /** An account of its own, at `<name>-<n>@example.com` ([[Unique.email]]). */
   private def insertUser(name: String)(implicit session: DBSession): Long =

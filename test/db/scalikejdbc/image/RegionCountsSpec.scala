@@ -4,16 +4,14 @@ package image
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Image, Vote}
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
 /** A round gallery's region counts ([[SelectionQuery.regionCounts]]): a juror's, and the
   * whole round's, for each rate filter.
   */
-class RegionCountsSpec extends RollbackDbSpec {
-
-  sequential
+class RegionCountsSpec extends ScopedRollbackDbSpec {
 
   private val (juror1, juror2) = (1L, 2L)
 

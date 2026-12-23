@@ -4,16 +4,14 @@ package round
 import org.intracer.wmua.Vote
 import org.intracer.wmua.{Criterion, Image}
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
 /** The criteria catalogue ([[CriterionJdbc]]) and a round's criteria ([[RoundCriterion]]),
   * each example in a transaction rolled back after it.
   */
-class CriterionJdbcSpec extends RollbackDbSpec {
-
-  sequential
+class CriterionJdbcSpec extends ScopedRollbackDbSpec {
 
   private val rated = Round(None, 1, contestId = 1, rates = Round.ratesById(10))
 
@@ -53,8 +51,10 @@ class CriterionJdbcSpec extends RollbackDbSpec {
 
     "refuse a criterion once it has its limit" in new AutoRollbackDb {
       val more = Criterion.MaxEntries - CriterionJdbc.all().size
+      // the keys and names are unique: the example's own
+      val tag = Unique.tag()
       sql"INSERT INTO criterion (message_key, fallback_name) VALUES (?, ?)"
-        .batch((1 to more).map(i => Seq(s"criterion.test.$i", s"Test $i")): _*).apply()
+        .batch((1 to more).map(i => Seq(s"criterion.test$tag.$i", s"Test$tag $i")): _*).apply()
       CriterionJdbc.addIn("One more", None) must beLeft(CriterionJdbc.AddRefusal.Full: CriterionJdbc.AddRefusal)
       CriterionJdbc.all().size === Criterion.MaxEntries
     }
@@ -101,12 +101,12 @@ class CriterionJdbcSpec extends RollbackDbSpec {
       TestData.insertImages(Seq(Image(p1, "File:1.jpg"), Image(p2, "File:2.jpg")))
       val round = insertRated(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
       val other = insertRated(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
-      TestData.insertVotes(Seq(Vote(p1, 5, round.getId, 0), Vote(p1, 5, other.getId, 0)))
+      TestData.insertVotes(Seq(Vote(p1, 5, round.getId, 0), Vote(p1, 5, other.getId, 0), Vote(p2, 5, round.getId, 0)))
       val others = voteOf(other.getId)
-      // the round's only vote moved aside, with a criterion rate; its id 9999 is below the database's first, 1,000,000:
-      // no vote the database numbers has it
-      sql"""INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate) VALUES (9999, $p2, 5, ${round.getId}, 0)""".update()
-      sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (9999, 7, 3)".update()
+      // the round's vote of file 2 moved aside, keeping the id the database gave it, with a criterion rate
+      val aside = sql"SELECT id FROM vote WHERE round_id = ${round.getId} AND page_id = $p2".map(_.long(1)).single().get
+      ImageJdbc.archiveVotes(Seq(p2), Set(round.getId)) === Seq(round.getId)
+      sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($aside, 7, 3)".update()
       RoundCriterion.hasVote(round.getId, criteriaRates = false) must beFalse
       RoundCriterion.hasVote(round.getId, criteriaRates = true) must beTrue
       RoundCriterion.hasVote(other.getId, criteriaRates = true) must beFalse
@@ -119,7 +119,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
       RoundCriterion.updateIn(round.getId, Nil) must beLeft(refused)
       RoundCriterion.updateIn(round.getId, Seq(6L, 7L, 8L)) must beRight(false) // the same: no change
       RoundCriterion.idsOf(round.getId) === Seq(6L, 7L, 8L)
-      rates(9999L) === Map(7L -> 3)
+      rates(aside) === Map(7L -> 3)
 
       // another round, without a vote: changed
       RoundCriterion.updateIn(other.getId, Seq(6L, 1L, 2L)) must beRight(true)

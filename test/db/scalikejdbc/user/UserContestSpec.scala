@@ -2,24 +2,23 @@ package db.scalikejdbc
 package user
 
 import db.RoleAllowlistMigration
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.ExamplesAtOnce
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
 import scala.util.Try
 
-class UserContestSpec extends RollbackDbSpec {
+class UserContestSpec extends ScopedRollbackDbSpec {
 
   private def insertUser(fullname: String, email: String)(implicit session: DBSession): Long =
     TestData.createAccountIn(User(fullname, email, password = Some("hash"))).getId
 
   "UserContestJdbc" should {
     "create and find membership" in new AutoRollbackDb {
-      implicit val contest: ContestJury =
-        TestData.insertContest("WLE", 2024, "Ukraine")
+      val contest = newContest()
       val userId = insertUser("Alice", Unique.email("alice"))
       UserContestJdbc.createMembership(userId, contest.getId, "jury")
 
@@ -29,8 +28,7 @@ class UserContestSpec extends RollbackDbSpec {
     }
 
     "find by contest" in new AutoRollbackDb {
-      implicit val contest: ContestJury =
-        TestData.insertContest("WLM", 2024, "Ukraine")
+      val contest = newContest()
       val userId1 = insertUser("Bob", Unique.email("bob"))
       val userId2 = insertUser("Carol", Unique.email("carol"))
       UserContestJdbc.createMembership(userId1, contest.getId, "jury")
@@ -88,8 +86,7 @@ class UserContestSpec extends RollbackDbSpec {
     }
 
     "update role" in new AutoRollbackDb {
-      implicit val contest: ContestJury =
-        TestData.insertContest("WLE", 2023, "Poland")
+      val contest = newContest()
       val userId = insertUser("Dave", Unique.email("dave"))
       UserContestJdbc.createMembership(userId, contest.getId, "jury")
       UserContestJdbc.updateRole(userId, contest.getId, "organizer")
@@ -98,8 +95,7 @@ class UserContestSpec extends RollbackDbSpec {
     }
 
     "delete membership" in new AutoRollbackDb {
-      implicit val contest: ContestJury =
-        TestData.insertContest("WLM", 2023, "Poland")
+      val contest = newContest()
       val userId = insertUser("Eve", Unique.email("eve"))
       UserContestJdbc.createMembership(userId, contest.getId, "jury")
       UserContestJdbc.delete(userId, contest.getId)
@@ -145,8 +141,9 @@ class UserContestSpec extends RollbackDbSpec {
 }
 
 /** The membership reader: one allowlisted role, compared exactly; anything else grants nothing. */
-class UserContestRolesSpec extends Specification {
-  sequential
+class UserContestRolesSpec extends Specification with ExamplesAtOnce {
+
+  override protected def parallelReason: String = "a pure spec of the membership's values: no database, no shared state"
 
   "UserContest.roles" should {
     "be the role for each contest role" in {

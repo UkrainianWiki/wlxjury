@@ -4,13 +4,13 @@ import org.specs2.mutable.Specification
 import security.SourceScan
 import security.SourceScan.Source
 
-/** A spec on the shared test database extends a base of `testkit` ([[DbSpec]] or [[ScopedDbSpec]], [[RollbackDbSpec]],
-  * [[AppDbSpec]], [[ReadOnlyFixtureSpec]], or [[AppSpec]] with `PlayTestDb`), not the raw `Specification` or
-  * `PlaySpecification` with the database's traits mixed in (testing practices §1.4). The scan
+/** A spec on the shared test database extends a base of `testkit` ([[DbSpec]] or [[ScopedDbSpec]], [[RollbackDbSpec]]
+  * or [[ScopedRollbackDbSpec]], [[AppDbSpec]], [[ReadOnlyFixtureSpec]], or [[AppSpec]] with `PlayTestDb`), not the raw
+  * `Specification` or `PlaySpecification` with the database's traits mixed in (testing practices §1.4). The scan
   * reads every class header under `test/`, line breaks and all, and flags a raw spec that mixes
   * in `TestDb`, `PlayTestDb` or a trait of the tests' own built on them, or that truncates the
   * database (`truncateAll()`), which is [[DbSpec]]'s. The bases' file has the raw ones, [[DbSpecBase]] (under
-  * [[DbSpec]] and [[ScopedDbSpec]]) and [[RollbackDbSpec]].
+  * [[DbSpec]] and [[ScopedDbSpec]]) and [[RollbackDbSpecBase]] (under [[RollbackDbSpec]] and [[ScopedRollbackDbSpec]]).
   */
 class SpecBasesSpec extends Specification {
   sequential
@@ -29,7 +29,7 @@ class SpecBasesSpec extends Specification {
       val bases = SpecBasesSpec.rawHits(sources).filter(_.path == SpecBasesSpec.BasesFile)
       bases.map(h => h.name -> h.why) must contain(exactly(
         "DbSpecBase" -> "mixes in TestDb",
-        "RollbackDbSpec" -> "mixes in TestDb"
+        "RollbackDbSpecBase" -> "mixes in TestDb"
       ))
       SpecBasesSpec.dbTraits(sources) must contain(allOf("TestDb", "PlayTestDb", "AutoRollbackDb"))
       SpecBasesSpec.headers(sources).count(_.raw) must beGreaterThan(100)
