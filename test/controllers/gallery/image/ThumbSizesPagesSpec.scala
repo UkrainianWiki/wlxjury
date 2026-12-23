@@ -7,9 +7,11 @@ import org.intracer.wmua.ThumbSizes
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.test.FakeRequest
+import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, TestData}
 
+import java.nio.file.Files
 import scala.jdk.CollectionConverters._
 
 /** Every page with thumbnails asks for them at its contest's size scheme (`contest_jury.thumb_sizes`, the own-gallery
@@ -97,13 +99,29 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "ask for a file deleted on Commons at the legacy widths, which its cache keeps" in {
+    "ask for a file deleted on Commons at its widths on disk, in the gallery and in its large view" in {
+      val cacheDir = Files.createTempDirectory("thumb-sizes-cache").toFile
+      cacheDir.deleteOnExit()
       testDbApp { app =>
-        val (c, _) = standardContest()
-        ImageJdbc.setDeleted(Seq(1000L * c.id + 1))
-        val seen = widths(app, c.admin, c.id, s"/contest/${c.id}/files?deleted=true", "#gallery img")
-        (seen must not(beEmpty)) and (seen.toSet.intersect(Standard) must beEmpty)
-      }
+        val (c, round) = standardContest()
+        val pageId = 1000L * c.id + 1
+        ImageJdbc.setDeleted(Seq(pageId))
+        // cached after a switch: two standard widths only, neither the legacy scheme's nor the one the tile is shown at
+        val onDisk = Set(330, 500)
+        val image = ImageJdbc.findById(pageId)
+        image.foreach(i =>
+          onDisk.foreach(FakeWikimedia.placeCached(app.injector.instanceOf[LocalImageCacheService], i, _)))
+        // the file's own tile among the others'
+        val tile = s"""#gallery img[alt="${image.fold("")(_.title)}"]"""
+        val tiles = widths(app, c.admin, c.id, s"/contest/${c.id}/files?deleted=true", tile)
+        val large = widths(app, c.admin, c.id, s"/contest/${c.id}/files/$pageId?deleted=true", "#large_image")
+        // Matching files, where the file is still in the round, marked deleted; and its large view
+        val review = widths(app, c.admin, c.id, s"/admin/rounds/${round.getId}/files", tile)
+        val reviewLarge =
+          widths(app, c.admin, c.id, s"/admin/rounds/${round.getId}/files/file/$pageId", "#large_image")
+        (tiles must not(beEmpty)) and (tiles.toSet -- onDisk must beEmpty) and (large === Seq(500)) and
+          (review must not(beEmpty)) and (review.toSet -- onDisk must beEmpty) and (reviewLarge === Seq(500))
+      }(Map("wlxjury.thumbs.local-path" -> cacheDir.getAbsolutePath))
     }
 
     "ask for a contest file's large view's strip at the standard widths" in {

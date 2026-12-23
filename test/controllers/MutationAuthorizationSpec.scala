@@ -19,7 +19,7 @@ import scalikejdbc.DB
 import services.distribution.{RoundConflictsService, RoundDistributionHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob}
 import services.{CriteriaSwitch, TestRoundServices}
-import services.{GalleryService, RoundService}
+import services.{GalleryService, LocalImageCacheService, RoundService}
 import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, CsrfTestApp, LogCapture, RoundFormSource, TestBlocking}
@@ -32,7 +32,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
   private def galleryController(app: Application) =
     new GalleryController(galleryService, Helpers.stubControllerComponents(),
-      new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner)
+      new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner,
+      app.injector.instanceOf[LocalImageCacheService])
 
   private def largeViewController =
     new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes, PoolTxRunner)

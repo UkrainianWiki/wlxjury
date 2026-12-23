@@ -270,6 +270,28 @@ class LocalImageCacheService(
   private def imageDir(image: Image): Option[File] =
     wikiThumbUrl(image, 1).map(_ => localFile(image, 1).getParentFile)
 
+  /** The widths of the image's thumbnails on disk, narrowest first, at most [[Global.maxThumbnailPx]]: from one
+    * `Files.list` of its directory, not the widths either scheme lists. For a file deleted on Commons, whose
+    * thumbnails can't be fetched again: what its pages may ask for (the own-gallery plan §3.5). None if its
+    * directory can't be read.
+    */
+  def widthsOnDisk(image: Image): Seq[Int] =
+    imageDir(image).toSeq.flatMap { dir =>
+      Try {
+        val stream = Files.list(dir.toPath)
+        try
+          stream.iterator().asScala.filter(p => Files.isRegularFile(p)).flatMap(p => thumbnailPx(p.getFileName.toString))
+            .toVector
+        finally stream.close()
+      }.getOrElse(Vector.empty)
+    }.filter(_ <= Global.maxThumbnailPx).distinct.sorted
+
+  /** [[widthsOnDisk]] of each of the files deleted on Commons among `files`, by page id: one directory listed per
+    * file deleted, none for the others.
+    */
+  def widthsOnDiskOfDeleted(files: Seq[ImageJdbc.StoredFile]): Map[Long, Seq[Int]] =
+    files.filter(_.deletedAt.isDefined).map(f => f.image.pageId -> widthsOnDisk(f.image)).toMap
+
   /** How many times the image's directory has been evicted ([[evict]]). */
   private[services] def evictionCount(image: Image): Long = imageDir(image).fold(0L)(evictionCount)
 
@@ -879,6 +901,22 @@ class LocalImageCacheService(
 }
 
 object LocalImageCacheService {
+
+  /** The width a file deleted on Commons is asked for when shown `shownPx` wide, of its widths on disk
+    * ([[LocalImageCacheService.widthsOnDisk]], narrowest first): the narrowest at least that wide, else the widest,
+    * which the browser scales up. None if none is on disk.
+    */
+  def cachedPx(shownPx: Int, onDisk: Seq[Int]): Option[Int] = onDisk.find(_ >= shownPx).orElse(onDisk.lastOption)
+
+  /** The `srcset` of a file deleted on Commons shown in an `x` × `y` box: at 1.5 and 2 times it, each the narrowest
+    * of its widths on disk at least that wide, none narrower; empty if none is. Its `src`, at the box itself, is
+    * [[cachedPx]]'s.
+    */
+  def cachedSrcSet(image: Image, x: Int, y: Int, onDisk: Seq[Int]): String =
+    Seq(1.5 -> "1.5x", 2.0 -> "2x").flatMap { case (factor, descriptor) =>
+      onDisk.find(_ >= image.resizeTo((x * factor).toInt, (y * factor).toInt))
+        .map(px => s"${Global.resizeToPx(image, px)} $descriptor")
+    }.mkString(", ")
 
   /** The tool's page on Commons: the User-Agent's contact when no other is set. */
   val ToolPage = "https://commons.wikimedia.org/wiki/Commons:WLX_Jury_Tool"

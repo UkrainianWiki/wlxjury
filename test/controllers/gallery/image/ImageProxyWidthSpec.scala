@@ -81,12 +81,12 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
         Option.when(url.startsWith("/wikipedia/commons/thumb/"))(url.substring(url.lastIndexOf('/') + 1))
           .flatMap(LocalImageCacheService.thumbnailPx)
       forall(files) { file =>
+        // a file deleted on Commons is asked for at its widths on disk, which are served as they are
         def boxes(x: Int, y: Int) = Seq(Global.resizeTo(file, x, y)) ++
-          Global.srcSet(file, x, y).split(", ").map(_.split(" ").head) ++
-          Global.cachedSrcSet(file, x, y).split(", ").filter(_.nonEmpty).map(_.split(" ").head)
+          Global.srcSet(file, x, y).split(", ").map(_.split(" ").head)
         val urls = boxes(Global.gallerySizeX, Global.gallerySizeY) ++ boxes(Global.thumbSizeX, Global.thumbSizeY) ++
           Seq(1.0, 1.5, 2.0).map(f => Global.resizeTo(file, (Global.gallerySizeY * f).toInt)) ++
-          Global.largestCachedThumbnail(file) ++ Global.largeImage(file).fallback
+          Global.largeImage(file).fallback
         val widths = urls.flatMap(proxied)
         widths must not(beEmpty)
         LocalImageCacheService.servedWidths(file) must containAllOf(widths.distinct)

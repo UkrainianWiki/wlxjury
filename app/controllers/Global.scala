@@ -132,28 +132,6 @@ object Global {
   def heightSrcSet(image: Image, resizeToHeight: Int, sizes: ThumbSizes): String =
     s"${resizeTo(image, (resizeToHeight * 1.5).toInt, sizes)} 1.5x, ${resizeTo(image, resizeToHeight * 2, sizes)} 2x"
 
-  /** [[srcSet]] of a file deleted on Commons: only the sizes the cache keeps, those narrower
-    * than the file ([[services.LocalImageCacheService]]), as the file itself is gone. Empty
-    * if there are none.
-    */
-  def cachedSrcSet(image: Image, resizeToWidth: Int, resizeToHeight: Int): String =
-    Seq(1.5 -> "1.5x", 2.0 -> "2x").flatMap { case (factor, descriptor) =>
-      val height = (resizeToHeight * factor).toInt
-      val px = thumbnailPx(image.resizeTo((resizeToWidth * factor).toInt, height))
-      Option.when(px < image.width)(s"${thumbUrl(image, px, height)} $descriptor")
-    }.mkString(", ")
-
-  /** The largest thumbnail of a file deleted on Commons that the cache keeps
-    * ([[thumbnailWidths]] narrower than the file), for its large view: the file itself is
-    * gone. None if there is none.
-    */
-  def largestCachedThumbnail(image: Image): Option[String] =
-    largestCachedWidth(image).map(resizeToPx(image, _))
-
-  /** The width of [[largestCachedThumbnail]], which the proxy serves it at. */
-  def largestCachedWidth(image: Image): Option[Int] =
-    thumbnailWidths(image.width, image.height).filter(_ < image.width).lastOption
-
   /** The file's page on Commons (with its deletion log, if it was deleted there). */
   def commonsPageUrl(image: Image): String =
     s"https://$COMMONS_WIKIMEDIA_ORG/wiki/${encodedTitle(image)}"

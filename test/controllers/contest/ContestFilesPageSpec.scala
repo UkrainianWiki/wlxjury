@@ -10,11 +10,14 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{ContestCountries, DeletedFiles}
+import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, SerialGroup}
+
+import java.nio.file.Files
 
 /** The contest's files, those deleted on Commons too, and a round's deleted ones; and the
   * round statistics' count of them.
@@ -607,10 +610,20 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
       }
     }
 
-    "link a deleted file's page and its undeletion on Commons, showing its cached thumbnail" in {
+    "link a deleted file's page and its undeletion on Commons, showing its widest thumbnail on disk, else a grey box" in {
+      val cacheDir = Files.createTempDirectory("contest-files-cache").toFile
+      cacheDir.deleteOnExit()
       testDbApp { implicit app =>
         val f = fixture()
-        val (code, page) = get(s"/contest/${f.contest.getId}/files/${f.p(2)}?deleted=true", f.admin)
+        val url = s"/contest/${f.contest.getId}/files/${f.p(2)}?deleted=true"
+        // nothing on disk: the grey box, no image
+        val (_, bare) = get(url, f.admin)
+        ImageJdbc.findById(f.p(2)).foreach(image =>
+          Seq(333, 450).foreach(FakeWikimedia.placeCached(app.injector.instanceOf[LocalImageCacheService], image, _)))
+        val (code, page) = get(url, f.admin)
+
+        (bare must contain("wlx-large-failed")) and (bare must not contain "id=\"large_image\"")
+        page must contain("""src="/wikipedia/commons/thumb/a/ab/Gone.jpg/450px-Gone.jpg"""")
 
         code === OK
         """Deleted on Commons \d{4}-\d{2}-\d{2}""".r.findFirstIn(page) must beSome
@@ -622,7 +635,7 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         page must not contain "upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Gone.jpg"
         // the only deleted file: none after it
         page must not contain "thumb_small"
-      }
+      }(Map("wlxjury.thumbs.local-path" -> cacheDir.getAbsolutePath))
     }
 
     "go to the files page for a file not in the list, and refuse a juror and one of another contest" in {
