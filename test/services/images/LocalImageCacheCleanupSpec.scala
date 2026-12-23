@@ -11,7 +11,9 @@ import testkit.ExamplesAtOnce
 
 import java.awt.image.BufferedImage
 import java.io.File
-import java.nio.file.Files
+import java.nio.file.{Files, Path}
+import java.util.Comparator
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
@@ -30,7 +32,19 @@ class LocalImageCacheCleanupSpec extends Specification with ExamplesAtOnce with 
   private implicit val system: ActorSystem = ActorSystem("LocalImageCacheCleanupSpec")
   private implicit val ec: ExecutionContext = system.dispatcher
 
-  override def afterAll(): Unit = { val _ = Await.result(system.terminate(), 10.seconds) }
+  /** The examples' cache directories, deleted with their files once all have run. */
+  private val dirs = new ConcurrentLinkedQueue[File]
+
+  override def afterAll(): Unit = {
+    dirs.forEach(dir => deleteTree(dir.toPath))
+    val _ = Await.result(system.terminate(), 10.seconds)
+  }
+
+  private def deleteTree(root: Path): Unit = if (Files.exists(root)) {
+    val stream = Files.walk(root)
+    try stream.sorted(Comparator.reverseOrder[Path]()).forEach(p => Files.deleteIfExists(p): Unit)
+    finally stream.close()
+  }
 
   private def image(name: String, w: Int = 4000, h: Int = 3000): Image =
     Image(1L, s"File:$name", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"), None, w, h)
@@ -38,7 +52,7 @@ class LocalImageCacheCleanupSpec extends Specification with ExamplesAtOnce with 
   /** A cache directory whose files the example writes ([[Cache.write]]), then cleans up ([[Cache.clean]]). */
   private final class Cache(existing: Option[File] = None) {
     val dir: File = existing.getOrElse(Files.createTempDirectory("cleanup").toFile)
-    dir.deleteOnExit()
+    dirs.add(dir)
 
     /** The files deleted on Commons the service reads; the reads made; a failure of the read, if set. */
     @volatile var deleted: Seq[Image] = Nil
@@ -112,7 +126,36 @@ class LocalImageCacheCleanupSpec extends Specification with ExamplesAtOnce with 
       // 160 tall: not a box; 275, 1100 tall: the large view's, the directory's widest
       val (tallOdd, tallWidest) = (c.write(tall, 40), c.write(tall, 275))
       (c.clean() must beSuccessfulTry) and
-        (left(odd, large, legacy, kept, other, tallOdd, tallWidest) === Seq(false, true, true, true, true, false, true))
+        (left(odd, large, legacy, kept, other, tallOdd, tallWidest) === Seq(false, true, true, true, true, false,
+          true)) and
+        // the registry follows: the deleted files no longer in it, the kept ones still
+        (Seq(odd, tallOdd, legacy, large).map(c.svc.registryContains) === Seq(false, false, true, true))
+    }
+
+    "keep the standard 960 and 1280 by name, which no legacy width of a 3:1 or a 2:1 file is near" in {
+      val c = new Cache
+      // legacy 150, 225, 300, 450, 600, 750, 1125, 1500
+      val panorama = image("Panorama_3_1.jpg", 6000, 2000)
+      val panoramaKept = Seq(150, 225, 300, 450, 600, 750, 960, 1125, 1280, 1500).map(c.write(panorama, _))
+      val panoramaOdd = c.write(panorama, 1000)
+      // legacy 150, 225, 300, 450, 500, 600, 750, 1000
+      val wide = image("Wide_2_1.jpg", 4000, 2000)
+      val wideKept = Seq(500, 960, 1000).map(c.write(wide, _))
+      val wideOdd = c.write(wide, 400)
+      (c.clean() must beSuccessfulTry) and (left(panoramaKept ++ wideKept: _*) must contain(beTrue).forall) and
+        (left(panoramaOdd, wideOdd) === Seq(false, false))
+    }
+
+    "keep a directory whose widest file can't be read, its odd width too" in {
+      val c = new Cache
+      val photo = image("Unreadable_widest.jpg")
+      val odd = c.write(photo, 400)
+      val unreadable = c.svc.localFile(photo, 2000)
+      Files.write(unreadable.toPath, "not an image".getBytes("UTF-8"))
+      // another directory with an odd width: the cleanup runs
+      val other = c.write(image("Readable.jpg"), 400)
+      c.write(image("Readable.jpg"), 666)
+      (c.clean() must beSuccessfulTry) and (left(odd, unreadable, other) === Seq(true, true, false))
     }
 
     "keep a directory's single file of any width: perhaps a file deleted on Commons, not yet marked" in {

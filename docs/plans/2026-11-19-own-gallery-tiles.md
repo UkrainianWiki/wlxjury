@@ -1589,8 +1589,16 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
     - specs cover each case.
   - The v2 marker makes the first start after deploy walk the cache once. Not measured in G-0: the
     fixture's cache was too small (§9.6). Timed in G-1a on a synthetic cache of a full contest
-    (38,370 directories, 268,590 files): 5.1–5.4 s warm, after the registry's own walk, without
-    delaying the start (§9.6).
+    (38,370 directories, 268,590 files): 5.1–5.4 s warm, after the registry's own walk, in the
+    background (§9.6); a lower bound (hard links of a few small JPEGs share their inodes in the page
+    cache): production's log line gives the real figure.
+  - **A rollback past cleanup v2** (#593): an older release sees the `v2 …` marker, which differs from
+    its own, and runs v1's cleanup once: it deletes every standard width that isn't also a legacy one,
+    and doesn't skip the directories of files deleted on Commons. Harmless before PR 5 (the standard
+    sets are only the proxy's on-demand widths); after PR 5 it would delete switched contests' standard
+    sets, the only copies of deleted files' among them. So a rollback past PR 5 needs a cache backup, or
+    the older release's marker written first (deployment.md, "Before rolling back past the two
+    thumbnail schemes").
 - **R5. Disk.**
   - Contests that switch keep their current-scheme files (Q13) and add the standard set. The
     960 px files (about 150 KB each) are stored for the jurors who need them (Q11), so the disk
@@ -1966,7 +1974,9 @@ From the fixture's 38,370 files (their stored width and height):
   270,000). **Timed in G-1a** (2026-12-24, `services.images.CleanupWalkTiming`) on a synthetic cache of
   the fixture's size, 38,370 directories of 7 legacy widths (268,590 files), warm page cache, local
   NVMe: the cleanup 5.1–5.4 s, the service's start (the registry's walk, then the cleanup) 8.2–9.0 s,
-  three runs. Nothing is deleted on such a cache: every width is in one scheme.
+  three runs. Nothing is deleted on such a cache: every width is in one scheme. A lower bound: every
+  file is a hard link of one of a few dozen small JPEGs, so the header reads hit shared inodes in the
+  page cache; production's log line ("Deleted … in N ms (the walk N ms)") is the real figure.
 
 ### 9.7 (g) The Continuous cap
 

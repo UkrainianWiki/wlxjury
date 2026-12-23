@@ -339,6 +339,7 @@ class LocalImageCacheService(
       val walkedMs = System.currentTimeMillis() - startMs
       var listed = 0L
       var skipped = 0
+      var failed = 0
       val deleted = dirs.map { dir =>
         val files = {
           val stream = Files.list(dir)
@@ -351,9 +352,15 @@ class LocalImageCacheService(
         else if (deletedDirs.contains(dir.toAbsolutePath.toString)) { skipped += 1; 0 }
         else
           unused.count { p =>
-            val removed = Try(Files.deleteIfExists(p)).getOrElse(false)
-            if (removed) registry.remove(p.toAbsolutePath.toString)
-            removed
+            Try(Files.deleteIfExists(p)) match {
+              case Success(removed) =>
+                // a file on disk only, never a write's claim
+                if (removed) registry.remove(p.toAbsolutePath.toString, Cached)
+                removed
+              case Failure(_) =>
+                failed += 1
+                false
+            }
           }
       }.sum
       val tmp = File.createTempFile(".tmp-", ".marker", root)
@@ -363,7 +370,7 @@ class LocalImageCacheService(
       finally Files.deleteIfExists(tmp.toPath)
       logger.info(
         s"Deleted $deleted cached files of sizes no longer cached of $listed files in ${dirs.size} directories " +
-          s"($skipped of files deleted on Commons skipped), in ${System.currentTimeMillis() - startMs} ms " +
+          s"($skipped of files deleted on Commons skipped, $failed failed to delete), in ${System.currentTimeMillis() - startMs} ms " +
           s"(the walk $walkedMs ms)"
       )
     }
