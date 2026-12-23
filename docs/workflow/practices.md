@@ -558,7 +558,9 @@ timed out, failed to start, or cancelled: a master run is never cancelled by CI'
 on master at <commit>" with the commit, the failed jobs and a link to the run, or comments on that issue while it is open; green closes it; while a
 run of the head runs, nothing changes. CI's runs of different commits overlap (`ci.yml`'s concurrency group has the
 commit), so an older commit's result that finishes late decides nothing, and an event the job's concurrency drops
-(GitHub keeps one pending) loses nothing, since the run that replaced it reads the same state. The weekly run counts
+(GitHub keeps one pending) loses nothing, since the run that replaced it reads the same state. It also runs every three
+hours on its own, so a write that failed on an API error is made then; and it reads master's head again just before a
+close, so a push in between leaves the issue open. The weekly run counts
 because it is the 10.11 and query plan run that a quiet week has no push for. The maintainer, or the next PR's
 author, looks at it before merging more. Its job alone has `issues: write` (with `actions: read` for the head's runs and
 their jobs and `contents: read` for its script and master's head), uses no secret but `GITHUB_TOKEN`, and runs only

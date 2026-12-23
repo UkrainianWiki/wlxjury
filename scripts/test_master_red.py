@@ -34,18 +34,24 @@ def ci_run(id_=500, sha=HEAD, conclusion="failure", attempt=1, status="completed
 class FakeApi:
     """The API calls master_red makes, answered from lists and dicts; records what it sends."""
 
-    def __init__(self, runs=(), issues=(), comments=None, jobs=(), branch=UNSET):
+    def __init__(self, runs=(), issues=(), comments=None, jobs=(), branch=UNSET, workflow="7"):
         self.runs, self.issues, self.comments = list(runs), list(issues), comments or {}
-        self.jobs = list(jobs)
-        self.branch = {"name": "master", "commit": {"sha": HEAD}} if branch is UNSET else branch
-        self.sent = []
+        self.jobs, self.workflow = list(jobs), workflow
+        # branch: one answer, or a list of answers in turn (the last one repeats)
+        self.branches = [{"name": "master", "commit": {"sha": HEAD}} if branch is UNSET else branch]
+        if isinstance(branch, tuple):
+            self.branches = list(branch)
+        self.sent, self.pages = [], {}
 
     def get_json(self, path):
         if path == f"repos/{REPO}/branches/master":
-            return self.branch
-        if path.startswith(f"repos/{REPO}/actions/workflows/7/runs?"):
+            return self.branches.pop(0) if len(self.branches) > 1 else self.branches[0]
+        if path.startswith(f"repos/{REPO}/actions/workflows/{self.workflow}/runs?"):
             sha = path.split("head_sha=")[1].split("&")[0]
-            return {"workflow_runs": [r for r in self.runs if r["head_sha"] == sha]}
+            kind = path.split("event=")[1].split("&")[0]
+            return {"workflow_runs": [r for r in self.runs if r["head_sha"] == sha and r["event"] == kind]}
+        if path in self.pages:
+            return self.pages[path]
         if path.startswith(f"repos/{REPO}/issues?"):
             return self.issues if "page=1" in path else []
         if "/comments?" in path:
@@ -201,7 +207,47 @@ class ReconcileTest(unittest.TestCase):
             self.assertEqual(fake.sent, [])
 
 
+class ListingTest(unittest.TestCase):
+    def test_a_page_that_isnt_a_list_raises_before_any_write(self):
+        fake = FakeApi(runs=[ci_run()])
+        fake.issues = {"message": "Server Error"}
+        with self.assertRaises(RuntimeError):
+            red.run(event(), ENV, fake)
+        self.assertEqual(fake.sent, [])
+
+    def test_more_pages_than_the_limit_raise(self):
+        class Full(FakeApi):
+            def get_json(self, path):
+                if path.startswith(f"repos/{REPO}/issues?"):
+                    return [issue(number=1, user="someone")] * 100
+                return super().get_json(path)
+        fake = Full(runs=[ci_run()])
+        with self.assertRaises(RuntimeError):
+            red.run(event(), ENV, fake)
+        self.assertEqual(fake.sent, [])
+
+    def test_manual_runs_of_the_head_cannot_hide_its_push_run(self):
+        manual = [ci_run(id_=900 + i, event="workflow_dispatch", conclusion="success") for i in range(40)]
+        fake = FakeApi(runs=manual + [ci_run(id_=500)])
+        self.assertEqual(red.run(event(), ENV, fake), "opened #42")
+
+
+class ScheduleTest(unittest.TestCase):
+    def test_the_periodic_run_reconciles_without_a_workflow_run(self):
+        fake = FakeApi(runs=[ci_run()], workflow="ci.yml")
+        env = dict(ENV, GITHUB_EVENT_NAME="schedule")
+        self.assertEqual(red.run({"schedule": "23 */3 * * *"}, env, fake), "opened #42")
+
+
 class GreenTest(unittest.TestCase):
+    def test_master_moving_before_the_close_leaves_it_open(self):
+        moved = {"commit": {"sha": OLD}}
+        fake = FakeApi(runs=[ci_run(conclusion="success")], issues=[issue()],
+                       branch=({"commit": {"sha": HEAD}}, moved))
+        self.assertEqual(red.run(event(conclusion="success"), ENV, fake),
+                         "#7: left open, master moved on from 1111111")
+        self.assertEqual(fake.sent, [])
+
     def test_closes_the_issue_when_masters_head_passes(self):
         fake = FakeApi(runs=[ci_run(conclusion="success")], issues=[issue()])
         self.assertEqual(red.run(event(conclusion="success"), ENV, fake), "#7: closed")

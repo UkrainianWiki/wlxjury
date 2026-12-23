@@ -9,8 +9,12 @@ state is the latest finished CI run (push or weekly) of master's current head:
 - red (failed, timed out, failed to start, or cancelled: a master run is never cancelled by
   CI's concurrency, so a cancel is a job's `timeout-minutes` or a person's): open the issue
   with the commit, the failed jobs and a link to the run, or comment on the open one;
-- green: comment and close the open issue;
+- green: comment and close the open issue (master's head read again just before, so a push
+  in between leaves it open);
 - the head's run not finished yet: nothing (its own completion triggers the next run).
+
+The workflow also runs every three hours (`schedule`, CI_WORKFLOW the runs' workflow), so a
+write that failed on an API error is made by the next reconcile without waiting for a CI run.
 
 CI's runs of different commits overlap (ci.yml's concurrency group has the commit), so an older
 commit's result, finishing late, never decides: only the head's does.
@@ -48,6 +52,7 @@ SERVER_RE = re.compile(r"\Ahttps://[A-Za-z0-9.-]+\Z")
 MAX_PAGES = 30
 MAX_TITLE = 200
 HEAD_RUNS = 30
+CI_WORKFLOW = "ci.yml"
 
 
 def _is_int(value):
@@ -104,14 +109,17 @@ class DryRun:
 
 
 def _pages(api, path):
+    """Every item of a listing, or RuntimeError: a page that isn't a list, or more than MAX_PAGES
+    full pages, would leave an issue or a mark unseen (a second issue, a repeated comment)."""
     sep = "&" if "?" in path else "?"
     for page in range(1, MAX_PAGES + 1):
         items = api.get_json(f"{path}{sep}per_page=100&page={page}")
         if not isinstance(items, list):
-            return
+            raise RuntimeError(f"unexpected listing at {path} (page {page})")
         yield from items
         if len(items) < 100:
             return
+    raise RuntimeError(f"more than {MAX_PAGES * 100} items at {path}")
 
 
 def open_issue(api, repo):
@@ -137,14 +145,20 @@ def branch_head(api, repo):
     return sha if isinstance(sha, str) and SHA_RE.match(sha) else None
 
 
-def head_run(api, repo, workflow_id, head):
+def head_run(api, repo, workflow, head):
     """(state, run): the CI result of master's head, from its push and weekly runs.
     state is "finished" (run is the one that finished last), "running" (one of them, or a rerun,
-    hasn't finished) or "none" (no run of the head yet)."""
-    data = api.get_json(f"repos/{repo}/actions/workflows/{workflow_id}/runs"
-                        f"?branch={BRANCH}&head_sha={head}&per_page={HEAD_RUNS}")
-    runs = data.get("workflow_runs") if isinstance(data, dict) else None
-    ours = [r for r in runs or [] if isinstance(r, dict) and r.get("head_sha") == head
+    hasn't finished) or "none" (no run of the head yet). Each kind is asked for by its event, so
+    manual runs of the same commit can't fill the page."""
+    runs = []
+    for kind in sorted(KINDS):
+        data = api.get_json(f"repos/{repo}/actions/workflows/{workflow}/runs"
+                            f"?branch={BRANCH}&event={kind}&head_sha={head}&per_page={HEAD_RUNS}")
+        listed = data.get("workflow_runs") if isinstance(data, dict) else None
+        if not isinstance(listed, list):
+            raise RuntimeError(f"unexpected runs listing for {kind}")
+        runs += listed
+    ours = [r for r in runs if isinstance(r, dict) and r.get("head_sha") == head
             and r.get("event") in KINDS and r.get("head_branch") == BRANCH
             and (r.get("head_repository") or {}).get("full_name") == repo
             and _is_id(r.get("id")) and _is_id(r.get("run_attempt")) and isinstance(r.get("updated_at"), str)]
@@ -208,19 +222,23 @@ def run(event, env, api, log=print):
     server = env.get("GITHUB_SERVER_URL", "https://github.com")
     if not REPO_RE.match(repo) or not SERVER_RE.match(server):
         return "skipped: unexpected repository or server"
-    wr = event.get("workflow_run") or {}
-    if wr.get("event") not in KINDS or wr.get("head_branch") != BRANCH:
-        return "skipped: not a push or weekly run of master"
-    if (wr.get("head_repository") or {}).get("full_name") != repo:
-        return "skipped: not this repository's branch"
-    workflow_id = wr.get("workflow_id")
-    if not _is_id(workflow_id):
-        return "skipped: unexpected run fields"
+    if env.get("GITHUB_EVENT_NAME") == "schedule":
+        # The periodic reconcile: a write that failed (an API error) is made by the next one
+        workflow = CI_WORKFLOW
+    else:
+        wr = event.get("workflow_run") or {}
+        if wr.get("event") not in KINDS or wr.get("head_branch") != BRANCH:
+            return "skipped: not a push or weekly run of master"
+        if (wr.get("head_repository") or {}).get("full_name") != repo:
+            return "skipped: not this repository's branch"
+        workflow = wr.get("workflow_id")
+        if not _is_id(workflow):
+            return "skipped: unexpected run fields"
 
     head = branch_head(api, repo)
     if head is None:
         return "skipped: master's head unknown"
-    state, latest = head_run(api, repo, workflow_id, head)
+    state, latest = head_run(api, repo, workflow, head)
     if state != "finished":
         return f"waiting: master's head {head[:7]} has {'no finished run' if state == 'running' else 'no run'} yet"
     conclusion = latest.get("conclusion")
@@ -244,6 +262,9 @@ def run(event, env, api, log=print):
         if found is None:
             return "green, no open issue"
         number, _ = found
+        # Master may have moved since the head was read: close only on the head's own result
+        if branch_head(api, repo) != head:
+            return f"#{number}: left open, master moved on from {head[:7]}"
         mark = CLOSE_MARK.format(id=latest["id"], attempt=latest["run_attempt"])
         # A close comment already posted by an earlier try whose PATCH failed: only close now
         if not any(mark in c for c in bot_comments(api, repo, number)):

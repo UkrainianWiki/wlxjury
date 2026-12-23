@@ -6,7 +6,8 @@
 # to the run; green closes it; while the head's run runs, nothing changes. So an older commit's
 # pass that finishes after a newer one's failure (CI's runs of different commits overlap) closes
 # nothing, and an event dropped by the concurrency below loses nothing: the run that replaced it
-# reads the same state. Master was red for 14 merges (#563–#576) because nobody looked at
+# reads the same state; a periodic run (every three hours) does the same, so a write that failed
+# on an API error is made then. Master was red for 14 merges (#563–#576) because nobody looked at
 # master's runs.
 #
 # Security: workflow_run runs this file and its script from the default branch, with a token
@@ -24,6 +25,10 @@ on:
     workflows: [CI]
     types: [completed]
     branches: [master]
+  # Every three hours the same reconcile without a CI run, so that a write that failed (an API
+  # error) is made then, without waiting for the next CI run or for someone to see the failed job
+  schedule:
+    - cron: '23 */3 * * *'
 
 # Nothing at the top; the job asks for what it needs
 permissions: {}
@@ -31,10 +36,12 @@ permissions: {}
 jobs:
   notice:
     name: Master red
-    # A push or weekly run of master in this repository, whatever its result: the trigger only
+    # The periodic reconcile, or a push or weekly CI run of master in this repository, whatever its
+    # result: the trigger only
     if: >-
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule') &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event_name == 'schedule' ||
+      ((github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule') &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     # On the job, after its `if`, so that a skipped event (a PR from a branch named master) takes
     # no place in the group. One at a time, so that two never open two issues; GitHub keeps one
     # pending, and a dropped one loses nothing, as each reads the state, not its event.
