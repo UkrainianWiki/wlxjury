@@ -3125,6 +3125,11 @@ not only the database bases, since plain specs touch JVM-wide state too.
 **Amended (the maintainer, 2026-12-22, on #560): `pool-rule` counts specs2's threads.** A spec starts its examples
 in batches as large as the core count, so examples at once are bounded by specs2's 2N threads (at least 4), not by
 N; the pool is `max(8, specs2Threads(N) + 4)` (8 at the default and at 2 in flight, 12 at 4, 14 at 5).
+**Kept (the maintainer, 2026-12-23, on #571's proposal): `pool-rule` stays `max(8, specs2Threads(N) + 4)`** with the
+app specs' examples at once. Play's and the app's dispatchers borrow outside specs2's threads, but every borrower holds
+at most one connection and none waits for a second (the nesting guard, `ScopedAppDbSpec`'s call check, one read per
+action), so a borrower past the pool's size waits milliseconds and can't stall; a pool for every thread (about 40)
+gained nothing at 6 in flight. Revisited at the full-suite A/B before specs in flight becomes a default.
 
 **`ids-first`: does `parallel-specs` pay? Yes, but not before `db-assigned-ids`, and for the small budgets most.** Measured:
 no setting runs the set green today. Moving the cleanup once per spec alone fails 70 % of the examples, and specs
