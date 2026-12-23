@@ -1106,7 +1106,7 @@ restore of another example's file (`DeletedFiles.restore`), whose check that a r
 (`ImageJdbc.notDisqualified`, a `NOT EXISTS` on `round_image`) the server runs, on a fork's statistics of a young
 table, as a materialized scan of the whole of `round_image` that share-locks each row in turn (`EXPLAIN`:
 `MATERIALIZED`, `ALL`; one lookup by key, `unique_subquery`, from 2,000 rows), so it waits on another example's
-row. **Fixed 2026-12-23 in #PRNUM** (`restore-plan-pin`): the check is a `LEFT JOIN` through `round_image`'s primary key,
+row. **Fixed 2026-12-23 in #583** (`restore-plan-pin`): the check is a `LEFT JOIN` through `round_image`'s primary key,
 one lookup for each row aside, and the move's locking reads don't join it (db §7.3a; `QueryPlanSpec` holds it). The
 same probe, master and the branch alternately, one fork: 7 deadlocked examples in 12 runs on master (in 3 of them; 4
 more in 2 runs before), none in 12 on the branch.
