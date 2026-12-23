@@ -2,7 +2,7 @@ package testkit
 
 import db.scalikejdbc.PoolTxRunner
 import org.specs2.mutable.Specification
-import testkit.ClassRefs.{Call, ClassInfo, FieldUse, Make, Method, MethodInfo, Ref, Text, TypeUse}
+import testkit.ClassRefs.{Call, ClassInfo, FieldUse, Make, Method, MethodInfo, Reached, Ref, Text, TypeUse}
 
 import java.nio.file.Paths
 import scala.collection.concurrent.TrieMap
@@ -174,12 +174,14 @@ object SerialGroupSpec {
   private final case class Facility(label: String, hits: MethodInfo => Seq[String])
 
   private object Facility {
-    private def refs(label: String)(matches: PartialFunction[Ref, Boolean]): Facility =
-      Facility(label, _.refs.filter(r => matches.applyOrElse(r, (_: Ref) => false)).map(describe))
+    private def refs(label: String)(matches: PartialFunction[Ref, Boolean]): Facility = {
+      val hit = (r: Ref) => matches.applyOrElse(r, (_: Ref) => false)
+      Facility(label, info => if (info.refs.exists(hit)) info.refs.filter(hit).map(describe) else Nil)
+    }
 
-    private def anyOf(label: String, prefixes: String*): Facility = refs(label) {
-      case r if !r.isInstanceOf[Text] =>
-        prefixes.exists(p => r.owner == p || r.owner.startsWith(p + "$") || r.owner.startsWith(p + "/"))
+    private def anyOf(label: String, prefixes: String*): Facility = {
+      val inside = prefixes.flatMap(p => Seq(p + "$", p + "/"))
+      refs(label) { case r if !r.isInstanceOf[Text] => prefixes.contains(r.owner) || inside.exists(r.owner.startsWith) }
     }
 
     val LockWait = anyOf("waits for a lock as root (LockWaits)", "db/scalikejdbc/LockWaits")
@@ -352,8 +354,9 @@ object SerialGroupSpec {
   /** This guard: its facilities' routes and calls are what it looks for, not what it does. */
   private val Itself: Set[String] = Set("testkit/SerialGroupSpec")
 
-  private def notFollowed(owner: String): Boolean =
-    (Shared ++ Helpers ++ Itself).exists(s => owner == s || owner.startsWith(s + "$"))
+  private val NotFollowed: Set[String] = Shared ++ Helpers ++ Itself
+
+  private def notFollowed(owner: String): Boolean = NotFollowed.exists(s => owner == s || owner.startsWith(s + "$"))
 
   /** The once-per-spec cleanup of [[ReadOnlyFixtureSpec]] is the cleanup between specs, not an example's. */
   private val CleansPerSpec: Set[String] = Set("testkit/ReadOnlyFixtureSpec")
@@ -400,14 +403,14 @@ object SerialGroupSpec {
     private lazy val appReach = new ClassRefs.Reach(classes ++ appClasses, notFollowed, loader)
     private val specBases = SpecBases.map(Class.forName(_, false, loader))
 
-    private def load(name: String): Class[_] = Class.forName(name.replace('/', '.'), false, loader)
+    private val serialGroup = classOf[SerialGroup].getName.replace('.', '/')
 
     /** The concrete top-level spec classes, by name (`a.b.CSpec`). */
     lazy val specs: Seq[String] = classes.values.toSeq.filter { c =>
-      !c.isAbstract && !c.name.contains("$") && specBases.exists(_.isAssignableFrom(load(c.name)))
+      !c.isAbstract && !c.name.contains("$") && reach.subclassOf(c.name, specBases)
     }.map(_.name.replace('/', '.')).sorted
 
-    def marked(spec: String): Boolean = classOf[SerialGroup].isAssignableFrom(load(spec.replace('.', '/')))
+    def marked(spec: String): Boolean = reach.lineage(spec.replace('.', '/')).contains(serialGroup)
 
     private def roots(internal: String): Seq[MethodInfo] = {
       val own = classes.keys.filter(n => n.startsWith(internal + "$"))
@@ -419,18 +422,35 @@ object SerialGroupSpec {
 
     private val found = TrieMap.empty[String, Map[String, String]]
 
+    /** The facilities' hits in a method's own code, by label: the same for every spec that reaches it, so found once
+      * for each method of the test classes, and kept for the few that have one.
+      */
+    private def hits(info: MethodInfo): Seq[(String, String)] = hitsIn.getOrElse(info.method, Nil)
+
+    private lazy val hitsIn: Map[Method, Seq[(String, String)]] = classes.valuesIterator.flatMap(_.methods)
+      .map { info =>
+        val facilities = if (CleansPerSpec(info.method.owner)) Facility.all.filterNot(_ == Facility.Truncates)
+        else Facility.all
+        info.method -> facilities.flatMap(f => f.hits(info).map(f.label -> _))
+      }
+      .filter(_._2.nonEmpty).toMap
+
+    /** A hit's path from the spec, and what the hit is. */
+    private def pathOf(through: ClassRefs.Reach, reached: Reached, info: MethodInfo, what: String): String =
+      (through.path(reached, info.method).map(_.show) :+ what).mkString(" -> ")
+
     def facilitiesFrom(internal: String): Map[String, String] = {
       val reached = reach.from(roots(internal))
-      val hits = reached.values.toSeq.sortBy(_._1.method.show).flatMap { case (info, _) =>
-        Facility.all.filterNot(f => f == Facility.Truncates && CleansPerSpec(info.method.owner)).flatMap { f =>
-          f.hits(info).map(what => f.label -> (reach.path(reached, info.method).map(_.show) :+ what).mkString(" -> "))
-        }
-      }
+      // each facility's first hit, by the name of the method it is in (two of a name, overloads: in the walk's order)
+      val firstHits = reached.values.iterator.map(_._1).filter(hits(_).nonEmpty).toSeq.sortBy(_.method.show)
+        .flatMap(info => hits(info).map { case (label, what) => label -> (info, what) })
+        .groupMapReduce(_._1)(_._2)((first, _) => first)
       // DDL and threads count only on the database (read only when the spec has one of them), which their hit names
       lazy val onDatabase = onDatabaseFrom(internal, reached)
-      hits.groupBy(_._1).flatMap { case (label, found) =>
-        if (!Facility.OnDatabaseOnly.exists(_.label == label)) Some(label -> found.head._2)
-        else onDatabase.map(why => label -> s"${found.head._2}; on the database: $why")
+      firstHits.flatMap { case (label, (info, what)) =>
+        val hit = pathOf(reach, reached, info, what)
+        if (!Facility.OnDatabaseOnly.exists(_.label == label)) Some(label -> hit)
+        else onDatabase.map(why => label -> s"$hit; on the database: $why")
       }
     }
 
@@ -439,21 +459,20 @@ object SerialGroupSpec {
       * that does, as far as the calls go: a call through an interface (a repository trait) or one dispatched to an
       * override is not followed, so a spec off the database calls no app service that reaches it (reviewers check).
       */
-    private def onDatabaseFrom(internal: String, reached: Map[Method, (MethodInfo, Option[Method])]): Option[String] = {
+    private def onDatabaseFrom(internal: String, reached: Reached): Option[String] = {
       // the spec's code: a database API or a shared base or fixture, called or used (an object named, a type, not)
       def touches(r: Ref) = r match {
         case _: TypeUse | _: Text | FieldUse(_, "MODULE$") => false
         case _                                             => DatabaseApis.exists(r.owner.startsWith) ||
             SharedOnDatabase.exists(s => r.owner == s || r.owner.startsWith(s + "$"))
       }
-      def first(through: ClassRefs.Reach, in: Map[Method, (MethodInfo, Option[Method])],
-          hit: MethodInfo => Option[Ref]) =
-        in.values.toSeq.sortBy(_._1.method.show).iterator.flatMap { case (info, _) =>
-          hit(info).map(r => (through.path(in, info.method).map(_.show) :+ describe(r)).mkString(" -> "))
-        }.nextOption()
+      // the first method with a hit, by name (as the facilities' hits)
+      def firstPath(through: ClassRefs.Reach, in: Reached, hit: MethodInfo => Option[Ref]) =
+        in.values.iterator.flatMap { case (info, _) => hit(info).map(info -> _) }.toSeq.sortBy(_._1.method.show)
+          .headOption.map { case (info, r) => pathOf(through, in, info, describe(r)) }
       reach.lineage(internal).find(c => Shared(c)).map(c => s"extends ${c.replace('/', '.')}")
-        .orElse(first(reach, reached, _.refs.find(touches)))
-        .orElse(first(appReach, appReach.from(roots(internal)),
+        .orElse(firstPath(reach, reached, _.refs.find(touches)))
+        .orElse(firstPath(appReach, appReach.from(roots(internal)),
           info => if (appClasses.contains(info.method.owner)) info.refs.find(AppDatabaseWork) else None))
     }
 
