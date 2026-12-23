@@ -19,6 +19,10 @@ on:
         description: The number of forked test JVMs (testing practices §8.5)
         required: false
         default: '3'
+      specs_in_flight:
+        description: Specs at once in each fork, 1 for one after another (testing practices §8.5, specs in flight)
+        required: false
+        default: '1'
 
 # Read-only token. Fork PRs get a read-only one anyway; this keeps same-repo PRs the same.
 permissions:
@@ -214,7 +218,8 @@ jobs:
         # runner) runs out of heap at 512m. The check script keeps the full output in target/checks/
         # and prints a bounded summary; the full log is uploaded below. build.sbt forwards
         # -Dwlxjury.test.mariadb-image to the forked test JVMs (SharedTestDb.Image). The specs run in
-        # TEST_FORKS forked JVMs at once, each with its own MariaDB container (testing practices §8.5;
+        # TEST_FORKS forked JVMs at once, each with its own MariaDB container, and SPECS_IN_FLIGHT specs
+        # at once in each (testing practices §8.5;
         # the default would be 1 on the runner's 4 cores; the choice and its times: the test build
         # cost plan's §12). Gatling/compile compiles the simulations, which Test/compile leaves out
         # (build.sbt), so that they stay checked.
@@ -222,12 +227,17 @@ jobs:
           python3 scripts/agent-check.py --timeout 0 --
           sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 "-Dwlxjury.test.mariadb-image=$MARIADB_IMAGE"
           "-Dwlxjury.query-plans=$QUERY_PLANS" "-Dwlxjury.test.forks=$TEST_FORKS"
+          "-Dwlxjury.test.specs-in-flight=$SPECS_IN_FLIGHT"
           'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")'
           Test/compile Gatling/compile test
         env:
           MARIADB_IMAGE: ${{ matrix.mariadb }}
           # 3 forks on the runner's 4 cores (a manual run may choose)
           TEST_FORKS: ${{ inputs.test_forks || '3' }}
+          # 1, one spec at a time in each fork, as the build's default; a manual run may choose more
+          # (the parallel-tests plan's specs-ab, CI's cells). The build refuses anything but a whole
+          # number of at least 1, and caps it at the runner's cores.
+          SPECS_IN_FLIGHT: ${{ inputs.specs_in_flight || '1' }}
           QUERY_PLANS: ${{ steps.plans.outputs.run }}
 
       # Where the tests reached each MariaDB container (testing practices §2.2a): its [test-db]
