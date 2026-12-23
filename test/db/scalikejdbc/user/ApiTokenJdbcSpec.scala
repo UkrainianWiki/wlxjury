@@ -11,6 +11,7 @@ import testkit.Unique
 
 import java.sql.SQLException
 import java.time.temporal.ChronoUnit
+import scala.util.Try
 
 /** Personal API tokens (V75, [[ApiTokenJdbc]], [[ApiTokenService]]): only the hash is stored,
   * and a token lets its user in only while it is well-formed, known, neither revoked nor
@@ -140,6 +141,15 @@ class ApiTokenJdbcSpec extends ScopedDbSpec with ThrownExpectations {
       ApiTokenJdbc.revoke(id, alice.getId) must beTrue
       ApiTokenJdbc.revoke(id, alice.getId) must beFalse
       ApiTokenJdbc.find(id).get.revoked must beTrue
+    }
+
+    "take only the scopes the app knows, byte for byte (V110's api_token_scope_chk)" in {
+      val user = newUser("alice")
+      val id = tokenId(TestData.createApiToken(user.getId, "cli", Some(90)))
+      def accepted(scopes: Seq[String]): Seq[String] =
+        scopes.filter(scope => Try(sql"UPDATE api_token SET scope = $scope WHERE id = $id".update.apply()).isSuccess)
+      accepted(Seq("local_read", "full")) === Seq("local_read", "full")
+      accepted(Seq("Full", "local_read ", "read", "")) must beEmpty
     }
   }
 }

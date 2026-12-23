@@ -275,7 +275,9 @@ object SharedTestDb {
       dockerImageName = DockerImageName.parse(Image),
       dbName = "wlxjury",
       dbUsername = "WLXJURY_DB_USER",
-      dbPassword = "WLXJURY_DB_PASSWORD"
+      dbPassword = "WLXJURY_DB_PASSWORD",
+      // a mapper's column names from this database only, not the migration specs' scratch ones (CurrentDatabaseColumnsSpec)
+      urlParams = Map("nullDatabaseMeansCurrent" -> "true")
     ))
     TestDocker.start("the test database", container)
     // a failure after the start (Flyway, the pool) stops the container: `started` keeps the

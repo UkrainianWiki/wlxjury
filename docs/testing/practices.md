@@ -841,7 +841,12 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `LogCapture.ids` and `onThread`, and `Statements.onThread` are not (§2.6a);
 - **a reset of logback** (`LoggerContext.reset`, as an app's start resets it): every logger's level and appender;
 - **a database, a container or a pool of its own** (the migration specs, `SchemaBaselineSpec`, the Docker and
-  Gatling smoke specs);
+  Gatling smoke specs). Not `FlywayUpgradeSpec`: its DDL, root connections and dumps are on databases of its own
+  on the fork's server, which no spec outside the group reads, and it uses neither the default pool nor a Play app,
+  so `SerialGroupSpec.Beside` lists it with those three facilities, the only ones it may reach (run at 4 specs in
+  flight beside 80 others, twice, 2026-12-23; its scratch tables are named as the app's, so the tests' URL says
+  `nullDatabaseMeansCurrent=true`, db §5.6a). `TimestampDefaultsMigrationSpec` reaches the same facilities and
+  stays in the group for now: a follow-up treats the two alike;
 - **a Commons fake with a `maxIdsPerRequest` of its own whose requests the spec counts:** the shared app batches by
   the smallest limit of the fakes registered at the time (§2.6), so another example's fake beside it changes the
   count;
@@ -1129,7 +1134,8 @@ the way production's was, not only on a fresh one: `FlywayUpgradeSpec` (a 9.16.3
 database upgraded by Flyway 13 equals a fresh one). It uses its own databases on the shared
 server, dropped after (db §8.4, §9.2). A one-time data migration's spec is deleted once
 production has run it; a guard the migration added that the app relies on stays, in its table's
-DAO spec (db §8.8). *Why:* B44 passed on fresh databases and could not have
+DAO spec (db §8.8). `FlywayUpgradeSpec`'s per-migration checks go when a later release that
+migrates is deployed (workflow §7.4). *Why:* B44 passed on fresh databases and could not have
 migrated production's history (`docs/plans/2026-11-03-flyway.md` §1).
 
 **4.5 Query plan checks.** `QueryPlanSpec` (`test/plans/`,

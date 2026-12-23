@@ -626,7 +626,13 @@ rename it if the release slips to a later month). Releasing:
    (§7.3), and the next PR to master sets the next snapshot:
    `26.12-SNAPSHOT`, or `26.11.1-SNAPSHOT` if another deploy is planned in the same month. Never
    leave `26.11-SNAPSHOT` after `26.11` ships: a snapshot names the release still to come, and
-   later builds would read as older than the deployed `26.11`.
+   later builds would read as older than the deployed `26.11`;
+4. after the deploy of a release that migrates the database, a PR to master deletes from
+   `db.migrations.FlywayUpgradeSpec` the per-migration checks of the migrations before the
+   release's first, keeping the release's own and the unreleased ones (a guard the app relies on
+   moves to its table's DAO spec first, [db](../db/practices.md) §8.8). *Why:* a migration's
+   rollback SQL is needed only to undo the latest release that migrated, and each check costs every
+   test run a database of its own. *Example:* 26.12.1 (V116–V123) let V84–V115's checks go.
 
 The release artifact is the ZIP (`sbt dist`); there are no Debian or RPM packages (dropped
 2026-11-04). Builds before the scheme are `0.13-…` and keep their names; `26.11` sorts after

@@ -9,7 +9,8 @@ import scala.collection.concurrent.TrieMap
 
 /** The serial group in step with the code (testing practices §2.7): a spec whose code reaches a facility only a
   * serial spec may use extends [[SerialGroup]], and a spec that extends it reaches one, or is listed in
-  * [[SerialGroupSpec.Unseen]] with what the scan can't see. Read from the compiled test classes' bytecode
+  * [[SerialGroupSpec.Unseen]] with what the scan can't see; a spec outside it whose facilities no other spec sees is
+  * listed in [[SerialGroupSpec.Beside]] with those facilities and why. Read from the compiled test classes' bytecode
   * ([[ClassRefs]]), never from the sources: from each spec's own code (its class, its nested and anonymous classes,
   * its companion and the test classes it extends) through the calls into the other test classes, as far as the
   * shared bases and fixtures ([[SerialGroupSpec.Shared]]), whose use of the facilities is the cleanup between
@@ -28,8 +29,10 @@ class SerialGroupSpec extends Specification {
 
   "the serial group" should {
 
-    "hold every spec that reaches a facility only a serial spec may use" in {
-      val unmarked = specs.filterNot(scan.marked).map(s => s -> scan.facilities(s)).filter(_._2.nonEmpty).toMap
+    "hold every spec that reaches a facility only a serial spec may use, but those listed beside it" in {
+      val unmarked = specs.filterNot(scan.marked)
+        .map(s => s -> (scan.facilities(s) -- Beside.get(s).map(_._1).getOrElse(Set.empty[String])))
+        .filter(_._2.nonEmpty).toMap
       show(unmarked.map { case (s, f) => s -> f.toSeq.map { case (label, path) => s"$label ($path)" } }) must beEmpty
     }
 
@@ -42,6 +45,13 @@ class SerialGroupSpec extends Specification {
       val stale = Unseen.keys.toSeq.filter { s =>
         !specs.contains(s) || !scan.marked(s) || scan.facilities(s).nonEmpty
       }
+      stale.sorted must beEmpty
+    }
+
+    "list beside it only specs outside it that reach a facility, each a facility the scan finds in it" in {
+      val stale = Beside.toSeq.filter { case (s, (allowed, _)) =>
+        !specs.contains(s) || scan.marked(s) || allowed.isEmpty || !allowed.subsetOf(scan.facilities(s).keySet)
+      }.map(_._1)
       stale.sorted must beEmpty
     }
 
@@ -132,6 +142,20 @@ object SerialGroupSpec {
     "db.scalikejdbc.round.files.RoundImageCountsSpec" ->
       ("counts the loads of RoundImageCounts, the JVM's, and empties it: every other example's start empties it too " +
         "(SharedTestDb.resetCaches)")
+  )
+
+  /** The specs outside the group though the scan finds facilities in them: each with those facilities, the only
+    * ones it may reach (another one, and the guard puts it back in the group), and why no other spec sees them.
+    */
+  private val Beside: Map[String, (Set[String], String)] = Map(
+    "db.migrations.FlywayUpgradeSpec" -> (
+      Set(Facility.OwnConnection.label, Facility.Ddl.label, Facility.OwnServer.label),
+      "its DDL, root connections and dumps are on databases of its own (fw_*) on the fork's server, which no other " +
+        "spec reads (the specs that read the server's state are in the group); it neither swaps the default pool nor " +
+        "starts a Play app (Migrations.onStart only). Its databases hold tables named as the app's, which the tests' " +
+        "account can't see (its grants) and a column read as root would without nullDatabaseMeansCurrent=true in the " +
+        "URL (SharedTestDb, CurrentDatabaseColumnsSpec)"
+    )
   )
 
   /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a

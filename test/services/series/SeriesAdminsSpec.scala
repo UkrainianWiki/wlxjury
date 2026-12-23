@@ -11,12 +11,14 @@ import testkit.TestData
 import testkit.Unique
 
 import java.time.{Instant, Year}
+import scala.util.Try
 
 /** Series admins (contest series plan §3.3, §6; CY-2): who may be granted and by whom (CA19, CA22),
   * root-only re-grant and revoke, the chained revoke along `granted_by` on a three-level chain,
   * the start year (CA20: its default, the granter's bounds, root's later change), the contests a
   * grant reaches for the account rules (CA17), protection, COI, and what a join or a retirement
-  * does to grants. Committed rows: the service runs its own transactions.
+  * does to grants, and the database's key of one live grant per account and series (V112). Committed rows: the
+  * service runs its own transactions.
   */
 class SeriesAdminsSpec extends DbSpec {
 
@@ -53,6 +55,20 @@ class SeriesAdminsSpec extends DbSpec {
     SeriesAdminJdbc.findBySeries(seriesId).filter(g => g.userId == user.getId && !g.revoked).map(_.id).head
 
   "a grant" should {
+
+    "be one live grant per account and series in the database too (series_admin_live_grant_uidx)" in {
+      val r = root
+      val (sid, Seq(c)) = seriesWith(r, thisYear)
+      val a = member("a", c)
+      def grant() = Try(
+        sql"""INSERT INTO series_admin (series_id, user_id, admin_from_year, granted_by)
+              VALUES ($sid, ${a.getId}, $thisYear, ${r.getId})""".update.apply()
+      )
+      (grant() must beSuccessfulTry) and (grant() must beFailedTry) and {
+        sql"UPDATE series_admin SET revoked_at = NOW(3) WHERE series_id = $sid AND user_id = ${a.getId}".update.apply()
+        grant() must beSuccessfulTry
+      }
+    }
 
     "be root's or a series admin's of the series, to an active member, never to a non-member, deleted, root, self or existing grantee" in {
       val r = root
