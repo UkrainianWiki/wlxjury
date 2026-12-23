@@ -701,8 +701,11 @@ app's examples at once that is two connections an example, more than the pool's 
 can't see it. So `testkit.ScopedAppDbSpec` refuses it: the specs' pools count the connections each thread holds
 (`HikariTestPool.heldOnThread`, a borrowed connection until it is closed), and the base's `call`, which Play's `route`
 goes through, fails with "an example of a ScopedAppDbSpec calls the app while its thread holds a connection" when the
-example's thread holds one (`testkit.HeldConnectionCallSpec`). The fix is to commit first, then call the app. Only the
-spec's own `route` and `call` are checked (a helper object's `Helpers.route` is not), and only on the converted base:
+example's thread holds one (`testkit.HeldConnectionCallSpec`), naming how many it holds and, with
+`-Dwlxjury.test.pool-peak=true`, where each was borrowed. The fix is to commit first, then call the app. The check runs
+at the call, when the request is sent, not while the example waits for the answer (`status(...)`): a connection borrowed
+on the example's thread after the call is the nesting guard's to see. Only the spec's own `route` and `call` are
+checked (a helper object's `Helpers.route` is not), and only on the converted base:
 the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
@@ -1109,7 +1112,8 @@ every job whose subject id is the round's id, which a contest's or an account's 
 1,000,000, §2.1a). Beside them, at 4 specs in flight, `RoundRulesPageSpec` (still on `AppDbSpec`) failed 3 examples
 whose "nothing changed" snapshot of a round saw `counts_gen_done` move: the counts' recount writes it for every dirty
 round, and another spec in flight runs it for the whole database (`RoundCountsRecompute.untilClean`); its snapshots now
-leave that column out, which no save writes.
+compare that column apart: no save writes it and the recount only raises it, at most to the round's `counts_gen` (still
+compared), so it is reported when it goes back or passes `counts_gen`.
 
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
 and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in

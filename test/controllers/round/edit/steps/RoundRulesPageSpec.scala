@@ -796,16 +796,18 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
     * counts' recount writes it for every round whose counts are dirty, and another spec in flight runs that recount
     * for the whole database (`RoundCountsRecompute.untilClean`: `GroupedListSpec`, `RoundCountsVoteSpec`), so beside
     * one it moves between two snapshots of this example's round (the explicit-sessions plan's `parallel-specs`,
-    * package 3: 3 examples at 4 specs in flight). No save writes it, and the recount sets it at most to the round's
-    * `counts_gen` (still compared): it is a change here when it passes `counts_gen`, a write no recount makes.
+    * package 3: 3 examples at 4 specs in flight). No save writes it, and the recount only raises it, at most to the
+    * round's `counts_gen` (still compared): it is a change here when it goes back or passes `counts_gen`, writes no
+    * recount makes.
     */
   private def moved(before: Map[String, String], after: Map[String, String]): Set[String] = {
-    val pastGeneration = (for {
-      done <- after.get("counts_gen_done").flatMap(_.toLongOption)
-      gen <- after.get("counts_gen").flatMap(_.toLongOption)
-    } yield done > gen).getOrElse(false)
+    def long(m: Map[String, String], k: String) = m.get(k).flatMap(_.toLongOption)
+    val doneBefore = long(before, "counts_gen_done")
+    val doneAfter = long(after, "counts_gen_done")
+    val back = doneBefore.zip(doneAfter).exists { case (b, a) => a < b }
+    val pastGeneration = doneAfter.zip(long(after, "counts_gen")).exists { case (done, gen) => done > gen }
     (before.keySet ++ after.keySet).filter(k => k != "counts_gen_done" && before.get(k) != after.get(k)) ++
-      Option.when(pastGeneration)("counts_gen_done")
+      Option.when(back || pastGeneration || doneBefore.isDefined != doneAfter.isDefined)("counts_gen_done")
   }
 
   "File rules of a round given out, the fix round [F1, F3, F4, F5, F7, F9]" should {

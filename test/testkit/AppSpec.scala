@@ -1,6 +1,6 @@
 package testkit
 
-import db.scalikejdbc.{HikariTestPool, PlayTestDb}
+import db.scalikejdbc.{HikariTestPool, PlayTestDb, PoolPeak}
 import org.apache.pekko.stream.Materializer
 import play.api.http.Writeable
 import play.api.mvc.{EssentialAction, RequestHeader, Result}
@@ -77,13 +77,25 @@ abstract class ScopedAppDbSpec extends AppDbSpecBase with ExamplesAtOnce {
   */
 object AppCallCheck {
 
-  /** What the refusal of [[ScopedAppDbSpec.call]] says. */
+  /** What the refusal of [[ScopedAppDbSpec.call]] starts with; [[requireNoConnection]] adds the connections held and,
+    * with `PoolPeak` on, where each was borrowed.
+    */
   val HeldMessage: String =
     "an example of a ScopedAppDbSpec calls the app while its thread holds a connection of the shared pool (its own " +
       "DB.localTx, an AutoRollbackDb or a runner's session): the request borrows another on the app's threads; " +
       "commit first, then call the app (testing practices §2.4a)"
 
-  /** Fails when the current thread holds a connection of the shared pool. */
-  def requireNoConnection(): Unit =
-    if (HikariTestPool.heldOnThread > 0) throw new IllegalStateException(HeldMessage)
+  /** Fails when the current thread holds a connection of the shared pool. It runs at the call, when the request is
+    * sent: a connection the thread borrows after, while the example waits for the answer (`status(...)`), is not seen
+    * here (the nesting guard sees a second borrow on that thread).
+    */
+  def requireNoConnection(): Unit = {
+    val held = HikariTestPool.heldOnThread
+    if (held > 0) {
+      val where =
+        if (PoolPeak.enabled) PoolPeak.heldAt(Thread.currentThread()).map(at => s"borrowed at $at").mkString("; ")
+        else s"where: run with -D${PoolPeak.Property}=true"
+      throw new IllegalStateException(s"$HeldMessage; held on this thread: $held ($where)")
+    }
+  }
 }

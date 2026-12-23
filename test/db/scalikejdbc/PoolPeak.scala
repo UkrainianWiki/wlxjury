@@ -100,6 +100,16 @@ object PoolPeak {
     id
   }
 
+  /** Where `thread`'s connections held now were borrowed (its first frames in the app's or the tests' code), when
+    * sampling; else none.
+    */
+  def heldAt(thread: Thread): Seq[String] =
+    if (!enabled) Nil
+    else {
+      import scala.jdk.CollectionConverters._
+      holders.values.asScala.collect { case (t, at) if t eq thread => at }.toSeq
+    }
+
   // the borrows that waited for a connection at least WaitedMillis, and the longest wait (nanoseconds)
   private val WaitedMillis = 5
   private val waits = new AtomicInteger

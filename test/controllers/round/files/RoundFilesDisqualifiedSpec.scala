@@ -462,14 +462,14 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
           (redirectLocation(again2) must beSome(landing)) and
           // not "0 files disqualified": nothing changed, and why, whichever of the two it is
           (flash(again2).get("error") must beSome(staleText)) and (flash(again2).get("success") must beNone) and
-          (disqualified(round) === Seq(fx.p(2))) and
           (redirectLocation(staleRequalify) must beSome(landing)) and
           (flash(staleRequalify).get("error") must beSome(
             "Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
           (flash(staleRequalify).get("success") must beNone) and
           (redirectLocation(tooMany) must beSome(landing)) and
           (flash(tooMany).get("error") must beSome("Invalid value")) and
-          (voted(round) === Set(fx.p(1), fx.p(3)))
+          // read once every request above has answered: none of them changed the round's files
+          (disqualified(round) === Seq(fx.p(2))) and (voted(round) === Set(fx.p(1), fx.p(3)))
       }
     }
 

@@ -34,8 +34,11 @@ class HeldConnectionCallSpec extends ScopedAppDbSpec with ThrownExpectations {
 
     "be refused a call of the app inside its own transaction" in {
       testDbApp { implicit app =>
-        DB.localTx(_ => route(app, FakeRequest(GET, "/"))) must
-          throwAn[IllegalStateException](AppCallCheck.HeldMessage.take(40))
+        // the refusal names the connections the thread holds, so a leaked count is traceable
+        DB.localTx(_ => route(app, FakeRequest(GET, "/"))) must throwAn[IllegalStateException].like { case e =>
+          (e.getMessage must startWith(AppCallCheck.HeldMessage)) and
+            (e.getMessage must contain("held on this thread: 1 "))
+        }
       }
     }
 

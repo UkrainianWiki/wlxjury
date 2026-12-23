@@ -218,7 +218,12 @@ class RoundImagesReviewSpec extends ScopedAppDbSpec {
         val otherJobs = jobs(other.getId)
         (status(post(app, Some(fx.email("root")), distribute(round.getId))) === SEE_OTHER) and
           (Round.findById(round.getId).get.openToJurors must beTrue) and
-          { post(app, Some(fx.email("root")), distribute(other.getId)); jobs(other.getId) === otherJobs }
+          {
+            // answered before the jobs are counted: a refusal that queued one is seen
+            val refused = post(app, Some(fx.email("root")), distribute(other.getId))
+            (status(refused) === SEE_OTHER) and (flash(refused).get("error") must beSome) and
+              (jobs(other.getId) === otherJobs)
+          }
       }
     }
 
