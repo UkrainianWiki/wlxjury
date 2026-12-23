@@ -774,7 +774,8 @@ a deployment (`scripts/deployment/test_release_script.py`, the tag tests).
 
 **Rule.** Authentication attempts and costly per-request work are bounded per address,
 account or globally; a new unauthenticated or expensive endpoint gets a limit. The image proxy
-serves a stored file only at the widths the pages ask for (`LocalImageCacheService.servedWidths`);
+serves a stored file only at the widths the pages of either size scheme ask for
+(`LocalImageCacheService.servedWidths`), or at one already on disk, which costs no scaling;
 another is a 302 to the nearest (P5).
 
 **Example.** `PasswordHasher` (at most `bcrypt.maxConcurrent` hash computations at once; a
