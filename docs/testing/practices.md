@@ -1002,6 +1002,14 @@ probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagg
 an object or a class made, the shared app and DDL text without a database not flagged, threads without a
 database not flagged, and flagged on a database base, beside a call into a shared fixture and beside an app
 service whose code reaches the database two calls in, and the reason's checks.
+*Its cost* (`serial-guard-cost`, 2026-12-24): a read keeps one copy of each name and reference (`ClassRefs.Pool`;
+a call of `List.apply` is one object however many methods make it) and each class's methods and each method's
+references in arrays; each method's next steps and its hits are found once for all the specs, so the walk from each
+spec only follows them; and a spec is found from its parents in the bytecode, loading only the first one outside the
+test classes, never each test class. The guard's verdicts (each spec's facilities with their paths) stayed the same;
+alone in one fork it went from 7–13 s and about 165 MB live to 3–4 s and 75 MB, and after the 90 specs before it in
+its fork of 3 (384m) from 22–38 s, 37 full collections of a full heap, to 4–6 s. A change to the scan shows the full
+result unchanged: every spec's facilities and paths, and the probes', dumped before and after.
 
 **2.7a A spec says `sequential`, or why its examples may run at once** (enforced; the explicit-sessions plan's
 `parallel-specs`, `play-sequential`). specs2 runs a spec's examples at once unless the spec or a test class it
@@ -1571,7 +1579,8 @@ batches; before, its build held about 0.5 GB and set the heap at 768m (plan §12
 heap" and "The Gatling fixture in batches, the forks' heap in the build"). So a spec keeps what it builds large in
 itself, never in an `object` or another JVM-wide value: such a value stays to the fork's end, and every spec after
 it runs in what is left. Until 2026-12-23 the class scans of `SerialGroupSpec` and `ExamplesAtOnceSpec`
-(`ClassRefs.testClasses`, and the app's classes) held about 120 MB that way. With the forks of a refreshed
+(`ClassRefs.testClasses`, and the app's classes) held about 120 MB that way (now about 40 and 30 MB while their
+spec runs, §2.7's guard's cost). With the forks of a refreshed
 durations file, `ImageProxyWidthSpec`, whose image proxy holds about 100 MB for a moment, came after them in one
 fork and ran out of heap. Each spec now reads the classes itself, and they go with it:
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
@@ -1822,8 +1831,9 @@ story, and carries no tag.
   base run" when there is none, e.g. its summaries expired after 90 days), and a link to the run.
   The Coverage job writes `coverage-summary.json` (`coverage-summary.py --json`) as the artifact
   `coverage-summary-attempt-N`; `coverage-comment.yml`, a `workflow_run` workflow, reads it with
-  `scripts/coverage_comment.py`. That workflow is the only one with a write right
-  (`pull-requests: write`, for the comment; its `actions: read`, for the artifacts, only reads),
+  `scripts/coverage_comment.py`. That workflow is the only one with a write right on PRs
+  (`pull-requests: write`, for the comment; its `actions: read`, for the artifacts, only reads;
+  `master-red.yml` writes issues, workflow §6.6),
   so it never checks out or runs the PR's code: it checks out only its script, at the default
   branch, and refuses a summary that isn't exactly the format (known keys, a 40-hex SHA equal to
   the run's head, the run's PR, percentages from 0 to 100) or can't be decoded at all, and a run
