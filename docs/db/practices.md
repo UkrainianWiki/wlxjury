@@ -443,7 +443,7 @@ another level it writes nothing and logs `round_counts_skipped reason=isolation`
   neighbouring upserts can still deadlock: the criteria vote's upsert
   (`CriteriaRate.scala:63-64`) is why its sum is a plain read (`:65-69`).
 - **The vote moves' accepted limit: the duplicate check past an entry not purged yet.** It is the locks a vote move
-  takes outside its own rounds (accepted, 2026-12-07; master has it too; no statement can avoid it while a vote moves
+  takes outside its own rounds (accepted, 2026-12-07; widened by the maintainer 2026-12-23 to the separator case below, so to any insert of a key that is a leaf page's separator; master has it too; no statement can avoid it while a vote moves
   between two tables with the key `(page_id, jury_id, round_id)`):
   - **When.** A vote is inserted into `vote` (a move back) or into `vote_aside` (a move aside) while an entry of its
     key in the unique index is still marked deleted: the same vote was moved the other way and InnoDB's purge has
@@ -463,7 +463,8 @@ another level it writes nothing and logs `round_counts_skipped reason=isolation`
     of round 2 waited for an entry of `vote`'s key the first's `INSERT` check held. No vote is lost: the victim is
     rolled back whole and retried (`JobScheduler`'s transient retry, `WriteTx`).
   - **Also with nothing marked deleted, at a leaf page's separator** (found 2026-12-22, `VoteMovesLockSpec`'s CI
-    failures). Where the vote's entry was the first of a leaf page of the unique key when InnoDB split the page there,
+    failures; accepted as part of this limit by the maintainer 2026-12-23: the waits are short, a deadlock's victim is
+    rerun whole, and neither way out below is built for it). Where the vote's entry was the first of a leaf page of the unique key when InnoDB split the page there,
     the parent keeps its key as that page's separator after the entry is moved and purged. An insert of the same key
     matches the separator on every column of the key, so InnoDB checks for a duplicate though there is none: from the
     previous page's end, shared next-key locks on that page's supremum and on the page's first entry now (the same
