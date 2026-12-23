@@ -443,6 +443,45 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
           person("Z", Unique.email("z", "example.org"), Some(contestId)))._1) must contain("rebalance")
       }
     }
+
+    "be refused only by a round_rebalance adding either account: a reassign or a quorum change (no add) in any contest refuses nothing" in {
+      testDbApp { implicit app =>
+        val ac = adminContest(named = true, jurors = Seq("K", "J"))
+        val (admin, k, j, contestId) = (ac.admin, ac.juror("K"), ac.juror("J"), ac.contest.getId)
+        val otherId = newContest().getId
+        val y = person("Y", Unique.email("y", "example.org"), Some(otherId))
+        val r = roundOf(otherId)
+        def queue(params: String): Long =
+          sql"""INSERT INTO job (kind, contest_id, status, params, state, attempts, created_at)
+                VALUES (${RoundRebalanceHandler.Kind}, $otherId, 'queued', $params, '{}', 0, NOW(3))"""
+            .updateAndReturnGeneratedKey()
+        // another contest's reassign and quorum change (no params.add) and an add of another account
+        val others = Seq(
+          queue(s"""{"roundId": ${r.getId}, "from": ${y.getId}, "receivers": [], "by": ${admin.getId}}"""),
+          queue(s"""{"roundId": ${r.getId}, "action": "quorum", "from": 2, "to": 3, "by": ${admin.getId}}"""),
+          queue(s"""{"roundId": ${r.getId}, "add": ${y.getId}, "by": ${admin.getId}}"""))
+        val addingK = queue(s"""{"roundId": ${r.getId}, "add": ${k.getId}, "by": ${admin.getId}}""")
+        // the fork's later specs see no queued work of this example (its rows stay, testing practices §2.1a)
+        try {
+          AccountJoinJdbc.rebalancesAdding(Seq(k.getId, j.getId)) === Seq(addingK)
+          val refused = preview(admin, Some(contestId), Seq(k, j), Some(k))
+          status(refused) === OK
+          contentAsString(refused) must contain(
+            s"A juror is being added to a round with one of these accounts (job $addingK)")
+          // the add done: the preview and the start go through, the reassign and the quorum change still queued
+          sql"UPDATE job SET status = ${JobStatus.Done} WHERE id = $addingK".update()
+          AccountJoinJdbc.rebalancesAdding(Seq(k.getId, j.getId)) must beEmpty
+          val page = preview(admin, Some(contestId), Seq(k, j), Some(k))
+          status(page) === OK
+          contentAsString(page) must not(contain("A juror is being added to a round"))
+          status(start(admin, Some(contestId), k, j, signatureOf(contentAsString(page), j))) === SEE_OTHER
+          joinJobs(k, j).map(_.status) === Seq(JobStatus.Done)
+          stored(j).deletedAt must beSome
+        } finally
+          sql"UPDATE job SET status = ${JobStatus.Cancelled} WHERE id IN (${others :+ addingK}) AND status = ${JobStatus.Queued}"
+            .update(): Unit
+      }
+    }
   }
 
   // ── the job ────────────────────────────────────────────────────────────────

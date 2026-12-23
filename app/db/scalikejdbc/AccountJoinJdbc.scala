@@ -66,14 +66,20 @@ object AccountJoinJdbc {
   def retiring(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
     holding(ids).map(_.joinedId).toSet.intersect(ids.toSet)
 
-  /** The queued or running `round_rebalance` jobs that add one of `ids` (`params.add`). */
+  /** The queued or running `round_rebalance` jobs that add one of `ids` (`params.add`), ascending (sorted here, so
+    * the query keeps its access by `job_status_kind_idx`). A reassign or a quorum change of that kind has no `add`:
+    * its NULL matches no id in the query's filter (read as a number, it failed the join's preview and start while one
+    * was queued or running in any contest).
+    */
   def rebalancesAdding(ids: Seq[Long])(implicit session: DBSession): Seq[Long] =
     if (ids.isEmpty) Nil
     else {
       val active = JobStatus.active.toSeq.sorted
-      sql"""SELECT id, CAST(JSON_VALUE(params, ${AddPath}) AS UNSIGNED) FROM job
-            WHERE status IN ($active) AND kind = ${RoundRebalanceHandler.Kind}"""
-        .map(rs => rs.long(1) -> rs.long(2)).list.apply().collect { case (job, add) if ids.contains(add) => job }
+      val distinct = ids.distinct
+      sql"""SELECT id FROM job
+            WHERE status IN ($active) AND kind = ${RoundRebalanceHandler.Kind}
+              AND CAST(JSON_VALUE(params, ${AddPath}) AS UNSIGNED) IN ($distinct)"""
+        .map(_.long(1)).list.apply().sorted
     }
 
   /** The rounds where the account has a `vote`, `vote_aside` or `round_user` row, ascending
