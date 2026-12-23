@@ -289,7 +289,9 @@ contests; an organizer; a root account) and the job's restart and Retry cases.
   admin, not a member of (or invited to) the contest the join is done from, shown as its own
   reason); either account in another join (queued, running, or failed: a failed join holds its
   accounts until its Retry or, before its first round step, its Cancel); a queued or running
-  `round_rebalance` adding either; a round of either with `distributing` (being created, in
+  `round_rebalance` adding either (its `params.add`, matched in the query: a reassign or a quorum
+  change has none and refuses nothing; until 2026-12-23 reading one failed the preview and the
+  start with a 500, a finding of #566); a round of either with `distributing` (being created, in
   review, a failed creation) or a job holding its key; a round job in the joined account's
   contests (A-4's M4 rule, which the retirement in the last step applies).
 - **Steps:** "start" (both users rows; both accounts' sessions ended, API tokens revoked; the
