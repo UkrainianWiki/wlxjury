@@ -1115,6 +1115,10 @@ round, and another spec in flight runs it for the whole database (`RoundCountsRe
 compare that column apart: no save writes it and the recount only raises it, at most to the round's `counts_gen` (still
 compared), so it is reported when it goes back or passes `counts_gen`.
 
+**Converted** beside the package: `controllers.round.edit.form.RoundUploadDatesSpec`, once out of the serial group
+(its printed count of a request's statements, never asserted, dropped: the explicit-sessions plan's `parallel-specs`,
+`upload-dates-count`); its examples' contests, rounds, accounts, Commons page ids and titles were its own already.
+
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
 and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in
 the body of it or of a test class it extends: a constructor, a trait's or an object's initialiser, or an acceptance

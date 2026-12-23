@@ -19,7 +19,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, AuthzCast, RulesSection, Unique}
+import testkit.{AuthzCast, RulesSection, ScopedAppDbSpec, Unique}
 
 import java.time.{Instant, LocalDate}
 
@@ -31,7 +31,7 @@ import java.time.{Instant, LocalDate}
   * files", the fill and a re-apply; a list's files get their dispositions; a contest's later change never
   * changes a saved round; a round without a rule is filled as before.
   */
-class RoundUploadDatesSpec extends AppDbSpec {
+class RoundUploadDatesSpec extends ScopedAppDbSpec {
 
   // May 2026 in Kyiv is UTC+3: the custom range 1–31 May is [30 April 21:00 UTC, 31 May 21:00 UTC)
   private val periodStart = Instant.parse("2026-04-30T21:00:00Z")
