@@ -80,21 +80,37 @@ object Global {
   /** A thumbnail's url: on this server, through the image proxy ([[ImageProxyController]]). */
   val thumbUrl: (Image, Int, Int) => String = legacyThumbUlr
 
-  def resizeTo(info: Image, resizeToWidth: Int, resizeToHeight: Int): String = {
-    val px = info.resizeTo(resizeToWidth, resizeToHeight)
-    resizeToPx(info, resizeToHeight, px)
-  }
+  def resizeTo(info: Image, resizeToWidth: Int, resizeToHeight: Int): String =
+    resizeTo(info, resizeToWidth, resizeToHeight, ThumbSizes.Legacy)
 
-  def resizeTo(info: Image, resizeToHeight: Int): String = {
-    val px = info.resizeTo(resizeToHeight)
-    resizeToPx(info, resizeToHeight, px)
-  }
+  def resizeTo(info: Image, resizeToHeight: Int): String = resizeTo(info, resizeToHeight, ThumbSizes.Legacy)
 
-  /** The thumbnail of the image shown `shownPx` wide, at [[thumbnailPx]] of that: as
-    * [[thumbnailWidths]] has it; the file itself if it is no wider (unless only thumbnails show it).
+  /** The thumbnail of the image fitted into a `resizeToWidth` × `resizeToHeight` box, in the `sizes` scheme
+    * ([[schemePx]]).
     */
-  private def resizeToPx(info: Image, resizeToHeight: Int, shownPx: Int) = {
-    val px = thumbnailPx(shownPx)
+  def resizeTo(info: Image, resizeToWidth: Int, resizeToHeight: Int, sizes: ThumbSizes): String =
+    resizeToPx(info, resizeToHeight, info.resizeTo(resizeToWidth, resizeToHeight), sizes)
+
+  /** The thumbnail of the image `resizeToHeight` high, in the `sizes` scheme ([[schemePx]]). */
+  def resizeTo(info: Image, resizeToHeight: Int, sizes: ThumbSizes): String =
+    resizeToPx(info, resizeToHeight, info.resizeTo(resizeToHeight), sizes)
+
+  /** The width the thumbnail of the image shown `shownPx` wide is asked for in the `sizes` scheme: in the legacy
+    * scheme [[thumbnailPx]] of it, as [[thumbnailWidths]] has it; in the standard one the narrowest of the file's
+    * [[standardWidths]] at least that wide, else its widest, which the browser scales up.
+    */
+  def schemePx(info: Image, shownPx: Int, sizes: ThumbSizes): Int = sizes match {
+    case ThumbSizes.Legacy   => thumbnailPx(shownPx)
+    case ThumbSizes.Standard =>
+      val widths = standardWidths(info.width, info.height)
+      widths.find(_ >= shownPx).getOrElse(widths.last)
+  }
+
+  /** The thumbnail of the image shown `shownPx` wide, at [[schemePx]] of that; the file itself if it is no wider
+    * (unless only thumbnails show it).
+    */
+  private def resizeToPx(info: Image, resizeToHeight: Int, shownPx: Int, sizes: ThumbSizes = ThumbSizes.Legacy) = {
+    val px = schemePx(info, shownPx, sizes)
     if (px < info.width || info.thumbnailOnly) {
       thumbUrl(info, px, resizeToHeight)
     } else {
@@ -102,9 +118,19 @@ object Global {
     }
   }
 
-  def srcSet(image: Image, resizeToWidth: Int, resizeToHeight: Int): String = {
-    s"${resizeTo(image, (resizeToWidth * 1.5).toInt, (resizeToHeight * 1.5).toInt)} 1.5x, ${resizeTo(image, resizeToWidth * 2, resizeToHeight * 2)} 2x"
-  }
+  def srcSet(image: Image, resizeToWidth: Int, resizeToHeight: Int): String =
+    srcSet(image, resizeToWidth, resizeToHeight, ThumbSizes.Legacy)
+
+  /** The image's thumbnails at 1.5 and 2 times the `resizeToWidth` × `resizeToHeight` box, in the `sizes` scheme. */
+  def srcSet(image: Image, resizeToWidth: Int, resizeToHeight: Int, sizes: ThumbSizes): String =
+    s"${resizeTo(image, (resizeToWidth * 1.5).toInt, (resizeToHeight * 1.5).toInt, sizes)} 1.5x, " +
+      s"${resizeTo(image, resizeToWidth * 2, resizeToHeight * 2, sizes)} 2x"
+
+  /** The image's thumbnails `resizeToHeight` high at 1.5 and 2 times that, in the `sizes` scheme: the binary
+    * gallery's.
+    */
+  def heightSrcSet(image: Image, resizeToHeight: Int, sizes: ThumbSizes): String =
+    s"${resizeTo(image, (resizeToHeight * 1.5).toInt, sizes)} 1.5x, ${resizeTo(image, resizeToHeight * 2, sizes)} 2x"
 
   /** [[srcSet]] of a file deleted on Commons: only the sizes the cache keeps, those narrower
     * than the file ([[services.LocalImageCacheService]]), as the file itself is gone. Empty

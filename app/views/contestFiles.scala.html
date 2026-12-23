@@ -50,7 +50,7 @@
             @* unitegallery reads alt as html (the tiles' text panels insert it with .html()): the
                title escaped once more, as gallery.scala.html's caption *@
             <img alt="@play.twirl.api.HtmlFormat.escape(file.image.title).body"
-                src="@Global.resizeTo(file.image, Global.gallerySizeY)"
+                src="@Global.resizeTo(file.image, Global.gallerySizeY, view.thumbSizesOf(file.deletedAt.isDefined))"
                 data-image="@Global.largeImage(file.image).src"
                 data-width="@file.image.width"
                 data-height="@file.image.height"

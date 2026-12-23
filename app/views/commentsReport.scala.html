@@ -192,8 +192,8 @@
                 <a class="wlx-comments-thumb" href="@list.largeUrl(file.pageId)" tabindex="-1" aria-hidden="true">
                     @* width and height: the file's, so that the box (main.css: 200 px wide) is kept
                        before the lazy image loads, and file-anchor.js measures the rows as they end up *@
-                    <img alt="" loading="lazy"@if(file.image.width > 0 && file.image.height > 0) { width="@file.image.width" height="@file.image.height"} src="@Global.resizeTo(file.image, Global.gallerySizeX, Global.gallerySizeY)"
-                    srcset="@Global.srcSet(file.image, Global.gallerySizeX, Global.gallerySizeY)">
+                    <img alt="" loading="lazy"@if(file.image.width > 0 && file.image.height > 0) { width="@file.image.width" height="@file.image.height"} src="@Global.resizeTo(file.image, Global.gallerySizeX, Global.gallerySizeY, list.thumbSizes)"
+                    srcset="@Global.srcSet(file.image, Global.gallerySizeX, Global.gallerySizeY, list.thumbSizes)">
                     @if(file.image.isVideo) {@snippets.videoMark()}
                 </a>
                 <div class="wlx-comments-main">

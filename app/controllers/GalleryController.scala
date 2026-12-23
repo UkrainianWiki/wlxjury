@@ -217,7 +217,7 @@ class GalleryController @Inject() (
                 ContestJuryJdbc.findById(round.contestId).fold[() => Result](() =>
                   NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
                 ) { contest =>
-                  val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
+                  val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead).withThumbSizes
                   at.fold(
                     page => {
                       val shown = galleryOf(user, list, page, rounds, contest)
@@ -871,7 +871,8 @@ class GalleryController @Inject() (
     else
       Right(ContestFilesView(contest.get, deletedOnly = deleted || maybeRound.isDefined, maybeRound,
         Some(region).filter(_ != "all"), chosenCountry, countries, coiFiles = coiFiles, author = chosenAuthor,
-        authorFiles = authorFiles, monument = chosenMonument, monumentFiles = monumentFiles))
+        authorFiles = authorFiles, monument = chosenMonument, monumentFiles = monumentFiles,
+        thumbSizes = ContestJuryJdbc.thumbSizes(contestId)))
   }
 
   private def notFoundPage(user: User, messageKey: String)(implicit request: RequestHeader): Result =
@@ -924,8 +925,16 @@ final case class ContestFilesView(
     filter: RoundsFilter = RoundsFilter.Default,
     // the review list's large view opened from Matching files' Disqualified tab (`back=dq`,
     // RoundReviewController.backOf): its way back to the list leads there; its previous, next and comment form keep it
-    back: Option[String] = None
+    back: Option[String] = None,
+    // the contest's thumbnail size scheme (ContestJuryJdbc.thumbSizes), which the page's thumbnails take, but a deleted
+    // file's: those of the legacy scheme, which its cache keeps
+    thumbSizes: ThumbSizes = ThumbSizes.Legacy
 ) {
+
+  /** The scheme of the file's thumbnails: the contest's ([[thumbSizes]]), the legacy one for a file deleted on
+    * Commons, whose cache keeps those.
+    */
+  def thumbSizesOf(deleted: Boolean): ThumbSizes = if (deleted) ThumbSizes.Legacy else thumbSizes
 
   /** The page is a round's review ([[RoundReviewController]]), not the contest's files. */
   def review: Boolean = reviewStatus.isDefined && round.isDefined

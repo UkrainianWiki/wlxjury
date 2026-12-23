@@ -2,7 +2,7 @@ package services
 
 import controllers.Global
 import controllers.Secured.{logValue => q}
-import db.scalikejdbc.{ImageJdbc, PoolTxRunner}
+import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, PoolTxRunner}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model._
@@ -441,9 +441,9 @@ class LocalImageCacheService(
         if (cur.running) cur else { shouldStart.set(true); cur.copy(running = true) }
       })
     if (!shouldStart.get()) return
-    Try(contestImages(contestId)) match {
-      case Success(images) => runDownload(contestId, images.filter(downloadable))
-      case Failure(ex)     =>
+    Try(contestDownload(contestId)) match {
+      case Success(Download(images, sizes)) => runDownload(contestId, images.filter(downloadable), sizes)
+      case Failure(ex)                      =>
         logger.warn(s"Failed to load images for contest $contestId", ex)
         progressMap.put(contestId, CacheProgress(0, 0, 0, running = false, failed = true))
     }
@@ -457,24 +457,28 @@ class LocalImageCacheService(
         if (cur.running) cur else { shouldStart.set(true); cur.copy(running = true) }
       })
     if (!shouldStart.get()) return
-    Try(roundImages(roundId)) match {
-      case Success(images) =>
+    Try(roundDownload(contestId, roundId)) match {
+      case Success(Download(images, sizes)) =>
         val filtered = images.filter(downloadable)
         // no images: a run that ended at once, 0 to download and 0 cached ("nothing to download")
         if (filtered.isEmpty)
           roundProgressMap.put(roundId, CacheProgress(0, 0, 0, running = false, startedAtMs = System.currentTimeMillis()))
-        else runDownloadForRound(contestId, roundId, filtered)
+        else runDownloadForRound(contestId, roundId, filtered, sizes)
       case Failure(ex) =>
         logger.warn(s"Failed to load images for round $roundId", ex)
         roundProgressMap.put(roundId, CacheProgress(0, 0, 0, running = false, failed = true))
     }
   }
 
-  private[services] def contestImages(contestId: Long): Seq[Image] =
-    PoolTxRunner.read(implicit s => ImageJdbc.findByContestId(contestId))
+  /** The contest's files and its size scheme, which "Download images locally" fills them at (it never switches it:
+    * the own-gallery plan's Q8), in one read.
+    */
+  private[services] def contestDownload(contestId: Long): Download =
+    PoolTxRunner.read(implicit s => Download(ImageJdbc.findByContestId(contestId), ContestJuryJdbc.thumbSizes(contestId)))
 
-  private[services] def roundImages(
-      roundId: Long): Seq[Image] = PoolTxRunner.read(implicit s => ImageJdbc.byRound(roundId))
+  /** The round's files and its contest's size scheme, as [[contestDownload]]. */
+  private[services] def roundDownload(contestId: Long, roundId: Long): Download =
+    PoolTxRunner.read(implicit s => Download(ImageJdbc.byRound(roundId), ContestJuryJdbc.thumbSizes(contestId)))
 
   private def downloadable(img: Image): Boolean =
     img.isImage && img.url.isDefined && img.width > 0 && img.height > 0
@@ -485,8 +489,8 @@ class LocalImageCacheService(
     runDownloadImpl(images, sizes, progressMap, contestId, s"Contest $contestId")
   }
 
-  private def runDownloadForRound(contestId: Long, roundId: Long, images: Seq[Image]): Future[Unit] =
-    runDownloadImpl(images, ThumbSizes.Legacy, roundProgressMap, roundId, s"Contest $contestId, Round $roundId")
+  private def runDownloadForRound(contestId: Long, roundId: Long, images: Seq[Image], sizes: ThumbSizes): Future[Unit] =
+    runDownloadImpl(images, sizes, roundProgressMap, roundId, s"Contest $contestId, Round $roundId")
 
   /** Caches the `sizes` scheme's filled widths of `images` ([[filledWidths]]), counting the progress in `tracker`. */
   private def runDownloadImpl(
@@ -957,6 +961,9 @@ object LocalImageCacheService {
     if (!ImageIO.write(img, "JPEG", out)) throw new NoJpegWriter(img.getType)
     out.toByteArray
   }
+
+  /** What a "Download images locally" run caches: the files, at the widths of their contest's scheme. */
+  private[services] final case class Download(images: Seq[Image], sizes: ThumbSizes)
 
   /** What Wikimedia serves for the image: `px` wide, at `url`, the file itself or not. */
   private final case class WikimediaSource(px: Int, url: Option[String], original: Boolean)

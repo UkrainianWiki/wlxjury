@@ -851,4 +851,51 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V127's rollback SQL after reopen (the script's last comment): the check and the column dropped. */
+  private val v127Rollback = Seq(
+    "ALTER TABLE contest_jury DROP CONSTRAINT IF EXISTS contest_jury_thumb_sizes_chk, DROP COLUMN IF EXISTS thumb_sizes",
+    "DELETE FROM flyway_schema_history WHERE version = '127'")
+
+  "V127's thumbnail size scheme of a contest" should {
+    "leave every contest legacy, take the two schemes and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "127").last
+      val previous = startAt(before, "fw_v127")
+      Using.resource(connect("fw_v127"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine'), " +
+              "(2, 'WLM', 2026, 'Ukraine')")))
+      flyway("fw_v127", production.copy(target = Some("127"))).migrate().success must beTrue
+      val once = schema("fw_v127")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("127"))
+      def schemes = Using.resource(connect("fw_v127"))(c =>
+        rows(c, "SELECT id, thumb_sizes FROM contest_jury ORDER BY id")(rs => (rs.getLong(1), rs.getString(2))))
+      val existing = schemes
+      def set(value: String) = Try(Using.resource(connect("fw_v127"))(c =>
+        run(c,
+          Seq(
+            s"UPDATE contest_jury SET thumb_sizes = $value WHERE id = 1"))))
+      // the last one 'legacy', so that the rerun below checks the rows as the migration left them
+      val taken = Seq("'standard'", "'legacy'").map(v => set(v).isSuccess)
+      (walked === tablesOnly(once)) and (history("fw_v127").map(_.split(" \\| ")(1)) === upTo("127")) and
+        (existing === List((1L, "legacy"), (2L, "legacy"))) and
+        (taken === Seq(true, true)) and
+        (set("'Standard'") must beFailedTry) and (set("'current'") must beFailedTry) and
+        (set("''") must beFailedTry) and (set("NULL") must beFailedTry) and
+        (schemes === List((1L, "legacy"), (2L, "legacy"))) and
+        {
+          Using.resource(connect("fw_v127"))(c => run(c, statements("V127__Contest_thumb_sizes.sql")))
+          tablesOnly(schema("fw_v127")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v127"))(c => run(c, v127Rollback))
+          (history("fw_v127").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v127")) === tablesOnly(previous)) and
+            (flyway("fw_v127", production.copy(target = Some("127"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v127")) === tablesOnly(once))
+        }
+    }
+  }
+
 }

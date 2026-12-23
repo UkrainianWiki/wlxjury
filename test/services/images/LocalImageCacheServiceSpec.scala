@@ -1,6 +1,7 @@
 package services
 package images
 
+import LocalImageCacheService.Download
 import com.typesafe.config.ConfigFactory
 import controllers.Global
 import org.apache.pekko.actor.ActorSystem
@@ -133,6 +134,14 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     files.filter(!_.exists()).foreach(f =>
       throw new AssertionError(s"File never appeared: ${f.getAbsolutePath}")
     )
+  }
+
+  /** Polls `progress` until a download has started and ended, or 10 s have passed; the last one read. */
+  private def finished(progress: => CacheProgress): CacheProgress = {
+    val deadline = System.nanoTime() + 10.seconds.toNanos
+    while ((progress.running || progress.startedAtMs == 0L) && System.nanoTime() - deadline < 0)
+      Thread.sleep(20)
+    progress
   }
 
   /** Minimal valid JPEG bytes for a synthetic image of given dimensions. */
@@ -662,7 +671,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val tmpDir = Files.createTempDirectory("round-cache-test").toFile
       // a round with no files, not the database's round 7
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
-        override private[services] def roundImages(roundId: Long) = Nil
+        override private[services] def roundDownload(contestId: Long, roundId: Long) = Download(Nil, ThumbSizes.Legacy)
       }
       Await.result(svc.unusedSizesCleanedUp, 30.seconds)
 
@@ -701,7 +710,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     "stop running, as failed, when the image query throws" in {
       val tmpDir = Files.createTempDirectory("contest-cache-query").toFile
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
-        override private[services] def contestImages(contestId: Long) = throw new IllegalStateException("no db")
+        override private[services] def contestDownload(contestId: Long) = throw new IllegalStateException("no db")
       }
 
       svc.startDownload(contestId = 5L)
@@ -785,8 +794,9 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     def withImages(images: Seq[Image], cached: Seq[Image])(body: LocalImageCacheService => Unit) = {
       val dir = Files.createTempDirectory("cache-counts").toFile
       val svc = new LocalImageCacheService(mkConfig(dir), system) {
-        override private[services] def contestImages(contestId: Long) = images
-        override private[services] def roundImages(roundId: Long) = images
+        override private[services] def contestDownload(contestId: Long) = Download(images, ThumbSizes.Legacy)
+        override private[services] def roundDownload(contestId: Long, roundId: Long) =
+          Download(images, ThumbSizes.Legacy)
         override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes) = Future.unit
       }
       Await.result(svc.unusedSizesCleanedUp, 30.seconds)
@@ -802,13 +812,6 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         try paths.iterator().asScala.toSeq.reverse.foreach(p => Files.deleteIfExists(p))
         finally paths.close()
       }
-    }
-
-    def finished(progress: => CacheProgress): CacheProgress = {
-      val deadline = System.currentTimeMillis() + 10000L
-      while ((progress.running || progress.startedAtMs == 0L) && System.currentTimeMillis() < deadline)
-        Thread.sleep(20)
-      progress
     }
 
     "count the images already cached when all are: nothing to download" in {
@@ -1558,7 +1561,16 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       * check that something was not written or asked for runs once they have run out (testing §7.2a).
       */
     def withSchemes[T](img: Image)(
-        body: (LocalImageCacheService, ConcurrentLinkedQueue[String], TrackingEc) => T): T = {
+        body: (LocalImageCacheService, ConcurrentLinkedQueue[String], TrackingEc) => T): T =
+      withWikimedia(img) { (port, paths) =>
+        val tasks = new TrackingEc
+        body(mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port), on = tasks), paths, tasks)
+      }
+
+    /** Runs `body` with the port of a Wikimedia that answers each thumbnail of `img` with an image of the width asked
+      * for (an original with the file's own), and the paths asked of it.
+      */
+    def withWikimedia[T](img: Image)(body: (Int, ConcurrentLinkedQueue[String]) => T): T = {
       val paths = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
@@ -1570,10 +1582,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         },
         5.seconds
       )
-      val tasks = new TrackingEc
-      try
-        body(mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(binding.localAddress.getPort), on = tasks), paths,
-          tasks)
+      try body(binding.localAddress.getPort, paths)
       finally Await.result(binding.unbind(), 5.seconds)
     }
 
@@ -1692,6 +1701,26 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
             (svc.allSizesCached(photo) must beFalse) and
             (paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(500))
         }
+      }
+    }
+
+    "be filled by Download images locally at the contest's scheme read with its files, for the contest and a round" in {
+      withWikimedia(photo) { (port, _) =>
+        // a service whose reads give the photo in a standard contest
+        def standard() = new LocalImageCacheService(mkConfig(mkTempDir(), maxAttempts = 1, Some(port)), system) {
+          override private[services] def contestDownload(contestId: Long) = Download(Seq(photo), ThumbSizes.Standard)
+          override private[services] def roundDownload(contestId: Long, roundId: Long) =
+            Download(Seq(photo), ThumbSizes.Standard)
+        }
+        val (contest, round) = (standard(), standard())
+        Await.result(contest.unusedSizesCleanedUp, 30.seconds)
+        Await.result(round.unusedSizesCleanedUp, 30.seconds)
+        contest.startDownload(1L)
+        round.startDownloadForRound(contestId = 1L, roundId = 2L)
+        Seq(finished(contest.progress(1L)), finished(round.progressForRound(2L))).map(p => (p.done, p.errors)) ===
+          Seq((1, 0), (1, 0)) and
+          (onDisk(contest, photo, legacy :+ 250 :+ 330) === Seq(500, 250, 330)) and
+          (onDisk(round, photo, legacy :+ 250 :+ 330) === Seq(500, 250, 330))
       }
     }
   }

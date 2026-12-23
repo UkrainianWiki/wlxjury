@@ -203,7 +203,8 @@ last to the same index for the vote-time orders (2–4x faster on production's c
 **3.4 Counts are cached or precomputed, not recounted per view.** `RoundImageCounts` (images
 per round) and `RegionCountCache` (a category's region counts) are invalidated *after*
 commit by the writers that change them, with a version check against a load racing the
-commit, a TTL for outside writers, one app instance assumed. A new count on a hot page
+commit, a TTL for outside writers, one app instance assumed; so is `ContestThumbSizes` (a contest's thumbnail
+size scheme, read by every page with thumbnails). A new count on a hot page
 reuses that pattern or reads `round_image` (one row per file and round).
 
 **3.5 Batches fit `max_allowed_packet`.** A JDBC batch is one packet: 5,000 vote rows

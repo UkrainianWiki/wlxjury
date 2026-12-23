@@ -3,6 +3,7 @@ package db.scalikejdbc
 import _root_.play.api.i18n.Messages
 import controllers.Greeting
 import org.intracer.wmua.ContestJury
+import org.intracer.wmua.ThumbSizes
 import org.intracer.wmua.UploadWindow
 import scalikejdbc._
 import scalikejdbc.orm.{Alias, CRUDMapper}
@@ -65,6 +66,25 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     sql"""UPDATE contest_jury SET upload_first_day = $firstDay, upload_last_day = $lastDay, timezone = $timezone
           WHERE id = $id AND NOT (upload_first_day <=> $firstDay AND upload_last_day <=> $lastDay
             AND timezone <=> $timezone)""".update() > 0
+
+  /** The contest's thumbnail size scheme (V127, the own-gallery plan §3.5), read in the caller's session unless
+    * read within the last minute ([[ContestThumbSizes]]); legacy for a contest not found.
+    */
+  def thumbSizes(contestId: Long)(implicit session: DBSession): ThumbSizes =
+    ContestThumbSizes.get(contestId) {
+      sql"SELECT thumb_sizes FROM contest_jury WHERE id = $contestId".map(_.string(1)).single()
+        .flatMap(ThumbSizes.parse).getOrElse(ThumbSizes.Legacy)
+    }
+
+  /** Sets the contest's thumbnail size scheme (V127), in the caller's session. Once that commits, the caller drops its
+    * cached one, `ContestThumbSizes.invalidate` (db practices §3.4): dropped before the commit, a read in between
+    * would keep the old one.
+    *
+    * @return whether it changed
+    */
+  def setThumbSizes(contestId: Long, sizes: ThumbSizes)(implicit session: DBSession): Boolean =
+    sql"UPDATE contest_jury SET thumb_sizes = ${sizes.key} WHERE id = $contestId AND thumb_sizes <> ${sizes.key}"
+      .update() > 0
 
   /** Sets the contest's source of files: the text only. Its category (its list of files) is
     * never looked up by the source's title: that made contests with the same source, or with none

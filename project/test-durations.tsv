@@ -105,6 +105,7 @@
 2.1	controllers.gallery.image.ImageProxyWidthSpec
 1.1	controllers.gallery.image.LargeImageSpec
 0.1	controllers.gallery.image.StoredAuthorDisplaySpec
+3.4	controllers.gallery.image.ThumbSizesPagesSpec
 0.6	controllers.gallery.votes.AverageRulePagesSpec
 0.9	controllers.gallery.votes.CriteriaResultsPageSpec
 2.4	controllers.gallery.votes.JurorConflictVotesSpec
@@ -273,6 +274,8 @@
 0.0	db.scalikejdbc.SharedPoolSizeSpec
 2.1	db.scalikejdbc.authors.AuthorStatsSpec
 0.0	db.scalikejdbc.authors.FirstUploadJdbcSpec
+0.1	db.scalikejdbc.contest.ContestThumbSizesDbSpec
+0.0	db.scalikejdbc.contest.ContestThumbSizesSpec
 0.0	db.scalikejdbc.image.CategoryFindOrInsertSpec
 0.0	db.scalikejdbc.image.CategoryMembersSpec
 0.2	db.scalikejdbc.image.ContestFilesDbSpec
@@ -424,6 +427,7 @@
 6.5	services.distribution.source.SourcePreviewSpec
 0.0	services.images.ChangedImagesSpec
 0.5	services.images.CleanupDeletedFilesSpec
+0.1	services.images.DownloadSizesSpec
 2.3	services.images.LocalImageCacheCleanupSpec
 0.7	services.images.LocalImageCacheFileCheckSpec
 0.0	services.images.LocalImageCacheServiceDockerSpec

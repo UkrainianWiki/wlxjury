@@ -245,7 +245,10 @@ enough is scaled instead of a download (the own-gallery plan §3.5). So the larg
 (`largeFallbackPx`: 960 for a portrait wider than that, 1280 for a panorama) and a renamed file's thumbnail are
 standard widths too: cached and served re-encoded (a transparent PNG flattened, as every cached thumbnail), no longer
 Wikimedia's bytes passed on. An odd width is redirected to the nearest of the union (320 of an 800 × 600 file to 330,
-before to 333), so an old or made-up URL can fill the standard set, which is bounded as every miss is. `MaxAllowedPx`
+before to 333), so an old or made-up URL can fill the standard set, which is bounded as every miss is. A page asks
+for its contest's scheme's widths (`contest_jury.thumb_sizes`, V127, through `ContestThumbSizes`, kept a minute: at
+most one query a minute per contest), a file deleted on Commons for the legacy ones its cache keeps; "Download images
+locally" fills the contest's scheme. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest

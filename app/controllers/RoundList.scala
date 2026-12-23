@@ -5,7 +5,7 @@ import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundCounts, User, VoteSql}
 import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
 import org.intracer.wmua.{AverageRule, CommentJdbc}
-import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, Vote}
+import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, ThumbSizes, Vote}
 import play.api.mvc.{Cookie, Flash, RequestHeader}
 import scalikejdbc.DBSession
 import services.places.PlaceScheme
@@ -270,7 +270,10 @@ final case class RoundList(
     // `roundImage.read` (P2b): all the jurors' list from round_image's counts ([[countsQuery]])
     countsRead: Boolean = false,
     // which source this request's statements read, shared by the list's copies ([[CountsSession]])
-    countsSession: CountsSession = new CountsSession
+    countsSession: CountsSession = new CountsSession,
+    // the round's contest's thumbnail size scheme (ContestJuryJdbc.thumbSizes), which its pages' thumbnails take:
+    // read in the action's read ([[withThumbSizes]]), kept by the list's copies
+    thumbSizes: ThumbSizes = ThumbSizes.Legacy
 ) {
 
   def roundId: Long = round.getId
@@ -769,6 +772,10 @@ final case class RoundList(
 
   /** The list read from `round_image`'s counts where it can be (`roundImage.read`, P2b). */
   def withCountsRead(on: Boolean): RoundList = copy(countsRead = on)
+
+  /** The list whose pages' thumbnails take its contest's size scheme, read in the action's read (`session`). */
+  def withThumbSizes(
+      implicit session: DBSession): RoundList = copy(thumbSizes = ContestJuryJdbc.thumbSizes(round.contestId))
 
   /** The list in another round, its filter all files if that round's kind hasn't it. */
   def withRound(round: Round): RoundList = copy(round = round, filter = filter.in(round))

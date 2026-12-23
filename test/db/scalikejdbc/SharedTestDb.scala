@@ -171,6 +171,7 @@ object SharedTestDb {
     SharedWikimedia.registry.forgetUnowned()
     // ids a spec chooses (contest 10) come again: drop what the caches hold for them
     RoundImageCounts.clear()
+    ContestThumbSizes.clear()
     RegionCountCache.clear()
   }
 
