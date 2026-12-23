@@ -138,6 +138,19 @@ python scripts/coveralls-paths.py             # target/coveralls/cobertura.xml a
 python -B -m unittest discover -s scripts -p test_coverage_reports.py
 ```
 
+## master_red.py
+
+`master-red.yml`'s step ([workflow practices](../docs/workflow/practices.md) §6.6), standard library
+only: after a CI run of a push to master it opens the "CI fails on master" issue, comments on the open
+one, or closes it when master passes again, through `gh`. `--dry-run --run-id N` reads CI run N and
+the issues through the API and prints what it would send, sending nothing. Tests in
+`test_master_red.py`, a step of `ci.yml`.
+
+```bash
+python scripts/master_red.py --dry-run --run-id N --repo owner/name
+python -B -m unittest discover -s scripts -p test_master_red.py
+```
+
 ## schema_parity.py
 
 Compares a database's columns (`information_schema.COLUMNS`) with a freshly migrated one's and

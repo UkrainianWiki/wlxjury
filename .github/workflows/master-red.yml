@@ -1,0 +1,56 @@
+# The "CI fails on master" issue: after each CI run of a push to master, a failure opens one
+# issue (or comments on the open one) with the commit, the failed jobs and a link to the run, and
+# the next pass closes it (workflow practices §6.6). Master was red for 14 merges (#563–#576)
+# because nobody looked at master's runs.
+#
+# Security: workflow_run runs this file and its script from the default branch, with a token
+# that can write issues, so it never checks out or runs a PR's code: it checks out only
+# scripts/master_red.py at the default branch's commit. It acts only on runs of pushes to master
+# from this repository (the script checks the event, branch and repository again). Nothing from
+# the event goes into a shell command or a `${{ }}` expression here; the script reads it from
+# GITHUB_EVENT_PATH, and a commit's title reaches the issue as text, its @ mentioning no one.
+# No secret but the job's GITHUB_TOKEN.
+# Actions are pinned by commit SHA, the release as a comment (dependencies practices §2.2).
+name: Master red
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+# Nothing at the top; the job asks for what it needs
+permissions: {}
+
+concurrency:
+  # One at a time, in the order the runs finished, so that two runs never open two issues
+  group: master-red
+  cancel-in-progress: false
+
+jobs:
+  notice:
+    name: Master red
+    # A push to master that passed or failed (a cancelled or skipped run says nothing)
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(fromJSON('["success", "failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read   # the checkout of the default branch's script; the commit comparison
+      actions: read    # the run's jobs
+      issues: write    # the issue and its comments
+    steps:
+      # The default branch's commit (github.sha in a workflow_run)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/master_red.py
+          sparse-checkout-cone-mode: false
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # -I: standard library only, nothing imported from the working directory
+        run: python3 -I scripts/master_red.py

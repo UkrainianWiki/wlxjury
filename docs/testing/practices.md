@@ -1789,8 +1789,9 @@ story, and carries no tag.
   base run" when there is none, e.g. its summaries expired after 90 days), and a link to the run.
   The Coverage job writes `coverage-summary.json` (`coverage-summary.py --json`) as the artifact
   `coverage-summary-attempt-N`; `coverage-comment.yml`, a `workflow_run` workflow, reads it with
-  `scripts/coverage_comment.py`. That workflow is the only one with a write right
-  (`pull-requests: write`, for the comment; its `actions: read`, for the artifacts, only reads),
+  `scripts/coverage_comment.py`. That workflow is the only one with a write right on PRs
+  (`pull-requests: write`, for the comment; its `actions: read`, for the artifacts, only reads;
+  `master-red.yml` writes issues, workflow §6.6),
   so it never checks out or runs the PR's code: it checks out only its script, at the default
   branch, and refuses a summary that isn't exactly the format (known keys, a 40-hex SHA equal to
   the run's head, the run's PR, percentages from 0 to 100) or can't be decoded at all, and a run

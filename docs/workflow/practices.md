@@ -550,6 +550,13 @@ a plain merge of master would conflict on the parent's own lines.
 `sbt test (mariadb:10.6.22)`, `private-strings` and `scalafmt`. The browser tests and coverage
 run on every PR but are not to be required until
 reruns on one master SHA separate flakes from failures; a red one is still looked at (testing §7).
+A red master is noticed by an issue: after each CI run of a push to master, `master-red.yml` (a `workflow_run`
+workflow, `scripts/master_red.py`) opens "CI fails on master at <commit>" with the commit, the failed jobs and a link
+to the run, or comments on that issue while it is open, and closes it on the next passing run whose commit is the last
+failing one or comes after it. The maintainer, or the next PR's author, looks at it before merging more. Its job alone
+has `issues: write` (with `actions: read` for the run's jobs and `contents: read` for its script), uses no secret but
+`GITHUB_TOKEN`, and runs only the default branch's script, never a PR's code. *Why:* master was red for 14 merges
+(#563–#576) and nobody looked at master's runs.
 
 **6.7 Branches from before 2026-11-20.** Until then finished work collected on
 `ukwikidev/followups` and reached GitHub as stacked PRs (`[NN] <title>` on `stack/NN-<theme>`,

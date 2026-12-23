@@ -122,6 +122,12 @@ jobs:
         working-directory: scripts/backfill
         run: python3 -B -m unittest -v test_voted_at_from_logs
 
+      # The master-red issue's script (master-red.yml): synthetic events and API answers.
+      # Standard library only.
+      - name: master-red tests
+        working-directory: scripts
+        run: python3 -B -m unittest -v test_master_red
+
       # No `cache: sbt`: the sbt dependency cache is the shared one below (dependencies practices
       # §2.2a). The runner's tool cache has Temurin 17.
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
