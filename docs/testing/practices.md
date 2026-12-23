@@ -851,8 +851,9 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   on the fork's server, which no spec outside the group reads, and it uses neither the default pool nor a Play app,
   so `SerialGroupSpec.Beside` lists it with those three facilities, the only ones it may reach (run at 4 specs in
   flight beside 80 others, twice, 2026-12-23; its scratch tables are named as the app's, so the tests' URL says
-  `nullDatabaseMeansCurrent=true`, db §5.6a). `TimestampDefaultsMigrationSpec` reaches the same facilities and
-  stays in the group for now: a follow-up treats the two alike;
+  `nullDatabaseMeansCurrent=true`, db §5.6a). Nor `TimestampDefaultsMigrationSpec`, beside it the same way with
+  two of them (DDL and root connections on its scratch databases `v86_explicit` / `v86_implicit`; on the shared
+  database it only reads three columns' definitions in `information_schema`; 2026-12-23);
 - **a Commons fake with a `maxIdsPerRequest` of its own whose requests the spec counts:** the shared app batches by
   the smallest limit of the fakes registered at the time (§2.6), so another example's fake beside it changes the
   count;
@@ -862,7 +863,20 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `AutoRollbackMunitDb.cleanTablesReason`: a `cleanTablesReason` of the spec's own), for a spec whose point is
   the whole table (§2.1a);
 - **a job scheduler started or polled** (`JobScheduler.start`, `poll`): its threads read every job. One made and
-  not started only queues, and the tests' apps run their jobs inline;
+  not started only queues, and the tests' apps run their jobs inline. A spec that needs its own job run in the
+  background mode's steps (a chunk at a time, cancelled between two, taken over after its instance died) runs it by
+  its id on a scheduler never started, `services.jobs.JobById` (`claim`, `step`, `run`: the poll's claim of that
+  one job, of a kind the scheduler has a handler for, and its workers' steps, from the test code in the scheduler's
+  package; the scheduler's `isStarted`, package-private, is there for it alone), and stays out of the group
+  (`RoundDistributionJobSpec`). It refuses an inline scheduler and a started one, whose poll would take over a job
+  claimed this way once the lease ran out (no heartbeat holds it). A follow-up a step queues stays queued (nothing
+  wakes a poll): the spec runs it by its id too. `JobByIdSpec` holds its rules (another queued job left queued, a
+  job of a kind without a handler left alone, a stop between steps on Cancel, a stale lease taken over and a live
+  one not), and `JobSchedulerSpec` the refusal of a started scheduler;
+- **the form parser's permits** (`FormFileParser.inFlight`, a semaphore of the app's singleton): on the shared app
+  another spec's large upload holds one while it is read, and a permit a spec takes is the others' too. The examples
+  that take or count them are on an app of their own (`RoundListCsvOwnAppSpec`). The scan sees this parser's
+  semaphore only; another singleton's JVM-wide state that a spec takes or counts is the reviewers' to see;
 - **a root-wide job under its one global dedupe key** (the author normalisation, the first-upload backfill, the
   round-images check of every round, the reuse scan), by its handler's members (`RoundImageCheckHandler.allJob` /
   `AllDedupeKey`, `AuthorNormalizeHandler.newJob` / `DedupeKey`, `FirstUploadBackfillHandler.newJob`,
@@ -886,11 +900,11 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   facility.
 
 A spec is serial as a whole, so a long spec with one lock example keeps all its examples out of the others'
-way: such an example moves to a spec of its own (`<Name>LockSpec`; a count of a request's statements,
-`<Name>StatementsSpec`, §2.6a; an example on a Play app of its own, `<Name>OwnAppSpec`; one with the jobs in
+way: such an example moves to a spec of its own (`<Name>LockSpec`, as `RoundDistributionJobLockSpec`, `RoundMembershipHandlerLockSpec`; a count of a request's statements,
+`<Name>StatementsSpec`, §2.6a; an example on a Play app of its own, `<Name>OwnAppSpec` (`RoundEditPageOwnAppSpec`, `RoundListCsvOwnAppSpec`); one with the jobs in
 the background, whose scheduler polls every job, `<Name>JobSpec`; examples whose page reads every row of a
 table, a spec named for them, `SeriesAssignSpec`), as a spec whose examples only read moves them to a
-`<Name>ReadSpec` (§2.1b). The helpers both use go to a trait of the package (`RoundRulesRequests`).
+`<Name>ReadSpec` (§2.1b). The helpers both use go to a trait of the package (`RoundRulesRequests`; a fixture's, `RoundMembershipHandlerFixture`).
 
 **How the build runs it.** `Test / serialSpecs` (`build.sbt`) finds the specs that extend the marker in the
 test compile's analysis, as sbt finds the specs themselves, and each fork runs its serial specs first, one
@@ -947,7 +961,7 @@ statically: a call through an interface (a repository trait) or dispatched to an
 spec off the database calls no app service that reaches the database, and its reviewers check that. The hit
 names why the spec is on the database. Its self-tests: facilities found in named real specs (a lock spec, a DDL spec, a
 `ReadOnlyFixtureSpec` through its base, a fixture object's cleanup, a capture of every thread, a statement listener,
-a reset of logback, and specs on the scoped captures alone not flagged) and every facility in some spec; the
+a reset of logback, the form parser's permits, and specs on the scoped captures alone not flagged) and every facility in some spec; the
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
 an object or a class made, the shared app and DDL text without a database not flagged, threads without a
 database not flagged, and flagged on a database base, beside a call into a shared fixture and beside an app
@@ -2039,8 +2053,8 @@ Ids continue the dependencies doc's T1–T4.
   `cleanup-per-fork`, or the spec cleans before each example, `CleanTablesEachExample`). The job
   scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest ids 1–3, fixed dedupe keys)
   clean before each example, and `TimestampDefaultsMigrationSpec`'s scratch databases
-  `v86_explicit` / `v86_implicit` keep fixed values, in the serial group since `serial-group`
-  (§2.7), where no other spec of the fork runs beside them. Fix: the scheduler's specs on the
+  `v86_explicit` / `v86_implicit` keep fixed values, its own: no other spec reads them
+  (`SerialGroupSpec.Beside`, §2.7). Fix: the scheduler's specs on the
   database's ids, which takes a scheduler that polls only its example's jobs.
 - **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
   browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),

@@ -4,7 +4,6 @@ package migrations
 import db.scalikejdbc.SharedTestDb
 import org.specs2.mutable.Specification
 import org.specs2.specification.{AfterAll, BeforeAll}
-import testkit.SerialGroup
 
 import java.sql.ResultSet
 import java.sql.{Connection, DriverManager}
@@ -18,10 +17,8 @@ import scala.util.Using
   * Both server behaviours are made in scratch databases with the session's
   * explicit_defaults_for_timestamp, so the examples run on 10.6 and 10.11 alike.
   */
-class TimestampDefaultsMigrationSpec extends Specification with BeforeAll with AfterAll with SerialGroup {
-  override protected def serialReason: String =
-    "runs DDL or locks tables and opens a connection outside the pools"
-
+class TimestampDefaultsMigrationSpec extends Specification with BeforeAll with AfterAll {
+  // outside the serial group: its databases are its own (testkit.SerialGroupSpec's Beside, testing practices §2.7)
   sequential
 
   override def beforeAll(): Unit = SharedTestDb.init()
