@@ -9,6 +9,7 @@ import db.Migrations
 import db.scalikejdbc.{Round, User}
 import modules.AllowedHosts
 import org.apache.pekko.stream.testkit.NoMaterializer
+import org.mariadb.jdbc.{Configuration => DriverConfiguration}
 import org.specs2.mutable.Specification
 import org.w3c.dom.Element
 import play.api.http.{HttpConfiguration, HttpErrorHandler}
@@ -101,6 +102,16 @@ class ProductionConfigSpec extends Specification {
       config.getBoolean("db.default.migration.cleanDisabled") must beTrue
       config.getBoolean("db.default.migration.cleanOnValidationError") must beFalse
       config.getStringList("db.default.migration.ignoreMigrationPatterns").asScala must beEmpty
+    }
+
+    "have the driver read table metadata of the app's database only (nullDatabaseMeansCurrent, db §5.6a)" in {
+      // production.conf's own URL, and the release default's (development), as the driver parses them
+      val release = ConfigFactory.parseMap(variables.asJava)
+        .withFallback(ConfigFactory.parseFile(new File("conf/application.conf")))
+        .resolve(ConfigResolveOptions.noSystem())
+      forall(Seq(releaseConfig(), release)) { config =>
+        DriverConfiguration.parse(config.getString("db.default.url")).nullDatabaseMeansCurrent() must beTrue
+      }
     }
 
     "be read by db.Migrations as the settings db.migrations.FlywayUpgradeSpec upgrades with" in {

@@ -435,13 +435,20 @@ read (a missing table, or no connection) fails the start, as a pending migration
 exception, the error its cause; `column_names_loaded mappers=… millis=…` is logged at INFO otherwise (the production
 logback names the logger, `ProductionConfigSpec`). The tests read them once per fork
 before any example (`SharedTestDb`), and their pool refuses a mapper's read inside a session (testing §2.4a).
-They come from the app's database only: ScalikeJDBC asks the driver with no database named, which MariaDB
-Connector/J takes as every database on the server the account may see unless the URL says
-`nullDatabaseMeansCurrent=true`. The tests' URL says it (`SharedTestDb`, `CurrentDatabaseColumnsSpec`): a migration
-spec's scratch databases hold tables named as the app's, whose columns an account granted beyond its database (root)
-would otherwise read; the tests' own account sees only its database. Production's URL (`conf/wlxjury/production.conf`)
-doesn't say it yet: if the app's account is granted another database on its server with tables of the same names (a
-restored copy), their columns would be added at the start.
+They come from the app's database only, because every URL says `nullDatabaseMeansCurrent=true`. ScalikeJDBC 4.3.5
+asks the driver with no database named: `DBConnection.getAllColumns` passes the connection's catalog only when
+`getDatabaseProductName` is `MySQL`, and MariaDB Connector/J 3.5 reports `MariaDB` for a MariaDB server, so it calls
+`getColumns(null, null, table, "%")`, and `getTables(null, null, table, …)` for its check that the table exists.
+The driver (`DatabaseMetaData.databaseCond`) adds no database condition for a null database unless the option is on,
+so the read would cover every database on the server the account may see: another database there with tables of the
+same names (a restored copy, a staging copy, a migration spec's scratch database) would add its columns to the
+mapper's, or pass the existence check for a table missing from the app's. With the option on, a null database means
+`database()`; the option changes nothing else (only that condition reads it; a named database, and `%` as a pattern,
+are as before), and Flyway names its schema (`MySQLTable.exists`) and HikariCP reads no metadata. The URLs:
+production's (`conf/wlxjury/production.conf`) and the release default (`conf/application.conf`, development), both
+pinned by `ProductionConfigSpec`, and the tests' (`SharedTestDb`, `test/resources/application.conf`;
+`CurrentDatabaseColumnsSpec` proves the effect as root, while the tests' own account sees only its database).
+The setting can be reconsidered once a ScalikeJDBC release passes the catalog for `MariaDB` too (reported upstream).
 
 ## 6. Isolation
 

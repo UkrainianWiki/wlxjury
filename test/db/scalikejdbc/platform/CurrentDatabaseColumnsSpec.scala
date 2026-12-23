@@ -11,8 +11,8 @@ import scala.util.Using
   * `getColumns(null, null, table, "%")` (`DBConnection.getColumnNames`), and MariaDB Connector/J takes a null database
   * as every database on the server unless the URL says `nullDatabaseMeansCurrent=true`: another database with a table
   * of the same name (a migration spec's scratch database, a restored copy) would add its columns to the mapper's, for
-  * an account whose grants reach that database. The tests' URL says it (`SharedTestDb`); production's
-  * (`conf/wlxjury/production.conf`) does not yet (db practices §5.6a).
+  * an account whose grants reach that database. The tests' URL says it (`SharedTestDb`), and so do production's
+  * (`conf/wlxjury/production.conf`) and the release default (`ProductionConfigSpec`; db practices §5.6a).
   */
 class CurrentDatabaseColumnsSpec extends DbSpec with SerialGroup {
   override protected def serialReason: String =
