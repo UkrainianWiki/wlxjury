@@ -22,7 +22,7 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
 
   override protected def parallelReason: String = "scans the compiled classes once; its examples share only caches"
 
-  private lazy val scan = new Scan(ClassRefs.testClasses)
+  private lazy val scan = new Scan(ClassRefs.testClasses())
 
   "a specs2 spec" should {
 
