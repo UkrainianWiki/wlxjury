@@ -155,6 +155,13 @@ object SerialGroupSpec {
         "starts a Play app (Migrations.onStart only). Its databases hold tables named as the app's, which the tests' " +
         "account can't see (its grants) and a column read as root would without nullDatabaseMeansCurrent=true in the " +
         "URL (SharedTestDb, CurrentDatabaseColumnsSpec)"
+    ),
+    "db.migrations.TimestampDefaultsMigrationSpec" -> (
+      Set(Facility.OwnConnection.label, Facility.Ddl.label),
+      "its DDL and root connections are on two databases of its own (v86_*) on the fork's server, which no other spec " +
+        "reads; on the shared database it only reads three columns' definitions in information_schema, which no spec " +
+        "outside the group changes. It neither swaps the default pool nor starts a Play app. Its tables are named as " +
+        "the app's, as FlywayUpgradeSpec's are"
     )
   )
 
