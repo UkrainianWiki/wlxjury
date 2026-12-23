@@ -1662,10 +1662,15 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
   "the two size schemes" should {
 
     /** Runs `body` with a service of an empty cache over a Wikimedia that answers each thumbnail with an image of
-      * the width asked for (an original with the file's own), and the paths asked of it.
+      * the width asked for (an original with the file's own), the paths asked of it, and the service's tasks: a
+      * check that something was not written or asked for runs once they have run out (testing §7.2a).
       */
-    def withSchemes[T](img: Image)(body: (LocalImageCacheService, ConcurrentLinkedQueue[String]) => T): T =
-      withWikimedia(img)((port, paths) => body(mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port)), paths))
+    def withSchemes[T](img: Image)(
+        body: (LocalImageCacheService, ConcurrentLinkedQueue[String], TrackingEc) => T): T =
+      withWikimedia(img) { (port, paths) =>
+        val tasks = new TrackingEc
+        body(mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port), on = tasks), paths, tasks)
+      }
 
     /** Runs `body` with the port of a Wikimedia that answers each thumbnail of `img` with an image of the width asked
       * for (an original with the file's own), and the paths asked of it.
@@ -1706,9 +1711,10 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     val standardOnly = Seq(250, 330, 960)
 
     "fill the legacy set on a miss on a width in both, and none of the standard set's own widths" in {
-      withSchemes(photo) { (svc, paths) =>
+      withSchemes(photo) { (svc, paths, tasks) =>
         Await.result(svc.fetchAndCacheAll(photo, 500), 30.seconds)
         awaitFiles(legacy.map(svc.localFile(photo, _)): _*)
+        tasks.idle() must beTrue
         (onDisk(svc, photo, standardOnly) must beEmpty) and
           (paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(960))
       }
@@ -1717,17 +1723,19 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     "fill the legacy set on a miss on a square file's 250, in both" in {
       // legacy 119, 180, 239, 250, 375, 500 (truncated); standard 250, 330, 500, 960
       val square = mkImage(filename = "Schemes_square.jpg", w = 1000, h = 1000)
-      withSchemes(square) { (svc, _) =>
+      withSchemes(square) { (svc, _, tasks) =>
         Await.result(svc.fetchAndCacheAll(square, 250), 30.seconds)
         awaitFiles(Seq(119, 180, 239, 250, 375, 500).map(svc.localFile(square, _)): _*)
+        tasks.idle() must beTrue
         onDisk(svc, square, Seq(330, 960)) must beEmpty
       }
     }
 
     "fill the standard set's 250, 330 and 500 from Wikimedia's 500 on a miss on 330, and none of the legacy set" in {
-      withSchemes(photo) { (svc, paths) =>
+      withSchemes(photo) { (svc, paths, tasks) =>
         val bytes = Await.result(svc.fetchAndCacheAll(photo, 330), 30.seconds)
         awaitFiles(Seq(250, 330, 500).map(svc.localFile(photo, _)): _*)
+        tasks.idle() must beTrue
         (ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === 330) and
           (onDisk(svc, photo, legacy.filterNot(_ == 500) :+ 960) must beEmpty) and
           (paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(500))
@@ -1735,27 +1743,30 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
 
     "store a 960 when it is first asked for, the smaller standard widths scaled from it" in {
-      withSchemes(photo) { (svc, paths) =>
+      withSchemes(photo) { (svc, paths, tasks) =>
         Await.result(svc.fetchAndCacheAll(photo, 960), 30.seconds)
         awaitFiles(Seq(250, 330, 500, 960).map(svc.localFile(photo, _)): _*)
+        tasks.idle() must beTrue
         paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(960)
       }
     }
 
     "fill the standard set from the cached legacy one, asking Wikimedia nothing" in {
-      withSchemes(photo) { (svc, paths) =>
+      withSchemes(photo) { (svc, paths, tasks) =>
         cache(svc, photo, legacy)
         Await.result(svc.fetchAndCacheAll(photo, 330), 30.seconds)
         awaitFiles(Seq(250, 330).map(svc.localFile(photo, _)): _*)
+        tasks.idle() must beTrue
         paths.isEmpty must beTrue
       }
     }
 
     "fill the legacy set from the cached standard one's 960, asking Wikimedia nothing" in {
-      withSchemes(photo) { (svc, paths) =>
+      withSchemes(photo) { (svc, paths, tasks) =>
         cache(svc, photo, Seq(250, 330, 500, 960))
         Await.result(svc.fetchAndCacheAll(photo, 600), 30.seconds)
         awaitFiles(legacy.map(svc.localFile(photo, _)): _*)
+        tasks.idle() must beTrue
         paths.isEmpty must beTrue
       }
     }
@@ -1763,18 +1774,20 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     "ask Wikimedia when no cached width is wide enough: a portrait's legacy set is narrower than 500" in {
       // legacy 90, 135, 180, 187, 281, 375
       val portrait = mkImage(filename = "Schemes_portrait.jpg", w = 1200, h = 1600)
-      withSchemes(portrait) { (svc, paths) =>
+      withSchemes(portrait) { (svc, paths, tasks) =>
         cache(svc, portrait, Seq(90, 135, 180, 187, 281, 375))
         Await.result(svc.fetchAndCacheAll(portrait, 330), 30.seconds)
         awaitFiles(Seq(250, 330, 500).map(svc.localFile(portrait, _)): _*)
+        tasks.idle() must beTrue
         paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(500)
       }
     }
 
     "fill the standard set when it is asked for, a width in both too, and not the legacy one" in {
-      withSchemes(photo) { (svc, paths) =>
+      withSchemes(photo) { (svc, paths, tasks) =>
         (svc.allSizesCached(photo, ThumbSizes.Standard) must beFalse) and {
           Await.result(svc.downloadAndResize(photo, ThumbSizes.Standard), 30.seconds)
+          tasks.idle() must beTrue
           (onDisk(svc, photo, (Seq(250, 330, 500, 960) ++ legacy).distinct) === Seq(250, 330, 500)) and
             (svc.allSizesCached(photo, ThumbSizes.Standard) must beTrue) and
             (svc.allSizesCached(photo) must beFalse) and
