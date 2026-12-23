@@ -118,8 +118,7 @@ object ExamplesAtOnceSpec {
       * an `object`.
       */
     lazy val specs: Seq[String] = classes.values.toSeq.filter { c =>
-      !c.isAbstract && topLevel(c.name) &&
-        specBase.isAssignableFrom(Class.forName(external(c.name), false, loader))
+      !c.isAbstract && topLevel(c.name) && reach.subclassOf(c.name, Seq(specBase))
     }.map(c => external(c.name)).sorted
 
     /** Whether the class itself (not a parent) calls `sequential` in its body. */
