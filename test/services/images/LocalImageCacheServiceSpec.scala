@@ -27,7 +27,8 @@ import scala.util.Try
 
 class LocalImageCacheServiceSpec extends Specification with SerialGroup {
   override protected def serialReason: String =
-    "runs its work on threads of its own"
+    "decodes images of up to 4000×3000 (48 MB each) two at a time in a fork's 384 MB heap, on threads of its own; " +
+      "its service's code reads the database (each example that reaches a read overrides it, unseen by the scan)"
 
   sequential
 
@@ -73,8 +74,14 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
   }
 
+  /** The Wikimedia base of a service with no server of the example's: nothing listens there (port 1 can't be bound
+    * without root), so a fetch is refused at once and a service built here never reaches live Wikimedia, which
+    * `testkit.LiveWikimedia`'s guard doesn't cover for a service built by hand.
+    */
+  private val NoWikimedia = "http://127.0.0.1:1"
+
   private def mkConfig(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None): Configuration = {
-    val wikiBase = serverPort.map(p => s"http://localhost:$p").getOrElse("https://upload.wikimedia.org")
+    val wikiBase = serverPort.map(p => s"http://localhost:$p").getOrElse(NoWikimedia)
     Configuration(
       ConfigFactory.parseString(
         s"""wlxjury.thumbs.local-path = "${dir.getAbsolutePath.replace("\\", "/")}"
@@ -158,7 +165,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     "construct a JPEG thumb URL" in {
       val img = mkImage(filename = "Photo.jpg")
       svc.wikiThumbUrl(img, 640) must beSome(
-        "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Photo.jpg/640px-Photo.jpg"
+        s"$NoWikimedia/wikipedia/commons/thumb/a/ab/Photo.jpg/640px-Photo.jpg"
       )
     }
 
@@ -167,7 +174,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Doc.pdf")
       )
       svc.wikiThumbUrl(img, 640) must beSome(
-        "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Doc.pdf/page1-640px-Doc.pdf.jpg"
+        s"$NoWikimedia/wikipedia/commons/thumb/a/ab/Doc.pdf/page1-640px-Doc.pdf.jpg"
       )
     }
 
@@ -176,7 +183,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Scan.tif")
       )
       svc.wikiThumbUrl(img, 640) must beSome(
-        "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Scan.tif/lossy-page1-640px-Scan.tif.jpg"
+        s"$NoWikimedia/wikipedia/commons/thumb/a/ab/Scan.tif/lossy-page1-640px-Scan.tif.jpg"
       )
     }
 
@@ -218,7 +225,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       // '/'-separated on every OS, to compare with the URL path
       val localPath = svc.localFile(img, 333).getAbsolutePath.replace(File.separatorChar, '/')
       // local path is localDir + path portion of the thumb URL
-      localPath must endWith(thumbUrl.replaceFirst("https://upload.wikimedia.org", ""))
+      localPath must endWith(thumbUrl.stripPrefix(NoWikimedia))
     }
   }
 
@@ -630,7 +637,11 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
 
     "report progress keyed by roundId, separate from contest progress" in {
       val tmpDir = Files.createTempDirectory("round-cache-test").toFile
-      val svc = mkService(tmpDir)
+      // a round with no files, not the database's round 7
+      val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
+        override private[services] def roundImages(roundId: Long) = Nil
+      }
+      Await.result(svc.unusedSizesCleanedUp, 30.seconds)
 
       svc.startDownloadForRound(contestId = 99L, roundId = 7L)
 

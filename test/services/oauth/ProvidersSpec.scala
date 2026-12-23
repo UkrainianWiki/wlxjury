@@ -14,7 +14,6 @@ import play.api.mvc.{AnyContent, Request, Results}
 import play.api.routing.sird._
 import play.api.{Configuration, Mode}
 import play.core.server.{NettyServer, Server, ServerConfig}
-import testkit.SerialGroup
 
 import java.net.{URI, URLDecoder}
 import java.nio.charset.StandardCharsets.UTF_8
@@ -28,9 +27,7 @@ import java.util.concurrent.{CountDownLatch, TimeUnit}
   * its own provider, so discovery and keys are fetched afresh. The ID token's checks one by one are
   * [[GoogleIdTokensSpec]]'s.
   */
-class ProvidersSpec extends Specification with BeforeAfterAll with BeforeEach with SerialGroup {
-  override protected def serialReason: String =
-    "runs its work on threads of its own"
+class ProvidersSpec extends Specification with BeforeAfterAll with BeforeEach {
 
   sequential
 

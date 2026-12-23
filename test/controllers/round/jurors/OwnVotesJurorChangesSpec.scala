@@ -14,7 +14,7 @@ import scalikejdbc._
 import services.GalleryService
 import services.distribution.{RoundConflictsHandler, RoundMembershipHandler, SourcePreview}
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
-import services.jobs.{JobJdbc, NewJob, Progress}
+import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import testkit.AppDbSpec
 import testkit.SignIn._
 import testkit.TestData
@@ -201,7 +201,16 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   /** What the page and the two changes show `viewer`, each under a name, in the order an admin meets them: the page,
     * the previews, the confirms with their jobs' answers and the change log, Pause/Resume, then a job that runs.
     */
-  private def walk(app: Application, fx: Fx, viewer: User): Map[String, String] = {
+  private def walk(app: Application, fx: Fx, viewer: User): Map[String, String] =
+    // the jobs it leaves running ended: a running reassign or quorum change is seen by every later reader of the
+    // active jobs in this JVM's database (an account join's check reads every running rebalance)
+    try walkOn(app, fx, viewer)
+    finally {
+      val _ = sql"""UPDATE job SET status = ${JobStatus.Done}, owner = NULL
+                    WHERE contest_id = ${fx.contestId} AND status IN (${JobStatus.active.toSeq})""".update()
+    }
+
+  private def walkOn(app: Application, fx: Fx, viewer: User): Map[String, String] = {
     import fx._
     implicit val inFx: Fx = fx
     val seen = Map.newBuilder[String, String]

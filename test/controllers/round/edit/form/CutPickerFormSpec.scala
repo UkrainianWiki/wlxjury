@@ -12,11 +12,11 @@ import scalikejdbc.SQL
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import services.jobs.JobJdbc
+import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.RoundFormSource
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
 import views.RoundChangeText
 
 import scala.jdk.CollectionConverters._
@@ -33,9 +33,7 @@ import scala.jdk.CollectionConverters._
   * read (the form's top N, the cut list's refusals, a started round's cut read only, the rating view's
   * divider, its page and its authorization) are [[CutPickerFormReadSpec]]'s.
   */
-class CutPickerFormSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
+class CutPickerFormSpec extends AppDbSpec {
 
   import CutPickerForms._
 
@@ -491,7 +489,6 @@ class CutPickerFormSpec extends AppDbSpec with SerialGroup {
     "refuse a script's post without the Csrf-Token header as JSON, and answer one with it" in {
       withCsrfApp { app =>
         implicit val a: Application = app
-        SharedTestDb.truncateAll()
         val cut = setUp()
         val (contest, prev) = (cut.contest, cut.prev)
         val sessionToken = csrfToken(app)

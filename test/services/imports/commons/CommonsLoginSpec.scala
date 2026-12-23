@@ -7,7 +7,6 @@ import org.mockito.Mockito.{never, timeout, times, verify}
 import org.scalawiki.MwBot
 import org.specs2.mutable.Specification
 import play.api.{Configuration, Mode}
-import testkit.SerialGroup
 
 import java.io.IOException
 import java.time.Instant
@@ -16,11 +15,8 @@ import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future, Promise}
 
 /** [[CommonsLogin]] against canned `meta=userinfo` and login answers. */
-class CommonsLoginSpec extends Specification with JuryTestHelpers with SerialGroup {
+class CommonsLoginSpec extends Specification with JuryTestHelpers {
   sequential
-
-  override protected def serialReason: String =
-    "runs its work on threads of its own"
 
   private val credentials = CommonsLogin.Credentials("ExampleBot@jury", "secret")
 
