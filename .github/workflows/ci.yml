@@ -38,16 +38,6 @@ jobs:
     # (build.sbt, TestcontainersJavaVersion). Move deliberately, not when ubuntu-latest moves.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      # QueryPlanSpec (its own MariaDB on disk, ~1M seeded votes, about a minute) only where it
-      # guards a release: master pushes, the weekly and manual runs, a release PR (release/*), and a
-      # PR labelled query-plans (one that changes queries or indexes; the label counts from the next
-      # push, as a run keeps its event's labels). Other PRs and local runs leave it out (the
-      # maintainer, 2026-12-02; build.sbt, Test / testGrouping; testing practices §4.5).
-      QUERY_PLANS: >-
-        ${{ (github.event_name != 'pull_request'
-        || startsWith(github.head_ref, 'release/')
-        || contains(github.event.pull_request.labels.*.name, 'query-plans')) && 'true' || 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -57,9 +47,52 @@ jobs:
           ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/master'))
           && '["mariadb:10.6.22", "mariadb:10.11.14"]' || '["mariadb:10.6.22"]') }}
     steps:
+      # Depth 2: a PR's run checks out GitHub's merge commit, and the step below lists the PR's
+      # files against its first parent, the base branch
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      # QueryPlanSpec (its own MariaDB on disk, ~1M seeded votes, about a minute) only where it
+      # guards a release or a PR can break it: master pushes, the weekly and manual runs, a release
+      # PR (release/*), a PR labelled query-plans (the label counts from the next push, as a run
+      # keeps its event's labels), and a PR that changes one of PATHS: its statements (the DAOs,
+      # MapperColumns among them), the schema and indexes (the migrations), and what its own
+      # database shares with the shared one (the tests' pool, its nesting guard, the container's
+      # start and address, test/plans). Other PRs and local runs leave it out (the maintainer,
+      # 2026-12-02 and 2026-12-23; build.sbt, Test / testGrouping; testing practices §4.5). The
+      # file names are the PR's data: only grep reads them and the log shows them; the output is
+      # true or false.
+      - name: Query plans in this run?
+        id: plans
+        env:
+          BY_EVENT: >-
+            ${{ (github.event_name != 'pull_request'
+            || startsWith(github.head_ref, 'release/')
+            || contains(github.event.pull_request.labels.*.name, 'query-plans')) && 'true' || 'false' }}
+          PATHS: >-
+            ^(app/db/scalikejdbc/|conf/db/migration/|app/db/Migrations\.scala$|test/plans/|test/db/scalikejdbc/(HikariTestPool|NestedBorrows|SharedTestDb)\.scala$|test/db/(TestDocker|TestDbAddress)\.scala$)
+        run: |
+          if [ "$BY_EVENT" = true ]; then
+            run=true
+            echo "QueryPlanSpec runs: a master push, a weekly or manual run, a release/* PR or the query-plans label."
+          elif ! git rev-parse -q --verify 'HEAD^2' > /dev/null; then
+            run=true
+            echo "QueryPlanSpec runs: HEAD is not a merge commit, so the PR's files can't be listed."
+          else
+            # --no-renames: a file moved out of a path counts by its old name too
+            matched=$(git diff --name-only --no-renames 'HEAD^1' HEAD | grep -E -- "$PATHS" || true)
+            if [ -n "$matched" ]; then
+              run=true
+              echo "QueryPlanSpec runs: the PR changes files it depends on:"
+              printf '%s\n' "$matched" | head -n 20
+            else
+              run=false
+              echo "QueryPlanSpec left out: the PR changes none of its paths, has no query-plans label and is not a release/* PR."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       # The check script's own tests (timeout, process tree, lock, keep-awake): its Windows-only
       # parts are mocked or skipped here, the POSIX signal path runs. Standard library only.
@@ -181,6 +214,7 @@ jobs:
           MARIADB_IMAGE: ${{ matrix.mariadb }}
           # 3 forks on the runner's 4 cores (a manual run may choose)
           TEST_FORKS: ${{ inputs.test_forks || '3' }}
+          QUERY_PLANS: ${{ steps.plans.outputs.run }}
 
       # Where the tests reached each MariaDB container (testing practices §2.2a): its [test-db]
       # line, the container's own address or the mapped port and why, which the bounded summary
@@ -197,12 +231,12 @@ jobs:
       # the seed's times, in the job's summary, whether it passed or failed; on the 10.11 leg it
       # skips and says why (decision 9). It runs in its own forked JVM and container after the
       # other specs (build.sbt, Test / testGrouping); its catalog goes with the artifact below.
-      # Left out of this run (QUERY_PLANS above): said so, and nothing is required.
+      # Left out of this run (the step "Query plans in this run?"): said so, and nothing is required.
       - name: Query plan summary
         if: success() || failure()
         run: |
           if [ "$QUERY_PLANS" != true ]; then
-            echo "QueryPlanSpec left out of this run: it runs on master pushes, the weekly and manual runs, release/* PRs and PRs labelled query-plans." >> "$GITHUB_STEP_SUMMARY"
+            echo "QueryPlanSpec left out of this run: it runs on master pushes, the weekly and manual runs, release/* PRs, PRs labelled query-plans and PRs that change its paths (testing practices §4.5)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [ -f target/query-plans/summary.md ]; then
@@ -221,6 +255,7 @@ jobs:
           esac
         env:
           MARIADB_IMAGE: ${{ matrix.mariadb }}
+          QUERY_PLANS: ${{ steps.plans.outputs.run }}
 
       # The supported browsers (.browserslistrc) against our scripts' APIs and the CSS features
       # caniuse lists, in seconds and without a browser (UI practices §6.1a), with its self-test.

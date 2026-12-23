@@ -768,9 +768,9 @@ Test / serialSpecs := {
 // the JVM (docs/plans/2026-11-13-query-plan-checks.md, decision 4); the property tells it the JVM is
 // its own (elsewhere it skips). It runs alone: with one fork after the others (testGrouping's order),
 // with N it counts as N forks, so no other fork runs beside it. Only with -Dwlxjury.query-plans=true
-// (CI: master pushes, the weekly and manual runs, release PRs and PRs labelled query-plans; the
-// maintainer, 2026-12-02): about a minute and a second container on disk that every other run leaves
-// out (testing practices §4.5).
+// (CI: master pushes, the weekly and manual runs, release PRs, PRs labelled query-plans and PRs that
+// change its paths; the maintainer, 2026-12-02 and 2026-12-23): about a minute and a second
+// container on disk that every other run leaves out (testing practices §4.5).
 Test / testGrouping := {
   (Test / trimSbtHeap).value
   val serial = (Test / serialSpecs).value
