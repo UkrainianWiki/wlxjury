@@ -37,6 +37,7 @@ tiles"), which the maintainer chose on 2026-11-04 for "later". It also weighs li
 - **2026-12-23 (G-0):** step G-0's measurements, in Chromium and Firefox on the fixture server, as
   §9 "Measured". WebKit was not measured. Its proposals (Q12, Q24, the cap, the switch's cost)
   are for the maintainer; §1–§8 are unchanged except for pointers to §9.
+- **2026-12-23 (decided):** the maintainer accepted §9.8's six proposals (§9.8).
 
 Written from the code at the 26.11.13.1 hotfix and checked against master on 2026-12-23. Nothing
 was run for it: no sbt, fixture server, browser or Docker. Where a fact needs a browser, it is a
@@ -1637,8 +1638,8 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 Each question was asked on its own. **All are decided** (the maintainer, 2026-11-19 to
 2026-11-23); the decisions are applied in the sections they affect.
 
-- **Revisit later:** Q12 (after G-0's measurements), Q25 (after a juror trial), and the
-  Continuous cap (G-0 (g), G-5b).
+- **Revisit later:** Q25 (after a juror trial), and the Continuous cap (about 480 tiles since G-0,
+  rechecked in G-5b). Q12 is moot since G-0 (§9.8, decided 2026-12-23).
 
 **Decided after the 2026-12-23 check** (code that landed after the decisions, or a decision that
 meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b)):
@@ -2004,7 +2005,11 @@ speed.
 
 ### 9.8 Proposals for the maintainer
 
-Each is a proposal; none is applied to §1–§8.
+**Decided 2026-12-23 (the maintainer): all six as proposed.** Q12 is moot (G-1b corrects §3.4's Chromium
+paragraph and §6's sharpness expectations); the Q24 queue is built as its own small PR after G-1a; the Continuous cap is
+about 480 tiles (G-5b rechecks it); no stopgap in the vendored library unless G-3 is more than a release away; G-1a puts
+§9.6's figures into §3.5 and §7 and times the v2 cleanup's walk; WebKit's `srcset` run once before G-1b. The items
+below keep their wording as the record of what was proposed.
 
 1. **Q12 (revisit after G-0): the trade-off doesn't occur.** Chromium 156 chose as Firefox did,
    so in the standard scheme no engine shows soft DPR-2 tiles (§9.5). What remains is the
