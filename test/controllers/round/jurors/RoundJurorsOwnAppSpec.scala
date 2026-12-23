@@ -7,6 +7,7 @@ import play.api.inject.bind
 import play.api.mvc.Result
 import scalikejdbc._
 import services.distribution.RoundQuorum
+import services.jobs.JobStatus
 import services.{RoundService, TestRoundServices}
 import testkit.{AnotherRequest, AppDbSpec, RoundPhaseFixtures, SerialGroup}
 
@@ -22,6 +23,13 @@ class RoundJurorsOwnAppSpec extends AppDbSpec with RoundPhaseFixtures with Round
   override protected def serialReason: String =
     "builds and stops a Play app of its own and runs another request on a thread of its own"
 
+  /** Cancels the rounds' queued or running jobs (an example's own rounds). */
+  private def cancelQueued(roundIds: Seq[Long]): Unit = {
+    val _ = sql"""UPDATE job SET status = ${JobStatus.Cancelled}
+                  WHERE subject_type = 'round' AND subject_id IN ($roundIds) AND status IN (${JobStatus.active.toSeq})"""
+      .update()
+  }
+
   "Jurors and voting's changes, with the jobs in the background" should {
 
     "remind, after each change queued and not yet done, that each juror's share may change, and where the job shows" in {
@@ -30,24 +38,28 @@ class RoundJurorsOwnAppSpec extends AppDbSpec with RoundPhaseFixtures with Round
         val c = phaseContest()
         val (forAdd, forReassign, forQuorum) = (roundIn(c, Phase.Open), roundIn(c, Phase.Open), roundIn(c, Phase.Open))
         val cand = candidate(c)
-        val added = postTo(app, c.admin, s"/admin/rounds/${forAdd.getId}/add-juror", "juror" -> cand.getId.toString,
-          "jury" -> jury(forAdd))
-        val reassigned = postTo(app, c.admin, s"/admin/rounds/${forReassign.getId}/reassign-juror",
-          "juror" -> c.jurors.head.getId.toString, "jury" -> jury(forReassign),
-          "receiver[]" -> c.jurors.last.getId.toString)
-        val changed = postTo(app, c.admin, s"/admin/rounds/${forQuorum.getId}/quorum", "from" -> "0", "to" -> "1",
-          "jury" -> jury(forQuorum),
-          "outcome" -> RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
-        // a queued change may give nothing, or be refused when it runs: "may" (part 2's fix wave); the page shows a job
-        // that runs by the hold line above the jurors, not a job column
-        val will = "Each juror's share may change. Check the directions and the deadline below."
-        val flashes = Seq(added, reassigned, changed).map(r => (status(r), flash(r).get("success")))
-        (flashes.map(_._1) === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
-          (flashes.map(_._2) must contain(beSome(contain("queued") and contain("a line above the jurors") and
-            not(contain("job column")) and endWith(will)))
-            .forall) and
-          (flashes.flatMap(_._2) must contain(not(contain(Shares))).forall) and
-          (votes(forAdd, cand) === 0L)
+        // the queued changes are cancelled at the end: a reassign or a quorum change left queued is seen by every later
+        // reader of the active jobs in this JVM's database (an account join's check reads every queued rebalance)
+        try {
+          val added = postTo(app, c.admin, s"/admin/rounds/${forAdd.getId}/add-juror", "juror" -> cand.getId.toString,
+            "jury" -> jury(forAdd))
+          val reassigned = postTo(app, c.admin, s"/admin/rounds/${forReassign.getId}/reassign-juror",
+            "juror" -> c.jurors.head.getId.toString, "jury" -> jury(forReassign),
+            "receiver[]" -> c.jurors.last.getId.toString)
+          val changed = postTo(app, c.admin, s"/admin/rounds/${forQuorum.getId}/quorum", "from" -> "0", "to" -> "1",
+            "jury" -> jury(forQuorum),
+            "outcome" -> RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
+          // a queued change may give nothing, or be refused when it runs: "may" (part 2's fix wave); the page shows a job
+          // that runs by the hold line above the jurors, not a job column
+          val will = "Each juror's share may change. Check the directions and the deadline below."
+          val flashes = Seq(added, reassigned, changed).map(r => (status(r), flash(r).get("success")))
+          (flashes.map(_._1) === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
+            (flashes.map(_._2) must contain(beSome(contain("queued") and contain("a line above the jurors") and
+              not(contain("job column")) and endWith(will)))
+              .forall) and
+            (flashes.flatMap(_._2) must contain(not(contain(Shares))).forall) and
+            (votes(forAdd, cand) === 0L)
+        } finally cancelQueued(Seq(forAdd, forReassign, forQuorum).map(_.getId))
       }(Map("jobs.mode" -> "background", "jobs.defaultConcurrency" -> "0"))
     }
   }
