@@ -17,10 +17,6 @@ import testkit.Unique
   */
 class AuthorStatsSpec extends ScopedRollbackDbSpec {
 
-  private val J1 = 101L
-  private val J2 = 102L
-  private val J3 = 103L
-
   /** Files by `authors` (page id -> stored author). */
   private def files(authors: (Long, Option[String])*)(implicit session: DBSession): Unit =
     TestData.insertImages(authors.map { case (id, author) =>
@@ -103,11 +99,12 @@ class AuthorStatsSpec extends ScopedRollbackDbSpec {
         f(6) -> Some("ivan"),
         f(7) -> Some("Ivan"))
       val r = round(binary)
+      val Seq(j1, j2, j3) = newJurorIds(3)
       // 1: one yes and two no, approved; 2: a no, rejected; 3: a vote yet to come, not voted; 4: a no and
       // a vote yet to come, rejected by everyone who voted; 6 and 7: a yes each, authors of their own
-      votes(r, (f(1), J1, 1), (f(1), J2, -1), (f(1), J3, -1), (f(2), J1, -1), (f(3), J1, 0), (f(4), J1, -1),
-        (f(4), J2, 0),
-        (f(6), J1, 1), (f(7), J1, 1))
+      votes(r, (f(1), j1, 1), (f(1), j2, -1), (f(1), j3, -1), (f(2), j1, -1), (f(3), j1, 0), (f(4), j1, -1),
+        (f(4), j2, 0),
+        (f(6), j1, 1), (f(7), j1, 1))
       // 5 in the round without a vote row: assigned to nobody, not voted
       sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${r.getId}, ${f(5)}, 'in')".update()
 
@@ -129,7 +126,8 @@ class AuthorStatsSpec extends ScopedRollbackDbSpec {
       val f = newPages()
       files(f(1) -> Some("A"), f(2) -> Some("A"))
       val r = round(binary)
-      votes(r, (f(1), J1, 1), (f(2), J1, -1))
+      val Seq(j1) = newJurorIds(1)
+      votes(r, (f(1), j1, 1), (f(2), j1, -1))
       DeletedFiles.markDeleted(Seq(f(2)))
 
       AuthorStats.ofRound(r).map(r => (r.author, r.files, r.approved, r.rejectedByAll)) === Seq((Some("A"), 1, 1, 0))
@@ -143,7 +141,8 @@ class AuthorStatsSpec extends ScopedRollbackDbSpec {
       val f = newPages()
       files(f(1) -> Some("A"), f(2) -> Some("B"), f(3) -> Some("C"), f(4) -> Some("D"))
       val r = round(rated.copy(averageRule = rule, worstMark = true))
-      votes(r, (f(1), J1, 4), (f(1), J2, 2), (f(2), J1, 0), (f(3), J1, -1), (f(4), J1, 2), (f(4), J2, 0))
+      val Seq(j1, j2) = newJurorIds(2)
+      votes(r, (f(1), j1, 4), (f(1), j2, 2), (f(2), j1, 0), (f(3), j1, -1), (f(4), j1, 2), (f(4), j2, 0))
       byAuthor(AuthorStats.ofRound(r))
     }
 
@@ -172,7 +171,8 @@ class AuthorStatsSpec extends ScopedRollbackDbSpec {
       val f = newPages()
       files(f(1) -> Some("A"), f(2) -> Some("A"))
       val r = round(rated)
-      votes(r, (f(1), J1, 5), (f(1), J2, 3), (f(2), J1, 1))
+      val Seq(j1, j2) = newJurorIds(2)
+      votes(r, (f(1), j1, 5), (f(1), j2, 3), (f(2), j1, 1))
       // (4 + 1) / 2, not (5 + 3 + 1) / 3
       AuthorStats.ofRound(r).map(r => (r.files, r.rated, r.average)) === Seq((2, 2, Some(2.5)))
     }
@@ -184,16 +184,17 @@ class AuthorStatsSpec extends ScopedRollbackDbSpec {
       val f = newPages()
       files(f(1) -> Some("A"), f(2) -> Some("B"))
       val r = round(rated.copy(rates = Round.ratesById(10), criterionIds = Seq(1L, 2L)))
-      votes(r, (f(1), J1, 0), (f(1), J2, 0), (f(2), J1, 0), (f(2), J2, 0))
+      val Seq(j1, j2) = newJurorIds(2)
+      votes(r, (f(1), j1, 0), (f(1), j2, 0), (f(2), j1, 0), (f(2), j2, 0))
       def rate(page: Long, juror: Long, rates: (Long, Int)*) = {
         val vote = sql"SELECT id FROM vote WHERE page_id = $page AND jury_id = $juror AND round_id = ${r.getId}"
           .map(_.long(1)).single().get
         rates.foreach { case (criterion, value) => CriteriaRate.updateRateIn(vote, criterion, value) must beTrue }
       }
-      rate(f(1), J1, 1L -> 10, 2L -> 10)
-      rate(f(1), J2, 1L -> 2)
-      rate(f(2), J1, 1L -> 8, 2L -> 6)
-      rate(f(2), J2, 1L -> 6, 2L -> 4)
+      rate(f(1), j1, 1L -> 10, 2L -> 10)
+      rate(f(1), j2, 1L -> 2)
+      rate(f(2), j1, 1L -> 8, 2L -> 6)
+      rate(f(2), j2, 1L -> 6, 2L -> 4)
 
       // A's file: 20 by one juror, the other's partial vote unrated; B's: (14 + 10) / 2
       byAuthor(AuthorStats.ofRound(r)).view.mapValues(r => (r.rated, r.worst, r.average)).toMap ===

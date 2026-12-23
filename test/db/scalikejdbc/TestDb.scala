@@ -75,6 +75,13 @@ trait TestDb {
     }
   }
 
+  /** `count` accounts of no contest, jurors of the example's vote rows, with the ids the database assigns
+    * ([[testkit.TestData.createUser]], a unique email): `vote.jury_id` has no foreign key, but a fixture takes no id
+    * it picks (testing practices §1.9a). In the caller's session: a rollback example's goes with it.
+    */
+  def newJurorIds(count: Int)(implicit session: DBSession): Seq[Long] =
+    (1 to count).map(i => TestData.createUser(s"Juror $i", "jury", None).getId)
+
   /** An account of the contest named `fullname<i>`, its email `email<i>-<n>` ([[testkit.Unique]]): one no other
     * example has (`users.email` is unique, testing practices §1.9a).
     */

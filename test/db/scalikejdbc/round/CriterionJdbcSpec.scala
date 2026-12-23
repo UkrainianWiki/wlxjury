@@ -29,7 +29,9 @@ class CriterionJdbcSpec extends ScopedRollbackDbSpec {
   "the catalogue" should {
 
     "have the criteria V83 ships, under their ids, with their keys" in new AutoRollbackDb {
-      CriterionJdbc.all().map(c => c.id -> c.messageKey) === Criterion.Shipped
+      // the first rows: another spec's committed criterion (`CriteriaResultsPageSpec`, `LargeImageSpec`, not serial)
+      // stays until the fork's next cleanup, above the shipped ids
+      CriterionJdbc.all().map(c => c.id -> c.messageKey).take(Criterion.Shipped.size) === Criterion.Shipped
       CriterionJdbc.findById(6).map(_.fallbackName) must beSome("Технічна якість")
       CriterionJdbc.existing(Seq(6L, 7L, 12345L)) === Set(6L, 7L)
       CriterionJdbc.existing(Nil) must beEmpty
@@ -37,19 +39,23 @@ class CriterionJdbcSpec extends ScopedRollbackDbSpec {
 
     "add a criterion under a key of its own, refusing a name it has, in any case" in new AutoRollbackDb {
       val name = Unique.name("Composition") // fallback_name is unique
-      val added = CriterionJdbc.addIn(name, Some(42L))
+      val Seq(creator) = newJurorIds(1)
+      val added = CriterionJdbc.addIn(name, Some(creator))
       added must beRight.like { case c =>
         (c.messageKey === Criterion.customKey(c.id)) and (c.id must be_>(9L)) and
           (CriterionJdbc.findById(c.id) must beSome(c))
       }
       sql"SELECT created_by FROM criterion WHERE fallback_name = $name".map(_.longOpt(1)).single() ===
-        Some(Some(42L))
+        Some(Some(creator))
       CriterionJdbc.addIn(name.toLowerCase, None) must beLeft(CriterionJdbc.AddRefusal.Exists: CriterionJdbc.AddRefusal)
       CriterionJdbc.addIn("Технічна ЯКІСТЬ", None) must beLeft(CriterionJdbc.AddRefusal.Exists: CriterionJdbc.AddRefusal)
-      CriterionJdbc.all().size === 10
+      // the refused adds added no row of either name
+      CriterionJdbc.all().map(_.fallbackName.toLowerCase).filter(Set(name.toLowerCase, "технічна якість")).size === 2
     }
 
     "refuse a criterion once it has its limit" in new AutoRollbackDb {
+      // a whole-table count, as `addIn`'s: other examples' rows roll back unseen; a committed one only from a spec in
+      // flight beside it that adds a criterion (`CriteriaResultsPageSpec`, `LargeImageSpec`), between the two counts
       val more = Criterion.MaxEntries - CriterionJdbc.all().size
       // the keys and names are unique: the example's own
       val tag = Unique.tag()
@@ -82,7 +88,8 @@ class CriterionJdbcSpec extends ScopedRollbackDbSpec {
       TestData.insertImages(Seq(Image(file, "File:1.jpg")))
       val round = insertRated(rated.copy(criterionIds = Seq(6L, 7L)))
       // an unrated vote, as a distribution writes: no vote yet
-      TestData.insertVotes(Seq(Vote(file, 5, round.getId, 0)))
+      val Seq(juror) = newJurorIds(1)
+      TestData.insertVotes(Seq(Vote(file, juror, round.getId, 0)))
 
       RoundCriterion.updateIn(round.getId, Seq(6L, 7L)) must beRight(false)
       RoundCriterion.updateIn(round.getId, Seq(8L, 6L, 7L)) must beRight(true)
@@ -101,7 +108,9 @@ class CriterionJdbcSpec extends ScopedRollbackDbSpec {
       TestData.insertImages(Seq(Image(p1, "File:1.jpg"), Image(p2, "File:2.jpg")))
       val round = insertRated(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
       val other = insertRated(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
-      TestData.insertVotes(Seq(Vote(p1, 5, round.getId, 0), Vote(p1, 5, other.getId, 0), Vote(p2, 5, round.getId, 0)))
+      val Seq(juror) = newJurorIds(1)
+      TestData.insertVotes(Seq(Vote(p1, juror, round.getId, 0), Vote(p1, juror, other.getId, 0),
+        Vote(p2, juror, round.getId, 0)))
       val others = voteOf(other.getId)
       // the round's vote of file 2 moved aside, keeping the id the database gave it, with a criterion rate
       val aside = sql"SELECT id FROM vote WHERE round_id = ${round.getId} AND page_id = $p2".map(_.long(1)).single().get

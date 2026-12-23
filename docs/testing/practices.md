@@ -986,12 +986,21 @@ example's last expression, so its checks are joined with `and`, or the spec mixe
 `VoteMoveIndexesSpec`; `SharedPoolSizeSpec` on `ScopedDbSpec`; and two pure specs with a `parallelReason`
 (`SelectionQuerySpec`, `UserContestRolesSpec`). Kept: the serial group's (`ImageSpec`, `RoundSpec`, `UserDbSpec`,
 `SelectionSpec`, `SharedCategoryGuardsSpec`, `RoundCountsSpec`, `RoundImageReadParitySpec`, `UserPasswordSpec`,
-`RoundImageCountsDbSpec`), now with `RegionCountCacheSpec` and `RoundImageCountsSpec` (§2.7). Their examples at once
-still wait for each other now and then, a few milliseconds: InnoDB locks the record next to the one a statement looks
-for, also at READ COMMITTED, in a unique index's duplicate check (an insert into `category.title`) and past a primary
-key that has no such row (`RoundSourceInputJdbc.resolve`'s line with no number), and with the ids the database
-assigns, that record is often another example's (0 to 6 waits a run of the package, at most 23 ms in all; no deadlock in
-any run). A wait ends when the other example rolls back.
+`RoundImageCountsDbSpec`, and the munit suite `ContestSpec`), now with `RegionCountCacheSpec` and
+`RoundImageCountsSpec` (§2.7). The munit suite `ImagesSqlSpec` (`AutoRollbackMunitDb`) is as it was: munit runs a
+suite's tests one at a time, so it runs only beside other specs in flight, its examples' rows rolled back. The
+converted specs' jurors, creators and checkers are accounts each example creates (`TestDb.newJurorIds`), not ids it
+picks, though `vote.jury_id`, `criterion.created_by` and `round_source.checked_by` have no foreign key (§1.9a).
+Their examples at once still wait for each other now and then, a few milliseconds: InnoDB locks the record next to
+the one a statement looks for, also at READ COMMITTED, in a unique index's duplicate check (an insert into
+`category.title`) and past a primary key that has no such row (`RoundSourceInputJdbc.resolve`'s line with no number),
+and with the ids the database assigns, that record is often another example's (one fork, as it runs now: 6 waits a
+run of the package, 16 ms in all; at 4 and 6 specs in flight 0 to 5 a run, at most 23 ms; no deadlock in any run). A
+wait ends when the other example rolls back, in a chain of waits; not in a cycle: two examples that each hold a
+next-record lock the other then needs, as another spec in flight may do the same (`CategoryLinkJdbc.addCountries`'
+`INSERT IGNORE` of a title already inserted, `RoundSourceInputJdbc.resolve`'s lookup of a missing line), deadlock,
+and InnoDB rolls one back as its victim. A spec's rollback transaction is not run again, as the app's `WriteTx` runs
+a victim again, so that example fails. Not seen in the runs.
 
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
 and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in

@@ -15,9 +15,10 @@ class RoundSourceInputJdbcSpec extends ScopedRollbackDbSpec {
   private def twoVersions(lines: Seq[(Int, String)])(implicit session: DBSession): (Long, Long) = {
     val contest = newContest()
     val round = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = true))
+    val Seq(checker) = newJurorIds(1)
     def version(): Long = {
       val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
-                     VALUES (${round.getId}, ${contest.getId}, 1, 'list')""".updateAndReturnGeneratedKey()
+                     VALUES (${round.getId}, ${contest.getId}, $checker, 'list')""".updateAndReturnGeneratedKey()
       if (lines.nonEmpty)
         SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
           .batch(lines.map { case (n, outcome) => Seq(id, n, s"File:L$n.jpg", outcome) }: _*).apply[Seq]()

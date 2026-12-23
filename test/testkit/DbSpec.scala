@@ -94,8 +94,10 @@ abstract class RollbackDbSpec extends RollbackDbSpecBase {
 /** [[RollbackDbSpec]] with its examples at once: the base of a converted rollback spec (the explicit-sessions plan's
   * `parallel-specs`, package 2; testing practices §2.7a). Its examples' rows are invisible to each other until they
   * roll back (READ COMMITTED), but their locks are not: every key an example inserts or locks is its own (the ids
-  * the database assigns, [[Unique]] values, page ids and monument ids), so no two examples wait on the same record,
-  * and its examples share no mutable state. specs2 runs them on its own pool, as [[ScopedDbSpec]]'s (testing
+  * the database assigns, [[Unique]] values, page ids and monument ids), so no two examples write the same key, and
+  * its examples share no mutable state. One may still wait a moment for another's rollback: InnoDB also locks the
+  * record next to a key a statement looks for, which with interleaved ids is often another example's (testing
+  * practices §2.7a). specs2 runs them on its own pool, as [[ScopedDbSpec]]'s (testing
   * practices §8.5). A spec under it whose examples must still run in order says `sequential` with a
   * [[SequentialExamples.sequentialReason]] (`ExamplesAtOnceSpec`). When every spec on [[RollbackDbSpec]] is
   * converted, `RollbackDbSpec` drops its `sequential` and gives this reason, and this base goes.
