@@ -26,6 +26,22 @@ class ImageJdbcSpec extends ScopedRollbackDbSpec {
     }
   }
 
+  "deletedOnCommons" should {
+    "list the files marked deleted on Commons, with their sizes, and not the others" in new AutoRollbackDb {
+      val Seq(gone, kept) = Unique.pageIds(2)
+      def image(id: Long, base: String) = {
+        val name = s"${Unique.name(base)}.jpg"
+        Image(pageId = id, title = s"File:$name",
+          url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"),
+          width = 4000, height = 3000)
+      }
+      TestData.insertImages(Seq(image(gone, "Deleted"), image(kept, "Kept")))
+      ImageJdbc.setDeleted(Seq(gone))
+      val listed = ImageJdbc.deletedOnCommons().filter(i => i.pageId == gone || i.pageId == kept)
+      listed.map(i => (i.pageId, i.width, i.height, i.url.isDefined)) === List((gone, 4000, 3000, true))
+    }
+  }
+
   "findForThumbnail" should {
     def image(id: Long, name: String) = Image(pageId = id, title = s"File:$name",
       url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"), width = 800, height = 600)

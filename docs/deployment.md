@@ -541,6 +541,20 @@ and the page. Rounds are locked in the database and jobs hold a lease, but two i
 database were never designed for or tested. The release tool stops the old service before starting
 the new one.
 
+### Before rolling back past the two thumbnail schemes
+
+From the image cache's cleanup v2 (G-1a, #593) the cache's marker `.cache-sizes` starts with `v2 `. A
+release from before it sees a marker that differs from its own and runs its old cleanup once at its
+start: it deletes every cached width that isn't one of the legacy scheme's, standard widths included,
+and doesn't skip the folders of files deleted on Commons. Before "Switch to standard sizes" (G-1a's
+fifth PR) that costs only thumbnails fetched again on demand. After it, it would delete the standard
+thumbnails of every switched contest, and the only copies of deleted files' among them. So, **before
+restoring a release from before #593 once any contest has switched**: back the cache folder up, or
+stop the app and write the older release's marker into `.cache-sizes`, as the service user, so that its
+cleanup doesn't run. For the releases from #552 to #593 it is, on one line without a newline:
+`*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240 max3840`
+(`printf '%s' '…' > /var/www/jury-images/.cache-sizes`).
+
 ### Before rolling back past "Add juror…"
 
 A release from before "Add juror…" has no handler for `round_rebalance` jobs: a queued or running
