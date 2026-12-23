@@ -42,6 +42,13 @@ class ContestThumbSizesSpec extends Specification with ExamplesAtOnce {
         ((ThumbSizes.Standard, ThumbSizes.Legacy, 3))
     }
 
+    "not be kept from a read an invalidation came in, the write it followed committed meanwhile" in {
+      val (sizes, _, reads) = cache()
+      val during = sizes.get(1L) { sizes.invalidate(1L); reads.incrementAndGet(); ThumbSizes.Legacy }
+      val after = sizes.get(1L) { reads.incrementAndGet(); ThumbSizes.Standard }
+      (during, after, reads.get) === ((ThumbSizes.Legacy, ThumbSizes.Standard, 2))
+    }
+
     "be read again after a clear, and not kept from a read a clear came in" in {
       val (sizes, _, reads) = cache()
       sizes.get(1L)(ThumbSizes.Legacy)

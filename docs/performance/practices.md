@@ -241,7 +241,10 @@ width is a 302 to the nearest (secure-coding §18, P5), so a URL can't make the 
 A miss fills one scheme's set: the legacy one if the width is one of its own, checked first, so a legacy
 contest's misses never fill the standard set; else the standard 250/330/500 from one download of Wikimedia's
 500 and the width asked (960 and 1280 are stored only when asked for). Any cached width of either scheme wide
-enough is scaled instead of a download (the own-gallery plan §3.5). `MaxAllowedPx`
+enough is scaled instead of a download (the own-gallery plan §3.5). A page asks for its contest's scheme's widths
+(`contest_jury.thumb_sizes`, V127, through `ContestThumbSizes`, kept a minute: at most one query a minute per
+contest), a file deleted on Commons for the legacy ones its cache keeps; "Download images locally" fills the
+contest's scheme. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest

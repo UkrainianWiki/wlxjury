@@ -5,7 +5,8 @@ import org.intracer.wmua.ThumbSizes
 import testkit.{ScopedDbSpec, TestData, Unique}
 
 /** A contest's thumbnail size scheme (`contest_jury.thumb_sizes`, V127) as [[ContestJuryJdbc.thumbSizes]] reads it
-  * and [[ContestJuryJdbc.setThumbSizes]] sets it. How long a read is kept is `ContestThumbSizesSpec`'s.
+  * and [[ContestJuryJdbc.setThumbSizes]] sets it, its cached one dropped once it is set, as a writer does. How long a
+  * read is kept is `ContestThumbSizesSpec`'s.
   */
 class ContestThumbSizesDbSpec extends ScopedDbSpec {
 
@@ -23,7 +24,9 @@ class ContestThumbSizesDbSpec extends ScopedDbSpec {
       val (id, other) = (newContest(), newContest())
       val before = ContestJuryJdbc.thumbSizes(id)
       val flips = Seq(ThumbSizes.Standard, ThumbSizes.Standard, ThumbSizes.Legacy).map { sizes =>
-        (ContestJuryJdbc.setThumbSizes(id, sizes), ContestJuryJdbc.thumbSizes(id))
+        val changed = ContestJuryJdbc.setThumbSizes(id, sizes)
+        ContestThumbSizes.invalidate(id) // committed: the base's session commits each statement
+        (changed, ContestJuryJdbc.thumbSizes(id))
       }
       (before === ThumbSizes.Legacy) and
         (flips === Seq((true, ThumbSizes.Standard), (false, ThumbSizes.Standard), (true, ThumbSizes.Legacy))) and

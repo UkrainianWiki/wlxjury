@@ -76,18 +76,15 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
         .flatMap(ThumbSizes.parse).getOrElse(ThumbSizes.Legacy)
     }
 
-  /** Sets the contest's thumbnail size scheme (V127), in the caller's session, and drops its cached one
-    * ([[ContestThumbSizes]]).
+  /** Sets the contest's thumbnail size scheme (V127), in the caller's session. Once that commits, the caller drops its
+    * cached one, `ContestThumbSizes.invalidate` (db practices §3.4): dropped before the commit, a read in between
+    * would keep the old one.
     *
     * @return whether it changed
     */
-  def setThumbSizes(contestId: Long, sizes: ThumbSizes)(implicit session: DBSession): Boolean = {
-    val changed =
-      sql"UPDATE contest_jury SET thumb_sizes = ${sizes.key} WHERE id = $contestId AND thumb_sizes <> ${sizes.key}"
-        .update() > 0
-    ContestThumbSizes.invalidate(contestId)
-    changed
-  }
+  def setThumbSizes(contestId: Long, sizes: ThumbSizes)(implicit session: DBSession): Boolean =
+    sql"UPDATE contest_jury SET thumb_sizes = ${sizes.key} WHERE id = $contestId AND thumb_sizes <> ${sizes.key}"
+      .update() > 0
 
   /** Sets the contest's source of files: the text only. Its category (its list of files) is
     * never looked up by the source's title: that made contests with the same source, or with none
