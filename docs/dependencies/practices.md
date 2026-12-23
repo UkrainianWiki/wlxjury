@@ -372,7 +372,10 @@ failure; no plugin yet).
 **5.4 A vulnerable transitive npm package.** A Dependabot alert or `npm audit` finding in a
 test tool's lockfile is fixed in that folder with `npm audit fix --package-lock-only --before
 <14 days back>` (or `npm update <package> --before ...`), never `--force`; then `npm ci`,
-`npm audit` and the folder's tests. Where a direct dependency's range keeps the vulnerable
+`npm audit` and the folder's tests. Where the range takes several fixed releases, the lowest
+one is taken with `--before` set just after its release, when the newer ones change behaviour
+(`postcss-selector-parser` 7.1.7 → 7.1.8 under `stylelint`'s `^7.1.5`, 2026-12-23: 7.2.0 changed
+escaping and attribute parsing). Where a direct dependency's range keeps the vulnerable
 version, the direct dependency moves within its major if a release two weeks old takes the fix
 (`eslint` 10.13.0 → 10.15.0 for `minimatch` 11, 2026-12-18); else an `overrides` entry in that
 `package.json` pins the fixed version exactly, when the folder's tests, and for the browser tests
