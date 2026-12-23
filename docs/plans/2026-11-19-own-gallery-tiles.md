@@ -5,7 +5,7 @@ measurements are in §9, with proposals for the maintainer. G-1a is next, once
 `fix/image-cache-writes` has merged (§5). **All questions (Q1–Q26) and the one-criterion rule are
 decided by the maintainer** (2026-11-19 to 2026-11-23); the decisions are applied in the sections
 they affect and listed in §8. The plan was checked against master on 2026-12-23 (revision history);
-what that check found for the maintainer to decide is in §8, "Open after the 2026-12-23 check".
+what that check found was decided by the maintainer on 2026-12-23: §8, "Decided after the 2026-12-23 check" (C1–C3).
 
 This plan carries out option C of the
 [gallery investigation](../investigations/2026-11-04-gallery-keep-or-replace.md) ("our own
@@ -782,8 +782,8 @@ contest.
   - An interrupted run or a server restart during it means no flip; the contest stays as it
     was.
   - Today "Download images locally" runs in memory, not as a `job` row (§1.2). db §5.5a says long
-    work is a job, with a lease, Cancel and Retry, and resumes after a restart. Whether the switch
-    and the prefetch follow that rule is open: §8, question C1.
+    work is a job, with a lease, Cancel and Retry, and resumes after a restart. The switch and the
+    prefetch follow that rule: both run as `job` rows (§8, C1, decided 2026-12-23).
 - **What the switch costs, told before it starts:** the number of files that need a download
   (the rest is scaled here) and the extra disk. **Unmeasured until G-0 (f):** the plan had
   assumed about an hour per 40,000 images and about 6 GB for 38k files, which holds only if all
@@ -818,7 +818,8 @@ contest.
   - **Widths wider than 3840.** Since #552 the cleanup deletes them: a panorama's, cached before
     the cap. Production's next start after #552 does that once, before v2 exists. v2 keeps the
     rule, but "never the widest" would keep a directory's widest file even if it is wider than
-    3840. Which rule wins there is open: §8, question C2.
+    3840. Decided 2026-12-23 (§8, C2): a file wider than 3840 is deleted when the directory holds a narrower one; a directory
+    whose only copy is wider keeps it.
 - **Why "never the widest":** a file can be deleted on Commons without being marked yet.
   `deleted_at` (V63) is set only after a failed fetch and the check that follows. Its only copy
   may be a single odd-sized file, and keeping the widest file of every directory keeps that
@@ -1639,8 +1640,8 @@ Each question was asked on its own. **All are decided** (the maintainer, 2026-11
 - **Revisit later:** Q12 (after G-0's measurements), Q25 (after a juror trial), and the
   Continuous cap (G-0 (g), G-5b).
 
-**Open after the 2026-12-23 check** (code that landed after the decisions, or a decision that
-meets code it did not mention; asked, not decided here):
+**Decided after the 2026-12-23 check** (code that landed after the decisions, or a decision that
+meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b)):
 
 - **C1. Should the switch and the prefetch be jobs?** (§3.5) db §5.5a says long work runs as a
   `job` row: a lease, Cancel and Retry, and a resume after a restart. "Download images locally"
@@ -1651,6 +1652,8 @@ meets code it did not mention; asked, not decided here):
     prefetch is paced by its steps.
   - (b) Both in memory, as the download is: an interrupted switch is started again by hand.
   - Either way, it flips only on completion.
+  - **Decided 2026-12-23: (a), both as jobs** (db §5.5a). "Download images locally" stays in memory
+    for now (outside this plan).
 - **C2. The cleanup's "never the widest" against the 3840 cap.** (§3.5) Since #552 (2026-12-22)
   the cleanup deletes every cached file wider than 3840. v2's "never delete a directory's widest
   file" (the safety for files deleted on Commons but not yet marked) would keep a directory's
@@ -1659,6 +1662,9 @@ meets code it did not mention; asked, not decided here):
   - (a) The widest file is kept, whatever its width.
   - (b) A file wider than 3840 is deleted when the directory holds a narrower one, so the
     directory keeps a copy.
+  - **Decided 2026-12-23: (b).** #552's cap wins wherever a narrower copy is left; a directory
+    whose only copy is wider than 3840 keeps it, since that copy may be the only one of a file
+    deleted on Commons and not yet marked, which the proxy could not fetch again.
 - **C3. Which page the undeletion link opens.** (Q7, §3.1) The tile's "Request undeletion" link
   was decided to lead to Commons:Undeletion requests. A deleted file's large view in contest files
   already has an "Undelete on Commons" link to `Special:Undelete/<title>`
@@ -1667,6 +1673,8 @@ meets code it did not mention; asked, not decided here):
   - (a) As decided for the tile, and the large view keeps its own link.
   - (b) Both lead to Commons:Undeletion requests.
   - (c) Both lead to `Special:Undelete`.
+  - **Decided 2026-12-23: (b), both lead to Commons:Undeletion requests**, where anyone can ask;
+    `Special:Undelete` restores only for Commons admins. `Global.commonsUndeleteUrl` changes with G-2.
 
 **Terms used:**
 
