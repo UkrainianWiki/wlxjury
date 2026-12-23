@@ -131,7 +131,7 @@
                         case "html" => {
                             @defining(
                                 s"""<a href="https://commons.wikimedia.org/wiki/${file.title}" target="_blank" rel="noopener">
-                                   |    <img src="${resizeTo(file.image, gallerySizeX, gallerySizeY, list.thumbSizes)}">
+                                   |    <img src="${resizeTo(file.image, gallerySizeX, gallerySizeY, list.thumbSizesOf(file.pageId))}">
                                    |</a>""".stripMargin
                             ) { str => @str <br/> }
                         }

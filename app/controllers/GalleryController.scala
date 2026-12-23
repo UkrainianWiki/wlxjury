@@ -306,9 +306,10 @@ class GalleryController @Inject() (
       case GalleryView.Gallery if round.isBinary =>
         val (shown, pages, placeMenu, votes, withComments, badges, change) =
           (files, pager, menu, rates, commented, commentCounts, ratingChange)
+        val withDeleted = list.withDeleted(shown.map(_.pageId))
         () =>
-          Ok(RequestTiming.render(views.html.gallery(user, list, shown, pages, rounds, placeMenu, votes, withComments,
-            badges, change)))
+          Ok(RequestTiming.render(views.html.gallery(user, withDeleted, shown, pages, rounds, placeMenu, votes,
+            withComments, badges, change)))
 
       case GalleryView.Csv =>
         // the jurors, a criteria round's average columns, named in the viewer's language (U8), the list's page ids
@@ -346,8 +347,9 @@ class GalleryController @Inject() (
         val commentRounds =
           if (otherRounds.isEmpty) Map.empty[Long, Round]
           else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
+        val withDeleted = list.withDeleted(shown.map(_.pageId))
         () => {
-          Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteria),
+          Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(withDeleted, criteria),
             shown, pages, rounds, placeMenu, votes, comments, commentRounds, total, commenter, galleries, authors,
             change)))
         }
@@ -365,10 +367,12 @@ class GalleryController @Inject() (
           (asUser, files, pager, menu, rates, commented, jurors, ratingChange)
         val ranked = ranks(shown)
         val criteria = criteriaResults(list, shown)
+        val withDeleted = list.withDeleted(shown.map(_.pageId))
         () => {
           val useTable = !round.isBinary || asUserId == 0
           val showAuthor = user.canViewOrgInfo(round) && shown.exists(_.image.author.nonEmpty)
-          Ok(views.html.fileList(user, withCriteria(list, criteria), viewed, shown, ranked, juryOf, rounds, placeMenu,
+          Ok(views.html.fileList(user, withCriteria(withDeleted, criteria), viewed, shown, ranked, juryOf, rounds,
+            placeMenu,
             pages, "wiki", useTable, votes, showAuthor, criteria, withComments, change))
         }
 
@@ -386,6 +390,7 @@ class GalleryController @Inject() (
         // a criteria round's stars are per criterion, and its files' criteria averages: read
         // once for the page
         val criteria = criteriaResults(list, shown)
+        val withDeleted = list.withDeleted(shown.map(_.pageId))
         () => {
           // the by-rate gallery's ranks among all the list's files, as a file list's; none in file
           // order, which they would not follow (RoundList.ranked)
@@ -393,8 +398,9 @@ class GalleryController @Inject() (
             val index = n - 1 - pages.offset
             Option.when(index >= 0 && index < shown.size)(index -> text)
           }
-          Ok(RequestTiming.render(views.html.galleryByRate(user, withCriteria(list, criteria), shown, pages, rounds,
-            placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change)))
+          Ok(RequestTiming.render(
+            views.html.galleryByRate(user, withCriteria(withDeleted, criteria), shown, pages, rounds,
+              placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change)))
         }
     }
   }

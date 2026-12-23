@@ -303,6 +303,12 @@ object ImageJdbc extends CRUDMapper[Image]
   def isDeleted(pageId: Long)(implicit session: DBSession): Boolean =
     sql"SELECT 1 FROM images WHERE page_id = $pageId AND deleted_at IS NOT NULL".map(_.int(1)).single().isDefined
 
+  /** Of `pageIds`, those marked deleted on Commons (V63), a plain read. */
+  def deletedAmong(pageIds: Seq[Long])(implicit session: DBSession): Set[Long] =
+    if (pageIds.isEmpty) Set.empty
+    else sql"SELECT page_id FROM images WHERE page_id IN ($pageIds) AND deleted_at IS NOT NULL".map(_.long(1)).list()
+      .toSet
+
   /** Of `pageIds`, those marked deleted, read as committed and locked in share mode until
     * the transaction ends: a restore ([[clearDeleted]]) waits for it, or it for the restore.
     */

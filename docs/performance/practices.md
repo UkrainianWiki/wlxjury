@@ -247,8 +247,11 @@ standard widths too: cached and served re-encoded (a transparent PNG flattened, 
 Wikimedia's bytes passed on. An odd width is redirected to the nearest of the union (320 of an 800 × 600 file to 330,
 before to 333), so an old or made-up URL can fill the standard set, which is bounded as every miss is. A page asks
 for its contest's scheme's widths (`contest_jury.thumb_sizes`, V127, through `ContestThumbSizes`, kept a minute: at
-most one query a minute per contest), a file deleted on Commons for its widths on disk (`widthsOnDisk`, one
-`Files.list` of its directory per deleted file shown, in either scheme); "Download images locally" fills the contest's
+most one query a minute per contest). A file deleted on Commons: contest files and Matching files ask for its widths
+on disk (`widthsOnDisk`, one `Files.list` of its directory per deleted file shown, in either scheme); a round's lists
+(a finished round keeps its votes) for the legacy scheme's, one query of the page's deleted files
+(`ImageJdbc.deletedAmong`, by primary key), which the proxy serves from disk or scales from a wider width on disk;
+"Download images locally" fills the contest's
 scheme. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never

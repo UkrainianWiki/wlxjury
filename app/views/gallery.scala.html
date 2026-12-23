@@ -48,8 +48,8 @@
                            alt is the caption's text (unitegallery.js htmlToText, patched) *@
 
                         <img alt="<a href='https://commons.wikimedia.org/wiki/@URLEncoder.encode(file.title.replace(" ", "_"), "UTF8")' target='_blank' rel='noopener'>@play.twirl.api.HtmlFormat.escape(file.title).body</a>"
-                        src="@controllers.Global.resizeTo(file.image, controllers.Global.gallerySizeY, list.thumbSizes)"
-                        srcset="@controllers.Global.heightSrcSet(file.image, controllers.Global.gallerySizeY, list.thumbSizes)"
+                        src="@controllers.Global.resizeTo(file.image, controllers.Global.gallerySizeY, list.thumbSizesOf(file.pageId))"
+                        srcset="@controllers.Global.heightSrcSet(file.image, controllers.Global.gallerySizeY, list.thumbSizesOf(file.pageId))"
                         data-image="@controllers.Global.largeImage(file.image).src"
                         data-width="@file.image.width"
                         data-height="@file.image.height"

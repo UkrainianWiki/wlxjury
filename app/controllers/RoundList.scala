@@ -2,7 +2,7 @@ package controllers
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
-import db.scalikejdbc.{ContestJuryJdbc, Round, RoundCounts, User, VoteSql}
+import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, RoundCounts, User, VoteSql}
 import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
 import org.intracer.wmua.{AverageRule, CommentJdbc}
 import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, ThumbSizes, Vote}
@@ -273,7 +273,9 @@ final case class RoundList(
     countsSession: CountsSession = new CountsSession,
     // the round's contest's thumbnail size scheme (ContestJuryJdbc.thumbSizes), which its pages' thumbnails take:
     // read in the action's read ([[withThumbSizes]]), kept by the list's copies
-    thumbSizes: ThumbSizes = ThumbSizes.Legacy
+    thumbSizes: ThumbSizes = ThumbSizes.Legacy,
+    // of the files a page shows, those deleted on Commons ([[withDeleted]]): their thumbnails take the legacy scheme
+    deleted: Set[Long] = Set.empty
 ) {
 
   def roundId: Long = round.getId
@@ -772,6 +774,18 @@ final case class RoundList(
 
   /** The list read from `round_image`'s counts where it can be (`roundImage.read`, P2b). */
   def withCountsRead(on: Boolean): RoundList = copy(countsRead = on)
+
+  /** The list of a page showing the files `pageIds`, those deleted on Commons read in the action's read (`session`):
+    * a finished round keeps their votes ([[services.imports.DeletedFiles]]).
+    */
+  def withDeleted(pageIds: Seq[Long])(implicit session: DBSession): RoundList =
+    copy(deleted = ImageJdbc.deletedAmong(pageIds))
+
+  /** The scheme of the file's thumbnails: the contest's ([[thumbSizes]]), the legacy one for a file deleted on
+    * Commons ([[deleted]]), whose thumbnails can't be fetched again: the image proxy serves a width on disk, else
+    * scales it from a wider one on disk, of either scheme.
+    */
+  def thumbSizesOf(pageId: Long): ThumbSizes = if (deleted.contains(pageId)) ThumbSizes.Legacy else thumbSizes
 
   /** The list whose pages' thumbnails take its contest's size scheme, read in the action's read (`session`). */
   def withThumbSizes(

@@ -307,6 +307,8 @@ class LargeViewController @Inject() (
     // the comments of the files the strip shows, for their badges (one grouped query)
     val commentCounts = CommentJdbc.countsByRoom(round.contestId, hood.following.map(_.pageId),
       list.hiddenCommentRounds)
+    // the strip's files deleted on Commons, whose thumbnails take the legacy scheme (RoundList.thumbSizesOf)
+    val shownList = list.withDeleted(hood.following.map(_.pageId))
 
     // the other rounds the comments were written in, for their badges (views.CommentRound), where the
     // viewer is shown them (LargeViewController.showsCommentRounds)
@@ -326,7 +328,7 @@ class LargeViewController @Inject() (
             RequestTiming.render(
               views.html.large.large(
                 user,
-                list,
+                shownList,
                 hood,
                 monument,
                 comments,
