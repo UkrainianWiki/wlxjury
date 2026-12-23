@@ -16,8 +16,9 @@ import testkit.SerialGroup
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
 import java.nio.file.Files
+import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, CyclicBarrier}
+import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, CyclicBarrier, TimeUnit}
 import javax.imageio.ImageIO
 import scala.concurrent.Promise
 import scala.concurrent.duration._
@@ -71,6 +72,30 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val deadline = 10.seconds.fromNow
       while (pending.get > 0 && deadline.hasTimeLeft()) pending.wait(math.max(1L, deadline.timeLeft.toMillis))
       pending.get == 0
+    }
+  }
+
+  /** The service's execution context, holding its tasks once closed ([[close]]) until [[release]] passes them on
+    * to `under`, or [[runOne]] runs the first held on the caller's thread: an example acts between a write's
+    * start and its end, or between a read of a source and the writes scaled from it, without sleeping.
+    */
+  private final class GatedEc(under: ExecutionContext) extends ExecutionContext {
+    private val held = new ArrayDeque[Runnable]
+    private var open = true
+    def execute(task: Runnable): Unit =
+      if (synchronized { if (!open) held.add(task); open }) under.execute(task)
+    def reportFailure(cause: Throwable): Unit = under.reportFailure(cause)
+    def close(): Unit = synchronized { open = false }
+    def heldCount: Int = synchronized(held.size)
+    def runOne(): Unit = synchronized(Option(held.poll())).foreach(_.run())
+    def release(): Unit = {
+      val tasks = synchronized {
+        open = true
+        val all = held.asScala.toList
+        held.clear()
+        all
+      }
+      tasks.foreach(under.execute)
     }
   }
 
@@ -1319,6 +1344,207 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
   }
 
+  // ── the writes: a replaced file, failures, claims ───────────────────────
+
+  "a write of a cached size" should {
+
+    val W = 4000; val H = 3000
+    // the widths cached for a 4000×3000 image, narrowest first
+    val neededWidths = Global.thumbnailWidths(W, H).filter(_ < W)
+    def rgb(w: Int) = new BufferedImage(w, w * 3 / 4, BufferedImage.TYPE_INT_RGB)
+    // a 16-bit grey image, as a 16-bit grey PNG decodes: ImageIO has no JPEG writer for it
+    def grey(w: Int) = new BufferedImage(w, w * 3 / 4, BufferedImage.TYPE_USHORT_GRAY)
+
+    /** A service on `on` whose image has only its widest size cached, as written by `write`. */
+    def withWidestCached[T](on: ExecutionContext = ec,
+        write: (Int, File) => Boolean = (px, f) =>
+          ImageIO.write(rgb(px), "JPEG", f))(body: (LocalImageCacheService, Image) => T): T = {
+      val svc = mkService(mkTempDir(), on = on)
+      val img = mkImage(filename = "Widest_cached.jpg")
+      val widest = svc.localFile(img, neededWidths.last)
+      widest.getParentFile.mkdirs()
+      write(neededWidths.last, widest)
+      Await.result(svc.initRegistry(), 10.seconds)
+      body(svc, img)
+    }
+
+    /** The image's sizes narrower than its widest on disk. */
+    def narrowerOnDisk(svc: LocalImageCacheService, img: Image): Seq[Int] =
+      neededWidths.init.filter(px => svc.localFile(img, px).exists())
+
+    "be dropped if the image is evicted while it is pending" in {
+      val tasks = new TrackingEc
+      val gate = new GatedEc(tasks)
+      val svc = mkService(mkTempDir(), on = gate)
+      val img = mkImage(filename = "Replaced.jpg")
+      val widths = neededWidths.filter(_ <= 1000)
+      gate.close()
+      val resized = svc.saveResized(img, rgb(1000), 1000) // the old version's
+
+      svc.evict(img) // Commons has a new version
+      gate.release()
+
+      Await.result(resized.written, 30.seconds) // dropped, not failed
+      widths.map(svc.localFile(img, _)).filter(_.exists()) must beEmpty
+      widths.flatMap(svc.fileIfCached(img, _)) must beEmpty
+      tasks.idle() must beTrue
+    }
+
+    "be dropped if the image was evicted after its source was read, in the download job" in {
+      val tasks = new TrackingEc
+      val gate = new GatedEc(tasks)
+      withWidestCached(on = gate) { (svc, img) =>
+        gate.close()
+        val done = svc.downloadAndResize(img)
+        gate.heldCount === 1
+        gate.runOne() // reads the cached widest size, the old version's
+
+        svc.evict(img)
+        gate.release()
+
+        Await.result(done, 30.seconds)
+        tasks.idle() must beTrue
+        narrowerOnDisk(svc, img) must beEmpty
+      }
+    }
+
+    "be dropped if the image was evicted after its cached source was read, in the proxy" in {
+      val tasks = new TrackingEc
+      val gate = new GatedEc(tasks)
+      withWidestCached(on = gate) { (svc, img) =>
+        gate.close()
+        val bytes = svc.fetchAndCacheAll(img, neededWidths.head) // reads the cached widest size
+
+        svc.evict(img)
+        gate.release()
+
+        Await.result(bytes, 30.seconds) must not(beEmpty)
+        tasks.idle() must beTrue
+        narrowerOnDisk(svc, img) must beEmpty
+      }
+    }
+
+    "be dropped if the image was evicted while its source was downloaded, in the proxy" in {
+      val entered = new CountDownLatch(1)
+      val proceed = new CountDownLatch(1)
+      withServer { _ =>
+        entered.countDown()
+        proceed.await(10, TimeUnit.SECONDS)
+        HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(jpegBytes())))
+      } { port =>
+        val tasks = new TrackingEc
+        val svc = mkService(mkTempDir(), serverPort = Some(port), on = tasks)
+        val img = mkImage(filename = "Downloaded_old.jpg")
+        val bytes = svc.fetchAndCacheAll(img, neededWidths.head)
+        entered.await(10, TimeUnit.SECONDS) must beTrue // the old version's download has started
+
+        svc.evict(img)
+        proceed.countDown()
+
+        Await.result(bytes, 30.seconds) must not(beEmpty)
+        tasks.idle() must beTrue
+        neededWidths.filter(px => svc.localFile(img, px).exists()) must beEmpty
+      }
+    }
+
+    "fail its writes when a size can't be written as a JPEG, once all are done, and register no empty file" in {
+      val svc = mkService(mkTempDir())
+      val img = mkImage(filename = "Grey_16_bit.png")
+      // 500 is a cached width: the source itself is written at it, the narrower ones scaled to RGB
+      neededWidths must contain(500)
+
+      val resized = svc.saveResized(img, grey(500), 500)
+
+      Await.result(resized.written.failed, 30.seconds) must beAnInstanceOf[NoJpegWriter]
+      svc.localFile(img, 500).exists() must beFalse
+      svc.fileIfCached(img, 500) must beNone
+      neededWidths.filter(_ < 500).filterNot(px => svc.localFile(img, px).exists()) must beEmpty
+    }
+
+    "fail the proxy's answer when the requested size can't be written as a JPEG" in {
+      withWidestCached(write = (px, f) => ImageIO.write(grey(px), "png", f)) { (svc, img) =>
+        Await.result(svc.fetchAndCacheAll(img, neededWidths.last).failed, 30.seconds) must
+          beAnInstanceOf[NoJpegWriter]
+      }
+    }
+
+    "count a write that fails as an error of the download job, from Wikimedia" in {
+      withServer(_ => HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(jpegBytes())))) {
+        port =>
+          val svc = mkService(mkTempDir(), serverPort = Some(port))
+          val img = mkImage(filename = "Unwritable_download.jpg")
+          // a directory where a size's file goes: the move onto it fails
+          val blocked = svc.localFile(img, neededWidths.head)
+          new File(blocked, "inside").mkdirs()
+
+          Await.result(svc.runDownload(1L, Seq(img)), 30.seconds)
+
+          (svc.progress(1L).done, svc.progress(1L).errors) === ((1, 1))
+      }
+    }
+
+    "count a write that fails as an error of the download job, from a cached size" in {
+      withWidestCached() { (svc, img) =>
+        val blocked = svc.localFile(img, neededWidths.head)
+        new File(blocked, "inside").mkdirs()
+
+        Await.result(svc.runDownload(1L, Seq(img)), 30.seconds)
+
+        (svc.progress(1L).done, svc.progress(1L).errors) === ((1, 1))
+      }
+    }
+
+    "not start while another write of the file is pending" in {
+      val gate = new GatedEc(ec)
+      val svc = mkService(mkTempDir(), on = gate)
+      val img = mkImage(filename = "Claimed.jpg")
+      gate.close()
+      val first = svc.saveResized(img, rgb(1000), 1000)
+
+      val second = svc.saveResized(img, rgb(1000), 1000)
+
+      second.written.isCompleted must beTrue // nothing of its own to write
+      gate.release()
+      Await.result(first.written, 30.seconds)
+      neededWidths.filter(_ <= 1000).flatMap(svc.fileIfCached(img, _)).filter(_.exists()).size ===
+        neededWidths.count(_ <= 1000)
+    }
+
+    "keep a later write's file registered when an earlier write of it fails" in {
+      val gate = new GatedEc(ec)
+      val svc = mkService(mkTempDir(), on = gate)
+      val img = mkImage(filename = "Claimed_twice.jpg")
+      gate.close()
+      val failing = svc.saveResized(img, grey(500), 500) // fails at 500: no JPEG writer
+      svc.evict(img) // the new version's write claims the file anew
+      val later = svc.saveResized(img, rgb(500), 500)
+      gate.release()
+
+      Await.result(failing.written.failed, 30.seconds) must beAnInstanceOf[NoJpegWriter]
+      Await.result(later.written, 30.seconds)
+      svc.fileIfCached(img, 500).filter(_.exists()).map(ImageIO.read(_).getWidth) must beSome(500)
+    }
+  }
+
+  "writeJpeg and jpegBytes" should {
+    "fail when no JPEG writer takes the image" in {
+      val grey = new BufferedImage(10, 10, BufferedImage.TYPE_USHORT_GRAY)
+      val file = File.createTempFile("write-jpeg", ".jpg")
+      file.deleteOnExit()
+      LocalImageCacheService.writeJpeg(grey, file) must throwA[NoJpegWriter]
+      LocalImageCacheService.jpegBytes(grey) must throwA[NoJpegWriter]
+    }
+
+    "write a JPEG of an RGB image" in {
+      val img = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB)
+      val file = File.createTempFile("write-jpeg", ".jpg")
+      file.deleteOnExit()
+      LocalImageCacheService.writeJpeg(img, file)
+      LocalImageCacheService.contentType(Files.readAllBytes(file.toPath)) === "image/jpeg"
+      ImageIO.read(new ByteArrayInputStream(LocalImageCacheService.jpegBytes(img))).getWidth === 10
+    }
+  }
+
   // ── sizes scaled from the cached widest size ─────────────────────────────
 
   "the cached widest size" should {
@@ -1406,7 +1632,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
           svc.saveResized(img, src, 2200)
         }
       }
-      Await.result(Future.sequence(futures), 30.seconds)
+      Await.result(Future.sequence(futures).flatMap(all => Future.sequence(all.map(_.written))), 30.seconds)
 
       val corrupt = allWidths.filterNot { px =>
         val f = svc.localFile(img, px)
@@ -1426,7 +1652,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val barrier = new CyclicBarrier(2)
       val f1 = Future { barrier.await(); svc1.saveResized(img, src, 2200) }
       val f2 = Future { barrier.await(); svc2.saveResized(img, src, 2200) }
-      Await.result(Future.sequence(Seq(f1, f2)), 30.seconds)
+      Await.result(Future.sequence(Seq(f1, f2)).flatMap(all => Future.sequence(all.map(_.written))), 30.seconds)
       // The services' own start: their cleanup writes the sizes marker through a temp file
       Await.result(Future.sequence(Seq(svc1.unusedSizesCleanedUp, svc2.unusedSizesCleanedUp)), 30.seconds)
 

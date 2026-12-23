@@ -215,7 +215,11 @@ size (`Global.thumbnailPx`, 3840), so a file is downloaded whole only when it is
 panorama shown wider in the binary gallery gets the 3840 px thumbnail, which the browser scales up.
 Callers that share a download (`fetchAndCacheAll`, a page asking several widths of a file at once) share
 its decoded image too. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
-(about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551).
+(about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551). The writes of the cached
+sizes run off the request: the download job awaits them and counts a failed one as an error, the proxy
+answers without waiting. An eviction (a file replaced on Commons, `evict`) waits on the image directory's
+lock only for a move under way, never for an encode or a download: a write still encoding is dropped at its
+move by the directory's eviction count (`saveResized`).
 
 ## 4. Memory and capacity sizing
 
