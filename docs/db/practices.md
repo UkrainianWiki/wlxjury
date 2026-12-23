@@ -448,7 +448,8 @@ are as before), and Flyway names its schema (`MySQLTable.exists`) and HikariCP r
 production's (`conf/wlxjury/production.conf`) and the release default (`conf/application.conf`, development), both
 pinned by `ProductionConfigSpec`, and the tests' (`SharedTestDb`, `test/resources/application.conf`;
 `CurrentDatabaseColumnsSpec` proves the effect as root, while the tests' own account sees only its database).
-The setting can be reconsidered once a ScalikeJDBC release passes the catalog for `MariaDB` too (reported upstream).
+The setting can be reconsidered once a ScalikeJDBC release passes the catalog for `MariaDB` too
+([scalikejdbc#3012](https://github.com/scalikejdbc/scalikejdbc/issues/3012)).
 
 ## 6. Isolation
 
