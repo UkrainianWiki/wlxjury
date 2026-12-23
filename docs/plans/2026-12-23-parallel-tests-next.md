@@ -30,7 +30,9 @@ the first spec of a fork carried the shared app's start and the JIT's warm-up. `
 (21.2 s), `SeriesControllerSpec` (22.5 s) and `AccountSearchSpec` (21.1 s) take 0.1–2.5 s, 0.4–0.7 s and 0.7–1.3 s in
 the latest local JUnit reports (2026-12-20 to 12-22). The warm-up is real time, but it belongs to whichever spec runs
 first, so the file overstates those three and the fork balance places them as long specs. §1's `durations-refresh`
-step deals with it.
+step deals with it. **Done 2026-12-23 in #585:** the file refreshed from CI run 51410343507 of master `40205f7f`; the
+three rows are their real times now (1.7, 0.3 and 0.7 s), and the run's own warm-up rows (`ConnectionPoolConfigSpec`,
+`GraphQLApiSpec`, `SeriesAssignSpec`) take their times from runs where they ran later (testing §8.5).
 
 ## 1. The full-suite A/B of specs in flight (`specs-ab`)
 
@@ -47,7 +49,8 @@ step deals with it.
   tests); locally 270 s at 3 forks (#449) and 205 s at 5 alone on the lock (the spike's ceiling run, test-cost plan §12),
   both on older bases.
 - **The serial group's share:** 155 specs, 262.1 of 652.6 s (40.2 %); without the warm-up row of
-  `AuthorNormalizeAuthorizationSpec`, about 241 of 631 s (38 %). It runs alone in each fork whatever N: at 3 forks that
+  `AuthorNormalizeAuthorizationSpec`, about 241 of 631 s (38 %). By the refreshed file (#585): 256.7 of 629.3 s
+  (40.8 %); at 3 forks 64, 94 and 99 s of serial specs in the three groups. It runs alone in each fork whatever N: at 3 forks that
   is about 87 s a fork in CI's seconds, against about 130 s of the rest, which specs in flight can shorten. Once the rest
   runs at 4 in flight, the serial group is most of a fork's time, which is why §3 matters for the A/B's outcome.
 
@@ -100,7 +103,7 @@ What each outcome changes (`flight-default`, one PR, with testing §8.5, workflo
 
 | Step | Label | What its PR shows |
 |---|---|---|
-| refresh the durations file from master's latest green CI run (its `test-reports` artifact, testing §8.5), the warm-up rows named in the PR | `durations-refresh` | the file's specs against the compiled ones; the three forks' expected times before and after |
+| **Done 2026-12-23 in #585:** CI run 51410343507 of master `40205f7f`, 548 rows (321 changed), three warm-up rows set from runs where those specs ran later; the forks' expected times 218, 218, 218 s → 210, 210, 210 s at 3 (the old groups in the new times 201, 201, 227 s) and 131 → 126 s at 5 (the old groups 102–161 s); the serial share 40.8 %. With the new groups a fork ran out of heap: `SerialGroupSpec`'s and `ExamplesAtOnceSpec`'s class scans were held JVM-wide (about 120 MB to the fork's end), now held by each spec. **Open:** `SerialGroupSpec` takes 31–37 s in CI (3–9 s before 2026-12-23) and needs about 260 MB live while it runs, at a 384m heap: a follow-up. Refresh the durations file from master's latest green CI run (its `test-reports` artifact, testing §8.5), the warm-up rows named in the PR | `durations-refresh` | the file's specs against the compiled ones; the three forks' expected times before and after |
 | the A/B: results as a subsection of the test-cost plan's §12, with a decision for the maintainer | `specs-ab` | the 18 runs and the pool runs (medians, spreads, gains), failures only in one side with their causes, memory, CI's cells |
 | the default and the balance, by the result | `flight-default`, `balance-serial` | `TestForksSpec` examples for the new rules; one full run at the new default, alone on the lock; the docs' figures |
 
