@@ -62,7 +62,8 @@ class ContestThumbSizes(ttlMs: Long, now: () => Long) {
   *
   * A flip ([[ContestJuryJdbc.setThumbSizes]]) is followed, once committed, by its [[invalidate]] (db practices §3.4).
   * A page rendered around a flip may ask for either scheme's widths, which is harmless: the image proxy serves both at
-  * all times. The minute bounds a change from outside the app (root's SQL). It assumes one app instance, as [[RoundImageCounts]] does. Tests that truncate the tables, which reuses contest
-  * ids, [[clear]] it before each example.
+  * all times. The minute bounds a change from outside the app (root's SQL). It assumes one app instance, as
+  * [[RoundImageCounts]] does. Tests that truncate the tables, which reuses contest ids, [[clear]] it before each
+  * example.
   */
 object ContestThumbSizes extends ContestThumbSizes(60 * 1000L, () => System.currentTimeMillis())
