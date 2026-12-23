@@ -253,7 +253,7 @@
 2.1	db.ConnectionPoolConfigSpec
 0.0	db.TestDbAddressSpec
 0.5	db.VoteRowLockSpec
-42.6	db.migrations.FlywayUpgradeSpec
+13.0	db.migrations.FlywayUpgradeSpec
 0.0	db.migrations.MigrationNamingSpec
 0.1	db.migrations.MigrationSchemaSpec
 0.0	db.migrations.MigrationsSettingsSpec

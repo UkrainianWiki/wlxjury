@@ -837,7 +837,7 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   Gatling smoke specs). Not `FlywayUpgradeSpec`: its DDL, root connections and dumps are on databases of its own
   on the fork's server, which no spec outside the group reads, and it uses neither the default pool nor a Play app,
   so `SerialGroupSpec.Beside` lists it with those three facilities, the only ones it may reach (run at 4 specs in
-  flight beside 70 others, twice, 2026-12-23);
+  flight beside 80 others, twice, 2026-12-23);
 - **a Commons fake with a `maxIdsPerRequest` of its own whose requests the spec counts:** the shared app batches by
   the smallest limit of the fakes registered at the time (§2.6), so another example's fake beside it changes the
   count;
