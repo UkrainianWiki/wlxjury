@@ -19,7 +19,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, AuthzCast, RulesSection, SerialGroup, Unique}
+import testkit.{AuthzCast, RulesSection, ScopedAppDbSpec, Unique}
 
 import java.time.{Instant, LocalDate}
 
@@ -31,10 +31,7 @@ import java.time.{Instant, LocalDate}
   * files", the fill and a re-apply; a list's files get their dispositions; a contest's later change never
   * changes a saved round; a round without a rule is filled as before.
   */
-class RoundUploadDatesSpec extends AppDbSpec with SerialGroup {
-
-  override protected def serialReason: String =
-    "counts the statements of requests to the app, run on its threads, by ScalikeJDBC's JVM-wide listener"
+class RoundUploadDatesSpec extends ScopedAppDbSpec {
 
   // May 2026 in Kyiv is UTC+3: the custom range 1–31 May is [30 April 21:00 UTC, 31 May 21:00 UTC)
   private val periodStart = Instant.parse("2026-04-30T21:00:00Z")
@@ -174,14 +171,8 @@ class RoundUploadDatesSpec extends AppDbSpec with SerialGroup {
         val allChecked = Jsoup.parse(contentAsString(getAs(app, admin, review)))
         // files 1 and 2 kept by a change of the dates while Commons gave no upload time for them
         sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (${p(1)}, ${p(2)})".update()
-        var seen = 0
-        val previous = GlobalSettings.queryCompletionListener
-        GlobalSettings.queryCompletionListener =
-          (sql, params, ms) => { synchronized(seen += 1); previous(sql, params, ms) }
-        val kept = try Jsoup.parse(contentAsString(getAs(app, admin, review)))
-        finally GlobalSettings.queryCompletionListener = previous
-        println(s"RoundUploadDatesSpec statements per GET of Matching files (a round given out with a rule, three files): $seen")
-        // finalized: no change of its files can be previewed, so no line (and no statement for it)
+        val kept = Jsoup.parse(contentAsString(getAs(app, admin, review)))
+        // finalized: no change of its files can be previewed, so no line
         DB.localTx(implicit s => Round.setStatus(round.getId, Round.Status.Finalized, None))
         val finalized = Jsoup.parse(contentAsString(getAs(app, admin, review)))
         (inRound(round.getId) === Set(1L, 2L, 3L)) and (allChecked.select(

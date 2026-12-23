@@ -1392,7 +1392,9 @@ rule. A re-apply of a round in review leaves such a file out, but a round in rev
   count (no page shows a source edit's counts).
 
 **Statements per GET** after the fix rounds: Matching files of a round with a rule whose files' change can be
-previewed (open or stopped), one more (the count of files not checked: 38 for three files, `RoundUploadDatesSpec`);
+previewed (open or stopped), one more (the count of files not checked: 38 for three files, printed by
+`RoundUploadDatesSpec` until 2026-12-23, when the print was dropped to take the spec out of the serial group: no spec
+measures or asserts this count now);
 without a rule, while set up, held in review, finalized or cancelled, as before (37, `RoundFrameSpec`). The preview page
 and File rules as before.
 
