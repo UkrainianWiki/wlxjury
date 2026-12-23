@@ -685,8 +685,9 @@ without `columnNames`) on a connection of its own at its first use, and keeps th
 allowed until 2026-12-23. Now `SharedTestDb` reads every mapper's once per fork before any example
 (`db.scalikejdbc.MapperColumns.load`, one after another, outside any session), and again in `reregisterDefault`, since
 `PlayDBApiAdapter` empties ScalikeJDBC's cache at its app's stop (with the cache full, nothing is read); the app does
-the same at its start (db §5.6a). So a mapper missing from `MapperColumns.Mappers` fails the first example that
-meets it inside a session, and `MapperColumnsSpec` fails on any mapper of the app not in the list (found in the
+the same at its start (db §5.6a), and so does `QueryPlanSpec`'s own database after its migrations (`plans.PlanDb.start`,
+§4.5: #563 left it out, and every run was refused until it was added; only master's CI showed it). So a mapper
+missing from `MapperColumns.Mappers` fails the first example that meets it inside a session, and `MapperColumnsSpec` fails on any mapper of the app not in the list (found in the
 compiled classes with `testkit.ClassRefs`). `NestingGuardSpec` proves the refusal with a mapper of its own on a table
 no mapper maps (`job`), whose cached columns alone it clears. Production's pool (Play's) doesn't check; the mark costs it a
 thread-local counter per session. Not caught: work handed to another thread inside a session (the mark is the
@@ -1238,8 +1239,9 @@ each by one lookup of the statement's own row, and every function must have left
 `plans.PlanCheckSpec`, in the default group. Without the property,
 `sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
 pushes, weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (one that changes
-queries or indexes; the maintainer, 2026-12-02). Outside its group, or on 10.11, it skips and says
-why; `testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
+queries or indexes; the maintainer, 2026-12-02; also one that changes what its own database shares with the shared
+one: the tests' pool and its nesting guard, `MapperColumns` or `test/plans/`). Outside its group, or on 10.11, it skips
+and says why; `testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
 
 **4.6 The flow module's specs.** The `flow` project (the round pages' flow model, UI practices §3.7) has specs of its
 own: no database, no Play, a few seconds (`sbt flow/test`; `sbt test` runs them too). Three of them compare with

@@ -1,7 +1,7 @@
 package plans
 
 import com.dimafeng.testcontainers.MariaDBContainer
-import db.scalikejdbc.{HikariTestPool, SharedTestDb}
+import db.scalikejdbc.{HikariTestPool, MapperColumns, SharedTestDb}
 import db.{Migrations, TestDbAddress, TestDocker}
 import org.testcontainers.utility.DockerImageName
 import scalikejdbc.ConnectionPool
@@ -97,7 +97,11 @@ object PlanDb {
         name = "query-plans", minimumIdle = 1, maximumPoolSize = 4, refuseNested = true))
       val t1 = System.nanoTime()
       Migrations.migrate(url, container.username, container.password)
-      new PlanDb(container, url, started, (System.nanoTime() - t1) / 1e9)
+      val migrated = (System.nanoTime() - t1) / 1e9
+      // every mapper's column names, before the run opens a session: none borrows a second connection for them,
+      // which the pool refuses (MapperColumns, testing §2.4a), as SharedTestDb does at its start
+      MapperColumns.load()
+      new PlanDb(container, url, started, migrated)
     } catch { case e: Throwable => Try(container.stop()); throw e }
   }
 

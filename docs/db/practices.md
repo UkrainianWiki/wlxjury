@@ -434,7 +434,8 @@ read (a missing table, or no connection) fails the start, as a pending migration
 `column_names_unreadable table=… error=…` logged (the table and the error's class only) and the table in the
 exception, the error its cause; `column_names_loaded mappers=… millis=…` is logged at INFO otherwise (the production
 logback names the logger, `ProductionConfigSpec`). The tests read them once per fork
-before any example (`SharedTestDb`), and their pool refuses a mapper's read inside a session (testing §2.4a).
+before any example (`SharedTestDb`; `QueryPlanSpec`'s own database after its migrations, `plans.PlanDb`), and their
+pool refuses a mapper's read inside a session (testing §2.4a).
 They come from the app's database only, because every URL says `nullDatabaseMeansCurrent=true`. ScalikeJDBC 4.3.5
 asks the driver with no database named: `DBConnection.getAllColumns` passes the connection's catalog only when
 `getDatabaseProductName` is `MySQL`, and MariaDB Connector/J 3.5 reports `MariaDB` for a MariaDB server, so it calls
