@@ -428,8 +428,10 @@ the app serves: `modules.DatabaseMigrations`, after the migrations, through Scal
 which `PlayDBApiAdapter` registers; built first there), and what uses the database at the start comes after it
 (its constructor dependency, `MigrationOrderSpec`). The list is `db.scalikejdbc.MapperColumns.Mappers`: a new mapper
 goes in it (`MapperColumnsSpec` finds every mapper in the compiled classes and fails on one missing). A table it can't
-read fails the start, as a pending migration does, with `column_names_unreadable table=…` logged and the table in the
-exception; `column_names_loaded mappers=… millis=…` is logged at INFO otherwise. The tests read them once per fork
+read (a missing table, or no connection) fails the start, as a pending migration does, with
+`column_names_unreadable table=… error=…` logged (the table and the error's class only) and the table in the
+exception, the error its cause; `column_names_loaded mappers=… millis=…` is logged at INFO otherwise (the production
+logback names the logger, `ProductionConfigSpec`). The tests read them once per fork
 before any example (`SharedTestDb`), and their pool refuses a mapper's read inside a session (testing §2.4a).
 
 ## 6. Isolation

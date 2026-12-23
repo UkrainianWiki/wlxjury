@@ -22,7 +22,8 @@ import scala.util.control.NonFatal
   */
 object MapperColumns {
 
-  private val logger = Logger(getClass)
+  /** Named, not by class: the production logback enables it at INFO by this name (`column_names_loaded`). */
+  private val logger = Logger("db.scalikejdbc.MapperColumns")
 
   /** Every mapper of the app, by name (`MapperColumnsSpec` finds them in the compiled classes). */
   val Mappers: Seq[SQLSyntaxSupport[?]] = Seq(
@@ -44,8 +45,9 @@ object MapperColumns {
 
   /** Reads the column names of each of `mappers` that ScalikeJDBC doesn't hold yet, one after another, each on a
     * connection of its pool borrowed and given back (nothing to read for one it holds or one with `columnNames`). A
-    * table it can't read (missing, or without columns) logs `column_names_unreadable table=…` and throws, naming the
-    * table: the start fails, as with a pending migration.
+    * table it can't read (missing or without columns, or no connection: no default pool, the pool's timeout, the
+    * tests' refusal inside a session) logs `column_names_unreadable table=… error=…` (the table and the error's class
+    * only) and throws, naming the table, the error its cause: the start fails, as with a pending migration.
     */
   def load(mappers: Seq[SQLSyntaxSupport[?]] = Mappers): Unit =
     mappers.foreach { m =>
@@ -55,7 +57,8 @@ object MapperColumns {
         case NonFatal(e) =>
           logger.error(s"column_names_unreadable table=${m.tableName} error=${e.getClass.getSimpleName}")
           throw new IllegalStateException(
-            s"The column names of table ${m.tableName} could not be read (is the table missing?)", e)
+            s"The column names of table ${m.tableName} could not be read (a missing table or no connection: see the cause)",
+            e)
       }
     }
 

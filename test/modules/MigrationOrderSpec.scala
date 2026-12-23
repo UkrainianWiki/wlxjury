@@ -6,8 +6,8 @@ import com.google.inject.spi.ProvisionListener
 import com.google.inject.{AbstractModule, Key}
 import db.scalikejdbc.SharedTestDb
 import org.specs2.mutable.Specification
-import play.api.Mode
 import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.{Application, Mode}
 import scalikejdbc.{LoadedColumns, SQLSyntaxSupport}
 import services.jobs.JobScheduler
 import testkit.SerialGroup
@@ -61,32 +61,35 @@ class MigrationOrderSpec extends Specification with SerialGroup {
   "the app's start in Prod mode" should {
     "finish the migrations and read the mappers' column names before the job scheduler and the timers are built" in {
       SharedTestDb.init()
-      // ScalikeJDBC's cache of the column names emptied (this spec runs alone, the serial group): the app reads them
-      SQLSyntaxSupport.clearAllLoadedColumns()
-      val app = new GuiceApplicationBuilder()
-        .in(Mode.Prod)
-        .configure(Map[String, Any](
-          "db.default.driver" -> SharedTestDb.driverClassName,
-          "db.default.username" -> SharedTestDb.username,
-          "db.default.password" -> SharedTestDb.password,
-          "db.default.url" -> SharedTestDb.jdbcUrl,
-          "db.default.migration.auto" -> true,
-          "play.http.secret.key" -> "a-test-signing-key-of-at-least-thirty-two-bytes",
-          "wlxjury.allowedHosts" -> "localhost",
-          "jobs.mode" -> "background",
-          // started, but its first poll and heartbeat come only after the spec: it can't claim
-          // a job an earlier spec left in the shared database
-          "jobs.pollInterval" -> "1 hour",
-          "jobs.heartbeatInterval" -> "1 hour",
-          "wlxjury.legacyPasswords.retire" -> true,
-          "wlxjury.legacyPasswords.firstCheck" -> "1 hour",
-          // a timer too, whose first tick comes only after the spec
-          "roundCounts.mode" -> "background",
-          "roundCounts.interval" -> "1 hour"
-        ))
-        .bindings(new Recording)
-        .build()
+      // the cache emptied and the app built inside the try: whatever fails, the finally's reregisterDefault reads the
+      // column names again, else every later example of the fork meeting a mapper inside a session would be refused
+      var app: Option[Application] = None
       val (ordered, loadedAtStart) = try {
+        // ScalikeJDBC's cache of the column names emptied (this spec runs alone, the serial group): the app reads them
+        SQLSyntaxSupport.clearAllLoadedColumns()
+        app = Some(new GuiceApplicationBuilder()
+          .in(Mode.Prod)
+          .configure(Map[String, Any](
+            "db.default.driver" -> SharedTestDb.driverClassName,
+            "db.default.username" -> SharedTestDb.username,
+            "db.default.password" -> SharedTestDb.password,
+            "db.default.url" -> SharedTestDb.jdbcUrl,
+            "db.default.migration.auto" -> true,
+            "play.http.secret.key" -> "a-test-signing-key-of-at-least-thirty-two-bytes",
+            "wlxjury.allowedHosts" -> "localhost",
+            "jobs.mode" -> "background",
+            // started, but its first poll and heartbeat come only after the spec: it can't claim
+            // a job an earlier spec left in the shared database
+            "jobs.pollInterval" -> "1 hour",
+            "jobs.heartbeatInterval" -> "1 hour",
+            "wlxjury.legacyPasswords.retire" -> true,
+            "wlxjury.legacyPasswords.firstCheck" -> "1 hour",
+            // a timer too, whose first tick comes only after the spec
+            "roundCounts.mode" -> "background",
+            "roundCounts.interval" -> "1 hour"
+          ))
+          .bindings(new Recording)
+          .build())
         val loadedAtStart = LoadedColumns.tables()
         val seen = events.asScala.toList
         val migrated = seen.indexOf(s"end ${classOf[DatabaseMigrations].getName}")
@@ -104,7 +107,7 @@ class MigrationOrderSpec extends Specification with SerialGroup {
           loadedAtStart)
       } finally {
         // PlayDBApiAdapter empties the cache at the app's stop: reregisterDefault reads the column names again
-        Await.result(app.stop(), 30.seconds)
+        app.foreach(a => Await.result(a.stop(), 30.seconds))
         SharedTestDb.reregisterDefault()
       }
       ordered and (loadedAtStart must contain(allOf(mapperTables: _*))) and
