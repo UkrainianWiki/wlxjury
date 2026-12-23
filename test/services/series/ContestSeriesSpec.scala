@@ -110,6 +110,18 @@ class ContestSeriesSpec extends DbSpec {
         Seq(None, Some(ContestSeries.UnrecognisedIdentity), Some(ContestSeries.UnrecognisedIdentity))
     }
 
+    "keep a contest's creation time when the contest changes later: created_at has no ON UPDATE (V109)" in {
+      val c = contest("Wiki Loves Monuments", 2025, "Nepal")
+      sql"UPDATE contest_jury SET created_at = '2020-01-02 03:04:05' WHERE id = ${c.getId}".update.apply()
+      // a later change of the contest: its name, as the identity form writes it
+      sql"UPDATE contest_jury SET name = 'Wiki Loves Earth' WHERE id = ${c.getId}".update.apply()
+      val createdAt = sql"SELECT CAST(created_at AS CHAR) FROM contest_jury WHERE id = ${c.getId}"
+        .map(_.string(1)).single.apply()
+      val extra = sql"""SELECT EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'contest_jury' AND COLUMN_NAME = 'created_at'""".map(_.string(1)).single.apply()
+      (createdAt === Some("2020-01-02 03:04:05.000")) and (extra === Some(""))
+    }
+
     "keep one live series per name in the database too" in {
       implicit val actor: User = root
       val name = Unique.name("Wiki Loves Monuments in Nepal")

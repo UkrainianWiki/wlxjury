@@ -37,7 +37,9 @@ import scala.util.Using
   *  - one check per migration of the latest deployed release that migrated the database and per
   *    unreleased migration: its rollback SQL gives back the previous schema and history, and it runs
   *    again. Each starts from a copy of one database migrated forward once (the walk,
-  *    [[startAt]]), not a chain from V1 of its own. A migration's rollback SQL is needed only to
+  *    [[startAt]]), not a chain from V1 of its own, and takes its forward step on the walk too
+  *    ([[walkTo]]): the copy's tables are new, the walk's carry the earlier instant changes, as
+  *    production's do. A migration's rollback SQL is needed only to
   *    undo that release, so when a release that migrates is deployed, the checks of the migrations
   *    before it are deleted (workflow practices §7.4; a guard the app relies on is asserted in its
   *    table's DAO spec, db practices §8.8). Production runs 26.12.1's V116–V123: V116 on.
@@ -185,15 +187,24 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
   private val walk = "fw_walk"
   private var walkAt: Option[MigrationVersion] = None
 
+  /** The walk migrated to `version`, and its schema there. A check also takes its own migration's forward step here,
+    * besides on its copy: a dump's tables are created afresh, without the instant changes InnoDB records on the
+    * walk's (and production's), so only the walk shows that an `ALGORITHM=INSTANT` step still runs on that shape.
+    */
+  private def walkTo(version: String): String = {
+    val target = MigrationVersion.fromVersion(version)
+    if (walkAt.forall(_.compareTo(target) > 0)) emptyDb(walk)
+    flyway(walk, production.copy(target = Some(version))).migrate()
+    walkAt = Some(target)
+    schema(walk)
+  }
+
   /** `db`, a copy of the walk at `version` (its schema, rows and history, by `mariadb-dump`), and the walk's schema
     * there, which the check's rollback must give back. The walk only goes forward: asked for an earlier version (a
     * check run alone, then another), it starts again from V1.
     */
   private def startAt(version: String, db: String): String = {
-    val target = MigrationVersion.fromVersion(version)
-    if (walkAt.forall(_.compareTo(target) > 0)) emptyDb(walk)
-    flyway(walk, production.copy(target = Some(version))).migrate()
-    walkAt = Some(target)
+    walkTo(version)
     emptyDb(db)
     val file = s"/tmp/$walk-$version.sql"
     inContainer(s"mariadb-dump --skip-dump-date --skip-lock-tables --no-tablespaces --routines --events " +
@@ -325,6 +336,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v116", production.copy(target = Some("116"))).migrate().success must beTrue
       val once = schema("fw_v116")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("116"))
       def values(db: String) = Using.resource(connect(db))(c =>
         rows(c, "SELECT prev_min_avg_rate, created_at FROM round ORDER BY id")(rs =>
           Option(rs.getBigDecimal(1)).map(_.toPlainString) -> rs.getString(2)))
@@ -335,7 +348,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             "INSERT INTO round (id, number, contest_id, prev_min_avg_rate) VALUES (3, 3, 1, 9.9091), (4, 4, 1, 123.4567), " +
               "(5, 5, 1, 999999.9999)")))
       val stored = values("fw_v116").map(_._1)
-      (history("fw_v116").map(_.split(" \\| ")(1)) === upTo("116")) and
+      (walked === tablesOnly(once)) and (history("fw_v116").map(_.split(" \\| ")(1)) === upTo("116")) and
         (history("fw_v116").map(_.split(" \\| ")(1)) must contain("115")) and
         (existing === List(Some("7.2500") -> "2020-01-02 03:04:05", None -> "2020-01-02 03:04:05")) and
         (stored === List(Some("7.2500"), None, Some("9.9091"), Some("123.4567"), Some("999999.9999"))) and {
@@ -376,6 +389,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v119", production.copy(target = Some("119"))).migrate().success must beTrue
       val once = schema("fw_v119")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("119"))
       def values(db: String) = Using.resource(connect(db))(c =>
         rows(c, "SELECT name, directions, coordinator_note, deadline, created_at FROM round ORDER BY id")(rs =>
           (rs.getString(1), Option(rs.getString(2)), Option(rs.getString(3)), Option(rs.getString(4)), rs.getString(5))))
@@ -389,7 +404,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       // instant, as V118: a server that would copy `round` refuses it (it ran here, on 10.6)
       (statements("V119__Round_directions_deadline.sql").exists(
         _.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
-        (history("fw_v119").map(_.split(" \\| ")(1)) === upTo("119")) and
+        (walked === tablesOnly(once)) and (history("fw_v119").map(_.split(" \\| ")(1)) === upTo("119")) and
         (history("fw_v119").map(_.split(" \\| ")(1)) must contain("118")) and
         (existing === List(("R1", None, None, None, "2020-01-02 03:04:05"))) and
         (stored === List(
@@ -435,6 +450,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         flyway("fw_v120", production.copy(target = Some("120"))).migrate().success must beTrue
         val once = schema("fw_v120")
         def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+        // the forward step on the walk too, as production takes it (walkTo)
+        val walked = tablesOnly(walkTo("120"))
         def versionsOf(db: String) = Using.resource(connect(db))(c =>
           rows(c, "SELECT id, preview_job_id FROM round_source ORDER BY id")(rs =>
             rs.getLong(1) -> Option(rs.getObject(2)).map(_.toString)))
@@ -461,7 +478,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
           Using.resource(connect("fw_v120"))(c => rows(c, "SELECT source_id FROM round_source_input")(_.getLong(1)))
         (statements120.exists(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
           (statements120.count(_.contains("ALGORITHM=INSTANT")) === 2) and
-          (history("fw_v120").map(_.split(" \\| ")(1)) === upTo("120")) and
+          (walked === tablesOnly(once)) and (history("fw_v120").map(_.split(" \\| ")(1)) === upTo("120")) and
           (history("fw_v120").map(_.split(" \\| ")(1)) must contain("119")) and
           (existing === List(1L -> None)) and (noJob must beTrue) and
           (proposed === List(1L -> None, 2L -> Some("5"))) and (replayed === proposed) and
@@ -513,6 +530,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v121", production.copy(target = Some("121"))).migrate().success must beTrue
       val once = schema("fw_v121")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("121"))
       def contests(db: String) = Using.resource(connect(db))(c =>
         rows(c, "SELECT upload_first_day, upload_last_day, timezone FROM contest_jury ORDER BY id")(rs =>
           (Option(rs.getString(1)), Option(rs.getString(2)), rs.getString(3))))
@@ -537,7 +556,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 15, 'held')"
           ))))
       (statements("V121__Upload_period.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 2) and
-        (history("fw_v121").map(_.split(" \\| ")(1)) === upTo("121")) and
+        (walked === tablesOnly(once)) and (history("fw_v121").map(_.split(" \\| ")(1)) === upTo("121")) and
         (existing === ((List((None, None, "Europe/Kyiv")), List((None, None, None, None, "2020-01-02 03:04:05"))))) and
         (stored === ((List((Some("2026-05-01"), Some("2026-05-31"), "Asia/Kathmandu"), (None, None, "Europe/Kyiv")),
           List((Some("custom"), Some("1777582800000"), Some("1780261200000"), Some("Europe/Kyiv"),
@@ -588,6 +607,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v122", production.copy(target = Some("122"))).migrate().success must beTrue
       val once = schema("fw_v122")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("122"))
       def modes = Using.resource(connect("fw_v122"))(c =>
         rows(c, "SELECT id, mode FROM round_source ORDER BY id")(rs =>
           rs.getLong(1) -> rs.getString(2)))
@@ -601,7 +622,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
           Seq(
             "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (3, 1, 1, 7, 'Commons_category')"
           ))))
-      (refusedBefore must beFailedTry) and (history("fw_v122").map(_.split(" \\| ")(1)) === upTo("122")) and
+      (refusedBefore must beFailedTry) and (walked === tablesOnly(once)) and (history("fw_v122").map(
+        _.split(" \\| ")(1)) === upTo("122")) and
         (stored === List(1L -> "list", 2L -> "commons_category")) and (refusesOther must beFailedTry) and
         {
           Using.resource(connect("fw_v122"))(c => run(c, statements("V122__Round_source_commons_category.sql")))
@@ -656,12 +678,14 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v123", production.copy(target = Some("123"))).migrate().success must beTrue
       val once = schema("fw_v123")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("123"))
       def rounds = Using.resource(connect("fw_v123"))(c =>
         rows(c, "SELECT id, also_to_contest, created_at FROM round ORDER BY id")(rs =>
           (rs.getLong(1), rs.getInt(2), rs.getString(3))))
       val migrated = rounds
       (statements("V123__Round_also_to_contest.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 1) and
-        (history("fw_v123").map(_.split(" \\| ")(1)) === upTo("123")) and
+        (walked === tablesOnly(once)) and (history("fw_v123").map(_.split(" \\| ")(1)) === upTo("123")) and
         (migrated.map(r => r._1 -> r._2) === List(1L -> 1, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0, 7L -> 1)) and
         (migrated.map(_._3).distinct === List("2020-01-02 03:04:05")) and
         {
@@ -697,6 +721,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v124", production.copy(target = Some("124"))).migrate().success must beTrue
       val once = schema("fw_v124")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("124"))
       def files = Using.resource(connect("fw_v124"))(c =>
         rows(c, "SELECT page_id, disposition, reason FROM round_source_file ORDER BY page_id")(rs =>
           (rs.getLong(1), rs.getString(2), Option(rs.getString(3)))))
@@ -716,7 +742,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             s"INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES (1, 99, 'ineligible', '$reason')"
           ))))
       (statements("V124__Round_source_file_reason.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 1) and
-        (history("fw_v124").map(_.split(" \\| ")(1)) === upTo("124")) and
+        (walked === tablesOnly(once)) and (history("fw_v124").map(_.split(" \\| ")(1)) === upTo("124")) and
         (existing === List((10L, "eligible", None), (11L, "ineligible", None), (12L, "deleted", None),
           (13L, "early", None))) and
         (stored === reasons.map(Some(_))) and
@@ -755,13 +781,15 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v125", production.copy(target = Some("125"))).migrate().success must beTrue
       val once = schema("fw_v125")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("125"))
       def refused(field: String): Boolean = Using.resource(connect("fw_v125"))(c =>
         Try(run(c,
           Seq(
             s"INSERT INTO account_change (user_id, actor_id, contest_id, field, old_value) VALUES (1, 2, NULL, '$field', 'jury')")))
           .isFailure)
       val kept = AccountChangeJdbc.Fields.filterNot(_ == "membership_removed").filter(refused)
-      (history("fw_v125").map(_.split(" \\| ")(1)) === upTo("125")) and
+      (walked === tablesOnly(once)) and (history("fw_v125").map(_.split(" \\| ")(1)) === upTo("125")) and
         (kept must beEmpty) and (refused("membership_removed") must beFalse) and
         (refused("Membership_removed") must beTrue) and (refused("membership_removed ") must beTrue) and
         (refused("membership") must beTrue) and {
@@ -793,6 +821,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v126", production.copy(target = Some("126"))).migrate().success must beTrue
       val once = schema("fw_v126")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("126"))
       def styles = Using.resource(connect("fw_v126"))(c =>
         rows(c, "SELECT id, style FROM users ORDER BY id")(rs => (rs.getLong(1), Option(rs.getString(2)))))
       val existing = styles
@@ -802,7 +832,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             s"UPDATE users SET style = $value WHERE id = 1"))))
       // the last one NULL, so that the rerun below checks the rows as the migration left them
       val taken = Seq("'codex'", "'spring'", "'autumn'", "NULL").map(v => set(v).isSuccess)
-      (history("fw_v126").map(_.split(" \\| ")(1)) === upTo("126")) and
+      (walked === tablesOnly(once)) and (history("fw_v126").map(_.split(" \\| ")(1)) === upTo("126")) and
         (existing === List((1L, None), (2L, None))) and
         (taken === Seq(true, true, true, true)) and
         (set("'Spring'") must beFailedTry) and (set("'wle'") must beFailedTry) and

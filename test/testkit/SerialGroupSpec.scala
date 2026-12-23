@@ -140,7 +140,9 @@ object SerialGroupSpec {
       Set(Facility.OwnConnection.label, Facility.Ddl.label, Facility.OwnServer.label),
       "its DDL, root connections and dumps are on databases of its own (fw_*) on the fork's server, which no other " +
         "spec reads (the specs that read the server's state are in the group); it neither swaps the default pool nor " +
-        "starts a Play app (Migrations.onStart only)"
+        "starts a Play app (Migrations.onStart only). Its databases hold tables named as the app's: a column read on " +
+        "the server would see them unless the URL says nullDatabaseMeansCurrent=true (SharedTestDb, " +
+        "CurrentDatabaseColumnsSpec)"
     )
   )
 

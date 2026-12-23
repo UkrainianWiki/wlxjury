@@ -435,6 +435,11 @@ read (a missing table, or no connection) fails the start, as a pending migration
 exception, the error its cause; `column_names_loaded mappers=… millis=…` is logged at INFO otherwise (the production
 logback names the logger, `ProductionConfigSpec`). The tests read them once per fork
 before any example (`SharedTestDb`), and their pool refuses a mapper's read inside a session (testing §2.4a).
+They come from the app's database only: ScalikeJDBC asks the driver with no database named, which MariaDB
+Connector/J takes as every database on the server unless the URL says `nullDatabaseMeansCurrent=true`. The tests'
+URL says it (`SharedTestDb`, `CurrentDatabaseColumnsSpec`): a migration spec's scratch databases hold tables named as
+the app's, whose columns would otherwise be added. Production's URL (`conf/wlxjury/production.conf`) doesn't yet: a
+second database on its server with tables of the same names (a restored copy) would add their columns at the start.
 
 ## 6. Isolation
 

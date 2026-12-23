@@ -284,6 +284,7 @@
 2.4	db.scalikejdbc.locking.VoteMovesLockSpec
 3.8	db.scalikejdbc.locking.VotePauseLockSpec
 0.6	db.scalikejdbc.locking.WritePathLockSpec
+0.1	db.scalikejdbc.platform.CurrentDatabaseColumnsSpec
 0.1	db.scalikejdbc.platform.DbTimeZoneSpec
 0.4	db.scalikejdbc.platform.MapperColumnsSpec
 0.1	db.scalikejdbc.platform.NestingGuardSpec
