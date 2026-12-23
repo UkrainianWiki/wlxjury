@@ -1116,6 +1116,12 @@ object ImageJdbc extends CRUDMapper[Image]
   def imageCountByRounds(roundIds: Seq[Long])(
       implicit session: DBSession): Map[Long, Int] = RoundImageJdbc.countsIn(roundIds)
 
+  /** The files marked deleted on Commons (`deleted_at`, V63), whose cached thumbnails the image cache's cleanup never
+    * touches (services.LocalImageCacheService): they can't be fetched again.
+    */
+  def deletedOnCommons()(implicit session: DBSession): List[Image] =
+    sql"""SELECT ${i.result.*} FROM images i WHERE i.deleted_at IS NOT NULL""".map(ImageJdbc(i)).list()
+
   /** The round's images (those with votes there: `in` it), by page id. */
   def byRound(roundId: Long)(implicit session: DBSession): List[Image] =
     sql"""SELECT ${i.result.*} FROM round_image ri STRAIGHT_JOIN images i ON i.page_id = ri.page_id
