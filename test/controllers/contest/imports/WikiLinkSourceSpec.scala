@@ -22,8 +22,9 @@ class WikiLinkSourceSpec extends AppDbSpec {
 
   /** The shared app over a stub Commons, which answers the example's `sources` too (each its own: [[Unique]]). */
   private def withCommons[T](sources: String*)(body: Application => T): T = {
-    // the stub Commons file: an import writes it, so its page id is the example's own
-    val file = FakeFile(Image(Unique.pageIds(1).head, "File:Brazil 1.jpg", None, None, 640, 480, None))
+    // the stub Commons file: an import writes it, so its page id and title are the example's own
+    val page = Unique.pageIds(1).head
+    val file = FakeFile(Image(page, s"File:Brazil $page.jpg", None, None, 640, 480, None))
     testDbAppFaking(
       Fakes.commons(new FakeCommonsSource(Seq(file))).withMonumentLists(new FakeMonumentListSource())
         .owning(sources: _*)

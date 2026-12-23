@@ -26,24 +26,37 @@ import scala.concurrent.Future
   */
 class ImportIdentityWarningSpec extends AppDbSpec {
 
-  private val nepalCategory = "Category:Images from Wiki Loves Monuments 2026 in Nepal"
+  /** The example's sources, each its own ([[Unique]]): a suffix in brackets, which ends the country the check reads
+    * (`ContestIdentity`), so the warning names them as without it.
+    *
+    * @param nepalCategory the category of another contest, year and country
+    * @param matching      the category of the contest's own year and kind, which matches it
+    * @param nepalName     a name with no prefix, which Commons has both as a page and as a category
+    */
+  private final case class Sources(nepalCategory: String, matching: String, nepalName: String)
 
-  /** The category of the contest's own year and kind, which matches it. */
-  private val matching = "Category:Images from Wiki Loves Earth 2020"
-  private val nepalName = "Wiki Loves Monuments 2026 in Nepal"
+  private def sources(): Sources = {
+    val n = Unique.next()
+    Sources(s"Category:Images from Wiki Loves Monuments 2026 in Nepal ($n)",
+      s"Category:Images from Wiki Loves Earth 2020 ($n)", s"Wiki Loves Monuments 2026 in Nepal ($n)")
+  }
+
   private val warning =
     "This contest is Wiki Loves Earth 2020, but the source names Wiki Loves Monuments 2026 in Nepal."
 
-  private def withCommons[T](body: Application => T): T = {
-    // the stub Commons file: an import writes it, so its page id is the example's own
-    val file = FakeFile(Image(Unique.pageIds(1).head, "File:Nepal temple.jpg", None, None, 640, 480, None))
+  private def withCommons[T](body: Sources => Application => T): T = {
+    val src = sources()
+    // the stub Commons file: an import writes it, so its page id and title are the example's own
+    val page = Unique.pageIds(1).head
+    val file = FakeFile(Image(page, s"File:Nepal temple $page.jpg", None, None, 640, 480, None))
     testDbAppFaking(
       Fakes.commons(new FakeCommonsSource(Seq(file),
-        names = Map(nepalName -> NameProbe(page = true, category = true, categoryFiles = 12, pageFiles = Some(3)))))
+        names =
+          Map(src.nepalName -> NameProbe(page = true, category = true, categoryFiles = 12, pageFiles = Some(3)))))
         .withMonumentLists(new FakeMonumentListSource())
-        // the sources its examples import or the files page counts: this spec's alone
-        .owning(nepalCategory, matching)
-    )(body)
+        // the sources its examples import or the files page counts
+        .owning(src.nepalCategory, src.matching)
+    )(body(src))
   }
 
   /** An old international WLE 2020 contest (the Nepal case), with its admin. */
@@ -69,24 +82,24 @@ class ImportIdentityWarningSpec extends AppDbSpec {
   "the import form's identity warning (DG10) [A-29]" should {
 
     "be shown with the form for the contest's source, and hidden for a matching one" in {
-      withCommons { implicit app =>
-        val (contest, admin) = fixture(Some(nepalCategory))
+      withCommons { src => implicit app =>
+        val (contest, admin) = fixture(Some(src.nepalCategory))
         val html = contentAsString(get(app, s"/contest/${contest.getId}/images", admin))
         html must contain(warning)
         html must beMatching(
           """(?s).*<div id="source-identity-warning" class="alert alert-warning py-2" role="status"\s+data-src="[^"]+"\s+>This contest.*""")
         html must contain(s"""data-src="/contest/${contest.getId}/importimages/source-identity"""")
 
-        val (own, ownAdmin) = fixture(Some(matching), Unique.email("own.admin"))
+        val (own, ownAdmin) = fixture(Some(src.matching), Unique.email("own.admin"))
         val ownHtml = contentAsString(get(app, s"/contest/${own.getId}/images", ownAdmin))
         ownHtml must beMatching("""(?s).*<div id="source-identity-warning"[^>]*\s+hidden></div>.*""")
       }
     }
 
     "answer the script's check of a typed source, without a Commons call, for the contest's admins only" in {
-      withCommons { implicit app =>
+      withCommons { src => implicit app =>
         val (contest, admin) = fixture()
-        val r = check(app, contest, admin, nepalCategory)
+        val r = check(app, contest, admin, src.nepalCategory)
         status(r) === OK
         header(CACHE_CONTROL, r) must beSome("no-store")
         (contentAsJson(r) \ "warning").get === JsString(warning + " Imported files are added to the files the contest " +
@@ -101,7 +114,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRole(), admin = false,
             tag = Unique.tag()).create()
         for (user <- Seq(cast.organizer, cast.juror, cast.inactive.get, cast.otherAdmin)) {
-          val denied = check(app, contest, user, nepalCategory)
+          val denied = check(app, contest, user, src.nepalCategory)
           status(denied) === FORBIDDEN
           contentAsString(denied) must not(contain("Wiki Loves Monuments"))
         }
@@ -111,14 +124,14 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           .get) === UNAUTHORIZED
 
         // root: no member, allowed
-        val asRoot = check(app, contest, cast.root.get, nepalCategory)
+        val asRoot = check(app, contest, cast.root.get, src.nepalCategory)
         status(asRoot) === OK
         (contentAsJson(asRoot) \ "warning").as[String] must startWith(warning)
       }
     }
 
     "never switch the session's contest: a script's request (CLAUDE.md, Contest switching)" in {
-      withCommons { implicit app =>
+      withCommons { src => implicit app =>
         val (contest, admin) = fixture()
         val (second, _) = fixture(None, Unique.email("second.admin"))
         TestData.addMembership(admin.getId, second.getId, "admin")
@@ -134,16 +147,16 @@ class ImportIdentityWarningSpec extends AppDbSpec {
     }
 
     "never refuse: the import is queued, and the page then warns for the contest's new source" in {
-      withCommons { implicit app =>
+      withCommons { src => implicit app =>
         val (contest, admin) = fixture()
         val sent = route(app,
           FakeRequest(POST, s"/contest/${contest.getId}/importimages")
             .withSession(Secured.UserName -> admin.email)
-            .withFormUrlEncodedBody("source" -> nepalCategory, "list" -> "", "action" -> "import.files")
+            .withFormUrlEncodedBody("source" -> src.nepalCategory, "list" -> "", "action" -> "import.files")
             .withCSRFToken)
           .get
         status(sent) === SEE_OTHER
-        importSource(contest) must beSome(nepalCategory)
+        importSource(contest) must beSome(src.nepalCategory)
         // said with the queued job (also for a send without the script), once: not again in the box
         val said = flash(sent).get(ImageController.SourceWarningFlash)
         said.getOrElse("") must startWith(warning)
@@ -161,7 +174,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
         val ok = route(app,
           FakeRequest(POST, s"/contest/${own.getId}/importimages")
             .withSession(Secured.UserName -> ownAdmin.email)
-            .withFormUrlEncodedBody("source" -> matching, "list" -> "",
+            .withFormUrlEncodedBody("source" -> src.matching, "list" -> "",
               "action" -> "import.files")
             .withCSRFToken)
           .get
@@ -171,12 +184,12 @@ class ImportIdentityWarningSpec extends AppDbSpec {
     }
 
     "show the warning with the both-exist choice for the typed name, before anything is queued" in {
-      withCommons { implicit app =>
+      withCommons { src => implicit app =>
         val (contest, admin) = fixture()
         val asked = route(app,
           FakeRequest(POST, s"/contest/${contest.getId}/importimages")
             .withSession(Secured.UserName -> admin.email)
-            .withFormUrlEncodedBody("source" -> nepalName, "list" -> "", "action" -> "import.files")
+            .withFormUrlEncodedBody("source" -> src.nepalName, "list" -> "", "action" -> "import.files")
             .withCSRFToken)
           .get
         status(asked) === OK
