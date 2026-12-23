@@ -18,7 +18,8 @@ import testkit.SerialGroup
   *    back) the canary groups show the intersection; so the check can see what V100 fixed;
   *  - **the vote moves** (`ImageJdbc.moveVotesAside`, `moveVotesBack`): on a fixture of files in four rounds with
   *    three jurors each and a small `vote_aside` ([[PlanSeed.moves]]), every statement of a move reads `vote` and
-  *    `vote_aside` by the move's own key ([[QueryPlanRun.voteMoveFailures]]).
+  *    `vote_aside` by the move's own key, and `round_image` (the restore's check of a disqualified file's rows aside)
+  *    by one lookup of its primary key ([[QueryPlanRun.voteMoveFailures]]).
   *
   * In its own forked JVM (build.sbt, `Test / testGrouping`) with its own container
   * ([[PlanDb]]), thrown away with it; in any other JVM it skips, saying why. MariaDB 10.6 only
@@ -84,7 +85,7 @@ class QueryPlanSpec extends Specification with BeforeAfterAll with SerialGroup {
 
     // QueryPlanRun.voteMoveFailures: the fixture's files are in four rounds with three jurors each, and vote_aside is
     // small (PlanSeed.moves)
-    "read vote and vote_aside in every statement of the vote moves by the move's own key: no other round's rows, no scan, no subquery" in
+    "read vote and vote_aside in every statement of the vote moves by the move's own key, and round_image by one lookup of its primary key: no other round's rows, no scan, no subquery" in
       check { run =>
         run.voteMovePlans.foreach(p => println(s"VOTEMOVE $p"))
         run.voteMoveFailures
