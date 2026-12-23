@@ -637,7 +637,12 @@ do, or by mistake), and a pool of only the examples in flight starved twice (the
 2026-12-22, `pool-rule`, as the specs in flight plus 4). The examples in flight are at most specs2's threads less the
 specs running (§2.7a), up to 2N - 1 at a fork's tail: at N = 5 the specs in flight plus 4 gave one spec's 9
 examples a pool of 9, each holding a connection and asking for a second (§2.4a), the stall §2.7a describes;
-production's pool is untouched.
+production's pool is untouched. That second connection was ScalikeJDBC's first read of a mapper's column names,
+which `SharedTestDb` now does once per fork before any example (`db.scalikejdbc.MapperColumns`, §2.4a), so an
+example holds one connection of the shared pool; the margin of 4 stays (the maintainer's rule) for the second
+connections the guard doesn't see (a spec's own `DB.localTx`, which isn't marked, beside another session; threads an
+example starts) and, once an app's examples run at once, Play's dispatcher threads, which borrow outside specs2's
+count.
 
 **2.4a The pool refuses a second connection** (enforced; the explicit-sessions plan's `nesting-guard`). While a
 session of the runner is open (`PoolTxRunner`'s `write`, `localTx`, `read` and `autoCommit`, its quiet ones), its
@@ -653,10 +658,15 @@ the bases' `around`, the apps' scopes and `dbTest`, as the live Wikimedia's refu
 caller's session on (or read before the transaction, or after it ends). A hook that stands for a concurrent request
 inside a step or a read (a vote, a Stop, a committed read) runs on a thread of its own, `testkit.AnotherRequest(…)`, as
 production's request would; it fails after 90 s instead of hanging when it waits on something its caller holds. The
-borrows the guard lets through are listed with their reasons in `NestedBorrows.Allowed`, by a method on the borrowing
-thread's stack, and `NestingGuardSpec` pins the list, so it only shrinks: today only ScalikeJDBC's read of a mapper's
-column names (`SQLSyntaxSupport.columns`, once a table per JVM, on a connection of its own, at whichever query first
-needs them, so allowed whatever the specs' order). Production's pool (Play's) doesn't check; the mark costs it a
+guard lets no borrow through. ScalikeJDBC reads a mapper's column names (`SQLSyntaxSupport.columns`, for a mapper
+without `columnNames`) on a connection of its own at its first use, and keeps them for the JVM: it was the one borrow
+allowed until 2026-12-23. Now `SharedTestDb` reads every mapper's once per fork before any example
+(`db.scalikejdbc.MapperColumns.load`, one after another, outside any session), and again in `reregisterDefault`, since
+`PlayDBApiAdapter` empties ScalikeJDBC's cache at its app's stop (with the cache full, nothing is read); the app does
+the same at its start (db §5.6a). So a mapper missing from `MapperColumns.Mappers` fails the first example that
+meets it inside a session, and `MapperColumnsSpec` fails on any mapper of the app not in the list (found in the
+compiled classes with `testkit.ClassRefs`). `NestingGuardSpec` proves the refusal with a mapper of its own on a table
+no mapper maps (`job`), whose cached columns alone it clears. Production's pool (Play's) doesn't check; the mark costs it a
 thread-local counter per session. Not caught: work handed to another thread inside a session (the mark is the
 thread's); a refusal on a background thread after its example's scope ended (logged; it fails the scopes open at that
 moment, if any, §5.3's record by scope); a spec's own `DB.localTx` (not marked); and the deliberate second connections
@@ -967,7 +977,8 @@ default's one spec too, §8.5), in batches of `batchSize` (by default the cores)
 running: at the default 3 examples of the spec at once, and up to 2N - 1 with N in flight when one spec is left at
 a fork's tail; the shared pool is those threads plus 4 (§2.4), above them at every N. Not the host's cores,
 specs2's own default: with it, 11 examples at once on 12 cores held the pool's 8 connections and each waited for a
-second one, its first read of a mapper's column names (§2.4a), until the pool's 30 s timeout.
+second one, its first read of a mapper's column names (§2.4a, read before any example since 2026-12-23), until the
+pool's 30 s timeout.
 
 **Converted** (package 1, the explicit-sessions plan's `parallel-specs`): the `DbSpec` specs of `db.scalikejdbc`'s
 `round`, `round.files`, `vote`, `user` and `image` packages, 19 specs: `RoundUsersSpec`, `RoundSelectSpec`,
@@ -1514,7 +1525,8 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   examples at once are at most these threads less the specs running, 3 at the default and up to 2N - 1 at a fork's
   tail, and the shared pool follows them (§2.4: specs2's threads plus 4, at least 8).
   Not specs2's default: on 12 cores a spec whose examples run at once ran 11 of them against the pool's 8, and each
-  one's first read of a mapper's column names (ScalikeJDBC's `SQLSyntaxSupport.columns`, a second connection, §2.4a)
+  one's first read of a mapper's column names (ScalikeJDBC's `SQLSyntaxSupport.columns`, a second connection, §2.4a,
+  read before any example since 2026-12-23)
   waited for a pool its neighbours held, until Hikari's 30 s timeout (the plan's `parallel-specs`, package 1).
   `threadsNb` (the examples' own futures) keeps its default. Specs not converted keep their examples one at a time
   (§2.7a) and the serial group runs alone (§2.7); the munit suites run as a block after the specs2 specs. Until the
@@ -1929,7 +1941,7 @@ accumulate until `target/browser-test/` is deleted.
 | 2.7 a spec of the serial group runs alone in its JVM with specs in flight | `testkit.SpecGateSpec` (the gate's rules; probe specs through specs2's runner and the gated framework, at once) | enforced |
 | 2.7a a specs2 spec says `sequential`, or why its examples may run at once; the build drops Play's `sequential true` | `testkit.ExamplesAtOnceSpec` (the compiled test classes, with its probes), `testkit.ExamplesAtOnceRunSpec` | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
-| 2.4a no second connection inside a session of the runner or an example's transaction | `HikariTestPool` at run time (every spec on the shared pool), with `NestingGuardSpec`'s self-test | enforced in the tests; work handed to another thread not caught |
+| 2.4a no second connection inside a session of the runner or an example's transaction | `HikariTestPool` at run time (every spec on the shared pool), with `NestingGuardSpec`'s self-test; every mapper's column names read before the examples: `MapperColumnsSpec` (the list against the compiled classes) | enforced in the tests; work handed to another thread not caught |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |

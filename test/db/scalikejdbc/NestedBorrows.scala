@@ -3,9 +3,6 @@ package db.scalikejdbc
 import play.api.Logger
 import testkit.RefusalRecord
 
-import java.lang.{Long => JLong}
-import java.util.concurrent.atomic.AtomicLong
-
 /** The nesting guard's refusals (the explicit-sessions plan's `nesting-guard`; testing practices §2.4a): the tests'
   * pool ([[HikariTestPool]]) refuses a borrow from a thread inside a session of the runner ([[OpenSessions]]), a
   * second connection where a request would hold two of the pool's (db practices §5.1, §5.2). Each refusal throws
@@ -15,6 +12,11 @@ import java.util.concurrent.atomic.AtomicLong
   * Parallel runs: the record is kept by example scope ([[RefusalRecord]]), as [[testkit.LiveWikimedia]]'s is: a
   * refusal on an example's own thread fails that example only; one on a thread outside any scope fails every example
   * open at the moment. An example that provokes one on purpose takes it in [[expecting]].
+  *
+  * Nothing is let through: ScalikeJDBC's read of a mapper's column names (`SQLSyntaxSupport.columns`, on a connection
+  * of its own), the one borrow let through until 2026-12-23 (`warm-columns`), is done before any example
+  * ([[MapperColumns.load]], from `SharedTestDb`), so a mapper missing from [[MapperColumns.Mappers]] fails the first
+  * example that meets it inside a session.
   */
 object NestedBorrows {
 
@@ -26,43 +28,6 @@ object NestedBorrows {
       "example's own transaction): pass the caller's session on instead (db practices §5.1, §5.2)"
 
   final class Refused extends IllegalStateException(Message)
-
-  /** The borrows allowed inside a session, each by a method on the borrowing thread's stack (`class.method`), with
-    * its reason. An allowance only shrinks: a hit is fixed (the caller's session passed on), not listed, unless it is
-    * the library's and not the code's.
-    */
-  val Allowed: Seq[(String, String)] = Seq(
-    "scalikejdbc.SQLSyntaxSupportFeature$SQLSyntaxSupport.columns" ->
-      ("ScalikeJDBC reads a DAO's column names from the table's metadata once per JVM, at its first query, on a " +
-        "connection of its own (SQLSyntaxSupport.columns, cached), whichever session the query runs in; in " +
-        "production too, once a table after a start. Not the code's session: which example meets it depends on " +
-        "the specs' order")
-  )
-
-  private val allowedFrames: Set[String] = Allowed.map(_._1).toSet
-
-  private val allowedCount = new AtomicLong
-
-  private val allowedOnThread = ThreadLocal.withInitial[JLong](() => 0L)
-
-  /** Whether the current thread's stack holds a method of [[Allowed]] (counted in [[allowed]]). Walked only for a
-    * borrow that would be refused.
-    */
-  def allowedHere: Boolean = {
-    val yes =
-      StackWalker.getInstance().walk(frames => frames.anyMatch(f => allowedFrames(f.getClassName + "." + f.getMethodName)))
-    if (yes) {
-      allowedCount.incrementAndGet()
-      allowedOnThread.set(allowedOnThread.get + 1)
-    }
-    yes
-  }
-
-  /** The borrows let through by [[Allowed]] in this JVM. */
-  def allowed: Long = allowedCount.get
-
-  /** The borrows let through by [[Allowed]] on the current thread: an example's own, whatever runs beside it. */
-  def allowedHereSoFar: Long = allowedOnThread.get
 
   /** The refusals kept for a scope's failure: the first ones; the rest are counted. */
   val Kept = 100

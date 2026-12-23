@@ -8,6 +8,7 @@ import db.scalikejdbc.SharedTestDb
 import org.specs2.mutable.Specification
 import play.api.Mode
 import play.api.inject.guice.GuiceApplicationBuilder
+import scalikejdbc.{LoadedColumns, SQLSyntaxSupport}
 import services.jobs.JobScheduler
 import testkit.SerialGroup
 
@@ -16,7 +17,8 @@ import scala.concurrent.Await
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
 
-/** The migrations finish before anything that uses the database at the start begins: the job
+/** The migrations, and the read of the mappers' column names after them (`db.scalikejdbc.MapperColumns`), finish
+  * before anything that uses the database at the start begins: the job
   * scheduler (its provider starts it, and it takes over requeued jobs), the legacy password
   * timer and the round counts' timer (P2a). Guice doesn't order eager singletons by module (an eager provider binding is built
   * before an earlier module's eager singleton, and in Prod's PRODUCTION stage Play builds the
@@ -52,9 +54,15 @@ class MigrationOrderSpec extends Specification with SerialGroup {
     Seq(classOf[JobSchedulerProvider], classOf[JobScheduler], classOf[LegacyPasswordRetirementTask],
       classOf[RoundCountsTask])
 
+  /** The mappers' tables, ImageJdbc's "images" read by ImageDbNew (ImageJdbc names its columns itself). */
+  private val mapperTables = Seq("category", "category_members", "comment", "contest_jury", "criteria_rate", "images",
+    "monument", "round", "round_user", "users", "user_contest", "user_identity", "vote")
+
   "the app's start in Prod mode" should {
-    "finish the migrations before the job scheduler and the password timer are built" in {
+    "finish the migrations and read the mappers' column names before the job scheduler and the timers are built" in {
       SharedTestDb.init()
+      // ScalikeJDBC's cache of the column names emptied (this spec runs alone, the serial group): the app reads them
+      SQLSyntaxSupport.clearAllLoadedColumns()
       val app = new GuiceApplicationBuilder()
         .in(Mode.Prod)
         .configure(Map[String, Any](
@@ -78,7 +86,8 @@ class MigrationOrderSpec extends Specification with SerialGroup {
         ))
         .bindings(new Recording)
         .build()
-      try {
+      val (ordered, loadedAtStart) = try {
+        val loadedAtStart = LoadedColumns.tables()
         val seen = events.asScala.toList
         val migrated = seen.indexOf(s"end ${classOf[DatabaseMigrations].getName}")
         migrated must be_>=(0)
@@ -87,14 +96,19 @@ class MigrationOrderSpec extends Specification with SerialGroup {
         // just before its "end": the migrations must have ended before that. Without the
         // constructor dependency the three were provisioned first (their starts at events 38,
         // 66 and 434, the migrations' end at 525).
-        foreach(dbUsers) { c =>
-          val built = seen.indexOf(s"end ${c.getName}")
-          (built must be_>=(0)) and (built must be_>(migrated))
-        }
+        (
+          foreach(dbUsers) { c =>
+            val built = seen.indexOf(s"end ${c.getName}")
+            (built must be_>=(0)) and (built must be_>(migrated))
+          },
+          loadedAtStart)
       } finally {
+        // PlayDBApiAdapter empties the cache at the app's stop: reregisterDefault reads the column names again
         Await.result(app.stop(), 30.seconds)
         SharedTestDb.reregisterDefault()
       }
+      ordered and (loadedAtStart must contain(allOf(mapperTables: _*))) and
+        (LoadedColumns.tables() must contain(allOf(mapperTables: _*)))
     }
 
     "have each of them depend on the migrations by its constructor" in {

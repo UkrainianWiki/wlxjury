@@ -185,6 +185,14 @@ or exception text, `no-store`. *Why:* the release tools wait on it before reopen
 write paths rely on READ COMMITTED, db §6.1); the refusal is logged on `readiness` with the
 setting to fix.
 
+**2.1a The start reads the mappers' column names before it serves.** After the migrations, the app reads the
+column names of every table a mapper maps (`db.scalikejdbc.MapperColumns`, db §5.6a), one table after another on one
+connection at a time, and logs `column_names_loaded mappers=… millis=…` at INFO; until then the server doesn't
+listen, so `/health/ready` can't answer 200 before. *Why:* otherwise each table's first query after a start borrows
+a second connection for its metadata while it holds one. A table it can't read (dropped or renamed by hand) fails the
+start, as a pending migration does: an ERROR line `column_names_unreadable table=… error=…` and the table named in
+the start's exception; restore the table (the migrations), then start again.
+
 **2.2 Liveness is systemd's.** The service restarts on failure (`Restart=on-failure`); there is no
 separate liveness endpoint. A legacy release answers `/auth`, not `/health/ready`
 (deployment.md, "Recovery runbook").

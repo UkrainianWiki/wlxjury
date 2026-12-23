@@ -71,18 +71,16 @@ class NestingGuardSpec extends DbSpec {
         (autoOne() === 1)
     }
 
-    "let the ORM read a table's column names on a connection of its own inside a session (NestedBorrows.Allowed)" in {
+    "refuse the ORM's read of a table's column names inside a session, which no mapper needs after the start" in {
       // a mapper of its own on a table no DAO maps; its columns cleared from ScalikeJDBC's cache (keyed by pool and
-      // table), so that the read below borrows whatever ran before in the JVM
+      // table, the mappers' tables untouched), so that the read below borrows whatever ran before in the JVM
       object Probe extends SQLSyntaxSupport[Nothing] { override val tableName = "job" }
       Probe.clearLoadedColumns()
-      // counted on this thread: the probe's own borrow, whatever the specs beside it borrow
-      val before = NestedBorrows.allowedHereSoFar
-      (tx.read(_ => Probe.columns) must contain("kind")) and (NestedBorrows.allowedHereSoFar - before === 1L)
-    }
-
-    "allow only what its allowance lists, which only shrinks" in {
-      NestedBorrows.Allowed.map(_._1) === Seq("scalikejdbc.SQLSyntaxSupportFeature$SQLSyntaxSupport.columns")
+      // the app's mappers: read before any example (MapperColumns.load, from SharedTestDb), so nothing to borrow
+      val (listed, none) = NestedBorrows.expecting(tx.read(_ => MapperColumns.Mappers.map(_.columns.nonEmpty)))
+      (refused(tx.read(_ => Probe.columns)) and (listed must not(contain(false))) and (none must beEmpty)) and
+        // outside a session the probe reads its columns on a connection of its own
+        (Probe.columns must contain("kind"))
     }
 
     "fail an example's scope whose code caught a refusal" in {
