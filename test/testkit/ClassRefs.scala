@@ -3,7 +3,9 @@ package testkit
 import org.objectweb.asm.{ClassReader, ClassVisitor, Handle, MethodVisitor, Opcodes, Type}
 
 import java.nio.file.{Files, Path, Paths}
+import java.util.IdentityHashMap
 import scala.collection.concurrent.TrieMap
+import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
 import scala.jdk.CollectionConverters._
 
@@ -14,6 +16,10 @@ import scala.jdk.CollectionConverters._
   *
   * Names are the JVM's internal ones: `db/scalikejdbc/SharedTestDb$` for the object, `SharedTestDb` for its static
   * forwarders, `PlayTestDb` for a trait and `PlayTestDb.testDbApp$` for its static implementation.
+  *
+  * Kept compact, as a fork's heap is small (384 MB, testing practices §8.5): a read keeps one copy of each name and
+  * of each reference (a call of `List.apply` is one object however many methods make it), and each class's methods
+  * and each method's references in an array.
   */
 object ClassRefs {
 
@@ -33,6 +39,9 @@ object ClassRefs {
   final case class MethodInfo(method: Method, access: Int, refs: Seq[Ref]) {
     def isAbstract: Boolean = (access & Opcodes.ACC_ABSTRACT) != 0
   }
+
+  /** The methods a walk reached, each with the method that reached it first (`None` for a root). */
+  type Reached = collection.Map[Method, (MethodInfo, Option[Method])]
 
   final case class ClassInfo(name: String, access: Int, superName: Option[String], interfaces: Seq[String],
       methods: Seq[MethodInfo]) {
@@ -56,15 +65,34 @@ object ClassRefs {
   final class Reach(classes: Map[String, ClassInfo], stop: String => Boolean, loader: ClassLoader) {
 
     private val externalMethods = TrieMap.empty[String, Set[(String, String)]]
+    private val externalClasses = TrieMap.empty[String, Class[_]]
     private val lineages = TrieMap.empty[String, Seq[String]]
-    private val resolved = TrieMap.empty[Call, Seq[MethodInfo]]
+    // the walk's own, by identity (each call and method is one object of its read), written in `from` alone
+    private val resolved = new IdentityHashMap[Call, Seq[MethodInfo]]
     private val inits = TrieMap.empty[String, Seq[MethodInfo]]
+    private val stopped = TrieMap.empty[String, Boolean]
+    private val edges = new IdentityHashMap[MethodInfo, Seq[MethodInfo]]
+
+    private def memo[K, V <: AnyRef](in: IdentityHashMap[K, V], key: K)(value: => V): V = {
+      val known = in.get(key)
+      if (known != null) known
+      else {
+        val v = value
+        in.put(key, v)
+        v
+      }
+    }
+
+    private def stops(owner: String): Boolean = stopped.getOrElseUpdate(owner, stop(owner))
+
+    private def outside(name: String): Class[_] =
+      externalClasses.getOrElseUpdate(name, Class.forName(name.replace('/', '.'), false, loader))
 
     /** The methods, by name and descriptor, of a class that is not a test class and of its parents. */
     private def methodsOutside(name: String): Set[(String, String)] =
       externalMethods.getOrElseUpdate(name, {
-          val cls = Class.forName(name.replace('/', '.'), false, loader)
-          val all = Iterator.iterate(Seq[Class[_]](cls))(_.flatMap(c => Option(c.getSuperclass).toSeq ++ c.getInterfaces))
+          val all = Iterator.iterate(Seq[Class[_]](outside(name)))(
+            _.flatMap(c => Option(c.getSuperclass).toSeq ++ c.getInterfaces))
             .takeWhile(_.nonEmpty).flatten.flatMap(_.getDeclaredMethods)
           all.map(m => m.getName -> Type.getMethodDescriptor(m)).toSet
         })
@@ -89,53 +117,76 @@ object ClassRefs {
         seen.toSeq.filter(classes.contains)
       })
 
+    /** Whether `name`, a test class, is a subclass of one of `bases` (classes outside the test classes): read from
+      * the bytecode as far as its parents among the test classes go, so that only the parents outside them are
+      * loaded (never initialised), not each test class.
+      */
+    def subclassOf(name: String, bases: Seq[Class[_]]): Boolean =
+      lineage(name).iterator.flatMap(classes(_).parents).filterNot(classes.contains)
+        .exists(p => bases.exists(_.isAssignableFrom(outside(p))))
+
     private def implementation(owner: String, name: String, desc: String): Option[MethodInfo] =
       lineage(owner).iterator.flatMap(c => classes(c).method(name, desc)).nextOption()
 
-    private def targets(call: Call): Seq[MethodInfo] = resolved.getOrElseUpdate(call,
+    private def targets(call: Call): Seq[MethodInfo] =
       if (!classes.contains(call.owner)) Nil
-      else implementation(call.owner, call.name, call.desc).filterNot(_.isAbstract).toSeq)
+      else memo(resolved, call)(implementation(call.owner, call.name, call.desc).filterNot(_.isAbstract).toSeq)
 
     private def initializers(owner: String): Seq[MethodInfo] = inits.getOrElseUpdate(owner,
       classes.get(owner).toSeq.flatMap { c =>
         c.methods.filter(m => m.method.name == "<clinit>" || (owner.endsWith("$") && m.method.name == "<init>"))
       })
 
-    /** Every method reached from `roots`, with the method that reached it (`None` for a root). */
-    def from(roots: Seq[MethodInfo]): Map[Method, (MethodInfo, Option[Method])] = {
+    /** What reaching `m` adds: `m`, or for a method of a stopped class, nothing, but a forwarder to a trait's
+      * method that is followed (the trait's own code).
+      */
+    private def entered(m: MethodInfo): Seq[MethodInfo] =
+      if (!stops(m.method.owner)) Seq(m)
+      else m.refs match {
+        case Seq(c @ Call(t, n, _)) if n == m.method.name + "$" && !stops(t) => targets(c).flatMap(entered)
+        case _                                                               => Nil
+      }
+
+    /** The methods `m` reaches in one step, in the order the walk meets them: the same for every walk, so read once. */
+    private def next(m: MethodInfo): Seq[MethodInfo] = memo(edges, m) {
+      val out = mutable.ArrayBuffer.empty[MethodInfo]
+      out ++= initializers(m.method.owner)
+      m.refs.foreach {
+        case c: Call =>
+          out ++= targets(c)
+          out ++= initializers(c.owner)
+        case Make(owner) if owner.endsWith("$")     => out ++= initializers(owner)
+        case Make(owner) if classes.contains(owner) =>
+          out ++= classes(owner).methods.filter(m => m.method.name == "<init>" || overrides(owner, m))
+        case f: FieldUse => out ++= initializers(f.owner)
+        case _           =>
+      }
+      val found = out.iterator.flatMap(entered).distinctBy(_.method).toArray
+      if (found.isEmpty) Nil else ArraySeq.unsafeWrapArray(found)
+    }
+
+    /** Every method reached from `roots`, with the method that reached it (`None` for a root): breadth first, so that
+      * each method's path is its shortest one, as found first.
+      */
+    def from(roots: Seq[MethodInfo]): Reached = synchronized {
       val reached = mutable.LinkedHashMap.empty[Method, (MethodInfo, Option[Method])]
       val queue = mutable.Queue.empty[MethodInfo]
       def add(m: MethodInfo, by: Option[Method]): Unit =
-        if (stop(m.method.owner)) m.refs match {
-          // a stopped class's forwarder to a trait's method that is followed: the trait's own code
-          case Seq(c @ Call(t, n, _)) if n == m.method.name + "$" && !stop(t) => targets(c).foreach(add(_, by))
-          case _                                                              =>
-        }
-        else if (!reached.contains(m.method)) {
+        if (!reached.contains(m.method)) {
           reached(m.method) = (m, by)
           queue += m
         }
-      roots.foreach(add(_, None))
+      roots.flatMap(entered).foreach(add(_, None))
       while (queue.nonEmpty) {
         val m = queue.dequeue()
         val by = Some(m.method)
-        initializers(m.method.owner).foreach(add(_, by))
-        m.refs.foreach {
-          case c: Call =>
-            targets(c).foreach(add(_, by))
-            initializers(c.owner).foreach(add(_, by))
-          case Make(owner) if owner.endsWith("$")     => initializers(owner).foreach(add(_, by))
-          case Make(owner) if classes.contains(owner) =>
-            classes(owner).methods.filter(m => m.method.name == "<init>" || overrides(owner, m)).foreach(add(_, by))
-          case f: FieldUse => initializers(f.owner).foreach(add(_, by))
-          case _           =>
-        }
+        next(m).foreach(add(_, by))
       }
-      reached.toMap
+      reached
     }
 
     /** The path from a root to `method`, root first. */
-    def path(reached: Map[Method, (MethodInfo, Option[Method])], method: Method): Seq[Method] =
+    def path(reached: Reached, method: Method): Seq[Method] =
       Iterator.iterate(Option(method))(_.flatMap(m => reached.get(m).flatMap(_._2))).takeWhile(_.nonEmpty)
         .flatten.toSeq.reverse
   }
@@ -145,48 +196,60 @@ object ClassRefs {
 
   /** Every class under `dir`, by internal name. */
   def read(dir: Path): Map[String, ClassInfo] = {
+    val pool = new Pool
     val stream = Files.walk(dir)
     try
       stream.iterator.asScala.filter(_.toString.endsWith(".class")).map { file =>
-        val info = readClass(Files.readAllBytes(file))
+        val info = readClass(Files.readAllBytes(file), pool)
         info.name -> info
       }.toMap
     finally stream.close()
   }
 
   /** The test classes: read by each spec that scans them and held by it alone, never JVM-wide, so that what they
-    * take (about 120 MB) is freed with the spec, not kept for the rest of its fork (testing practices §8.5).
+    * take is freed with the spec, not kept for the rest of its fork (testing practices §8.5).
     */
   def testClasses(): Map[String, ClassInfo] = read(testClassesDir)
 
+  /** One copy of each name and each reference of a read: ASM makes a new string for each class's constant, and the
+    * same calls, fields and types recur across thousands of methods.
+    */
+  final class Pool {
+    private val strings = mutable.HashMap.empty[String, String]
+    private val refs = mutable.HashMap.empty[Ref, Ref]
+    def apply(s: String): String = strings.getOrElseUpdate(s, s)
+    def apply(r: Ref): Ref = refs.getOrElseUpdate(r, r)
+  }
+
   /** Records one method's references, and adds its [[MethodInfo]] to `into` at its end. */
-  final class RefsVisitor(method: Method, access: Int, into: mutable.Buffer[MethodInfo])
+  final class RefsVisitor(method: Method, access: Int, into: mutable.Buffer[MethodInfo], pool: Pool)
       extends MethodVisitor(Opcodes.ASM9) {
-    private val refs = mutable.Buffer.empty[Ref]
+    private val refs = mutable.ArrayBuffer.empty[Ref]
+    private def add(r: Ref): Unit = refs += pool(r)
 
     override def visitMethodInsn(opcode: Int, owner: String, name: String, desc: String, itf: Boolean): Unit =
-      if (!owner.startsWith("[")) refs += Call(owner, name, desc)
+      if (!owner.startsWith("[")) add(Call(pool(owner), pool(name), pool(desc)))
     override def visitFieldInsn(opcode: Int, owner: String, name: String, desc: String): Unit =
-      refs += FieldUse(owner, name)
+      add(FieldUse(pool(owner), pool(name)))
     override def visitTypeInsn(opcode: Int, tpe: String): Unit =
-      if (!tpe.startsWith("[")) refs += (if (opcode == Opcodes.NEW) Make(tpe) else TypeUse(tpe))
+      if (!tpe.startsWith("[")) add(if (opcode == Opcodes.NEW) Make(pool(tpe)) else TypeUse(pool(tpe)))
     override def visitLdcInsn(value: Any): Unit = value match {
-      case s: String                           => refs += Text(s)
-      case t: Type if t.getSort == Type.OBJECT => refs += TypeUse(t.getInternalName)
+      case s: String                           => add(Text(s))
+      case t: Type if t.getSort == Type.OBJECT => add(TypeUse(pool(t.getInternalName)))
       case _                                   =>
     }
     override def visitInvokeDynamicInsn(name: String, desc: String, bsm: Handle, args: Object*): Unit =
       args.foreach {
-        case h: Handle => refs += Call(h.getOwner, h.getName, h.getDesc)
-        case s: String => refs += Text(s) // a string concatenation's recipe: its constant parts
+        case h: Handle => add(Call(pool(h.getOwner), pool(h.getName), pool(h.getDesc)))
+        case s: String => add(Text(s)) // a string concatenation's recipe: its constant parts
         case _         =>
       }
-    override def visitEnd(): Unit = into += MethodInfo(method, access, refs.toSeq)
+    override def visitEnd(): Unit = into += MethodInfo(method, access, ArraySeq.from(refs))
   }
 
-  def readClass(bytes: Array[Byte]): ClassInfo = {
+  def readClass(bytes: Array[Byte], pool: Pool = new Pool): ClassInfo = {
     var info: ClassInfo = null
-    val methods = mutable.Buffer.empty[MethodInfo]
+    val methods = mutable.ArrayBuffer.empty[MethodInfo]
     val visitor = new ClassVisitor(Opcodes.ASM9) {
       private var name = ""
       private var access = 0
@@ -195,17 +258,17 @@ object ClassRefs {
 
       override def visit(version: Int, access: Int, name: String, signature: String, superName: String,
           interfaces: Array[String]): Unit = {
-        this.name = name
+        this.name = pool(name)
         this.access = access
-        this.superName = Option(superName)
-        this.interfaces = Option(interfaces).toSeq.flatten
+        this.superName = Option(superName).map(pool(_))
+        this.interfaces = ArraySeq.from(Option(interfaces).toSeq.flatten.map(pool(_)))
       }
 
       override def visitMethod(access: Int, methodName: String, desc: String, signature: String,
           exceptions: Array[String]): MethodVisitor =
-        new RefsVisitor(Method(name, methodName, desc), access, methods)
+        new RefsVisitor(Method(name, pool(methodName), pool(desc)), access, methods, pool)
 
-      override def visitEnd(): Unit = info = ClassInfo(name, access, superName, interfaces, methods.toSeq)
+      override def visitEnd(): Unit = info = ClassInfo(name, access, superName, interfaces, ArraySeq.from(methods))
     }
     new ClassReader(bytes).accept(visitor, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES)
     info

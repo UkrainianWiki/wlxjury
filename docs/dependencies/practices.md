@@ -240,7 +240,8 @@ download, equal to the release's checksum file). The step runs only when Coveral
 with the job's read-only token. It replaces the `sbt-coveralls` plugin, which nothing ran and which is
 removed from `project/plugins.sbt` (2026-11-05). The PR comment (`coverage-comment.yml`) adds no
 action: it uses `actions/checkout` as above and the `gh` preinstalled on the runner image, from
-`scripts/coverage_comment.py` (standard library only).
+`scripts/coverage_comment.py` (standard library only); so does the master-red issue (`master-red.yml`,
+`scripts/master_red.py`, workflow §6.6).
 
 **2.2a One sbt dependency cache, saved by one job, and retried downloads** (2026-12-18). Every
 job that runs sbt restores the same cache through `.github/actions/sbt-dependencies` (Coursier's

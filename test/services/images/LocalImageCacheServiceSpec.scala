@@ -136,6 +136,14 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     )
   }
 
+  /** Polls `progress` until a download has started and ended, or 10 s have passed; the last one read. */
+  private def finished(progress: => CacheProgress): CacheProgress = {
+    val deadline = System.nanoTime() + 10.seconds.toNanos
+    while ((progress.running || progress.startedAtMs == 0L) && System.nanoTime() - deadline < 0)
+      Thread.sleep(20)
+    progress
+  }
+
   /** Minimal valid JPEG bytes for a synthetic image of given dimensions. */
   private def jpegBytes(w: Int = 800, h: Int = 600): Array[Byte] = {
     val img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
@@ -804,13 +812,6 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         try paths.iterator().asScala.toSeq.reverse.foreach(p => Files.deleteIfExists(p))
         finally paths.close()
       }
-    }
-
-    def finished(progress: => CacheProgress): CacheProgress = {
-      val deadline = System.currentTimeMillis() + 10000L
-      while ((progress.running || progress.startedAtMs == 0L) && System.currentTimeMillis() < deadline)
-        Thread.sleep(20)
-      progress
     }
 
     "count the images already cached when all are: nothing to download" in {
@@ -1804,18 +1805,12 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
           override private[services] def roundDownload(contestId: Long, roundId: Long) =
             Download(Seq(photo), ThumbSizes.Standard)
         }
-        def done(progress: => CacheProgress) = {
-          val deadline = System.currentTimeMillis() + 10000L
-          while ((progress.running || progress.startedAtMs == 0L) && System.currentTimeMillis() < deadline)
-            Thread.sleep(20)
-          progress
-        }
         val (contest, round) = (standard(), standard())
         Await.result(contest.unusedSizesCleanedUp, 30.seconds)
         Await.result(round.unusedSizesCleanedUp, 30.seconds)
         contest.startDownload(1L)
         round.startDownloadForRound(contestId = 1L, roundId = 2L)
-        Seq(done(contest.progress(1L)), done(round.progressForRound(2L))).map(p => (p.done, p.errors)) ===
+        Seq(finished(contest.progress(1L)), finished(round.progressForRound(2L))).map(p => (p.done, p.errors)) ===
           Seq((1, 0), (1, 0)) and
           (onDisk(contest, photo, legacy :+ 250 :+ 330) === Seq(500, 250, 330)) and
           (onDisk(round, photo, legacy :+ 250 :+ 330) === Seq(500, 250, 330))

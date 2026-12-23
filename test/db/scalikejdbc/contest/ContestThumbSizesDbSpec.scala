@@ -2,7 +2,10 @@ package db.scalikejdbc
 package contest
 
 import org.intracer.wmua.ThumbSizes
+import scalikejdbc._
 import testkit.{ScopedDbSpec, TestData, Unique}
+
+import scala.util.Try
 
 /** A contest's thumbnail size scheme (`contest_jury.thumb_sizes`, V127) as [[ContestJuryJdbc.thumbSizes]] reads it
   * and [[ContestJuryJdbc.setThumbSizes]] sets it, its cached one dropped once it is set, as a writer does. How long a
@@ -32,6 +35,15 @@ class ContestThumbSizesDbSpec extends ScopedDbSpec {
         (flips === Seq((true, ThumbSizes.Standard), (false, ThumbSizes.Standard), (true, ThumbSizes.Legacy))) and
         (ContestJuryJdbc.setThumbSizes(other, ThumbSizes.Standard) must beTrue) and
         (ContestJuryJdbc.thumbSizes(id) === ThumbSizes.Legacy)
+    }
+
+    "take only the two schemes' names, byte for byte (its check), as a statement past the DAO would write them" in {
+      val id = newContest()
+      def set(value: Option[String]) = Try(sql"UPDATE contest_jury SET thumb_sizes = $value WHERE id = $id".update())
+      def stored = sql"SELECT thumb_sizes FROM contest_jury WHERE id = $id".map(_.string(1)).single()
+      (Seq("standard", "legacy").map(v => set(Some(v)).isSuccess) === Seq(true, true)) and
+        (forall(Seq(Some("Standard"), Some("current"), Some(""), None))(v => set(v) must beFailedTry)) and
+        (stored === Some("legacy"))
     }
   }
 }
