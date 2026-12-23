@@ -290,7 +290,24 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     }
   }
 
-  /** The vote moves' plans, each row on `vote`, `vote_aside` and `criteria_rate`: the report's lines. */
+  /** The two move functions, whose statements read `round_image` only for the restore's check of a disqualified
+    * file's rows aside (`ImageJdbc.disqualified`); the sync's reads of it are the handlers' check's.
+    */
+  private val MoveFunctions = Set("ImageJdbc.moveVotesBack", "ImageJdbc.moveVotesAside")
+
+  /** `key_len` of `round_image`'s primary key with both its columns bound: `round_id` and `page_id`, BIGINTs NOT NULL. */
+  private val RoundImagePair = 16
+
+  /** Why a move function's row on `round_image` is not one lookup of a row aside's pair through the primary key, if it
+    * isn't: a subquery (`NOT EXISTS (SELECT 1 FROM round_image dq …)`: on a young table's statistics a materialized
+    * scan of every row, share-locked in a `DELETE`, #575), a scan, another key, or the key without both columns bound.
+    */
+  private def dqRowFailure(r: PlanCheck.Row): Option[String] =
+    if (!Set("SIMPLE", "PRIMARY")(r.selectType)) Some(s"round_image read in a subquery (${r.selectType})")
+    else Option.unless(r.keys == Seq("PRIMARY") && Set("eq_ref", "const")(r.accessType) && r.keyBytes == RoundImagePair)(
+      s"round_image not one row's lookup by round and file through its primary key (${r.accessType})")
+
+  /** The vote moves' plans, each row on `vote`, `vote_aside`, `criteria_rate` and `round_image`: the report's lines. */
   def voteMovePlans: Seq[String] =
     for {
       stageName <- Seq(MovesReal, MovesInjected)
@@ -301,8 +318,10 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     )(e => s"      error: $e")
 
   /** Each statement of the vote moves reads `vote` and `vote_aside` by the move's own key, never another round's rows
-    * and never by a scan ([[moveRowFailure]]), and `criteria_rate` by the votes' ids through its unique key; with the
-    * tables' own statistics and with vote's injected. A scenario that captured fewer than four statements on the two
+    * and never by a scan ([[moveRowFailure]]), `criteria_rate` by the votes' ids through its unique key, and, in the two
+    * move functions, `round_image` by one lookup of its primary key ([[dqRowFailure]]); with the tables' own statistics
+    * and with vote's injected. The restore must leave a plan of the move back on `round_image`: the check of a
+    * disqualified file's rows aside would otherwise go unseen. A scenario that captured fewer than four statements on the two
     * tables fails too: the check would see nothing; and so does one without a plan of its own function's statements
     * (`PlanScenarios.MoveGroupOf`: the move aside for the window aside and the archive, the move back for the window
     * back and the restore), each named: the sync's plans, which every scenario has, do not stand for the move's.
@@ -320,9 +339,13 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
         val ofMove = PlanScenarios.MoveGroupOf.get(scenario).filterNot(group =>
           ps.exists(p =>
             p.shape.group == group && p.error.isEmpty && Seq("vote", "vote_aside").exists(rowsOn(p, _).nonEmpty)))
+        val dqUnseen = scenario == PlanScenarios.MoveRestore && !ps.exists(p =>
+          p.shape.group == "ImageJdbc.moveVotesBack" && p.error.isEmpty && rowsOn(p, "round_image").nonEmpty)
         Option.when(onTables < 4)(s"only $onTables statements on vote or vote_aside captured").toSeq ++
           ofMove.map(group =>
             s"no plan of $group on vote or vote_aside: its statements were not captured, or not EXPLAINed") ++
+          Option.when(dqUnseen)(
+            "no plan of ImageJdbc.moveVotesBack on round_image: its statements were not captured, or not EXPLAINed") ++
           ps.flatMap { p =>
             p.error.map(e => s"not EXPLAINed ($e) [${p.sql.take(110)}]").toSeq ++
               Option.when(p.unbound)(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
@@ -332,7 +355,9 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
               } ++
               rowsOn(p, "criteria_rate").filterNot(r =>
                 r.keys == Seq(RateOfVote) && Set("ref", "eq_ref", "range")(r.accessType)).map(r =>
-                s"criteria_rate not by its votes' ids ($RateOfVote): ${r.line} [${p.sql.take(110)}]")
+                s"criteria_rate not by its votes' ids ($RateOfVote): ${r.line} [${p.sql.take(110)}]") ++
+              (if (MoveFunctions(p.shape.group)) rowsOn(p, "round_image") else Nil).flatMap(r =>
+                dqRowFailure(r).map(why => s"$why: ${r.line} [${p.sql.take(110)}]"))
           }
       }
     } yield s"[$stageName] $scenario: $failure"
