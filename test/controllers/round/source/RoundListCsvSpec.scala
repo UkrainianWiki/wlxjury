@@ -37,7 +37,7 @@ import scala.jdk.CollectionConverters._
   */
 class RoundListCsvSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
-    "builds and stops a Play app of its own"
+    "builds and stops a Play app of its own, and its files' fixed Commons titles are found among every stored file"
 
   override protected def cleanTablesReason: String =
     "its files have fixed Commons titles (File:Outside.jpg), and a list source finds a title among every stored " +

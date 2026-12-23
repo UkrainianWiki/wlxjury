@@ -26,8 +26,8 @@ import services.jobs.JobError
 import services.{RoundService, TestRoundServices}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
-import testkit.{AnotherRequest, AppDbSpec, RoundPhaseFixtures, Unique}
-import testkit.{SerialGroup, TestData}
+import testkit.TestData
+import testkit.{AppDbSpec, RoundPhaseFixtures, Unique}
 import views.{HelpLinksCheck, RoundLabel}
 
 import java.time.LocalDate
@@ -61,10 +61,12 @@ import scala.jdk.CollectionConverters._
   *  - the rating (part 3, task 8): its form and Save where `flow.RoundActions` offers what it saves, each field by its
   *    own rule; a save lands at the section with its message; a vote cast since the page refuses a new rating; refused,
   *    unchanged, to the accounts the texts' save refuses, without the CSRF token, and never switching the contest.
+  *
+  * A refused save's statements are counted in [[RoundJurorsStatementsSpec]]; the examples on an app of their own (the
+  * jurors' table's two reads with another request's commit between them, a change left queued with no worker free),
+  * [[RoundJurorsOwnAppSpec]]'s.
   */
-class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own and runs another request on a thread of its own"
+class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundJurorsRequests {
 
   private val Sections = Seq("round-jurors-jurors", "round-jurors-per-file", "round-jurors-share", "round-jurors-rating",
     "round-jurors-texts", "round-jurors-deadline")
@@ -72,33 +74,11 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
   private val Headings = Seq("Jurors", "Jurors per file", "Files for each juror", "Rating",
     "Directions and coordinator note", "Deadline")
 
-  private def jurorsPath(r: Round) = s"/admin/rounds/${r.getId}/jurors"
-  private def textsPath(r: Round) = s"/admin/rounds/${r.getId}/jurors/texts"
-
-  private def signed[A](request: FakeRequest[A], user: Option[User], current: Option[Long]): FakeRequest[A] =
-    user.fold(request)(request.signedInAs(_, current))
-
-  private def get(app: Application, user: Option[User], path: String, current: Option[Long] = None,
-      flash: Seq[(String, String)] = Nil): Future[Result] =
-    route(app, signed(FakeRequest(GET, path), user, current).withFlash(flash: _*).withCSRFToken).get
-
-  private def doc(result: Future[Result]): Document = Jsoup.parse(contentAsString(result))
-
-  private def get_(app: Application, user: User, r: Round): Future[Result] = get(app, Some(user), jurorsPath(r))
-
   private def page(app: Application, user: User, r: Round): Document = {
     val result = get(app, Some(user), jurorsPath(r))
     status(result) aka jurorsPath(r) must_== OK
     doc(result)
   }
-
-  private def texts(directions: String, note: String, deadline: String): Seq[(String, String)] =
-    Seq("directions" -> directions, "coordinatorNote" -> note, "deadline" -> deadline)
-
-  private def post(app: Application, user: Option[User], r: Round, body: Seq[(String, String)],
-      current: Option[Long] = None): Future[Result] =
-    route(app,
-      signed(FakeRequest(POST, textsPath(r)).withFormUrlEncodedBody(body: _*), user, current).withCSRFToken).get
 
   private def stored(r: Round): (Option[String], Option[String], Option[LocalDate]) = {
     val s = roundDao.findById(r.getId).get
@@ -314,39 +294,6 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
           (badDoc.getElementById("deadline").attr("value") === "2026-02-30") and
           (badDoc.getElementById("directions").text === "Typed") and
           (stored(round) === kept) and (entries(c, round) must beEmpty)
-      }
-    }
-
-    "read the viewer, the phase and the facts on a refused texts' save once for its check and once for the page shown again (read after the jurors' table's counts, the GET's once), its header included [fix round 1; K3]" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val round = roundIn(c, Phase.Open)
-        val r = roundDao.findById(round.getId).get
-        val user = Secured.withDerivedRoles(sessionOf(c.admin, c.id))
-        def statements(run: => Any): Seq[String] = {
-          val seen = ListBuffer.empty[String]
-          val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-            seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
-          }
-          try run
-          finally GlobalSettings.queryCompletionListener = previous
-          seen.synchronized(seen.toList)
-        }
-        // what reading the viewer, the phase and the facts runs
-        val reads = statements {
-          RoundViewers.of(user, r); val rd = RoundPhases.reading(r)
-          RoundActionFacts.read(user, r, rd.latestJob, rd.latestDistribution)(AutoSession)
-        }.toSet
-        def counted(all: Seq[String]) = all.filter(reads).groupBy(identity).map { case (sql, n) => sql -> n.size }
-        val get = counted(statements(contentAsString(get_(app, c.admin, round))))
-        val refused = counted(statements(contentAsString(post(app, Some(c.admin), round, texts("x" * 2001, "", "")))))
-        // each such statement no more often than twice the page's GET, which reads them once for its sections and header:
-        // the Save's own check, and the page's own reading at its render
-        val more = refused.collect {
-          case (sql, n) if n > 2 * get.getOrElse(sql, 0) => s"${n}x (GET ${get.getOrElse(sql, 0)}x) $sql"
-        }
-        (reads.size must beGreaterThan(5)) and (get.nonEmpty must beTrue) and (more must beEmpty)
       }
     }
 
@@ -681,14 +628,6 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
 
   // ── part 2: the jury's changes in place (docs/plans/2026-12-04-jurors-and-voting.md, task 5) ───────────────────
 
-  private val Shares = "Each juror's share changed. Check the directions and the deadline below."
-
-  /** A juror of the contest in none of its rounds: the one to add. */
-  private def candidate(c: PhaseContest): User = {
-    val email = Unique.email("candidate")
-    TestData.createAccount(User(email, email, None, Set("jury"), Some("hash"), c.contest.id))
-  }
-
   private def page(app: Application, user: User, r: Round, query: String): Document = {
     val result = get(app, Some(user), jurorsPath(r) + query)
     status(result) aka (jurorsPath(r) + query) must_== OK
@@ -706,20 +645,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
       .get
   }
 
-  private def postTo(app: Application, user: User, path: String, body: (String, String)*): Future[Result] =
-    route(app, signed(FakeRequest(POST, path).withFormUrlEncodedBody(body: _*), Some(user), None).withCSRFToken).get
-
-  private def votes(r: Round, u: User): Long =
-    sql"SELECT COUNT(*) FROM vote WHERE round_id = ${r.getId} AND jury_id = ${u.getId}"
-      .map(_.long(1)).single().getOrElse(0L)
-
   /** The rebalance jobs of the example's contest: other examples' jobs stay (testing practices §2.1a). */
   private def rebalanceJobs(c: PhaseContest): Long =
     sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind} AND contest_id = ${c.id}"
       .map(_.long(1)).single().getOrElse(0L)
-
-  private def jury(r: Round): String = RoundRebalanceService.signature(
-    RoundRebalanceService.juryOf(roundDao.findById(r.getId).get).jurors)
 
   /** A redirect's location as a request's path: without its fragment, which a browser keeps to itself. */
   private def path(location: Option[String]): String = location.getOrElse("").takeWhile(_ != '#')
@@ -1143,33 +1072,6 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
           (rebalanceJobs(c) === jobs) and (votes(busy, cand) === 0L) and (votes(half, cand) === 0L) and
           (Seq(busy, half).map(r => roundDao.findById(r.getId).get.distribution) === Seq(0, 0))
       }
-    }
-
-    "remind, after each change queued and not yet done, that each juror's share may change, and where the job shows" in {
-      // jobs in the background with no worker free for them: a confirmed change stays queued (an app of its own)
-      testDbApp { app =>
-        val c = phaseContest()
-        val (forAdd, forReassign, forQuorum) = (roundIn(c, Phase.Open), roundIn(c, Phase.Open), roundIn(c, Phase.Open))
-        val cand = candidate(c)
-        val added = postTo(app, c.admin, s"/admin/rounds/${forAdd.getId}/add-juror", "juror" -> cand.getId.toString,
-          "jury" -> jury(forAdd))
-        val reassigned = postTo(app, c.admin, s"/admin/rounds/${forReassign.getId}/reassign-juror",
-          "juror" -> c.jurors.head.getId.toString, "jury" -> jury(forReassign),
-          "receiver[]" -> c.jurors.last.getId.toString)
-        val changed = postTo(app, c.admin, s"/admin/rounds/${forQuorum.getId}/quorum", "from" -> "0", "to" -> "1",
-          "jury" -> jury(forQuorum),
-          "outcome" -> RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
-        // a queued change may give nothing, or be refused when it runs: "may" (part 2's fix wave); the page shows a job
-        // that runs by the hold line above the jurors, not a job column
-        val will = "Each juror's share may change. Check the directions and the deadline below."
-        val flashes = Seq(added, reassigned, changed).map(r => (status(r), flash(r).get("success")))
-        (flashes.map(_._1) === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
-          (flashes.map(_._2) must contain(beSome(contain("queued") and contain("a line above the jurors") and
-            not(contain("job column")) and endWith(will)))
-            .forall) and
-          (flashes.flatMap(_._2) must contain(not(contain(Shares))).forall) and
-          (votes(forAdd, cand) === 0L)
-      }(Map("jobs.mode" -> "background", "jobs.defaultConcurrency" -> "0"))
     }
 
     "send the old addresses to the page with the choice and the section's anchor, dropping the origin" in {
@@ -1655,46 +1557,6 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialG
 
     /** The phases whose round is open to its jurors (`Round.openCond`: active, or frozen while active). */
     val OpenPhases: Set[Phase] = Set(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
-
-    "read whether the viewer sees the other jurors' votes after the counts the table shows, on both pages: a stopped round reopened and voted in while its counts are read shows the admin who judges it no other juror's votes" in {
-      val c = new AtomicReference[PhaseContest]
-      val armed = new AtomicLong(0L)
-      // the counts' read (RoundService.getRoundStat), with the round reopened and another juror's vote cast just before
-      // it, once: the order of one request's two reads, held deterministically
-      val distribution = TestRoundServices.handler()
-      val stub = new RoundService(Round, TestRoundServices.inlineScheduler(distribution), distribution,
-        PoolTxRunner) {
-        override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean)(implicit
-            session: DBSession): RoundStat = {
-          if (armed.compareAndSet(roundId, 0L)) AnotherRequest {
-            Round.setActiveOutcome(roundId, active = true, c.get.admin.id)
-            // committed on a connection of its own, before the counts are read in the page's read
-            sql"UPDATE vote SET rate = 1 WHERE round_id = $roundId AND jury_id = ${c.get.jurors.head.getId} ORDER BY page_id LIMIT 1"
-              .update()(AutoSession)
-          }
-          super.getRoundStat(roundId, round, withDeletedFiles)(session)
-        }
-      }
-      testDbAppWith(bind[RoundService].toInstance(stub)) { app =>
-        c.set(phaseContest())
-        def shown(request: Round => Future[Result]) = {
-          val r = roundIn(c.get, Phase.Stopped)
-          armed.set(r.getId)
-          val d = doc(request(r))
-          val others =
-            (c.get.jurors.map(_.getId) :+ 0L).map(id => d.select(s"table.wlx-stat-table a[href*=/user/$id/]").size).sum
-          (armed.get, Round.findById(r.getId).exists(_.active), others)
-        }
-        // the hook ran, the round is open again, and no other juror's lists or the lists of all the jurors' votes; on
-        // Jurors and voting; also on the texts' save refused at binding, which shows the page
-        // again after its own check of the Save (a reading of its own, before the counts)
-        (Seq(
-          "statistics" -> shown(r => get(app, Some(c.get.adminJuror), s"/roundstat/${r.getId}")),
-          "jurors" -> shown(r => get(app, Some(c.get.adminJuror), jurorsPath(r))),
-          "texts refused" -> shown(r => post(app, Some(c.get.adminJuror), r, texts("x" * 2001, "", "")))) ===
-          Seq("statistics" -> ((0L, true, 0)), "jurors" -> ((0L, true, 0)), "texts refused" -> ((0L, true, 0))))
-      }
-    }
 
     "take Jurors and voting's answer from the rule, never from facts that did not ask it (the header's, or none): the admin who judges the round sees only their own votes while it is open, whatever facts the page is given" in {
       testDbApp { app =>

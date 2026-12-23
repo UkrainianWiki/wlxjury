@@ -1,8 +1,10 @@
 package testkit
 
+import db.scalikejdbc.PoolTxRunner
 import org.specs2.mutable.Specification
-import testkit.ClassRefs.{Call, ClassInfo, FieldUse, Make, MethodInfo, Ref, Text, TypeUse}
+import testkit.ClassRefs.{Call, ClassInfo, FieldUse, Make, Method, MethodInfo, Ref, Text, TypeUse}
 
+import java.nio.file.Paths
 import scala.collection.concurrent.TrieMap
 
 /** The serial group in step with the code (testing practices §2.7): a spec whose code reaches a facility only a
@@ -105,6 +107,10 @@ class SerialGroupSpec extends Specification {
         (found(classOf[SerialGroupProbes.TruncatesInHelper]) must_== Set(Facility.Truncates.label)) and
         (found(classOf[SerialGroupProbes.SwapsPoolInLambda]) must_== Set(Facility.SwapsPool.label)) and
         (found(classOf[SerialGroupProbes.MakesThreadClass]) must_== Set(Facility.Threads.label)) and
+        (found(classOf[SerialGroupProbes.ThreadsWithoutDatabase]) must beEmpty) and
+        (found(classOf[SerialGroupProbes.ThreadsOnSharedBase]) must_== Set(Facility.Threads.label)) and
+        (found(classOf[SerialGroupProbes.ThreadsThroughSharedFixture]) must_== Set(Facility.Threads.label)) and
+        (found(classOf[SerialGroupProbes.ThreadsThroughAppCode]) must_== Set(Facility.Threads.label)) and
         (found(classOf[SerialGroupProbes.RunsDdl]) must_== Set(Facility.Ddl.label)) and
         (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.OwnApp.label)) and
         (found(classOf[SerialGroupProbes.SharedApp]) must beEmpty) and
@@ -127,6 +133,12 @@ object SerialGroupSpec {
     "db.scalikejdbc.image.RegionCountCacheSpec" ->
       ("counts the loads of RegionCountCache, the JVM's, empties it and sets its clock: every other example's start " +
         "empties it too (SharedTestDb.resetCaches), and the clock would be the other specs'"),
+    "testkit.ExamplesAtOnceRunSpec" ->
+      ("its two examples meet at a barrier: they need two of specs2's threads at once, which other specs' examples in " +
+        "flight could hold past its 10 s wait"),
+    "testkit.SpecGateSpec" ->
+      ("checks that it, a spec of the serial group, holds the JVM's gate alone (SpecGate.jvm.heldAlone); its probes " +
+        "run on gates of their own, threads that wait on nothing another spec holds"),
     "db.scalikejdbc.round.files.RoundImageCountsSpec" ->
       ("counts the loads of RoundImageCounts, the JVM's, and empties it: every other example's start empties it too " +
         "(SharedTestDb.resetCaches)")
@@ -283,6 +295,11 @@ object SerialGroupSpec {
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
         Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging)
+
+    /** What a spec does only on the database: in a spec that never reaches it, DDL text is a parser's input, and
+      * threads of its own wait on nothing another spec holds (its files, ports and executors are its own).
+      */
+    val OnDatabaseOnly: Set[Facility] = Set(Ddl, Threads)
   }
 
   private def describe(r: Ref): String = r match {
@@ -325,11 +342,43 @@ object SerialGroupSpec {
   /** What a spec's code reaches the database through. */
   private val DatabaseApis = Seq("scalikejdbc/", "java/sql/", "javax/sql/", "db/scalikejdbc/")
 
+  /** What app code does on the database: a call that takes a session (a reader or writer on the caller's session),
+    * the app's runner, JDBC, or ScalikeJDBC's connections, sessions and statements. An object's constants and its
+    * initializer (a mapper's, as `User`'s) are not.
+    */
+  private val AppDatabaseWork: Ref => Boolean = {
+    val scalike = Set("DB", "NamedDB", "DBConnection", "DBSession", "ActiveSession", "AutoSession", "NamedAutoSession",
+      "ReadOnlyAutoSession", "ReadOnlyNamedAutoSession", "ConnectionPool", "ThreadLocalDB", "StatementExecutor",
+      "StringSQLRunner")
+    def isScalike(owner: String) = owner.startsWith("scalikejdbc/") && {
+      val name = owner.stripPrefix("scalikejdbc/").stripSuffix("$")
+      scalike(name) || Seq("SQLTo", "SQLExecution", "SQLUpdate", "SQLBatch", "SQLLarge", "OneToManySQLTo",
+        "OneToOneSQLTo").exists(name.startsWith)
+    }
+    {
+      case Call(owner, _, desc) =>
+        desc.contains("Lscalikejdbc/DBSession;") || owner.startsWith("db/scalikejdbc/PoolTxRunner") ||
+          owner.startsWith("java/sql/") || owner.startsWith("javax/sql/") || isScalike(owner)
+      case Make(owner) => isScalike(owner)
+      case _           => false
+    }
+  }
+
+  /** The shared bases and fixtures on the database or an app: all of [[Shared]] but the live Wikimedia guard. */
+  private val SharedOnDatabase: Set[String] = Shared - "testkit/LiveWikimedia"
+
+  /** The app's compiled classes, read as the test classes are. */
+  private lazy val AppClasses: Map[String, ClassInfo] =
+    ClassRefs.read(Paths.get(PoolTxRunner.getClass.getProtectionDomain.getCodeSource.getLocation.toURI))
+
   private val SpecBases = Seq("org.specs2.specification.core.SpecificationStructure", "munit.Suite")
 
   private final class Scan(classes: Map[String, ClassInfo]) {
     private val loader = getClass.getClassLoader
     private val reach = new ClassRefs.Reach(classes, notFollowed, loader)
+
+    /** The test classes' calls followed into the app's classes too, for [[onDatabaseFrom]] alone. */
+    private lazy val appReach = new ClassRefs.Reach(classes ++ AppClasses, notFollowed, loader)
     private val specBases = SpecBases.map(Class.forName(_, false, loader))
 
     private def load(name: String): Class[_] = Class.forName(name.replace('/', '.'), false, loader)
@@ -353,15 +402,40 @@ object SerialGroupSpec {
 
     def facilitiesFrom(internal: String): Map[String, String] = {
       val reached = reach.from(roots(internal))
-      // DDL written in a spec that never reaches the database is a parser's input, not a statement it runs
-      val onDatabase = reached.values.exists(_._1.refs.exists(r => DatabaseApis.exists(r.owner.startsWith)))
-      val facilities = Facility.all.filter(f => onDatabase || f != Facility.Ddl)
       val hits = reached.values.toSeq.sortBy(_._1.method.show).flatMap { case (info, _) =>
-        facilities.filterNot(f => f == Facility.Truncates && CleansPerSpec(info.method.owner)).flatMap { f =>
+        Facility.all.filterNot(f => f == Facility.Truncates && CleansPerSpec(info.method.owner)).flatMap { f =>
           f.hits(info).map(what => f.label -> (reach.path(reached, info.method).map(_.show) :+ what).mkString(" -> "))
         }
       }
-      hits.groupBy(_._1).map { case (label, found) => label -> found.head._2 }
+      // DDL and threads count only on the database (read only when the spec has one of them), which their hit names
+      lazy val onDatabase = onDatabaseFrom(internal, reached)
+      hits.groupBy(_._1).flatMap { case (label, found) =>
+        if (!Facility.OnDatabaseOnly.exists(_.label == label)) Some(label -> found.head._2)
+        else onDatabase.map(why => label -> s"${found.head._2}; on the database: $why")
+      }
+    }
+
+    /** Whether the spec is on the database: it extends a shared base (the database's, an app's), or its code refers
+      * to a database API or a shared base or fixture (`CsrfTestApp.withCsrfApp`, `SharedTestDb`), or calls app code
+      * that does, as far as the calls go: a call through an interface (a repository trait) or one dispatched to an
+      * override is not followed, so a spec off the database calls no app service that reaches it (reviewers check).
+      */
+    private def onDatabaseFrom(internal: String, reached: Map[Method, (MethodInfo, Option[Method])]): Option[String] = {
+      // the spec's code: a database API or a shared base or fixture, called or used (an object named, a type, not)
+      def touches(r: Ref) = r match {
+        case _: TypeUse | _: Text | FieldUse(_, "MODULE$") => false
+        case _                                             => DatabaseApis.exists(r.owner.startsWith) ||
+            SharedOnDatabase.exists(s => r.owner == s || r.owner.startsWith(s + "$"))
+      }
+      def first(through: ClassRefs.Reach, in: Map[Method, (MethodInfo, Option[Method])],
+          hit: MethodInfo => Option[Ref]) =
+        in.values.toSeq.sortBy(_._1.method.show).iterator.flatMap { case (info, _) =>
+          hit(info).map(r => (through.path(in, info.method).map(_.show) :+ describe(r)).mkString(" -> "))
+        }.nextOption()
+      reach.lineage(internal).find(c => Shared(c)).map(c => s"extends ${c.replace('/', '.')}")
+        .orElse(first(reach, reached, _.refs.find(touches)))
+        .orElse(first(appReach, appReach.from(roots(internal)),
+          info => if (AppClasses.contains(info.method.owner)) info.refs.find(AppDatabaseWork) else None))
     }
 
     /** What is wrong with the spec's [[SerialGroup.serialReason]], read from the nearest class that defines it. */
