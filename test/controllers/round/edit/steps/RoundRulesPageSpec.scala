@@ -792,14 +792,21 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
         s"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($id, 1, $criterion)").update.apply(): Unit
   }
 
-  /** What changed between two snapshots: its keys. */
-  /** The columns that differ, but `counts_gen_done`: the counts' recount writes it for every round whose counts are
-    * dirty, and another spec in flight runs that recount for the whole database (`RoundCountsRecompute.untilClean`:
-    * `GroupedListSpec`, `RoundCountsVoteSpec`), so beside one it moves between two snapshots of this example's round
-    * (the explicit-sessions plan's `parallel-specs`, package 3: 3 examples at 4 specs in flight). No save writes it.
+  /** What changed between two snapshots: the columns that differ, but `counts_gen_done`, which is checked apart. The
+    * counts' recount writes it for every round whose counts are dirty, and another spec in flight runs that recount
+    * for the whole database (`RoundCountsRecompute.untilClean`: `GroupedListSpec`, `RoundCountsVoteSpec`), so beside
+    * one it moves between two snapshots of this example's round (the explicit-sessions plan's `parallel-specs`,
+    * package 3: 3 examples at 4 specs in flight). No save writes it, and the recount sets it at most to the round's
+    * `counts_gen` (still compared): it is a change here when it passes `counts_gen`, a write no recount makes.
     */
-  private def moved(before: Map[String, String], after: Map[String, String]): Set[String] =
-    (before.keySet ++ after.keySet).filter(k => k != "counts_gen_done" && before.get(k) != after.get(k))
+  private def moved(before: Map[String, String], after: Map[String, String]): Set[String] = {
+    val pastGeneration = (for {
+      done <- after.get("counts_gen_done").flatMap(_.toLongOption)
+      gen <- after.get("counts_gen").flatMap(_.toLongOption)
+    } yield done > gen).getOrElse(false)
+    (before.keySet ++ after.keySet).filter(k => k != "counts_gen_done" && before.get(k) != after.get(k)) ++
+      Option.when(pastGeneration)("counts_gen_done")
+  }
 
   "File rules of a round given out, the fix round [F1, F3, F4, F5, F7, F9]" should {
 

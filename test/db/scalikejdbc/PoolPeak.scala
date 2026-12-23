@@ -34,7 +34,7 @@ object PoolPeak {
   private val heldPeak = new ConcurrentHashMap[String, AtomicInteger]()
   private val allNow = new AtomicInteger
   private val allPeak = new AtomicInteger
-  // the holders by kind when the sum last reached its peak (written under the lock)
+  // the holders by kind when the sum last reached its peak (written under the lock, with the counts' changes)
   @volatile private var atPeak = ""
 
   /** A thread's kind: its name without the numbers that tell its pool's threads apart (`specs2-4` and
@@ -68,26 +68,34 @@ object PoolPeak {
   /** A connection borrowed on `thread`, counted when sampling: the number to give [[returned]] (0 when not sampling). */
   private[scalikejdbc] def borrowed(thread: Thread): Long = if (!enabled) 0L
   else {
-    val id = borrows.incrementAndGet()
-    holders.put(id, (thread, site()))
-    val k = kind(thread.getName)
-    val now = heldNow.computeIfAbsent(k, _ => new AtomicInteger).incrementAndGet()
-    heldPeak.computeIfAbsent(k, _ => new AtomicInteger).accumulateAndGet(now, math.max)
-    val all = allNow.incrementAndGet()
-    if (all > allPeak.get) synchronized {
-      if (all > allPeak.get) {
+    import scala.jdk.CollectionConverters._
+    val at = site()
+    // the counts and the holders change under the lock that takes a peak's snapshot, so a peak's holders are the
+    // ones its sum counted; their stacks are read after, outside it
+    val (id, peak) = synchronized {
+      val id = borrows.incrementAndGet()
+      holders.put(id, (thread, at))
+      val k = kind(thread.getName)
+      val now = heldNow.computeIfAbsent(k, _ => new AtomicInteger).incrementAndGet()
+      heldPeak.computeIfAbsent(k, _ => new AtomicInteger).accumulateAndGet(now, math.max)
+      val all = allNow.incrementAndGet()
+      val peak = Option.when(all > allPeak.get) {
         allPeak.set(all)
-        import scala.jdk.CollectionConverters._
         atPeak = heldNow.asScala.toSeq.filter(_._2.get > 0).sortBy(-_._2.get).map { case (k, n) => s"$k ${n.get}" }
           .mkString(", ")
-        // a thread's stack is read after the map: one whose connection was closed meanwhile is marked so, its
-        // stack being where it went after (a pool's idle thread is parked)
-        wherePeak = holders.asScala.toSeq.map { case (id, (t, at)) =>
-          val state = parked(t)
-          val gone = if (holders.containsKey(id)) "" else " (closed meanwhile)"
-          s"${kind(t.getName)}${if (gone.isEmpty) state else gone} borrowed at $at"
-        }.sorted.mkString("; ")
+        (all, holders.asScala.toSeq)
       }
+      (id, peak)
+    }
+    peak.foreach { case (all, atThePeak) =>
+      // a thread's stack is read after the snapshot: one whose connection was closed meanwhile is marked so, its
+      // stack being where it went after (a pool's idle thread is parked)
+      val where = atThePeak.map { case (hid, (t, at)) =>
+        val state = parked(t)
+        val gone = if (holders.containsKey(hid)) "" else " (closed meanwhile)"
+        s"${kind(t.getName)}${if (gone.isEmpty) state else gone} borrowed at $at"
+      }.sorted.mkString("; ")
+      synchronized { if (allPeak.get == all) wherePeak = where }
     }
     id
   }
@@ -104,10 +112,10 @@ object PoolPeak {
   }
 
   /** The connection borrowed on `thread` closed: `id` the number [[borrowed]] gave. */
-  private[scalikejdbc] def returned(thread: Thread, id: Long): Unit = if (enabled) {
+  private[scalikejdbc] def returned(thread: Thread, id: Long): Unit = if (enabled) synchronized {
     holders.remove(id)
     heldNow.computeIfAbsent(kind(thread.getName), _ => new AtomicInteger).decrementAndGet()
-    allNow.decrementAndGet()
+    val _ = allNow.decrementAndGet()
   }
 
   /** Starts sampling the pool `current` gives (the shared pool last registered), once per JVM. */
