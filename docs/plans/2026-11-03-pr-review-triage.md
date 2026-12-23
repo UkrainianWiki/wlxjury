@@ -247,7 +247,7 @@ practices §11, V3.
 
 ### R185-1: Local image cache bookkeeping gaps
 
-**Items 2, 3 and 8 done** in `fix/image-cache-writes` (maintainer, 2026-12-23: "do now"): `saveResized`
+**Items 2, 3 and 8 done** in #587 (maintainer, 2026-12-23: "do now"): `saveResized`
 returns its writes, which `downloadAndResize` awaits, so the download job counts a failed write as an error, and
 `ImageIO.write` giving false fails (`NoJpegWriter`, also the proxy's answer); a write claims its file with
 `putIfAbsent` (its own claim, removed or replaced only by it); `evict` raises the image directory's eviction
@@ -273,14 +273,14 @@ whether the cache's counts and registry tell the truth. File:line at the newest 
      contest's progress stays `running` until a restart, so later starts are refused. Fix:
      reject values below 1 at startup (or fall back to the default) with a WARN.
      (#185 `LocalImageCacheService.scala:169`.)
-  2. **Done** (`fix/image-cache-writes`). **Write failures are neither awaited nor counted** (`downloadAndResize` `:524-531`,
+  2. **Done** (#587). **Write failures are neither awaited nor counted** (`downloadAndResize` `:524-531`,
      `saveResized` `:650-668`): the writes run in unawaited futures whose `recover` only logs
      and releases the claim, so the run counts the image as done with no error. `ImageIO.write`
      returning `false` (no writer) is not treated as a failure either (`:133`, `:655`). Fix:
      return the write futures from `saveResized` (one combined future), await them in
      `downloadAndResize`, and fail when `ImageIO.write` returns `false`. (#187 `:284`, review
      remark "Throw when ImageIO.write returns false".)
-  3. **Done** (`fix/image-cache-writes`). **The registry claim is not atomic** (`:647-648`: `containsKey` then `put`). Two writers
+  3. **Done** (#587). **The registry claim is not atomic** (`:647-648`: `containsKey` then `put`). Two writers
      of one file both write (harmless since the atomic move), but a failing one removes the
      claim the other made, so the file is rewritten on the next run. Fix: `putIfAbsent` and
      skip when claimed; on failure remove only the own claim. (#187 `:363`.)
@@ -305,7 +305,7 @@ whether the cache's counts and registry tell the truth. File:line at the newest 
      concurrent misses of one image: since #193 they share the download, but each still
      decodes and scales its own copy, and the miss path has no concurrency bound (#193 review
      remark on `LocalImageCacheService.scala:121-127`).
-  8. **Done** (`fix/image-cache-writes`). **A write can outlive `evict`** (`evict` `:187-193`, `saveResized` `:630-668`; at the
+  8. **Done** (#587). **A write can outlive `evict`** (`evict` `:187-193`, `saveResized` `:630-668`; at the
      followups tip `b85b0b60`): when Commons replaces a file (`FileCheck.Changed`), `evict` lists
      and deletes the image's cached sizes, but a `saveResized` write still pending, or one started
      afterwards from source bytes read before the eviction, moves the old version's thumbnail in
