@@ -1450,7 +1450,8 @@ during a run, and an age or TTL check then fails or passes at random.
 
 **7.2a Wait for the event, not for a time.** A spec waits on what it waits for: a latch or promise
 the awaited code completes (`ProvidersSpec`'s slow endpoint, `CommonsFileCheckSpec`'s blocked
-request), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
+request, `LocalImageCacheServiceSpec`'s `GatedEc`, which holds the service's tasks so an example evicts an
+image between a write's start and its move), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
 (`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
 direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
 for an order by time (`CommentsFilterDbSpec`). That nothing happened is shown once the work that
