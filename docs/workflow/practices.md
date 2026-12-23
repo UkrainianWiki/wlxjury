@@ -436,7 +436,7 @@ group-writable); a folder made before, or by hand, needs `chmod -R go-w "$RC"` o
 The folder is a cache: deleting it, or entries in it, only costs the next compile (`find "$RC"
 -type d -name '0.0.0-*' -mtime +14 -prune -exec rm -r {} +` drops those older than two weeks; a
 push killed midway leaves a folder in `.staging/`, safe to delete). **Delete only alone on the
-lock** (`agent-check.py --lock --exclusive -- find …`): sbt's pull (1.13.1's `RemoteCache`) finds
+lock** (`agent-check.py --lock --exclusive -- find …`): sbt's pull (1.13.2's `RemoteCache`, unchanged since 1.13.1) finds
 the entry's jar in place, then empties the configuration's class folder and only then unzips the
 jar, so an entry deleted in between fails that pull with the class folder empty. It gives no wrong
 classes: rerun the pull, or let the next `Test/compile` recompile what is missing (Zinc finds the

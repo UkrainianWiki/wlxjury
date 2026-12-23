@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12; sbt 1.13 measured in §13 (2026-12-18, on 1.13.2: no change in compile time, heap or the suite; the build ships 1.13.1); the shared remote cache in §14 (2026-12-18: a fresh worktree's time to green 155 s → 38 s, adopted by Q7) (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR; the container's address done in #449). **Decided
+`parallel-forks`, built and measured in §12; sbt 1.13 measured in §13 (2026-12-18, on 1.13.2: no change in compile time, heap or the suite; shipped as 1.13.1, and as 1.13.2 since #584); the shared remote cache in §14 (2026-12-18: a fresh worktree's time to green 155 s → 38 s, adopted by Q7) (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR; the container's address done in #449). **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -178,7 +178,7 @@ Effort: 5–8 agent days.
 ### 5.3 sbt caching
 
 **On sbt 1.x.** The build was on 1.9.6; the latest was 1.13.1 (2026-10-28). The upgrade costs about
-0.5 day and brings a newer Zinc. *Done in #498:* sbt 1.13.1 (2026-10-28), measured in §13 on 1.13.2 (2026-12-07), a patch release apart; sbt 1.13.2 from 2026-12-21 or later, its own PR. sbt 1's experimental remote cache (`pushRemoteCache`/
+0.5 day and brings a newer Zinc. *Done in #498:* sbt 1.13.1 (2026-10-28), measured in §13 on 1.13.2 (2026-12-07), a patch release apart; sbt 1.13.2 in #584 (2026-12-23, §13's "On 1.13.2"). sbt 1's experimental remote cache (`pushRemoteCache`/
 `pullRemoteCache`) can keep `Compile`/`Test` outputs in a local folder shared by the worktrees, set by
 a system property and never a path in the repository. A fresh worktree might then skip most of its
 ~3 min, ~2.5 GB cold compile. *Built and measured 2026-12-18 (§14, #502).* CI's `disk-cache: false` stays: setup-sbt's sbt 2 cache did nothing on
@@ -536,7 +536,7 @@ time** in idle batches, not half a day.
    run time, which picks its run-time lever (Q10).
 3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured. *sbt 1.13.1 done
    in #498 (§13, measured on 1.13.2), with Scala 2.13.18: no change in compile time or heap; the remote
-   cache (F) is next. Follow-up: sbt 1.13.2 from 2026-12-21 or later, its own PR.*
+   cache (F) is next. Follow-up: sbt 1.13.2 from 2026-12-21 or later, its own PR; done in #584.*
    *The shared remote cache done 2026-12-18 in #502 (§14): F's time to green 155 s → 38 s, adopted
    by Q7.*
 4. The test-only split (§5.4, G). It needs no app refactoring and may reach §7's target alone.
@@ -3168,9 +3168,9 @@ refusal record, the schedulers' buffers) can be counted only once the ids no lon
 §8 step 3's sbt update, measured as §6 E says: A and B on the new sbt against master, plus one
 full suite each. Branch `cleanup/sbt-update`, #498.
 
-**The build ships sbt 1.13.1; the measurements below are of 1.13.2, a patch release apart**
+**The build shipped sbt 1.13.1; the measurements below are of 1.13.2, a patch release apart**
 (the maintainer, 2026-12-19: 1.13.1 so that #498 merges now; sbt 1.13.2 from 2026-12-21 or later,
-its own PR). Both have the same sbt IO (1.13.6, with the `IO.unzip` zip-slip check); 1.13.2 adds
+its own PR: #584, below, "On 1.13.2"). Both have the same sbt IO (1.13.6, with the `IO.unzip` zip-slip check); 1.13.2 adds
 Coursier 2.1.27 (1.13.1: 2.1.23) and Zinc 1.13.1 (1.13.1: 1.13.0). The checks were rerun on 1.13.1
 (below, "On 1.13.1").
 
@@ -3280,14 +3280,30 @@ security.*` with `DistributeImagesBatchSpec`, `ContestFilesPageSpec`, `BuildIden
 `WebJarsSpec` and `LayoutSpec` (20 specs, no failure), and the typer scan of dependencies §1.2b (53
 lifted varargs besides the control, none mismatched). CI runs the full suite. A–B and the full
 suites were not rerun.
+
+**On 1.13.2 (2026-12-23, #584).** The build ships 1.13.2 since then (`project/build.properties`;
+released 2026-12-07, past the two-week rule). Between 1.13.1 and 1.13.2 the release notes and the
+source diff show lm-coursier 2.1.16 (Coursier 2.1.27: its own retries of HTTP 429, 408 and 5xx,
+dependencies §2.2a), Zinc 1.13.1 (backported invalidation and pipelining fixes), lm 1.13.0, a sbt
+User-Agent on requests to Maven Central, and the thin client's and `sbt.bat`'s fixes; nothing in
+test forking (`Test / fork`, the grouping, `testForkedParallel`), in Scala 2.13 compilation besides
+Zinc's invalidation, or in `RemoteCache.scala` (unchanged, so workflow §4.8's pull still empties the
+class folder before it unzips). Checked through the lock on JDK 21: `fmtCheck`, `Test/compile`, and
+`testOnly testkit.* db.scalikejdbc.round.RoundSpec` (19 specs, 141 examples, no failure). **The
+shared compile cache's key changes with it:** the key holds the sbt version, so on the same tree
+1.13.1 and 1.13.2 give other keys for every configuration of the app and `flow` (`show
+Compile/remoteCacheId` under `-Dsbt.version=1.13.1` and 1.13.2); 1.13.1's entries are misses and
+the first run on 1.13.2 pushes its own (here: 4 misses, a full compile, 4 entries pushed). CI
+runs the full suite; A–B were not rerun, as §13 measured 1.13.2 already.
+
 The scripts, result files and GC logs are in the builder's ignored scratch folder of the
 worktree, not in the repository.
 
 ## 14. The shared sbt 1 remote cache: F (2026-12-18)
 
 §8 step 3's last part and Q7. Branch `cleanup/sbt-remote-cache`, #502, stacked on #498 (Scala 2.13.18),
-measured on sbt 1.13.2. The build ships 1.13.1, a patch release apart (§13); the sbt version is
-part of the key, so a pair was rerun on 1.13.1 (2026-12-19, merge `c46677ca`, JDK 17, fresh
+measured on sbt 1.13.2. The build shipped 1.13.1, a patch release apart (§13), and ships 1.13.2
+since #584; the sbt version is part of the key, so a pair was rerun on 1.13.1 (2026-12-19, merge `c46677ca`, JDK 17, fresh
 worktrees alone on the lock): a miss in 156 s (everything compiled, 4 entries pushed), then a hit
 in 37 s (4 pulled, nothing compiled, the push skipped).
 

@@ -1,8 +1,8 @@
 # Fetch a job's sbt dependencies in a step of their own, before its real work, and try again when
 # a download fails (dependencies practices §2.2a). Maven Central answers HTTP 429 to bursts from
 # the runners' shared addresses. Neither sbt 1.9.6's Coursier (lm-coursier 2.1.1) nor sbt 1.13.1's
-# (Coursier 2.1.23) retries a 429: both report "download error ... HTTP response code: 429". sbt
-# 1.13.2's (Coursier 2.1.27) retries 429 and 5xx answers itself and then reports "retryable HTTP
+# (Coursier 2.1.23) retried a 429: both reported "download error ... HTTP response code: 429". The
+# build's sbt 1.13.2 (Coursier 2.1.27) retries 429 and 5xx answers itself and then reports "retryable HTTP
 # error ... (HTTP 429)", which a CI run showed can still fail; this step stays, and counts both. A failure that is not a download error (an
 # unknown dependency, a build that doesn't load) fails at once, without retries.
 #
@@ -43,8 +43,8 @@ runs:
             echo "sbt dependencies: resolved on attempt $attempt in $(( $(date +%s) - start )) s"
             exit 0
           fi
-          # Coursier's download errors (HTTP 429 and 5xx, timeouts, resets) and the launcher's; sbt
-          # 1.13.2's Coursier reports a 429 or 5xx it gave up on as "retryable HTTP error: <url> (HTTP 429)"
+          # Coursier's download errors (HTTP 429 and 5xx, timeouts, resets) and the launcher's; the
+          # build's sbt 1.13.2's Coursier reports a 429 or 5xx it gave up on as "retryable HTTP error: <url> (HTTP 429)"
           if ! grep -qE 'download error|HTTP response code: (429|5[0-9][0-9])|retryable HTTP error|SocketTimeoutException|Connection (reset|timed out|refused)|UnknownHostException|Error retrieving required libraries' "$log"; then
             echo "::error::sbt failed (exit $status) without a download error: not retried"
             exit "$status"
