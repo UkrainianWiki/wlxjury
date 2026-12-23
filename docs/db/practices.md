@@ -464,7 +464,9 @@ another level it writes nothing and logs `round_counts_skipped reason=isolation`
     rolled back whole and retried (`JobScheduler`'s transient retry, `WriteTx`).
   - **Also with nothing marked deleted, at a leaf page's separator** (found 2026-12-22, `VoteMovesLockSpec`'s CI
     failures; accepted as part of this limit by the maintainer 2026-12-23: the waits are short, a deadlock's victim is
-    rerun whole, and neither way out below is built for it). Where the vote's entry was the first of a leaf page of the unique key when InnoDB split the page there,
+    rolled back whole and rerun, and neither way out below is built for it). The reruns are bounded: a job step reruns
+    a transient error up to `transientRetries` times (3 by default, `JobScheduler`), then fails its job
+    (`job.error.crashed`), which an organizer retries from its row; a request's `WriteTx` makes 3 attempts (§7.5). Where the vote's entry was the first of a leaf page of the unique key when InnoDB split the page there,
     the parent keeps its key as that page's separator after the entry is moved and purged. An insert of the same key
     matches the separator on every column of the key, so InnoDB checks for a duplicate though there is none: from the
     previous page's end, shared next-key locks on that page's supremum and on the page's first entry now (the same
