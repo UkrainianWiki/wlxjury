@@ -18,8 +18,9 @@ class PlanCheckSpec extends Specification {
     s
   }
 
-  private def row(table: String, access: String, key: String, keyLen: String = null, ref: String = null): Row =
-    Row("1", "SIMPLE", table, access, null, key, ref, "100", "Using where", keyLen)
+  private def row(table: String, access: String, key: String, keyLen: String = null, ref: String = null,
+      selectType: String = "SIMPLE"): Row =
+    Row("1", selectType, table, access, null, key, ref, "100", "Using where", keyLen)
 
   "the rows of a plan on vote" should {
 
@@ -42,13 +43,17 @@ class PlanCheckSpec extends Specification {
       "FORCE INDEX (vote_round_page_rate_idx) ON s.round_id = ? AND s.page_id = f.page_id"
 
     /** A run whose scenarios each have these (group, statement, row on its table) plans, in both stages. */
-    def runWith(plansOf: Map[String, Seq[(String, String, Row)]]): QueryPlanRun = {
+    def runWith(plansOf: Map[String, Seq[(String, String, Row)]]): QueryPlanRun =
+      runWithRows(plansOf.map { case (scenario, ps) => scenario -> ps.map { case (g, sql, r) => (g, sql, Seq(r)) } })
+
+    /** [[runWith]], each plan with these rows. */
+    def runWithRows(plansOf: Map[String, Seq[(String, String, Seq[Row])]]): QueryPlanRun = {
       val run = new QueryPlanRun(PlanCheck.Rules(Nil, Map.empty), "10.6")
       run.moveScenarios = plansOf.keys.toSeq
       for (stage <- Seq(run.MovesReal, run.MovesInjected); (scenario, ps) <- plansOf) {
         val byShape = mutable.LinkedHashMap.empty[String, Plan]
-        ps.foreach { case (group, sql, r) =>
-          val s = shape(group, sql, scenario); byShape(s.id) = Plan(s, sql, Seq(r), None)
+        ps.foreach { case (group, sql, rows) =>
+          val s = shape(group, sql, scenario); byShape(s.id) = Plan(s, sql, rows, None)
         }
         run.movePlansBy((stage, scenario)) = byShape
       }
@@ -77,6 +82,37 @@ class PlanCheckSpec extends Specification {
         PlanScenarios.MoveAsideInRound -> (sync :+ (("ImageJdbc.moveVotesAside", move, alone)))))
         .voteMoveFailures
       (failures.size === 2) and (failures.forall(_.contains("the round alone")) must beTrue)
+    }
+
+    // the restore's delete of the rows aside, with the check of a disqualified file's as a subquery and as a join
+    val files = "JSON_TABLE(?, '$[*]' COLUMNS (page_id BIGINT PATH '$')) f STRAIGHT_JOIN vote_aside d " +
+      "FORCE INDEX (vote_aside_page_jury_round_uidx) ON d.page_id = f.page_id"
+    val dqSubquery = s"DELETE d FROM $files WHERE NOT EXISTS (SELECT 1 FROM round_image dq " +
+      "WHERE dq.round_id = d.round_id AND dq.page_id = d.page_id AND dq.status = ?)"
+    val dqJoin = s"DELETE d FROM $files LEFT JOIN round_image dq FORCE INDEX (PRIMARY) " +
+      "ON dq.round_id = d.round_id AND dq.page_id = d.page_id AND dq.status = ? WHERE dq.round_id IS NULL"
+    val asideByFile = row("d", "ref", "vote_aside_page_jury_round_uidx", "9", "f.page_id")
+    def restore(sql: String, dq: Row*) = runWithRows(Map(PlanScenarios.MoveRestore ->
+      (sync.map { case (g, q, r) => (g, q, Seq(r)) } :+ (("ImageJdbc.moveVotesBack", sql, asideByFile +: dq)))))
+      .voteMoveFailures
+
+    "refuse round_image in a move's subquery, materialized or a lookup, and accept one lookup of its primary key" in {
+      val materialized = restore(dqSubquery, row("dq", "ALL", null, selectType = "MATERIALIZED"))
+      val lookup = restore(dqSubquery,
+        row("dq", "unique_subquery", "PRIMARY", "16", "func,func", selectType = "DEPENDENT SUBQUERY"))
+      val joined = restore(dqJoin, row("dq", "eq_ref", "PRIMARY", "16", "d.round_id,f.page_id"))
+      val roundAlone = restore(dqJoin, row("dq", "ref", "PRIMARY", "8", "d.round_id"))
+      (materialized.size === 2) and (materialized.forall(_.contains("round_image read in a subquery (MATERIALIZED)"))
+        must beTrue) and (lookup.size === 2) and
+        (lookup.forall(_.contains("round_image read in a subquery (DEPENDENT SUBQUERY)")) must beTrue) and
+        (joined must beEmpty) and (roundAlone.size === 2) and
+        (roundAlone.forall(_.contains("round_image not one row's lookup")) must beTrue)
+    }
+
+    "name a restore whose move back left no plan on round_image" in {
+      val failures = restore(dqJoin)
+      (failures.size === 2) and
+        (failures.forall(_.contains("no plan of ImageJdbc.moveVotesBack on round_image")) must beTrue)
     }
   }
 }
