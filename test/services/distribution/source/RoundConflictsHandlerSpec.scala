@@ -28,7 +28,8 @@ import scala.collection.mutable
   * a window and its Retry, a Cancel part-way, a Start saved while it holds a stopped round, its refusals, and a file
   * that stopped being a conflict before its window. The round's invariants after each scenario (testing §3.2). The
   * hold's rules (a Stop saved for the job's end among them) are [[services.distribution.RoundHoldSpec]]'s. Jobs run
-  * inline; truncation.
+  * inline, on the example's thread, whose log lines a capture takes (`LogCapture.onThread`); each example's contest,
+  * round and files are its own.
   */
 class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
 
@@ -177,7 +178,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val r = f.r
       val before = votes(sqls"vote", r)
       val rates = criteriaRates(r)
-      val (job, log) = LogCapture.ids(rounds = Seq(f.r)).lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
+      val (job, log) = LogCapture.onThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       val st = RoundConflictsHandler.stateOf(job)
       val d = details(f, job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
@@ -221,7 +222,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       f.run(Action.Disqualify, f.conflictIds).status === JobStatus.Done
       f.handler.windows.set(0)
       f.handler.during.clear()
-      val (job, log) = LogCapture.ids(rounds = Seq(f.r)).lines("coi", Level.INFO)(
+      val (job, log) = LogCapture.onThread.lines("coi", Level.INFO)(
         f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.ConflictEnded)))
       val st = RoundConflictsHandler.stateOf(job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
@@ -245,7 +246,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val ratesBefore = criteriaRates(r)
       f.handler.crashAtWindow = Some(2)
       val (failed, failLog) =
-        LogCapture.ids(rounds = Seq(f.r)).lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
+        LogCapture.onThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       // after the crash: the first window's files aside, the others' votes as they were
       val firstFiles = f.conflictIds.take(500).toSet
       val atCrash = (votes(sqls"vote", r) === votesBefore.filterNot(v => firstFiles(v._2))) and
@@ -304,7 +305,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
           f.conflictIds, None, RoundConflictsHandler.Source.Tab, f.admin.getId)))
         .toOption.get
       jobId.set(queued.id)
-      val (_, log) = LogCapture.ids(rounds = Seq(f.r)).lines("coi", Level.INFO)(f.scheduler.started(queued.id))
+      val (_, log) = LogCapture.onThread.lines("coi", Level.INFO)(f.scheduler.started(queued.id))
       val job = JobJdbc.findById(queued.id).get
       val firstWindow = f.conflictIds.take(500)
       (job.status === JobStatus.Cancelled) and (f.handler.windows.get === 1) and (roundState(r) === Stopped) and

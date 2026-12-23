@@ -578,6 +578,14 @@ class JobSchedulerSpec extends DbSpec with AfterEach with SerialGroup with Clean
     }
   }
 
+  "a job run by its id (JobById, the tests' runner)" should {
+    "be refused on a started scheduler: its poll would take the job over once the lease ran out" in {
+      val s = background(Seq(new CountingHandler("count")))
+      s.start()
+      JobById.claim(s, Long.MaxValue) must throwA[IllegalArgumentException]
+    }
+  }
+
   "an inline scheduler" should {
     "claim a job when it is created and run it to its end in the starting call" in {
       val h = new CountingHandler("count")

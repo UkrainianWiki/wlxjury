@@ -74,7 +74,15 @@ class JobByIdSpec extends DbSpec {
         (job(live.id).owner must beSome("gone")) and (h.ran.asScala.toSeq === Seq(stale.id))
     }
 
+    "leave a job of a kind it has no handler for as it is, as its poll leaves it" in {
+      val (mine, others) = (new Steps(kind()), new Steps(kind()))
+      val queued = enqueue(idle(others), others, steps = 1)
+      (JobById.claim(idle(mine), queued.id) must beFalse) and (job(queued.id).status === JobStatus.Queued) and
+        (job(queued.id).owner must beNone) and (others.ran.isEmpty must beTrue)
+    }
+
     "be refused for an inline scheduler, which runs its jobs when they are started" in {
+      // a started one is refused too: JobSchedulerSpec's, which may start a scheduler (the serial group)
       val h = new Steps(kind())
       val inline = new JobScheduler(Seq(h), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
       JobById.claim(inline, Unique.next()) must throwA[IllegalArgumentException]

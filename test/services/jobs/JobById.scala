@@ -8,23 +8,31 @@ import db.scalikejdbc.PoolTxRunner
   * every job of the `job` table (testing practices §2.7). For a scheduler in the background mode that is never started
   * (`JobScheduler.Settings()`, no `start()`): its `enqueue` leaves the job queued, with no owner, and its `started` only
   * wakes a poll that doesn't run, so nothing but this runs the job. An inline scheduler runs its jobs in `started`
-  * already.
+  * already; a started one would hold no heartbeat for a job claimed here (it isn't one of its held jobs), and its poll
+  * would take the job over once the lease ran out. Both are refused.
   *
-  * In the scheduler's package for its `runStep` and `giveUpIfExhausted` (package-private): the app has no hook for
-  * it, and production never runs a job this way.
+  * A follow-up a step queues (a distribution's fill queues its distribute) stays queued too: nothing wakes a poll, so
+  * the spec runs it by its id itself.
+  *
+  * In the scheduler's package for its `runStep`, `giveUpIfExhausted` and `isStarted` (package-private; `isStarted`
+  * is there for this alone): production never runs a job this way.
   */
 object JobById {
 
-  /** Claims the job for `scheduler` as its poll claims it ([[JobJdbc.claim]]): a queued job, or a running one whose
-    * lease expired (its instance died) and that has had fewer than `maxAttempts` claims.
+  /** Claims the job for `scheduler` as its poll claims it ([[JobJdbc.claim]]): a queued job of a kind it has a handler
+    * for, or a running one whose lease expired (its instance died) and that has had fewer than `maxAttempts` claims.
+    * A job of a kind it has no handler for is left as it is, as its poll leaves it.
     * @return whether it was claimed; one not claimable because of its attempts is failed, as the poll fails it
     */
   def claim(scheduler: JobScheduler, jobId: Long): Boolean = {
     val settings = scheduler.settings
     require(settings.mode == JobScheduler.Mode.Background, "an inline scheduler runs its jobs when they are started")
-    val claimed = PoolTxRunner.autoCommit(implicit s =>
-      JobJdbc.claim(jobId, scheduler.instanceId, settings.lease.toSeconds, settings.maxAttempts))
-    if (!claimed) scheduler.giveUpIfExhausted(jobId)
+    require(!scheduler.isStarted, "a started scheduler's poll would take over a job claimed here once its lease ran out")
+    val (handled, claimed) = PoolTxRunner.autoCommit { implicit s =>
+      val handled = JobJdbc.findById(jobId).exists(j => scheduler.handler(j.kind).isDefined)
+      handled -> (handled && JobJdbc.claim(jobId, scheduler.instanceId, settings.lease.toSeconds, settings.maxAttempts))
+    }
+    if (handled && !claimed) scheduler.giveUpIfExhausted(jobId)
     claimed
   }
 

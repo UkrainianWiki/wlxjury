@@ -5,11 +5,11 @@ package source
 import controllers.JobController
 import db.scalikejdbc._
 import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
+import org.intracer.wmua.{ContestJury, CriteriaRate}
 import play.api.i18n.{DefaultMessagesApi, Lang, Messages, MessagesImpl}
 import play.api.libs.json.{JsObject, JsValue, Json}
 import scalikejdbc._
-import services.counts.RoundCountsRecompute
+import services.GalleryService
 import services.imports.{
   CommonsSource,
   FakeCommonsSource,
@@ -19,19 +19,14 @@ import services.imports.{
   ImportSource
 }
 import services.jobs._
-import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
-import testkit.TestData.addContestFiles
 import testkit.Unique
 
 import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.{CountDownLatch, Executors}
 import scala.collection.mutable
-import scala.concurrent.duration._
-import scala.concurrent.{Await, ExecutionContext, Future}
 
 /** R4 PR A1's apply of a previewed source or filter change (docs/plans/2026-11-30-round-membership-apply.md §9):
   * parity with the preview, the follow-up's additions, a vote after the preview and one racing a "remove" window,

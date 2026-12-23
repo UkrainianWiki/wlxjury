@@ -866,9 +866,17 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   not started only queues, and the tests' apps run their jobs inline. A spec that needs its own job run in the
   background mode's steps (a chunk at a time, cancelled between two, taken over after its instance died) runs it by
   its id on a scheduler never started, `services.jobs.JobById` (`claim`, `step`, `run`: the poll's claim of that
-  one job and its workers' steps, from the test code in the scheduler's package; the app has no hook for it), and
-  stays out of the group (`RoundDistributionJobSpec`; `JobByIdSpec` holds its rules: another queued job left
-  queued, a stop between steps on Cancel, a stale lease taken over and a live one not);
+  one job, of a kind the scheduler has a handler for, and its workers' steps, from the test code in the scheduler's
+  package; the scheduler's `isStarted`, package-private, is there for it alone), and stays out of the group
+  (`RoundDistributionJobSpec`). It refuses an inline scheduler and a started one, whose poll would take over a job
+  claimed this way once the lease ran out (no heartbeat holds it). A follow-up a step queues stays queued (nothing
+  wakes a poll): the spec runs it by its id too. `JobByIdSpec` holds its rules (another queued job left queued, a
+  job of a kind without a handler left alone, a stop between steps on Cancel, a stale lease taken over and a live
+  one not), and `JobSchedulerSpec` the refusal of a started scheduler;
+- **the form parser's permits** (`FormFileParser.inFlight`, a semaphore of the app's singleton): on the shared app
+  another spec's large upload holds one while it is read, and a permit a spec takes is the others' too. The examples
+  that take or count them are on an app of their own (`RoundListCsvOwnAppSpec`). The scan sees this parser's
+  semaphore only; another singleton's JVM-wide state that a spec takes or counts is the reviewers' to see;
 - **a root-wide job under its one global dedupe key** (the author normalisation, the first-upload backfill, the
   round-images check of every round, the reuse scan), by its handler's members (`RoundImageCheckHandler.allJob` /
   `AllDedupeKey`, `AuthorNormalizeHandler.newJob` / `DedupeKey`, `FirstUploadBackfillHandler.newJob`,
@@ -953,7 +961,7 @@ statically: a call through an interface (a repository trait) or dispatched to an
 spec off the database calls no app service that reaches the database, and its reviewers check that. The hit
 names why the spec is on the database. Its self-tests: facilities found in named real specs (a lock spec, a DDL spec, a
 `ReadOnlyFixtureSpec` through its base, a fixture object's cleanup, a capture of every thread, a statement listener,
-a reset of logback, and specs on the scoped captures alone not flagged) and every facility in some spec; the
+a reset of logback, the form parser's permits, and specs on the scoped captures alone not flagged) and every facility in some spec; the
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
 an object or a class made, the shared app and DDL text without a database not flagged, threads without a
 database not flagged, and flagged on a database base, beside a call into a shared fixture and beside an app
