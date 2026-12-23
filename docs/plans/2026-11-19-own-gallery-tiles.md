@@ -1951,7 +1951,7 @@ From the fixture's 38,370 files (their stored width and height):
 - **The switch** ("Switch to standard sizes"): **17,275 files (45.0 %, the portraits) have no
   cached width at least 500 px**: a portrait's widest current width is its height-500 width,
   under 500. They need a download, about 29 minutes at 10 a second if Wikimedia doesn't slow it
-  down. The other 21,095 are scaled here from their 666–1000 px current width.
+  down. The other 21,095 are scaled here from their widest current width, 500 px or more.
 - **Not measured: the v2 cleanup's walk of the cache** (§7 R1). The v2 marker doesn't exist yet,
   and the fixture's cache held 3,440 files after these runs; a full contest's holds about
   270,000. G-1a can time it on a full download.
