@@ -419,7 +419,9 @@ size is checked against that budget. *Today:* `ImageProxyController.scala:104` r
 as `Future(blocking(…))` on the default execution context (§11, V9).
 
 **5.6a The mappers' column names are read at the start.** ScalikeJDBC reads a mapper's column names (a
-`SQLSyntaxSupport` object without `columnNames`: all but `ImageJdbc`, whose `ImageColumns` `ImageColumnsSpec` checks)
+`SQLSyntaxSupport` object without `columnNames`: all but `ImageJdbc`, whose `ImageColumns` `ImageColumnsSpec` checks; it lists its own columns to keep V118's
+first-upload columns (`first_upload_ms`, `original_uploader`, `first_upload_checked`) out of every `i.result.*` and
+the finders' selects, since only the first-upload code reads them, with SQL of its own (kept 2026-12-23))
 from the table's JDBC metadata at its first use, on a connection of its own from its pool (`NamedDB`), never the
 caller's session, and keeps them for the JVM by pool name and table; threads that miss at once each read. Read there,
 the first query of each table after a start holds a request's connection and borrows a second one, out of the
