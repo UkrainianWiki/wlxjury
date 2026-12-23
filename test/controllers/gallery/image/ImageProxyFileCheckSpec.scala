@@ -14,8 +14,10 @@ import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
 
+import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicLong}
+import javax.imageio.ImageIO
 import scala.concurrent.duration._
 
 /** A thumbnail request for a stored file that Wikimedia doesn't have asks Commons
@@ -160,16 +162,33 @@ class ImageProxyFileCheckSpec
     }
 
     "redirect to a renamed file's large view size on Wikimedia, without fetching it" in {
-      val old = file("Old_name")
+      val old = file("Old_name").copy(width = 2000, height = 1500)
       val juror = store(old)
       // New_ files are on this Wikimedia: the redirect is not for a failed fetch
       val (proxy, _, check) = controller(Seq(renamed(old, "New_name").copy(width = 4000, height = 3000)))
 
-      // the stored 800-wide file's large view fallback (P5: the only wide size served)
-      val result = proxy.serve("a/ab/Old_name.jpg/960px-Old_name.jpg")(signedIn(juror))
+      // the stored 2000-wide file's large view fallback (P5: the widest size served), wider than every thumbnail of
+      // the renamed 4:3 file in either scheme (its 960 is a standard one, cached)
+      val result = proxy.serve("a/ab/Old_name.jpg/1280px-Old_name.jpg")(signedIn(juror))
       status(result) === SEE_OTHER
       check.stop()
-      redirectLocation(result) must beSome(endWith("/wikipedia/commons/thumb/c/cd/New_name.jpg/960px-New_name.jpg"))
+      redirectLocation(result) must beSome(endWith("/wikipedia/commons/thumb/c/cd/New_name.jpg/1280px-New_name.jpg"))
+    }
+
+    "serve a renamed 4:3 file's 960 from the cache, now a standard width: scaled here and stored" in {
+      val old = file("Old_name").copy(width = 4000, height = 3000)
+      val juror = store(old)
+      val (proxy, _, check) = controller(Seq(renamed(old, "New_name").copy(width = 4000, height = 3000)))
+
+      val result = proxy.serve("a/ab/Old_name.jpg/960px-Old_name.jpg")(signedIn(juror))
+      val served = Option(ImageIO.read(new ByteArrayInputStream(contentAsBytes(result).toArray))).map(_.getWidth)
+      check.stop()
+      // stored: served again after a restart, Commons not asked
+      val (restarted, source, again) = controller(Nil)
+      val after = status(restarted.serve("a/ab/Old_name.jpg/960px-Old_name.jpg")(signedIn(juror)))
+      again.stop()
+      (status(result) === OK) and (contentType(result) must beSome("image/jpeg")) and (served must beSome(960)) and
+        (after === OK) and (source.detailCalls.get === 0)
     }
 
     "be no wider than the file now is when it was uploaded again smaller" in {

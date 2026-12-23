@@ -11,9 +11,9 @@ import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
 
-/** The image proxy serves a stored file only at the widths the pages ask for
-  * ([[LocalImageCacheService.servedWidths]]); another width is redirected to the nearest of them,
-  * not scaled again on every request (P5). Wikimedia is a local server ([[FakeWikimedia]]).
+/** The image proxy serves a stored file only at the widths the pages of either size scheme ask for
+  * ([[LocalImageCacheService.servedWidths]]), or at a width on disk; another width is redirected to the nearest of
+  * them, not scaled again on every request (P5). Wikimedia is a local server ([[FakeWikimedia]]).
   */
 class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
 
@@ -50,13 +50,20 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
     (new ImageProxyController(stubControllerComponents(), cache), cache)
   }
 
-  // an 800 × 600 file: shown at 150, 225, 300, 333, 450, 500, 600 and 666 (cached) and at its
-  // large view's fallback, 960
-  private val ShownAt = Seq(150, 225, 300, 333, 450, 500, 600, 666, 960)
+  // an 800 × 600 file: shown at 150, 225, 300, 333, 450, 500, 600 and 666 in the legacy scheme (cached), at 250,
+  // 330 and 500 (cached) and 960 in the standard one, and at its large view's fallback, 960
+  private val ShownAt = Seq(150, 225, 250, 300, 330, 333, 450, 500, 600, 666, 960)
 
   "the widths served" should {
-    "be the thumbnails' and the large view's fallback, no other of Wikimedia's sizes" in {
+    "be both schemes' thumbnails and the large view's fallback, no other of Wikimedia's sizes" in {
       LocalImageCacheService.servedWidths(commonsImage(1L, "New_file")) === ShownAt
+    }
+
+    "be Wikimedia's 250, 330, 500 and 960 in the standard scheme, and 1280 for a file wider than 1.9:1 only" in {
+      (Global.standardWidths(4000, 2000) === Seq(250, 330, 500, 960, 1280)) and
+        (Global.standardWidths(3800, 2000) === Seq(250, 330, 500, 960)) and
+        (Global.standardWidths(3000, 4000) === Seq(250, 330, 500, 960)) and
+        (Global.standardWidths(800, 0) === Seq(250, 330, 500, 960))
     }
 
     "be none for a file of unknown size: the pages show the file itself" in {
@@ -117,13 +124,26 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       redirectLocation(result) must beSome(s"/wikipedia/commons/thumb/a/ab/$newDoc.pdf/page1-450px-$newDoc.pdf.jpg")
     }
 
-    "serve a width the pages ask for: a cached one and the large view's fallback" in {
+    "serve a width the pages ask for: a cached one of each scheme and the large view's fallback" in {
       val newFile = titled("New_file")
       val juror = store(file(newFile))
       val (controller, _) = proxy()
 
       status(controller.serve(s"a/ab/$newFile.jpg/333px-$newFile.jpg")(signedIn(juror))) === OK
+      status(controller.serve(s"a/ab/$newFile.jpg/330px-$newFile.jpg")(signedIn(juror))) === OK
       status(controller.serve(s"a/ab/$newFile.jpg/960px-$newFile.jpg")(signedIn(juror))) === OK
+    }
+
+    "serve a width on disk that neither scheme asks for as it is, nothing fetched" in {
+      val newFile = titled("New_file")
+      val image = file(newFile)
+      val juror = store(image)
+      val (controller, cache) = proxy()
+      FakeWikimedia.placeCached(cache, image, 400)
+
+      val result = controller.serve(s"a/ab/$newFile.jpg/400px-$newFile.jpg")(signedIn(juror))
+      (status(result) === OK) and (header(CACHE_CONTROL, result) must beSome) and
+        (wikimediaRequests.isEmpty must beTrue)
     }
 
     "send a wider Wikimedia size than the fallback to the fallback, nothing fetched (no amplification)" in {

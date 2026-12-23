@@ -43,6 +43,28 @@ object Global {
       case (Some(x), y) => ImageUtil.resizeTo(width, height, x, y)
     }.map(thumbnailPx).distinct.sorted
 
+  /** The standard scheme's widths of every file ([[ThumbSizes.Standard]]): Wikimedia's own sizes from 250 to 960
+    * ([[wikimediaSteps]]).
+    */
+  val standardWidthsBase: Seq[Int] = Seq(250, 330, 500, 960)
+
+  /** The standard scheme's width of a panorama only ([[standardWidths]]): its tile is shown up to about 4 × 247 px
+    * wide, which 960 doesn't cover.
+    */
+  val standardPanoramaPx = 1280
+
+  /** The standard widths a cache fills from one download of Wikimedia's 500 px thumbnail, scaling the smaller ones
+    * here; the wider ones are fetched and stored when first asked for (the own-gallery plan's Q11).
+    */
+  val standardFilledPx = 500
+
+  /** A `width` × `height` file's widths in the standard scheme ([[ThumbSizes.Standard]], the own-gallery plan
+    * §3.4): [[standardWidthsBase]], plus [[standardPanoramaPx]] for a file wider than 1.9:1. The image proxy serves
+    * these as it does [[thumbnailWidths]]; those narrower than the file are cached.
+    */
+  def standardWidths(width: Int, height: Int): Seq[Int] =
+    if (height > 0 && width.toDouble / height > 1.9) standardWidthsBase :+ standardPanoramaPx else standardWidthsBase
+
   /** Where the image is shown `px` wide, as [[resizeTo]] gives it. */
   def resizeToPx(info: Image, px: Int): String =
     resizeToPx(info, if (info.width > 0) (info.height.toLong * px / info.width).toInt else 0, px)

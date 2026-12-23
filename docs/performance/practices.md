@@ -235,8 +235,17 @@ from `round_image` or a cache instead (db §3.4, §3.7). The region menu loads i
 as jobs, 131–161 MB and form answers in ~100 ms (background distribution, 2026-10-07).
 
 **3.6 Image proxy and thumbnails.** The proxy serves a stored file only at the widths the pages
-ask for (`LocalImageCacheService.servedWidths`); another width is a 302 to the nearest
-(secure-coding §18, P5), so a URL can't make the server rescale per request. `MaxAllowedPx`
+of either size scheme ask for (`LocalImageCacheService.servedWidths`: the legacy widths, the standard
+250/330/500/960 and a panorama's 1280, the large view's fallback), or at a width already on disk; another
+width is a 302 to the nearest (secure-coding §18, P5), so a URL can't make the server rescale per request.
+A miss fills one scheme's set: the legacy one if the width is one of its own, checked first, so a legacy
+contest's misses never fill the standard set; else the standard 250/330/500 from one download of Wikimedia's
+500 and the width asked (960 and 1280 are stored only when asked for). Any cached width of either scheme wide
+enough is scaled instead of a download (the own-gallery plan §3.5). So the large view's fallback through the proxy
+(`largeFallbackPx`: 960 for a portrait wider than that, 1280 for a panorama) and a renamed file's thumbnail are
+standard widths too: cached and served re-encoded (a transparent PNG flattened, as every cached thumbnail), no longer
+Wikimedia's bytes passed on. An odd width is redirected to the nearest of the union (320 of an 800 × 600 file to 330,
+before to 333), so an old or made-up URL can fill the standard set, which is bounded as every miss is. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest
