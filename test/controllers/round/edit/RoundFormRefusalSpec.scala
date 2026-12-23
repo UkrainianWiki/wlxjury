@@ -47,21 +47,6 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundF
   private def get(app: Application, email: String, path: String): Future[Result] =
     route(app, request(GET, email, path, Nil)).get
 
-  /** The new-round form's fields, with `extra` replacing or adding. */
-  private def newRound(contest: ContestJury, token: String, extra: (String, String)*): Seq[(String, String)] = {
-    val base = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
-      "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "submitToken" -> token)
-    base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
-  }
-
-  private def token() = UUID.randomUUID().toString
-
-  private def doc(result: Future[Result]): Document = Jsoup.parse(contentAsString(result))
-
-  /** The summary's lines: (the link's target, the line's text). */
-  private def summary(page: Document): Seq[(String, String)] =
-    page.select("#round-form-errors li").asScala.toSeq.map(li => li.select("a").attr("href") -> li.text)
-
   private def open(page: Document, collapse: String): Boolean = page.getElementById(collapse).hasClass("show")
 
   /** The example's own lines (testing practices §2.6a): those that name its contests or accounts, and the
@@ -71,12 +56,6 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundF
     LogCapture.ids(contests = c.id +: c.otherContest.flatMap(_.id).toSeq,
       accounts = (Seq(c.admin) ++ c.adminJurorAccount ++ c.organizerAccount ++ c.jurors ++ c.rootAccount ++
         c.otherAdminAccount).flatMap(_.id))
-
-  /** What the example logs at ERROR: its own lines ([[ownLines]]). A server error's line names the session's
-    * account and contest, which these requests' sessions don't carry: such an error answers 500, which the
-    * examples' status checks see.
-    */
-  private def errorsLogged[T](f: => T)(implicit c: PhaseContest): (T, Seq[String]) = ownLines(c).errors(f)
 
   private def supportLines[T](f: => T)(implicit c: PhaseContest): (T, Seq[String]) = {
     val (result, lines) = ownLines(c)("support.event")(f)
@@ -672,18 +651,22 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundF
         TestRoundServices.roundService().distributeReviewed(previous.getId, admin.id,
           jurors = Some(c.jurors.head.id.toSeq))
         val jobId = runningJob(contest, previous, RoundRebalanceHandler.Kind)
-        val refused = save(app, c.admin.email,
-          newRound(contest, token(), "name" -> "Next",
-            "previousRound[0]" -> previous.getId.toString): _*)
-        val page = doc(refused)
-        (status(refused) === BAD_REQUEST) and
-          (page.select("#round-form-wait").attr("data-src") === s"/admin/jobs/$jobId") and
-          (page.select("#round-form-wait-running").text must contain(
-            "Jurors’ files are being moved in round “Semi”: 1,200 of 1,800 files")) and
-          (page.select(
-            "#round-form-wait-done").text === "Moving jurors’ files in round “Semi” has finished. You can save now.") and
-          (summary(page).map(_._2).mkString must contain("Jurors")) and
-          (Round.findByContest(contest.getId).size === 1)
+        // ended at the end: a running rebalance without an added juror is seen by every later reader of the active
+        // jobs in this JVM's database (an account join's check reads every running rebalance)
+        try {
+          val refused = save(app, c.admin.email,
+            newRound(contest, token(), "name" -> "Next",
+              "previousRound[0]" -> previous.getId.toString): _*)
+          val page = doc(refused)
+          (status(refused) === BAD_REQUEST) and
+            (page.select("#round-form-wait").attr("data-src") === s"/admin/jobs/$jobId") and
+            (page.select("#round-form-wait-running").text must contain(
+              "Jurors’ files are being moved in round “Semi”: 1,200 of 1,800 files")) and
+            (page.select(
+              "#round-form-wait-done").text === "Moving jurors’ files in round “Semi” has finished. You can save now.") and
+            (summary(page).map(_._2).mkString must contain("Jurors")) and
+            (Round.findByContest(contest.getId).size === 1)
+        } finally endJob(jobId)
       }
     }
 
@@ -781,66 +764,6 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundF
   }
 
   "a round name longer than its column (round.name, VARCHAR(255): Round.NameMaxLength)" should {
-
-    val tooLong = "N" * 600
-
-    /** The name refused at its field: marked, the reason in the page's language, the name as typed kept, listed in the
-      * summary linking to it.
-      */
-    def nameRefused(page: Document, typed: String) =
-      (page.select("input#name.is-invalid").size === 1) and (page.select("input#name").attr("value") === typed) and
-        (page.select("#name_field .invalid-feedback").text === s"Maximum length is ${Round.NameMaxLength}") and
-        (summary(page).map(_._1) must contain("#name_field"))
-
-    "be refused by a new round's save, no round written, nothing logged at ERROR" in {
-      testDbApp { implicit app =>
-        implicit val c: PhaseContest = setUp()
-        val contest = c.contest
-        val (refused, errors) = errorsLogged {
-          val r = save(app, c.admin.email, newRound(contest, token(), "name" -> tooLong): _*)
-          status(r)
-          r
-        }
-        (status(refused) === BAD_REQUEST) and nameRefused(doc(refused), tooLong) and
-          (Round.findByContest(contest.getId) must beEmpty) and (errors must beEmpty)
-      }
-    }
-
-    "be refused by the form of a round being set up, its name as stored" in {
-      testDbApp { implicit app =>
-        implicit val c: PhaseContest = setUp()
-        val contest = c.contest
-        val round = inReview(contest)
-        val (refused, errors) = errorsLogged {
-          val r = save(app, c.admin.email, edit(round, "name" -> tooLong): _*)
-          status(r)
-          r
-        }
-        (status(refused) === BAD_REQUEST) and nameRefused(doc(refused), tooLong) and
-          (Round.findById(round.getId).flatMap(_.name) must beSome("Semi")) and (errors must beEmpty)
-      }
-    }
-
-    "be refused by a given-out round's Name and track, in that section, its name as stored" in {
-      testDbApp { implicit app =>
-        implicit val c: PhaseContest = setUp()
-        val contest = c.contest
-        val jurors = User.findByContest(contest.getId).filter(_.email.startsWith("juror")).flatMap(_.id)
-        val open = roundDao.findById(TestRoundServices.roundService().createNewRound(
-          Round(None, 0, Some("Open"), contest.getId, active = true), jurors).getId)
-          .get
-        val (refused, errors) = errorsLogged {
-          // edit() names the section: Name and track
-          val r = save(app, c.admin.email, edit(open, "name" -> tooLong): _*)
-          status(r)
-          r
-        }
-        val page = doc(refused)
-        (status(refused) === BAD_REQUEST) and nameRefused(page, tooLong) and
-          (page.select(s"#${RoundRulesPage.anchor(RoundRulesPage.Name)} #name_field .invalid-feedback").size === 1) and
-          (Round.findById(open.getId).flatMap(_.name) must beSome("Open")) and (errors must beEmpty)
-      }
-    }
 
     "save a name of exactly the column's length, counted in characters as the column counts them (Latin, Cyrillic, " +
       "an emoji of 4 bytes), and refuse one character more" in {

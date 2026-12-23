@@ -3,10 +3,11 @@ package round.edit
 
 import db.scalikejdbc._
 import org.intracer.wmua.AverageRule
+import org.jsoup.nodes.Document
 import play.api.libs.json.JsObject
 import scalikejdbc.{DB, SQL}
 import services.TestRoundServices
-import testkit.{AppDbSpec, RoundPhaseFixtures, SerialGroup}
+import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration.Duration
@@ -15,12 +16,13 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 /** The round form's save while another transaction holds the round's lock (2026-12-18; review of part 3,
   * task 8): a worst mark committed meanwhile kept, the rating changed with it; the Rating section's score
   * rule and worst mark not written back. Each example holds the lock on a thread of its own and waits, as
-  * root, until the save waits for it ([[LockWaits]]). The form's other examples are
-  * [[RoundFormRefusalSpec]]'s.
+  * root, until the save waits for it ([[LockWaits]]). And a name longer than its column refused with nothing
+  * logged at ERROR on any thread ([[LogCapture.everyThread]]: a server error's line names no id of the example's).
+  * The form's other examples are [[RoundFormRefusalSpec]]'s.
   */
 class RoundFormRefusalLockSpec extends AppDbSpec with RoundPhaseFixtures with RoundFormRequests with SerialGroup {
   override protected def serialReason: String =
-    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
+    "waits on another transaction's locks, seen as root, runs its work on threads of its own, and checks that no thread logs at ERROR"
 
   "the round form's save under the round's lock" should {
 
@@ -97,4 +99,69 @@ class RoundFormRefusalLockSpec extends AppDbSpec with RoundPhaseFixtures with Ro
       }
     }
   }
+
+  "a round name longer than its column, refused with nothing logged at ERROR on any thread (round.name, " +
+    "VARCHAR(255): Round.NameMaxLength)" should {
+
+      val tooLong = "N" * 600
+
+      /** The name refused at its field: marked, the reason in the page's language, the name as typed kept, listed in the
+        * summary linking to it.
+        */
+      def nameRefused(page: Document, typed: String) =
+        (page.select("input#name.is-invalid").size === 1) and (page.select("input#name").attr("value") === typed) and
+          (page.select("#name_field .invalid-feedback").text === s"Maximum length is ${Round.NameMaxLength}") and
+          (summary(page).map(_._1) must contain("#name_field"))
+
+      "be refused by a new round's save, no round written, nothing logged at ERROR" in {
+        testDbApp { implicit app =>
+          implicit val c: PhaseContest = setUp()
+          val contest = c.contest
+          val (refused, errors) = LogCapture.everyThread.errors {
+            val r = save(app, c.admin.email, newRound(contest, token(), "name" -> tooLong): _*)
+            status(r)
+            r
+          }
+          (status(refused) === BAD_REQUEST) and nameRefused(doc(refused), tooLong) and
+            (Round.findByContest(contest.getId) must beEmpty) and (errors must beEmpty)
+        }
+      }
+
+      "be refused by the form of a round being set up, its name as stored" in {
+        testDbApp { implicit app =>
+          implicit val c: PhaseContest = setUp()
+          val contest = c.contest
+          val round = inReview(contest)
+          val (refused, errors) = LogCapture.everyThread.errors {
+            val r = save(app, c.admin.email, edit(round, "name" -> tooLong): _*)
+            status(r)
+            r
+          }
+          (status(refused) === BAD_REQUEST) and nameRefused(doc(refused), tooLong) and
+            (Round.findById(round.getId).flatMap(_.name) must beSome("Semi")) and (errors must beEmpty)
+        }
+      }
+
+      "be refused by a given-out round's Name and track, in that section, its name as stored" in {
+        testDbApp { implicit app =>
+          implicit val c: PhaseContest = setUp()
+          val contest = c.contest
+          val jurors = User.findByContest(contest.getId).filter(_.email.startsWith("juror")).flatMap(_.id)
+          val open = roundDao.findById(TestRoundServices.roundService().createNewRound(
+            Round(None, 0, Some("Open"), contest.getId, active = true), jurors).getId)
+            .get
+          val (refused, errors) = LogCapture.everyThread.errors {
+            // edit() names the section: Name and track
+            val r = save(app, c.admin.email, edit(open, "name" -> tooLong): _*)
+            status(r)
+            r
+          }
+          val page = doc(refused)
+          (status(refused) === BAD_REQUEST) and nameRefused(page, tooLong) and
+            (page.select(
+              s"#${RoundRulesPage.anchor(RoundRulesPage.Name)} #name_field .invalid-feedback").size === 1) and
+            (Round.findById(open.getId).flatMap(_.name) must beSome("Open")) and (errors must beEmpty)
+        }
+      }
+    }
 }

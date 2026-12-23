@@ -46,9 +46,10 @@ import scala.concurrent.Future
 class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
   /** A word no other example's accounts have in a name or wiki account: the search reads every account, so an
-    * example's names and its search text carry it, and the answer holds the example's accounts only.
+    * example's names and its search text carry it, and the answer holds the example's accounts only. It ends with a
+    * letter, so no word is part of another's (`q12x` is not in `q123x`).
     */
-  private def word(): String = "q" + Unique.tag().drop(1)
+  private def word(): String = "q" + Unique.tag().drop(1) + "x"
 
   private def searchRequest(by: Option[User], contestId: Long, text: String, current: Option[Long] = None) =
     FakeRequest(POST, s"/admin/users/search?contestId=$contestId")

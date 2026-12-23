@@ -3,6 +3,8 @@ package round.edit
 
 import db.scalikejdbc._
 import org.intracer.wmua.ContestJury
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -10,7 +12,9 @@ import play.api.test.FakeRequest
 import services.TestRoundServices
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
+import java.util.UUID
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** The round form's contest, rounds and saves as the page posts them ([[RoundFormRefusalSpec]],
   * [[RoundFormRefusalLockSpec]]).
@@ -53,4 +57,19 @@ trait RoundFormRequests { this: AppDbSpec with RoundPhaseFixtures =>
       "section" -> "name")
     base.filterNot(f => extra.exists(_._1 == f._1) || rating(f._1)) ++ section ++ extra
   }
+
+  /** The new-round form's fields, with `extra` replacing or adding. */
+  protected def newRound(contest: ContestJury, token: String, extra: (String, String)*): Seq[(String, String)] = {
+    val base = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
+      "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "submitToken" -> token)
+    base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
+  }
+
+  protected def token() = UUID.randomUUID().toString
+
+  protected def doc(result: Future[Result]): Document = Jsoup.parse(contentAsString(result))
+
+  /** The summary's lines: (the link's target, the line's text). */
+  protected def summary(page: Document): Seq[(String, String)] =
+    page.select("#round-form-errors li").asScala.toSeq.map(li => li.select("a").attr("href") -> li.text)
 }
