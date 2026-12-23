@@ -156,6 +156,11 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       timer = null
     }
 
+  /** Whether [[start]] started the background threads (and [[stop]] hasn't stopped them): for the tests' runner of one
+    * job by its id, which refuses a started scheduler (testing practices §2.7); production doesn't call it.
+    */
+  private[jobs] def isStarted: Boolean = timer != null
+
   /** Claims what is claimable now instead of at the next poll (a job was just created). */
   def wake(): Unit = if (!inline && timer != null && !stopping) timer.execute(() => poll())
 

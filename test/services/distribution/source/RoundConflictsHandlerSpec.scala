@@ -12,11 +12,11 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.DbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
-import testkit.{DbSpec, SerialGroup}
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
@@ -28,11 +28,10 @@ import scala.collection.mutable
   * a window and its Retry, a Cancel part-way, a Start saved while it holds a stopped round, its refusals, and a file
   * that stopped being a conflict before its window. The round's invariants after each scenario (testing §3.2). The
   * hold's rules (a Stop saved for the job's end among them) are [[services.distribution.RoundHoldSpec]]'s. Jobs run
-  * inline; truncation.
+  * inline, on the example's thread, whose log lines a capture takes (`LogCapture.onThread`); each example's contest,
+  * round and files are its own.
   */
-class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
+class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
@@ -179,7 +178,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
       val r = f.r
       val before = votes(sqls"vote", r)
       val rates = criteriaRates(r)
-      val (job, log) = LogCapture.everyThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
+      val (job, log) = LogCapture.onThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       val st = RoundConflictsHandler.stateOf(job)
       val d = details(f, job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
@@ -223,7 +222,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
       f.run(Action.Disqualify, f.conflictIds).status === JobStatus.Done
       f.handler.windows.set(0)
       f.handler.during.clear()
-      val (job, log) = LogCapture.everyThread.lines("coi", Level.INFO)(
+      val (job, log) = LogCapture.onThread.lines("coi", Level.INFO)(
         f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.ConflictEnded)))
       val st = RoundConflictsHandler.stateOf(job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
@@ -246,7 +245,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
       val votesBefore = votes(sqls"vote", r)
       val ratesBefore = criteriaRates(r)
       f.handler.crashAtWindow = Some(2)
-      val (failed, failLog) = LogCapture.everyThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
+      val (failed, failLog) =
+        LogCapture.onThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       // after the crash: the first window's files aside, the others' votes as they were
       val firstFiles = f.conflictIds.take(500).toSet
       val atCrash = (votes(sqls"vote", r) === votesBefore.filterNot(v => firstFiles(v._2))) and
@@ -305,7 +305,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
           f.conflictIds, None, RoundConflictsHandler.Source.Tab, f.admin.getId)))
         .toOption.get
       jobId.set(queued.id)
-      val (_, log) = LogCapture.everyThread.lines("coi", Level.INFO)(f.scheduler.started(queued.id))
+      val (_, log) = LogCapture.onThread.lines("coi", Level.INFO)(f.scheduler.started(queued.id))
       val job = JobJdbc.findById(queued.id).get
       val firstWindow = f.conflictIds.take(500)
       (job.status === JobStatus.Cancelled) and (f.handler.windows.get === 1) and (roundState(r) === Stopped) and
@@ -411,12 +411,11 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach with SerialGroup {
 
     "fail a requalify window whose file stayed dq, one back in without its rows, or a deleted one whose rows changed, each undone [final review Y4]" in {
 
-      /** The requalify's failure (key, arguments), whether its files are all still `dq`, and its invariants: read before
-        * the next case empties the tables.
+      /** The requalify's failure (key, arguments), whether its files are all still `dq`, and its invariants: each case
+        * on a contest and round of its own.
         */
       def requalifyWith(tamper: (Long, Seq[Long], DBSession) => Unit, deleted: Boolean = false)
           : (Option[(String, Seq[String])], Boolean, Boolean) = {
-        SharedTestDb.truncateAll()
         val f = new Fixture(conflicts = 2, window = 2)
         if (deleted) {
           // the first file deleted on Commons while the round was open (its votes aside, `deleted`), then stopped: a

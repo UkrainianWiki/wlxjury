@@ -88,6 +88,8 @@ class SerialGroupSpec extends Specification {
         (scan.facilities("controllers.round.list.RoundsRowSpec").keySet must contain(
           Facility.ScalikeSettings.label)) and
         (scan.facilities("testkit.LogCaptureSpec").keySet must contain(Facility.ResetsLogging.label)) and
+        (scan.facilities("controllers.round.source.RoundListCsvOwnAppSpec").keySet must contain(
+          Facility.ParserPermits.label)) and
         // the scoped captures are not a hit: a spec on them alone is not in the group
         (scan.facilities("SupportErrorLogLinesSpec") must beEmpty) and
         (scan.facilities("controllers.round.header.RoundHeaderDbSpec") must beEmpty)
@@ -155,6 +157,13 @@ object SerialGroupSpec {
         "starts a Play app (Migrations.onStart only). Its databases hold tables named as the app's, which the tests' " +
         "account can't see (its grants) and a column read as root would without nullDatabaseMeansCurrent=true in the " +
         "URL (SharedTestDb, CurrentDatabaseColumnsSpec)"
+    ),
+    "db.migrations.TimestampDefaultsMigrationSpec" -> (
+      Set(Facility.OwnConnection.label, Facility.Ddl.label),
+      "its DDL and root connections are on two databases of its own (v86_*) on the fork's server, which no other spec " +
+        "reads; on the shared database it only reads three columns' definitions in information_schema, which no spec " +
+        "outside the group changes. It neither swaps the default pool nor starts a Play app. Its tables are named as " +
+        "the app's, as FlywayUpgradeSpec's are"
     )
   )
 
@@ -292,9 +301,17 @@ object SerialGroupSpec {
       case Call("ch/qos/logback/classic/LoggerContext", "reset", _) => true
     }
 
+    /** The permits of the form parser, a singleton of the app ([[controllers.FormFileParser]]'s `inFlight`, a
+      * semaphore of the JVM's on the shared app): another spec's large upload holds one while it is read, and a permit
+      * the spec takes is every other spec's too. A spec that takes or counts them does so on an app of its own.
+      */
+    val ParserPermits = refs("takes or counts the form parser's permits (FormFileParser.inFlight)") {
+      case Call("controllers/FormFileParser", "inFlight", _) => true
+    }
+
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging)
+        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging, ParserPermits)
 
     /** What a spec does only on the database: in a spec that never reaches it, DDL text is a parser's input, and
       * threads of its own wait on nothing another spec holds (its files, ports and executors are its own).

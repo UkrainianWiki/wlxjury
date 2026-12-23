@@ -2,75 +2,36 @@ package controllers
 package round.edit
 
 import db.scalikejdbc.{Rates, Round, User, VoteJdbc}
-import db.scalikejdbc.{RoundCriterion, RoundUser, TestDb}
+import db.scalikejdbc.{RoundCriterion, RoundUser}
 import flow.Phase
 import org.intracer.wmua.BinaryOrder
-import org.intracer.wmua.{ContestJury, Image}
+import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import org.mockito.Mockito
 import play.api.Application
-import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.RoundService
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures, Unique}
-import testkit.{SerialGroup, TestData}
 
 import java.util.UUID
 
 /** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
   * (docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): no Jurors panel, and no fragment of the jurors' table.
+  * The example on a Play app of its own (a failing round service) is [[RoundEditPageOwnAppSpec]]'s.
   */
-class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own"
-
-  private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
-
-  /** A contest with an admin, two jurors, four images in the contest's category (of the page ids `pages`, the
-    * example's own) and a binary round holding the first two of them.
-    */
-  private def fixture(pages: Seq[Long] = Unique.pageIds(4)): (ContestJury, User, Round) = {
-    val contest = TestData.insertContest("WLE", 2024, "Ukraine")
-    TestDb.setSource(contest.getId, Some("Category:WLE images"))
-    val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
-    val jurors = (1 to 2).map(i =>
-      TestData.createAccount(User(s"Juror $i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)))
-    val images = pages.map(image)
-    addContestFiles(contest.getId, images)
-    val round = TestData.insertRound(
-      Round(None, 1, Some("Round 1"), contest.getId, distribution = 0, active = true))
-    for (img <- images.take(2); juror <- jurors)
-      TestData.insertVote(img.pageId, rate = 0, juryId = juror.getId, roundId = round.getId)
-    (contest, admin, round)
-  }
+class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundEditRequests {
 
   /** Another contest ("WLM" 2024, Poland) and its admin, "Other" (`other-<n>@example.com`, no password). */
   private def otherContestAdmin(): User = {
     val other = TestData.insertContest("WLM", 2024, "Poland")
     TestData.createAccount(User("Other", Unique.email("other"), None, Set("admin"), contestId = other.id))
   }
-
-  private def get(url: String, user: User) =
-    FakeRequest(GET, url).withSession(Secured.UserName -> user.email).withCSRFToken
-
-  /** The new-round form as the browser submits it, with its submission token. */
-  private def saveNewRound(contestId: Long, jurors: Seq[Long], token: String, user: User,
-      extra: Seq[(String, String)] = Nil) =
-    FakeRequest(POST, "/admin/rounds/save")
-      .withSession(Secured.UserName -> user.email)
-      .withFormUrlEncodedBody(RoundFormSource.withSource(
-        Seq("number" -> "0", "name" -> "Round 2", "contest" -> contestId.toString, "roles" -> "jury",
-          "distribution" -> "1", "rates" -> "1", "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
-          "submitToken" -> token).filterNot(f => extra.exists(_._1 == f._1)) ++ extra ++
-          jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }): _*)
-      .withCSRFToken
 
   /** The top-N order select's option values and the selected ones. */
   private def topOrderChoices(html: String): (Seq[String], Seq[String]) = {
@@ -210,23 +171,6 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures with SerialGro
         redirectLocation(result) must beSome(s"/admin/rounds/${created.getId}/jurors")
         flash(result).get("error") must beSome("Each file can't go to 3 jurors: only 2 jurors are chosen.")
         Round.findById(created.getId).map(_.inReview) must beSome(true)
-      }
-    }
-
-    "show any other failure of the creation as a reference, not its text" in {
-      val failing = Mockito.mock(classOf[RoundService])
-      import org.mockito.ArgumentMatchers.any
-      Mockito.when(failing.submit(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
-        .thenThrow(new IllegalStateException("Duplicate entry 'secret' for key 'round.name'"))
-      testDbAppWith(bind[RoundService].toInstance(failing)) { implicit app =>
-        val (contest, admin, round) = fixture()
-        val jurors = User.findRoundJurors(round.getId).map(_.getId)
-        val result = route(app, saveNewRound(contest.getId, jurors, UUID.randomUUID().toString, admin)).get
-        status(result) must_== BAD_REQUEST
-        val html = contentAsString(result)
-        html must contain(
-          "Could not create the round. If it happens again, send the tool&#x27;s administrators this reference:")
-        html must not(contain("Duplicate entry"))
       }
     }
 
