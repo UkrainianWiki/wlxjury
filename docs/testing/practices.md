@@ -1247,10 +1247,22 @@ runs their DAO functions on 600 files of a round): `images`, `vote`, `vote_aside
 each by one lookup of the statement's own row, and every function must have left a plan. The rules on made-up plans, without a database:
 `plans.PlanCheckSpec`, in the default group. Without the property,
 `sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
-pushes, weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (one that changes
-queries or indexes; the maintainer, 2026-12-02; also one that changes what its own database shares with the shared
-one: the tests' pool and its nesting guard, `MapperColumns` or `test/plans/`). Outside its group, or on 10.11, it skips
-and says why; `testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
+pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02), and on a PR that can break it: one
+that changes its paths or is labelled `query-plans` (the maintainer, 2026-12-23). `ci.yml`'s step "Query plans in this
+run?" lists the PR's files (`git diff` against the merge commit's first parent) and runs it when one is under its
+paths: the SQL its scenarios run (the DAOs `app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
+`CriteriaRate` in `app/org/intracer/wmua/`; `RoundService` and `app/services/distribution/`, whose distribution its
+scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
+database and seed share with the shared one (the tests' pool `HikariTestPool`, its nesting guard `NestedBorrows`,
+`SharedTestDb`, `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, and `test/plans/`). The step's log names
+the files that matched; a failed `git diff` or `grep` fails the step rather than leaving the spec out. Of the 200
+merges before 2026-12-23 these paths took 71 (37 for the pool, guard, `MapperColumns`, `test/plans/` and migrations
+alone), each about a minute longer; #563, which turned master red for 14 merges, was among them. Left out on purpose:
+the other services with SQL (the spec doesn't run them) and controllers, and `build.sbt` (its group: a master run's
+10.6 leg fails when the spec didn't run, `ci.yml`'s "Query plan summary", which also fails a master, weekly or manual
+run's 10.6 leg whose step said not to run it). The label is for a PR that changes its statements from elsewhere (a
+service the spec reaches through another, an optimizer setting); it counts from the PR's next push. Outside its group, or on 10.11, it skips and says why;
+`testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
 
 **4.6 The flow module's specs.** The `flow` project (the round pages' flow model, UI practices §3.7) has specs of its
 own: no database, no Play, a few seconds (`sbt flow/test`; `sbt test` runs them too). Three of them compare with
@@ -1538,7 +1550,7 @@ runs alone in 5 forks on a host of 12 or more cores (`--lock --exclusive --run-g
 master pushes and weekly), about 10 minutes with the cold compile (16 in one fork), and the
 `sbt dependency cache` job, the one job that saves the sbt dependency cache every sbt job restores
 (dependencies practices §2.2a); `QueryPlanSpec` only on master pushes, weekly and
-manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
+manual runs, `release/*` PRs, PRs that change its paths and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group
 weekly. The check to require on `master` is `CI / sbt test (mariadb:10.6.22)` (CI plan, U8);
 coverage is never required. `format.yml`: the `scalafmt` job, `sbt fmtCheck` alone, without a
