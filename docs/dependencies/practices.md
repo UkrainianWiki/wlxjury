@@ -375,8 +375,11 @@ test tool's lockfile is fixed in that folder with `npm audit fix --package-lock-
 `npm audit` and the folder's tests. Where the range takes several fixed releases, the lowest
 one is taken with `--before` set just after its release, when the newer ones change behaviour
 (`postcss-selector-parser` 7.1.7 → 7.1.8 under `stylelint`'s `^7.1.5`, 2026-12-23: 7.2.0 changed
-escaping and attribute parsing). Where a direct dependency's range keeps the vulnerable
-version, the direct dependency moves within its major if a release two weeks old takes the fix
+escaping and attribute parsing); a newer release that only fixes things is taken over the
+lowest (`axios` 1.20.0 → 1.21.1 under Allure's `^1.20.0`, 2026-12-23: 1.21.1 raised its
+`follow-redirects` floor for a CVE and fixed a timer, 1.22.0 rejects a nullish URL). Where a
+direct dependency's range keeps the vulnerable version, the direct dependency moves within its
+major if a release two weeks old takes the fix
 (`eslint` 10.13.0 → 10.15.0 for `minimatch` 11, 2026-12-18); else an `overrides` entry in that
 `package.json` pins the fixed version exactly, when the folder's tests, and for the browser tests
 `npm run report`, pass with it: `browser-test` overrides `dompurify` (3.5.1; `allure` 3.21.0 pins
