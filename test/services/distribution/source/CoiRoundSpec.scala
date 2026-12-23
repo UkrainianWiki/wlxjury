@@ -271,6 +271,9 @@ class CoiRoundSpec extends DbSpec {
       pageIds(round.getId) must not(contain(6L))
       statuses(round.getId).get(6L) === Some("dq")
       asidePages(round.getId) === conflicts
+      // the disqualified round's votes and criteria rates as they were, those aside with their ids and rates
+      (votes(sqls"vote", round.getId) ++ votes(sqls"vote_aside", round.getId)) === before
+      criteriaRates(round.getId) === rates
       statuses(other.getId).get(6L) === Some("in")
       // a second disqualify finds nothing new
       disqualify(round.getId, admin) === Left("coi.disqualify.stale")

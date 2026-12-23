@@ -291,7 +291,7 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
   }
 
   /** The two move functions, whose statements read `round_image` only for the restore's check of a disqualified
-    * file's rows aside (`ImageJdbc.disqualified`); the sync's reads of it are the handlers' check's.
+    * file's rows aside (`ImageJdbc.disqualifiedJoin`); the sync's reads of it are the handlers' check's.
     */
   private val MoveFunctions = Set("ImageJdbc.moveVotesBack", "ImageJdbc.moveVotesAside")
 

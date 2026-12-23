@@ -1103,9 +1103,9 @@ and InnoDB rolls one back as its victim. A spec's rollback transaction is not ru
 a victim again, so that example fails. Not seen in the runs. Found later (2026-12-23, #575): `RoundImageJdbcSpec`'s sync example failed with `SyncResult(0,1)`, its rows aside
 inserted without an id (§1.9a; 1 in 30 runs of the spec alone, now `TestData.insertAside`); and its deadlock is with a
 restore of another example's file (`DeletedFiles.restore`), whose check that a row aside is not of a disqualified file
-(`ImageJdbc.notDisqualified`, a `NOT EXISTS` on `round_image`) the server runs, on a fork's statistics of a young
-table, as a materialized scan of the whole of `round_image` that share-locks each row in turn (`EXPLAIN`:
-`MATERIALIZED`, `ALL`; one lookup by key, `unique_subquery`, from 2,000 rows), so it waits on another example's
+(`ImageJdbc.notDisqualified`, then a `NOT EXISTS` on `round_image`, now the joined check `disqualifiedJoin`) the server ran, on a fork's statistics of a young
+table, as a materialized scan of the whole of `round_image` that share-locked each row in turn (`EXPLAIN`:
+`MATERIALIZED`, `ALL`; one lookup by key, `unique_subquery`, from 2,000 rows), so it waited on another example's
 row. **Fixed 2026-12-23 in #583** (`restore-plan-pin`): the check is a `LEFT JOIN` through `round_image`'s primary key,
 one lookup for each row aside, and the move's locking reads don't join it (db §7.3a; `QueryPlanSpec` holds it). The
 same probe, master and the branch alternately, one fork: 7 deadlocked examples in 12 runs on master (in 3 of them; 4

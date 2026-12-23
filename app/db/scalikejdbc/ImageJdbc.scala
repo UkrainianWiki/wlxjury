@@ -351,21 +351,29 @@ object ImageJdbc extends CRUDMapper[Image]
     }.toSeq.sortBy(_.pageId)
 
   /** Of `pageIds`, those marked deleted or with votes moved aside, but for a disqualified
-    * file's ([[disqualified]]): those to restore.
+    * file's ([[disqualifiedJoin]]): those to restore.
     */
   def deletedOrArchived(pageIds: Seq[Long])(implicit session: DBSession): Seq[Long] =
     if (pageIds.isEmpty) Nil
     else
       sql"""SELECT page_id FROM images WHERE page_id IN ($pageIds) AND deleted_at IS NOT NULL
-            UNION SELECT DISTINCT d.page_id FROM vote_aside d ${disqualified(sqls"d")}
+            UNION SELECT DISTINCT d.page_id FROM vote_aside d ${disqualifiedJoin(sqls"d")}
               WHERE d.page_id IN ($pageIds) AND $notDisqualified"""
         .map(_.long(1))
         .list()
 
   /** The row of the file of a vote aside `alias` in its round, as `dq`, where the file is disqualified there (P1b):
     * those votes stay aside until it is requalified ([[RoundConflicts.requalifyLocked]]); [[notDisqualified]] beside
-    * it leaves them out. Read plainly: a disqualify or requalify locks the round first, as the caller has (or is
-    * about to).
+    * it leaves them out.
+    *
+    * Read plainly: no disqualify or requalify of the pair commits while the restore runs. A requalify
+    * ([[RoundConflicts.requalifyDecided]], its `lockFiles`) and a source edit's removal of files
+    * (`RoundMembershipHandler`, in share mode) lock the files' `images` rows first, which the restore holds
+    * ([[services.imports.DeletedFiles.restore]]'s `lockFiles`). A disqualify ([[RoundConflicts.disqualifyLocked]])
+    * takes no `images` lock, but it waits for the pair's round, which the restore holds where the pair's rows aside
+    * were not disqualified when [[lockRoundsOfArchived]] read them, or for the file's vote rows, which its
+    * [[moveVotesAside]] locks and the restore holds ([[moveVotesBack]]'s first read, `FOR UPDATE`); and it leaves a
+    * pair already disqualified as it is ([[RoundImageJdbc.disqualify]]).
     *
     * Joined through `round_image`'s primary key, named, round and file bound: one lookup for each row aside, at any
     * size of the table (db practices §7.3a; `QueryPlanSpec`'s vote moves). As `NOT EXISTS (SELECT 1 FROM round_image
@@ -375,11 +383,11 @@ object ImageJdbc extends CRUDMapper[Image]
     * `FOR UPDATE` would lock the joined rows of `round_image` too, before `criteria_rate` (§7.1); [[moveVotesBack]]'s
     * locking reads take every row aside of their files instead, and leave out the disqualified ones in the code.
     */
-  private def disqualified(alias: SQLSyntax): SQLSyntax =
+  private def disqualifiedJoin(alias: SQLSyntax): SQLSyntax =
     sqls"""LEFT JOIN round_image dq FORCE INDEX (${VoteMoveIndexes.RoundImageByRound.sql})
              ON dq.round_id = $alias.round_id AND dq.page_id = $alias.page_id AND dq.status = ${RoundImageJdbc.Status.Dq}"""
 
-  /** Beside [[disqualified]]: the row aside is not a disqualified file's. */
+  /** Beside [[disqualifiedJoin]]: the row aside is not a disqualified file's. */
   private val notDisqualified: SQLSyntax = sqls"dq.round_id IS NULL"
 
   /** Clears the deleted mark of files Commons has again (an undeletion). */
@@ -424,7 +432,7 @@ object ImageJdbc extends CRUDMapper[Image]
       // and the rounds where the files are `deleted` with no votes (P3-1: filled, not distributed;
       // RoundImageJdbc.restoreVoteless brings them back)
       val roundIds =
-        sql"""SELECT d.round_id FROM vote_aside d ${disqualified(sqls"d")} WHERE d.page_id IN ($pageIds) AND $notDisqualified
+        sql"""SELECT d.round_id FROM vote_aside d ${disqualifiedJoin(sqls"d")} WHERE d.page_id IN ($pageIds) AND $notDisqualified
                            UNION SELECT ri.round_id FROM round_image ri
                              WHERE ri.page_id IN ($pageIds) AND ri.status = ${RoundImageJdbc.Status.Deleted}"""
           .map(_.long(1))
@@ -561,7 +569,7 @@ object ImageJdbc extends CRUDMapper[Image]
   }
 
   /** Moves back the vote rows of `pageIds` that [[archiveVotes]] moved aside, but a
-    * disqualified file's ([[disqualified]], P1b: they stay aside until it is requalified)
+    * disqualified file's ([[disqualifiedJoin]], P1b: they stay aside until it is requalified)
     * ([[moveVotesBack]]). By file, in every round: the files' rows of `vote` are locked in each of their rounds, as the
     * rows aside may be of any.
     *
@@ -590,7 +598,7 @@ object ImageJdbc extends CRUDMapper[Image]
     }
 
   /** Moves the rows aside of the files `pages` back to vote: those of the round `round`, or (None: the restore of
-    * deleted files) those of every round but a disqualified file's ([[disqualified]]); but those of
+    * deleted files) those of every round but a disqualified file's ([[disqualifiedJoin]]); but those of
     * rounds deleted meanwhile, which are dropped. Where the file was distributed again to the
     * same juror in the round meanwhile, the juror's vote wins: the moved row replaces an
     * unrated new one, and gives way to a rated one (the juror voted again). None of these rows
@@ -612,9 +620,12 @@ object ImageJdbc extends CRUDMapper[Image]
     * vote …)` of the insert and of the rates' delete took shared locks on other rounds' rows where the optimizer read
     * the table for them): which rows go back, and which rows' rates go, are read plainly first, after the locks above
     * are held, and the writes name them by id beside the join. Nor `round_image` (the restore's check of a
-    * disqualified file's rows aside, [[disqualified]]): the locking reads take every row aside of the files, the
+    * disqualified file's rows aside, [[disqualifiedJoin]]): the locking reads take every row aside of the files, the
     * disqualified pairs among them are read plainly once those are locked and left out here, and the other statements
-    * join it through its primary key, one lookup for each row aside.
+    * join it through its primary key, one lookup for each row aside. Of those, the last `DELETE` of the rows aside
+    * share-locks the one row of `round_image` it looks up for each (a multi-table `DELETE` reads its other tables with
+    * shared locks, also at READ COMMITTED): after `criteria_rate`, in the lock order above. The rows aside of a file
+    * disqualified in their round stay locked for update until the commit, by the locking reads above.
     *
     * @param round     the round of a move in a round; None for the restore, by file in every round
     * @param requalify the round and files being requalified, if any: their rows are left to the
@@ -643,12 +654,12 @@ object ImageJdbc extends CRUDMapper[Image]
           sqls"$files STRAIGHT_JOIN vote_aside d FORCE INDEX (${VoteMoveIndexes.AsideByFile.sql}) ON d.page_id = f.page_id"
         (sqls"$files STRAIGHT_JOIN vote s FORCE INDEX (${VoteMoveIndexes.VoteByFile.sql}) ON s.page_id = f.page_id",
           aside,
-          sqls"$aside ${disqualified(sqls"d")}",
+          sqls"$aside ${disqualifiedJoin(sqls"d")}",
           notDisqualified)
     }
     sql"SELECT COUNT(*) FROM $inVote FOR UPDATE".map(_.int(1)).single()
     // every row aside of the files locked (not DISTINCT pairs, as in moveVotesAside), a disqualified file's too: joined
-    // to round_image for the check, the locking read would lock its rows for update (`disqualified`)
+    // to round_image for the check, the locking read would lock its rows for update (`disqualifiedJoin`)
     val asidePairs = sql"SELECT d.round_id, d.page_id FROM $aside FOR UPDATE"
       .map(rs => rs.long(1) -> rs.long(2))
       .list().distinct

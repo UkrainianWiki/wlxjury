@@ -756,11 +756,14 @@ from another table's row names the unique key and binds its three columns. Besid
   the restore deadlocked with the sync of other files and with a round's delete (#575). From about 2,000 rows it was
   a lookup (`unique_subquery`), but nothing pinned that. It is now `LEFT JOIN round_image dq FORCE INDEX (PRIMARY) ON
   dq.round_id = d.round_id AND dq.page_id = d.page_id AND dq.status = 'dq'` with `dq.round_id IS NULL`
-  (`ImageJdbc.disqualified`): one lookup of the row aside's pair through the primary key, at any size. Not in a
+  (`ImageJdbc.disqualifiedJoin`): one lookup of the row aside's pair through the primary key, at any size. Not in a
   locking read: `FOR UPDATE` locks every table of its join, which would lock `round_image` for update before
   `criteria_rate` (§7.1). So the move's locking reads take every row aside of the files, a disqualified file's too.
   The disqualified pairs are then read plainly through the same lookup, once those rows are locked, and the code leaves
-  them out.
+  them out; a restored file's rows aside in a round where it is disqualified so stay locked for update until the
+  commit. The move's last `DELETE` of the rows aside (`DELETE d … FROM` the rows with the join) still share-locks the
+  one `round_image` row it looks up for each row aside (a multi-table `DELETE` reads its other tables with shared
+  locks, also at READ COMMITTED): after `criteria_rate`, in §7.1's order.
 - **No access by an `IN` list of ids.** A range or a scan by the table's size (90 ids of 153 rows: a scan of an index
   of `vote_aside`, every row locked). Keep the join from the files as the access, the ids as a filter beside it
   (`VoteJdbc.deleteInRound`, and the locking read of a round's votes by their ids, `lockInRoundByIds`). A vote's
