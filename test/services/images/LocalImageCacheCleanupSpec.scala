@@ -158,6 +158,17 @@ class LocalImageCacheCleanupSpec extends Specification with ExamplesAtOnce with 
       (c.clean() must beSuccessfulTry) and (left(odd, unreadable, other) === Seq(true, true, false))
     }
 
+    "keep a panorama's directory whose file kept within 3840 can't be read, its odd width and wider file too" in {
+      val c = new Cache
+      val panorama = image("Unreadable_kept.jpg", 10000, 1000)
+      val (wider, odd) = (c.write(panorama, 5000), c.write(panorama, 1000))
+      val unreadable = c.svc.localFile(panorama, 3750)
+      Files.write(unreadable.toPath, "not an image".getBytes("UTF-8"))
+      val other = c.write(image("Readable_panorama.jpg", 10000, 1000), 1000)
+      c.write(image("Readable_panorama.jpg", 10000, 1000), 3750)
+      (c.clean() must beSuccessfulTry) and (left(wider, odd, unreadable, other) === Seq(true, true, true, false))
+    }
+
     "keep a directory's single file of any width: perhaps a file deleted on Commons, not yet marked" in {
       val c = new Cache
       val only = c.write(image("Single.jpg"), 1466)

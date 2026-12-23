@@ -382,7 +382,7 @@ class LocalImageCacheService(
     * whatever its width, since it may be the only copy of a file deleted on Commons and not yet marked (the
     * own-gallery plan §3.5, C2). The legacy widths come from the widest file's proportions only, never from its width:
     * a directory of standard files only is not that of an image as narrow as its widest. A directory whose widest
-    * file can't be read is kept.
+    * file or kept file can't be read is kept.
     */
   private def unusedFiles(files: Seq[Path]): Set[Path] = {
     val sizes = files.flatMap(p => thumbnailPx(p.getFileName.toString).map(p -> _))
@@ -391,7 +391,9 @@ class LocalImageCacheService(
       val (capped, wider) = sizes.partition(_._2 <= Global.maxThumbnailPx)
       val kept = if (capped.nonEmpty) capped.maxBy(_._2)._1 else wider.minBy(_._2)._1
       val standard = (Global.standardWidthsBase :+ Global.standardPanoramaPx).toSet
-      imageSize(sizes.maxBy(_._2)._1).toSeq.flatMap { case (width, height) =>
+      val widest = sizes.maxBy(_._2)._1
+      // the kept file read too when it is not the widest (a panorama's cached before the cap): kept, it must be one
+      imageSize(widest).filter(_ => kept == widest || imageSize(kept).isDefined).toSeq.flatMap { case (width, height) =>
         // as wide as no box caps: the widths of the proportions alone
         val legacy =
           Global.thumbnailWidths(LegacyProbeWidth, math.max(1, (LegacyProbeWidth.toLong * height / width).toInt))
