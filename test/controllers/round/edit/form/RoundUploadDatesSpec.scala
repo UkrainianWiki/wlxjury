@@ -41,16 +41,18 @@ class RoundUploadDatesSpec extends AppDbSpec with SerialGroup {
   private val periodEnd = Instant.parse("2026-05-31T21:00:00Z")
   private val inside = Instant.parse("2026-05-10T12:00:00Z")
 
-  /** The example's page ids: its file `n` (`File:Upload <n>.jpg`) at `p(n)`, a page id no other example has
-    * (testing practices §1.9a); the examples name their files by `n`.
+  /** The example's page ids and titles: its file `n` at `p(n)`, a page id no other example has (testing practices
+    * §1.9a), titled `p.title(n)`, with that page id in it, so that no other example's fakes know it (§2.6); the
+    * examples name their files by `n`.
     */
   private final class Pages {
     private val first = Unique.pageIds(200).head
     def apply(n: Long): Long = { require(n > 0 && n < 200, s"file $n"); first + n }
     def n(pageId: Long): Long = pageId - first
+    def title(n: Long): String = s"File:Upload ${apply(n)}.jpg"
   }
 
-  private def file(n: Long)(implicit p: Pages) = Image(p(n), s"File:Upload $n.jpg", None, None, 1000, 800)
+  private def file(n: Long)(implicit p: Pages) = Image(p(n), p.title(n), None, None, 1000, 800)
   private def answer(at: Instant) = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader")))
 
   /** Commons whose first-upload answers can change between fills: a time, or (`noTime`) a history without
@@ -140,7 +142,7 @@ class RoundUploadDatesSpec extends AppDbSpec with SerialGroup {
           (round.uploadWindow must beSome(UploadWindow(UploadWindow.Custom, periodStart, periodEnd, contest.zone))) and
           (inRound(round.getId) === Set(1L, 3L, 6L, 7L)) and
           (tally.early === 1) and (tally.late === 1) and (tally.unknown === 1) and
-          (tally.unknownTitles === Seq("File:Upload 5.jpg")) and
+          (tally.unknownTitles === Seq(p.title(5))) and
           // only the unknown files were asked, before the fill
           (commons.asked.map(p.n).toSet === Set(5L, 6L)) and
           (review.select("#round-review-upload-rule").text must contain("Custom upload range")) and
@@ -148,7 +150,7 @@ class RoundUploadDatesSpec extends AppDbSpec with SerialGroup {
           (review.select("#round-review-upload-counts").text must
             contain(
               "1 uploaded before, 1 uploaded after, 1 with the upload time not checked yet, 0 with no upload time on Commons")) and
-          (review.select("#round-review-upload-unknown li").text === "File:Upload 5.jpg")
+          (review.select("#round-review-upload-unknown li").text === p.title(5))
       }
     }
 
@@ -411,7 +413,7 @@ class RoundUploadDatesSpec extends AppDbSpec with SerialGroup {
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId, "list").map {
             case ("name", _) => "name" -> "Listed"; case p => p
-          } ++ Seq("sourceFileList" -> "File:Upload 101.jpg\nFile:Upload 102.jpg") ++ upload("custom", "2026-05-01",
+          } ++ Seq("sourceFileList" -> s"${p.title(101)}\n${p.title(102)}") ++ upload("custom", "2026-05-01",
             "2026-05-31"))) must_== SEE_OTHER
         val listed = Round.findByContest(contest.getId).find(_.name.contains("Listed")).get
         val sourceId = DistributionSource.currentList(listed.getId).get
@@ -519,7 +521,7 @@ class RoundUploadDatesSpec extends AppDbSpec with SerialGroup {
           (refusedStatus === BAD_REQUEST) and
           (refusedPage.select("[id^=topImages_error]").text must contain(
             "Ask the tool's administrators to check first uploads")) and
-          (refusedPage.select("[id^=topImages_error]").text must contain("File:Upload 2.jpg")) and
+          (refusedPage.select("[id^=topImages_error]").text must contain(p.title(2))) and
           (refusedPage.select("input#uploadSaveAnyway[type=checkbox]:not([checked])").size === 1) and
           (none === 1) and (anyway === SEE_OTHER) and (inRound(dated.getId) === Set(1L)) and
           (plain === SEE_OTHER) and (Round.findByContest(contest.getId).size === 3)

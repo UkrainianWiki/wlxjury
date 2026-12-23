@@ -32,15 +32,11 @@ import testkit.{AppDbSpec, Unique}
   */
 class RoundReapplySourceSpec extends AppDbSpec {
 
-  /** The category of the examples' rounds: the spec's own ([[Unique]]), its examples running one at a time, each
-    * owning it while it runs (testing practices §2.6).
-    */
-  private val Intake = Unique.name("Category:Intake")
-
   /** An example's files, their page ids its own ([[Unique.pageIds]]), allocated before its app (whose fake Commons
-    * lists them): the n-th, from 1, `File:F<page id>.jpg`; the contest's 1-3, the 4th ([[outside]]) outside it.
+    * lists them): the n-th, from 1, `File:F<page id>.jpg`; the contest's 1-3, the 4th ([[outside]]) outside it; and
+    * the category of its rounds, the example's own ([[Unique]]), as its fakes' keys are (testing practices §2.6).
     */
-  private case class Files(ids: Seq[Long]) {
+  private case class Files(ids: Seq[Long], intake: String) {
     def id(n: Int): Long = ids(n - 1)
     def title(n: Int): String = s"File:F${id(n)}.jpg"
     def image(n: Int): Image = Image(id(n), title(n), None, None, 1000, 800)
@@ -49,11 +45,11 @@ class RoundReapplySourceSpec extends AppDbSpec {
     def all: Seq[FakeFile] = (1 to 4).map(n => FakeFile(image(n)))
   }
 
-  private def newFiles(): Files = Files(Unique.pageIds(4))
+  private def newFiles(): Files = Files(Unique.pageIds(4), Unique.name("Category:Intake"))
 
-  /** Commons: the contest's files 1-3 and file 4, outside the contest; the category Intake has 1 and 4. */
+  /** Commons: the contest's files 1-3 and file 4, outside the contest; the category [[Files.intake]] has 1 and 4. */
   private def commons(files: Files) =
-    new FakeCommonsSource(files.all, members = Map(Intake -> Seq(files.id(1), files.outside)))
+    new FakeCommonsSource(files.all, members = Map(files.intake -> Seq(files.id(1), files.outside)))
 
   /** Commons that fails its lookups of a list while `down` (a list round's creation's fill fails). */
   private class FlakyCommons(files: Files) extends FakeCommonsSource(files.all) {
@@ -63,7 +59,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
   }
 
   /** The category filter's files, from the same members. */
-  private def categoryFiles(files: Files): Map[String, Seq[Long]] = Map(Intake -> Seq(files.id(1), files.outside))
+  private def categoryFiles(files: Files): Map[String, Seq[Long]] = Map(files.intake -> Seq(files.id(1), files.outside))
 
   /** The example's app, with its files' Commons. */
   private def app[T](body: Files => Application => T): T = {
@@ -116,9 +112,10 @@ class RoundReapplySourceSpec extends AppDbSpec {
       app { files => implicit app =>
         val (contest, admin) = contestWithFiles(files)
         val earlier = earlierRound(contest.getId, files)
-        val round = saved(admin, withSource(contest.getId, "category", "source" -> Intake))
+        val round = saved(admin, withSource(contest.getId, "category", "source" -> files.intake))
         val before = state(round)
-        val withPrevious = postAs(admin, crafted(round, "source" -> Intake, "previousRound[0]" -> earlier.getId.toString))
+        val withPrevious =
+          postAs(admin, crafted(round, "source" -> files.intake, "previousRound[0]" -> earlier.getId.toString))
         val previousRefused = (status(withPrevious),
           Jsoup.parse(contentAsString(withPrevious)).text.contains(messages.apply("round.source.previous.unused")))
         // no category: the category source's own refusal, said at the source choice
@@ -134,9 +131,10 @@ class RoundReapplySourceSpec extends AppDbSpec {
       app { files => implicit app =>
         val (contest, admin) = contestWithFiles(files)
         val earlier = earlierRound(contest.getId, files)
-        val round = saved(admin, withSource(contest.getId, RoundSourceSnapshot.CommonsCategory, "source" -> Intake))
+        val round = saved(admin, withSource(contest.getId, RoundSourceSnapshot.CommonsCategory, "source" -> files.intake))
         val before = state(round)
-        val withPrevious = postAs(admin, crafted(round, "source" -> Intake, "previousRound[0]" -> earlier.getId.toString))
+        val withPrevious =
+          postAs(admin, crafted(round, "source" -> files.intake, "previousRound[0]" -> earlier.getId.toString))
         val previousRefused = (status(withPrevious),
           Jsoup.parse(contentAsString(withPrevious)).text.contains(messages.apply("round.source.previous.unused")))
         // no category the round takes its files from: said as at "Only files in category"
