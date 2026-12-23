@@ -50,10 +50,13 @@ class VoteTableSpec extends ScopedDbSpec {
       val columns = sql"""SELECT TABLE_NAME, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS
               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('vote', 'vote_aside') AND COLUMN_NAME = 'rate'
               ORDER BY TABLE_NAME""".map(rs => (rs.string(1), rs.string(2), rs.string(3))).list()
-      (rate === List(Some(0))) and
-        (sql"UPDATE vote SET rate = NULL WHERE page_id = $p AND round_id = $r".update.apply() must
-          throwA[SQLException]) and
-        (columns === List(("vote", "NO", "0"), ("vote_aside", "NO", "0")))
+      val nullRate = sql"UPDATE vote SET rate = NULL WHERE page_id = $p AND round_id = $r".update.apply() must
+        throwA[SQLException]
+      // the probe vote goes again: written raw, it has no round_image row (testing practices §3.2)
+      sql"DELETE FROM vote WHERE page_id = $p AND round_id = $r".update.apply()
+      (rate === List(Some(0))) and nullRate and
+        (columns === List(("vote", "NO", "0"), ("vote_aside", "NO", "0"))) and
+        (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "have the same columns as vote_aside, in the same order" in {

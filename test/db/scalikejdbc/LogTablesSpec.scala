@@ -72,6 +72,8 @@ class LogTablesSpec extends ScopedDbSpec {
         (refused(insert(a, a, AccountJoinRequestJdbc.Pending)) must beTrue) and
         // no such account: an id below the database's first (testing practices §1.9a)
         (refused(insert(999L, a, AccountJoinRequestJdbc.Pending)) must beTrue) and
+        // and above every id, so that the pair's order holds and only the second account's key refuses it
+        (refused(insert(a, Long.MaxValue, AccountJoinRequestJdbc.Pending)) must beTrue) and
         (AccountJoinRequestJdbc.States.filter(s => refused(insert(b, c, s))) must beEmpty) and
         (Seq("Kept_apart", "merged", "Pending", "").filterNot(s => refused(insert(b, c, s))) must beEmpty) and
         (Seq("first_proof", "second_proof").flatMap(col => proofs.filter(refusedProof(col, _))) must beEmpty) and
