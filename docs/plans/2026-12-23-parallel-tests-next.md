@@ -1,6 +1,6 @@
 # The test work's next steps: specs in flight, packages, the serial group, small follow-ups (2026-12-23)
 
-**State:** plan, asked for by the maintainer (2026-12-23); a draft PR, its decisions open (§6). It continues
+**State:** plan, asked for by the maintainer (2026-12-23); **decided 2026-12-23: every decision of §6 as recommended, and #489 waits for the packages plan's U7** (§6). It continues
 the explicit-sessions plan's `parallel-specs` row and §7 ([2026-12-16-explicit-db-sessions.md](2026-12-16-explicit-db-sessions.md)),
 the test-cost plan's §12, "Parallel spike" ([2026-11-30-test-framework-evaluation.md](2026-11-30-test-framework-evaluation.md)),
 and testing practices §2.7 (the serial group), §2.7a (`sequential` or a reason) and §8.5 (forks, specs in flight).
@@ -277,6 +277,10 @@ becomes most of a fork's time; the packages (5, 9, 10, 14) run beside them, one 
 `chooser-values` and `first-poll` fit between, each a small PR of its own.
 
 ## 6. Decisions for the maintainer
+
+**Decided 2026-12-23 (the maintainer): all as recommended.** `ab-timing`: the A/B now, after
+`durations-refresh` (and `sbt-patch`, §5's order). `packages-pr`: #489 stays open until U7 (a GitHub Packages token for
+local and agent builds) is done; merged after it.
 
 Each with its recommendation; the sections above give the reasons.
 
