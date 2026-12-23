@@ -91,8 +91,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (${p(9)}, ${p(10)})".update()
     sql"""INSERT INTO round_image (round_id, page_id, status) VALUES (${shares.getId}, ${p(9)}, 'deleted'),
           (${shares.getId}, ${p(10)}, 'deleted'), (${shares.getId}, ${p(11)}, 'in')""".update()
-    sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${p(9)}, ${juror1.getId}, ${shares.getId}, 1),
-          (${p(10)}, ${juror1.getId}, ${shares.getId}, 0)""".update()
+    TestData.insertAside(p(9), juror1.getId, shares.getId, 1)
+    TestData.insertAside(p(10), juror1.getId, shares.getId)
     val rated = round(3, "Rated", 0, Round.ratesById(5))
     give(rated, juror1, 1 -> 4, 2 -> 5, 3 -> 0)
     give(rated, juror2, 1 -> 0, 2 -> 0, 3 -> 0)

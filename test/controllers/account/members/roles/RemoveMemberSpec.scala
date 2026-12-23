@@ -255,8 +255,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
             member(Unique.email("e", "example.org")))
         TestData.insertVotes(Seq(Vote(image().pageId, voted.getId, round.getId, 1),
           Vote(image().pageId, voted.getId, round.getId, 0)))
-        sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate)
-              VALUES (${image().pageId}, ${aside.getId}, ${round.getId}, 1)""".update()
+        TestData.insertAside(image().pageId, aside.getId, round.getId, 1)
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
         TestData.insertComment(commented.getId, commented.fullname, round.getId, contest.id, image().pageId, "a comment")
         UserContestJdbc.createMembership(workedElsewhere.getId, other.getId, "jury")

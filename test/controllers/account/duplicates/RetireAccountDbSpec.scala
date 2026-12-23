@@ -114,8 +114,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport with SerialGrou
       val (voted, aside, orphan, assigned, commented, linked, tokened) =
         (juror(1), juror(2), juror(3), juror(4), juror(5), juror(6), juror(7))
       TestData.insertVotes(Seq(Vote(image().pageId, voted.getId, round.getId, 0)))
-      sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${image().pageId}, ${aside.getId}, ${round.getId}, 1)"
-        .update()
+      TestData.insertAside(image().pageId, aside.getId, round.getId, 1)
       sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (${Unique.pageIds(1).head}, ${orphan.getId}, ${round.getId}, 1)"
         .update()
       TestData.addRoundUsers(round, Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))

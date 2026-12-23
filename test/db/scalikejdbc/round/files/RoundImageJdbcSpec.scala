@@ -164,11 +164,12 @@ class RoundImageJdbcSpec extends ScopedDbSpec {
   "sync" should {
 
     "set each pair's row from its votes: in, deleted (dq kept); keep a vote-less one as it is (P3-1); add a missing one as its origin" in {
-      val (r1, _, _, f) = setUp()
+      val (r1, _, jurors, f) = setUp()
       TestData.insertImages(Seq(image(f, 4), image(f, 5)))
       exec(sqls"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r1 AND page_id = ${f(1)}")
       exec(sqls"DELETE FROM vote WHERE round_id = $r1 AND page_id IN (${f(1)}, ${f(2)})")
-      exec(sqls"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${f(4)}, 1, $r1, 0), (${f(5)}, 1, $r1, 0)")
+      // 4 and 5 aside as the app sets votes aside, with their votes' ids (TestData.insertAside)
+      Seq(f(4), f(5)).foreach(p => TestData.insertAside(p, jurors.head, r1))
       exec(sqls"INSERT INTO round_image (round_id, page_id, status) VALUES ($r1, ${f(5)}, 'dq')")
       val result = DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r1))
