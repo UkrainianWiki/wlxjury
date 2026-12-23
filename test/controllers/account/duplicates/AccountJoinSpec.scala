@@ -63,7 +63,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
   }
 
   private def aside(round: Round, user: User, pageId: Long, rate: Int): Unit =
-    sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES ($pageId, ${user.getId}, ${round.getId}, $rate)".update()
+    TestData.insertAside(pageId, user.getId, round.getId, rate): Unit
 
   private def rows(table: String, roundId: Long): Seq[(Long, Long, Int)] = {
     val t = SQLSyntax.createUnsafely(table)

@@ -21,7 +21,7 @@ import db.scalikejdbc.{MonumentJdbc, RoundImageJdbc}
 import org.intracer.wmua.CategoryLink
 import org.intracer.wmua.{Comment, CommentJdbc, ContestJury, Image, Vote}
 import org.scalawiki.wlx.dto.Monument
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.{AutoSession, DB, DBSession, scalikejdbcSQLInterpolationImplicitDef}
 import services.{AccountTokenService, ApiTokenService, ImageService}
 
 import java.time.{LocalDate, ZonedDateTime}
@@ -313,6 +313,34 @@ object TestData {
       origin: RoundImageJdbc.Origin = RoundImageJdbc.Origin.Manual)(implicit
       session: DBSession = AutoSession): Unit =
     VoteJdbc.batchInsert(selections, origin)
+
+  /** A juror's vote set aside, under an id of `vote`'s, as the app's rows aside have (`ImageJdbc.moveVotesAside` moves
+    * a vote row with its id): the id is taken from `vote`'s AUTO_INCREMENT by a placeholder row of no juror (0:
+    * `vote.jury_id` has no foreign key; so a vote of the same file, juror and round may be there too, as after a file
+    * distributed to the juror again), deleted at once, then given to the row in `vote_aside`, in one transaction (the
+    * caller's, else one of its own). No other table is written: the fixture sets the file's `round_image` row itself.
+    * A row inserted in `vote_aside` without an id took that table's own AUTO_INCREMENT, which gives ids that votes of
+    * other examples and specs have too (both tables count from the same first id, testing practices §1.9a): the app's
+    * move of such a vote aside (`REPLACE INTO vote_aside`) replaced the fixture's row, or, once the fixture's row held
+    * the id, a copy of that vote to `vote_aside` failed as a duplicate key.
+    *
+    * @return the row's id
+    */
+  def insertAside(pageId: Long, juryId: Long, roundId: Long, rate: Int = 0)(implicit
+      session: DBSession = AutoSession): Long = {
+    def insert(tx: DBSession): Long = {
+      val id = sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($pageId, 0, $roundId, 0)"
+        .updateAndReturnGeneratedKey()(tx)
+      sql"DELETE FROM vote WHERE id = $id".update()(tx)
+      sql"""INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate)
+            VALUES ($id, $pageId, $juryId, $roundId, $rate)""".update()(tx)
+      id
+    }
+    session match {
+      case _: AutoSession => DB.localTx(insert)
+      case s              => insert(s)
+    }
+  }
 
   /** A juror's vote on the file in the round rated ([[VoteJdbc.rate]]): in the caller's session; with none in scope (the
     * auto session) in a transaction of its own, retried on a deadlock ([[db.scalikejdbc.WriteTx]]), as `rate`'s former
