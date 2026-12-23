@@ -121,7 +121,7 @@ Layout: `target/dep-sources/<org>/<artifact-name>-<version>/` — e.g.:
 
 If `target/dep-sources/` is empty or missing, run `sbt extractDepSources` once.
 
-ScalikeJDBC on GitHub: https://github.com/scalikejdbc/scalikejdbc — local jars: `~/.ivy2/cache/org.scalikejdbc/scalikejdbc_2.13/srcs/`. scalawiki is read at its pinned commit ([integrations](docs/integrations/practices.md) §2.2).
+ScalikeJDBC on GitHub: https://github.com/scalikejdbc/scalikejdbc — local jars: `~/.ivy2/cache/org.scalikejdbc/scalikejdbc_2.13/srcs/`. scalawiki is read at its release tag (`0.7.0`; [integrations](docs/integrations/practices.md) §2.2).
 
 ## Architecture
 
@@ -179,7 +179,7 @@ Session-based auth via the Play session cookie (the user name, the account's id 
 ### REST API and Commons
 
 - **REST API:** Tapir endpoints in `app/api/Api.scala`, served under `/api` by `api.ApiRouter` through Play's filters (allowed hosts included); Swagger UI at `/api/docs`. `api.ApiAuth` takes a personal Bearer token (root creates them; a read-only, server-only scope exists) or the session, with the `Secured` permissions; a session's write needs the CSRF header, a Bearer request without a session cookie skips CSRF ([api.md](docs/api.md), secure-coding §9 and §11).
-- **Wikimedia Commons:** `scalawiki-core` and `scalawiki-wlx`, published locally from the commit in `project/scalawiki.sha`, provide the Commons API client (`MwBot`); bots are anonymous except production's optional bot password ([integrations](docs/integrations/practices.md) §1–§2).
+- **Wikimedia Commons:** `scalawiki-core` and `scalawiki-wlx`, the release `0.7.0` from scalawiki's GitHub Packages repository (`ScalawikiVersion`; a token with `read:packages`: CI's `GITHUB_TOKEN`, locally a classic PAT, [DEV.md](DEV.md)), provide the Commons API client (`MwBot`); bots are anonymous except production's optional bot password ([integrations](docs/integrations/practices.md) §1–§2).
 
 ## Where the details are
 
@@ -193,7 +193,7 @@ Read the practices doc before the change it covers; reviewers apply its checklis
 | writing or running tests (isolation, flags, CI, browser tests) | [testing/practices.md](docs/testing/practices.md) | [testing/review-checklist.md](docs/testing/review-checklist.md) |
 | branching, committing, a PR or a release; agent runs (models, `agent-check.py`, the lock, waits) | [workflow/practices.md](docs/workflow/practices.md) (people: [CONTRIBUTING.md](CONTRIBUTING.md)) | — |
 | log lines, readiness, backups or the deploy | [operations/practices.md](docs/operations/practices.md) | — |
-| calls to Wikimedia, the scalawiki pin or the OAuth providers | [integrations/practices.md](docs/integrations/practices.md) | — |
+| calls to Wikimedia, the scalawiki version or the OAuth providers | [integrations/practices.md](docs/integrations/practices.md) | — |
 | templates, scripts, messages or themes (the large view votes by path) | [ui/practices.md](docs/ui/practices.md) | [ui/review-checklist.md](docs/ui/review-checklist.md) |
 | adding or updating a dependency, action, image or downloaded tool | [dependencies/practices.md](docs/dependencies/practices.md) | — |
 

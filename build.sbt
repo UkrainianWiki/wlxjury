@@ -502,7 +502,10 @@ val ScalikejdbcVersion = "4.3.5"
 // Flyway runs from db.Migrations (no flyway-play): docs/plans/2026-11-03-flyway.md
 val FlywayVersion = "13.12.0"
 val ScalikejdbcPlayVersion = "3.0.1-scalikejdbc-4.3"
-val ScalawikiVersion = "0.7.0-SNAPSHOT"
+// A published release (GitHub Packages, below). To build against a local scalawiki checkout:
+// there `sbt 'set ThisBuild / version := "0.7.0-SNAPSHOT"' publishLocal`, here
+// `sbt -Dscalawiki.version=0.7.0-SNAPSHOT ...` (DEV.md, "Working on scalawiki and wlxjury together").
+val ScalawikiVersion = sys.props.getOrElse("scalawiki.version", "0.7.0")
 // play-mailer 10 is the Play 3 line (org.playframework); 9.x was Play 2.9's (com.typesafe.play)
 val PlayMailerVersion = "10.1.0"
 // the Play sbt plugin's version (project/plugins.sbt) sets Play's; keep this in step
@@ -532,10 +535,31 @@ val ScalawikiCharts = Seq(
   ExclusionRule("org.jfree") // jfreechart, jcommon
 )
 
-// Bintray (and with it JCenter) shut down in 2021; every dependency is on Maven Central.
-// scalawiki comes from ~/.ivy2/local (sbt's default, where scalawiki's publishLocal goes)
-// or ~/.m2: docs/plans/2026-11-03-ci-and-scalawiki-packages.md
+// Bintray (and with it JCenter) shut down in 2021; every dependency but scalawiki is on Maven
+// Central. Resolution order (`show externalResolvers`): ~/.ivy2/local (where scalawiki's
+// publishLocal goes), Maven Central, ~/.m2 (publishM2), then scalawiki's GitHub Packages
+// repository last, so that a local build wins and every other library is found before it
+// (docs/plans/2026-11-03-ci-and-scalawiki-packages.md, "Consumption in wlxjury").
 resolvers += Resolver.mavenLocal
+
+externalResolvers += "GitHub Packages (scalawiki)" at "https://maven.pkg.github.com/UkrainianWiki/scalawiki"
+
+// GitHub Packages wants a token even for public packages. CI: the workflow's GITHUB_TOKEN with
+// `packages: read`, passed to each sbt step. Locally: ~/.sbt/1.0/github.sbt, or
+// GITHUB_PACKAGES_TOKEN (a classic PAT with read:packages only; DEV.md). The user name may be any
+// non-empty one. Without a token, only a locally published scalawiki resolves.
+credentials ++= Seq("GITHUB_PACKAGES_TOKEN", "GITHUB_TOKEN")
+  .flatMap(sys.env.get)
+  .find(_.nonEmpty)
+  .toSeq
+  .map { token =>
+    Credentials(
+      "GitHub Package Registry",
+      "maven.pkg.github.com",
+      sys.env.get("GITHUB_ACTOR").filter(_.nonEmpty).getOrElse("token"),
+      token
+    )
+  }
 
 libraryDependencySchemes += "org.scala-lang.modules" %% "scala-parser-combinators" % "always"
 

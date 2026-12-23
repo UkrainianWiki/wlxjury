@@ -211,7 +211,7 @@ against the plugin's API and loaded by it, so both must be the same version.
 **2.2 Actions by commit SHA.** A workflow `uses:` a third-party action by its full commit SHA, with
 the tag as a comment: `sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12`.
 *Why:* a tag can be moved to other code; a SHA can't. First-party `actions/*` follow the same
-rule, and every workflow and the scalawiki action pin every action this way (done 2026-11-05).
+rule, and every workflow and composite action pins every action this way (done 2026-11-05).
 The pin is the tag's commit (`git/ref/tags/<tag>`, peeled for an annotated tag), and the
 release is one whose `action.yml` says `runs.using: node24` (`gh api
 repos/actions/<name>/contents/action.yml?ref=<tag>`) and is two weeks old (§1.1). On
@@ -246,9 +246,10 @@ action: it uses `actions/checkout` as above and the `gh` preinstalled on the run
 job that runs sbt restores the same cache through `.github/actions/sbt-dependencies` (Coursier's
 cache, `~/.ivy2/cache` and `~/.sbt`, by `actions/cache/restore`), keyed `sbt-deps-v1-` and the
 hash of the dependency inputs: `build.sbt`, `project/*.sbt`, `project/build.properties`,
-`.scalafmt.conf` (the scalafmt it fetches) and `project/scalawiki.sha` (scalawiki's own
-dependencies). A miss restores the newest cache with the prefix, so a run downloads only what
-changed. Only ci.yml's `sbt dependency cache` job saves it: when the key is missing it fetches
+`.scalafmt.conf` (the scalafmt it fetches); `build.sbt` names scalawiki's version too, and its
+package is cached with the rest (fetched with the workflow's `GITHUB_TOKEN`, which each sbt step
+gets: integrations §2.1). A miss restores the newest cache with the prefix, so a run downloads
+only what changed. Only ci.yml's `sbt dependency cache` job saves it: when the key is missing it fetches
 what every workflow needs (`update` of both projects, the compiler bridge, scalafmt, `coverage
 update`) and saves, on master for every branch's runs and on a PR that changes those inputs for
 that PR's later runs (a PR reads its own caches and its base branch's); otherwise it stops after
@@ -258,9 +259,8 @@ scalaCompilerBridgeBinaryJar` by default): sbt runs up to four times, 30, 60 and
 only when the output shows a download error. That step costs every job that has it one more sbt
 start and build load, about 20–40 s, even on an exact hit: the price of retrying downloads before
 the real work, where a retry is cheap. The Format job doesn't have it: it only restores, and
-fetches nothing but scalafmt, which the cache holds. `~/.ivy2/local`, where the scalawiki action
-publishes its pinned build, is not in this cache, nor Ivy's copy of scalawiki's metadata, nor
-sbt's lock files: the saver deletes those from its runner before saving, since `actions/cache`
+fetches nothing but scalafmt, which the cache holds. `~/.ivy2/local` is not in this cache, nor
+are sbt's lock files: the saver deletes them from its runner before saving, since `actions/cache`
 takes a listed directory whole and a `!` pattern below it excludes nothing. Bump
 `v1` in the action when the cache has grown with old versions: the saver adds to what it
 restored. *Why:* with setup-java's `cache: sbt` every job saved the same key and the first to
@@ -310,7 +310,8 @@ a Play release that supports it (3.1); Scala 3 is not planned, and may come late
 scalawiki's own improvements; sbt 2 is worth investigating for development speed (roadmap, "sbt 2
 investigation").
 
-**3.2 scalawiki is pinned by commit** until a tagged package exists (integrations §2.1, §2.4).
+**3.2 scalawiki is a tagged release** from its GitHub Packages repository, `0.7.0`, never a
+snapshot (integrations §2.1; pinned by commit until 2026-12-18).
 
 **3.4 What wlxjury excludes from scalawiki, until scalawiki changes.** `build.sbt` excludes
 `ScalawikiPlayJson2` from scalawiki-core and -wlx: these are its `com.typesafe.play` play-json
@@ -347,7 +348,7 @@ leaves scalikejdbc-orm.
 
 **4.1 Verify what is downloaded.** A tool fetched by a script or workflow outside a package manager
 (a binary, an archive, an installer) is checked against a SHA-256 recorded next to the URL, and the
-step fails on a mismatch. A git fetch by full commit SHA (the scalawiki action) counts as verified.
+step fails on a mismatch. A git fetch by full commit SHA counts as verified.
 *Why:* a download URL serves whatever is there today.
 
 **4.2 Prefer a pinned image or action** to a download in a `run:` step.

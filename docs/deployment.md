@@ -719,7 +719,8 @@ deployment for others. It has no TLS, no proxy, no mail server, no backups and n
 From a checkout:
 
 1. Install JDK 17, sbt and Docker (with Compose v2).
-2. Publish scalawiki locally at the commit in `project/scalawiki.sha` ([DEV.md](../DEV.md)).
+2. Give sbt a token for scalawiki's GitHub Packages repository, a classic PAT with only
+   `read:packages` ([DEV.md](../DEV.md), "scalawiki from GitHub Packages").
 3. `sbt Docker/publishLocal`: builds the image `wlxjury:local` (and `wlxjury:<version>`).
 4. `scripts/docker/generate-env.sh`: writes random secrets to `.env` (git-ignored; the names are in
    `.env.example`), keeping values already there.

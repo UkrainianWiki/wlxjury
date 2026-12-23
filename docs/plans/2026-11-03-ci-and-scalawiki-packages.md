@@ -1,6 +1,6 @@
 # CI for wlxjury and scalawiki on GitHub Packages
 
-Status: the wlxjury part is implemented in PR `[55] CI` (branch `stack/55-ci`, on top of `stack/54-mariadb-10-11`). The scalawiki part is still a draft: `docs/plans/ci-drafts/scalawiki/`, to become a separate PR in that repository.
+Status: the wlxjury part is implemented in PR `[55] CI` (branch `stack/55-ci`, on top of `stack/54-mariadb-10-11`). The scalawiki part is done in that repository: `0.7.0-M1` and then the release `0.7.0` (2026-12-18; fixes for the 2.13 line go to scalawiki's branch `0.7.x`) are published to GitHub Packages (its publish workflow, from the tag). A4 passed on 2026-12-18 (against `0.7.0-M1`), and A5, wlxjury consuming the package, is done with `0.7.0` by PR #489 (branch `feature/scalawiki-package`, 2026-12-18), which also pins `ScalawikiVersion` to that release; the drafts in `docs/plans/ci-drafts/` are kept as written, with the corrections noted below.
 
 ## Goal
 
@@ -70,7 +70,7 @@ Artifacts: `org.scalawiki:scalawiki-core_2.13`, `scalawiki-wlx_2.13`, `http-exte
 ### Publishing
 
 - **Plain `publishTo` and credentials, not `sbt-github-packages`.** That's six lines with no plugin to keep updated, and the resolver order on the consumer side stays explicit.
-- **The publish workflow:** on a tag push it checks that the version sbt-dynver derives is exactly the pushed tag and not a snapshot (`version` equal to `github.ref_name`, `isSnapshot` false: `dynverAssertTagVersion` alone only checks that the version comes from some tag, and with two tags on one commit `git describe` may pick the other), runs `sbt test`, then `sbt publish` with `GITHUB_TOKEN` and `packages: write`.
+- **The publish workflow:** on a tag push it checks that the version sbt-dynver derives is exactly the pushed tag and not a snapshot (`version` equal to `github.ref_name`, `isSnapshot` false: `dynverAssertTagVersion` alone only checks that the version comes from some tag, and with two tags on one commit `git describe` may pick the other), runs `sbt test`, then `sbt publish` with `GITHUB_TOKEN` and `packages: write`. **Correction (2026-12-18):** `dynverAssertTagVersion` is not a key in sbt-dynver 5.1.0 (sbt answers "Not a valid key"), so the drafts' `sbt dynverAssertTagVersion` fails; scalawiki's real publish workflow checks only that `scalawiki-core/version` equals the tag and that `isSnapshot` is false.
 - **What is published:** the root aggregate and `scalawiki-bots` set `publish / skip := true`. `http-extensions` has to be published, because `scalawiki-core`'s POM depends on it.
 - **Package visibility:** Maven packages on GitHub are **repository-scoped**. Each one is linked to `UkrainianWiki/scalawiki` and inherits its permissions and visibility, which is public. Sources: [About permissions for GitHub Packages](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages) ("Apache Maven … only support repository-scoped permissions").
 
@@ -83,6 +83,7 @@ Draft: `docs/plans/ci-drafts/wlxjury/consume-scalawiki-package.diff`.
   2. `~/.m2` (`Resolver.mavenLocal`, kept).
   3. Maven Central.
   4. GitHub Packages last, through `externalResolvers +=`. Every other library is then found on Central without a round trip to a registry that answers 401 without a token, and a locally built scalawiki always wins.
+  - *As built (2026-12-18):* sbt 1.9.6 puts Central before `~/.m2` (`show externalResolvers`: `~/.ivy2/local`, Central, `~/.m2`, GitHub Packages); GitHub Packages is last, as planned.
 - **The dead `bintrayRepo("intracer")`, `scalaz-bintray` and JCenter resolvers are already removed** in PR [55], and the diff is relative to that.
 - **Version:** `ScalawikiVersion = sys.props.getOrElse("scalawiki.version", "0.7.0-M1")`. Joint development of both repositories uses `-Dscalawiki.version=0.7.0-SNAPSHOT`.
 - **Credentials:**
@@ -220,7 +221,7 @@ Drafts:
 - `docs/plans/ci-drafts/scalawiki/publishing.diff`: `build.sbt` and `project/plugins.sbt` for scalawiki's `page-categories` (`git apply` there).
 - `docs/plans/ci-drafts/scalawiki/.github/workflows/publish.yml`: goes to scalawiki's `.github/workflows/publish.yml`.
 - `docs/plans/ci-drafts/scalawiki/anonymous-tests.diff`: scalawiki's tests made anonymous, and the live `WlmUaListsSpec` behind `-Dscalawiki.live=true` (see "Anonymous Wikimedia access").
-- `docs/plans/ci-drafts/wlxjury/consume-scalawiki-package.diff`: wlxjury's `build.sbt` once `0.7.0-M1` exists, relative to [55].
+- `docs/plans/ci-drafts/wlxjury/consume-scalawiki-package.diff`: wlxjury's `build.sbt` once `0.7.0-M1` exists, relative to [55] (applied in A5, 2026-12-18).
 
 ## Anonymous Wikimedia access (added 2026-11-03)
 
@@ -347,9 +348,10 @@ The two scalawiki diffs (`publishing.diff`, `anonymous-tests.diff`) both change 
 - **A1.** Done: PR [55] on top of the stack (approved decision).
 - **A2.** Watch the first runs. Fix runner-only failures: Docker API version, tmpfs, encoding, timing-sensitive specs. Re-measure the times in this plan.
 - **A3.** In scalawiki, a branch from `page-categories` with `publishing.diff` and `publish.yml`. Remove `appveyor.yml` there; optionally remove the dead Bintray and JCenter resolvers from `Dependencies.scala`.
-  - Verify locally with `sbt dynverAssertTagVersion` (it should fail on an untagged commit), `show scalawiki-core/version` and `publishLocal`, run in a scratch clone so `~/.ivy2/local` keeps the developers' snapshot.
+  - Verify locally with `sbt dynverAssertTagVersion` (it should fail on an untagged commit), `show scalawiki-core/version` and `publishLocal`, run in a scratch clone so `~/.ivy2/local` keeps the developers' snapshot. *Correction (2026-12-18):* `dynverAssertTagVersion` is not a key in sbt-dynver 5.1.0; check `scalawiki-core/version` and `isSnapshot` instead (see "Publishing").
 - **A4.** After U5: test the cross-repository read with a throwaway `workflow_dispatch` workflow in wlxjury. With `permissions: packages: read` and the token in the step's environment (`env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`: the permission alone doesn't expose it to commands) it should run `curl -fsSI -u "x:$GITHUB_TOKEN" https://maven.pkg.github.com/UkrainianWiki/scalawiki/org/scalawiki/scalawiki-core_2.13/0.7.0-M1/scalawiki-core_2.13-0.7.0-M1.pom`. Record the result here.
-- **A5.** If A4 passes:
+  - **Result (2026-12-18): passed.** A throwaway workflow in wlxjury (run 50320949303, its branch deleted since) with `permissions: packages: read` and `env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` got HTTP 200 for scalawiki-core's POM, scalawiki-wlx's jar and http-extensions' POM of `0.7.0-M1` with `curl -u "x:$GITHUB_TOKEN"`; without a token the registry answers 401. So wlxjury's own `GITHUB_TOKEN` reads the public cross-repository package, and no package-access setting was needed. U6's packages are public and linked to `UkrainianWiki/scalawiki`.
+- **A5.** If A4 passes. **Done** (2026-12-18) by PR #489 (branch `feature/scalawiki-package`), with the release `0.7.0` (published after `0.7.0-M1` the same day) as `ScalawikiVersion`'s default instead of the diff's `0.7.0-M1`, so the same PR pins wlxjury to `0.7.0`: `build.sbt` as the diff (the token taken from the first non-empty of `GITHUB_PACKAGES_TOKEN` and `GITHUB_TOKEN`), `packages: read` and the token in every sbt step of `ci.yml`, `browser.yml`, `compose.yml`, `coverage.yml`, `deployment.yml` and `integration.yml` (the fixture server's start too, since it runs sbt), the scalawiki action and `project/scalawiki.sha` removed, and the sbt dependency cache keyed without the pin and no longer deleting `~/.ivy2/cache/org.scalawiki`; DEV.md, CLAUDE.md, the integrations and dependencies practices updated.
   - Apply `consume-scalawiki-package.diff`, add `packages: read` to every workflow that uses the scalawiki action and pass the token to each sbt step (`env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`, which `build.sbt`'s credentials read; the permission alone sets no variable), and remove the scalawiki action and `project/scalawiki.sha` (it replaced the workflows' `SCALAWIKI_SHA` on 2026-11-04).
   - Update DEV.md (setup note) and CLAUDE.md (the scalawiki line under "Wikimedia Commons Integration").
 - **A6.** If A4 fails: keep from-source in CI, replacing the pinned SHA with the tag `0.7.0-M1`. Developers still use the package with their PAT. Two things change with it, since the tagged commit has sbt-dynver: the action fetches the tag as a tag (`git fetch --depth 1 <url> refs/tags/0.7.0-M1:refs/tags/0.7.0-M1`; a fetch into `FETCH_HEAD` makes no tag ref, so dynver would publish a `0.0.0+…` version), and wlxjury's `ScalawikiVersion` becomes `0.7.0-M1` (the version line of `consume-scalawiki-package.diff`, without its resolver), so the locally published modules are the ones it asks for.

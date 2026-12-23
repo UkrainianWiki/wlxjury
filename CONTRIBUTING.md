@@ -5,7 +5,7 @@ linked below; this page is the short version.
 
 ## Setup
 
-- Run the app locally: [DEV.md](DEV.md) (JDK 17, sbt, MariaDB, scalawiki's `publishLocal`, the
+- Run the app locally: [DEV.md](DEV.md) (JDK 17, sbt, MariaDB, a token for scalawiki's package, the
   first root account; or docker-compose).
 - What is documented where: [docs/README.md](docs/README.md). The rules never broken, architecture
   and roles: [CLAUDE.md](CLAUDE.md) (notes for AI coding assistants, useful to people too).

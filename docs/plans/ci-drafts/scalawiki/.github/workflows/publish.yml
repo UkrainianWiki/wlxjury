@@ -41,6 +41,9 @@ jobs:
         # dynverAssertTagVersion only checks that the version comes from a tag: with two tags on
         # one commit, git describe may pick the other one. So the version must equal the pushed
         # tag, and not be a snapshot (a dirty tree or commits after the tag): never publish one.
+        # Correction (2026-12-18): dynverAssertTagVersion is not a key in sbt-dynver 5.1.0 ("Not a
+        # valid key"), so the line below fails; scalawiki's real publish.yml leaves it out and
+        # checks only that scalawiki-core/version equals the tag and isSnapshot is false.
         env:
           TAG: ${{ github.ref_name }}
         run: |
