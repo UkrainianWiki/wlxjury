@@ -380,7 +380,8 @@ account per email), a live series' name (`Unique.name`), a cast's emails (`Authz
 Unique.tag())`), a value the app looks up among every account (a wiki account, `Unique.name("Shared Wiki")`,
 `WikiTakenPanelSpec`), each made in the example, not once for the spec; and a file's Commons page
 id (`images.page_id`, the file's key, from Wikimedia, not the database) from `Unique.pageIds(n)`
-(`TestData.newFiles(n)`), or a file shared read-only by the spec's examples. The shared builders do so: `TestDb.newContests(n)` / `newContest()`,
+(`TestData.newFiles(n)`), or a file shared read-only by the spec's examples. The shared builders do so:
+`TestDb.newContests(n)` / `newContest()`,
 `Fixtures.adminContest(contests = n)` (its admin, root and jurors at unique emails), `verifiedRoot`,
 `TestData.createUser`, `createRoot`, `newFiles`, `TestDb.contestUser` / `createUsers` (`email<i>-<n>`),
 and `RoundPhaseFixtures.phaseContest` (its emails, root, series and grants; its page ids are
