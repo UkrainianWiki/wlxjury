@@ -820,9 +820,13 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
 - **the lock and concurrency specs:** a lock spec's wait as root (`LockWaits`), threads, executors, futures
   and latches of the spec's own, another request on a thread (`AnotherRequest`), a connection outside the pools
   (`DriverManager`): what one transaction waits for, another spec's would change. Threads count only in a spec
-  on the database (its code reaches it, or it extends a shared base): a spec off the database whose threads,
-  ports, files and fakes are its own (`LocalImageCacheServiceSpec`, `ProvidersSpec`, `FakesRegistrySpec`) waits
-  on nothing another spec holds, and runs beside the others;
+  on the database (it extends a shared base, or its code or the app code it calls reaches the database, see the
+  guard below): a spec off the database whose threads, ports, files and fakes are its own (`ProvidersSpec`,
+  `CommonsLoginSpec`, `FakesRegistrySpec`) waits on nothing another spec holds, and runs beside the others. A spec
+  off the database calls no app service that reaches it (reviewers check what the guard can't follow);
+  `LocalImageCacheServiceSpec` stays in the group: its service reads the database (each example that reaches a
+  read overrides it, which the scan can't see), and it decodes images of up to 4000×3000, 48 MB each, two at a
+  time, in a fork's 384 MB heap;
 - **DDL and table locks:** a DDL statement waits on the metadata lock of every open transaction that read its
   table, and every later statement on that table queues behind it; DDL also commits implicitly;
 - **the whole server's state:** the commit-visibility specs and every `ReadOnlyFixtureSpec` (its write check
@@ -862,7 +866,9 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   specs, `RegionCountCacheSpec` and `RoundImageCountsSpec`, which empty them, count their loads of fixed keys and set
   `RegionCountCache`'s clock: another spec's example start empties the cache between two of their reads, a hit then
   a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `SpecGateSpec`, which
-  checks that it, a spec of the group, holds the JVM's gate alone. (`JobFollowUpSpec`, whose follow-ups read
+  checks that it, a spec of the group, holds the JVM's gate alone; and `ExamplesAtOnceRunSpec`, whose two examples
+  meet at a barrier: they need two of specs2's threads at once, which other specs' examples in flight could hold
+  past its 10 s wait. (`JobFollowUpSpec`, whose follow-ups read
   every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
   scoped instead (§2.1a; a search that reads every account searches for a word of the example's own, in its
   accounts' names: `AccountSearchSpec`); a spec whose can't cleans before each example and joins the group by that
@@ -921,13 +927,20 @@ whose JVM-wide hooks keep each block's own: only `LogCapture.everyThread` is a h
 - on a reason that isn't a one-line string literal.
 
 DDL counts as a string constant that starts a DDL statement, and threads as above, only in a spec on the
-database: one whose code reaches it or that extends a shared base (a parser's input or a pure spec's own
-executors don't). Its self-tests: facilities found in named real specs (a lock spec, a DDL spec, a
+database (a parser's input or a pure spec's own executors don't): one that extends a shared base, whose code
+calls or uses a database API or a shared base or fixture (`CsrfTestApp.withCsrfApp`, `SharedTestDb`; an object
+named, as an initializer names a mapper's, is not), or whose calls into the app reach code that does database
+work there (a call that takes a session, `PoolTxRunner`, JDBC, ScalikeJDBC's connections, sessions and
+statements; an object's constants and initializer are not). The scan follows the app's calls as far as they go
+statically: a call through an interface (a repository trait) or dispatched to an override isn't followed, so a
+spec off the database calls no app service that reaches the database, and its reviewers check that. The hit
+names why the spec is on the database. Its self-tests: facilities found in named real specs (a lock spec, a DDL spec, a
 `ReadOnlyFixtureSpec` through its base, a fixture object's cleanup, a capture of every thread, a statement listener,
 a reset of logback, and specs on the scoped captures alone not flagged) and every facility in some spec; the
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
 an object or a class made, the shared app and DDL text without a database not flagged, threads without a
-database not flagged and on a database base flagged, and the reason's checks.
+database not flagged, and flagged on a database base, beside a call into a shared fixture and beside an app
+service whose code reaches the database two calls in, and the reason's checks.
 
 **2.7a A spec says `sequential`, or why its examples may run at once** (enforced; the explicit-sessions plan's
 `parallel-specs`, `play-sequential`). specs2 runs a spec's examples at once unless the spec or a test class it
@@ -1253,7 +1266,8 @@ Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
   `GuiceApplicationBuilder` (`AllowedHostsSpec`, `MigrationOrderSpec`, `ConnectionPoolConfigSpec`,
   `SchemaBaselineSpec`, `LocalImageCacheServiceDockerSpec`) keeps production's sources, and only the
   bots refuse there, without the scope's check; a spec on `AppSpec` without the shared database has no
-  scope either; `LocalImageCacheService`s a spec makes itself download from wherever their config says.
+  scope either; `LocalImageCacheService`s a spec makes itself download from wherever their config says
+  (`LocalImageCacheServiceSpec`'s point at the loopback: its own server, or a port nothing listens on).
   Only `-Dintegration=true` or `-Ddocker.tests=true` (`LiveWikimedia.Flags`) let the live sources, bots
   and downloads through: JVM-wide, while the flag is set, for the whole run (the flagged runs carry only
   the live specs above; `SharedWikimediaSpec` skips itself there); anonymous as ever (§5.1).
