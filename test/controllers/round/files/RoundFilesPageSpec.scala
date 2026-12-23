@@ -21,7 +21,7 @@ import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures, Unique}
+import testkit.{RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 
 import java.net.{URLDecoder, URLEncoder}
 import java.nio.charset.StandardCharsets
@@ -42,7 +42,7 @@ import scala.jdk.CollectionConverters._
   * applied: its jobs here run inline and leave no change to show) and the job status's way on (`data-done-url`: shown
   * only while a job runs). Both are built with the page's filter (`RoundOrigin.link`, `statsAfter` with `addTo`).
   */
-class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   private def signed(who: Who, base: FakeRequest[AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken

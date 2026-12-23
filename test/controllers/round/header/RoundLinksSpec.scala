@@ -10,7 +10,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, RoundFormSource, Unique}
+import testkit.{RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -19,7 +19,7 @@ import scala.concurrent.Future
   * nothing for a round with neither; its admins and organizers see them (Edit round is the admins'), a
   * juror gets no organiser page.
   */
-class RoundLinksSpec extends AppDbSpec {
+class RoundLinksSpec extends ScopedAppDbSpec {
 
   /** The contest, its rounds and its accounts by name ("admin", "organizer", "juror"). */
   private final case class Fx(contest: ContestJury, rounds: Seq[Round], users: Map[String, User]) {

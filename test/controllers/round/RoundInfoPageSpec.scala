@@ -15,7 +15,7 @@ import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, 
 import services.jobs.{JobJdbc, NewJob}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
 import views.RoundInfoRows
 
 import scala.concurrent.Future
@@ -30,7 +30,7 @@ import scala.jdk.CollectionConverters._
   * organizer: the 403 page; signed out: the sign-in page; a missing round: 404. Its old address `…/info` redirects
   * (`RoundRulesPageSpec`). The report's inventory has a row of it per element of the old page.
   */
-class RoundInfoPageSpec extends AppDbSpec {
+class RoundInfoPageSpec extends ScopedAppDbSpec {
 
   private def member(email: String, role: String, contest: Long): User =
     TestData.createAccount(User(email, email, None, Set(role), Some("hash"), Some(contest)))

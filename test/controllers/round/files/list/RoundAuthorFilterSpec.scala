@@ -12,7 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -24,14 +24,13 @@ import scala.jdk.CollectionConverters._
   * links of round pages opening the round's list; for jurors `author=` silently ignored
   * everywhere, with no author in any page; and the refusals, which are the gallery's as without it.
   */
-class RoundAuthorFilterSpec extends AppDbSpec {
+class RoundAuthorFilterSpec extends ScopedAppDbSpec {
 
   private val A = "O'Brien"
   private val Q = "author=" + URLEncoder.encode(A, UTF_8) // author=O%27Brien
-  private val M = "07-101-0001"
 
   private case class Fixture(contest: ContestJury, round: Round, juror: User, juror2: User, organizer: User,
-      admin: User, otherOrganizer: User, root: User, base: Long) {
+      admin: User, otherOrganizer: User, root: User, base: Long, m: String) {
     def list(view: String, user: Long, query: String = ""): String =
       s"/$view/round/${round.getId}/user/$user/page/1$query"
     def gallery(user: Long, query: String = ""): String = list("gallery", user, query)
@@ -51,7 +50,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
   }
 
   /** A contest of monuments with an open yes/no round, its files 1 to 7 ([[Fixture.p]]). Authors: 1, 2, 3 and 7 by [[A]], 4 by
-    * "o'brien" (another author: case counts), 5 by "Ivan", 6 by nobody. Monument [[M]] (a row in
+    * "o'brien" (another author: case counts), 5 by "Ivan", 6 by nobody. Monument [[Fixture.m]] (a row in
     * the monument list): 1, 2, 4, 5, 7; 3 of 07-101-0002. The juror's votes: 1 unrated, 2 selected,
     * 3, 4, 5, 6 unrated; the second juror's: 1 and 7 unrated. A comment on 3 in the contest. The
     * contest's category has all seven files (its authors list). Another contest has an organizer of
@@ -67,9 +66,12 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     val otherOrganizer = user("orgb", "organizer", Some(other))
     val root = user("root", "root", None)
     sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
-    TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
+    // the example's own monument of region 07 (monument.id is unique, its upsert the whole JVM's), not another spec's
+    // 07-101-0001, sorted as it was before 07-101-0002 and 07-101-9999
+    val m = s"07-101-0001-${Unique.next()}"
+    TestData.insertMonuments(Seq(Monument(page = "Lists", id = m, name = "Castle")))
     val authors = Map(1L -> A, 2L -> A, 3L -> A, 7L -> A, 4L -> "o'brien", 5L -> "Ivan")
-    val monuments = Map(1L -> M, 2L -> M, 4L -> M, 5L -> M, 7L -> M, 3L -> "07-101-0002")
+    val monuments = Map(1L -> m, 2L -> m, 4L -> m, 5L -> m, 7L -> m, 3L -> "07-101-0002")
     val base = Unique.pageIds(7).head - 1
     val images = (1L to 7L).map(id =>
       id -> Image(base + id, s"File:Image${base + id}.jpg", None, None, 640, 480, monuments.get(id),
@@ -83,7 +85,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
       votes(juror, 1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0) ++ votes(juror2, 1L -> 0, 7L -> 0))
     TestData.addToContestCategory(contest.getId, images.values.toSeq.sortBy(_.pageId))
     TestData.insertComment(juror.getId, "juror", round.getId, contest.id, base + 3, "a comment")
-    Fixture(contest, round, juror, juror2, organizer, admin, otherOrganizer, root, base)
+    Fixture(contest, round, juror, juror2, organizer, admin, otherOrganizer, root, base, m)
   }
 
   private def get(path: String, user: User, script: Boolean = false)(implicit app: Application): Future[Result] =
@@ -169,15 +171,15 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         ofJuror must contain(f.gallery(f.juror.getId, s"?filter=unrated&amp;$Q&amp;sort=file"))
         files(page(f.gallery(f.juror.getId, s"?filter=unrated&$Q&sort=file"), f.organizer)) === List(1L, 3L)
         // with the monument: 1 and 2 (3 is of another monument)
-        val both = page(f.gallery(f.juror.getId, s"?$Q&monument=$M&sort=file"), f.organizer)
+        val both = page(f.gallery(f.juror.getId, s"?$Q&monument=${f.m}&sort=file"), f.organizer)
         files(both) === List(1L, 2L)
         both must contain("""id="monument-filter"""")
         // both chips in the filter group, the monument's first
         Jsoup.parse(both).select(".wlx-nav-filters .wlx-filter-chip .wlx-chip-text").eachText.toArray.toSeq ===
-          Seq("Monument: " + M, "Author: O'Brien")
+          Seq("Monument: " + f.m, "Author: O'Brien")
         // with comments: 3 only; all three: none
         files(page(f.gallery(f.juror.getId, s"?$Q&comments=1&sort=file"), f.organizer)) === List(3L)
-        files(page(f.gallery(f.juror.getId, s"?$Q&monument=$M&comments=1&sort=file"), f.organizer)) === Nil
+        files(page(f.gallery(f.juror.getId, s"?$Q&monument=${f.m}&comments=1&sort=file"), f.organizer)) === Nil
         // the region menu stays, its regions counted within the author
         val regions =
           contentAsJson(get(s"/regions/round/${f.round.getId}/user/0/region/all?$Q", f.organizer, script = true))
@@ -328,7 +330,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         val authors = Map(1L -> A, 2L -> A, 5L -> "Ivan")
         TestData.insertVotes(Seq(1L, 2L, 5L).map(id =>
           Vote(
-            Image(f.p(id), s"File:${f.title(id)}", None, None, 640, 480, if (id == 3L) Some("07-101-0002") else Some(M),
+            Image(f.p(id), s"File:${f.title(id)}", None, None, 640, 480, if (id == 3L) Some("07-101-0002") else Some(f.m),
               author = authors.get(id)),
             u, f.round, 0)))
         val plain = page(f.gallery(u.getId, "?sort=file"), u)

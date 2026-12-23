@@ -11,7 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.SignIn._
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 
 import java.util.regex.Pattern
 import scala.concurrent.Future
@@ -23,7 +23,7 @@ import scala.jdk.CollectionConverters._
   * rules, Matching files, Jurors and voting, Statistics) of a round in every phase, as its contest's admin and as
   * root, who see the most of a page's refusals and notes.
   */
-class RoundLabelPagesSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundLabelPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   private val Name = "Finale"
 

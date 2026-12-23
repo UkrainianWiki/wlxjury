@@ -6,12 +6,12 @@ import org.intracer.wmua.Image
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.RoundSourceSnapshot
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AppDbSpecBase, RoundPhaseFixtures}
 
 /** List versions written as a round's fill leaves them, for the specs of Matching files' lines tab
   * ([[RoundFilesLinesSpec]], [[RoundFilesStatementsSpec]]).
   */
-trait RoundListVersions { self: AppDbSpec with RoundPhaseFixtures =>
+trait RoundListVersions { self: AppDbSpecBase with RoundPhaseFixtures =>
 
   import RoundListVersions.L
 

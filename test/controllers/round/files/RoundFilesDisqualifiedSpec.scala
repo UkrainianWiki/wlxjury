@@ -28,7 +28,7 @@ import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, AuthzCast, RoundPhaseFixtures, Unique}
+import testkit.{AuthzCast, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 import views.{HelpLinksCheck, Plural, RoundLabel}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -46,7 +46,7 @@ import scala.jdk.CollectionConverters._
   * The tab's statements per GET are [[RoundFilesDisqualifiedStatementsSpec]]'s; its Disqualify on an open round with
   * the jobs in the background, [[RoundFilesDisqualifiedJobSpec]]'s.
   */
-class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with RoundFilesDisqualifiedFixture {
+class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures with RoundFilesDisqualifiedFixture {
 
   private def requalify(r: Long) = s"/admin/rounds/$r/conflicts/requalify"
 
@@ -462,14 +462,14 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with 
           (redirectLocation(again2) must beSome(landing)) and
           // not "0 files disqualified": nothing changed, and why, whichever of the two it is
           (flash(again2).get("error") must beSome(staleText)) and (flash(again2).get("success") must beNone) and
-          (disqualified(round) === Seq(fx.p(2))) and
           (redirectLocation(staleRequalify) must beSome(landing)) and
           (flash(staleRequalify).get("error") must beSome(
             "Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
           (flash(staleRequalify).get("success") must beNone) and
           (redirectLocation(tooMany) must beSome(landing)) and
           (flash(tooMany).get("error") must beSome("Invalid value")) and
-          (voted(round) === Set(fx.p(1), fx.p(3)))
+          // read once every request above has answered: none of them changed the round's files
+          (disqualified(round) === Seq(fx.p(2))) and (voted(round) === Set(fx.p(1), fx.p(3)))
       }
     }
 

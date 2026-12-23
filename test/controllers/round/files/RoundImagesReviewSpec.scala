@@ -14,7 +14,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -25,7 +25,7 @@ import scala.concurrent.Future
   * JSON 401. Jurors never see a round in review: its gallery, large view and votes are refused, and
   * the round is in no menu of theirs. The new-round form makes one (always held in review).
   */
-class RoundImagesReviewSpec extends AppDbSpec {
+class RoundImagesReviewSpec extends ScopedAppDbSpec {
 
   /** The example's cast, its contest's round in review and the other contest's round, the juror and the files. */
   private final case class Fx(cast: AuthzCast, round: Round, other: Round, juror: User, files: Seq[Image]) {
@@ -72,7 +72,7 @@ class RoundImagesReviewSpec extends AppDbSpec {
 
   private def votes(r: Long): Int = VoteJdbc.byRound(r).size
   private def jobs(r: Long): Int =
-    sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.int(1)).single().getOrElse(0)
+    sql"SELECT COUNT(*) FROM job WHERE subject_type = 'round' AND subject_id = $r".map(_.int(1)).single().getOrElse(0)
 
   "the review page" should {
 
@@ -218,7 +218,12 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val otherJobs = jobs(other.getId)
         (status(post(app, Some(fx.email("root")), distribute(round.getId))) === SEE_OTHER) and
           (Round.findById(round.getId).get.openToJurors must beTrue) and
-          { post(app, Some(fx.email("root")), distribute(other.getId)); jobs(other.getId) === otherJobs }
+          {
+            // answered before the jobs are counted: a refusal that queued one is seen
+            val refused = post(app, Some(fx.email("root")), distribute(other.getId))
+            (status(refused) === SEE_OTHER) and (flash(refused).get("error") must beSome) and
+              (jobs(other.getId) === otherJobs)
+          }
       }
     }
 

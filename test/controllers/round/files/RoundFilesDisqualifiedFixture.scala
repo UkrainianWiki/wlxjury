@@ -16,7 +16,7 @@ import services.jobs.{Job, JobJdbc}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData.member
-import testkit.{AppDbSpec, AuthzCast, RoundPhaseFixtures, TestData, Unique}
+import testkit.{AppDbSpecBase, AuthzCast, RoundPhaseFixtures, TestData, Unique}
 
 import scala.concurrent.Future
 
@@ -26,7 +26,7 @@ import scala.concurrent.Future
   * another contest with its own admin and round; root. Its accounts are the cast's, and those the examples add are
   * named as the cast's are ([[Fx.email]]).
   */
-trait RoundFilesDisqualifiedFixture { this: AppDbSpec with RoundPhaseFixtures =>
+trait RoundFilesDisqualifiedFixture { this: AppDbSpecBase with RoundPhaseFixtures =>
 
   /** The example's cast, the contest's round and the other contest's, and the page ids of files 1 to 5 (setUp makes
     * the first three, an example that needs 4 or 5 makes them).

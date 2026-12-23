@@ -345,6 +345,16 @@ object SharedTestDb {
     */
   def poolSize(specsInFlight: Int): Int = math.max(MinPoolSize, TestForks.specs2Threads(specsInFlight) + PoolMargin)
 
+  /** The shared pool's size in this JVM: [[poolSize]] for the specs in flight, unless `-Dwlxjury.test.pool-size=N` on
+    * sbt's command line (build.sbt forwards it) sets it, for measuring another pool rule (the explicit-sessions plan's
+    * `parallel-specs`, package 3: an app's examples at once borrow on the app's dispatchers too, testing practices §2.4).
+    * Off by default.
+    */
+  def sharedPoolSize: Int =
+    sys.props.get(PoolSizeProperty).flatMap(_.toIntOption).filter(_ > 0).getOrElse(poolSize(SpecGate.specsInFlight))
+
+  val PoolSizeProperty = "wlxjury.test.pool-size"
+
   /** The shared pool's size one spec at a time, and its margin above specs2's threads ([[poolSize]]). */
   val MinPoolSize = 8
   val PoolMargin = 4
@@ -362,7 +372,7 @@ object SharedTestDb {
     */
   private def registerPools(): Unit = {
     val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2,
-      maximumPoolSize = poolSize(SpecGate.specsInFlight), refuseNested = true)
+      maximumPoolSize = sharedPoolSize, refuseNested = true)
     ConnectionPool.singleton(registered)
     pool = registered
     PoolPeak.start(() => Option(pool))

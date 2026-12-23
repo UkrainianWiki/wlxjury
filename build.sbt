@@ -656,10 +656,11 @@ Test / scalacOptions ++= testUnusedPrivates
 Gatling / scalacOptions ~= (_.filterNot(testUnusedPrivates.contains))
 // Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec),
 // -Dwlxjury.test.mariadb-image (SharedTestDb.Image), -Dwlxjury.test.mariadb-args (db.scalikejdbc.MariaDbProfile)
-// -Dwlxjury.test.db-direct (db.TestDbAddress) and -Dwlxjury.test.pool-peak (db.scalikejdbc.PoolPeak) to the forked test JVM
+// -Dwlxjury.test.db-direct (db.TestDbAddress), -Dwlxjury.test.pool-peak (db.scalikejdbc.PoolPeak) and
+// -Dwlxjury.test.pool-size (SharedTestDb.sharedPoolSize) to the forked test JVM
 Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "import.scale", "import.latencyMs",
   "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args", "wlxjury.test.db-direct",
-  "wlxjury.test.pool-peak").flatMap {
+  "wlxjury.test.pool-peak", "wlxjury.test.pool-size").flatMap {
   key =>
     sys.props.get(key).map(v => s"-D$key=$v")
 }

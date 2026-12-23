@@ -3,7 +3,9 @@ package db.scalikejdbc
 import com.zaxxer.hikari.{HikariConfig, HikariDataSource}
 import scalikejdbc.{DataSourceCloser, DataSourceConnectionPool}
 
+import java.lang.reflect.{InvocationHandler, InvocationTargetException, Method, Proxy}
 import java.sql.Connection
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 
 /** A HikariCP pool as ScalikeJDBC's pool, for the tests and tools that register their own pool
   * (SharedTestDb, the Gatling setups, WritePathStress): production's pool is Play's HikariCP
@@ -26,6 +28,11 @@ import java.sql.Connection
   * would hold two of the pool's ([[NestedBorrows]]; testing practices §2.4a). Production's pool
   * (Play's) doesn't check, nor do the Gatling setups' and `WritePathStress`'s pools, which measure
   * what production does (performance practices §1).
+  *
+  * With `refuseNested`, each borrowed connection is also counted for its thread until it is closed
+  * ([[HikariTestPool.heldOnThread]]): `testkit.ScopedAppDbSpec` refuses an example's call of the app while its thread holds one
+  * (its request would borrow a second on the app's threads, testing practices §2.4a), and [[PoolPeak]] counts the
+  * holders by thread.
   */
 final class HikariTestPool private (val hikari: HikariDataSource, refuseNested: Boolean)
     extends DataSourceConnectionPool(hikari, closer = new DataSourceCloser { def close(): Unit = hikari.close() }) {
@@ -34,7 +41,12 @@ final class HikariTestPool private (val hikari: HikariDataSource, refuseNested: 
 
   override def borrow(): Connection = {
     if (refuseNested && OpenSessions.isOpen) throw NestedBorrows.refusal()
-    super.borrow()
+    if (refuseNested) {
+      val start = System.nanoTime()
+      val conn = super.borrow()
+      PoolPeak.waited(System.nanoTime() - start)
+      HikariTestPool.counted(conn)
+    } else super.borrow()
   }
 
   override def numActive: Int = mx.fold(0)(_.getActiveConnections)
@@ -45,6 +57,40 @@ final class HikariTestPool private (val hikari: HikariDataSource, refuseNested: 
 }
 
 object HikariTestPool {
+
+  /** The connections of the specs' pools (`refuseNested`) each thread holds: borrowed, not yet closed. */
+  private val held: ThreadLocal[AtomicInteger] = ThreadLocal.withInitial(() => new AtomicInteger)
+
+  /** The connections of the specs' pools (`refuseNested`) the current thread holds: borrowed and not yet closed (the
+    * statements of an auto session each borrow and close one; a transaction or a read holds one to its end).
+    */
+  def heldOnThread: Int = held.get().get()
+
+  /** `conn`, counted for the current thread until its first `close` ([[heldOnThread]], [[PoolPeak]]): a proxy of
+    * `java.sql.Connection` that passes every other call on. Its `equals` and `hashCode` are its own identity's.
+    */
+  private def counted(conn: Connection): Connection = {
+    val count = held.get()
+    val thread = Thread.currentThread()
+    count.incrementAndGet()
+    val token = PoolPeak.borrowed(thread)
+    val closed = new AtomicBoolean(false)
+    val handler = new InvocationHandler {
+      def invoke(proxy: AnyRef, method: Method, args: Array[AnyRef]): AnyRef = method.getName match {
+        case "equals" if method.getParameterCount == 1   => Boolean.box(proxy eq args(0))
+        case "hashCode" if method.getParameterCount == 0 => Int.box(System.identityHashCode(proxy))
+        case name                                        =>
+          if (name == "close" && method.getParameterCount == 0 && closed.compareAndSet(false, true)) {
+            count.decrementAndGet()
+            PoolPeak.returned(thread, token)
+          }
+          try method.invoke(conn, (if (args == null) Array.empty[AnyRef] else args): _*)
+          catch { case e: InvocationTargetException => throw e.getCause }
+      }
+    }
+    Proxy.newProxyInstance(classOf[Connection].getClassLoader, Array(classOf[Connection]), handler)
+      .asInstanceOf[Connection]
+  }
 
   /** Production's isolation (db.default.hikaricp.transactionIsolation). */
   val ReadCommitted = "TRANSACTION_READ_COMMITTED"

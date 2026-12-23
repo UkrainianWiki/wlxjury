@@ -15,7 +15,7 @@ import play.api.test.FakeRequest
 import scalikejdbc.{DB, SQL}
 import services.distribution.RoundRebalanceHandler
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures, Unique}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 import views.RoundLabel
 
 import scala.concurrent.Future
@@ -46,7 +46,7 @@ import scala.jdk.CollectionConverters._
   * conflict of interest), a job or a retired contest under a page, a Start pressed; those that only read are
   * [[RoundActionsPagesReadSpec]]'s.
   */
-class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundActionsPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   import RoundActionsPages.{formPath, headerOf, pauseForms, wired}
 

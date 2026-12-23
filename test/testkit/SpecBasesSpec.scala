@@ -5,12 +5,13 @@ import security.SourceScan
 import security.SourceScan.Source
 
 /** A spec on the shared test database extends a base of `testkit` ([[DbSpec]] or [[ScopedDbSpec]], [[RollbackDbSpec]]
-  * or [[ScopedRollbackDbSpec]], [[AppDbSpec]], [[ReadOnlyFixtureSpec]], or [[AppSpec]] with `PlayTestDb`), not the raw
-  * `Specification` or `PlaySpecification` with the database's traits mixed in (testing practices §1.4). The scan
-  * reads every class header under `test/`, line breaks and all, and flags a raw spec that mixes
-  * in `TestDb`, `PlayTestDb` or a trait of the tests' own built on them, or that truncates the
-  * database (`truncateAll()`), which is [[DbSpec]]'s. The bases' file has the raw ones, [[DbSpecBase]] (under
-  * [[DbSpec]] and [[ScopedDbSpec]]) and [[RollbackDbSpecBase]] (under [[RollbackDbSpec]] and [[ScopedRollbackDbSpec]]).
+  * or [[ScopedRollbackDbSpec]], [[AppDbSpec]] or [[ScopedAppDbSpec]], [[ReadOnlyFixtureSpec]], or [[AppSpec]] with
+  * `PlayTestDb`), not the raw `Specification` or `PlaySpecification` with the database's traits mixed in (testing
+  * practices §1.4). The scan reads every class header under `test/`, line breaks and all, and flags a raw spec that
+  * mixes in `TestDb`, `PlayTestDb` or a trait of the tests' own built on them, or that truncates the
+  * database (`truncateAll()`), which is [[DbSpec]]'s. The bases' files have the raw ones, [[DbSpecBase]] (under
+  * [[DbSpec]] and [[ScopedDbSpec]]) and [[RollbackDbSpecBase]] (under [[RollbackDbSpec]] and [[ScopedRollbackDbSpec]])
+  * in `DbSpec.scala`, [[AppDbSpecBase]] (under [[AppDbSpec]] and [[ScopedAppDbSpec]]) in `AppSpec.scala`.
   */
 class SpecBasesSpec extends Specification {
   sequential
@@ -26,10 +27,11 @@ class SpecBasesSpec extends Specification {
     }
 
     "be found by the scan: the bases are its hits in the real sources (it is not vacuous)" in {
-      val bases = SpecBasesSpec.rawHits(sources).filter(_.path == SpecBasesSpec.BasesFile)
+      val bases = SpecBasesSpec.rawHits(sources).filter(h => SpecBasesSpec.BasesFiles.contains(h.path))
       bases.map(h => h.name -> h.why) must contain(exactly(
         "DbSpecBase" -> "mixes in TestDb",
-        "RollbackDbSpecBase" -> "mixes in TestDb"
+        "RollbackDbSpecBase" -> "mixes in TestDb",
+        "AppDbSpecBase" -> "mixes in PlayTestDb"
       ))
       SpecBasesSpec.dbTraits(sources) must contain(allOf("TestDb", "PlayTestDb", "AutoRollbackDb"))
       SpecBasesSpec.headers(sources).count(_.raw) must beGreaterThan(100)
@@ -160,8 +162,8 @@ object SpecBasesSpec {
     }
   }
 
-  /** The raw specs on the database but the bases themselves (`testkit`'s `DbSpec.scala`). */
-  private def hits(sources: Seq[Source]): Seq[Hit] = rawHits(sources).filterNot(_.path == BasesFile)
+  /** The raw specs on the database but the bases themselves (`testkit`'s `DbSpec.scala` and `AppSpec.scala`). */
+  private def hits(sources: Seq[Source]): Seq[Hit] = rawHits(sources).filterNot(h => BasesFiles.contains(h.path))
 
-  private val BasesFile = "test/testkit/DbSpec.scala"
+  private val BasesFiles = Set("test/testkit/DbSpec.scala", "test/testkit/AppSpec.scala")
 }
