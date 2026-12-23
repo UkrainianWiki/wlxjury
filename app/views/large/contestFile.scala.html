@@ -90,10 +90,10 @@
                                     <a class="wlx-box-link" href="@view.largeUrl(thumb.image.pageId)" title="@thumb.image.title">
                                         @* an image's or a video's thumbnail; a video's with its mark *@
                                         @defining(if (thumb.deletedAt.isDefined) Global.cachedSrcSet(thumb.image, Global.thumbSizeX, Global.thumbSizeY)
-                                                  else Global.srcSet(thumb.image, Global.thumbSizeX, Global.thumbSizeY)) { srcset =>
+                                                  else Global.srcSet(thumb.image, Global.thumbSizeX, Global.thumbSizeY, view.thumbSizes)) { srcset =>
                                         <img class="cropped" loading="lazy" decoding="async" alt="@if(thumb.image.isVideo) {@Messages("video"): }@thumb.image.title"
                                             @for((width, height) <- Global.thumbBox(thumb.image, Global.thumbSizeX, Global.thumbSizeY)) {width="@width" height="@height"}
-                                            src="@Global.resizeTo(thumb.image, Global.thumbSizeX, Global.thumbSizeY)"
+                                            src="@Global.resizeTo(thumb.image, Global.thumbSizeX, Global.thumbSizeY, view.thumbSizesOf(thumb.deletedAt.isDefined))"
                                             @if(srcset.nonEmpty) {srcset="@srcset"}
                                             data-failed-mark="thumb">
                                         }

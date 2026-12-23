@@ -1,6 +1,7 @@
 package services
 package images
 
+import LocalImageCacheService.Download
 import com.typesafe.config.ConfigFactory
 import controllers.Global
 import org.apache.pekko.actor.ActorSystem
@@ -662,7 +663,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val tmpDir = Files.createTempDirectory("round-cache-test").toFile
       // a round with no files, not the database's round 7
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
-        override private[services] def roundImages(roundId: Long) = Nil
+        override private[services] def roundDownload(contestId: Long, roundId: Long) = Download(Nil, ThumbSizes.Legacy)
       }
       Await.result(svc.unusedSizesCleanedUp, 30.seconds)
 
@@ -701,7 +702,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     "stop running, as failed, when the image query throws" in {
       val tmpDir = Files.createTempDirectory("contest-cache-query").toFile
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
-        override private[services] def contestImages(contestId: Long) = throw new IllegalStateException("no db")
+        override private[services] def contestDownload(contestId: Long) = throw new IllegalStateException("no db")
       }
 
       svc.startDownload(contestId = 5L)
@@ -731,7 +732,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val slow = Promise[Unit]()
       val tasks = new TrackingEc
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system)(tasks) {
-        override private[services] def downloadAndResize(image: Image) =
+        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes) =
           if (image.pageId == 1L) slow.future else throw new IllegalStateException("fails the stream")
       }
 
@@ -753,7 +754,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val tmpDir = Files.createTempDirectory("contest-cache-newer").toFile
       val slow = Promise[Unit]()
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
-        override private[services] def downloadAndResize(image: Image) = slow.future
+        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes) = slow.future
       }
 
       val run = svc.runDownload(8L, Seq(mkImage(1, filename = "Slow.jpg")))
@@ -785,9 +786,10 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     def withImages(images: Seq[Image], cached: Seq[Image])(body: LocalImageCacheService => Unit) = {
       val dir = Files.createTempDirectory("cache-counts").toFile
       val svc = new LocalImageCacheService(mkConfig(dir), system) {
-        override private[services] def contestImages(contestId: Long) = images
-        override private[services] def roundImages(roundId: Long) = images
-        override private[services] def downloadAndResize(image: Image) = Future.unit
+        override private[services] def contestDownload(contestId: Long) = Download(images, ThumbSizes.Legacy)
+        override private[services] def roundDownload(contestId: Long, roundId: Long) =
+          Download(images, ThumbSizes.Legacy)
+        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes) = Future.unit
       }
       Await.result(svc.unusedSizesCleanedUp, 30.seconds)
       for (img <- cached; px <- neededWidths) {
@@ -1662,7 +1664,13 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     /** Runs `body` with a service of an empty cache over a Wikimedia that answers each thumbnail with an image of
       * the width asked for (an original with the file's own), and the paths asked of it.
       */
-    def withSchemes[T](img: Image)(body: (LocalImageCacheService, ConcurrentLinkedQueue[String]) => T): T = {
+    def withSchemes[T](img: Image)(body: (LocalImageCacheService, ConcurrentLinkedQueue[String]) => T): T =
+      withWikimedia(img)((port, paths) => body(mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port)), paths))
+
+    /** Runs `body` with the port of a Wikimedia that answers each thumbnail of `img` with an image of the width asked
+      * for (an original with the file's own), and the paths asked of it.
+      */
+    def withWikimedia[T](img: Image)(body: (Int, ConcurrentLinkedQueue[String]) => T): T = {
       val paths = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
@@ -1674,7 +1682,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         },
         5.seconds
       )
-      try body(mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(binding.localAddress.getPort)), paths)
+      try body(binding.localAddress.getPort, paths)
       finally Await.result(binding.unbind(), 5.seconds)
     }
 
@@ -1707,11 +1715,11 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
 
     "fill the legacy set on a miss on a square file's 250, in both" in {
-      // legacy 120, 180, 240, 250, 375, 500; standard 250, 330, 500, 960
+      // legacy 119, 180, 239, 250, 375, 500 (truncated); standard 250, 330, 500, 960
       val square = mkImage(filename = "Schemes_square.jpg", w = 1000, h = 1000)
       withSchemes(square) { (svc, _) =>
         Await.result(svc.fetchAndCacheAll(square, 250), 30.seconds)
-        awaitFiles(Seq(120, 180, 240, 250, 375, 500).map(svc.localFile(square, _)): _*)
+        awaitFiles(Seq(119, 180, 239, 250, 375, 500).map(svc.localFile(square, _)): _*)
         onDisk(svc, square, Seq(330, 960)) must beEmpty
       }
     }
@@ -1763,6 +1771,32 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
             (svc.allSizesCached(photo) must beFalse) and
             (paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(500))
         }
+      }
+    }
+
+    "be filled by Download images locally at the contest's scheme read with its files, for the contest and a round" in {
+      withWikimedia(photo) { (port, _) =>
+        // a service whose reads give the photo in a standard contest
+        def standard() = new LocalImageCacheService(mkConfig(mkTempDir(), maxAttempts = 1, Some(port)), system) {
+          override private[services] def contestDownload(contestId: Long) = Download(Seq(photo), ThumbSizes.Standard)
+          override private[services] def roundDownload(contestId: Long, roundId: Long) =
+            Download(Seq(photo), ThumbSizes.Standard)
+        }
+        def done(progress: => CacheProgress) = {
+          val deadline = System.currentTimeMillis() + 10000L
+          while ((progress.running || progress.startedAtMs == 0L) && System.currentTimeMillis() < deadline)
+            Thread.sleep(20)
+          progress
+        }
+        val (contest, round) = (standard(), standard())
+        Await.result(contest.unusedSizesCleanedUp, 30.seconds)
+        Await.result(round.unusedSizesCleanedUp, 30.seconds)
+        contest.startDownload(1L)
+        round.startDownloadForRound(contestId = 1L, roundId = 2L)
+        Seq(done(contest.progress(1L)), done(round.progressForRound(2L))).map(p => (p.done, p.errors)) ===
+          Seq((1, 0), (1, 0)) and
+          (onDisk(contest, photo, legacy :+ 250 :+ 330) === Seq(500, 250, 330)) and
+          (onDisk(round, photo, legacy :+ 250 :+ 330) === Seq(500, 250, 330))
       }
     }
   }
@@ -1965,9 +1999,9 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
                 LocalImageCacheService.servedWidths(file).map(px => svc.fetchAndCacheAll(file, px).recover { case _ => () })),
           wide) ++ requested(svc => file => svc.downloadAndResize(file), wide)
       wide.map(f => (f.width, f.height)) === Seq((4000, 3000), (10000, 1000))
-      // 3840 for the legacy set, 500 for the standard one's 250, 330 and 500, 1280 for its panorama width
+      // 3840 for the legacy set, 500 for the standard one's 250, 330 and 500, 960 and 1280 when asked for
       paths.filter(_.contains("Photo_10000x1000")).flatMap(FakeWikimedia.thumbnailWidth).distinct.sorted ===
-        Seq(500, 1280, 3840)
+        Seq(500, 960, 1280, 3840)
       forall(paths)(path => FakeWikimedia.thumbnailWidth(path) must beSome)
     }
 

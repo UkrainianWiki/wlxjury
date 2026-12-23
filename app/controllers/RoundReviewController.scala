@@ -843,7 +843,8 @@ class RoundReviewController @Inject() (
         val chosen = country.filter(_ => countries.isDefined)
         if (chosen.exists(c => !countries.exists(_.has(c)))) Left("error.not.found")
         else Right(ContestFilesView(contest, deletedOnly = false, Some(round), Some(region).filter(_ != "all"),
-          country = chosen, countries = countries, reviewStatus = Some(status), filter = filter, back = back))
+          country = chosen, countries = countries, reviewStatus = Some(status), filter = filter, back = back,
+          thumbSizes = ContestJuryJdbc.thumbSizes(contest.getId)))
       }
 }
 

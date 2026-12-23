@@ -249,6 +249,7 @@ class LargeViewController @Inject() (
               // the file in its list, with the files around it; a file not in the viewer's round (or region), the
               // list's first page
               val list = RoundList.of(round, user, asUserId, region, GalleryView.of(request)).withCountsRead(countsRead)
+                .withThumbSizes
               list.around(pageId).fold[() => Result](() => Redirect(list.pageUrl(1)))(
                 showFile(_, user, list))
           }
