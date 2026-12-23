@@ -750,6 +750,20 @@ from another table's row names the unique key and binds its three columns. Besid
 - **No subquery on `vote` or `vote_aside` in a write.** Whether it is a lookup per row or the whole table read first
   is the optimizer's choice, and in a write its rows are share-locked. Read the keys plainly first, once the locks
   are held, or join in a fixed order (`STRAIGHT_JOIN`).
+- **No subquery on `round_image` in a vote move's statement either: a key lookup, joined.** The restore's check that a
+  row aside is not a disqualified file's was `NOT EXISTS (SELECT 1 FROM round_image dq …)`. On a young table's
+  statistics the server materialized it, a scan of every row of every round, share-locked in the move's `DELETE`, and
+  the restore deadlocked with the sync of other files and with a round's delete (#575). From about 2,000 rows it was
+  a lookup (`unique_subquery`), but nothing pinned that. It is now `LEFT JOIN round_image dq FORCE INDEX (PRIMARY) ON
+  dq.round_id = d.round_id AND dq.page_id = d.page_id AND dq.status = 'dq'` with `dq.round_id IS NULL`
+  (`ImageJdbc.disqualifiedJoin`): one lookup of the row aside's pair through the primary key, at any size. Not in a
+  locking read: `FOR UPDATE` locks every table of its join, which would lock `round_image` for update before
+  `criteria_rate` (§7.1). So the move's locking reads take every row aside of the files, a disqualified file's too.
+  The disqualified pairs are then read plainly through the same lookup, once those rows are locked, and the code leaves
+  them out; a restored file's rows aside in a round where it is disqualified so stay locked for update until the
+  commit. The move's last `DELETE` of the rows aside (`DELETE d … FROM` the rows with the join) still share-locks the
+  one `round_image` row it looks up for each row aside (a multi-table `DELETE` reads its other tables with shared
+  locks, also at READ COMMITTED): after `criteria_rate`, in §7.1's order.
 - **No access by an `IN` list of ids.** A range or a scan by the table's size (90 ids of 153 rows: a scan of an index
   of `vote_aside`, every row locked). Keep the join from the files as the access, the ids as a filter beside it
   (`VoteJdbc.deleteInRound`, and the locking read of a round's votes by their ids, `lockInRoundByIds`). A vote's
@@ -806,7 +820,9 @@ their key (measured: its own votes' rates only, at 5 of 8 up to 499 of 500 votes
 *Checked by:* `QueryPlanSpec`'s vote moves (each statement's access to both tables: the index, the access type and
 the bytes of the key bound, round and file; on files that are in four rounds with three jurors, a small `vote_aside`,
 and an archive and a restore of 1,100 files; a statement that several scenarios run is EXPLAINed for each, with that
-scenario's own files, and a scenario that left no plan of its own move's statements fails by name), `VoteMovesLockSpec` (a juror's vote, a delete and a move of the same
+scenario's own files, and a scenario that left no plan of its own move's statements fails by name; `round_image` in
+the moves' own statements by one lookup of its primary key, round and file bound, never in a subquery, and the
+restore must leave a plan of it), `VoteMovesLockSpec` (a juror's vote, a delete and a move of the same
 file in another round are not blocked by a move held open; nor are the round's other files' votes, or another
 round's rows aside, by an archive or a restore of 1,200 files); `QueryPlanSpec`'s handler locks (each of the
 functions above on the same fixture: one lookup of its own row, no scan, no list as the access) and

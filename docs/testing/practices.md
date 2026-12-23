@@ -1103,10 +1103,13 @@ and InnoDB rolls one back as its victim. A spec's rollback transaction is not ru
 a victim again, so that example fails. Not seen in the runs. Found later (2026-12-23, #575): `RoundImageJdbcSpec`'s sync example failed with `SyncResult(0,1)`, its rows aside
 inserted without an id (§1.9a; 1 in 30 runs of the spec alone, now `TestData.insertAside`); and its deadlock is with a
 restore of another example's file (`DeletedFiles.restore`), whose check that a row aside is not of a disqualified file
-(`ImageJdbc.notDisqualified`, a `NOT EXISTS` on `round_image`) the server runs, on a fork's statistics of a young
-table, as a materialized scan of the whole of `round_image` that share-locks each row in turn (`EXPLAIN`:
-`MATERIALIZED`, `ALL`; one lookup by key, `unique_subquery`, from 2,000 rows), so it waits on another example's
-row: open, the maintainer's decision.
+(`ImageJdbc.notDisqualified`, then a `NOT EXISTS` on `round_image`, now the joined check `disqualifiedJoin`) the server ran, on a fork's statistics of a young
+table, as a materialized scan of the whole of `round_image` that share-locked each row in turn (`EXPLAIN`:
+`MATERIALIZED`, `ALL`; one lookup by key, `unique_subquery`, from 2,000 rows), so it waited on another example's
+row. **Fixed 2026-12-23 in #583** (`restore-plan-pin`): the check is a `LEFT JOIN` through `round_image`'s primary key,
+one lookup for each row aside, and the move's locking reads don't join it (db §7.3a; `QueryPlanSpec` holds it). The
+same probe, master and the branch alternately, one fork: 7 deadlocked examples in 12 runs on master (in 3 of them; 4
+more in 2 runs before), none in 12 on the branch.
 
 **Converted** (package 3): the first `AppDbSpec` package, 20 specs of `controllers.round` (its own pages, `header`,
 `files` and `files.list`), on `ScopedAppDbSpec`: `RoundStartBlockSpec`, `RoundNotDistributedSpec`, `RoundInfoPageSpec`,
@@ -1235,8 +1238,10 @@ MariaDB container (datadir on disk) of its own (`Test / testGrouping`), with no 
 jurors each and a small `vote_aside`, then an archive and a restore of 1,100 files; every statement EXPLAINed with
 the values it ran with in each scenario that ran it (the first of a scenario's runs of it: an archive's first 500
 files), its access to `vote` and to `vote_aside` held to the move's own index with round and file
-bound (no other round's entries, no scan, no subquery, no list of ids, not the round alone); a scenario without a
-plan of its own move's statements fails by name. On the same fixture it checks the locking statements of the jobs
+bound (no other round's entries, no scan, no subquery, no list of ids, not the round alone), and its access to
+`round_image` in the two move functions (the restore's check of a disqualified file's rows aside) to one lookup of its
+primary key, round and file bound, never in a subquery; a scenario without a plan of its own move's statements fails
+by name, and so does a restore without a plan of the move back on `round_image`. On the same fixture it checks the locking statements of the jobs
 that move or remove votes by their ids (`RoundRebalanceHandler`, `RoundImageCheckHandler`: `PlanScenarios.handlerLocks`
 runs their DAO functions on 600 files of a round): `images`, `vote`, `vote_aside`, `criteria_rate` and `round_image`
 each by one lookup of the statement's own row, and every function must have left a plan. The rules on made-up plans, without a database:
