@@ -1565,8 +1565,18 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   the full suite in one fork, then `sbt testDurations`, which writes the file from that run's
   reports, and commit it. Or take a master push's CI run instead of a local one: its `sbt test` job uploads the
   reports (the artifact `test-reports-0-attempt-1`, MariaDB 10.6; `gh run download <run> -n <artifact>`); copy its
-  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-22
-  from a CI run of master `bc1d5162` with the explicit-sessions plan's `parallel-specs` first PR, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs). A stale file only unbalances the forks. The build names no spec but
+  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-23
+  from CI run 51410343507 of master `40205f7f`, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs).
+  **A fork's start in a row:** a report's time is the sum of the spec's examples (for a spec whose examples run
+  at once, more than its wall time), so the first examples in a fork carry the fork's start: the JVM's warm-up and
+  the database's first statements on its first spec, the shared app's start on its first app spec, 5–15 s each in
+  CI. Before committing, look at the first specs of each group in the run (`sbt -Dwlxjury.test.forks=3 "show
+  Test/testGrouping"` with the file the run had) against their times in earlier master runs where they ran later,
+  and give a row the start inflated its time from those runs (the median; for a spec with no such run, its time
+  after another app spec in one fork locally), naming the rows in the PR. Left in, such a row counts as a long
+  spec and its fork gets less of the rest (2026-12-23: `ConnectionPoolConfigSpec` 15.5 → 2.3 s, `GraphQLApiSpec`
+  10.3 → 3.8 s, `SeriesAssignSpec` 8.4 → 1.4 s; the refresh before kept three such rows at 21–22 s, which left
+  the 3 forks 201, 201 and 227 s of the run's times). A stale file only unbalances the forks. The build names no spec but
   `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
   `testOnly`'s filter.
 - **The serial group first:** each group runs its specs of the serial group (§2.7) first, one after another,
