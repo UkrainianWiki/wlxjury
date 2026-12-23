@@ -352,7 +352,7 @@ class SourcePreviewSpec extends DbSpec {
       sql1(sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${vote2.getId}, $criterion, 3)")
       // 3: a juror's cast vote moved aside, the file still in the round with the others' open tasks
       sql1(sql"DELETE FROM vote WHERE round_id = $r AND page_id = ${files(3)} AND jury_id = $juror")
-      sql1(sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${files(3)}, $juror, $r, 4)")
+      TestData.insertAside(files(3), juror, r, 4)
       val st = preview.computeAll(round(r), proposed(round(r), _.copy(minMpx = Some(1))))
       (ids(st, Category.Voted) === Seq(2L, 3L)) and (ids(st, Category.Unvoted) === Seq(1L, 4L))
     }
