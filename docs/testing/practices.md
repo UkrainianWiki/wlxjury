@@ -819,7 +819,10 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
 `override protected def serialReason: String = "runs DDL or locks tables"`. In it:
 - **the lock and concurrency specs:** a lock spec's wait as root (`LockWaits`), threads, executors, futures
   and latches of the spec's own, another request on a thread (`AnotherRequest`), a connection outside the pools
-  (`DriverManager`): what one transaction waits for, another spec's would change;
+  (`DriverManager`): what one transaction waits for, another spec's would change. Threads count only in a spec
+  on the database (its code reaches it, or it extends a shared base): a spec off the database whose threads,
+  ports, files and fakes are its own (`LocalImageCacheServiceSpec`, `ProvidersSpec`, `FakesRegistrySpec`) waits
+  on nothing another spec holds, and runs beside the others;
 - **DDL and table locks:** a DDL statement waits on the metadata lock of every open transaction that read its
   table, and every later statement on that table queues behind it; DDL also commits implicitly;
 - **the whole server's state:** the commit-visibility specs and every `ReadOnlyFixtureSpec` (its write check
@@ -858,13 +861,19 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   (`SharedTestDb.resetCaches`): beside one, a write that no longer invalidates could pass; and the two caches' own
   specs, `RegionCountCacheSpec` and `RoundImageCountsSpec`, which empty them, count their loads of fixed keys and set
   `RegionCountCache`'s clock: another spec's example start empties the cache between two of their reads, a hit then
-  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2). (`JobFollowUpSpec`, whose follow-ups read
+  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `SpecGateSpec`, which
+  checks that it, a spec of the group, holds the JVM's gate alone. (`JobFollowUpSpec`, whose follow-ups read
   every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
-  scoped instead (§2.1a); a spec whose can't cleans before each example and joins the group by that facility.
+  scoped instead (§2.1a; a search that reads every account searches for a word of the example's own, in its
+  accounts' names: `AccountSearchSpec`); a spec whose can't cleans before each example and joins the group by that
+  facility.
 
 A spec is serial as a whole, so a long spec with one lock example keeps all its examples out of the others'
 way: such an example moves to a spec of its own (`<Name>LockSpec`; a count of a request's statements,
-`<Name>StatementsSpec`, §2.6a), as a spec whose examples only read moves them to a `<Name>ReadSpec` (§2.1b).
+`<Name>StatementsSpec`, §2.6a; an example on a Play app of its own, `<Name>OwnAppSpec`; one with the jobs in
+the background, whose scheduler polls every job, `<Name>JobSpec`; examples whose page reads every row of a
+table, a spec named for them, `SeriesAssignSpec`), as a spec whose examples only read moves them to a
+`<Name>ReadSpec` (§2.1b). The helpers both use go to a trait of the package (`RoundRulesRequests`).
 
 **How the build runs it.** `Test / serialSpecs` (`build.sbt`) finds the specs that extend the marker in the
 test compile's analysis, as sbt finds the specs themselves, and each fork runs its serial specs first, one
@@ -911,12 +920,14 @@ whose JVM-wide hooks keep each block's own: only `LogCapture.everyThread` is a h
   isn't marked: the group shrinks only by intent, when a change removes what put a spec in it;
 - on a reason that isn't a one-line string literal.
 
-DDL counts as a string constant that starts a DDL statement in a spec that reaches the database (a parser's
-input in a pure spec doesn't). Its self-tests: facilities found in named real specs (a lock spec, a DDL spec, a
+DDL counts as a string constant that starts a DDL statement, and threads as above, only in a spec on the
+database: one whose code reaches it or that extends a shared base (a parser's input or a pure spec's own
+executors don't). Its self-tests: facilities found in named real specs (a lock spec, a DDL spec, a
 `ReadOnlyFixtureSpec` through its base, a fixture object's cleanup, a capture of every thread, a statement listener,
 a reset of logback, and specs on the scoped captures alone not flagged) and every facility in some spec; the
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
-an object or a class made, the shared app and DDL text without a database not flagged, and the reason's checks.
+an object or a class made, the shared app and DDL text without a database not flagged, threads without a
+database not flagged and on a database base flagged, and the reason's checks.
 
 **2.7a A spec says `sequential`, or why its examples may run at once** (enforced; the explicit-sessions plan's
 `parallel-specs`, `play-sequential`). specs2 runs a spec's examples at once unless the spec or a test class it
@@ -1937,7 +1948,7 @@ accumulate until `target/browser-test/` is deleted.
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
 | 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
-| 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds one spec with what the scan can't see) | enforced |
+| 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds the specs with what the scan can't see) | enforced |
 | 2.7 a spec of the serial group runs alone in its JVM with specs in flight | `testkit.SpecGateSpec` (the gate's rules; probe specs through specs2's runner and the gated framework, at once) | enforced |
 | 2.7a a specs2 spec says `sequential`, or why its examples may run at once; the build drops Play's `sequential true` | `testkit.ExamplesAtOnceSpec` (the compiled test classes, with its probes), `testkit.ExamplesAtOnceRunSpec` | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
