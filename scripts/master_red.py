@@ -4,12 +4,12 @@
 Runs in a `workflow_run` job after every completed CI run. Only a run of a push to master
 counts. A failed run opens the issue, or comments on the one that is open: the commit, the
 failed jobs and a link to the run. A passing run closes it with a comment, but only when its
-commit is the last failing commit or comes after it. A pass of an older commit that finishes
-late leaves the issue open.
+commit is master's current head (CI's runs of different commits overlap). A pass of an older
+commit, which can finish after a newer commit's failure, leaves the issue open.
 
 The issue is the open one that github-actions[bot] wrote with MARKER at the start of its body.
-Each failure carries a hidden mark with its commit (SHA_MARK) and one with its run and attempt
-(RUN_MARK), so a rerun of this workflow posts nothing twice. Nothing read from the event or the
+Each failure carries a hidden mark with its commit (SHA_MARK, for the reader) and one with its
+run and attempt (RUN_MARK), so a rerun of this workflow posts nothing twice. Nothing read from the event or the
 API reaches a shell or a `${{ }}` expression: the script reads the event from GITHUB_EVENT_PATH
 and calls the API through the runner's `gh`.
 
@@ -189,12 +189,13 @@ def run(event, env, api, log=print):
         if found is None:
             return "green, no open issue"
         number, body = found
-        shas = SHA_MARK.findall("\n".join([body] + bot_comments(api, repo, number)))
-        if shas:
-            compare = api.get_json(f"repos/{repo}/compare/{shas[-1]}...{sha}")
-            status = compare.get("status") if isinstance(compare, dict) else None
-            if status not in ("ahead", "identical"):
-                return f"#{number}: left open, {sha[:7]} is not after the last failing commit ({status})"
+        # CI's runs of different commits overlap (ci.yml's concurrency group has the commit), so
+        # an older commit's pass can finish after a newer one's failure: only a pass of the
+        # branch's current head closes the issue, as every failing commit is that head or before it
+        branch = api.get_json(f"repos/{repo}/branches/{BRANCH}")
+        head = ((branch.get("commit") or {}).get("sha")) if isinstance(branch, dict) else None
+        if head != sha:
+            return f"#{number}: left open, {sha[:7]} is not master's head"
         api.send("POST", f"repos/{repo}/issues/{number}/comments",
                  {"body": f"CI passes on master again at **{sha[:7]}**: [CI run {run_id}]({run_url}). Closing."})
         api.send("PATCH", f"repos/{repo}/issues/{number}", {"state": "closed", "state_reason": "completed"})

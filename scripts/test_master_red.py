@@ -22,9 +22,9 @@ BOT = "github-actions[bot]"
 class FakeApi:
     """The API calls master_red makes, answered from lists and dicts; records what it sends."""
 
-    def __init__(self, issues=(), comments=None, jobs=(), compare="ahead"):
+    def __init__(self, issues=(), comments=None, jobs=(), head=SHA):
         self.issues, self.comments, self.jobs = list(issues), comments or {}, list(jobs)
-        self.compare, self.sent, self.compared = compare, [], []
+        self.head, self.sent, self.branches = head, [], []
 
     def get_json(self, path):
         if path.startswith(f"repos/{REPO}/issues?"):
@@ -34,9 +34,9 @@ class FakeApi:
             return self.comments.get(number, []) if "page=1" in path else []
         if "/jobs?" in path:
             return {"jobs": self.jobs if "page=1" in path else []}
-        if "/compare/" in path:
-            self.compared.append(path.split("/compare/")[1])
-            return {"status": self.compare}
+        if "/branches/" in path:
+            self.branches.append(path.split("/branches/")[1])
+            return {"name": "master", "commit": {"sha": self.head}}
         raise AssertionError(path)
 
     def send(self, method, path, payload):
@@ -124,24 +124,25 @@ class FailureTest(unittest.TestCase):
 
 
 class SuccessTest(unittest.TestCase):
-    def test_closes_the_issue_when_the_commit_comes_after_the_last_failure(self):
+    def test_closes_the_issue_when_masters_head_passes(self):
         fake = FakeApi(issues=[issue()], comments={7: [comment(f"<!-- master-red-sha: {'3' * 40} -->")]})
         self.assertEqual(red.run(event(conclusion="success"), ENV, fake), "#7: closed")
-        self.assertEqual(fake.compared, [f"{'3' * 40}...{SHA}"])
+        self.assertEqual(fake.branches, ["master"])
         (m1, p1, c1), (m2, p2, c2) = fake.sent
         self.assertEqual((m1, p1), ("POST", f"repos/{REPO}/issues/7/comments"))
         self.assertIn("CI passes on master again at **1111111**", c1["body"])
         self.assertEqual((m2, p2, c2), ("PATCH", f"repos/{REPO}/issues/7",
                                         {"state": "closed", "state_reason": "completed"}))
 
-    def test_a_rerun_that_passes_on_the_failing_commit_closes_it(self):
-        fake = FakeApi(issues=[issue()], compare="identical")
+    def test_a_rerun_that_passes_on_the_failing_head_closes_it(self):
+        fake = FakeApi(issues=[issue(body=red.MARKER + f"\n<!-- master-red-sha: {SHA} -->\n")])
         self.assertEqual(red.run(event(conclusion="success"), ENV, fake), "#7: closed")
 
     def test_a_late_pass_of_an_older_commit_leaves_it_open(self):
-        fake = FakeApi(issues=[issue()], compare="behind")
+        # the older commit's run finishes after the newer head's failure (overlapping runs)
+        fake = FakeApi(issues=[issue()], head=OLD_SHA)
         self.assertEqual(red.run(event(conclusion="success"), ENV, fake),
-                         "#7: left open, 1111111 is not after the last failing commit (behind)")
+                         "#7: left open, 1111111 is not master's head")
         self.assertEqual(fake.sent, [])
 
     def test_green_with_no_open_issue_does_nothing(self):

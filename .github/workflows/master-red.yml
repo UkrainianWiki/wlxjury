@@ -1,7 +1,8 @@
 # The "CI fails on master" issue: after each CI run of a push to master, a failure opens one
 # issue (or comments on the open one) with the commit, the failed jobs and a link to the run, and
-# the next pass closes it (workflow practices §6.6). Master was red for 14 merges (#563–#576)
-# because nobody looked at master's runs.
+# a pass of master's current head closes it (workflow practices §6.6): CI's runs of different
+# commits overlap, so an older commit's pass can finish after a newer one's failure. Master was
+# red for 14 merges (#563–#576) because nobody looked at master's runs.
 #
 # Security: workflow_run runs this file and its script from the default branch, with a token
 # that can write issues, so it never checks out or runs a PR's code: it checks out only
@@ -38,7 +39,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read   # the checkout of the default branch's script; the commit comparison
+      contents: read   # the checkout of the default branch's script; master's head
       actions: read    # the run's jobs
       issues: write    # the issue and its comments
     steps:

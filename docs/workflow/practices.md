@@ -552,8 +552,10 @@ run on every PR but are not to be required until
 reruns on one master SHA separate flakes from failures; a red one is still looked at (testing §7).
 A red master is noticed by an issue: after each CI run of a push to master, `master-red.yml` (a `workflow_run`
 workflow, `scripts/master_red.py`) opens "CI fails on master at <commit>" with the commit, the failed jobs and a link
-to the run, or comments on that issue while it is open, and closes it on the next passing run whose commit is the last
-failing one or comes after it. The maintainer, or the next PR's author, looks at it before merging more. Its job alone
+to the run, or comments on that issue while it is open, and closes it on a passing run of master's current head
+(`workflow_run.head_sha` equal to the branch's head from the API). CI's runs of different commits overlap (`ci.yml`'s
+concurrency group has the commit), so an older commit's pass can finish after a newer commit's failure: that pass leaves
+the issue open. The maintainer, or the next PR's author, looks at it before merging more. Its job alone
 has `issues: write` (with `actions: read` for the run's jobs and `contents: read` for its script), uses no secret but
 `GITHUB_TOKEN`, and runs only the default branch's script, never a PR's code. *Why:* master was red for 14 merges
 (#563–#576) and nobody looked at master's runs.
