@@ -14,7 +14,7 @@ import play.api.Configuration
 import testkit.SerialGroup
 
 import java.awt.image.BufferedImage
-import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File, IOException}
 import java.nio.file.Files
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicInteger
@@ -358,8 +358,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val dir = mkTempDir()
       val svc = mkService(dir)
       val img = largeImg
-      svc.saveResized(img, sourceImg, sourcePx = 2200)
-      awaitFiles(allWidths.map(px => svc.localFile(img, px)): _*)
+      Await.result(svc.saveResized(img, sourceImg, sourcePx = 2200).written, 30.seconds)
       val missing = allWidths.filterNot(px => svc.localFile(img, px).exists())
       missing must beEmpty
     }
@@ -368,12 +367,11 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val dir = mkTempDir()
       val svc = mkService(dir)
       val img = largeImg
-      svc.saveResized(img, sourceImg, sourcePx = 2200)
+      Await.result(svc.saveResized(img, sourceImg, sourcePx = 2200).written, 30.seconds)
 
       // Use height=250 as a stable test case; compute expected width exactly as the service does
       val px250 = ImageUtil.resizeTo(W, H, 250)
       val file = svc.localFile(img, px250)
-      awaitFiles(file)
       val expectedHeight = (1650.0 * px250 / 2200).toInt
       val read = ImageIO.read(file)
       read.getWidth === px250
@@ -889,10 +887,11 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val img = mkImage()
       val src = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
 
-      svc.saveResized(img, src, 800)
+      Await.result(svc.saveResized(img, src, 800).written, 30.seconds)
 
       val expectedFile = svc.localFile(img, neededWidths.head)
-      svc.registryContains(expectedFile) must beTrue
+      svc.registryContains(expectedFile) must beTrue // as cached, its write done
+      expectedFile.exists() must beTrue
       tmpDir.delete()
       ok
     }
@@ -1165,9 +1164,8 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val svc = mkService(tmpDir)
       val img = mkImage()
       val src = ImageIO.read(new ByteArrayInputStream(jpegBytes(800, 600)))
-      svc.saveResized(img, src, 800)
+      Await.result(svc.saveResized(img, src, 800).written, 30.seconds)
       val px = neededWidths.head
-      awaitFiles(svc.localFile(img, px))
       val file = svc.fileIfCached(img, px)
       file must beSome
       file.get.exists() must beTrue
@@ -1447,24 +1445,64 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       }
     }
 
-    "fail its writes when a size can't be written as a JPEG, once all are done, and register no empty file" in {
-      val svc = mkService(mkTempDir())
-      val img = mkImage(filename = "Grey_16_bit.png")
-      // 500 is a cached width: the source itself is written at it, the narrower ones scaled to RGB
-      neededWidths must contain(500)
+    "be dropped if its source was read while the image was evicted, before the files went" in {
+      val tasks = new TrackingEc
+      val gate = new GatedEc(tasks)
+      var reading: Option[Future[Unit]] = None
+      val svc = new LocalImageCacheService(mkConfig(mkTempDir()), system)(gate) {
+        // a reader beside the eviction, which it doesn't lock out: it reads the eviction count, then the old
+        // version's widest size, still on disk and registered
+        override private[services] def evicting(image: Image): Unit = {
+          reading = Some(downloadAndResize(image))
+          gate.runOne() // the read
+        }
+      }
+      Await.result(svc.unusedSizesCleanedUp, 30.seconds)
+      val img = mkImage(filename = "Read_while_evicted.jpg")
+      val widest = svc.localFile(img, neededWidths.last)
+      widest.getParentFile.mkdirs()
+      ImageIO.write(rgb(neededWidths.last), "JPEG", widest)
+      Await.result(svc.initRegistry(), 10.seconds)
+      gate.close()
 
-      val resized = svc.saveResized(img, grey(500), 500)
+      svc.evict(img)
+      gate.release()
 
-      Await.result(resized.written.failed, 30.seconds) must beAnInstanceOf[NoJpegWriter]
-      svc.localFile(img, 500).exists() must beFalse
-      svc.fileIfCached(img, 500) must beNone
-      neededWidths.filter(_ < 500).filterNot(px => svc.localFile(img, px).exists()) must beEmpty
+      Await.result(reading.get, 30.seconds)
+      tasks.idle() must beTrue
+      narrowerOnDisk(svc, img) must beEmpty
     }
 
-    "fail the proxy's answer when the requested size can't be written as a JPEG" in {
+    "fail its writes when one fails, once all are done, and register nothing for it" in {
+      val svc = mkService(mkTempDir())
+      val img = mkImage(filename = "One_unwritable.jpg")
+      // a directory where the 500 px size's file goes: the move onto it fails
+      new File(svc.localFile(img, 500), "inside").mkdirs()
+
+      val resized = svc.saveResized(img, rgb(1000), 1000)
+
+      Await.result(resized.written.failed, 30.seconds) must beAnInstanceOf[IOException]
+      svc.fileIfCached(img, 500) must beNone
+      neededWidths.filter(px => px <= 1000 && px != 500)
+        .filterNot(px => svc.fileIfCached(img, px).exists(_.exists())) must beEmpty
+    }
+
+    "cache a 16-bit grey source at a cached width as a JPEG" in {
+      val svc = mkService(mkTempDir())
+      val img = mkImage(filename = "Grey_16_bit.png")
+      // 500 is a cached width: the source is at it, and no JPEG writer takes its type
+      neededWidths must contain(500)
+
+      Await.result(svc.saveResized(img, grey(500), 500).written, 30.seconds)
+
+      svc.fileIfCached(img, 500).map(ImageIO.read(_).getWidth) must beSome(500)
+    }
+
+    "answer the proxy with a JPEG of a 16-bit grey cached size" in {
       withWidestCached(write = (px, f) => ImageIO.write(grey(px), "png", f)) { (svc, img) =>
-        Await.result(svc.fetchAndCacheAll(img, neededWidths.last).failed, 30.seconds) must
-          beAnInstanceOf[NoJpegWriter]
+        val bytes = Await.result(svc.fetchAndCacheAll(img, neededWidths.last), 30.seconds)
+        LocalImageCacheService.contentType(bytes) === "image/jpeg"
+        ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === neededWidths.last
       }
     }
 
@@ -1515,12 +1553,18 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val svc = mkService(mkTempDir(), on = gate)
       val img = mkImage(filename = "Claimed_twice.jpg")
       gate.close()
-      val failing = svc.saveResized(img, grey(500), 500) // fails at 500: no JPEG writer
+      val failing = svc.saveResized(img, rgb(500), 500) // its first task writes the 500 px size
       svc.evict(img) // the new version's write claims the file anew
       val later = svc.saveResized(img, rgb(500), 500)
+      val dir = svc.localFile(img, 500).getParentFile
+      dir.delete() // empty: nothing written yet
+      dir.createNewFile() // a file where the directory goes: the earlier write can't make its temp file
+      gate.runOne() // the earlier write of the 500 px size fails
+      dir.delete()
+      dir.mkdirs()
       gate.release()
 
-      Await.result(failing.written.failed, 30.seconds) must beAnInstanceOf[NoJpegWriter]
+      Await.result(failing.written.failed, 30.seconds) must beAnInstanceOf[IOException]
       Await.result(later.written, 30.seconds)
       svc.fileIfCached(img, 500).filter(_.exists()).map(ImageIO.read(_).getWidth) must beSome(500)
     }

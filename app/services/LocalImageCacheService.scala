@@ -21,7 +21,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, StandardCopyOption}
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicLong, AtomicReference}
-import javax.imageio.ImageIO
+import javax.imageio.{ImageIO, ImageTypeSpecifier}
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.blocking
 import scala.concurrent.duration._
@@ -241,20 +241,26 @@ class LocalImageCacheService(
     * replaced ([[FileCheck.Changed]]): under the same url, they would be served instead of
     * the new version's, and scaled from.
     *
-    * A write of the old version not yet moved in is dropped ([[saveResized]]): the eviction count goes up under
-    * the directory's lock, which a write holds while it checks the count and moves its file in, so this waits
-    * only for a move under way. The writes' claims of the image's sizes go too, so that the new version's writes
-    * can claim them.
+    * A write of the old version not yet moved in is dropped ([[saveResized]]): under the directory's lock, which
+    * a write holds while it checks the count and moves its file in (so this waits only for a move under way), the
+    * files are unregistered and deleted, and the eviction count goes up last. A reader of the count (it takes no
+    * lock) that sees the new count sees the files gone; one that saw the old count, and perhaps an old file, has
+    * its writes dropped at their move. The writes' claims of the image's sizes go too, so that the new version's
+    * writes can claim them.
     */
   def evict(image: Image): Unit =
     imageDir(image).foreach { dir =>
       dirLock(dir).synchronized {
-        evictions.computeIfAbsent(dir.getAbsolutePath, _ => new AtomicLong).incrementAndGet()
+        evicting(image)
         val listed = Option(dir.listFiles()).toSeq.flatten.filter(_.isFile)
         (targetWidths(image).map(localFile(image, _)) ++ listed).foreach(file => registry.remove(file.getAbsolutePath))
         listed.foreach(file => Try(Files.deleteIfExists(file.toPath)))
+        evictions.computeIfAbsent(dir.getAbsolutePath, _ => new AtomicLong).incrementAndGet() // last: see above
       }
     }
+
+  /** Called by [[evict]] under the directory's lock, before it touches the files: a spec reads the image there. */
+  private[services] def evicting(image: Image): Unit = ()
 
   /** The directory of the image's cached sizes; none without a Commons url. */
   private def imageDir(image: Image): Option[File] =
@@ -826,7 +832,8 @@ class LocalImageCacheService(
     * and the number of pixels read per step. Each height follows from sourceImg's
     * proportions, so rounding doesn't add up over the steps. A width the previous image
     * has already (the source's own) is that image, unless it has an alpha channel, which a
-    * JPEG can't hold. Pure CPU — no IO.
+    * JPEG can't hold, or no JPEG writer takes its type (a 16-bit grey image): then it is drawn
+    * as RGB. Pure CPU — no IO.
     *
     * @param sourceImg   the starting (largest) image
     * @param targetWidths widths to generate, sorted descending (largest first)
@@ -843,7 +850,7 @@ class LocalImageCacheService(
     var prev = sourceImg
     targetWidths.map { px =>
       val scaled =
-        if (px == prev.getWidth && !prev.getColorModel.hasAlpha) prev
+        if (px == prev.getWidth && !prev.getColorModel.hasAlpha && jpegWritable(prev)) prev
         else scale(prev, px, sourceImg)
       prev = scaled
       (px, scaled)
@@ -883,6 +890,10 @@ object LocalImageCacheService {
     * @param written   the writes, done when all are, failed if one failed
     */
   private[services] final case class Resized(requested: Option[BufferedImage], written: Future[Unit])
+
+  /** Whether a JPEG writer takes `img`'s type: not a 16-bit grey image, nor one with alpha. */
+  def jpegWritable(img: BufferedImage): Boolean =
+    ImageIO.getImageWriters(ImageTypeSpecifier.createFromRenderedImage(img), "JPEG").hasNext
 
   /** Writes `img` to `file` as a JPEG; fails with [[NoJpegWriter]] if no JPEG writer takes it. */
   def writeJpeg(img: BufferedImage, file: File): Unit =

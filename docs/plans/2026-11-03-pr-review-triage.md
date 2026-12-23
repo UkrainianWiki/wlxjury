@@ -249,9 +249,10 @@ practices §11, V3.
 
 **Items 2, 3 and 8 done** in #587 (maintainer, 2026-12-23: "do now"): `saveResized`
 returns its writes, which `downloadAndResize` awaits, so the download job counts a failed write as an error, and
-`ImageIO.write` giving false fails (`NoJpegWriter`, also the proxy's answer); a write claims its file with
-`putIfAbsent` (its own claim, removed or replaced only by it); `evict` raises the image directory's eviction
-count under the directory's lock, under which a write checks the count it started under (read before its
+`ImageIO.write` giving false fails (`NoJpegWriter`, also the proxy's answer; `cascadeScale` draws a source no
+JPEG writer takes, a 16-bit grey one, as RGB); a write claims its file with `putIfAbsent` (its own claim, removed
+or replaced only by it); `evict`, under the image directory's lock, deletes the files and then raises the
+directory's eviction count, and under that lock a write checks the count it started under (read before its
 source) and moves its file in, or drops it. Items 1, 4, 5, 6 and 7 stay open.
 
 From CodeRabbit's reviews of #185, #186 and #187. Each item is small; together they decide

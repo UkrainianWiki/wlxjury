@@ -218,8 +218,9 @@ its decoded image too. *Why:* a 10000 × 1000 panorama's 5000 px size came from 
 (about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551). The writes of the cached
 sizes run off the request: the download job awaits them and counts a failed one as an error, the proxy
 answers without waiting. An eviction (a file replaced on Commons, `evict`) waits on the image directory's
-lock only for a move under way, never for an encode or a download: a write still encoding is dropped at its
-move by the directory's eviction count (`saveResized`).
+lock only for a move under way, never for an encode or a download: it deletes the files, then raises the
+directory's eviction count, and a write whose source was read under the old count is dropped at its move
+(`saveResized`).
 
 ## 4. Memory and capacity sizing
 
