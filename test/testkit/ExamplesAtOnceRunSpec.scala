@@ -9,11 +9,9 @@ import java.util.concurrent.{CyclicBarrier, TimeUnit}
   * `sequential true`, which the build drops (`Test / testOptions`; the explicit-sessions plan's `parallel-specs`,
   * `play-sequential`): with it back, the examples run one after another and the first one times out.
   */
-class ExamplesAtOnceRunSpec extends Specification with ExamplesAtOnce with SerialGroup {
+class ExamplesAtOnceRunSpec extends Specification with ExamplesAtOnce {
 
   override protected def parallelReason: String = "its two examples wait for each other: they pass only at once"
-
-  override protected def serialReason: String = "its examples wait for each other at a barrier"
 
   private val both = new CyclicBarrier(2)
 

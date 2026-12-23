@@ -13,10 +13,8 @@ import scala.util.Try
   * in), one on a thread outside any scope reaches every scope open then, an expected one stays in its own scope, and
   * nothing is cleared. Each example has a record of its own, never the JVM-wide ones.
   */
-class RefusalRecordSpec extends Specification with SerialGroup {
+class RefusalRecordSpec extends Specification {
   sequential
-
-  override protected def serialReason: String = "runs the record's scopes on threads of its own, with latches"
 
   /** Runs `body` on a thread of its own, named `name`; its result, once it ends. */
   private def onThread[T](name: String)(body: => T): () => T = {

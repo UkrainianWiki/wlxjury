@@ -18,15 +18,12 @@ import services.TestRoundServices
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{Job, JobJdbc, NewJob, Progress}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.TestData
 import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures, Unique}
-import testkit.{SerialGroup, TestData}
 
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.Future
-import scala.concurrent.duration.Duration
-import scala.concurrent.{Await, ExecutionContext}
 import scala.jdk.CollectionConverters._
 
 /** The round form's refused saves, its saves and its resubmits (UI-path plan §0.5, §4 step 1;
@@ -43,57 +40,18 @@ import scala.jdk.CollectionConverters._
   *  - the rating type editable while the round is being set up (on its jurors form), locked once distributed;
   *  - an organizer, a juror and another contest's admin refused (403), nothing logged as a form.
   */
-class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup {
-  override protected def serialReason: String =
-    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
+class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundFormRequests {
 
   private val Secret = "zq7-secret-value"
 
-  /** A Ukrainian contest (its round form has the regions menu): files 1-4 small (0.8 Mpx), 5-8
-    * large (6 Mpx) in its category, two jurors and a third outside every round, an organizer and an
-    * admin; another contest with its own admin.
-    */
-  private def setUp(): PhaseContest =
-    phaseContest(jurors = 3, adminJuror = false, root = false, other = Some("WLE" -> "Ukraine"))
-
-  private def admin(implicit c: PhaseContest): User = c.admin
-
-  /** A round held in review (its files matched, no juror), with `filters`. */
-  private def inReview(contest: ContestJury, round: Round = null): Round = {
-    val r = Option(round).getOrElse(Round(None, 0, Some("Semi"), contest.getId, active = true))
-    roundDao.findById(TestRoundServices.roundService().submit(r, Nil, None, review = true).round.getId).get
-  }
-
-  private def request(method: String, email: String, path: String, body: Seq[(String, String)]) =
-    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-      .withSession(Secured.UserName -> email).withCSRFToken
-
   private def get(app: Application, email: String, path: String): Future[Result] =
     route(app, request(GET, email, path, Nil)).get
-
-  private def save(app: Application, email: String, body: (String, String)*): Future[Result] =
-    route(app, request(POST, email, "/admin/rounds/save", body)).get
 
   /** The new-round form's fields, with `extra` replacing or adding. */
   private def newRound(contest: ContestJury, token: String, extra: (String, String)*): Seq[(String, String)] = {
     val base = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
       "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "submitToken" -> token)
     base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
-  }
-
-  /** An existing round's fields, its rating as the page posts it (the vote type and a rating's maximum), with `extra`
-    * replacing or adding; an older page's `rates` in `extra` replaces both.
-    */
-  private def edit(r: Round, extra: (String, String)*): Seq[(String, String)] = {
-    val base = Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> r.name.getOrElse(""),
-      "contest" -> r.contestId.toString, "roles" -> "jury", "distribution" -> "0",
-      "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all") ++ RatingChoice.fields(r.rates.id).toSeq
-    val rating = if (extra.exists(_._1 == "rates")) Set("voteType", "maxRate") else Set.empty[String]
-    // a round given out: a section's own form of File rules (task B5 of
-    // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), Name and track's unless `extra` names another
-    val section = Option.when(Round.findById(r.getId).exists(RoundEditState.givenOut) && !extra.exists(_._1 == "section"))(
-      "section" -> "name")
-    base.filterNot(f => extra.exists(_._1 == f._1) || rating(f._1)) ++ section ++ extra
   }
 
   private def token() = UUID.randomUUID().toString
@@ -106,10 +64,22 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with Serial
 
   private def open(page: Document, collapse: String): Boolean = page.getElementById(collapse).hasClass("show")
 
-  private def errorsLogged[T](f: => T): (T, Seq[String]) = LogCapture.everyThread.errors(f)
+  /** The example's own lines (testing practices §2.6a): those that name its contests or accounts, and the
+    * block's own thread's.
+    */
+  private def ownLines(c: PhaseContest) =
+    LogCapture.ids(contests = c.id +: c.otherContest.flatMap(_.id).toSeq,
+      accounts = (Seq(c.admin) ++ c.adminJurorAccount ++ c.organizerAccount ++ c.jurors ++ c.rootAccount ++
+        c.otherAdminAccount).flatMap(_.id))
 
-  private def supportLines[T](f: => T): (T, Seq[String]) = {
-    val (result, lines) = LogCapture.everyThread("support.event")(f)
+  /** What the example logs at ERROR: its own lines ([[ownLines]]). A server error's line names the session's
+    * account and contest, which these requests' sessions don't carry: such an error answers 500, which the
+    * examples' status checks see.
+    */
+  private def errorsLogged[T](f: => T)(implicit c: PhaseContest): (T, Seq[String]) = ownLines(c).errors(f)
+
+  private def supportLines[T](f: => T)(implicit c: PhaseContest): (T, Seq[String]) = {
+    val (result, lines) = ownLines(c)("support.event")(f)
     (result, lines("support.event"))
   }
 
@@ -1121,37 +1091,6 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with Serial
     // (yes/no to 1-5 with the worst mark) committed while the save waits for the round's lock. The save, a rename from
     // a page that showed the round as yes/no, changes neither its rating nor its criteria: it keeps the mark the row has
     // under the lock (review of #480)
-    "keep a worst mark committed while a rename waits for the round's lock, the rating changed with it (2026-12-18)" in {
-      testDbApp { implicit app =>
-        implicit val c: PhaseContest = setUp()
-        val contest = c.contest
-        val round = inReview(contest)
-        val pool = Executors.newFixedThreadPool(2)
-        implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
-        try {
-          val ready = new CountDownLatch(1)
-          val go = new CountDownLatch(1)
-          val holder = Future(DB.localTx { implicit s =>
-            Round.lock(Seq(round.getId))
-            ready.countDown()
-            go.await(30, TimeUnit.SECONDS)
-            Round.updateRates(round.getId, Round.ratesById(5))
-            SQL("UPDATE round SET worst_mark = 1 WHERE id = ?").bind(round.getId).update(): Unit
-          })
-          ready.await(30, TimeUnit.SECONDS) must beTrue
-          val renamed = save(app, c.admin.email, edit(round, "name" -> "Renamed"): _*)
-          (LockWaits.rowLockWaits("round", round.getId, Seq("X"), renamed) === "LOCK WAIT") and {
-            go.countDown()
-            Await.result(holder, Duration(30, "s"))
-            val code = status(renamed) // the save done before the row is read
-            val after = Round.findById(round.getId).get
-            (code === SEE_OTHER) and (after.name must beSome("Renamed")) and (after.rates.id === 5) and
-              (after.worstMark must beTrue)
-          }
-        } finally pool.shutdownNow(): Unit
-      }
-    }
-
     "show a locked rating read only on the jurors form, its stored values posted, and the round form keep it when another is posted (2026-12-01)" in {
       testDbApp { implicit app =>
         implicit val c: PhaseContest = setUp()
@@ -1296,48 +1235,6 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with Serial
           // being set up: the rating posted as stored, from hidden fields (its jurors form sets it), no line
           (setUpForm.select("input[type=hidden][name=voteType]").size === 1) and
           (setUpForm.select("#round-form-rating").size === 0)
-      }
-    }
-
-    "keep the score rule and worst mark the Rating section saved while the round form's save of the round waited for its lock" in {
-      // two pages write the round's score rule and worst mark once it is given out: the round form, which no longer
-      // shows them, must not write back the values it read before its lock (review of part 3, task 8)
-      testDbApp { implicit app =>
-        implicit val c: PhaseContest = setUp()
-        val contest = c.contest
-        val round =
-          inReview(contest, Round(None, 0, Some("Rated"), contest.getId, active = true, rates = Round.ratesById(5)))
-        val juror = c.jurors.head
-        TestRoundServices.roundService().distributeReviewed(round.getId, admin.id, jurors = Some(Seq(juror.getId)))
-        val stored = Round.findById(round.getId).get
-        val other = AverageRule.all.find(_ != stored.averageRule).get
-        val pool = Executors.newFixedThreadPool(1)
-        implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
-        try {
-          val ready = new CountDownLatch(1)
-          val go = new CountDownLatch(1)
-          // the Rating section's save, under the round's lock, not committed yet
-          val section = Future(DB.localTx { implicit s =>
-            Round.lock(Seq(round.getId))
-            Round.updateRound(round.getId, stored.copy(averageRule = other, worstMark = true))
-            ready.countDown()
-            go.await(30, TimeUnit.SECONDS)
-          })
-          ready.await(30, TimeUnit.SECONDS) must beTrue
-          // the round form's save: its round read now (the old rule), then it waits for the round's lock
-          val form = save(app, c.admin.email, edit(stored, "name" -> "Renamed"): _*)
-          val waited = LockWaits.lockWait(form)
-          go.countDown()
-          Await.result(section, Duration(30, "s"))
-          val code = status(form)
-          val after = Round.findById(round.getId).get
-          val formChanges =
-            ContestChangeJdbc.findByRound(contest.getId, round.getId, 50, ContestChangeJdbc.RoundSettingKinds)
-              .filter(e => (e.detail \ "path").asOpt[String].contains(RoundChanges.Path.Edit))
-              .flatMap(e => (e.detail \ "changed").asOpt[JsObject].toSeq.flatMap(_.keys))
-          (waited === "LOCK WAIT") and (code === SEE_OTHER) and (after.name must beSome("Renamed")) and
-            (after.averageRule === other) and (after.worstMark must beTrue) and (formChanges === Seq("name"))
-        } finally pool.shutdownNow(): Unit
       }
     }
 

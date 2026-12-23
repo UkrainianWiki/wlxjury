@@ -6,7 +6,6 @@ import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountTokenJdbc,
   ContestJuryJdbc,
-  LockWaits,
   User,
   UserContest,
   UserContestJdbc,
@@ -28,30 +27,28 @@ import play.api.test._
 import scalikejdbc._
 import services.UserService
 import services.{AccountNotices, LinkHost}
-import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup, Unique}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 
-import java.util.concurrent.CountDownLatch
-import scala.concurrent.duration._
-import scala.concurrent.{Await, ExecutionContext, Future}
-import scala.util.Failure
+import scala.concurrent.Future
 
 /** The users page's "Find an existing account" and "Add to this contest" (accounts plan A-1, A1
   * decided by the maintainer 2026-11-16): root and the contest's admins find every non-deleted
   * account, by a part of its name or wiki account or its whole address (a part only within their
   * contests), with masked addresses outside their contests, and add one by id with the email
-  * path's rule. Signed-out users, organizers, jurors and inactive members get nothing.
+  * path's rule. Signed-out users, organizers, jurors and inactive members get nothing. Each example's accounts carry
+  * a word of its own in their names, and its searches that read every account search for it. An add that waits for
+  * the account's row lock is [[AccountSearchLockSpec]]'s.
   */
-class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "waits on another transaction's locks, seen as root and runs its work on threads of its own"
+class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
-  override protected def cleanTablesReason: String =
-    "the search reads every account, by id and capped at its most results: the accounts of earlier examples would push this example's out of the answer"
+  /** A word no other example's accounts have in a name or wiki account: the search reads every account, so an
+    * example's names and its search text carry it, and the answer holds the example's accounts only.
+    */
+  private def word(): String = "q" + Unique.tag().drop(1)
 
   private def searchRequest(by: Option[User], contestId: Long, text: String, current: Option[Long] = None) =
     FakeRequest(POST, s"/admin/users/search?contestId=$contestId")
@@ -93,16 +90,19 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contestId, otherId) = (ac.admin, ac.contest.getId, ac.contests(1).getId)
+        val w = word()
         val member =
-          person("Anna Member", Unique.email("member", "example.org"), Some(contestId), wiki = Some("MemberWiki"))
-        val outside = person("Anna Kovalenko", Unique.email("anna.k", "example.org"), Some(otherId), "organizer")
+          person(s"Anna$w Member", Unique.email("member", "example.org"), Some(contestId), wiki = Some("MemberWiki"))
+        val outside = person(s"Anna$w Kovalenko", Unique.email("anna.k", "example.org"), Some(otherId), "organizer")
         val byWiki =
-          person("Someone Else", Unique.email("wiki.only", "example.org"), Some(otherId), wiki = Some("AnnaWikiName"))
-        val noEmail = person("Anna Without", "", None, password = None, wiki = Some("Without"))
+          person("Someone Else", Unique.email("wiki.only", "example.org"), Some(otherId),
+            wiki = Some(s"Anna${w}WikiName"))
+        val noEmail = person(s"Anna$w Without", "", None, password = None, wiki = Some("Without"))
         person("Bohdan", Unique.email("bohdan", "example.org"), Some(otherId))
 
-        val (r, lines) = accountLog(LogCapture.everyThread) {
-          val r = search(admin, contestId, "  aNNa ")
+        val text = s"aNNa$w"
+        val (r, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId), contests = Seq(contestId))) {
+          val r = search(admin, contestId, s"  $text ")
           status(r)
           r
         }
@@ -120,7 +120,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
           Seq((s"${ac.contest.name} ${ac.contest.year} in Andorra", "Juror"))
 
         val o = byId(found, outside)
-        (o \ "name").as[String] === "Anna Kovalenko"
+        (o \ "name").as[String] === s"Anna$w Kovalenko"
         (o \ "email").as[String] === "a***@example.org"
         (o \ "emailFull").as[Boolean] must beFalse
         (o \ "member").asOpt[String] must beNone
@@ -128,7 +128,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         // never its other contests, not even a count
         (o \ "contests").as[JsArray].value must beEmpty
 
-        (byId(found, byWiki) \ "wikiAccount").as[String] === "AnnaWikiName"
+        (byId(found, byWiki) \ "wikiAccount").as[String] === s"Anna${w}WikiName"
         (byId(found, byWiki) \ "wikiVerified").as[Boolean] must beFalse
         (byId(found, noEmail) \ "email").asOpt[String] must beNone
 
@@ -140,7 +140,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         body must not(contain("Bohdan"))
 
         // logged by ids only, never the text
-        lines === Seq(s"account_search byAccountId=${admin.getId} contestId=$contestId results=4 length=4")
+        lines === Seq(s"account_search byAccountId=${admin.getId} contestId=$contestId results=4 length=${text.length}")
       }
     }
 
@@ -196,21 +196,24 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
       testDbApp { implicit app =>
         val ac = adminContest(named = true)
         val (admin, contestId) = (ac.admin, ac.contest.getId)
-        val percent = person("Ann 100% Sure", Unique.email("p1", "example.org"), None)
-        person("Ann 1000 Sure", Unique.email("p2", "example.org"), None)
-        val underscore = person("Ann a_b", Unique.email("u1", "example.org"), None)
-        person("Ann axb", Unique.email("u2", "example.org"), None)
-        val backslash = person("Ann c\\d", Unique.email("b1", "example.org"), None)
-        person("Ann cd", Unique.email("b2", "example.org"), None)
+        val w = word()
+        // each text and the name it must not match end in the example's word
+        val (pct, und, bsl, exc) = (s"0% Sure$w", s"a_b$w", s"c\\d$w", s"x!y$w")
+        val percent = person(s"Ann 100% Sure$w", Unique.email("p1", "example.org"), None)
+        person(s"Ann 1000 Sure$w", Unique.email("p2", "example.org"), None)
+        val underscore = person(s"Ann a_b$w", Unique.email("u1", "example.org"), None)
+        person(s"Ann axb$w", Unique.email("u2", "example.org"), None)
+        val backslash = person(s"Ann c\\d$w", Unique.email("b1", "example.org"), None)
+        person(s"Ann cd$w", Unique.email("b2", "example.org"), None)
 
-        ids(results(search(admin, contestId, "0% S"))) === Seq(percent.getId)
-        ids(results(search(admin, contestId, "a_b"))) === Seq(underscore.getId)
-        ids(results(search(admin, contestId, "c\\d"))) === Seq(backslash.getId)
+        ids(results(search(admin, contestId, pct))) === Seq(percent.getId)
+        ids(results(search(admin, contestId, und))) === Seq(underscore.getId)
+        ids(results(search(admin, contestId, bsl))) === Seq(backslash.getId)
         ids(results(search(admin, contestId, "%%%"))) must beEmpty
         // the escape character itself (L2: '!', not a backslash)
-        val bang = person("Ann x!y", Unique.email("e1", "example.org"), None)
-        person("Ann xy", Unique.email("e2", "example.org"), None)
-        ids(results(search(admin, contestId, "x!y"))) === Seq(bang.getId)
+        val bang = person(s"Ann x!y$w", Unique.email("e1", "example.org"), None)
+        person(s"Ann xy$w", Unique.email("e2", "example.org"), None)
+        ids(results(search(admin, contestId, exc))) === Seq(bang.getId)
 
         // the same under NO_BACKSLASH_ESCAPES, on one connection, its mode restored after
         DB.localTx { implicit s =>
@@ -218,10 +221,10 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
           sql"SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',NO_BACKSLASH_ESCAPES')".execute.apply()
           try {
             sql"SELECT @@SESSION.sql_mode".map(_.string(1)).single.apply().get must contain("NO_BACKSLASH_ESCAPES")
-            User.searchAccounts("c\\d", None, 20).map(_._1.getId) === Seq(backslash.getId)
-            User.searchAccounts("0% S", None, 20).map(_._1.getId) === Seq(percent.getId)
-            User.searchAccounts("a_b", None, 20).map(_._1.getId) === Seq(underscore.getId)
-            User.searchAccounts("x!y", None, 20).map(_._1.getId) === Seq(bang.getId)
+            User.searchAccounts(bsl, None, 20).map(_._1.getId) === Seq(backslash.getId)
+            User.searchAccounts(pct, None, 20).map(_._1.getId) === Seq(percent.getId)
+            User.searchAccounts(und, None, 20).map(_._1.getId) === Seq(underscore.getId)
+            User.searchAccounts(exc, None, 20).map(_._1.getId) === Seq(bang.getId)
           } finally sql"SET SESSION sql_mode = $mode".execute.apply()
         }
       }
@@ -240,28 +243,31 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         // L3: an address typed into the name or wiki account of an account outside the admin's
         // contests: never matched by a part (it could be rebuilt a character at a time), found only
         // by the account's whole email, and then masked like the email
+        val w = word()
         val outside =
-          person("Anna anna.secret@example.org", Unique.email("x", "example.org"), Some(otherId),
-            wiki = Some("Wiki hidden@example.net"))
+          person(s"Anna$w anna.secret$w@example.org", Unique.email("x", "example.org"), Some(otherId),
+            wiki = Some(s"Wiki hidden$w@example.net"))
         val outsideWiki =
-          person("Bohdan", Unique.email("z", "example.org"), Some(otherId), wiki = Some("Anna hidden2@example.net"))
-        val inside = person("Anna open.member@example.org", Unique.email("y", "example.org"), Some(contestId),
+          person("Bohdan", Unique.email("z", "example.org"), Some(otherId),
+            wiki = Some(s"Anna$w hidden${w}2@example.net"))
+        val inside = person(s"Anna$w open.member$w@example.org", Unique.email("y", "example.org"), Some(contestId),
           wiki = Some("Wiki shown@example.net"))
-        ids(results(search(admin, contestId, "anna"))) === Seq(inside.getId)
-        ids(results(search(admin, contestId, "secret"))) must beEmpty
-        ids(results(search(admin, contestId, "hidden"))) must beEmpty
+        ids(results(search(admin, contestId, s"anna$w"))) === Seq(inside.getId)
+        ids(results(search(admin, contestId, s"secret$w"))) must beEmpty
+        // both wiki accounts' addresses: hidden<word>@ and hidden<word>2@
+        ids(results(search(admin, contestId, s"hidden$w"))) must beEmpty
         val whole = results(search(admin, contestId, outside.email))
         ids(whole) === Seq(outside.getId)
-        (whole.head \ "name").as[String] === "Anna a***@example.org"
+        (whole.head \ "name").as[String] === s"Anna$w a***@example.org"
         (whole.head \ "wikiAccount").as[String] === "Wiki h***@example.net"
         (results(search(admin, contestId, outsideWiki.email)).head \ "wikiAccount").as[
-          String] === "Anna h***@example.net"
-        val found = results(search(admin, contestId, "open.member"))
-        (byId(found, inside) \ "name").as[String] === "Anna open.member@example.org"
+          String] === s"Anna$w h***@example.net"
+        val found = results(search(admin, contestId, s"open.member$w"))
+        (byId(found, inside) \ "name").as[String] === s"Anna$w open.member$w@example.org"
         (byId(found, inside) \ "wikiAccount").as[String] === "Wiki shown@example.net"
         // root finds them by a part
-        ids(results(search(root, contestId, "secret"))) === Seq(outside.getId)
-        ids(results(search(root, contestId, "hidden2"))) === Seq(outsideWiki.getId)
+        ids(results(search(root, contestId, s"secret$w"))) === Seq(outside.getId)
+        ids(results(search(root, contestId, s"hidden${w}2"))) === Seq(outsideWiki.getId)
       }
     }
 
@@ -270,17 +276,18 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(named = true)
         val (admin, contestId) = (ac.admin, ac.contest.getId)
-        val gone = person("Deleted Person", Unique.email("gone", "example.org"), None)
+        val w = word()
+        val gone = person(s"Deleted$w Person", Unique.email("gone", "example.org"), None)
         delete(gone)
-        ids(results(search(admin, contestId, "deleted"))) must beEmpty
+        ids(results(search(admin, contestId, s"deleted$w"))) must beEmpty
         ids(results(search(admin, contestId, gone.email))) must beEmpty
 
-        val many = (1 to 21).map(i => person(s"Bulk $i", Unique.email(s"bulk$i", "example.org"), None))
-        val r = search(admin, contestId, "bulk")
+        val many = (1 to 21).map(i => person(s"Bulk$w $i", Unique.email(s"bulk$i", "example.org"), None))
+        val r = search(admin, contestId, s"bulk$w")
         ids(results(r)) === many.take(20).map(_.getId)
         (contentAsJson(r) \ "more").as[Boolean] must beTrue
 
-        val (short, lines) = accountLog(LogCapture.everyThread) {
+        val (short, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId), contests = Seq(contestId))) {
           val s = search(admin, contestId, " bu ")
           status(s)
           s
@@ -329,13 +336,14 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         implicit val mat: Materializer = app.materializer
         val root = verifiedRoot()
         val contest = newContest()
-        val target = person("Anna Target", Unique.email("target", "example.org"), None)
+        val w = word()
+        val target = person(s"Anna$w Target", Unique.email("target", "example.org"), None)
         val sessionToken = csrfToken(app)
         def request(header: Option[String]) = FakeRequest(POST, s"/admin/users/search?contestId=${contest.getId}")
           .withHeaders(Seq(COOKIE -> "PLAY_SESSION=x", "X-Requested-With" -> "XMLHttpRequest") ++
             header.map("Csrf-Token" -> _): _*)
           .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody("q" -> "anna")
+          .withFormUrlEncodedBody("q" -> s"anna$w")
         val refused = route(app, request(None)).get
         status(refused) === FORBIDDEN
         (contentAsJson(refused) \ "error").as[String] === "csrf"
@@ -551,7 +559,8 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
 
         // unticked: no mail, the notice in the tool, logged
         val (joined, lines) =
-          accountLog(LogCapture.everyThread)(service.addAccountToContest(admin, verified.getId, contest, "jury"))
+          accountLog(LogCapture.ids(accounts = Seq(admin.getId, verified.getId), contests = Seq(contestId)))(
+            service.addAccountToContest(admin, verified.getId, contest, "jury"))
         joined.added must beAnInstanceOf[UserService.JoinedContest]
         joined.notice === UserService.SearchNotice.NotSent
         mail.sent must beEmpty
@@ -584,7 +593,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
         // "No role": a membership, but nothing for its owner to open or do: no notice, no mail, ticked or not
         mail.sent.clear()
         val (noRoleAdd, noRoleLines) =
-          accountLog(LogCapture.everyThread)(
+          accountLog(LogCapture.ids(accounts = Seq(unnamed.getId, noRole.getId), contests = Seq(contestId)))(
             service.addAccountToContest(unnamed, noRole.getId, contest, User.NO_ROLE, tellOwner = true))
         noRoleAdd.notice === UserService.SearchNotice.NoRole
         noRoleAdd.added must beAnInstanceOf[UserService.JoinedContest]
@@ -829,38 +838,5 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport with SerialGro
       }
     }
 
-    "refuse an account deleted while the add waited for its row lock, writing nothing" in {
-      testDbApp { implicit app =>
-        val ac = adminContest(named = true)
-        val (admin, contestId) = (ac.admin, ac.contest.getId)
-        val target = person("Target", Unique.email("target", "example.org"), None)
-        implicit val messages: Messages = messagesOf
-        implicit val ec: ExecutionContext = ExecutionContext.global
-        val contest = ContestJuryJdbc.findById(contestId).get
-        val locked = new CountDownLatch(1)
-        val release = new CountDownLatch(1)
-        // another transaction holds the row and deletes the account, uncommitted
-        val holder = Future {
-          DB.localTx { implicit s =>
-            val _ = User.lockRow(target.getId)
-            sql"UPDATE users SET deleted_at = NOW() WHERE id = ${target.getId}".update.apply()
-            locked.countDown()
-            release.await()
-          }
-        }
-        locked.await()
-        // the lookup before the lock sees the account (the delete isn't committed), then waits
-        val adding =
-          Future(userService(new RecordingMail).addAccountToContest(admin, target.getId, contest, "jury").added)
-        try LockWaits.rowLockWaits("users", target.getId, Seq("X"), adding) === "LOCK WAIT"
-        finally release.countDown()
-        Await.result(holder, 20.seconds)
-        Await.ready(adding, 20.seconds).value.get must beLike {
-          case Failure(_: UserService.AccountNotFound) => ok
-        }
-        UserContestJdbc.findByUser(target.getId) must beEmpty
-        AccountChangeJdbc.findByUser(target.getId, None, 10) must beEmpty
-      }
-    }
   }
 }

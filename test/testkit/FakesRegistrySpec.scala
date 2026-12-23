@@ -18,10 +18,8 @@ import scala.util.Try
   * doesn't know answered by the fake's default; a key another running example holds refused at the registration; a
   * batch of two examples' keys split between them.
   */
-class FakesRegistrySpec extends Specification with SerialGroup {
+class FakesRegistrySpec extends Specification {
   sequential
-
-  override protected def serialReason: String = "runs examples' registrations on threads of its own, with latches"
 
   /** An example's file: its page id its own ([[Unique.pageIds]]), its title `File:<name> <page id>.jpg`. */
   private def file(name: String): Image = {

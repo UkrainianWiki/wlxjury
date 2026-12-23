@@ -11,7 +11,6 @@ import org.apache.pekko.util.ByteString
 import org.intracer.wmua.{Image, ImageUtil}
 import org.specs2.mutable.Specification
 import play.api.Configuration
-import testkit.SerialGroup
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
@@ -25,9 +24,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
 import scala.util.Try
 
-class LocalImageCacheServiceSpec extends Specification with SerialGroup {
-  override protected def serialReason: String =
-    "runs its work on threads of its own"
+class LocalImageCacheServiceSpec extends Specification {
 
   sequential
 

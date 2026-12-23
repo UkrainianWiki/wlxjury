@@ -29,6 +29,16 @@ object SerialGroupProbes {
   class Worker extends Thread
 
   class MakesThreadClass {
+    def run()(implicit session: DBSession): Unit = { val _ = new Worker; session.close() }
+  }
+
+  /** Threads of its own in code that never reaches the database: its executors wait on nothing another spec holds. */
+  class ThreadsWithoutDatabase {
+    def run(): Unit = { val _ = new Worker }
+  }
+
+  /** Threads of its own on a database base, whose own code reaches no database API. */
+  abstract class ThreadsOnDatabaseBase extends DbSpec {
     def run(): Unit = { val _ = new Worker }
   }
 

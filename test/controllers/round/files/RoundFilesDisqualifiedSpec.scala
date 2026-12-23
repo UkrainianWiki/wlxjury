@@ -23,17 +23,15 @@ import services.distribution.{RoundConflictsHandler, RoundMembershipHandler, Rou
 import services.imports.DeletedFiles
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext, StepResult}
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundPhaseFixtures, Unique}
-import testkit.{SerialGroup, TestData}
 import views.{HelpLinksCheck, Plural, RoundLabel}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
-import javax.inject.Inject
 import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -45,79 +43,11 @@ import scala.jdk.CollectionConverters._
   * button's place where refused, nothing to an organizer), each file's name a link to its large view in the list it is
   * in now, which leads back to the tab (`back=dq`); the header's Stop lands back on the tab it was pressed on. The
   * examples of the retired page's spec (`RoundConflictsAuthorizationSpec`) are here, at the tab, each named as it was.
+  * The tab's statements per GET are [[RoundFilesDisqualifiedStatementsSpec]]'s; its Disqualify on an open round with
+  * the jobs in the background, [[RoundFilesDisqualifiedJobSpec]]'s.
   */
-class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with SerialGroup
-    with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own and runs its work on threads of its own"
+class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with RoundFilesDisqualifiedFixture {
 
-  override protected def cleanTablesReason: String =
-    "its background example's scheduler takes every queued job of the database: other examples' queued jobs " +
-      "would run before its own"
-
-  // ---------------------------------------------------------------------------------------------------------------
-  // The retired page's fixture: a contest, files 1 and 2 by its board member, 3 by nobody, in a stopped round with
-  // its juror's votes; its organizer and admin; another contest with its own admin and round; root. Its accounts are
-  // the cast's, and those the examples add are named as the cast's are ([[Fx.email]]).
-
-  /** The example's cast, the contest's round and the other contest's, and the page ids of files 1 to 5 (setUp makes
-    * the first three, an example that needs 4 or 5 makes them).
-    */
-  private final case class Fx(cast: AuthzCast, round: Round, other: Round, pageIds: Seq[Long]) {
-    def contestId: Long = cast.contest
-    def otherId: Long = cast.other
-
-    /** The email of the example's account of that name: `<name><tag>@example.com`. */
-    def email(name: String): String = cast.email(name)
-
-    /** The page id of file `n` (1 to 5). */
-    def p(n: Int): Long = pageIds(n - 1)
-
-    /** File `n` ([[image]]). */
-    def file(n: Int, author: Option[String]): Image = image(p(n), n, author)
-  }
-
-  /** File `n` of setUp's contest at its page id: `File:Image<page id>.jpg`. */
-  private def image(pageId: Long, n: Int, author: Option[String]): Image =
-    Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some(s"12-345-$n"), author = author)
-
-  private def setUp(): Fx = {
-    val Seq(contest, otherContest) = newContests(2)
-    val contestId = contest.getId
-    val cast = AuthzCast(contestId, other = otherContest.getId, tag = Unique.tag())
-    val ids = Unique.pageIds(5)
-    TestData.insertImages((1 to 3).map(i => image(ids(i - 1), i, Option.when(i < 3)("Board member"))))
-    val juror = cast.create().juror
-    member(cast.email("board"), User.BOARD_ROLE, contestId, wikiAccount = Some("Board member"))
-    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, active = false))
-    val other = TestData.insertRound(Round(None, 1, Some("O"), otherContest.getId, active = false))
-    (1 to 3).foreach(i => TestData.insertVote(ids(i - 1), i, juror.getId, round.getId))
-    Fx(cast, round, other, ids)
-  }
-
-  private def disqualified(round: Round): Seq[Long] = RoundImageJdbc.disqualified(round.getId).map(_.pageId)
-
-  private def voted(round: Round): Set[Long] = VoteJdbc.byRound(round.getId).map(_.pageId).toSet
-
-  // another contest's admin signs in to theirs
-  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)])(implicit
-      fx: Fx) =
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(fx.cast, email).withCSRFToken
-
-  private def post(app: Application, email: Option[String], path: String, body: (String, String)*)(implicit
-      fx: Fx): Future[Result] =
-    route(app, request(POST, email, path, body)).get
-
-  private def get(app: Application, email: String, path: String)(implicit fx: Fx): Future[Result] =
-    route(app, request(GET, Some(email), path, Nil)).get
-
-  private def doc(app: Application, email: String, path: String)(implicit fx: Fx): Document =
-    Jsoup.parse(contentAsString(get(app, email, path)))
-
-  private def tab(r: Long) = s"/admin/rounds/$r/files?tab=dq"
-  private def files(r: Long) = s"/admin/rounds/$r/files"
-  private def old(r: Long) = s"/admin/rounds/$r/conflicts"
-  private def disqualify(r: Long) = s"/admin/rounds/$r/conflicts/disqualify"
   private def requalify(r: Long) = s"/admin/rounds/$r/conflicts/requalify"
 
   /** Files 1 and 2, as the tables post them. */
@@ -135,30 +65,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with 
   // ---------------------------------------------------------------------------------------------------------------
   // Requests as the viewers of a phase contest ([[viewers]]).
 
-  private def signed(who: Who, base: FakeRequest[AnyContentAsEmpty.type]) =
-    who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
-
-  private def getAs(app: Application, who: Who, path: String): Future[Result] =
-    route(app, signed(who, FakeRequest(GET, path))).get
-
   /** What a page answers: "200", "403", "404", "sign-in" (a redirect to the sign-in page), or "303 to …". */
   private def answer(result: Future[Result]): String = status(result) match {
     case SEE_OTHER | FOUND if redirectLocation(result).exists(_.startsWith("/auth")) => "sign-in"
     case SEE_OTHER | FOUND => s"${status(result)} to ${redirectLocation(result).getOrElse("")}"
     case code              => code.toString
-  }
-
-  /** A conflict of interest in each of `c`'s rounds that have its file 2 (a file of its board member's), and its file 3
-    * disqualified (left out by a change of the round's files) in `r`.
-    */
-  private def conflictsIn(c: PhaseContest, rounds: Seq[Round]): Unit = {
-    if (User.findByEmail(s"board-${c.id}@example.com").isEmpty)
-      TestData.createAccount(
-        User(s"board-${c.id}@example.com", s"board-${c.id}@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
-          c.contest.id, wikiAccount = Some("Board member")))
-    sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
-    rounds.foreach(r => sql"""UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq}, dq_code = 'source',
-      dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = ${r.getId} AND page_id = ${c.id * 1000 + 3}""".update())
   }
 
   "the Disqualified tab of Matching files" should {
@@ -379,39 +290,6 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with 
       }
     }
 
-    "read the tables only for its own tab, and no gallery for it; the statements per GET printed for the report [each tab reads its own data]" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c)
-        val round = roundIn(c, Phase.Open)
-        conflictsIn(c, Seq(round))
-        val r = round.getId
-        def statements(who: Who, path: String): Seq[String] = {
-          status(getAs(app, who, path)) // the first request warms what is cached
-          val seen = ListBuffer.empty[String]
-          val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-            seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
-          }
-          try status(getAs(app, who, path))
-          finally GlobalSettings.queryCompletionListener = previous
-          seen.synchronized(seen.toList)
-        }
-        val inAdmin = statements(a.admin, files(r))
-        val inOrg = statements(a.organizer, files(r))
-        val dqAdmin = statements(a.admin, tab(r))
-        val dqOrg = statements(a.organizer, tab(r))
-        val oldAdmin = statements(a.admin, old(r))
-        val oldOrg = statements(a.organizer, old(r))
-        println(
-          s"statements per GET: tab=in admin ${inAdmin.size}, organizer ${inOrg.size}; tab=dq admin ${dqAdmin.size}, " +
-            s"organizer ${dqOrg.size}; …/conflicts admin ${oldAdmin.size}, organizer ${oldOrg.size}")
-        def events(s: Seq[String]) = s.count(_.contains("FROM round_image_event"))
-        def gallery(s: Seq[String]) = s.count(q => q.contains("ri.status = ?") && q.contains("[" + r))
-        (events(inAdmin) === 0) and (events(inOrg) === 0) and (events(dqAdmin) === 1) and (events(dqOrg) === 1) and
-          (gallery(dqAdmin) === 0) and (gallery(dqOrg) === 0) and (gallery(inAdmin) must beGreaterThan(0))
-      }
-    }
   }
 
   "the comment form on the files' large view [final review F8]" should {
@@ -1475,11 +1353,6 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with 
   // Part 1 of docs/plans/2026-12-06-disqualify-open-round.md, tasks 3 and 4: the tab's POSTs queue a round_conflicts job
   // (run inline in the tests: each example asserts the job's row, then its effect), and the tab shows the job.
 
-  /** The round's round_conflicts jobs, oldest first. */
-  private def conflictJobs(r: Long): Seq[Job] =
-    sql"""SELECT id FROM job WHERE kind = ${RoundConflictsHandler.Kind}
-      AND subject_id = $r ORDER BY id""".map(_.long(1)).list().flatMap(JobJdbc.findById(_))
-
   /** A round_conflicts job of `action` on files 1 and 2 of `round`, queued and never run (as a job a scheduler has not
     * taken yet), and the round frozen by it as its "pause" leaves it, unless `held` is false.
     */
@@ -1704,103 +1577,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with 
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Part 3 of docs/plans/2026-12-06-disqualify-open-round.md, task 8: an open round, with the jobs in the background as in
-  // production (the POST's transaction queues the job; a worker of the scheduler takes it after the commit and runs its
-  // steps, "pause" first), the worker held after the pause's commit ([[CoiPauseLatch]]) while the spec looks at the round.
-
-  "the tab's Disqualify on an open round, jobs in the background (part 3) [J-29]" should {
-
-    "queue only in the request; once the job's pause has committed, show its juror the paused page and answer a vote round_paused, writing nothing; then open again, the files disqualified with their votes aside" in {
-      CoiPauseLatch.reset()
-      testDbAppWith(bind[RoundConflictsHandler].to[CoiPauseLatch]) { app =>
-        implicit val fx: Fx = setUp()
-        val round = fx.round
-        val r = round.getId
-        val juror = idOf(fx.email("juror"))
-        TestData.addRoundUsers(round, Seq(RoundUser(r, juror, "jury", active = true)))
-        TestData.setRoundActive(r, active = true)
-        val scheduler = app.injector.instanceOf[JobScheduler]
-        try {
-          val result = post(app, Some(fx.email("admin")), disqualify(r), boardPerson)
-          val code = status(result)
-          val paused = CoiPauseLatch.paused.await(30, TimeUnit.SECONDS)
-          val jobs = conflictJobs(r)
-          val gallery = contentAsString(get(app, fx.email("juror"), s"/gallery/round/$r/user/$juror/page/1"))
-          val vote = route(app,
-            FakeRequest(POST, s"/rate/round/$r/pageid/${fx.p(3)}/select/1?rates=${round.rates.id}")
-              .withSession(Secured.UserName -> fx.email("juror"), Secured.CurrentContestId -> fx.contestId.toString)
-              .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
-            .get
-          val voteAnswer = (status(vote), contentAsString(vote))
-          val during = (Round.isPaused(r), Round.findById(r).map(x => (x.active, x.freezeCount)), disqualified(round),
-            VoteJdbc.findBy(fx.p(3), juror, r).map(_.rate))
-          CoiPauseLatch.release.countDown()
-          val done = jobs.map(j => scheduler.await(j.id).status)
-          (code === SEE_OTHER) and (paused must beTrue) and (jobs.size === 1) and
-            (gallery must contain("id=\"round-paused\"")) and
-            (voteAnswer._1 === CONFLICT) and (voteAnswer._2 must contain("round_paused")) and
-            (during === ((true, Some((false, 1)), Nil, Some(3)))) and
-            (done === Seq(JobStatus.Done)) and
-            (Round.findById(r).map(x => (x.active, x.freezeCount)) must beSome((true, 0))) and
-            (disqualified(round) === Seq(fx.p(1), fx.p(2))) and (voted(round) === Set(fx.p(3))) and
-            (RoundImageInvariants.violations(r) must beEmpty)
-        } finally CoiPauseLatch.release.countDown()
-      }(Map("jobs.mode" -> "background", "jobs.pollInterval" -> "100 milliseconds"))
-    }
-  }
-
-  // ---------------------------------------------------------------------------------------------------------------
   // Part 2 of docs/plans/2026-12-06-disqualify-open-round.md, task 6: the people whose files are conflicts, both tables
   // 100 a page (`coiPage`, `dqPage`), and the rules posted (`person[]` or `all`; a page's `pageId[]` or `ended`).
-
-  private def idOf(email: String): Long = User.findByEmail(email).head.getId
-
-  /** The board member of setUp's contest, as the people table ticks them. */
-  private def boardPerson(implicit fx: Fx): (String, String) = "person[]" -> idOf(fx.email("board")).toString
-
-  /** What [[crowd]] made: the files by each person, and the disqualified ones, by page id, from `start` on. */
-  private final case class Crowd(board: Seq[Long], juror: Seq[Long], organizer: Seq[Long], ended: Seq[Long],
-      still: Seq[Long], start: Long) {
-    def conflicts: Seq[Long] = (board ++ juror ++ organizer).sorted
-  }
-
-  /** setUp's round with more conflicts of three people, made with SQL (no page, no vote): `byBoard` more files by its
-    * board member's account (who has files 1 and 2 already), `byJuror` by "Juror one" (a juror of the contest), and
-    * `byOrganizer` by "Org one" (an organizer), each `in` the round; then `ended` disqualified files (code coi) by an
-    * account of no one now, and `still` disqualified files by the board member. Page ids `Unique.pageIds` allocates, in
-    * that order, from [[Crowd.start]] (after setUp's files).
-    * Rows without votes are consistent rows (no vote to keep aside or bring back).
-    */
-  private def crowd(round: Round, byBoard: Int, byJuror: Int, byOrganizer: Int, ended: Int = 0, still: Int = 0)(
-      implicit fx: Fx): Crowd = {
-    if (User.findByEmail(fx.email("juror-one")).isEmpty)
-      member(fx.email("juror-one"), "jury", fx.contestId, wikiAccount = Some("Juror one"))
-    if (User.findByEmail(fx.email("org-one")).isEmpty)
-      member(fx.email("org-one"), "organizer", fx.contestId, wikiAccount = Some("Org one"))
-    val r = round.getId
-    val start = Unique.pageIds(byBoard + byJuror + byOrganizer + ended + still).headOption.getOrElse(0L)
-    var next = start
-    def files(n: Int, author: String, status: String): Seq[Long] = if (n == 0) Nil
-    else {
-      val from = next
-      val to = from + n - 1
-      next = to + 1
-      val seq = SQLSyntax.createUnsafely(s"seq_${from}_to_$to") // MariaDB's sequence engine
-      val dq = status == RoundImageJdbc.Status.Dq
-      sql"""INSERT INTO images (page_id, title, width, height, author)
-            SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, $author FROM $seq""".update()
-      if (dq)
-        sql"""INSERT INTO round_image (round_id, page_id, status, added_how, dq_code, dq_detail, dq_at)
-              SELECT $r, seq, $status, 'legacy', 'coi', ${s"$author — board"}, NOW(3) FROM $seq""".update()
-      else
-        sql"INSERT INTO round_image (round_id, page_id, status, added_how) SELECT $r, seq, $status, 'legacy' FROM $seq".update()
-      from to to
-    }
-    Crowd(files(byBoard, "Board member", RoundImageJdbc.Status.In) ++ Seq(fx.p(1), fx.p(2)),
-      files(byJuror, "Juror one", RoundImageJdbc.Status.In), files(byOrganizer, "Org one", RoundImageJdbc.Status.In),
-      files(ended, "Former member", RoundImageJdbc.Status.Dq), files(still, "Board member", RoundImageJdbc.Status.Dq),
-      start)
-  }
 
   /** [[post]], its answer waited for: the job it queues is there (and, run inline, done) once it returns. */
   private def sent(app: Application, email: Option[String], path: String, body: (String, String)*)(implicit
@@ -1998,87 +1776,5 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures with 
       }
     }
 
-    "read the people in one grouped read and one page of each table, never every conflict or disqualified file: 3,000 conflicts of three people and 1,500 disqualified; the statements per GET printed for the report" in {
-      testDbApp { app =>
-        implicit val fx: Fx = setUp()
-        val round = fx.round
-        val r = round.getId
-        crowd(round, byBoard = 1500, byJuror = 1000, byOrganizer = 500, ended = 500, still = 1000)
-        def statements(email: String, path: String): Seq[(String, Seq[Any])] = {
-          status(get(app, email, path)) // the first request warms what is cached
-          val seen = ListBuffer.empty[(String, Seq[Any])]
-          val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
-            seen.synchronized(seen += (sql -> params.toSeq)); previous(sql, params, ms)
-          }
-          try status(get(app, email, path))
-          finally GlobalSettings.queryCompletionListener = previous
-          seen.synchronized(seen.toList)
-        }
-        val admin = statements(fx.email("admin"), tab(r))
-        val organizer = statements(fx.email("organizer"), tab(r))
-        val d = doc(app, fx.email("admin"), tab(r))
-        println(
-          s"statements per GET of the Disqualified tab (3,002 conflicts, 1,500 disqualified): admin ${admin.size}, " +
-            s"organizer ${organizer.size}; the most parameters of one ${(admin ++ organizer).map(_._2.size).max}")
-        // the tab's reads of the round's rows (the people, a page of each table, the ended count), each EXPLAINed in this
-        // database: round_image by its primary key, the round's rows only; images by its primary key, never scanned
-        // each by a fragment of its own: the people, the conflicts' page, the disqualified files' page, the ended count
-        val fragments = Seq("SELECT MIN(i.author), COUNT(*) FROM round_image ri", "AND BINARY i.author IN",
-          "UNIX_TIMESTAMP(dq_at) FROM round_image", "rd.dq_code = ?")
-        val tabReads = fragments.flatMap(f => admin.find(_._1.replaceAll("\\s+", " ").contains(f)))
-        val plans = tabReads.map { case (sql, params) =>
-          sql.replaceAll("\\s+", " ").take(120) -> SQL("EXPLAIN " + sql).bind(params: _*)
-            .map(rs =>
-              (rs.string("table"), rs.string("type"), rs.stringOpt("key"), rs.stringOpt("ref"), rs.long("rows"),
-                rs.stringOpt("Extra"))).list()
-        }
-        plans.foreach { case (sql, rows) => println(s"EXPLAIN $sql\n  " + rows.mkString("\n  ")) }
-        (d.select("#coi-people tbody tr").size === 3) and
-          (d.select(
-            "form#coi-disqualify button[type=submit]").text === "Disqualify the files of the ticked people (3,002 files)") and
-          (d.select(
-            "form#coi-requalify-ended button[type=submit]").text === "Requalify the 500 files whose conflict has ended") and
-          (d.select("#coi-matches tbody tr").size === 100) and (d.select("#coi-disqualified tbody tr").size === 100) and
-          // no list of a table's every file reaches SQL: at most a page of ids, and the history's (none here)
-          ((admin ++ organizer).map(_._2.size).max must beLessThan(150)) and
-          (plans.size === 4) and (tabReads.distinct.size === 4) and
-          // the ended count only for a viewer offered its button: not for the organizer
-          (organizer.exists(_._1.contains("rd.dq_code")) must beFalse) and
-          forall(plans.flatMap(_._2)) { case (table, access, key, _, _, _) =>
-            (key must beSome("PRIMARY")) and (access must not(beEqualTo("ALL"))) and
-              (if (table == "i") access === "eq_ref" else access must beOneOf("ref", "range"))
-          }
-      }
-    }
-  }
-}
-
-/** The conflicts job with its worker held after the commit of its "pause" (jobs in the background), until the spec
-  * releases it: the round as its jurors meet it while the job holds it open.
-  */
-class CoiPauseLatch @Inject() (config: Configuration)
-    extends RoundConflictsHandler(config) {
-  override def step(job: Job, ctx: StepContext): StepResult = {
-    val result = super.step(job, ctx)
-    if (RoundConflictsHandler.stateOf(
-        job).phase == RoundConflictsHandler.Phase.Pause)
-      result match {
-        case _: StepResult.Continue =>
-          ctx.afterCommit {
-            CoiPauseLatch.paused.countDown()
-            CoiPauseLatch.release.await(30, TimeUnit.SECONDS): Unit
-          }
-        case _ => ()
-      }
-    result
-  }
-}
-
-object CoiPauseLatch {
-  @volatile var paused = new CountDownLatch(1)
-  @volatile var release = new CountDownLatch(1)
-  def reset(): Unit = {
-    paused = new CountDownLatch(1); release = new CountDownLatch(1)
   }
 }

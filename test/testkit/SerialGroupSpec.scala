@@ -95,6 +95,8 @@ class SerialGroupSpec extends Specification {
         (found(classOf[SerialGroupProbes.TruncatesInHelper]) must_== Set(Facility.Truncates.label)) and
         (found(classOf[SerialGroupProbes.SwapsPoolInLambda]) must_== Set(Facility.SwapsPool.label)) and
         (found(classOf[SerialGroupProbes.MakesThreadClass]) must_== Set(Facility.Threads.label)) and
+        (found(classOf[SerialGroupProbes.ThreadsWithoutDatabase]) must beEmpty) and
+        (found(classOf[SerialGroupProbes.ThreadsOnDatabaseBase]) must_== Set(Facility.Threads.label)) and
         (found(classOf[SerialGroupProbes.RunsDdl]) must_== Set(Facility.Ddl.label)) and
         (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.OwnApp.label)) and
         (found(classOf[SerialGroupProbes.SharedApp]) must beEmpty) and
@@ -117,6 +119,9 @@ object SerialGroupSpec {
     "db.scalikejdbc.image.RegionCountCacheSpec" ->
       ("counts the loads of RegionCountCache, the JVM's, empties it and sets its clock: every other example's start " +
         "empties it too (SharedTestDb.resetCaches), and the clock would be the other specs'"),
+    "testkit.SpecGateSpec" ->
+      ("checks that it, a spec of the serial group, holds the JVM's gate alone (SpecGate.jvm.heldAlone); its probes " +
+        "run on gates of their own, threads that wait on nothing another spec holds"),
     "db.scalikejdbc.round.files.RoundImageCountsSpec" ->
       ("counts the loads of RoundImageCounts, the JVM's, and empties it: every other example's start empties it too " +
         "(SharedTestDb.resetCaches)")
@@ -259,6 +264,11 @@ object SerialGroupSpec {
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
         Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging)
+
+    /** What a spec does only on the database: in a spec that never reaches it, DDL text is a parser's input, and
+      * threads of its own wait on nothing another spec holds (its files, ports and executors are its own).
+      */
+    val OnDatabaseOnly: Set[Facility] = Set(Ddl, Threads)
   }
 
   private def describe(r: Ref): String = r match {
@@ -329,9 +339,10 @@ object SerialGroupSpec {
 
     def facilitiesFrom(internal: String): Map[String, String] = {
       val reached = reach.from(roots(internal))
-      // DDL written in a spec that never reaches the database is a parser's input, not a statement it runs
-      val onDatabase = reached.values.exists(_._1.refs.exists(r => DatabaseApis.exists(r.owner.startsWith)))
-      val facilities = Facility.all.filter(f => onDatabase || f != Facility.Ddl)
+      // on the database: its code reaches it, or it extends a shared base (the database's, an app's)
+      val onDatabase = reached.values.exists(_._1.refs.exists(r => DatabaseApis.exists(r.owner.startsWith))) ||
+        reach.lineage(internal).exists(c => Shared(c))
+      val facilities = Facility.all.filter(f => onDatabase || !Facility.OnDatabaseOnly(f))
       val hits = reached.values.toSeq.sortBy(_._1.method.show).flatMap { case (info, _) =>
         facilities.filterNot(f => f == Facility.Truncates && CleansPerSpec(info.method.owner)).flatMap { f =>
           f.hits(info).map(what => f.label -> (reach.path(reached, info.method).map(_.show) :+ what).mkString(" -> "))
