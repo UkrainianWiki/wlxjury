@@ -67,12 +67,15 @@ abstract class ScopedAppDbSpec extends AppDbSpecBase with ExamplesAtOnce {
     */
   override def call[T](action: EssentialAction, rh: RequestHeader, body: T)(implicit w: Writeable[T],
       mat: Materializer): Future[Result] = {
-    ScopedAppDbSpec.requireNoConnection()
+    AppCallCheck.requireNoConnection()
     super.call(action, rh, body)
   }
 }
 
-object ScopedAppDbSpec {
+/** The check of [[ScopedAppDbSpec.call]]: an object of its own, not the spec's companion, since a spec's public
+  * members are only its overrides (`SpecMembersSpec`).
+  */
+object AppCallCheck {
 
   /** What the refusal of [[ScopedAppDbSpec.call]] says. */
   val HeldMessage: String =

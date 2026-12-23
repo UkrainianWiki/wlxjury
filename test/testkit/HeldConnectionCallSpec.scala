@@ -35,14 +35,14 @@ class HeldConnectionCallSpec extends ScopedAppDbSpec with ThrownExpectations {
     "be refused a call of the app inside its own transaction" in {
       testDbApp { implicit app =>
         DB.localTx(_ => route(app, FakeRequest(GET, "/"))) must
-          throwAn[IllegalStateException](ScopedAppDbSpec.HeldMessage.take(40))
+          throwAn[IllegalStateException](AppCallCheck.HeldMessage.take(40))
       }
     }
 
     "be refused a call of the app inside a read" in {
       testDbApp { implicit app =>
         DB.readOnly(_ => route(app, FakeRequest(GET, "/"))) must
-          throwAn[IllegalStateException](ScopedAppDbSpec.HeldMessage.take(40))
+          throwAn[IllegalStateException](AppCallCheck.HeldMessage.take(40))
       }
     }
   }
