@@ -1,0 +1,302 @@
+# The test work's next steps: specs in flight, packages, the serial group, small follow-ups (2026-12-23)
+
+**State:** plan, asked for by the maintainer (2026-12-23); **decided 2026-12-23: every decision of §6 as recommended, and #489 waits for the packages plan's U7** (§6). It continues
+the explicit-sessions plan's `parallel-specs` row and §7 ([2026-12-16-explicit-db-sessions.md](2026-12-16-explicit-db-sessions.md)),
+the test-cost plan's §12, "Parallel spike" ([2026-11-30-test-framework-evaluation.md](2026-11-30-test-framework-evaluation.md)),
+and testing practices §2.7 (the serial group), §2.7a (`sequential` or a reason) and §8.5 (forks, specs in flight).
+It repeats none of them: what was built and measured is there.
+
+**Where the figures come from.** Master `db949e15`. The spec classes, their bases, the serial marker and its reason
+are read from the test sources (a class's lineage up to `SerialGroup` and the bases); each spec's seconds are its row
+in `project/test-durations.tsv`: CI's per-spec times of #553's run (3 forks on 4 cores), the rows of specs split since
+then estimated from one-fork times (#566, #570; testing §8.5). 548 spec classes, 546 in the file (not `QueryPlanSpec`,
+run only with its flag, nor #571's `HeldConnectionCallSpec`), 652.6 s in all:
+
+| Base | Specs | Seconds |
+|---|---:|---:|
+| the serial group (`SerialGroup`, any base) | 155 | 262.1 |
+| `AppDbSpec`, `sequential`, not serial | 94 | 189.1 |
+| `DbSpec`, `sequential`, not serial | 64 | 86.3 |
+| `ScopedAppDbSpec` (#571, #573) | 22 | 54.2 |
+| plain specs2 specs saying `sequential` | 135 | 48.2 |
+| plain specs with `ExamplesAtOnce` | 8 | 5.6 |
+| `AppSpec` (no shared database), not serial | 29 | 3.4 |
+| `ScopedDbSpec` (#560) | 21 | 2.8 |
+| `ScopedRollbackDbSpec` (#562) | 16 | 0.9 |
+| `RollbackDbSpec`, munit, not serial | 3 | 0.0 |
+
+**A caveat on the file: three rows are a fork's warm-up.** In #553's run the serial specs ran first in each fork, and
+the first spec of a fork carried the shared app's start and the JIT's warm-up. `AuthorNormalizeAuthorizationSpec`
+(21.2 s), `SeriesControllerSpec` (22.5 s) and `AccountSearchSpec` (21.1 s) take 0.1–2.5 s, 0.4–0.7 s and 0.7–1.3 s in
+the latest local JUnit reports (2026-12-20 to 12-22). The warm-up is real time, but it belongs to whichever spec runs
+first, so the file overstates those three and the fork balance places them as long specs. §1's `durations-refresh`
+step deals with it.
+
+## 1. The full-suite A/B of specs in flight (`specs-ab`)
+
+### Where it stands
+
+- **Built:** `-Dwlxjury.test.specs-in-flight=N` (#553, off by default): up to N specs at once in each fork through
+  `testkit.SpecGate`'s slots, the serial group alone through the gate's exclusive side, specs2's pool 2N (at least
+  4), the shared pool `max(8, specs2 threads + 4)` (12 at 4, 14 at 5, 20 at 8; kept by the maintainer on #571's
+  proposal, "revisited at the full-suite A/B before specs in flight becomes a default", the test-cost plan's §12).
+- **Measured by chunk, never the whole suite:** at 4 in flight in one fork, `controllers.round.*` 1,489 pass (227.6 s
+  at the default, 110–112 s at 4 after #571; 104 s after #573), the other controllers 1,551, `* -controllers.* -views.*`
+  2,507 (#570); no failure only in parallel since #558.
+- **The base to beat:** CI's test task 288–291 s at 3 forks on 4 cores (run 51406311149, master `d138e22f`, 6,051
+  tests); locally 270 s at 3 forks (#449) and 205 s at 5 alone on the lock (the spike's ceiling run, test-cost plan §12),
+  both on older bases.
+- **The serial group's share:** 155 specs, 262.1 of 652.6 s (40.2 %); without the warm-up row of
+  `AuthorNormalizeAuthorizationSpec`, about 241 of 631 s (38 %). It runs alone in each fork whatever N: at 3 forks that
+  is about 87 s a fork in CI's seconds, against about 130 s of the rest, which specs in flight can shorten. Once the rest
+  runs at 4 in flight, the serial group is most of a fork's time, which is why §3 matters for the A/B's outcome.
+
+### The run
+
+One builder, alone on the lock (`--lock --exclusive`, workflow §4.2), after one warm `Test/compile`, on a master that
+has §5's `durations-refresh` (and `sbt-patch`, if taken first). The spike's cell runner and sampler (branch
+`docs/parallel-spike-tools`, the test-cost plan's §12) record each run's process memory, the containers' memory and CPU,
+and the forks' JUnit reports. Each fork logs its GC (`-Xlog:gc` to a file per fork), since the forks' 384m heap was
+sized for one spec at a time (testing §8.5).
+
+| Budget | A (today) | B (specs in flight) |
+|---|---|---|
+| the 5 GB slot | `slot-today`: 2 forks recycled (`-Dwlxjury.test.forks=2 -Dwlxjury.test.recycle=on`) | `slot-flight`: 1 fork, 8 in flight |
+| 7 GB | `three-today`: 3 forks | `three-flight`: 3 forks, 4 in flight |
+| 10 GB | `five-today`: 5 forks | `five-flight`: 5 forks, 4 in flight |
+
+- **Runs:** A B A B A B per budget, the whole suite (`test`), 18 timed runs; then one more run of each B cell with
+  `-Dwlxjury.test.pool-peak=true` (testing §8.6; it adds about 8 %, so not in the timed runs). The spike's three
+  runs of today's setup spread by 1.0–2.2 %: a gain above about 5 % shows in three pairs.
+- **Time:** about 4–6 minutes a run, so about 2 hours alone on the lock in all, at a quiet time (it holds every other
+  builder's sbt run back).
+- **CI's side:** the CI runner is CPU-bound (the spike: at most about 10 % to gain, by fewer forks' starts), so its cells
+  are a memory question: `three-today` against 1 fork at 4 in flight and 2 forks at 2, three runs each by
+  `workflow_dispatch`, which needs an input for specs in flight in `ci.yml` (`ab-ci`).
+
+### What decides, and what follows
+
+| Number | Read from | Rule |
+|---|---|---|
+| wall time | sbt's total, median and spread of the three | a B that is 5 % or more under its A is a gain |
+| failures | the JUnit reports | any failure only in B is diagnosed by the explicit-sessions plan's rule for a failure seen only in parallel runs (§7), fixed in its own PR, and that budget's pair run again; none is retried away |
+| flakes | the same example across a cell's runs | an example failing in some runs of a cell, either side, is a flake to fix before a default changes |
+| the pool | `PoolPeak`'s files | a Hikari timeout, or a longest wait above about 100 ms, reopens `pool-rule` |
+| memory | the sampler; the forks' GC logs | B's peak within its budget's figure (`--run-gb`, testing §8.5); an `OutOfMemoryError` or GC above a few per cent of a fork's time sets the fork heap for flight by its own measurement first |
+
+What each outcome changes (`flight-default`, one PR, with testing §8.5, workflow §4.7 and CLAUDE.md's figures):
+- **`slot-flight` wins:** the memory-limited runs (`AGENT_CHECK_ADMITTED_GB` below 3 forks' room) take 1 fork with 8 in
+  flight instead of recycled forks (`TestForks.plan`), and the full suite's `--run-gb` for an agent's slot falls.
+- **`three-flight` or `five-flight` wins:** an unset `specs-in-flight` defaults to the winning N for local runs; CI
+  follows its own cells.
+- **Neither:** specs in flight stays a measurement setting, §3's steps go first, and the B side of one pair is run
+  again after them.
+- **Any default change** also redoes the fork balance (`balance-serial`): `TestForks` balances on the specs'
+  summed time, which assumes one spec at a time; with specs in flight a fork takes about its serial specs' time plus
+  the rest's divided by N, so the serial specs are spread over the forks by their own time, and the warm-up row
+  (above) is kept out of the balance.
+
+### Steps
+
+| Step | Label | What its PR shows |
+|---|---|---|
+| refresh the durations file from master's latest green CI run (its `test-reports` artifact, testing §8.5), the warm-up rows named in the PR | `durations-refresh` | the file's specs against the compiled ones; the three forks' expected times before and after |
+| the A/B: results as a subsection of the test-cost plan's §12, with a decision for the maintainer | `specs-ab` | the 18 runs and the pool runs (medians, spreads, gains), failures only in one side with their causes, memory, CI's cells |
+| the default and the balance, by the result | `flight-default`, `balance-serial` | `TestForksSpec` examples for the new rules; one full run at the new default, alone on the lock; the docs' figures |
+
+### Decisions
+
+- **`ab-matrix`:** the six cells above, three alternated runs each, plus one pool run per B cell. Recommended: yes;
+  examples in flight need no cell of their own, since each converted package already runs its examples at once at
+  any N.
+- **`ab-rule`:** a default changes only on a gain of 5 % or more, no failure only in B in any run, no pool timeout,
+  and memory within the budget. Recommended: yes.
+- **`ab-ci`:** add a `workflow_dispatch` input for specs in flight to `ci.yml` in the A/B's PR, for CI's cells.
+  Recommended: yes; it is off unless set.
+- **`ab-timing`:** run the A/B now (after `durations-refresh`) or after §3's serial steps? Recommended: now. Specs in
+  flight already reaches every spec (unconverted ones keep their examples in order), so the result stands; after §3,
+  one pair per budget again.
+
+## 2. More `ScopedAppDbSpec` packages
+
+### Where it stands
+
+Converted: 22 specs on `ScopedAppDbSpec` (#571's 20 `controllers.round` page specs, `RoundUploadDatesSpec` in #573,
+`HeldConnectionCallSpec`), 21 on `ScopedDbSpec` (#560), 16 on `ScopedRollbackDbSpec` (#562): 57.9 s of the file.
+Still `sequential` on a database base outside the serial group: **159 specs, 275.4 s** (94 `AppDbSpec`, 189.1 s; 64
+`DbSpec`, 86.3 s; `db.ColumnLengthSpec` on `RollbackDbSpec`), about 233 s without the two warm-up rows. What a
+conversion gained: #560's package −38 % of its examples' time in one fork, #571's −42 % (median 53.3 → 30.9 s).
+
+### Inventory, by the packages a PR would take
+
+Seconds from the file; (App) `AppDbSpec`, (Db) `DbSpec`.
+
+| Package | Specs | Seconds | Specs and seconds | What its conversion likely needs | Size |
+|---|---:|---:|---|---|---|
+| `services.distribution`, `.source` | 14 | 49.9 | RoundMembershipHandlerSpec 12.2, RoundDistributionJobSpec 10.7, RoundRedistributionFiltersSpec 5.4, RoundConflictsHandlerSpec 5.1, RoundReviewFlowSpec 3.1, SourcePreviewSpec 2.8, CoiRoundSpec 2.5, CommonsCategoryIntakeSpec 2.0, ExcludeRoundsSpec 1.8, RoundReviewJurorsReapplySpec 1.4, SourcePreviewListSpec 1.3, PreviousRoundsMergeSpec 0.7, CategoryClauseSpec 0.7, ListReasonsSpec 0.2 (all Db) | jobs read by the example's round (16 reads of `job`), the whole-database recount scoped or repeated until the example's round is clean (#560's `RoundImageVotelessReadersSpec`), `RoundImageCounts` reads (3), five fixed ids; no app, so no held-connection check (packages 1 and 2's shape) | M |
+| `controllers.round.header` | 2 | 17.7 | RoundActionsParitySpec 16.3, RoundHeaderDbSpec 1.4 (Db) | the longest unconverted spec, 21 examples each building a phase contest (`RoundPhaseFixtures`, already per example); a spec-level service `val` to check for shared state | S |
+| `controllers.round.edit`, `.steps`, `.form`, `.settings` | 17 | 47.4 | RoundRulesPageSpec 12.4, RoundFormRefusalSpec 8.7, CutPickerFormSpec 8.5, RoundEditPageSpec 4.6, RoundSaveContestAuthorizationSpec 3.8, RoundTrackSpec 2.4, RoundSetupWizardSpec 1.3, RoundDetailsSpec 1.3, RoundSetupStepsSpec 1.2, RoundChangesSpec 0.7, RoundExcludeRoundsFormSpec 0.7, RoundAverageRuleFormSpec 0.4, RoundCutListContestAuthorizationSpec 0.4, RoundWorstMarkFormSpec 0.3, RoundEditStateLoadSpec 0.3, RoundScoreRuleWarningSpec 0.2 (App), RoundEditStateLoadDbSpec 0.2 (Db) | Commons fakes by key (8 uses), the recount's `counts_gen_done` (#571's fix in `RoundRulesPageSpec`), 20 `DB.localTx` to check against `ScopedAppDbSpec`'s call check (no `route` while holding a connection, testing §2.4a) | M |
+| `controllers.round.source` | 9 | 30.2 | RoundSourceApplySpec 10.2, RoundListCsvSpec 8.6, RoundSourcePreviewSpec 7.9, RoundMembershipAbandonSpec 1.0, RoundSourcePreviewCutSpec 0.7, CommonsCategorySourceSpec 0.6, RoundReapplySourceSpec 0.6, RoundFindFilesAgainSpec 0.4, RoundSourceReasonsSpec 0.2 (App) | the most app calls next to a spec's own transactions (54 `DB.localTx`), jobs (11), Commons fakes (15); requests read after without awaiting (#571's review, testing §7.5) | M |
+| `controllers.round.jurors` | 9 | 27.1 | RoundJurorsPageSpec 11.4, RoundJurorsAuthorizationSpec 4.3, OwnVotesJurorChangesSpec 4.1, RoundReassignAuthorizationSpec 2.4, RoundQuorumAuthorizationSpec 2.3, ReviewPlacesJurorsFormSpec 1.4, ReviewAfterDistributionSpec 0.8, RoundJurorWarningsSpec 0.3 (App), ReviewPlacesJurorsFormDbSpec 0.1 (Db) | the distribution's inline jobs and their reads (6), rebalance jobs left active (#566's app bug, `AccountJoinJdbc.rebalancesAdding`) ended by each example | M |
+| `controllers.round` rest | 11 | 6.2 | RoundPhasesSpec 1.2, RoundViewersSpec 1.2, GroupedListSpec 1.1, RoundsPageReadsSpec 0.9, RoundListDbSpec 0.6, the four `files.list` list specs 0.1 each (Db); RoundStatCountsSpec 0.4, RoundsFilterSpec 0.4 (App) | the recount in `files.list` (8 uses) | S |
+| `controllers.contest.series` | 2 | 27.5 (about 5.5) | SeriesControllerSpec 22.5 (a warm-up row), SeriesAdminAuthorizationSpec 5.0 (App) | one `findAll()`; root's lists already split to `SeriesAssignSpec` (#566) | S |
+| `controllers.account.*` | 19 | 26.4 (about 6) | AccountSearchSpec 21.1 (a warm-up row), RemoveMemberSpec 0.8, AccountOverrideSpec 0.7, PasswordLinksListSpec 0.7, DuplicateAccountsSpec 0.5, OwnAccountSpec 0.5, LoginSpacesSpec 0.4, and 12 more under 0.4 s (App and Db) | captures by ids already (#558); the search by a word of the example's own (#566) | S |
+| `controllers.gallery.*` | 18 | 16.3 | ImageProxyWidthSpec 3.3 (Db), OwnVotesSpec 1.6, VoteRatingGuardSpec 1.4, JurorCommentsReportSpec 1.4, CommentsReportSpec 1.3, LargeImageSpec 1.2, CriteriaResultsPageSpec 1.1, CommentsByPersonSpec 1.0, ViewMenuSpec 1.0, and 9 more under 1 s | `CriteriaResultsPageSpec`'s committed criteria (#562's note), one `findAll()` | S |
+| `controllers.jobs` | 6 | 8.1 | RoundsJobManageSpec 6.9 (3 examples), RoundJobHoldSpec 0.6, JobControlsReturnSpec 0.3, JobTitleLabelSpec 0.3, JobControllerSpec 0.0 (App), RoundJobHoldDbSpec 0.0 (Db) | 12 `DB.localTx` next to requests, Commons fakes (3) | S |
+| `services.*` rest | 14 | 4.8 | FileAuthorSpec 1.1, DeletedFilesSpec 0.5, SeriesAdminsSpec 0.5, LocalImageCacheFileCheckSpec 0.6, the `services.round` four 1.2 in all, and 6 more (Db) | five `findAll()` to scope | S |
+| the rest | 38 | 13.8 | MutationAuthorizationSpec 2.3, DistributeImagesBatchSpec 1.3, CoiAuthorizationSpec 1.2, HelpLinksPageSpec 1.1, AppendImagesSpec 1.0, and 33 more under 1 s in `controllers`, `controllers.site(.http)`, `controllers.contest(.imports)`, `api`, `graphql`, `security.access`, `views.site`, `modules`, `org.intracer.wmua(.cmd)`, `db`, `db.scalikejdbc.platform`, `testkit` and the default package | most need only the base (`controllers.site.http`'s literal ids are values in log-line checks, not rows) | S |
+
+**What a conversion needs** (the patterns of #560, #562, #569, #571; testing §1.9a, §2.7a "Converting a spec"):
+fixtures on database-assigned ids and `Unique` values per example, not per spec (a spec's `private val` is shared
+by examples at once); Commons titles, categories and wiki names each example's own (#569: the registry refuses a key
+another running example holds); reads scoped to the example's rows (no whole-table counts, `findAll()` or whole-database
+recounts asserted); no app call while the example's thread holds a connection (`HeldConnectionCallSpec`); requests
+awaited before what they wrote is read; the caches reset at each example's start (`RoundImageCounts`' generation since
+#571); joined expectations (`and`, or `ThrownExpectations`) so that no earlier line is unchecked. Each PR measures its
+package in one fork, `-- sequential` against at once, alternately, and runs it at 4 in flight.
+
+**Order by time saved per effort.** A package's examples at once save about 40 % of its examples' time in one fork,
+and with specs in flight they shorten a fork's tail most where a long spec ends it. So: `parity-package`
+(`RoundActionsParitySpec` alone, 16.3 s, small), `distribution-package` (49.9 s, DAO-level like packages 1 and 2),
+`edit-package` (47.4 s), `source-package` (30.2 s), `jurors-package` (27.1 s), then `small-sweep`: the account,
+gallery, jobs, series, services and remaining packages (about 75 s of the file, about 35 s without the warm-up rows),
+most of whose specs need only the base, as 15 of #560's 20 did. When the last `DbSpec` spec is converted, `DbSpec`
+drops `sequential` and `ScopedDbSpec` goes (testing §2.7a's end state); the same for `AppDbSpec`.
+
+### Decisions
+
+- **`package-order`:** the order above. Recommended: yes; `parity-package` first as the smallest with the largest
+  single tail.
+- **`small-sweep`:** convert the small packages by area in a few larger PRs (each with its measurement and a
+  mutation per pattern used), not one PR per package. Recommended: yes; their specs are under 1 s each and mostly
+  need only the base.
+
+## 3. More specs out of the serial group
+
+### Where it stands
+
+155 specs, 262.1 s of the file (above). Shrunk by #559 (165 → 162), #566 (166 → 161), #565 (`FlywayUpgradeSpec`), #570 (161 →
+156 of 546) and #573 (`RoundUploadDatesSpec`). With specs in flight a spec that leaves frees its seconds of a fork's exclusive time, less what it then
+costs among the others (roughly its seconds divided by N).
+
+### Inventory, by reason
+
+Each spec in one group, by its hardest reason; seconds from the file.
+
+| Reason | Specs | Seconds | Specs and seconds | What would let it leave, or why it stays |
+|---|---:|---:|---|---|
+| a `ReadOnlyFixtureSpec`'s write check, every table's state read as root | 13 | 48.7 | RoundMenuParitySpec 16.8, RoundActionsPagesReadSpec 7.0, RoundsFilterReadSpec 5.2, RoundRulesPageReadSpec 4.3, GraphQLRoundsReadSpec 4.3, RoundQuorumAuthorizationReadSpec 3.3, RoundFrameReadSpec 2.6, CutPickerFormReadSpec 1.9, RoundSourcePreviewReadSpec 0.9, NavbarMenusReadSpec 0.8, GraphQLApiReadSpec 0.7, VoteRatingGuardReadSpec 0.6, AuthorsReadSpec 0.3 | the check reads the server's counters and every table's checksum (testing §2.1b), which another spec's writes change; it could leave only if the check were scoped to the fixture's own rows (by its contests and accounts), a design change (`write-check-scope`); the spike must also scope the fixture's setup, since `ReadOnlyFixtureSpec.setUp` runs `SharedPlayApp.truncateAll()` before each build and each rebuild after a write, deleting the rows of examples beside it: the setup deletes only the fixture's own rows, or the specs keep the serial marker |
+| a root-wide job's one dedupe key, or a started scheduler | 16 | 38.2 (about 17) | AuthorNormalizeAuthorizationSpec 21.2 (a warm-up row; 0.1–2.5 s), JobSchedulerSpec 10.2, RoundJuryChangesSpec 1.4, RoundDistributionJobLockSpec 0.9, SeriesAssignSpec 0.8, RoundHoldSpec 0.7, RoundImageCheckSpec 0.6, RoundImageCheckAuthorizationSpec 0.6, ReuseReportControllerSpec 0.6, RoundImageCheckResultPageSpec 0.5, FirstUploadBackfillAuthorizationSpec 0.3, AuthorNormalizeSpec 0.3, JobNumberFlashSpec 0.1, JobFollowUpSpec, ImportScaleSpec, FirstUploadBackfillSpec 0.0 | the global keys are by design: stay. `JobSchedulerSpec` is the scheduler's own spec: stays (its lease waits, triage T7, could be backdated to shorten it). `RoundJuryChangesSpec`, `RoundHoldSpec` and `ImportScaleSpec` could run their jobs by id (`JobById`, #570): about 2 s |
+| a Play app of its own | 23 | 35.0 | SecurityHeadersSpec 5.0, RoundSourceCheckSpec 3.3, ThemeSwitchSpec 3.2, GalleryOrderSpec 2.3, CriteriaOffSpec 2.1, GalleryRegionsSpec 1.9, ContestsFilterSpec 1.9, ContestFilesPageSpec 1.9, ImportSourceCheckSpec 1.8, SharedMessagesSpec 1.4, AverageRulePagesSpec 1.4, RoundListCsvOwnAppSpec 1.1, SetupSpec 0.9, RoundEditPageOwnAppSpec 0.9, PageCsrfTokenSpec 0.9, LoginCsrfSpec 0.9, StyleSpec 0.8, RoundJurorsOwnAppSpec 0.7, ImageProxyControllerSpec 0.7, OAuthRouterSpec 0.6, RoundFilesDisqualifiedJobSpec 0.5, FormColumnLengthSpec 0.5, AccountReviewFixesSpec 0.3 | an app's start resets logback and its stop may take the default pool (testing §2.7). They could leave only if a test app could start without either: unknown, a spike (`own-app-spike`) |
+| memory | 1 | 29.0 | LocalImageCacheServiceSpec 29.0 | its 48 MB decodes, two at a time, in a 384 MB heap stay serial. But most of its time is elsewhere (local reports): the widths example 10.9 s, the retries' backoff 6.0 + 3.8 + 2.0 s. Those examples to specs of their own, the backoff injected (`image-cache-split`): up to about 23 s out of the group |
+| a lock wait read as root | 19 | 23.7 | RoundRatingChangeSpec 5.0, VotePauseLockSpec 3.8, VoteMovesLockSpec 2.4, AccountInvitationSpec 1.6, MonumentListImportSpec 1.3, RoundRulesLockSpec 1.1, RoundMembershipHandlerLockSpec 1.1, RetireAccountDbSpec 1.1, CriteriaRateSpec 1.0, AccountSearchLockSpec 0.9, JurorRecheckSpec 0.8, WritePathLockSpec 0.6, RoundFormRefusalLockSpec 0.6, OAuthControllerSpec 0.6, CoiDisqualifyLockSpec 0.6, RemoveMemberDbSpec 0.4, LastAdminGuardSpec 0.4, RoundImageLockSpec 0.2, RoundHoldLockSpec 0.2 | `LockWaits` reads the whole server's `INNODB_TRX`: stay, already small lock specs. The two longest wait out the 3 s vote gate (triage T7), which only a setting for the gate's wait would shorten |
+| a cleanup inside an example or before each | 25 | 19.7 | RoundCriteriaSpec 3.4, UsersFilterSpec 3.3, RoundReviewJurorsReapplyPageSpec 2.5, JurorConflictVotesSpec 2.1, CutPickerRankingSpec 1.3, AddFromContestSpec 1.3, AuthorsSpec 0.7, SecuredSpec 0.6, RoundImageReadParitySpec 0.6, ReuseApiSpec 0.6, ContestTemplateSpec 0.6, SharedCategoryGuardsSpec 0.5, LoginControllerSpec 0.5, ReuseReportSpec 0.4, RoundJurorChangesSpec 0.3, DiagnosticsApiSpec 0.3, and 9 under 0.2 s (`SelectionSpec`, `RoundSpec`, `ImageSpec`, `UserDbSpec`, the munit `ContestSpec`, …) | assertions scoped to the example's rows and the cleanup dropped (#566's `AccountSearchSpec`: a word of the example's own); the examples that must read every row to a small serial spec. #566 and #570 found several cleanups were leftovers (`clean-scope`) |
+| the handlers' lock specs | 4 | 17.9 | RoundReassignJobSpec 5.9 (31 examples), RoundRebalanceJobSpec 5.8 (51), HandlerLocksSpec 3.4 (9), RoundQuorumJobSpec 2.8 (24) | each mixes lock waits, threads, a started scheduler, DDL (`RoundRebalanceJobSpec`'s `ALTER TABLE round_user`) and cleanups inside examples with plain examples: the waits, threads and DDL to `<Name>LockSpec`, the scheduler's runs by id (`JobById`), the cleanups scoped (`handler-split`) |
+| DDL, or a connection outside the pools | 9 | 14.1 | PasswordStorageSpec 6.7, GraphQLApiSpec 3.5, RoleAssignmentSpec 1.7, SessionsSpec 1.1, VoteGalleryIndexSpec 0.3, NewAccountProductionSchemaSpec 0.3, ApiTokenScopeSpec 0.3, TxRunnerSpec 0.1, SqlLoggingSpec 0.1 | the DDL examples to a spec of their own (`PasswordStorageSpec`: one `DROP TABLE` example of 26 and two every-thread captures), or on a scratch database as `FlywayUpgradeSpec` (`SerialGroupSpec.Beside`) (`ddl-split`) |
+| threads of the spec's own, no lock wait | 9 | 11.6 | RoundCountsVoteSpec 3.3, ImageProxyFileCheckSpec 2.7, AccountJoinSpec 2.1, RoundFileListSpec 0.9, CommonsFileCheckSpec 0.9, RoundCreationResubmitSpec 0.7, DistributeEndCheckSpec 0.6, PageImportSpec 0.3, ReadinessControllerSpec 0.1 | the guard counts threads on the database because a thread may wait on another spec's rows; where its threads touch only the example's rows, a listed allowance with its reason, as `SerialGroupSpec.Beside` (`threads-allow`, a guard decision) |
+| the test harness's own specs | 8 | 7.7 | WriteCheckSpec 3.6, SpecGateSpec 2.3, SharedWikimediaSpec 1.8, StatementsSpec, ReadOnlyFixtureBaseSpec, LogCaptureSpec, ExamplesAtOnceRunSpec, DbWritesSpec 0.0 | stay: they check the JVM-wide facilities themselves |
+| a swap of the default pool | 7 | 5.6 | ConnectionPoolConfigSpec 2.1, RoundCountsLockSpec 1.1, RoundCountsSpec 0.8, MigrationOrderSpec 0.8, AllowedHostsSpec 0.7, UserPasswordSpec 0.1, ReadinessDatabaseSpec 0.0 | stay |
+| a request's statements on the app's threads | 6 | 5.0 | RoundsRowSpec 2.1, RoundPhasesBatchSpec 0.9, RoundFilesDisqualifiedStatementsSpec 0.9, RegionMenuSpec 0.5, RoundFilesStatementsSpec 0.4, RoundJurorsStatementsSpec 0.2 | a count by request (the request's statements tagged on the app's threads) would let them leave: M for 5 s; not proposed |
+| "no line of any thread names …" | 7 | 4.6 | ShareLinkSpec 1.4, ApiTokenPageSpec 0.8, WikiConfirmSpec 0.7, ApiSpec 0.6, AdminSetPasswordSpec 0.5, RetireAccountSpec 0.4, OAuthChooserSpec 0.2 | the value checked absent is the example's own (a `Unique` email, token or name): another spec's lines can't contain it, so an absence check over every thread is safe beside others; a capture for it apart from `everyThread` (`absent-lines`, a guard decision). `ApiSpec`'s lines with no id stay |
+| a container or database of its own | 5 | 1.1 | GatlingSmokeSpec 1.0, CurrentDatabaseColumnsSpec 0.1, SchemaBaselineSpec, LocalImageCacheServiceDockerSpec 0.0, (QueryPlanSpec, its own group) | stay |
+| a JVM-wide cache (`SerialGroupSpec.Unseen`) | 4 | 0.2 | RoundImageCountsDbSpec 0.1, RegionCountInvalidationSpec 0.1, RoundImageCountsSpec, RegionCountCacheSpec 0.0 | stay |
+
+**The ones named as next** (the maintainer): the reassign, rebalance and quorum handler specs with `HandlerLocksSpec`
+(17.9 s, `handler-split`); `RoundCriteriaSpec` (3.4 s: the criteria catalogue page lists every criterion, the shipped
+ones exactly, names unique, every criteria rate counted: the shipped ones checked present, the example's own by
+`Unique` names, the rates counted by its round) and `UsersFilterSpec` (3.3 s: root's all-users page counts every
+account: filtered by a word of the example's own, the unfiltered totals to a small serial spec), both `clean-scope`;
+`RoundCountsVoteSpec` (3.3 s: two requests that each wait out the vote gate on its own round's row, `threads-allow`).
+
+### Steps, by seconds freed
+
+| Step | Label | Frees (file seconds) | What its PR shows |
+|---|---|---:|---|
+| `LocalImageCacheServiceSpec`'s widths and retry examples to specs of their own, the backoff injected | `image-cache-split` | up to about 23 | the moved examples' requests and expectations unchanged (testing §4.1a), the backoff's wiring by mutation, one-fork times |
+| the four handler specs split | `handler-split` | up to 17.9 | the lock specs' examples unchanged, the rest at 4 in flight twice, a mutation per scoped read |
+| `RoundCriteriaSpec`, `UsersFilterSpec`, the leftover cleanups | `clean-scope` | up to 19.7 | scoped assertions by mutation (a foreign row counted fails), every negative authorization case kept |
+| the write check scoped to the fixture's rows | `write-check-scope` | up to 48.7 | a decision first (§6), then a spike: whether a write outside the fixture's rows is still caught |
+| threads on the example's rows allowed by a listed reason; absence checks beside others | `threads-allow`, `absent-lines` | 11.6 + 4.6 | the guard's new list and its self-tests (a probe each way), as `Beside` |
+| the DDL examples apart | `ddl-split` | about 10 | the moved examples unchanged |
+| can a test app start without resetting logback or taking the pool? | `own-app-spike` | up to 35 | a measurement only, with a decision |
+
+### Decisions
+
+- **`write-check-scope`:** scope `ReadOnlyFixtureSpec`'s write check to the fixture's own rows (its contests, rounds,
+  accounts and files) so that its 13 specs run beside others, at the cost that a write by the spec to another
+  contest's rows is no longer seen. Recommended: a spike first; the 13 specs are 48.7 s, the largest group, and
+  `RoundMenuParitySpec` (16.8 s) is the longest serial spec but one.
+- **`threads-allow`:** let a spec on the database start threads beside others when they touch only its example's
+  rows, listed in `SerialGroupSpec` with a reason, the reviewers checking it. Recommended: yes, as `Beside` was.
+- **`absent-lines`:** an absence check of the example's own unique values over every thread's lines, not marked
+  serial. Recommended: yes; it revisits #558's choice for those seven specs only.
+- **`own-app-spike`:** spend a spike on test apps beside other specs. Recommended: after `specs-ab`, if the serial
+  group is then still most of a fork's time.
+
+## 4. Older small follow-ups
+
+| Item | Source | Size | Where it stands | Recommendation |
+|---|---|---|---|---|
+| `WriteCheck.reset`'s residual | testing §2.1b | S if it shows | a baseline taken while InnoDB's statistics thread saves may refuse it; not seen on CI; the fix named there | leave recorded |
+| the job wait's first poll | #505's PR body; UI practices §2.4 | S | `job-wait.js` and `round-form-wait.js` poll first after their own 3 s, then at the answer's `pollMs` (500 ms on the fixture server) | do (`first-poll`): the first poll at once or at the 250 ms floor, then the answer's `pollMs`; no value in the page needed; a Jest test; shortens each browser test's wait on such a page by up to 2.5 s |
+| `sendChooseLink` logs before its commit | the explicit-sessions plan's `writers-no-default` row; oauth-login-port plan, F5 | S | still so: `AccountTokenService.create` with `logCreated` on inside `UserService.sendChooseLink`'s `tx.localTx`; nothing after the insert in that transaction, so only a failed commit logs a link that isn't there | leave recorded; fold into the next PR on `UserService`, with the rollback test the row asks for |
+| `chosen` takes any `sourceAs` | the test-levels plan's `extract-rules` row (#475's review) | XS | still so in `ImageController.sourceOutcome`: a forged value skips counting the page's files, then shows the choice (an admin's own page) | do (`chooser-values`): only `AsPage` and `AsCategory` count; one example in `ImportSourceCheckUnitSpec` |
+| the `saveResized` cascade | pr-review-triage, R185-1 items 2, 3 and 8; docs-consolidation's deleted design | M | still so: write futures not awaited or counted, `ImageIO.write`'s `false` not a failure, the registry claim not atomic, a write can outlive `evict`; the standard-widths investigation would remove the cascade | leave recorded; decide with the image cache's direction |
+| tmpfs for the test MariaDB | explicit-sessions plan §7, sbt-run-slots plan, open-followups | — | done: on tmpfs since #233 (testing §2.2); its data directory measured at 141–165 MB a fork after `cleanup-per-fork` (#551) | drop; if another tmpfs was meant (sbt's `target/`, the forks' temporary files), say which and it becomes a measurement |
+| sbt 1.13.2 | roadmap's dependency table; the test-cost plan's §13 | S | the build has 1.13.1; §13 measured 1.13.2 with no change; due from 2026-12-21 | do (`sbt-patch`) before `specs-ab`, so the A/B runs on the build that stays |
+| PR #489, scalawiki 0.7.0 from GitHub Packages | the CI and scalawiki packages plan, A5 | S to finish | open since 2026-12-18, CI green then, no review thread (CodeRabbit was rate-limited) and no decision; it merges into today's master without a conflict but is about 90 commits behind. What blocks it: the maintainer's decision, and the plan's U7: the development host's sbt has no GitHub Packages credentials, and its local Ivy repository holds only `0.7.0-SNAPSHOT`, so every local and agent build would fail to resolve `0.7.0` once merged | decide (`packages-pr`); if yes: U7 first, master merged into the branch, a fresh CI run, the agents' briefs told |
+| trailing spaces in the log tables' checks | #565's PR body (`LogTablesSpec`) | — | `contest_change.kind` and `account_join_request`'s values compare without `BINARY`; the column's collation pads, so `'pending '` passes; the app writes them from constants | leave as is (recommended before) |
+| `QueryPlanSpec` on PRs by paths | #577's PR body | S | it runs on master pushes, the weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (testing §4.5) | do (`plan-paths`): a step in `ci.yml` lists the PR's changed files with `git diff` and sets `QUERY_PLANS` for §4.5's paths (the tests' pool and nesting guard, `MapperColumns`, `test/plans/`) and the migrations; no new action; about a minute on those PRs |
+| a notice when master's CI fails | #577's PR body (master red for #563–#576) | S | nothing tells anyone | do (`master-red`): a workflow on `workflow_run` of CI on `master` that opens one issue (or comments on the open one) on a failure and closes it on a success only for the commit that is master's head then (CI's runs of different commits overlap, since its concurrency group has the commit: an older run's success must not close a newer failure); `issues: write` for that workflow only |
+
+## 5. The order across the four items
+
+| Order | Step | Label | Depends on | Size | Gain |
+|---:|---|---|---|---|---|
+| 1 | the durations file refreshed | `durations-refresh` | — | S | balanced forks; the A/B's base |
+| 2 | sbt 1.13.2 | `sbt-patch` | — | S | none measured; the A/B on the build that stays |
+| 3 | the full-suite A/B | `specs-ab` | 1, 2 | M (about 2 h alone on the lock, CI runs) | decides the default |
+| 4 | the default and the balance | `flight-default`, `balance-serial` | 3 | S–M | by the A/B |
+| 5 | `RoundActionsParitySpec` | `parity-package` | — | S | the longest unconverted spec's tail |
+| 6 | `LocalImageCacheServiceSpec` split | `image-cache-split` | — | S–M | up to about 23 s out of the group |
+| 7 | the handler specs split | `handler-split` | — | M | up to 17.9 s out of the group |
+| 8 | scoped cleanups | `clean-scope` | — | S–M | up to 19.7 s out of the group |
+| 9 | the distribution package | `distribution-package` | — | M | about 40 % of 49.9 s in one fork |
+| 10 | the round edit, source and jurors packages | `edit-package`, `source-package`, `jurors-package` | — | M each | about 40 % of 47.4, 30.2 and 27.1 s |
+| 11 | guard allowances | `threads-allow`, `absent-lines` | decisions | S | 16.2 s out of the group |
+| 12 | the DDL examples apart | `ddl-split` | — | S | about 10 s out of the group |
+| 13 | the write check scoped | `write-check-scope` | decision, a spike | M–L | up to 48.7 s out of the group |
+| 14 | the small packages | `small-sweep` | 9, 10 | M | about 35 s of real time |
+| 15 | test apps beside others | `own-app-spike` | 4 | S (a spike) | up to 35 s, if it works |
+| any | CI and small fixes | `plan-paths`, `master-red`, `chooser-values`, `first-poll`, `packages-pr` | decisions | XS–S | a red master seen; the rest small |
+
+**Recommendation.** Steps 1 and 2 now, then the A/B (step 3): it needs nothing converted, and its answer decides
+whether the default changes and how much the serial group then weighs. The serial steps (6–8, 11–13) go before the
+remaining packages where builders must choose, because with specs in flight the serial group, which no N shortens,
+becomes most of a fork's time; the packages (5, 9, 10, 14) run beside them, one area at a time. The CI items and
+`chooser-values` and `first-poll` fit between, each a small PR of its own.
+
+## 6. Decisions for the maintainer
+
+**Decided 2026-12-23 (the maintainer): all as recommended.** `ab-timing`: the A/B now, after
+`durations-refresh` (and `sbt-patch`, §5's order). `packages-pr`: #489 stays open until U7 (a GitHub Packages token for
+local and agent builds) is done; merged after it.
+
+Each with its recommendation; the sections above give the reasons.
+
+- **`ab-matrix`** (§1): six cells by budget, three alternated runs each, one pool run per B cell. Recommended: yes.
+- **`ab-rule`** (§1): a default changes on a gain of 5 % or more with no failure only in B, no pool timeout and memory
+  within the budget. Recommended: yes.
+- **`ab-ci`** (§1): a `workflow_dispatch` input for specs in flight in `ci.yml`, for CI's cells. Recommended: yes.
+- **`ab-timing`** (§1): the A/B now, after `durations-refresh`. Recommended: now.
+- **`package-order`** (§2): `parity-package`, `distribution-package`, `edit-package`, `source-package`,
+  `jurors-package`, then `small-sweep`. Recommended: yes.
+- **`small-sweep`** (§2): the small packages in a few PRs by area. Recommended: yes.
+- **`write-check-scope`** (§3): a spike on scoping the read-only fixtures' write check. Recommended: a spike.
+- **`threads-allow`** (§3): a listed allowance for threads on the example's own rows. Recommended: yes.
+- **`absent-lines`** (§3): absence checks of the example's unique values beside other specs. Recommended: yes.
+- **`own-app-spike`** (§3): a spike on test apps beside others. Recommended: after `specs-ab`.
+- **`packages-pr`** (§4): merge #489 or not. Recommended: decide; if yes, U7 before the merge.
+- **`plan-paths`** and **`master-red`** (§4): the two CI changes from #577. Recommended: yes, each its own PR.
+- **The small items** (§4): `chooser-values`, `first-poll` and `sbt-patch` do; `WriteCheck.reset`, `sendChooseLink`
+  and the cascade left recorded; tmpfs dropped; the trailing spaces left as they are. Recommended: as listed.

@@ -119,7 +119,7 @@ FAILURE = re.compile(
 
 # A failed dependency download: the sbt error ends with a "not found" line for a local repository,
 # while the cause (a remote's HTTP 429) is on an earlier "download error" line (the Coursier of sbt
-# 1.9.6 and 1.13.1) or "retryable HTTP error" line (sbt 1.13.2's, after its own retries)
+# 1.9.6 and 1.13.1) or "retryable HTTP error" line (the build's sbt 1.13.2, after its own retries)
 DOWNLOAD = re.compile(r"download error|HTTP response code|retryable HTTP error")
 
 TIMEOUT_EXIT = 124
