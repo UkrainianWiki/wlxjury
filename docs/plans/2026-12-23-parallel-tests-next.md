@@ -30,7 +30,9 @@ the first spec of a fork carried the shared app's start and the JIT's warm-up. `
 (21.2 s), `SeriesControllerSpec` (22.5 s) and `AccountSearchSpec` (21.1 s) take 0.1–2.5 s, 0.4–0.7 s and 0.7–1.3 s in
 the latest local JUnit reports (2026-12-20 to 12-22). The warm-up is real time, but it belongs to whichever spec runs
 first, so the file overstates those three and the fork balance places them as long specs. §1's `durations-refresh`
-step deals with it.
+step deals with it. **Done 2026-12-23 in #585:** the file refreshed from CI run 51410343507 of master `40205f7f`; the
+three rows are their real times now (1.7, 0.3 and 0.7 s), and the run's own warm-up rows (`ConnectionPoolConfigSpec`,
+`GraphQLApiSpec`, `SeriesAssignSpec`) take their times from runs where they ran later (testing §8.5).
 
 ## 1. The full-suite A/B of specs in flight (`specs-ab`)
 
@@ -47,7 +49,8 @@ step deals with it.
   tests); locally 270 s at 3 forks (#449) and 205 s at 5 alone on the lock (the spike's ceiling run, test-cost plan §12),
   both on older bases.
 - **The serial group's share:** 155 specs, 262.1 of 652.6 s (40.2 %); without the warm-up row of
-  `AuthorNormalizeAuthorizationSpec`, about 241 of 631 s (38 %). It runs alone in each fork whatever N: at 3 forks that
+  `AuthorNormalizeAuthorizationSpec`, about 241 of 631 s (38 %). By the refreshed file (#585): 256.7 of 629.3 s
+  (40.8 %); at 3 forks 64, 94 and 99 s of serial specs in the three groups. It runs alone in each fork whatever N: at 3 forks that
   is about 87 s a fork in CI's seconds, against about 130 s of the rest, which specs in flight can shorten. Once the rest
   runs at 4 in flight, the serial group is most of a fork's time, which is why §3 matters for the A/B's outcome.
 
@@ -100,7 +103,7 @@ What each outcome changes (`flight-default`, one PR, with testing §8.5, workflo
 
 | Step | Label | What its PR shows |
 |---|---|---|
-| refresh the durations file from master's latest green CI run (its `test-reports` artifact, testing §8.5), the warm-up rows named in the PR | `durations-refresh` | the file's specs against the compiled ones; the three forks' expected times before and after |
+| **Done 2026-12-23 in #585:** CI run 51410343507 of master `40205f7f`, 548 rows (321 changed), three warm-up rows set from runs where those specs ran later; the forks' expected times 218, 218, 218 s → 210, 210, 210 s at 3 (the old groups in the new times 201, 201, 227 s) and 131 → 126 s at 5 (the old groups 102–161 s); the serial share 40.8 %. With the new groups a fork ran out of heap: `SerialGroupSpec`'s and `ExamplesAtOnceSpec`'s class scans were held JVM-wide (about 120 MB to the fork's end), now held by each spec. **Open:** `SerialGroupSpec` takes 31–37 s in CI (3–9 s before 2026-12-23) and needs about 260 MB live while it runs, at a 384m heap: a follow-up. Refresh the durations file from master's latest green CI run (its `test-reports` artifact, testing §8.5), the warm-up rows named in the PR | `durations-refresh` | the file's specs against the compiled ones; the three forks' expected times before and after |
 | the A/B: results as a subsection of the test-cost plan's §12, with a decision for the maintainer | `specs-ab` | the 18 runs and the pool runs (medians, spreads, gains), failures only in one side with their causes, memory, CI's cells |
 | the default and the balance, by the result | `flight-default`, `balance-serial` | `TestForksSpec` examples for the new rules; one full run at the new default, alone on the lock; the docs' figures |
 
@@ -241,12 +244,12 @@ account: filtered by a word of the example's own, the unfiltered totals to a sma
 | the job wait's first poll | #505's PR body; UI practices §2.4 | S | `job-wait.js` and `round-form-wait.js` poll first after their own 3 s, then at the answer's `pollMs` (500 ms on the fixture server) | do (`first-poll`): the first poll at once or at the 250 ms floor, then the answer's `pollMs`; no value in the page needed; a Jest test; shortens each browser test's wait on such a page by up to 2.5 s |
 | `sendChooseLink` logs before its commit | the explicit-sessions plan's `writers-no-default` row; oauth-login-port plan, F5 | S | still so: `AccountTokenService.create` with `logCreated` on inside `UserService.sendChooseLink`'s `tx.localTx`; nothing after the insert in that transaction, so only a failed commit logs a link that isn't there | leave recorded; fold into the next PR on `UserService`, with the rollback test the row asks for |
 | `chosen` takes any `sourceAs` | the test-levels plan's `extract-rules` row (#475's review) | XS | still so in `ImageController.sourceOutcome`: a forged value skips counting the page's files, then shows the choice (an admin's own page) | do (`chooser-values`): only `AsPage` and `AsCategory` count; one example in `ImportSourceCheckUnitSpec` |
-| the `saveResized` cascade | pr-review-triage, R185-1 items 2, 3 and 8; docs-consolidation's deleted design | M | still so: write futures not awaited or counted, `ImageIO.write`'s `false` not a failure, the registry claim not atomic, a write can outlive `evict`; the standard-widths investigation would remove the cascade | leave recorded; decide with the image cache's direction |
+| the `saveResized` cascade. **Done 2026-12-23 in #587** (changed by the maintainer on 2026-12-23 from "leave recorded" to "do now"): the writes awaited by the download job and a failed one counted, `ImageIO.write`'s `false` a failure (`NoJpegWriter`), the claim atomic (`putIfAbsent`, each write removes only its own), a write dropped if the image was evicted after its source was read (an eviction count per directory, checked with the move under the directory's lock); 14 examples added to `LocalImageCacheServiceSpec` (88 → 102), each wiring proved by mutation | pr-review-triage, R185-1 items 2, 3 and 8; docs-consolidation's deleted design | M | done in #587; a 16-bit grey source at a cached width is drawn as RGB and cached; the standard-widths investigation would still remove the cascade | done (the maintainer, 2026-12-23: "do") |
 | tmpfs for the test MariaDB | explicit-sessions plan §7, sbt-run-slots plan, open-followups | — | done: on tmpfs since #233 (testing §2.2); its data directory measured at 141–165 MB a fork after `cleanup-per-fork` (#551) | drop; if another tmpfs was meant (sbt's `target/`, the forks' temporary files), say which and it becomes a measurement |
 | sbt 1.13.2 | roadmap's dependency table; the test-cost plan's §13 | S | the build has 1.13.1; §13 measured 1.13.2 with no change; due from 2026-12-21 | do (`sbt-patch`) before `specs-ab`, so the A/B runs on the build that stays |
 | PR #489, scalawiki 0.7.0 from GitHub Packages | the CI and scalawiki packages plan, A5 | S to finish | open since 2026-12-18, CI green then, no review thread (CodeRabbit was rate-limited) and no decision; it merges into today's master without a conflict but is about 90 commits behind. What blocks it: the maintainer's decision, and the plan's U7: the development host's sbt has no GitHub Packages credentials, and its local Ivy repository holds only `0.7.0-SNAPSHOT`, so every local and agent build would fail to resolve `0.7.0` once merged | decide (`packages-pr`); if yes: U7 first, master merged into the branch, a fresh CI run, the agents' briefs told |
 | trailing spaces in the log tables' checks | #565's PR body (`LogTablesSpec`) | — | `contest_change.kind` and `account_join_request`'s values compare without `BINARY`; the column's collation pads, so `'pending '` passes; the app writes them from constants | leave as is (recommended before) |
-| `QueryPlanSpec` on PRs by paths | #577's PR body | S | it runs on master pushes, the weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (testing §4.5) | do (`plan-paths`): a step in `ci.yml` lists the PR's changed files with `git diff` and sets `QUERY_PLANS` for §4.5's paths (the tests' pool and nesting guard, `MapperColumns`, `test/plans/`) and the migrations; no new action; about a minute on those PRs |
+| `QueryPlanSpec` on PRs by paths **Done 2026-12-23 in #580:** a step in `ci.yml` (`git diff` against the merge commit's first parent); the path set also takes the SQL its scenarios run (the DAOs `app/db/scalikejdbc/`, `CommentJdbc`, `CriteriaRate`, `RoundService`, `app/services/distribution/`), beyond the recommended pool, guard, `MapperColumns`, `test/plans/` and migrations (plus `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, `db.Migrations`), since the label had to be remembered for a query change and was not: 71 of the 200 merges before #577 match, 37 with the recommended set; `build.sbt` and the other services left out (testing §4.5) | #577's PR body | S | it runs on master pushes, the weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (testing §4.5) | do (`plan-paths`): a step in `ci.yml` lists the PR's changed files with `git diff` and sets `QUERY_PLANS` for §4.5's paths (the tests' pool and nesting guard, `MapperColumns`, `test/plans/`) and the migrations; no new action; about a minute on those PRs |
 | a notice when master's CI fails **Done 2026-12-23 in #582:** `master-red.yml` and `scripts/master_red.py`; each run reconciles the issue with the CI run of master's head that finished last (push or weekly), so only the head's result opens or closes it and a dropped or late event changes nothing; `issues: write` on its one job (workflow §6.6) | #577's PR body (master red for #563–#576) | S | nothing tells anyone | do (`master-red`): a workflow on `workflow_run` of CI on `master` that opens one issue (or comments on the open one) on a failure and closes it on a success only for the commit that is master's head then (CI's runs of different commits overlap, since its concurrency group has the commit: an older run's success must not close a newer failure); `issues: write` for that workflow only |
 
 ## 5. The order across the four items
@@ -281,6 +284,9 @@ becomes most of a fork's time; the packages (5, 9, 10, 14) run beside them, one 
 **Decided 2026-12-23 (the maintainer): all as recommended.** `ab-timing`: the A/B now, after
 `durations-refresh` (and `sbt-patch`, §5's order). `packages-pr`: #489 stays open until U7 (a GitHub Packages token for
 local and agent builds) is done; merged after it.
+
+**Changed 2026-12-23 (the maintainer):** §4's `saveResized` cascade from "leave recorded" to "do"; done in #587
+(R185-1 items 2, 3 and 8).
 
 Each with its recommendation; the sections above give the reasons.
 

@@ -15,14 +15,13 @@ import services.imports.{CommonsFileCheck, FileCheck}
 
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import java.io.{ByteArrayInputStream, File}
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File, IOException}
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, StandardCopyOption}
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicReference}
-import javax.imageio.ImageIO
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicLong, AtomicReference}
+import javax.imageio.{ImageIO, ImageTypeSpecifier}
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.blocking
 import scala.concurrent.duration._
@@ -51,6 +50,11 @@ case class CacheProgress(
   * say nothing of that.
   */
 final class ThumbnailNotFound(val url: String) extends Exception(s"Not found: $url")
+
+/** `ImageIO.write` found no JPEG writer for the image (it gives false, having written nothing): a 16-bit grey
+  * image, or one with alpha.
+  */
+final class NoJpegWriter(imageType: Int) extends IOException(s"No JPEG writer for image type $imageType")
 
 object CacheProgress {
   implicit val writes: Writes[CacheProgress] = Json.writes[CacheProgress]
@@ -94,15 +98,40 @@ class LocalImageCacheService(
   private[services] val progressMap = new ConcurrentHashMap[Long, CacheProgress]()
   private[services] val roundProgressMap = new ConcurrentHashMap[Long, CacheProgress]()
 
-  private val registry = new ConcurrentHashMap[String, Unit]()
+  /** The cached files by absolute path: [[Cached]], or the [[Claim]] of the write that is writing it
+    * ([[saveResized]]).
+    */
+  private val registry = new ConcurrentHashMap[String, AnyRef]()
+
+  /** A file in [[registry]] that is on disk (or was when the registry learned of it). */
+  private object Cached
+
+  /** A file in [[registry]] being written: each write's own, so that it replaces or removes only its own claim. */
+  private final class Claim
+
+  /** How many times each image directory has been evicted ([[evict]]), by absolute path: a write whose source was
+    * read before ([[saveResized]]) is dropped. Only evicted directories: a few, those of files replaced on Commons.
+    */
+  private val evictions = new ConcurrentHashMap[String, AtomicLong]()
+
+  /** Locks of the image directories, shared by hash: an eviction lists and deletes a directory's files while no
+    * write moves one in, and a write moves its file in only under the eviction count it started under. Held for
+    * a move or a directory's deletions, never for an encode or a download.
+    */
+  private val dirLocks = Array.fill(64)(new Object)
+  private def dirLock(dir: File): AnyRef = dirLocks(Math.floorMod(dir.getAbsolutePath.hashCode, dirLocks.length))
+
   private val inFlight = new ConcurrentHashMap[String, Flight]()
 
   /** A download from Wikimedia that the concurrent callers for its url share ([[inFlight]]), and
     * its image, decoded once, by the first of them that scales it: every caller that holds the
     * flight shares both, also once it has left [[inFlight]]. The callers only read the image,
     * scaling it down ([[cascadeScale]]) and writing it.
+    *
+    * @param evictionsAtStart the image's [[evictionCount]] when the download started: its writes are dropped if
+    *                         the image is evicted since
     */
-  private final class Flight(url: String, val download: Future[Array[Byte]]) {
+  private final class Flight(url: String, val evictionsAtStart: Long, val download: Future[Array[Byte]]) {
     lazy val decoded: Future[BufferedImage] =
       download.flatMap { bytes =>
         decodes.incrementAndGet()
@@ -139,35 +168,37 @@ class LocalImageCacheService(
     * Concurrent callers for the same Wikimedia url (a page asks for several widths of a file at
     * once) share one download and, those that scale it, one decoded image ([[Flight]]): the
     * file is decoded once, not once a width.
+    *
+    * The writes of the other sizes are not awaited (their failures are logged), and are dropped if the image is
+    * evicted after its source was read ([[saveResized]]). Fails if the requested size can't be written as a JPEG
+    * ([[NoJpegWriter]]).
     */
   def fetchAndCacheAll(image: Image, requestedPx: Int): Future[Array[Byte]] = {
+    val evictionsAtRead = evictionCount(image) // before a cached source is read
     val widths = targetWidths(image)
     val cacheable = widths.exists(_ >= requestedPx)
     val WikimediaSource(sourcePx, urlOpt, original) = source(image, if (cacheable) widths.max else requestedPx)
     val passOn = !cacheable && (sourcePx == requestedPx || original)
 
-    def resized(sourceImg: BufferedImage, sourcePx: Int): Array[Byte] = {
+    def resized(sourceImg: BufferedImage, sourcePx: Int, evictionsAtRead: Long): Array[Byte] = {
       // Run cascade synchronously: saves fire async inside saveResized, cascade CPU returns
       // the requested image immediately. A try/catch preserves the current behavior where
       // scaling errors (e.g. OOM) are logged and fall back to a direct scale rather than
       // propagating a failed Future to the caller.
       val imgOpt = if (!cacheable) None
       else try {
-        saveResized(image, sourceImg, sourcePx, Some(requestedPx))
+        saveResized(image, sourceImg, sourcePx, Some(requestedPx), Some(evictionsAtRead)).requested
       } catch {
         case ex: Exception =>
           logger.warn(s"Cascade failed for ${q(image.title)}: ${q(String.valueOf(ex.getMessage))}")
           None
       }
-      val requestedImg = imgOpt.getOrElse(scale(sourceImg, requestedPx))
-      val baos = new ByteArrayOutputStream()
-      ImageIO.write(requestedImg, "JPEG", baos)
-      baos.toByteArray
+      jpegBytes(imgOpt.getOrElse(scale(sourceImg, requestedPx)))
     }
 
     (if (cacheable) localSource(image, requestedPx) else None, urlOpt) match {
       case (Some((localPx, localImg)), _) =>
-        Future(resized(localImg, localPx))
+        Future(resized(localImg, localPx, evictionsAtRead))
       case (None, None) =>
         Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
       case (None, Some(url)) =>
@@ -176,7 +207,7 @@ class LocalImageCacheService(
         val flight: Flight =
           inFlight.computeIfAbsent(url,
             (_: String) =>
-              new Flight(url,
+              new Flight(url, evictionCount(image),
                 downloadWithRetry(url, attempt = 1)
                   .flatMap {
                     case None    => Future.failed(new Exception(s"Failed to download $url"))
@@ -185,7 +216,7 @@ class LocalImageCacheService(
                   .andThen { case _ => inFlight.remove(url) })
           )
         if (passOn) flight.download
-        else flight.decoded.map(resized(_, sourcePx))
+        else flight.decoded.map(resized(_, sourcePx, flight.evictionsAtStart))
     }
   }
 
@@ -209,14 +240,36 @@ class LocalImageCacheService(
   /** Deletes the image's cached sizes, as of a version of the file that Commons has
     * replaced ([[FileCheck.Changed]]): under the same url, they would be served instead of
     * the new version's, and scaled from.
+    *
+    * A write of the old version not yet moved in is dropped ([[saveResized]]): under the directory's lock, which
+    * a write holds while it checks the count and moves its file in (so this waits only for a move under way), the
+    * files are unregistered and deleted, and the eviction count goes up last. A reader of the count (it takes no
+    * lock) that sees the new count sees the files gone; one that saw the old count, and perhaps an old file, has
+    * its writes dropped at their move. The writes' claims of the image's sizes go too, so that the new version's
+    * writes can claim them.
     */
   def evict(image: Image): Unit =
-    wikiThumbUrl(image, 1).map(_ => localFile(image, 1).getParentFile).foreach { dir =>
-      Option(dir.listFiles()).toSeq.flatten.filter(_.isFile).foreach { file =>
-        registry.remove(file.getAbsolutePath)
-        Try(Files.deleteIfExists(file.toPath))
+    imageDir(image).foreach { dir =>
+      dirLock(dir).synchronized {
+        evicting(image)
+        val listed = Option(dir.listFiles()).toSeq.flatten.filter(_.isFile)
+        (targetWidths(image).map(localFile(image, _)) ++ listed).foreach(file => registry.remove(file.getAbsolutePath))
+        listed.foreach(file => Try(Files.deleteIfExists(file.toPath)))
+        evictions.computeIfAbsent(dir.getAbsolutePath, _ => new AtomicLong).incrementAndGet() // last: see above
       }
     }
+
+  /** Called by [[evict]] under the directory's lock, before it touches the files: a spec reads the image there. */
+  private[services] def evicting(image: Image): Unit = ()
+
+  /** The directory of the image's cached sizes; none without a Commons url. */
+  private def imageDir(image: Image): Option[File] =
+    wikiThumbUrl(image, 1).map(_ => localFile(image, 1).getParentFile)
+
+  /** How many times the image's directory has been evicted ([[evict]]). */
+  private[services] def evictionCount(image: Image): Long = imageDir(image).fold(0L)(evictionCount)
+
+  private def evictionCount(dir: File): Long = Option(evictions.get(dir.getAbsolutePath)).fold(0L)(_.get)
 
   private[services] def initRegistry(): Future[Unit] = Future {
     val root = new File(localPath)
@@ -229,7 +282,7 @@ class LocalImageCacheService(
             if (name.startsWith(".tmp-"))
               Files.deleteIfExists(p) // stale temp file from a prior crash
             else if (name != SizesMarker)
-              registry.put(p.toAbsolutePath.toString, ())
+              registry.put(p.toAbsolutePath.toString, Cached)
           }
       finally stream.close()
       logger.info(s"Registry initialized with ${registry.size()} cached files")
@@ -566,18 +619,20 @@ class LocalImageCacheService(
   }
 
   /** Caches the target sizes of the image: scaled from a cached one if it can be
-    * ([[localSource]]), else downloaded from Wikimedia.
+    * ([[localSource]]), else downloaded from Wikimedia. Done once they are written: failed if a write failed
+    * ([[saveResized]]).
     */
-  private[services] def downloadAndResize(image: Image): Future[Unit] =
+  private[services] def downloadAndResize(image: Image): Future[Unit] = {
+    val evictionsAtRead = evictionCount(image) // before the source is read
     Future(localSource(image)).flatMap {
       case Some((localPx, localImg)) =>
-        saveResized(image, localImg, localPx)
-        Future.unit
+        saveResized(image, localImg, localPx, evictionsAtRead = Some(evictionsAtRead)).written
       case None =>
-        downloadFromWikimedia(image)
+        downloadFromWikimedia(image, evictionsAtRead)
     }
+  }
 
-  private def downloadFromWikimedia(image: Image): Future[Unit] = {
+  private def downloadFromWikimedia(image: Image, evictionsAtRead: Long): Future[Unit] = {
     val widest = targetWidths(image).lastOption.getOrElse(image.width)
     val WikimediaSource(sourcePx, urlOpt, _) = source(image, widest)
 
@@ -592,8 +647,7 @@ class LocalImageCacheService(
           case Some(bytes) =>
             val sourceImg = ImageIO.read(new ByteArrayInputStream(bytes))
             if (sourceImg != null) {
-              saveResized(image, sourceImg, sourcePx)
-              Future.successful(())
+              saveResized(image, sourceImg, sourcePx, evictionsAtRead = Some(evictionsAtRead)).written
             } else {
               Future.failed(new Exception(s"Could not decode image from $url"))
             }
@@ -670,17 +724,24 @@ class LocalImageCacheService(
     (baseSeconds + jitter).seconds
   }
 
-  /** Generates all target sizes via cascaded downscaling and saves them asynchronously.
+  /** Generates all target sizes via cascaded downscaling and saves them asynchronously: those not cached,
+    * or cached but deleted from disk, and not being written by another write. Each write claims its file in
+    * [[registry]] (a [[Claim]] of its own, replaced by [[Cached]] once moved in, removed if it fails), writes a
+    * temp file and moves it in, unless the image was evicted since its source was read ([[evict]]): then it is
+    * dropped, as a success.
     *
-    * @param requestedPx if Some(px), returns the BufferedImage for that width if generated
-    * @return Some(img) for the requested width if it was generated; None otherwise
+    * @param requestedPx     if Some(px), returns the BufferedImage for that width if generated
+    * @param evictionsAtRead the image's [[evictionCount]] when `sourceImg` was read; if None, now
+    * @return the image for the requested width if it was generated, and the writes
     */
   private[services] def saveResized(
       image: Image,
       sourceImg: BufferedImage,
       sourcePx: Int,
-      requestedPx: Option[Int] = None
-  ): Option[BufferedImage] = {
+      requestedPx: Option[Int] = None,
+      evictionsAtRead: Option[Long] = None
+  ): Resized = {
+    val startedUnder = evictionsAtRead.getOrElse(evictionCount(image))
     val toGenerate = targetWidths(image)
       .filter(_ <= sourcePx)
       .distinct
@@ -688,36 +749,67 @@ class LocalImageCacheService(
 
     val results = cascadeScale(sourceImg, toGenerate)
 
-    results.foreach { case (px, img) =>
+    val writes = results.flatMap { case (px, img) =>
       val file = localFile(image, px)
-      val filePath = file.getAbsolutePath
-      // Re-write if not in registry OR if registry claims it but file was deleted from disk.
-      if (!registry.containsKey(filePath) || !file.exists()) {
-        registry.put(filePath, ()) // claim before async write
+      claim(file).map { own =>
         file.getParentFile.mkdirs()
-        Future {
-          // Write to a temp file then atomically rename, so a reader (Apache serving the
-          // cache directory, or this instance's own lookups) never sees a partial JPEG.
-          val tmp = File.createTempFile(".tmp-", ".jpg", file.getParentFile)
-          try {
-            ImageIO.write(img, "JPEG", tmp)
-            Files.move(tmp.toPath, file.toPath,
-              StandardCopyOption.ATOMIC_MOVE,
-              StandardCopyOption.REPLACE_EXISTING)
-          } catch {
-            case ex: Throwable =>
-              tmp.delete()
-              throw ex
-          }
-        }.recover { case ex =>
-          logger.warn(s"Failed to write ${q(file.getName)}: ${q(String.valueOf(ex.getMessage))}")
-          registry.remove(filePath) // release claim on failure
+        Future(write(img, file, own, startedUnder)).transform {
+          case done @ Success(_)    => done
+          case failed @ Failure(ex) =>
+            logger.warn(s"Failed to write ${q(file.getName)}: ${q(String.valueOf(ex.getMessage))}")
+            registry.remove(file.getAbsolutePath, own) // only its own claim: not a later write's
+            failed
         }
       }
     }
 
-    requestedPx.flatMap(rpx => results.find(_._1 == rpx).map(_._2))
+    Resized(requestedPx.flatMap(rpx => results.find(_._1 == rpx).map(_._2)), allDone(writes))
   }
+
+  /** A new claim of `file` for a write ([[saveResized]]); none if it is cached and on disk, or another write has
+    * claimed it.
+    */
+  private def claim(file: File): Option[Claim] = {
+    val path = file.getAbsolutePath
+    val own = new Claim
+    registry.putIfAbsent(path, own) match {
+      case null                                                            => Some(own)
+      case Cached if !file.exists() && registry.replace(path, Cached, own) => Some(own) // deleted from disk
+      case _                                                               => None
+    }
+  }
+
+  /** Writes `img` to a temp file, then moves it to `file` atomically, so a reader (Apache serving the cache
+    * directory, or this instance's own lookups) never sees a partial JPEG; unless the image was evicted since
+    * `startedUnder`: then drops it.
+    */
+  private def write(img: BufferedImage, file: File, own: Claim, startedUnder: Long): Unit = {
+    val dir = file.getParentFile
+    val tmp = File.createTempFile(".tmp-", ".jpg", dir)
+    try {
+      writeJpeg(img, tmp)
+      dirLock(dir).synchronized {
+        if (evictionCount(dir) == startedUnder) {
+          Files.move(tmp.toPath, file.toPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+          registry.replace(file.getAbsolutePath, own, Cached)
+        } else {
+          tmp.delete()
+          registry.remove(file.getAbsolutePath, own)
+        }
+      }
+    } catch {
+      case ex: Throwable =>
+        tmp.delete()
+        throw ex
+    }
+  }
+
+  /** Done when all `writes` are, failed with the first failure if one failed. */
+  private def allDone(writes: Seq[Future[Unit]]): Future[Unit] =
+    if (writes.isEmpty) Future.unit
+    else Future.sequence(writes.map(_.transform(Success(_)))).flatMap { results =>
+      results.collectFirst { case Failure(ex) => ex }.fold(Future.unit)(Future.failed)
+    }
 
   private[services] def scale(src: BufferedImage, targetWidth: Int): BufferedImage =
     scale(src, targetWidth, src)
@@ -740,7 +832,8 @@ class LocalImageCacheService(
     * and the number of pixels read per step. Each height follows from sourceImg's
     * proportions, so rounding doesn't add up over the steps. A width the previous image
     * has already (the source's own) is that image, unless it has an alpha channel, which a
-    * JPEG can't hold. Pure CPU — no IO.
+    * JPEG can't hold, or no JPEG writer takes its type (a 16-bit grey image): then it is drawn
+    * as RGB. Pure CPU — no IO.
     *
     * @param sourceImg   the starting (largest) image
     * @param targetWidths widths to generate, sorted descending (largest first)
@@ -757,7 +850,7 @@ class LocalImageCacheService(
     var prev = sourceImg
     targetWidths.map { px =>
       val scaled =
-        if (px == prev.getWidth && !prev.getColorModel.hasAlpha) prev
+        if (px == prev.getWidth && !prev.getColorModel.hasAlpha && jpegWritable(prev)) prev
         else scale(prev, px, sourceImg)
       prev = scaled
       (px, scaled)
@@ -790,6 +883,28 @@ object LocalImageCacheService {
         require(!c.exists(Character.isISOControl), "wlxjury.userAgent.contact must not contain control characters")
         s"WLXJury/1.0 ($ToolPage; $c)"
     }
+
+  /** What [[LocalImageCacheService.saveResized]] scaled and writes.
+    *
+    * @param requested the image at the requested width, if generated
+    * @param written   the writes, done when all are, failed if one failed
+    */
+  private[services] final case class Resized(requested: Option[BufferedImage], written: Future[Unit])
+
+  /** Whether a JPEG writer takes `img`'s type: not a 16-bit grey image, nor one with alpha. */
+  def jpegWritable(img: BufferedImage): Boolean =
+    ImageIO.getImageWriters(ImageTypeSpecifier.createFromRenderedImage(img), "JPEG").hasNext
+
+  /** Writes `img` to `file` as a JPEG; fails with [[NoJpegWriter]] if no JPEG writer takes it. */
+  def writeJpeg(img: BufferedImage, file: File): Unit =
+    if (!ImageIO.write(img, "JPEG", file)) throw new NoJpegWriter(img.getType)
+
+  /** `img` as a JPEG; fails with [[NoJpegWriter]] if no JPEG writer takes it. */
+  def jpegBytes(img: BufferedImage): Array[Byte] = {
+    val out = new ByteArrayOutputStream()
+    if (!ImageIO.write(img, "JPEG", out)) throw new NoJpegWriter(img.getType)
+    out.toByteArray
+  }
 
   /** What Wikimedia serves for the image: `px` wide, at `url`, the file itself or not. */
   private final case class WikimediaSource(px: Int, url: Option[String], original: Boolean)

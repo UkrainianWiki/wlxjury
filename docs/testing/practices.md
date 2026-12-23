@@ -1103,10 +1103,13 @@ and InnoDB rolls one back as its victim. A spec's rollback transaction is not ru
 a victim again, so that example fails. Not seen in the runs. Found later (2026-12-23, #575): `RoundImageJdbcSpec`'s sync example failed with `SyncResult(0,1)`, its rows aside
 inserted without an id (§1.9a; 1 in 30 runs of the spec alone, now `TestData.insertAside`); and its deadlock is with a
 restore of another example's file (`DeletedFiles.restore`), whose check that a row aside is not of a disqualified file
-(`ImageJdbc.notDisqualified`, a `NOT EXISTS` on `round_image`) the server runs, on a fork's statistics of a young
-table, as a materialized scan of the whole of `round_image` that share-locks each row in turn (`EXPLAIN`:
-`MATERIALIZED`, `ALL`; one lookup by key, `unique_subquery`, from 2,000 rows), so it waits on another example's
-row: open, the maintainer's decision.
+(`ImageJdbc.notDisqualified`, then a `NOT EXISTS` on `round_image`, now the joined check `disqualifiedJoin`) the server ran, on a fork's statistics of a young
+table, as a materialized scan of the whole of `round_image` that share-locked each row in turn (`EXPLAIN`:
+`MATERIALIZED`, `ALL`; one lookup by key, `unique_subquery`, from 2,000 rows), so it waited on another example's
+row. **Fixed 2026-12-23 in #583** (`restore-plan-pin`): the check is a `LEFT JOIN` through `round_image`'s primary key,
+one lookup for each row aside, and the move's locking reads don't join it (db §7.3a; `QueryPlanSpec` holds it). The
+same probe, master and the branch alternately, one fork: 7 deadlocked examples in 12 runs on master (in 3 of them; 4
+more in 2 runs before), none in 12 on the branch.
 
 **Converted** (package 3): the first `AppDbSpec` package, 20 specs of `controllers.round` (its own pages, `header`,
 `files` and `files.list`), on `ScopedAppDbSpec`: `RoundStartBlockSpec`, `RoundNotDistributedSpec`, `RoundInfoPageSpec`,
@@ -1235,17 +1238,31 @@ MariaDB container (datadir on disk) of its own (`Test / testGrouping`), with no 
 jurors each and a small `vote_aside`, then an archive and a restore of 1,100 files; every statement EXPLAINed with
 the values it ran with in each scenario that ran it (the first of a scenario's runs of it: an archive's first 500
 files), its access to `vote` and to `vote_aside` held to the move's own index with round and file
-bound (no other round's entries, no scan, no subquery, no list of ids, not the round alone); a scenario without a
-plan of its own move's statements fails by name. On the same fixture it checks the locking statements of the jobs
+bound (no other round's entries, no scan, no subquery, no list of ids, not the round alone), and its access to
+`round_image` in the two move functions (the restore's check of a disqualified file's rows aside) to one lookup of its
+primary key, round and file bound, never in a subquery; a scenario without a plan of its own move's statements fails
+by name, and so does a restore without a plan of the move back on `round_image`. On the same fixture it checks the locking statements of the jobs
 that move or remove votes by their ids (`RoundRebalanceHandler`, `RoundImageCheckHandler`: `PlanScenarios.handlerLocks`
 runs their DAO functions on 600 files of a round): `images`, `vote`, `vote_aside`, `criteria_rate` and `round_image`
 each by one lookup of the statement's own row, and every function must have left a plan. The rules on made-up plans, without a database:
 `plans.PlanCheckSpec`, in the default group. Without the property,
 `sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
-pushes, weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (one that changes
-queries or indexes; the maintainer, 2026-12-02; also one that changes what its own database shares with the shared
-one: the tests' pool and its nesting guard, `MapperColumns` or `test/plans/`). Outside its group, or on 10.11, it skips
-and says why; `testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
+pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02), and on a PR that can break it: one
+that changes its paths or is labelled `query-plans` (the maintainer, 2026-12-23). `ci.yml`'s step "Query plans in this
+run?" lists the PR's files (`git diff` against the merge commit's first parent) and runs it when one is under its
+paths: the SQL its scenarios run (the DAOs `app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
+`CriteriaRate` in `app/org/intracer/wmua/`; `RoundService` and `app/services/distribution/`, whose distribution its
+scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
+database and seed share with the shared one (the tests' pool `HikariTestPool`, its nesting guard `NestedBorrows`,
+`SharedTestDb`, `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, and `test/plans/`). The step's log names
+the files that matched; a failed `git diff` or `grep` fails the step rather than leaving the spec out. Of the 200
+merges before 2026-12-23 these paths took 71 (37 for the pool, guard, `MapperColumns`, `test/plans/` and migrations
+alone), each about a minute longer; #563, which turned master red for 14 merges, was among them. Left out on purpose:
+the other services with SQL (the spec doesn't run them) and controllers, and `build.sbt` (its group: a master run's
+10.6 leg fails when the spec didn't run, `ci.yml`'s "Query plan summary", which also fails a master, weekly or manual
+run's 10.6 leg whose step said not to run it). The label is for a PR that changes its statements from elsewhere (a
+service the spec reaches through another, an optimizer setting); it counts from the PR's next push. Outside its group, or on 10.11, it skips and says why;
+`testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
 
 **4.6 The flow module's specs.** The `flow` project (the round pages' flow model, UI practices §3.7) has specs of its
 own: no database, no Play, a few seconds (`sbt flow/test`; `sbt test` runs them too). Three of them compare with
@@ -1445,7 +1462,8 @@ during a run, and an age or TTL check then fails or passes at random.
 
 **7.2a Wait for the event, not for a time.** A spec waits on what it waits for: a latch or promise
 the awaited code completes (`ProvidersSpec`'s slow endpoint, `CommonsFileCheckSpec`'s blocked
-request), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
+request, `LocalImageCacheServiceSpec`'s `GatedEc`, which holds the service's tasks so an example evicts an
+image between a write's start and its move), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
 (`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
 direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
 for an order by time (`CommentsFilterDbSpec`). That nothing happened is shown once the work that
@@ -1532,7 +1550,7 @@ runs alone in 5 forks on a host of 12 or more cores (`--lock --exclusive --run-g
 master pushes and weekly), about 10 minutes with the cold compile (16 in one fork), and the
 `sbt dependency cache` job, the one job that saves the sbt dependency cache every sbt job restores
 (dependencies practices §2.2a); `QueryPlanSpec` only on master pushes, weekly and
-manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
+manual runs, `release/*` PRs, PRs that change its paths and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group
 weekly. The check to require on `master` is `CI / sbt test (mariadb:10.6.22)` (CI plan, U8);
 coverage is never required. `format.yml`: the `scalafmt` job, `sbt fmtCheck` alone, without a
@@ -1550,7 +1568,12 @@ gets the JVM's default, a quarter of the memory available to it); a `-Xmx` in `T
 (a benchmark's, a measurement's) comes after it and wins. 384m is 1.6× the largest heap in use after
 a full collection in a full run (241 MB), as fast as 768m, since the Gatling fixture is built in
 batches; before, its build held about 0.5 GB and set the heap at 768m (plan §12, "The test forks'
-heap" and "The Gatling fixture in batches, the forks' heap in the build"):
+heap" and "The Gatling fixture in batches, the forks' heap in the build"). So a spec keeps what it builds large in
+itself, never in an `object` or another JVM-wide value: such a value stays to the fork's end, and every spec after
+it runs in what is left. Until 2026-12-23 the class scans of `SerialGroupSpec` and `ExamplesAtOnceSpec`
+(`ClassRefs.testClasses`, and the app's classes) held about 120 MB that way. With the forks of a refreshed
+durations file, `ImageProxyWidthSpec`, whose image proxy holds about 100 MB for a moment, came after them in one
+fork and ran out of heap. Each spec now reads the classes itself, and they go with it:
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
   without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
   its own: §8.3), and no more than a shared lock slot has room for ("Choosing N", "Recycled forks");
@@ -1565,8 +1588,18 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   the full suite in one fork, then `sbt testDurations`, which writes the file from that run's
   reports, and commit it. Or take a master push's CI run instead of a local one: its `sbt test` job uploads the
   reports (the artifact `test-reports-0-attempt-1`, MariaDB 10.6; `gh run download <run> -n <artifact>`); copy its
-  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-22
-  from a CI run of master `bc1d5162` with the explicit-sessions plan's `parallel-specs` first PR, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs). A stale file only unbalances the forks. The build names no spec but
+  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-23
+  from CI run 51410343507 of master `40205f7f`, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs).
+  **A fork's start in a row:** a report's time is the sum of the spec's examples (for a spec whose examples run
+  at once, more than its wall time), so the first examples in a fork carry the fork's start: the JVM's warm-up and
+  the database's first statements on its first spec, the shared app's start on its first app spec, 5–15 s each in
+  CI. Before committing, look at the first specs of each group in the run (`sbt -Dwlxjury.test.forks=3 "show
+  Test/testGrouping"` with the file the run had) against their times in earlier master runs where they ran later,
+  and give a row the start inflated its time from those runs (the median; for a spec with no such run, its time
+  after another app spec in one fork locally), naming the rows in the PR. Left in, such a row counts as a long
+  spec and its fork gets less of the rest (2026-12-23: `ConnectionPoolConfigSpec` 15.5 → 2.3 s, `GraphQLApiSpec`
+  10.3 → 3.8 s, `SeriesAssignSpec` 8.4 → 1.4 s; the refresh before kept three such rows at 21–22 s, which left
+  the 3 forks 201, 201 and 227 s of the run's times). A stale file only unbalances the forks. The build names no spec but
   `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
   `testOnly`'s filter.
 - **The serial group first:** each group runs its specs of the serial group (§2.7) first, one after another,

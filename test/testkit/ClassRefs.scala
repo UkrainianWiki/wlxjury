@@ -154,8 +154,10 @@ object ClassRefs {
     finally stream.close()
   }
 
-  /** The test classes, read once per JVM. */
-  lazy val testClasses: Map[String, ClassInfo] = read(testClassesDir)
+  /** The test classes: read by each spec that scans them and held by it alone, never JVM-wide, so that what they
+    * take (about 120 MB) is freed with the spec, not kept for the rest of its fork (testing practices §8.5).
+    */
+  def testClasses(): Map[String, ClassInfo] = read(testClassesDir)
 
   /** Records one method's references, and adds its [[MethodInfo]] to `into` at its end. */
   final class RefsVisitor(method: Method, access: Int, into: mutable.Buffer[MethodInfo])

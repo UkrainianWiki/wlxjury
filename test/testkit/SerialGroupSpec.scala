@@ -21,7 +21,8 @@ class SerialGroupSpec extends Specification {
 
   import SerialGroupSpec._
 
-  private lazy val scan = new Scan(ClassRefs.testClasses)
+  private lazy val testClasses = ClassRefs.testClasses()
+  private lazy val scan = new Scan(testClasses)
   private lazy val specs = scan.specs
 
   private def show(hits: Map[String, Seq[String]]): Seq[String] =
@@ -62,7 +63,7 @@ class SerialGroupSpec extends Specification {
 
     "find no cleanup reason of its own in a shared base, which the scan doesn't follow" in {
       // a `cleanTablesReason` there would make each spec on the base clean before every example, unseen
-      def ownReason(owner: String) = ClassRefs.testClasses.get(owner)
+      def ownReason(owner: String) = testClasses.get(owner)
         .flatMap(_.method("cleanTablesReason", "()Ljava/lang/String;")).filterNot(_.isAbstract)
       (Shared.toSeq.sorted.filter(ownReason(_).nonEmpty) must beEmpty) and
         (ownReason("db/scalikejdbc/image/ImageSpec") must beSome)
@@ -385,18 +386,18 @@ object SerialGroupSpec {
   /** The shared bases and fixtures on the database or an app: all of [[Shared]] but the live Wikimedia guard. */
   private val SharedOnDatabase: Set[String] = Shared - "testkit/LiveWikimedia"
 
-  /** The app's compiled classes, read as the test classes are. */
-  private lazy val AppClasses: Map[String, ClassInfo] =
-    ClassRefs.read(Paths.get(PoolTxRunner.getClass.getProtectionDomain.getCodeSource.getLocation.toURI))
-
   private val SpecBases = Seq("org.specs2.specification.core.SpecificationStructure", "munit.Suite")
 
   private final class Scan(classes: Map[String, ClassInfo]) {
     private val loader = getClass.getClassLoader
     private val reach = new ClassRefs.Reach(classes, notFollowed, loader)
 
+    /** The app's compiled classes, read as the test classes are, held by the scan alone as they are. */
+    private lazy val appClasses: Map[String, ClassInfo] =
+      ClassRefs.read(Paths.get(PoolTxRunner.getClass.getProtectionDomain.getCodeSource.getLocation.toURI))
+
     /** The test classes' calls followed into the app's classes too, for [[onDatabaseFrom]] alone. */
-    private lazy val appReach = new ClassRefs.Reach(classes ++ AppClasses, notFollowed, loader)
+    private lazy val appReach = new ClassRefs.Reach(classes ++ appClasses, notFollowed, loader)
     private val specBases = SpecBases.map(Class.forName(_, false, loader))
 
     private def load(name: String): Class[_] = Class.forName(name.replace('/', '.'), false, loader)
@@ -453,7 +454,7 @@ object SerialGroupSpec {
       reach.lineage(internal).find(c => Shared(c)).map(c => s"extends ${c.replace('/', '.')}")
         .orElse(first(reach, reached, _.refs.find(touches)))
         .orElse(first(appReach, appReach.from(roots(internal)),
-          info => if (AppClasses.contains(info.method.owner)) info.refs.find(AppDatabaseWork) else None))
+          info => if (appClasses.contains(info.method.owner)) info.refs.find(AppDatabaseWork) else None))
     }
 
     /** What is wrong with the spec's [[SerialGroup.serialReason]], read from the nearest class that defines it. */
