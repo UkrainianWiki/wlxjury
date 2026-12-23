@@ -55,9 +55,15 @@ class MapperColumnsSpec extends DbSpec {
   "SharedTestDb" should {
 
     "have read the column names of every mapper's table before the examples" in {
-      // the mappers' tables, ImageJdbc's "images" read by ImageDbNew (ImageJdbc names its columns itself)
-      LoadedColumns.tables() must contain(allOf("category", "category_members", "comment", "contest_jury",
-        "criteria_rate", "images", "monument", "round", "round_user", "users", "user_contest", "user_identity", "vote"))
+      // the tables of the mappers that read their column names: ImageJdbc names its own (ImageColumns), its "images"
+      // read by ImageDbNew
+      val reading = Set("category", "category_members", "comment", "contest_jury", "criteria_rate", "images",
+        "monument", "round", "round_user", "users", "user_contest", "user_identity", "vote")
+      // the start's own load, whatever the specs before in the JVM read outside a session (the cache is JVM-wide)
+      (SharedTestDb.columnsLoadedAtStart must beTrue) and
+        (MapperColumns.Mappers.filter(_.columnNames.isEmpty).map(_.tableName).toSet === reading) and
+        (ImageJdbc.columnNames must not(beEmpty)) and
+        (LoadedColumns.tables() must contain(allOf(reading.toSeq: _*)))
     }
   }
 

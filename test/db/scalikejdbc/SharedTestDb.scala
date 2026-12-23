@@ -286,6 +286,13 @@ object SharedTestDb {
 
   @volatile private var _container: MariaDBContainer = _
 
+  @volatile private var _columnsLoadedAtStart = false
+
+  /** Whether the start ([[configure]]) completed [[MapperColumns.load]]: what `MapperColumnsSpec` checks, since
+    * ScalikeJDBC's cache of the column names is JVM-wide and an earlier spec's read outside a session fills it too.
+    */
+  private[db] def columnsLoadedAtStart: Boolean = _columnsLoadedAtStart
+
   /** The shared container, for a spec that runs a client in it (mariadb-dump, mariadb). */
   private[db] def container: MariaDBContainer = { require(initialized); _container }
 
@@ -307,7 +314,7 @@ object SharedTestDb {
     // the cleanup once per JVM: what the migrations wrote outside the kept tables, and the guard's first count
     cleanTables()
     // every mapper's column names, before any example: none borrows a second connection for them (testing §2.4a)
-    MapperColumns.load()
+    _columnsLoadedAtStart = { MapperColumns.load(); true }
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       MariaDbProfile.finish(_url, container.password,
