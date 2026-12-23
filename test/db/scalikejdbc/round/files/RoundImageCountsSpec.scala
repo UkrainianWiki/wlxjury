@@ -77,6 +77,29 @@ class RoundImageCountsSpec extends Specification with SerialGroup {
     }
   }
 
+  "RoundImageCounts.clear" should {
+
+    "discard a load that ran while the round was written and the cache cleared" in {
+      RoundImageCounts.clear()
+      // a write invalidates the round, then another example's start clears the cache, while the count is loaded
+      val stale = RoundImageCounts.get(Seq(1L)) { _ =>
+        RoundImageCounts.invalidate(1L)
+        RoundImageCounts.clear()
+        Map(1L -> 10)
+      }
+      stale === Map(1L -> 10)
+      val load = new Loader(Map(1L -> 12))
+      RoundImageCounts.get(Seq(1L))(load.apply) === Map(1L -> 12)
+      load.calls.toSeq === Seq(Seq(1L))
+    }
+
+    "discard a refresh that ran while the cache was cleared" in {
+      RoundImageCounts.clear()
+      RoundImageCounts.refresh(5L) { RoundImageCounts.clear(); 42 } === 42
+      RoundImageCounts.get(Seq(5L))(_ => Map(5L -> 43)) === Map(5L -> 43)
+    }
+  }
+
   "RoundImageCounts.refresh" should {
 
     "cache the count it returns" in {
