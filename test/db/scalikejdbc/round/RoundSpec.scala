@@ -132,6 +132,14 @@ class RoundSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExam
       (accepted(id, "prev_rejected_mode", known) === known) and
         (accepted(id, "prev_rejected_mode", Seq("ONLY", "all", "Exclude", "only ", "")) must beEmpty)
     }
+
+    "take only round ids, separated by commas, as the rounds to leave out (V95's round_exclude_rounds_chk)" in
+      new AutoRollbackDb {
+        val id = TestData.insertRound(ofNewContest(round)).getId
+        (accepted(id, "exclude_rounds", Seq("1", "1,10", "5,3")) === Seq("1", "1,10", "5,3")) and
+          // a trailing line break too, which PCRE's $ would let through
+          (accepted(id, "exclude_rounds", Seq("", "1,", ",1", "1, 2", "01", "-1", "1,,2", "a", "1\n")) must beEmpty)
+      }
   }
 }
 

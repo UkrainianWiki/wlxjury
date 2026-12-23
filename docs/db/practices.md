@@ -929,7 +929,8 @@ gets an example there.
 queries run on production before the deploy (version, last Flyway row, the indexes and keys it
 expects, rows it would refuse, views/triggers/grants on renamed tables: P0 §12), and the
 roadmap's "Before any production deploy" links them. Rollback after `reopen` is SQL tested
-forward, back (identical `SHOW CREATE TABLE`) and forward again (V82, V84, V88). Until `reopen`,
+forward, back (identical `SHOW CREATE TABLE`) and forward again, in `FlywayUpgradeSpec`'s check of
+the migration, kept until a later release that migrates is deployed (§8.8). Until `reopen`,
 `wlxjury-release restore` is the path.
 
 **8.6 Online DDL, timed on a copy.** State `ALGORITHM=INSTANT`/`NOCOPY`/`INPLACE, LOCK=NONE`
@@ -961,17 +962,23 @@ migration V123) let the specs up to V123 go. What stays:
 - a guard the migration added that the app relies on (a `CHECK`, a foreign key, a unique key),
   asserted in its table's DAO spec, not the migration's: `UserContestSpec` "the role constraint"
   (V76), `RoundImageJdbcSpec` "the round_image table" (V84, the generated region too),
-  `RoundStatusSpec` (V105's `CHECK`), `RoundSpec` "the round table" (V90's and V93's `CHECK`s),
-  `VoteTableSpec` (V58's key; `vote_aside`'s columns), `CategoryMembersSpec` (V65's keys),
-  `CriteriaRateSpec` "the criteria_rate table" (V83's key), `AccountTokenJdbcSpec` (V77, V87);
+  `RoundStatusSpec` (V105's `CHECK`), `RoundSpec` "the round table" (V90's, V93's and V95's `CHECK`s),
+  `VoteTableSpec` (V58's key, V91's NOT NULL rate; `vote_aside`'s columns), `CategoryMembersSpec` (V65's keys),
+  `CriteriaRateSpec` "the criteria_rate table" (V83's key), `AccountTokenJdbcSpec` (V77, V87),
+  `ApiTokenJdbcSpec` (V110's scopes), `SeriesAdminsSpec` (V112's one live grant), `ContestSeriesSpec` (V109's
+  keys), `RoundStatePageSpec` (V108's NOT NULL `round_user.active`), `LogTablesSpec` (the fields of
+  `account_change`, the kinds of `contest_change`, `account_join_request`'s keys and values: V96–V125);
 - a migration that still runs differently on a fresh install by server version (§8.7):
   `VoteGalleryIndexSpec` (V85, V99, V100), `TimestampDefaultsMigrationSpec` (V86 on 10.10+);
 - the migration tooling and rules: `MigrationNamingSpec`, `MigrationSchemaSpec`,
   `MigrationsSettingsSpec`, `SchemaBaselineSpec`;
-- `FlywayUpgradeSpec`, the one deliberate exception: it is the upgrade path (§8.4), production's
-  chain from 9.16.3's V70 through each later migration, forward, rolled back and forward again,
-  so its per-migration examples (V84 to V95, V104, …) stay with it, past production too; a
-  `CHECK` it asserts that the app relies on is also in the table's DAO spec;
+- `FlywayUpgradeSpec`'s upgrade path (§8.4): production's chain from 9.16.3's V70 and fresh V82 to
+  the latest migration, and the settings' refusals. Its per-migration checks (forward, rolled back,
+  forward again: §8.5) are those of the latest deployed release that migrated and the unreleased
+  ones; when a release that migrates is deployed, the checks before its first migration go
+  (workflow §7.4), after a guard they assert that the app relies on is in the table's DAO spec
+  (above). 26.12.1 (V116–V123) let V84–V115's go (2026-12-23). Each check starts from a copy of one
+  database migrated forward once, not a chain from V1 of its own;
 - how the app reads legacy rows still in production's data ("a round from before V72 (no
   order stored)", "a job from before V93"): those rows don't go with the migration.
 

@@ -10,7 +10,8 @@ import testkit.Unique
 import java.sql.SQLException
 
 /** The vote table's own guards, which the writers rely on: a vote row is of an image that exists
-  * and goes with it (V58's foreign key, ON DELETE CASCADE), and `vote_aside` has `vote`'s columns
+  * and goes with it (V58's foreign key, ON DELETE CASCADE), a rate is never NULL (V91: `0`, unrated,
+  * by default), and `vote_aside` has `vote`'s columns
   * in `vote`'s order, since a move aside copies the rows by `SELECT s.*` ([[ImageJdbc]]).
   */
 class VoteTableSpec extends ScopedDbSpec {
@@ -36,6 +37,23 @@ class VoteTableSpec extends ScopedDbSpec {
       // no such file: a page id below those Unique gives, which no example inserts
       (TestData.insertVote(404L, rate = 0, juryId = 1L, roundId = 1L) must throwA[SQLException]) and
         (VoteJdbc.findAllBy(sqls.eq(VoteJdbc.defaultAlias.pageId, 404L)) must beEmpty)
+    }
+
+    "store a vote written without a rate as unrated, and refuse a NULL rate (NOT NULL in vote_aside too, V91)" in {
+      implicit val contest: ContestJury = newContest()
+      val juror = createUsers("jury", 1).head
+      val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
+      val Seq(p) = Unique.pageIds(1)
+      TestData.insertImages(Seq(Image(p, s"File:$p.jpg", None, None, 1, 1, None)))
+      sql"INSERT INTO vote (page_id, jury_id, round_id) VALUES ($p, ${juror.getId}, $r)".update.apply()
+      val rate = sql"SELECT rate FROM vote WHERE page_id = $p AND round_id = $r".map(_.intOpt(1)).list()
+      val columns = sql"""SELECT TABLE_NAME, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS
+              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('vote', 'vote_aside') AND COLUMN_NAME = 'rate'
+              ORDER BY TABLE_NAME""".map(rs => (rs.string(1), rs.string(2), rs.string(3))).list()
+      (rate === List(Some(0))) and
+        (sql"UPDATE vote SET rate = NULL WHERE page_id = $p AND round_id = $r".update.apply() must
+          throwA[SQLException]) and
+        (columns === List(("vote", "NO", "0"), ("vote_aside", "NO", "0")))
     }
 
     "have the same columns as vote_aside, in the same order" in {

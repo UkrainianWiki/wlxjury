@@ -259,6 +259,7 @@
 0.0	db.migrations.MigrationsSettingsSpec
 0.0	db.migrations.TimestampDefaultsMigrationSpec
 0.3	db.migrations.VoteGalleryIndexSpec
+0.3	db.scalikejdbc.LogTablesSpec
 0.0	db.scalikejdbc.SharedPoolSizeSpec
 0.1	db.scalikejdbc.authors.AuthorStatsSpec
 0.0	db.scalikejdbc.authors.FirstUploadJdbcSpec
