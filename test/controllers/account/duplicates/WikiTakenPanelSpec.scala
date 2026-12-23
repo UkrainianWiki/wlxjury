@@ -79,13 +79,14 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "show the other accounts as the admin may see them, counted within their contests only" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val shared = Unique.name("Shared Wiki")
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
         val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
-        val inTen = person("Shared In Ten", Unique.email("in.ten", "example.org"), contest.id, wiki = Some("Shared Wiki"))
+        val inTen = person("Shared In Ten", Unique.email("in.ten", "example.org"), contest.id, wiki = Some(shared))
         val elsewhere = person("Shared Elsewhere", Unique.email("else.where", "example.org"), otherContest.id,
-          wiki = Some("shared wiki"))
+          wiki = Some(shared.toLowerCase))
         // in the contest: a vote and an unrated file, assigned, a comment; in the other: a vote, a comment
         worked(c, inTen, Seq(1, 0), assigned = true, comment = true)
         worked(o, inTen, Seq(-1), comment = true)
@@ -94,7 +95,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
 
         val (r, lines) = accountLog(LogCapture.ids(contests = Seq(c), accounts = admin.id)) {
           val r = save(mail, admin, c,
-            form(edited, c, "organizer", "wikiAccount" -> " Shared Wiki ",
+            form(edited, c, "organizer", "wikiAccount" -> s" $shared ",
               "fullname" -> "Edited Renamed"))
           status(r)
           r
@@ -103,7 +104,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         val html = contentAsString(r)
         html must contain("Another account already has this wiki account.")
         val panel = Jsoup.parse(html).selectFirst("#wiki-taken")
-        panel.selectFirst("h2").text === "Other accounts with the wiki account Shared Wiki"
+        panel.selectFirst("h2").text === s"Other accounts with the wiki account $shared"
         panel.select("li.wiki-taken-account").asScala.map(_.attr("data-account-id").toLong) ===
           Seq(inTen.getId, elsewhere.getId)
 
@@ -152,18 +153,19 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "show root every address in full, every contest and every count" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val (shared, own) = (Unique.name("Shared Wiki"), Unique.name("Own Name"))
         val Seq(contest, otherContest) = newContests(2)
         val (c, o) = (contest.getId, otherContest.getId)
         val root = verifiedRoot(named = true)
-        val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id, wiki = Some("Own Name"))
-        val inTen = person("Shared In Ten", Unique.email("in.ten", "example.org"), contest.id, wiki = Some("Shared Wiki"))
+        val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id, wiki = Some(own))
+        val inTen = person("Shared In Ten", Unique.email("in.ten", "example.org"), contest.id, wiki = Some(shared))
         val elsewhere = person("Shared Elsewhere", Unique.email("else.where", "example.org"), otherContest.id,
-          wiki = Some("Shared Wiki"))
+          wiki = Some(shared))
         worked(c, inTen, Seq(1, 0), assigned = true, comment = true)
         worked(o, inTen, Seq(-1), comment = true)
         worked(o, elsewhere, Seq(1, 1), assigned = true)
 
-        val r = save(new RecordingMail, root, c, form(edited, c, "jury", "wikiAccount" -> "Shared Wiki"))
+        val r = save(new RecordingMail, root, c, form(edited, c, "jury", "wikiAccount" -> shared))
         status(r) === BAD_REQUEST
         val html = contentAsString(r)
         item(html, inTen).selectFirst(".wiki-taken-activity").text === "In all contests: votes 2, comments 2, rounds 2."
@@ -178,23 +180,24 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         other.selectFirst("form.wiki-taken-add").attr("action") === routes.UserController.addExistingAccount(
           contest.id).url
         // Keep them separate puts the stored wiki account back
-        Jsoup.parse(html).selectFirst("#wiki-taken-keep").attr("data-wiki-account") === "Own Name"
+        Jsoup.parse(html).selectFirst("#wiki-taken-keep").attr("data-wiki-account") === own
       }
     }
 
     "show at most 10 of a legacy group, never a root account to an admin, none preselected" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val (legacy, rootAndOne) = (Unique.name("Legacy Name"), Unique.name("Root And One"))
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
         val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
         val rootAccount =
-          person("Hidden Root", Unique.email("hidden.root"), None, wiki = Some("Legacy Name"), root = true)
+          person("Hidden Root", Unique.email("hidden.root"), None, wiki = Some(legacy), root = true)
         val group = (1 to 11).map(i =>
-          person(s"Legacy $i", Unique.email(s"legacy$i", "example.org"), otherContest.id, wiki = Some("Legacy Name")))
+          person(s"Legacy $i", Unique.email(s"legacy$i", "example.org"), otherContest.id, wiki = Some(legacy)))
 
-        val r = save(new RecordingMail, admin, c, form(edited, c, "jury", "wikiAccount" -> "Legacy Name"))
+        val r = save(new RecordingMail, admin, c, form(edited, c, "jury", "wikiAccount" -> legacy))
         status(r) === BAD_REQUEST
         val html = contentAsString(r)
         val panel = Jsoup.parse(html).selectFirst("#wiki-taken")
@@ -208,10 +211,10 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
 
         // only the root account besides the shown ones: still said, never shown
         val few = person("Few Edited", Unique.email("few", "example.org"), contest.id)
-        val single = person("Single", Unique.email("single", "example.org"), otherContest.id, wiki = Some("Root And One"))
-        person("Root Two", Unique.email("root2"), None, wiki = Some("Root And One"), root = true)
+        val single = person("Single", Unique.email("single", "example.org"), otherContest.id, wiki = Some(rootAndOne))
+        person("Root Two", Unique.email("root2"), None, wiki = Some(rootAndOne), root = true)
         val second =
-          contentAsString(save(new RecordingMail, admin, c, form(few, c, "jury", "wikiAccount" -> "Root And One")))
+          contentAsString(save(new RecordingMail, admin, c, form(few, c, "jury", "wikiAccount" -> rootAndOne)))
         Jsoup.parse(second).select("#wiki-taken li").asScala.map(_.attr("data-account-id").toLong) === Seq(single.getId)
         second must contain("Other accounts with this wiki account are not shown.")
         second must not(contain("Root Two"))
@@ -221,15 +224,16 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "add that account instead through the panel's form: the account search's add by id, no mail unless ticked" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val shared = Unique.name("Shared Wiki")
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
         val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
         val elsewhere = person("Shared Elsewhere", Unique.email("else.where", "example.org"), otherContest.id,
-          wiki = Some("Shared Wiki"))
+          wiki = Some(shared))
         val mail = new RecordingMail
 
-        val html = contentAsString(save(mail, admin, c, form(edited, c, "organizer", "wikiAccount" -> "Shared Wiki")))
+        val html = contentAsString(save(mail, admin, c, form(edited, c, "organizer", "wikiAccount" -> shared)))
         val fields = submitted(item(html, elsewhere).selectFirst("form.wiki-taken-add"))
         fields.map(_._1).toSet === Set("csrfToken", "accountId", "role")
 
@@ -249,7 +253,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.find(edited.getId, c) must beSome(UserContest(edited.getId, c, "jury"))
 
         // once a member, the panel offers no add for it
-        val again = contentAsString(save(mail, admin, c, form(edited, c, "jury", "wikiAccount" -> "Shared Wiki")))
+        val again = contentAsString(save(mail, admin, c, form(edited, c, "jury", "wikiAccount" -> shared)))
         item(again, elsewhere).select("form").size === 0
         item(again, elsewhere).selectFirst(".wiki-taken-member").text === "Already in this contest: Organizer."
         mail.sent must beEmpty
@@ -259,16 +263,17 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "refuse an account in another contest before the panel: no panel, nothing logged" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val shared = Unique.name("Shared Wiki")
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
         val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
         TestData.addMembership(edited.getId, o, "jury")
-        person("Shared Elsewhere", Unique.email("else.where", "example.org"), otherContest.id, wiki = Some("Shared Wiki"))
+        person("Shared Elsewhere", Unique.email("else.where", "example.org"), otherContest.id, wiki = Some(shared))
         val mail = new RecordingMail
 
         val (r, lines) = accountLog(LogCapture.ids(contests = Seq(c), accounts = admin.id)) {
-          val r = save(mail, admin, c, form(edited, c, "jury", "wikiAccount" -> "Shared Wiki"))
+          val r = save(mail, admin, c, form(edited, c, "jury", "wikiAccount" -> shared))
           status(r)
           r
         }
@@ -286,16 +291,17 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "give signed-out users, jurors, organizers, inactive members and other contests' admins no panel" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val shared = Unique.name("Shared Wiki")
         val Seq(contest, otherContest) = newContests(2)
         val (c, o) = (contest.getId, otherContest.getId)
         val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
         val elsewhere = person("Shared Elsewhere", Unique.email("else.where", "example.org"), otherContest.id,
-          wiki = Some("Shared Wiki"))
+          wiki = Some(shared))
         val juror = person("Juror", Unique.email("juror"), contest.id)
         val organizer = person("Org", Unique.email("org"), contest.id, "organizer")
         val inactive = person("Inactive", Unique.email("inactive"), contest.id, "no")
         val otherAdmin = person("Other Admin", Unique.email("admin20"), otherContest.id, "admin")
-        val fields = form(edited, c, "jury", "wikiAccount" -> "Shared Wiki")
+        val fields = form(edited, c, "jury", "wikiAccount" -> shared)
 
         def noPanel(r: Future[Result]) = {
           status(r) must not(beEqualTo(BAD_REQUEST))
@@ -330,17 +336,18 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { app =>
         implicit val a: Application = app
         implicit val mat: Materializer = app.materializer
+        val shared = Unique.name("Shared Wiki")
         val contest = newContest()
         val root = verifiedRoot(named = true)
         val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
         val elsewhere =
-          person("Shared Elsewhere", Unique.email("else.where", "example.org"), None, wiki = Some("Shared Wiki"))
+          person("Shared Elsewhere", Unique.email("else.where", "example.org"), None, wiki = Some(shared))
         val sessionToken = csrfToken(app)
         def request(token: Option[String]) = FakeRequest(POST, "/users/save")
           .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
           .withSession(Secured.UserName -> root.email, Secured.CurrentContestId -> contest.getId.toString,
             "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody(form(edited, contest.getId, "jury", "wikiAccount" -> "Shared Wiki") ++
+          .withFormUrlEncodedBody(form(edited, contest.getId, "jury", "wikiAccount" -> shared) ++
             token.map("csrfToken" -> _): _*)
         val refused = route(app, request(None)).get
         status(refused) === FORBIDDEN
