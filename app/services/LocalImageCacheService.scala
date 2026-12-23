@@ -225,21 +225,25 @@ class LocalImageCacheService(
     * narrower than `atLeast` and than all the `widths` not cached: those can be scaled from it, without asking
     * Wikimedia, and the wider ones are not scaled again. None if none is that wide: only then is Wikimedia asked.
     */
-  private def localSourceFile(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, File)] = {
+  private def localSourceFile(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, File)] =
+    localSourceFiles(image, widths, atLeast).nextOption()
+
+  /** The cached sizes [[localSourceFile]] may scale from, narrowest first. */
+  private def localSourceFiles(image: Image, widths: Seq[Int], atLeast: Int): Iterator[(Int, File)] = {
     def onDisk(px: Int) = fileIfCached(image, px).filter(_.exists())
     val needed = (widths.filter(onDisk(_).isEmpty) :+ atLeast).max
-    anySchemeWidths(image).iterator.filter(_ >= needed).flatMap(px => onDisk(px).map(px -> _)).nextOption()
+    anySchemeWidths(image).iterator.filter(_ >= needed).flatMap(px => onDisk(px).map(px -> _))
   }
 
   /** The widths cached in either scheme, narrowest first. */
   private def anySchemeWidths(image: Image): Seq[Int] =
     (cachedWidths(image) ++ standardCachedWidths(image)).distinct.sorted
 
-  /** [[localSourceFile]], decoded. None if it can't be read. */
+  /** The narrowest of [[localSourceFiles]] that can be read, decoded. None if none can. */
   private def localSource(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, BufferedImage)] =
-    localSourceFile(image, widths, atLeast).flatMap { case (px, file) =>
+    localSourceFiles(image, widths, atLeast).flatMap { case (px, file) =>
       Try(ImageIO.read(file)).toOption.flatMap(Option(_)).map(px -> _)
-    }
+    }.nextOption()
 
   /** Deletes the image's cached sizes, as of a version of the file that Commons has
     * replaced ([[FileCheck.Changed]]): under the same url, they would be served instead of
