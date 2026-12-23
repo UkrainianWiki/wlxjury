@@ -1657,6 +1657,19 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       }
     }
 
+    "scale from the next cached width when the narrowest wide enough can't be read, asking Wikimedia nothing" in {
+      withSchemes(photo) { (svc, paths, tasks) =>
+        cache(svc, photo, legacy.filterNot(_ == 300))
+        // the standard 330, narrower than the legacy 333, can't be read
+        Files.write(svc.localFile(photo, 330).toPath, "not a JPEG".getBytes)
+        Await.result(svc.initRegistry(), 10.seconds)
+        val bytes = Await.result(svc.fetchAndCacheAll(photo, 300), 30.seconds)
+        awaitFiles(svc.localFile(photo, 300))
+        tasks.idle() must beTrue
+        (ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === 300) and (paths.isEmpty must beTrue)
+      }
+    }
+
     "ask Wikimedia when no cached width is wide enough: a portrait's legacy set is narrower than 500" in {
       // legacy 90, 135, 180, 187, 281, 375
       val portrait = mkImage(filename = "Schemes_portrait.jpg", w = 1200, h = 1600)
