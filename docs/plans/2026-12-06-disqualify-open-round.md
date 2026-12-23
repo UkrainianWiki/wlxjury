@@ -761,7 +761,11 @@ holds.
     without a held read. No vote is lost: the victim is rolled back and retried (the job scheduler, `WriteTx`). Master
     has it too. Two ways out, neither built: the two unique keys starting with the round (a migration of `vote` and
     `vote_aside`; `vote_page_id_fk` then needs an index that starts with the file again), or not moving rows between
-    two tables.
+    two tables. **The separator case, accepted 2026-12-23** (the maintainer): found 2026-12-22 (`VoteMovesLockSpec`;
+    db practices §6.2), an insert of a key that is a leaf page's separator checks for a duplicate with nothing marked
+    deleted, so the same waits come whatever purge does, for a move and for any vote deleted and created again (a
+    distribution, a rebalance). §6.2's accepted limit is widened to it; neither way out is built for it, since not
+    moving rows avoids it for the moves only.
   - **Other code with the shapes the vote moves had.** Checked on 2026-12-08, before part 3: each statement's plan
     and its locks on a MariaDB 10.6.22 at READ COMMITTED with the project's migrations, on tables of 48 votes, of
     30,000 and of 1.5 million, with the list lengths the code can pass. A statement was changed where it read or
