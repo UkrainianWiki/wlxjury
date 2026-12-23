@@ -112,9 +112,12 @@ class CriterionJdbcSpec extends ScopedRollbackDbSpec {
       TestData.insertVotes(Seq(Vote(p1, juror, round.getId, 0), Vote(p1, juror, other.getId, 0),
         Vote(p2, juror, round.getId, 0)))
       val others = voteOf(other.getId)
-      // the round's vote of file 2 moved aside, keeping the id the database gave it, with a criterion rate
+      // the round's vote of file 2 moved aside, keeping the id the database gave it, with a criterion rate: the file
+      // deleted on Commons first, as `DeletedFiles.markDeleted` does, so that the round's pairs stay consistent
       val aside = sql"SELECT id FROM vote WHERE round_id = ${round.getId} AND page_id = $p2".map(_.long(1)).single().get
+      ImageJdbc.setDeleted(Seq(p2))
       ImageJdbc.archiveVotes(Seq(p2), Set(round.getId)) === Seq(round.getId)
+      RoundImageInvariants.violations(round.getId) must beEmpty
       sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($aside, 7, 3)".update()
       RoundCriterion.hasVote(round.getId, criteriaRates = false) must beFalse
       RoundCriterion.hasVote(round.getId, criteriaRates = true) must beTrue
