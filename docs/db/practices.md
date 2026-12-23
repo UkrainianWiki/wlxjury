@@ -436,10 +436,12 @@ exception, the error its cause; `column_names_loaded mappers=… millis=…` is 
 logback names the logger, `ProductionConfigSpec`). The tests read them once per fork
 before any example (`SharedTestDb`), and their pool refuses a mapper's read inside a session (testing §2.4a).
 They come from the app's database only: ScalikeJDBC asks the driver with no database named, which MariaDB
-Connector/J takes as every database on the server unless the URL says `nullDatabaseMeansCurrent=true`. The tests'
-URL says it (`SharedTestDb`, `CurrentDatabaseColumnsSpec`): a migration spec's scratch databases hold tables named as
-the app's, whose columns would otherwise be added. Production's URL (`conf/wlxjury/production.conf`) doesn't yet: a
-second database on its server with tables of the same names (a restored copy) would add their columns at the start.
+Connector/J takes as every database on the server the account may see unless the URL says
+`nullDatabaseMeansCurrent=true`. The tests' URL says it (`SharedTestDb`, `CurrentDatabaseColumnsSpec`): a migration
+spec's scratch databases hold tables named as the app's, whose columns an account granted beyond its database (root)
+would otherwise read; the tests' own account sees only its database. Production's URL (`conf/wlxjury/production.conf`)
+doesn't say it yet: if the app's account is granted another database on its server with tables of the same names (a
+restored copy), their columns would be added at the start.
 
 ## 6. Isolation
 
