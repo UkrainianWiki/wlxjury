@@ -1,5 +1,4 @@
 /**
- * @jest-environment jsdom
  * @jest-environment-options {"url": "https://jury.example/gallery/round/1/user/2/page/1"}
  */
 "use strict";

@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The confirm of a change previewed on "Jurors and voting" (preview-confirm.js: adding a juror, reassigning a

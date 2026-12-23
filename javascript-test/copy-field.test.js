@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The Copy button of the profile's new API token (copy-field.js): the field's text goes to

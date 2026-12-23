@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The large view's next file's photo loaded by script (large-next-image.js): sizes set before

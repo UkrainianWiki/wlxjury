@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 "use strict";
 const labels = require("../public/javascripts/select-labels");
 test("native select labels on any page focus without activating the picker", () => {

@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // Searchable single selects (select-search.js) on Tom Select, the build the pages load

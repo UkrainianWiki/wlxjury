@@ -1,3 +1,4 @@
+/** @jest-environment node */
 "use strict";
 
 const { formatCacheStatus, formatCacheTime, cacheStatusTexts, pollCacheStatus } = require("../public/javascripts/cache-status");

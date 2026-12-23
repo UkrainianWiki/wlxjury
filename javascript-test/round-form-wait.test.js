@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // round-form-wait.js: a round form refused to wait for another round's job (UI-path plan Q7).

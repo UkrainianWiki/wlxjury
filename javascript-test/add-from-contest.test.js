@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // "Add people from another of your contests" (add-from-contest.js): "Tick all shown" is shown only

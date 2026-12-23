@@ -1,4 +1,3 @@
-/** @jest-environment jsdom */
 const initRoundSource = require('../public/javascripts/round-source');
 
 /** The round form's File source as editRound.scala.html renders it, `checked` chosen. */

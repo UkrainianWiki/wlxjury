@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // round-form.js: the round form's behaviour that mainAdmin.scala.html and editRound.scala.html

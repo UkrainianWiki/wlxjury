@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The category fields' Commons suggestions (category-suggest.js) on Tom Select, the build the

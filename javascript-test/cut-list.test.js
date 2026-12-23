@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // cut-list.js: the round form's cut list, loaded in place: when it is posted (on open with a previous

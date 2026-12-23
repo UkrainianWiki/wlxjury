@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // unitegallery.js (vendored, patched for wlxjury): a tile's thumbnail alt is the text of the

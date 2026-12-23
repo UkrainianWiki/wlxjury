@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // large-keys.js and large-stars.js on their own: which keys an element's attributes bind, and

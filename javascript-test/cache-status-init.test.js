@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // cache-status.js starts itself on each element with a data-cache-status-url (contest_images,

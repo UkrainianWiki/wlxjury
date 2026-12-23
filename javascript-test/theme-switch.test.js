@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // The colour mode in the browser: the login page's switch (theme-switch.js), which sets the

@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // async-form.js: a form[data-async-form] posted by fetch, the CSRF token in the Csrf-Token

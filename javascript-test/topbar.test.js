@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // topbar.js: the sticky top bar's script only keeps --wlx-topbar-height (the root's

@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 const { pluralForm, tickedFiles, label, update } = require("../public/javascripts/coi-people");

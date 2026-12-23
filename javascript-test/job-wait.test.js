@@ -1,6 +1,3 @@
-/**
- * @jest-environment jsdom
- */
 "use strict";
 
 // job-wait.js: buttons the page disabled while a background job runs (snippets/jobWait.scala.html:
