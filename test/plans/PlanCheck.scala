@@ -1,4 +1,5 @@
 package plans
+// Probe for #580: a change under test/plans runs QueryPlanSpec on the PR (to be closed, not merged)
 
 import plans.StatementCapture.Shape
 import play.api.libs.json._
