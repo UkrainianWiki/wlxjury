@@ -225,21 +225,25 @@ class LocalImageCacheService(
     * narrower than `atLeast` and than all the `widths` not cached: those can be scaled from it, without asking
     * Wikimedia, and the wider ones are not scaled again. None if none is that wide: only then is Wikimedia asked.
     */
-  private def localSourceFile(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, File)] = {
+  private def localSourceFile(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, File)] =
+    localSourceFiles(image, widths, atLeast).nextOption()
+
+  /** The cached sizes [[localSourceFile]] may scale from, narrowest first. */
+  private def localSourceFiles(image: Image, widths: Seq[Int], atLeast: Int): Iterator[(Int, File)] = {
     def onDisk(px: Int) = fileIfCached(image, px).filter(_.exists())
     val needed = (widths.filter(onDisk(_).isEmpty) :+ atLeast).max
-    anySchemeWidths(image).iterator.filter(_ >= needed).flatMap(px => onDisk(px).map(px -> _)).nextOption()
+    anySchemeWidths(image).iterator.filter(_ >= needed).flatMap(px => onDisk(px).map(px -> _))
   }
 
   /** The widths cached in either scheme, narrowest first. */
   private def anySchemeWidths(image: Image): Seq[Int] =
     (cachedWidths(image) ++ standardCachedWidths(image)).distinct.sorted
 
-  /** [[localSourceFile]], decoded. None if it can't be read. */
+  /** The narrowest of [[localSourceFiles]] that can be read, decoded. None if none can. */
   private def localSource(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, BufferedImage)] =
-    localSourceFile(image, widths, atLeast).flatMap { case (px, file) =>
+    localSourceFiles(image, widths, atLeast).flatMap { case (px, file) =>
       Try(ImageIO.read(file)).toOption.flatMap(Option(_)).map(px -> _)
-    }
+    }.nextOption()
 
   /** Deletes the image's cached sizes, as of a version of the file that Commons has
     * replaced ([[FileCheck.Changed]]): under the same url, they would be served instead of
@@ -300,18 +304,28 @@ class LocalImageCacheService(
     */
   private[services] val SizesMarker = ".cache-sizes"
 
-  /** The sizes cached ([[Global.thumbnailBoxes]], no wider than [[Global.maxThumbnailPx]]):
-    * when they change, the files of the old ones are deleted once (a panorama's wider ones,
-    * cached before the cap, too).
+  /** The sizes cached, of both schemes (the own-gallery plan §3.5): the legacy boxes ([[Global.thumbnailBoxes]]), the
+    * standard widths ([[Global.standardWidths]]) and the cap ([[Global.maxThumbnailPx]]). When they change, the
+    * files of sizes in neither are deleted once ([[cleanUpUnusedSizes]]); "v2" is the cleanup that keeps both
+    * schemes, the files of files deleted on Commons and every directory's widest file.
     */
   private[services] val cachedSizes: String =
-    (Global.thumbnailBoxes.map { case (x, y) => s"${x.fold("*")(_.toString)}x$y" } :+
-      s"max${Global.maxThumbnailPx}").mkString(" ")
+    "v2 legacy=" + Global.thumbnailBoxes.map { case (x, y) => s"${x.fold("*")(_.toString)}x$y" }.mkString(",") +
+      " standard=" + (Global.standardWidthsBase :+ Global.standardPanoramaPx).mkString(",") +
+      s" max${Global.maxThumbnailPx}"
 
-  /** Deletes the files of sizes no longer cached ([[unusedFiles]]), unless the
-    * [[SizesMarker]] says it was done for these sizes; then writes the marker. One image
-    * directory at a time, after [[initRegistry]], not delaying it. Interrupted, it runs
-    * again at the next start.
+  /** The files deleted on Commons ([[ImageJdbc.deletedOnCommons]]), whose directories the cleanup never touches: their
+    * thumbnails can't be fetched again (the own-gallery plan's Q6).
+    */
+  private[services] def deletedFiles(): Seq[Image] = PoolTxRunner.read(implicit s => ImageJdbc.deletedOnCommons())
+
+  /** Deletes the files of sizes in neither scheme ([[unusedFiles]]), unless the [[SizesMarker]] says it was done for
+    * these sizes; then writes the marker. One image directory at a time, after [[initRegistry]], not delaying it.
+    * Interrupted, it runs again at the next start.
+    *
+    * Fails closed: the directories of the files deleted on Commons ([[deletedFiles]]) are read before the first file
+    * is deleted, and skipped; if that read fails, nothing is deleted and no marker is written (the future fails), so
+    * it runs again at the next start. A cache with nothing to delete (a new one) doesn't read them.
     */
   private[services] def cleanUpUnusedSizes(): Future[Unit] = Future(blocking {
     val root = new File(localPath)
@@ -320,22 +334,38 @@ class LocalImageCacheService(
     if (root.exists() && !done) {
       logger.info(s"Deleting the cached files of sizes no longer cached: other than $cachedSizes")
       val startMs = System.currentTimeMillis()
+      lazy val deletedDirs: Set[String] = deletedFiles().flatMap(imageDir).map(_.getAbsolutePath).toSet
       val dirs = {
         val stream = Files.walk(root.toPath)
         try stream.iterator().asScala.filter(p => Files.isDirectory(p)).toVector
         finally stream.close()
       }
+      val walkedMs = System.currentTimeMillis() - startMs
+      var listed = 0L
+      var skipped = 0
+      var failed = 0
       val deleted = dirs.map { dir =>
         val files = {
           val stream = Files.list(dir)
           try stream.iterator().asScala.filter(p => Files.isRegularFile(p)).toVector
           finally stream.close()
         }
-        unusedFiles(files).count { p =>
-          val removed = Try(Files.deleteIfExists(p)).getOrElse(false)
-          if (removed) registry.remove(p.toAbsolutePath.toString)
-          removed
-        }
+        listed += files.size
+        val unused = unusedFiles(files)
+        if (unused.isEmpty) 0
+        else if (deletedDirs.contains(dir.toAbsolutePath.toString)) { skipped += 1; 0 }
+        else
+          unused.count { p =>
+            Try(Files.deleteIfExists(p)) match {
+              case Success(removed) =>
+                // a file on disk only, never a write's claim
+                if (removed) registry.remove(p.toAbsolutePath.toString, Cached)
+                removed
+              case Failure(_) =>
+                failed += 1
+                false
+            }
+          }
       }.sum
       val tmp = File.createTempFile(".tmp-", ".marker", root)
       Files.write(tmp.toPath, cachedSizes.getBytes(UTF_8))
@@ -343,33 +373,42 @@ class LocalImageCacheService(
       try Files.move(tmp.toPath, marker.toPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
       finally Files.deleteIfExists(tmp.toPath)
       logger.info(
-        s"Deleted $deleted cached files of sizes no longer cached in ${dirs.size} directories, " +
-          s"in ${(System.currentTimeMillis() - startMs) / 1000}s"
+        s"Deleted $deleted cached files of sizes no longer cached of $listed files in ${dirs.size} directories " +
+          s"($skipped of files deleted on Commons skipped, $failed failed to delete), in ${System.currentTimeMillis() - startMs} ms " +
+          s"(the walk $walkedMs ms)"
       )
     }
   })
 
-  /** The files of widths the views don't show their image at ([[Global.thumbnailWidths]]):
-    * the large view's, a panorama's wider than [[Global.maxThumbnailPx]] and other sizes
-    * cached before; any wider than [[Global.maxThumbnailPx]], also one within rounding of it.
-    * A directory holds the sizes of one
-    * image, so the dimensions of its widest file give those widths, within rounding: one
-    * header read per image. A directory whose widest file can't be read is kept.
+  /** Of one image directory's files, those of widths in neither scheme ([[Global.standardWidths]], the legacy widths
+    * of the image's proportions, within rounding), and those wider than [[Global.maxThumbnailPx]] (a panorama's,
+    * cached before the cap), but one: its widest file within the cap, else (all are wider) its narrowest, is kept
+    * whatever its width, since it may be the only copy of a file deleted on Commons and not yet marked (the
+    * own-gallery plan §3.5, C2). The legacy widths come from the widest file's proportions only, never from its width:
+    * a directory of standard files only is not that of an image as narrow as its widest. A directory whose widest
+    * file or kept file can't be read is kept.
     */
-  private def unusedFiles(files: Seq[Path]): Set[Path] =
-    files
-      .flatMap(p => thumbnailPx(p.getFileName.toString).map(p -> _))
-      .groupBy(_._1.getParent)
-      .values
-      .flatMap { sizes =>
-        imageSize(sizes.maxBy(_._2)._1).toSeq.flatMap { case (width, height) =>
-          val used = Global.thumbnailWidths(width, height)
-          sizes.collect {
-            case (p, px) if px > Global.maxThumbnailPx || !used.exists(w => math.abs(w - px) <= 2 + w / 100) => p
-          }
+  private def unusedFiles(files: Seq[Path]): Set[Path] = {
+    val sizes = files.flatMap(p => thumbnailPx(p.getFileName.toString).map(p -> _))
+    if (sizes.isEmpty) Set.empty
+    else {
+      val (capped, wider) = sizes.partition(_._2 <= Global.maxThumbnailPx)
+      val kept = if (capped.nonEmpty) capped.maxBy(_._2)._1 else wider.minBy(_._2)._1
+      val standard = (Global.standardWidthsBase :+ Global.standardPanoramaPx).toSet
+      val widest = sizes.maxBy(_._2)._1
+      // the kept file read too when it is not the widest (a panorama's cached before the cap): kept, it must be one
+      imageSize(widest).filter(_ => kept == widest || imageSize(kept).isDefined).toSeq.flatMap { case (width, height) =>
+        // as wide as no box caps: the widths of the proportions alone
+        val legacy =
+          Global.thumbnailWidths(LegacyProbeWidth, math.max(1, (LegacyProbeWidth.toLong * height / width).toInt))
+        sizes.collect {
+          case (p, px)
+              if p != kept && (px > Global.maxThumbnailPx ||
+                !(standard.contains(px) || legacy.exists(w => math.abs(w - px) <= 2 + w / 100))) => p
         }
-      }
-      .toSet
+      }.toSet
+    }
+  }
 
   /** The width and height in an image file's header, without decoding the image. */
   private def imageSize(path: Path): Option[(Int, Int)] =
@@ -879,6 +918,11 @@ class LocalImageCacheService(
 }
 
 object LocalImageCacheService {
+
+  /** The width the cleanup computes a directory's legacy widths at ([[LocalImageCacheService.cleanUpUnusedSizes]]):
+    * wider than every box, so that they follow the proportions alone.
+    */
+  private val LegacyProbeWidth = 100000
 
   /** The tool's page on Commons: the User-Agent's contact when no other is set. */
   val ToolPage = "https://commons.wikimedia.org/wiki/Commons:WLX_Jury_Tool"

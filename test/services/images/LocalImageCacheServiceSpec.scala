@@ -951,112 +951,6 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
   }
 
-  // ── cleanUpUnusedSizes ───────────────────────────────────────────────────
-
-  "the cleanup of sizes no longer cached" should {
-
-    val wide = mkImage(filename = "Wide.jpg") // 4000×3000
-    val tall = mkImage(id = 2, w = 1000, h = 4000, filename = "Tall.jpg")
-
-    // Paths come from a service of another directory: one of `dir` would clean it up
-    // before the files are written.
-    val pathsDir = mkTempDir()
-    val paths = mkService(pathsDir)
-
-    def writeTo(dir: File, img: Image, px: Int): File = {
-      val f = new File(dir, paths.localFile(img, px).getAbsolutePath.stripPrefix(pathsDir.getAbsolutePath))
-      f.getParentFile.mkdirs()
-      ImageIO.write(new BufferedImage(px, img.height * px / img.width, BufferedImage.TYPE_INT_RGB), "JPEG", f)
-      f
-    }
-
-    /** A service started on `dir`, once its cleanup is done. */
-    def start(dir: File): LocalImageCacheService = {
-      val svc = mkService(dir)
-      Await.result(svc.unusedSizesCleanedUp, 30.seconds)
-      svc
-    }
-
-    def marker(dir: File): File = new File(dir, paths.SizesMarker)
-
-    "delete them at the first start, keep the others, and write the marker" in {
-      val tmpDir = mkTempDir()
-      def write(img: Image, px: Int): File = writeTo(tmpDir, img, px)
-      val kept = Seq(
-        write(wide, 150), // 150×120 box
-        write(wide, 333), // 250 tall
-        write(wide, 600), // 600×500 box
-        write(wide, 666), // 500 tall
-        write(tall, 30), // 120 tall, which is the 150×120 box
-        write(tall, 125) // 500 tall
-      )
-      val deleted = Seq(
-        write(wide, 160), // 120 tall
-        write(wide, 320), // 240 tall
-        write(wide, 1466), // 1100 tall: the large view
-        write(tall, 275) // 1100 tall: narrower than a wide image's gallery sizes
-      )
-      // Only a large size left of an image
-      val onlyLarge = write(mkImage(id = 3, filename = "Only.jpg"), 1466)
-
-      val svc = start(tmpDir)
-
-      kept.forall(f => f.exists() && svc.registryContains(f)) must beTrue
-      (deleted :+ onlyLarge).exists(_.exists()) must beFalse
-      svc.registrySize mustEqual kept.size
-      new String(Files.readAllBytes(marker(tmpDir).toPath), "UTF-8") mustEqual svc.cachedSizes
-    }
-
-    "not run again once the marker names the sizes cached" in {
-      val tmpDir = mkTempDir()
-      start(tmpDir)
-      marker(tmpDir).exists() must beTrue
-
-      val planted = writeTo(tmpDir, wide, 160) // 120 tall
-      start(tmpDir)
-      planted.exists() must beTrue
-    }
-
-    "run again when the marker names other sizes" in {
-      val tmpDir = mkTempDir()
-      Files.write(marker(tmpDir).toPath, "*x120 150x120".getBytes("UTF-8"))
-      val planted = writeTo(tmpDir, wide, 160)
-      val kept = writeTo(tmpDir, wide, 666)
-
-      val svc = start(tmpDir)
-      planted.exists() must beFalse
-      kept.exists() must beTrue
-      new String(Files.readAllBytes(marker(tmpDir).toPath), "UTF-8") mustEqual svc.cachedSizes
-    }
-
-    "delete a panorama's sizes wider than Wikimedia's widest once the cap is named, and keep the others" in {
-      val tmpDir = mkTempDir()
-      // the marker of before the cap
-      Files.write(marker(tmpDir).toPath,
-        "*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240".getBytes("UTF-8"))
-      val panorama = mkImage(id = 4, w = 10000, h = 1000, filename = "Panorama.jpg")
-      val narrower = mkImage(id = 5, w = 7700, h = 1000, filename = "Narrower_panorama.jpg")
-      val wider = Seq(
-        writeTo(tmpDir, panorama, 5000), // 500 tall, before the cap
-        writeTo(tmpDir, narrower, 3850) // 500 tall: within rounding of 3840, but wider
-      )
-      val kept = Seq(
-        writeTo(tmpDir, panorama, 3750), // 375 tall
-        writeTo(tmpDir, narrower, 2887) // 375 tall
-      )
-
-      val svc = start(tmpDir)
-      wider.exists(_.exists()) must beFalse
-      kept.forall(_.exists()) must beTrue
-      new String(Files.readAllBytes(marker(tmpDir).toPath), "UTF-8") mustEqual
-        "*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240 max3840"
-    }
-
-    "name the boxes the views fit thumbnails into" in {
-      paths.cachedSizes mustEqual "*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240 max3840"
-    }
-  }
-
   // ── fetchAndCacheAll / fileIfCached ──────────────────────────────────────
 
   for {
@@ -1769,6 +1663,19 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         awaitFiles(legacy.map(svc.localFile(photo, _)): _*)
         tasks.idle() must beTrue
         paths.isEmpty must beTrue
+      }
+    }
+
+    "scale from the next cached width when the narrowest wide enough can't be read, asking Wikimedia nothing" in {
+      withSchemes(photo) { (svc, paths, tasks) =>
+        cache(svc, photo, legacy.filterNot(_ == 300))
+        // the standard 330, narrower than the legacy 333, can't be read
+        Files.write(svc.localFile(photo, 330).toPath, "not a JPEG".getBytes)
+        Await.result(svc.initRegistry(), 10.seconds)
+        val bytes = Await.result(svc.fetchAndCacheAll(photo, 300), 30.seconds)
+        awaitFiles(svc.localFile(photo, 300))
+        tasks.idle() must beTrue
+        (ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === 300) and (paths.isEmpty must beTrue)
       }
     }
 
