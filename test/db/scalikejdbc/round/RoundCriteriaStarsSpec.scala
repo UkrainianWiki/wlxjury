@@ -2,14 +2,14 @@ package db.scalikejdbc
 package round
 
 import scalikejdbc.DBSession
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 
 /** A file's stars (Round.numberOfStars): the round's, also in a criteria round, whose rate (the
   * sum of its criteria's) is drawn per criterion (Round.perCriterion, C3) on them; its count
   * is the round's criteria (RoundCriterion.countOf).
   */
-class RoundCriteriaStarsSpec extends RollbackDbSpec {
+class RoundCriteriaStarsSpec extends ScopedRollbackDbSpec {
 
   private val rated = Round(None, 1, contestId = 1, rates = Round.ratesById(10))
 

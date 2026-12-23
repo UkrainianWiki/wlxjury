@@ -2,12 +2,12 @@ package db.scalikejdbc
 package vote
 
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 
 /** [[VoteMoveIndexes.files]]: the files of a vote move's statement as a table to join from. (The check of the indexes'
   * names and columns is `deployment.ReadinessDatabaseSpec`'s, on the application's pool.)
   */
-class VoteMoveIndexesSpec extends RollbackDbSpec {
+class VoteMoveIndexesSpec extends ScopedRollbackDbSpec {
 
   "the files of a vote move's statement" should {
 

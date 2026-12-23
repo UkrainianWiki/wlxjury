@@ -5,7 +5,7 @@ import db.scalikejdbc.ImageJdbc.FileList
 import org.intracer.wmua.ContestJury
 import org.intracer.wmua.Image
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -13,9 +13,7 @@ import testkit.Unique
   * deleted on Commons, and a round's deleted ones; in a region, and their regions' counts;
   * and a file's place in a list, which its large view pages from.
   */
-class ContestFilesDbSpec extends RollbackDbSpec {
-
-  sequential
+class ContestFilesDbSpec extends ScopedRollbackDbSpec {
 
   private def image(id: Long, monumentId: Option[String]) =
     Image(id, s"File:Image$id.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image$id.jpg"), None,
@@ -123,15 +121,17 @@ class ContestFilesDbSpec extends RollbackDbSpec {
       val f = categoryFixture()
       val categoryId = f.categoryId
       val prefix = "Category:Images from Wiki Loves Earth 2026 in "
-      CategoryLinkJdbc.addCountries((1 to 6).map(n => f.p(n) -> (prefix + (if (n <= 4) "Armenia" else "Bénin"))))
+      // the country categories' titles are keys (category.title): the example's own
+      val (armeniaName, beninName) = (Unique.name("Armenia"), Unique.name("Bénin"))
+      CategoryLinkJdbc.addCountries((1 to 6).map(n => f.p(n) -> (prefix + (if (n <= 4) armeniaName else beninName))))
       // file 13, of another category, in Armenia's too: not counted
-      CategoryLinkJdbc.addCountries(Seq(f.p(13) -> (prefix + "Armenia")))
+      CategoryLinkJdbc.addCountries(Seq(f.p(13) -> (prefix + armeniaName)))
       val links = ImageJdbc.categoryCountryLinks(categoryId, Seq(prefix))
       val armenia = FileList.Category(categoryId, deletedOnly = false,
         Some(ImageJdbc.CountryFilter(Seq(f.p(1), f.p(2), f.p(3), f.p(4)))))
 
       links.map { case (pageId, _, title) => pageId -> title.stripPrefix(prefix) }.sorted ===
-        (1 to 6).map(n => f.p(n) -> (if (n <= 4) "Armenia" else "Bénin"))
+        (1 to 6).map(n => f.p(n) -> (if (n <= 4) armeniaName else beninName))
       ImageJdbc.categoryCountryLinks(categoryId, Seq("Category:Images from Wiki Loves Earth 2025 in ")) must beEmpty
       ids(ImageJdbc.listFiles(armenia, None, 3, 1)) === Seq(f.p(2), f.p(3), f.p(4))
       ids(ImageJdbc.listFiles(armenia, Some("07"), 10, 0)) === Seq(f.p(1), f.p(3))
@@ -151,11 +151,12 @@ class ContestFilesDbSpec extends RollbackDbSpec {
       val detailTitle = Unique.name(prefixes.head + "Serbia - detail")
       val detail = sql"INSERT INTO category (title) VALUES ($detailTitle)".updateAndReturnGeneratedKey()
       sql"INSERT INTO category_members (category_id, page_id) VALUES ($detail, ${f.p(1)}), ($detail, ${f.p(2)})".update()
-      CategoryLinkJdbc.addCountries(Seq(f.p(1) -> (prefixes.head + "Serbia"), f.p(3) -> (prefixes(1) + "Tanzania")))
+      // the country categories' titles are keys (category.title): the example's own
+      val (serbia, tanzania) = (prefixes.head + Unique.name("Serbia"), prefixes(1) + Unique.name("Tanzania"))
+      CategoryLinkJdbc.addCountries(Seq(f.p(1) -> serbia, f.p(3) -> tanzania))
 
       ImageJdbc.categoryCountryLinks(categoryId, prefixes).map { case (pageId, _, title) => pageId -> title }.sorted ===
-        Seq(f.p(1) -> (prefixes.head + "Serbia"), f.p(1) -> detailTitle, f.p(2) -> detailTitle,
-          f.p(3) -> (prefixes(1) + "Tanzania")).sorted
+        Seq(f.p(1) -> serbia, f.p(1) -> detailTitle, f.p(2) -> detailTitle, f.p(3) -> tanzania).sorted
       // the Serbian contest keeps its files
       sql"SELECT COUNT(*) FROM category_members WHERE category_id = $detail".map(_.int(1)).single() === Some(2)
       sql"SELECT COUNT(*) FROM category_members WHERE category_id = $categoryId".map(_.int(1)).single() === Some(12)

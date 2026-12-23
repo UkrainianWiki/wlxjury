@@ -113,7 +113,13 @@ object SerialGroupSpec {
         "(SharedTestDb.resetCaches): beside one, a missed invalidation could pass"),
     "services.imports.RegionCountInvalidationSpec" ->
       ("counts RegionCountCache.loads, the JVM's, and empties the cache: another spec's loads, cache resets and " +
-        "monument id changes would be its")
+        "monument id changes would be its"),
+    "db.scalikejdbc.image.RegionCountCacheSpec" ->
+      ("counts the loads of RegionCountCache, the JVM's, empties it and sets its clock: every other example's start " +
+        "empties it too (SharedTestDb.resetCaches), and the clock would be the other specs'"),
+    "db.scalikejdbc.round.files.RoundImageCountsSpec" ->
+      ("counts the loads of RoundImageCounts, the JVM's, and empties it: every other example's start empties it too " +
+        "(SharedTestDb.resetCaches)")
   )
 
   /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a
@@ -268,8 +274,9 @@ object SerialGroupSpec {
     * facility (`testDbAppWith`, `ProductionFilters.withApp`) is still a hit of its caller.
     */
   private val Shared: Set[String] = Set(
-    "testkit/DbSpecBase", "testkit/DbSpec", "testkit/ScopedDbSpec", "testkit/RollbackDbSpec", "testkit/AppSpec",
-    "testkit/AppDbSpec", "testkit/ExampleScope",
+    "testkit/DbSpecBase", "testkit/DbSpec", "testkit/ScopedDbSpec", "testkit/RollbackDbSpecBase",
+    "testkit/RollbackDbSpec", "testkit/ScopedRollbackDbSpec", "testkit/AppSpec", "testkit/AppDbSpec",
+    "testkit/ExampleScope",
     "testkit/LiveWikimedia", "testkit/CsrfTestApp", "db/scalikejdbc/SharedTestDb", "db/scalikejdbc/SharedPlayApp",
     "db/scalikejdbc/SharedDbApp", "db/scalikejdbc/HikariTestPool", "db/scalikejdbc/NestedBorrows",
     "db/scalikejdbc/PlayTestDb", "db/scalikejdbc/AutoRollbackDb", "db/scalikejdbc/AutoRollbackMunitDb",

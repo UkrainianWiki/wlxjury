@@ -1,14 +1,14 @@
 package db.scalikejdbc
 
 import scalikejdbc.ConnectionPool
-import testkit.{DbSpec, SpecGate}
+import testkit.{ScopedDbSpec, SpecGate}
 import wlxjury.build.TestForks
 
 /** The shared pool's size (testing practices §2.4): specs2's threads for the specs in flight in the JVM (2N, at least 4)
   * plus 4, never below 8, so above the examples at once at every N; and the pool
   * `SharedTestDb` registers at that size for the JVM's specs in flight.
   */
-class SharedPoolSizeSpec extends DbSpec {
+class SharedPoolSizeSpec extends ScopedDbSpec {
 
   "the shared pool" should {
 

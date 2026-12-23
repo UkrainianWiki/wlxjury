@@ -3,10 +3,19 @@ package image
 
 import db.scalikejdbc.RegionCountCache.Counts
 import org.specs2.mutable.Specification
+import testkit.SerialGroup
 
-class RegionCountCacheSpec extends Specification {
+/** In the serial group, and its examples one at a time: they clear [[RegionCountCache]], the JVM's, set its clock and
+  * count the loads of the same keys, and every other example's start empties the cache (`SharedTestDb.resetCaches`):
+  * beside another spec, a hit could be a load (seen at 4 specs in flight, the explicit-sessions plan's
+  * `parallel-specs`, package 2), and its frozen clock would be the other spec's.
+  */
+class RegionCountCacheSpec extends Specification with SerialGroup {
 
   sequential
+
+  override protected def serialReason: String =
+    "clears the JVM's RegionCountCache, sets its clock and counts its loads, which other specs' examples reset"
 
   private def counts(n: Int) = Counts(Map("07" -> n), noRegion = 1)
 

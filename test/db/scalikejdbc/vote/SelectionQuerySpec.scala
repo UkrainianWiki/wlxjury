@@ -5,9 +5,11 @@ import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import db.scalikejdbc.vote.SelectionQuerySpec.{pageId, regionId, roundId, userId}
 import org.specs2.mutable.Specification
 import scalikejdbc._
+import testkit.ExamplesAtOnce
 
-class SelectionQuerySpec extends Specification {
-  sequential
+class SelectionQuerySpec extends Specification with ExamplesAtOnce {
+
+  override protected def parallelReason: String = "builds statements without running them; no shared state"
 
   /** The statements are built, never run: none of these reads (a read would fail). */
   private implicit val s: DBSession = NoSession

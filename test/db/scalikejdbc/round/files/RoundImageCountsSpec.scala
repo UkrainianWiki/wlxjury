@@ -3,12 +3,21 @@ package round
 package files
 
 import org.specs2.mutable.Specification
+import testkit.SerialGroup
 
 import scala.collection.mutable
 
-class RoundImageCountsSpec extends Specification {
+/** In the serial group, and its examples one at a time: they clear [[RoundImageCounts]], the JVM's, and count the loads
+  * of the same rounds, and every other example's start empties the cache (`SharedTestDb.resetCaches`): beside another
+  * spec, a hit could be a load (its "load the missing rounds once" failed so at 4 and 6 specs in flight, the
+  * explicit-sessions plan's `parallel-specs`, package 2).
+  */
+class RoundImageCountsSpec extends Specification with SerialGroup {
 
   sequential
+
+  override protected def serialReason: String =
+    "clears the JVM's RoundImageCounts and counts its loads, which other specs' examples reset"
 
   /** A loader that records which rounds it was asked for. */
   private class Loader(counts: Map[Long, Int]) {

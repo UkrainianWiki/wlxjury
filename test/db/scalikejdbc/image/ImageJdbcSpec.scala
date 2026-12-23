@@ -2,22 +2,23 @@ package db.scalikejdbc
 package image
 
 import org.intracer.wmua.Image
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
-class ImageJdbcSpec extends RollbackDbSpec {
+class ImageJdbcSpec extends ScopedRollbackDbSpec {
 
   "findByFilename" should {
     "return the image whose title matches File:filename" in new AutoRollbackDb {
-      val img = Image(pageId = Unique.pageIds(1).head, title = "File:Corallus.jpg",
-        url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Corallus.jpg"),
+      val name = s"${Unique.name("Corallus")}.jpg"
+      val img = Image(pageId = Unique.pageIds(1).head, title = s"File:$name",
+        url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"),
         width = 800, height = 600)
       TestData.insertImages(Seq(img))
 
-      val found = ImageJdbc.findByFilename("Corallus.jpg")
+      val found = ImageJdbc.findByFilename(name)
       found must beSome
-      found.get.title mustEqual "File:Corallus.jpg"
+      found.get.title mustEqual s"File:$name"
     }
 
     "return None when no image with that filename exists" in new AutoRollbackDb {
@@ -29,35 +30,42 @@ class ImageJdbcSpec extends RollbackDbSpec {
     def image(id: Long, name: String) = Image(pageId = id, title = s"File:$name",
       url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"), width = 800, height = 600)
 
+    /** The example's own file name `<base> <n>.jpg` ([[Unique.name]]): the titles and former titles are keys. */
+    def named(base: String): String = s"${Unique.name(base)}.jpg"
+
     "find the file stored under the name first, then the one renamed from it" in new AutoRollbackDb {
       val Seq(p1, p2) = Unique.pageIds(2)
-      TestData.insertImages(Seq(image(p1, "Current.jpg"), image(p2, "Renamed.jpg")))
-      ImageJdbc.recordRename("File:Current.jpg", p2) // a later upload took the name over
-      ImageJdbc.recordRename("File:Former.jpg", p2)
+      val (current, former) = (named("Current"), named("Former"))
+      TestData.insertImages(Seq(image(p1, current), image(p2, named("Renamed"))))
+      ImageJdbc.recordRename(s"File:$current", p2) // a later upload took the name over
+      ImageJdbc.recordRename(s"File:$former", p2)
 
-      ImageJdbc.findForThumbnail("Current.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((p1, true))
-      ImageJdbc.findForThumbnail("Former.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((p2, false))
-      ImageJdbc.findForThumbnail("Unknown.jpg") must beNone
+      ImageJdbc.findForThumbnail(current).map { case (i, direct) => (i.pageId, direct) } must beSome((p1, true))
+      ImageJdbc.findForThumbnail(former).map { case (i, direct) => (i.pageId, direct) } must beSome((p2, false))
+      ImageJdbc.findForThumbnail(named("Unknown")) must beNone
     }
 
     "find a file deleted on Commons last, for the finished rounds' cached thumbnails" in new AutoRollbackDb {
       val Seq(p1, p2, p3) = Unique.pageIds(3)
-      TestData.insertImages(Seq(image(p1, "Gone.jpg"), image(p2, "Reused.jpg"), image(p3, "Reused.jpg")))
+      val (gone, reused) = (named("Gone"), named("Reused"))
+      TestData.insertImages(Seq(image(p1, gone), image(p2, reused), image(p3, reused)))
       ImageJdbc.setDeleted(Seq(p1, p2)) // the third is a later upload under the second's name
 
-      ImageJdbc.findByFilename("Gone.jpg") must beNone
-      ImageJdbc.findForThumbnail("Gone.jpg").map { case (i, direct) => (i.pageId, direct) } must beSome((p1, true))
-      ImageJdbc.findForThumbnail("Reused.jpg").map(_._1.pageId) must beSome(p3)
+      ImageJdbc.findByFilename(gone) must beNone
+      ImageJdbc.findForThumbnail(gone).map { case (i, direct) => (i.pageId, direct) } must beSome((p1, true))
+      ImageJdbc.findForThumbnail(reused).map(_._1.pageId) must beSome(p3)
     }
 
     "tell former names apart by case, as Commons does" in new AutoRollbackDb {
       val Seq(p1, p2) = Unique.pageIds(2)
-      TestData.insertImages(Seq(image(p1, "A.jpg"), image(p2, "B.jpg")))
-      ImageJdbc.recordRename("File:Foo bar.jpg", p1)
-      ImageJdbc.recordRename("File:Foo Bar.jpg", p2)
+      TestData.insertImages(Seq(image(p1, named("A")), image(p2, named("B"))))
+      // one name, in two cases
+      val n = Unique.next()
+      ImageJdbc.recordRename(s"File:Foo bar $n.jpg", p1)
+      ImageJdbc.recordRename(s"File:Foo Bar $n.jpg", p2)
 
-      ImageJdbc.findForThumbnail("Foo bar.jpg").map(_._1.pageId) must beSome(p1)
-      ImageJdbc.findForThumbnail("Foo Bar.jpg").map(_._1.pageId) must beSome(p2)
+      ImageJdbc.findForThumbnail(s"Foo bar $n.jpg").map(_._1.pageId) must beSome(p1)
+      ImageJdbc.findForThumbnail(s"Foo Bar $n.jpg").map(_._1.pageId) must beSome(p2)
     }
   }
 }

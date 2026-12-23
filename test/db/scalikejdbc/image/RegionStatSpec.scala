@@ -5,17 +5,22 @@ import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
-class RegionStatSpec extends RollbackDbSpec {
+class RegionStatSpec extends ScopedRollbackDbSpec {
 
   private def image(pageId: Long, monumentId: String): Image =
     Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some(monumentId))
 
   private def monument(id: String): Monument =
     new Monument(id = id, name = s"Monument $id", page = "Test")
+
+  /** A monument id of the example's own in `region`, `<region>-<n>-0001` ([[Unique.next]]): the id is the monument
+    * table's key, and an upsert of one another example holds waits for it.
+    */
+  private def inRegion(region: String): String = s"$region-${Unique.next()}-0001"
 
   private def insertImages(images: Seq[Image])(implicit session: DBSession): Unit =
     TestData.insertImages(images)
@@ -47,11 +52,11 @@ class RegionStatSpec extends RollbackDbSpec {
     "return one region code for images all from the same region" in new AutoRollbackDb {
       val Seq(p1, p2, p3) = Unique.pageIds(3)
       val roundId = newRound()
-      val userId = 1L
+      val Seq(userId) = newJurorIds(1)
       val imgs = Seq(
-        image(p1, "07-123-0001"),
-        image(p2, "07-456-0002"),
-        image(p3, "07-789-0003")
+        image(p1, inRegion("07")),
+        image(p2, inRegion("07")),
+        image(p3, inRegion("07"))
       )
       insertMonuments(imgs.map(i => monument(i.monumentId.get)))
       insertImages(imgs)
@@ -64,10 +69,10 @@ class RegionStatSpec extends RollbackDbSpec {
     "return two distinct region codes for images from different regions" in new AutoRollbackDb {
       val Seq(p1, p2) = Unique.pageIds(2)
       val roundId = newRound()
-      val userId = 2L
+      val Seq(userId) = newJurorIds(1)
       val imgs = Seq(
-        image(p1, "07-123-0001"),
-        image(p2, "14-456-0002")
+        image(p1, inRegion("07")),
+        image(p2, inRegion("14"))
       )
       insertMonuments(imgs.map(i => monument(i.monumentId.get)))
       insertImages(imgs)
@@ -80,10 +85,10 @@ class RegionStatSpec extends RollbackDbSpec {
     "return the regions when the monument list was never loaded" in new AutoRollbackDb {
       val Seq(p1, p2, p3) = Unique.pageIds(3)
       val roundId = newRound()
-      val userId = 2L
+      val Seq(userId) = newJurorIds(1)
       val imgs = Seq(
-        image(p1, "07-123-0001"),
-        image(p2, "14-456-0002")
+        image(p1, inRegion("07")),
+        image(p2, inRegion("14"))
       )
       // and an image without a monument id (a vote row needs its image)
       insertImages(imgs :+ image(p3, "").copy(monumentId = None))
@@ -97,10 +102,9 @@ class RegionStatSpec extends RollbackDbSpec {
     "filter by userId — juror sees only their own regions" in new AutoRollbackDb {
       val Seq(p1, p2) = Unique.pageIds(2)
       val roundId = newRound()
-      val userId3 = 3L
-      val userId4 = 4L
-      val imgRegion07 = image(p1, "07-111-0001")
-      val imgRegion14 = image(p2, "14-222-0002")
+      val Seq(userId3, userId4) = newJurorIds(2)
+      val imgRegion07 = image(p1, inRegion("07"))
+      val imgRegion14 = image(p2, inRegion("14"))
       insertMonuments(Seq(imgRegion07, imgRegion14).map(i => monument(i.monumentId.get)))
       insertImages(Seq(imgRegion07, imgRegion14))
       insertSelections(Seq(
@@ -119,9 +123,9 @@ class RegionStatSpec extends RollbackDbSpec {
       val Seq(p1, p2) = Unique.pageIds(2)
       val round1 = newRound()
       val round2 = newRound()
-      val userId = 5L
-      val imgRound1 = image(p1, "07-100-0001")
-      val imgRound2 = image(p2, "14-200-0002")
+      val Seq(userId) = newJurorIds(1)
+      val imgRound1 = image(p1, inRegion("07"))
+      val imgRound2 = image(p2, inRegion("14"))
       insertMonuments(Seq(imgRound1, imgRound2).map(i => monument(i.monumentId.get)))
       insertImages(Seq(imgRound1, imgRound2))
       insertSelections(Seq(

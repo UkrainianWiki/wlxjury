@@ -2,14 +2,13 @@ package db.scalikejdbc
 package authors
 
 import org.intracer.wmua.Image
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
 import java.time.Instant
 
-class FirstUploadJdbcSpec extends RollbackDbSpec {
-  sequential
+class FirstUploadJdbcSpec extends ScopedRollbackDbSpec {
 
   "first upload metadata" should {
     "distinguish unchecked and checked-unknown, preserve the first recorded value and leave author alone" in new AutoRollbackDb {

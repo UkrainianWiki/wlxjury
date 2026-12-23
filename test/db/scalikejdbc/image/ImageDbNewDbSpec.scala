@@ -4,13 +4,13 @@ package image
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import org.intracer.wmua.{Image, Vote}
 import scalikejdbc.DBSession
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
 import scala.util.chaining._
 
-class ImageDbNewDbSpec extends RollbackDbSpec {
+class ImageDbNewDbSpec extends ScopedRollbackDbSpec {
 
   /** The files of an example of `filesByVotes`, A, B and C, and their round. */
   private case class Files(round: Long, a: Long, b: Long, c: Long)
@@ -338,18 +338,19 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
   "a vote filter of all the jurors' votes (filesByVotes)" should {
 
     /** Three jurors' votes in a round of the example's own: A 2 approvals and a rejection, B an approval and 2
-      * unrated, C 3 unrated, the files' page ids ascending A, B, C ([[Unique.pageIds]]). In the example's session:
-      * outside it, the spec's auto session would commit them on a second connection (testing practices §2.4a). The
-      * jurors are ids only (a vote row needs no account).
+      * unrated, C 3 unrated, the files' page ids ascending A, B, C ([[Unique.pageIds]]), the jurors' accounts the example's own
+      * ([[TestDb.newJurorIds]]). In the example's session: outside it, the spec's auto session would commit them on a
+      * second connection (testing practices §2.4a).
       */
     def votes()(implicit session: DBSession): Files = {
       val round = newRound()
       val Seq(a, b, c) = Unique.pageIds(3)
       TestData.insertImages(Seq(img(a, "13-001"), img(b, "13-002"), img(c, "13-003")))
       val rates = Map(a -> Seq(1, 1, -1), b -> Seq(0, 0, 1), c -> Seq(0, 0, 0))
+      val jurors = newJurorIds(3)
       TestData.insertVotes(rates.toSeq.flatMap { case (pageId, rs) =>
-        rs.zipWithIndex.map { case (rate, j) =>
-          Vote(pageId = pageId, juryId = 9100L + j, roundId = round, rate = rate)
+        rs.zip(jurors).map { case (rate, juror) =>
+          Vote(pageId = pageId, juryId = juror, roundId = round, rate = rate)
         }
       })
       Files(round, a, b, c)

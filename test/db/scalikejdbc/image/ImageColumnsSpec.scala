@@ -2,15 +2,14 @@ package db.scalikejdbc
 package image
 
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 
 /** [[ImageJdbc]] lists the columns an image is read from (`ImageJdbc.ImageColumns`) instead of loading
   * them from the table: this guard keeps that list equal to the table's columns, in the table's order,
   * but for the ones other readers own (V118's first-upload facts, [[FirstUploadJdbc]]). A column added
   * to `images` fails it until it is listed here or there.
   */
-class ImageColumnsSpec extends RollbackDbSpec {
-  sequential
+class ImageColumnsSpec extends ScopedRollbackDbSpec {
 
   /** The `images` columns not read into an Image, each with its reader. */
   private val ReadElsewhere: Map[String, String] = Map(

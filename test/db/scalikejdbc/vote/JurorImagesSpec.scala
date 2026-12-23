@@ -5,17 +5,17 @@ import db.scalikejdbc.rewrite.ImageDbNew
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Vote, _}
 import scalikejdbc.DBSession
-import testkit.RollbackDbSpec
+import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
 
-class JurorImagesSpec extends RollbackDbSpec {
+class JurorImagesSpec extends ScopedRollbackDbSpec {
 
   private def contestImage(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def setUp(rates: Rates = Round.binaryRound)(implicit session: DBSession): (ContestJury, Round, User) = {
-    val contest = TestData.insertContest("WLE", 2015, "Ukraine", None, None, None)
+    val contest = newContest()
     val round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
