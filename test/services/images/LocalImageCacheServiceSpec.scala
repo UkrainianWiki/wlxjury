@@ -1751,6 +1751,15 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       }
     }
 
+    "fill the legacy set from the cached standard one's 960, asking Wikimedia nothing" in {
+      withSchemes(photo) { (svc, paths) =>
+        cache(svc, photo, Seq(250, 330, 500, 960))
+        Await.result(svc.fetchAndCacheAll(photo, 600), 30.seconds)
+        awaitFiles(legacy.map(svc.localFile(photo, _)): _*)
+        paths.isEmpty must beTrue
+      }
+    }
+
     "ask Wikimedia when no cached width is wide enough: a portrait's legacy set is narrower than 500" in {
       // legacy 90, 135, 180, 187, 281, 375
       val portrait = mkImage(filename = "Schemes_portrait.jpg", w = 1200, h = 1600)
