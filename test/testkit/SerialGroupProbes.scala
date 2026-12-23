@@ -2,6 +2,7 @@ package testkit
 
 import db.scalikejdbc.{PlayTestDb, SharedTestDb}
 import scalikejdbc.{DBSession, SQL}
+import services.LocalImageCacheService
 
 import java.sql.DriverManager
 
@@ -35,6 +36,18 @@ object SerialGroupProbes {
   /** Threads of its own in code that never reaches the database: its executors wait on nothing another spec holds. */
   class ThreadsWithoutDatabase {
     def run(): Unit = { val _ = new Worker }
+  }
+
+  /** Threads of its own, and a call into a shared fixture on an app and the database ([[CsrfTestApp]]'s). */
+  class ThreadsThroughSharedFixture {
+    def run(): Unit = { val _ = new Worker; CsrfTestApp.withCsrfApp(_ => ()) }
+  }
+
+  /** Threads of its own, and an app service whose code reaches the database two calls in
+    * (`startDownloadForRound`, then `roundImages`).
+    */
+  class ThreadsThroughAppCode {
+    def run(svc: LocalImageCacheService): Unit = { val _ = new Worker; svc.startDownloadForRound(1L, 2L) }
   }
 
   /** Threads of its own on a shared base (the app's, [[AppSpec]]), whose own code reaches no database API. */
