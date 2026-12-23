@@ -135,7 +135,8 @@
 1.2	controllers.round.RoundViewersSpec
 0.7	controllers.round.edit.RoundControllerSpec
 0.4	controllers.round.edit.RoundCutListContestAuthorizationSpec
-5.5	controllers.round.edit.RoundEditPageSpec
+1.2	controllers.round.edit.RoundEditPageOwnAppSpec
+4.3	controllers.round.edit.RoundEditPageSpec
 0.2	controllers.round.edit.RoundEditStateLoadDbSpec
 0.3	controllers.round.edit.RoundEditStateLoadSpec
 0.0	controllers.round.edit.RoundEditStateSpec
@@ -225,7 +226,8 @@
 0.6	controllers.round.source.CommonsCategorySourceSpec
 0.0	controllers.round.source.FormFileParserUnitSpec
 0.4	controllers.round.source.RoundFindFilesAgainSpec
-9.7	controllers.round.source.RoundListCsvSpec
+0.4	controllers.round.source.RoundListCsvOwnAppSpec
+9.3	controllers.round.source.RoundListCsvSpec
 1.0	controllers.round.source.RoundMembershipAbandonSpec
 0.6	controllers.round.source.RoundReapplySourceSpec
 10.2	controllers.round.source.RoundSourceApplySpec
@@ -391,7 +393,8 @@
 0.0	services.diagnostics.RecentActivityUnitSpec
 0.6	services.distribution.DistributeEndCheckSpec
 0.7	services.distribution.PreviousRoundsMergeSpec
-11.6	services.distribution.RoundDistributionJobSpec
+0.6	services.distribution.RoundDistributionJobLockSpec
+11.0	services.distribution.RoundDistributionJobSpec
 0.3	services.distribution.RoundEditingFormatsSpec
 0.7	services.distribution.RoundHoldSpec
 0.6	services.distribution.RoundImageCheckSpec
@@ -413,7 +416,8 @@
 5.1	services.distribution.source.RoundConflictsHandlerSpec
 0.9	services.distribution.source.RoundFileListSpec
 0.9	services.distribution.source.RoundListCsvSpec
-13.3	services.distribution.source.RoundMembershipHandlerSpec
+1.0	services.distribution.source.RoundMembershipHandlerLockSpec
+12.3	services.distribution.source.RoundMembershipHandlerSpec
 5.4	services.distribution.source.RoundRedistributionFiltersSpec
 1.3	services.distribution.source.SourcePreviewListSpec
 2.8	services.distribution.source.SourcePreviewSpec
@@ -443,6 +447,7 @@
 0.0	services.imports.text.StoredAuthorsSpec
 0.0	services.imports.text.WikiTitleSpec
 0.2	services.jobs.CountCheckTextsSpec
+0.1	services.jobs.JobByIdSpec
 0.0	services.jobs.JobFollowUpSpec
 10.2	services.jobs.JobSchedulerSpec
 0.3	services.oauth.GoogleIdTokensSpec
