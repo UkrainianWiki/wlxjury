@@ -141,6 +141,21 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
         (downloads.started.toList === List("running", "behind"))
     }
 
+    "refuse a miss already past its deadline (a late retry's) without dropping a waiting miss from a full queue" in {
+      val time = new Time
+      val g = gate(time, missQueue = 1, missWait = 1.second)
+      val downloads = new Downloads(g)
+      downloads.start("running", downloads.miss)
+      val retryDeadline = g.miss()
+      time.advance(500.millis)
+      val waiting = downloads.start("waiting", downloads.miss)
+      time.advance(600.millis) // the retry's deadline has passed, the waiting miss's not
+      val late = downloads.start("late", retryDeadline)
+      downloads.end("running")
+      (late.value.flatMap(_.failed.toOption) must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and
+        (waiting.isCompleted must beFalse) and (downloads.started.toList === List("running", "waiting"))
+    }
+
     "start a download on the thread that lets it in, at the moment the rate allows" in {
       val time = new Time
       val g = gate(time, slots = 2, perSecond = 1)
