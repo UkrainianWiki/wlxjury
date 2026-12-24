@@ -177,5 +177,10 @@ ones; a cancelled switch changes nothing. A switch that failed stays in the sect
 and a cancelled one is shown there too, above the link that starts a new one. A file renamed on
 Commons is fetched under its new name; one deleted there keeps the thumbnails the server has; any
 other file it couldn't fetch is counted and fetched when a page first shows it. Once a contest has switched, **Download images locally** fills the standard
-sizes. A contest doesn't switch back.
+sizes.
+
+A switched contest's section offers **Switch back to legacy sizes** (unless a switch is running).
+It takes effect at once: the contest's pages ask for the earlier sizes again, which the server
+still has, so nothing is downloaded; the standard ones stay on disk, so switching to them again
+later is quick.
 

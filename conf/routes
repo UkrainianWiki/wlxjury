@@ -311,6 +311,7 @@ POST        /contest/:id/images/cache/start                                     
 GET         /contest/:id/images/cache/status                                        @controllers.ImageController.imageCacheStatus(id: Long)
 GET         /contest/:id/images/thumb-switch                                        @controllers.ImageController.thumbSwitch(id: Long)
 POST        /contest/:id/images/thumb-switch                                        @controllers.ImageController.startThumbSwitch(id: Long)
+POST        /contest/:id/images/thumb-switch-back                                   @controllers.ImageController.switchThumbsBack(id: Long)
 POST        /contest/:id/round/:rid/images/cache/start                              @controllers.ImageController.startRoundImageCache(id: Long, rid: Long)
 GET         /contest/:id/round/:rid/images/cache/status                             @controllers.ImageController.roundImageCacheStatus(id: Long, rid: Long)
 

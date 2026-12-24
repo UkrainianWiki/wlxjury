@@ -239,9 +239,22 @@ class ImageController @Inject() (
       withContest(user, contestId) { _ =>
         val back = Redirect(ImageController.cacheSection(contestId))
         thumbSwitch.start(contestId, user.getId) match {
-          case Right(_)                                 => back
-          case Left(ThumbSwitchService.AlreadyStandard) => back.flashing("error" -> Messages("thumbs.switch.already"))
-          case Left(ThumbSwitchService.Running(_))      => back.flashing("error" -> Messages("thumbs.switch.running"))
+          case Right(_)  => back
+          case Left(why) => back.flashing("error" -> Messages(ThumbSwitchService.messageKey(why)))
+        }
+      }
+    }
+
+  /** Switches the contest's thumbnails back to the legacy sizes ([[ThumbSwitchService.switchBack]]), and goes back to
+    * the files page's cache section: refused, saying so, for a contest already legacy or switching.
+    */
+  def switchThumbsBack(contestId: Long): EssentialAction =
+    withAuthForm(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
+      withContest(user, contestId) { _ =>
+        val back = Redirect(ImageController.cacheSection(contestId))
+        thumbSwitch.switchBack(contestId, user.getId) match {
+          case Right(_)  => back.flashing("success" -> Messages("thumbs.legacy.done"))
+          case Left(why) => back.flashing("error" -> Messages(ThumbSwitchService.messageKey(why)))
         }
       }
     }
