@@ -905,7 +905,11 @@ Each planned guard lands with the batch named; until then the checklist line is 
 password hashes, votes, comments and, in the one sign-in failure line that has one
 (`oauth_choose_proof_failed`, operations §1.3), a client address. Collect only what a feature
 needs; never put personal data in a log line (§13), a URL, a shared cache or a test fixture taken
-from production. **Emails** are shown to the account itself and on the contest's users page,
+from production. **A screen profile** (`screen_profile`, V128) is two coarse values a juror's
+gallery reports by script, a density class (1, 2 or 3) and a width bucket (phone, laptop or
+large): not a fingerprint, no exact sizes, stored for the account itself only
+(`ScreenProfileController.report`) and read only to prefetch the thumbnail sizes it needs.
+**Emails** are shown to the account itself and on the contest's users page,
 which is for admins and root only (`UserController.users`, `User.ADMIN_ROLES`). **Names** of a
 round's jurors (the galleries' juror menu, `User.findRoundJurorsToView` read by `views.NavbarFacts.load`;
 exports, §16) go to those who may see the round's organizer views, `User.canViewOrgInfo`: root

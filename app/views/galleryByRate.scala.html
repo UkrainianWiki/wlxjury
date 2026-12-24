@@ -15,7 +15,8 @@
         commentCounts: Map[Long, Int] = Map.empty,
         cut: Option[(Int, String)] = None,
         cutNumber: Option[Int] = None,
-        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None,
+        screenProfile: Option[views.ScreenProfileReport] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
     @* the juror rates their own files here with stars as on the gallery's tiles (TileStars) *@
     @starsRound = @{ views.TileStars.round(user, list.asUserId, Some(list.round)) }
@@ -163,5 +164,8 @@
 
             </ul>
             </div>
+        @* last on the page: the scripts that read the first [data-csrf-token] (tile-votes.js, vote-errors.js) take the
+           votes' element, with its texts *@
+        @snippets.screenProfile(screenProfile)
         }
     }
