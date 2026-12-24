@@ -1268,7 +1268,10 @@ primary key, round and file bound, never in a subquery; a scenario without a pla
 by name, and so does a restore without a plan of the move back on `round_image`. On the same fixture it checks the locking statements of the jobs
 that move or remove votes by their ids (`RoundRebalanceHandler`, `RoundImageCheckHandler`: `PlanScenarios.handlerLocks`
 runs their DAO functions on 600 files of a round): `images`, `vote`, `vote_aside`, `criteria_rate` and `round_image`
-each by one lookup of the statement's own row, and every function must have left a plan. The rules on made-up plans, without a database:
+each by one lookup of the statement's own row, and every function must have left a plan; and the paced prefetch's read
+of a round's files given to its jurors (`ThumbPrefetchJdbc.jurorFiles`, `PlanScenarios.prefetchFiles`) as a keyset
+step: `round_image` from the cursor by its primary key, `images` by a lookup per file, `vote` by the step's files through
+`vote_page_jury_round_uidx` (never the jurors' rows of the whole round), no table read whole. The rules on made-up plans, without a database:
 `plans.PlanCheckSpec`, in the default group. Without the property,
 `sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
 pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02), and on a PR that can break it: one

@@ -398,7 +398,13 @@ queued under the round's lock by `RoundConflictsService` for the Disqualified
 tab's buttons and the round form's tick; docs/plans/2026-12-06-disqualify-open-round.md: each window checks its own
 files in its transaction after its writes and, on a mismatch, throws `JobScheduler.StepCheckFailed`, so that the
 window's writes and its cursor roll back together and the job fails with the check's key and a reference; never a
-`StepResult.Failed` after a step's writes, which would commit them with the old state), and the import jobs. A round being
+`StepResult.Failed` after a step's writes, which would commit them with the old state), `contest_thumb_switch`
+(`ThumbSwitchHandler`: "Switch to standard sizes", a contest's files' standard sets filled 50 a step, then the contest
+flipped, under the contest's dedupe key), `thumb_prefetch` (`ThumbPrefetchHandler`: the paced prefetch of a round's
+jurors' thumbnails at their screens' widths, a follow-up of the jobs that give them files and of a switch's flip, one per
+round under its dedupe key; a request while it runs sets its state's `rescan` under its row lock,
+`JobJdbc.updateState`), both fetching (`FetchingJobHandler`: the fill on the fetch lane, outside the transaction), and
+the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the

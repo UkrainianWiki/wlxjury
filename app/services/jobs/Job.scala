@@ -399,6 +399,14 @@ object JobJdbc {
       .update()
   }
 
+  /** The job's state alone, its row locked by the caller: what adds to the work of an active job without a step of
+    * its own (a prefetch asked again while under way, [[services.ThumbPrefetchHandler.request]]).
+    */
+  def updateState(id: Long, state: JsObject)(implicit session: DBSession): Unit = {
+    sql"UPDATE job SET state = ${Json.stringify(state)}, updated_at = NOW(3) WHERE id = $id".update()
+    ()
+  }
+
   /** A failed job queued again (Retry): `owner` claims it at once in inline mode. With
     * `resetAttempts` (the user's explicit Retry) the claims count from zero again, so it gets
     * the whole `jobs.maxAttempts`; an implicit resume keeps the count.

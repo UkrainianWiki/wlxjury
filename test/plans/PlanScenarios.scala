@@ -270,6 +270,21 @@ object PlanScenarios {
     })
   }
 
+  val PrefetchFiles = "prefetch: a round's files given to its jurors"
+
+  /** The read of the paced prefetch of thumbnails (`ThumbPrefetchJdbc.jurorFiles`, a keyset scan of a round's files
+    * given to some of its jurors) on the vote moves' fixture: a step's 50 files of round `a`, given to two of its three
+    * jurors, from the start and from the middle of its files.
+    */
+  def prefetchFiles(m: PlanSeed.Moves): Seq[String] = {
+    import db.scalikejdbc.ThumbPrefetchJdbc
+    Seq(rolledBack(PrefetchFiles) { implicit s =>
+      val jurors = m.jurors.take(2)
+      ThumbPrefetchJdbc.jurorFiles(m.a, jurors, 0L, 50)
+      ThumbPrefetchJdbc.jurorFiles(m.a, jurors, m.archive(m.archive.size / 2), 50)
+    })
+  }
+
   val DistributionScenario = "distribution"
 
   /** Last (the plan's §5): a small round of the corner's contest filled by

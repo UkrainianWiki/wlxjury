@@ -2,6 +2,7 @@ package services
 
 import db.scalikejdbc.{Round, ScreenProfileJdbc, TxRunner, User}
 import org.intracer.wmua.ScreenProfile
+import services.ThumbPrefetchHandler.widthClass
 import services.jobs.JobScheduler
 
 import javax.inject.{Inject, Singleton}
@@ -16,10 +17,10 @@ class ScreenProfiles @Inject() (tx: TxRunner, jobs: JobScheduler) {
     * account's row is locked first (db practices §7.1: `users`, then its child rows), so that two reports of one
     * account (two tabs' first visits) take turns and only the first sees a change; a retired account stores none.
     *
-    * A first profile, or one of another density class (the width bucket doesn't change the sizes), queues in the same
-    * transaction the paced prefetch of the juror's files of each of their open rounds in a contest at the standard
-    * sizes ([[ThumbPrefetchHandler]]), under a key of the round and the account: a prefetch of theirs still queued
-    * or running there is not queued again. Started once committed.
+    * A first profile, or one that takes other widths ([[ThumbPrefetchHandler.widthClass]]: not 2 to 3; the width
+    * bucket doesn't change the sizes), asks in the same transaction for the paced prefetch of each of the juror's open
+    * rounds in a contest at the standard sizes ([[ThumbPrefetchHandler.request]]): one per round, a round's active
+    * one covering the juror's files then. Started once committed.
     *
     * @return whether it changed: none stored before, or another one
     */
@@ -31,11 +32,11 @@ class ScreenProfiles @Inject() (tx: TxRunner, jobs: JobScheduler) {
         val changed = !before.contains(profile)
         if (changed) ScreenProfileJdbc.save(userId, profile)
         val queued =
-          if (before.exists(_.density == profile.density)) Nil
+          if (before.exists(b => widthClass(b.density) == widthClass(profile.density))) Nil
           else
             for {
               (roundId, contestId) <- Round.openStandardOfJuror(userId)
-              job <- ThumbPrefetchHandler.newJob(roundId, contestId, Seq(userId), s"account$userId", Some(userId)).toSeq
+              job <- ThumbPrefetchHandler.request(roundId, contestId, Seq(userId), Some(userId)).toSeq
               queued <- jobs.enqueue(job).toOption.toSeq
             } yield queued
         (changed, queued)

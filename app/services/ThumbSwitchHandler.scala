@@ -8,7 +8,6 @@ import services.LocalImageCacheService.FillCounts
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
-import scala.concurrent.Await
 import scala.concurrent.duration._
 
 /** The resume cursor and the figures of a `contest_thumb_switch` job (`job.state`).
@@ -53,11 +52,14 @@ final case class ThumbSwitchChunk(files: Int, counts: FillCounts, nextCursor: Lo
   * Each step is [[chunkSize]] files by page id:
   *  1. fetched on the scheduler's fetch lane, outside any transaction: the files read, then their standard sets
   *     filled ([[LocalImageCacheService.fillStandard]]): scaled here from a cached width wide enough, else downloaded
-  *     at `wlxjury.thumbs.rate-per-second`; a file's failure is counted, not fatal. A fill that outlasts
-  *     [[chunkTimeout]] fails the step and is stopped, so that a Retry's fill is the only one asking Wikimedia;
+  *     at `wlxjury.thumbs.rate-per-second`; a file's failure is counted, not fatal. The fills of all jobs take turns
+  *     in one lane ([[LocalImageCacheService.fill]]): a fill still waiting for it after [[chunkTimeout]] (a prefetch
+  *     ahead at Wikimedia's 429s) fills nothing and the step is tried again; one that runs longer than that from when
+  *     it took the lane fails the step and is stopped, so that a Retry's fill is the only one asking Wikimedia;
   *  2. written in the step's transaction: the cursor and the figures; after the last files, the flip
   *     ([[ContestJuryJdbc.setThumbSizes]]), its cached scheme dropped once it has committed
-  *     ([[ContestThumbSizes.invalidate]], db practices §3.4).
+  *     ([[ContestThumbSizes.invalidate]], db practices §3.4), and as its follow-up the paced prefetch of the
+  *     contest's open rounds for the screen profiles of their jurors ([[ThumbPrefetchHandler.afterSwitch]]).
   *
   * A Cancel or a failure flips nothing: the contest stays as it was, its files filled so far kept (the proxy serves
   * both schemes' widths at all times). A restart resumes at the cursor; a fetch done again fills nothing twice.
@@ -105,11 +107,12 @@ class ThumbSwitchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkTim
     read.fold(ThumbSwitchChunk(0, FillCounts(), st.cursor, last = true, st.total, found = false)) {
       case (images, total) =>
         val run = cache.fillStandard(images, s"contest=${job.contestId.getOrElse(0L)} job=${job.id}")
-        // a fill given up on (its time out, or the step's thread interrupted) stopped: none outlives its step
-        val counts = try Await.result(run.done, chunkTimeout)
-        finally run.stop()
-        ThumbSwitchChunk(images.size, counts, images.lastOption.fold(st.cursor)(_.pageId), images.size < chunkSize,
-          total)
+        // a fill given up on (its time out, or the step's thread interrupted) stopped: none outlives its step; one still
+        // waiting for the fill lane after the time out is no failure: nothing filled, the step tried again next turn
+        run.await(chunkTimeout).fold(ThumbSwitchChunk(0, FillCounts(), st.cursor, last = false, total)) { counts =>
+          ThumbSwitchChunk(images.size, counts, images.lastOption.fold(st.cursor)(_.pageId), images.size < chunkSize,
+            total)
+        }
     }
   }
 
@@ -125,7 +128,8 @@ class ThumbSwitchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkTim
       case (Some(contestId), true, true) =>
         ContestJuryJdbc.setThumbSizes(contestId, Target)
         ctx.afterCommit(ContestThumbSizes.invalidate(contestId))
-        StepResult.Done(Json.toJsObject(next), progress)
+        // the profiles stored while it was at the legacy sizes queued no prefetch, nor did its distributions meanwhile
+        StepResult.Done(Json.toJsObject(next), progress, ThumbPrefetchHandler.afterSwitch(contestId, job.createdBy))
       case (Some(_), true, false) => StepResult.Continue(Json.toJsObject(next), progress)
       case _                      =>
         StepResult.Failed(JobError("error.contest.not.found"), Json.toJsObject(next), progress)

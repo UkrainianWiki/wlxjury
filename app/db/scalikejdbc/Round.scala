@@ -1032,6 +1032,13 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     else
       sql"SELECT id FROM round WHERE id IN (${ids.distinct}) AND ${openCond(sqls"round")}".map(_.long(1)).list().toSet
 
+  /** The contest's rounds open now ([[openCond]]), by id, a plain read: those a switch to the standard sizes
+    * prefetches the thumbnails of ([[services.ThumbPrefetchHandler.afterSwitch]]).
+    */
+  def openIdsOf(contestId: Long)(implicit session: DBSession): Seq[Long] =
+    sql"SELECT id FROM round WHERE contest_id = $contestId AND ${openCond(sqls"round")} ORDER BY id"
+      .map(_.long(1)).list()
+
   /** Whether the round is open ([[openCond]]), read as committed and locked for update. */
   def isOpen(id: Long)(implicit session: DBSession): Boolean = {
     val open = sql"SELECT ${openCond(sqls"round")} FROM round WHERE id = $id FOR UPDATE"
@@ -1200,7 +1207,7 @@ object RoundUser extends JoinTable[RoundUser] {
     * [[User.contestMembers]] keeps it and [[services.distribution.RoundRebalanceService.jury]]
     * takes its candidates).
     */
-  private def votingJurorCond: SQLSyntax =
+  private[scalikejdbc] def votingJurorCond: SQLSyntax =
     sqls"""ru.active = TRUE
            AND EXISTS (SELECT 1 FROM users u WHERE u.id = ru.user_id AND u.deleted_at IS NULL)
            AND EXISTS (SELECT 1 FROM user_contest uc WHERE uc.user_id = ru.user_id

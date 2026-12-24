@@ -20,13 +20,13 @@ import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File, IOException}
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, StandardCopyOption}
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicLong, AtomicReference}
+import java.util.concurrent.{ConcurrentHashMap, TimeoutException}
 import javax.imageio.{ImageIO, ImageTypeSpecifier}
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.blocking
 import scala.concurrent.duration._
-import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.concurrent.{Await, ExecutionContext, Future, Promise}
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 import scala.util.{Failure, Random, Success, Try}
@@ -593,9 +593,7 @@ class LocalImageCacheService(
     val switch = KillSwitches.shared("fill")
     val stopped = new AtomicBoolean(false)
     val isStopped = () => stopped.get
-    val ended = Promise[Unit]()
-    val before = fillLane.getAndSet(ended.future)
-    val done = before.flatMap(_ => registryReady).flatMap { _ =>
+    def fillNow(): Future[FillCounts] = {
       val fillable = images.filter(i => downloadable(i) && CommonsFileCheck.isCommonsFile(i))
       val toFill = fillable.filterNot(i => allCached(i, widthsOf(i)))
       val (local, remote) = toFill.partition(image => localSourceFile(image, widthsOf(image)).isDefined)
@@ -615,8 +613,16 @@ class LocalImageCacheService(
           FillCounts(images.size - toFill.size, scaled.get, downloaded.get + failures.reuploaded.get,
             failures.renamed.get, failures.deleted.get, failures.errors.get))
     }
+    val ended = Promise[Unit]()
+    val laneTaken = Promise[Unit]()
+    val before = fillLane.getAndSet(ended.future)
+    val done = before.flatMap { _ => laneTaken.trySuccess(()); registryReady }.flatMap { _ =>
+      // a run stopped while it waited for the lane (its step gave up on it) checks nothing
+      if (isStopped()) Future.successful(FillCounts())
+      else fillNow()
+    }
     done.onComplete(_ => ended.success(()))
-    new FillRun(done, () => { stopped.set(true); switch.shutdown() })
+    new FillRun(done, laneTaken.future, () => { stopped.set(true); switch.shutdown() })
   }
 
   /** The end of the last fill started ([[fill]]): the next starts after it. */
@@ -1169,12 +1175,26 @@ object LocalImageCacheService {
   final case class FillCounts(cached: Int = 0, scaled: Int = 0, downloaded: Int = 0, renamed: Int = 0,
       deleted: Int = 0, failed: Int = 0)
 
-  /** A run of [[LocalImageCacheService.fillStandard]]: its counts once it ends, and `stop`, which ends it at its next
-    * file and keeps its waiting retries and recoveries from asking Wikimedia again (a request under way finishes).
-    * Stopping a run that has ended does nothing.
+  /** A run of [[LocalImageCacheService.fill]]: its counts once it ends, when it took the fill lane (`started`), and
+    * `stop`, which ends it at its next file and keeps its waiting retries and recoveries from asking Wikimedia again (a
+    * request under way finishes). Stopping a run that has ended does nothing; one still waiting for the lane ends as
+    * soon as it takes it.
     */
-  final class FillRun(val done: Future[FillCounts], stopRun: () => Unit) {
+  final class FillRun(val done: Future[FillCounts], val started: Future[Unit], stopRun: () => Unit) {
     def stop(): Unit = stopRun()
+
+    /** Its counts, waited for by a job's step for at most `timeout` from when it took the lane, and it stopped in any
+      * case, so that none outlives the step: None if it was still waiting for the lane after `timeout` (another fill
+      * ahead, perhaps at Wikimedia's 429s), which is no failure of its own and has filled nothing; a step then tries
+      * again at its next turn. Throws a `TimeoutException` if it ran longer than `timeout`.
+      */
+    def await(timeout: FiniteDuration): Option[FillCounts] =
+      try {
+        val tookLane =
+          try { Await.ready(started, timeout); true }
+          catch { case _: TimeoutException => false }
+        Option.when(tookLane)(Await.result(done, timeout))
+      } finally stop()
   }
 
   /** What a "Download images locally" run caches: the files, at the widths of their contest's scheme. */

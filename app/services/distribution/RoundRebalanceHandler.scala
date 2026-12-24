@@ -489,10 +489,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
                 RoundChanges.ended(RoundChanges.Outcome.Finished,
                   Json.obj("juror" -> jurorId) ++
                     (if (st.checks.recounted) Json.obj() else Json.obj("files" -> st.filesGiven))))
-          // the juror's thumbnails at their screen's sizes, paced, once it was given files
-          val prefetch =
-            if (st.filesGiven > 0) ThumbPrefetchHandler.followUp(round, Seq(jurorId), job) else None
-          StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st), prefetch)
+          // the juror's thumbnails at their screen's sizes, paced: also when it counts no file given, as after a Retry
+          // that gave again from the start (the files given before it are no longer counted)
+          StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st),
+            ThumbPrefetchHandler.followUp(round, Seq(jurorId), job))
         }
 
       case other => throw new IllegalStateException(s"Job ${job.id}: unknown phase $other")
@@ -941,10 +941,14 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
                       (if (st.checks.recounted) Json.obj()
                        else if (shares) Json.obj("moved" -> (st.moved + st.asideMoved), "waiting" -> st.waiting)
                        else Json.obj("removed" -> (st.removed + st.asideRemoved)))))
-            // the receivers' thumbnails at their screens' sizes, paced
+            // the receivers' thumbnails at their screens' sizes, paced; after a Retry that gave again from the start
+            // (the receivers before it no longer counted) the round's jurors'
             val receiving = (st.given.keySet ++ st.asideGiven.keySet).toSeq.flatMap(_.toLongOption).sorted
+            val prefetchFor =
+              if (receiving.nonEmpty || !st.checks.recounted) receiving
+              else RoundUser.activeJurors(roundId).map(_.userId)
             StepResult.Done(Json.toJsObject(done), reassignProgress(done),
-              ThumbPrefetchHandler.followUp(round, receiving, job))
+              ThumbPrefetchHandler.followUp(round, prefetchFor, job))
           }
         }
 

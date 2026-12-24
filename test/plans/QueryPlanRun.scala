@@ -132,9 +132,11 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       val byRound = PlanScenarios.voteMovesByRound(fixture)
       moveScenarios = byRound
       handlerScenarios = PlanScenarios.handlerLocks(fixture)
+      prefetchScenarios = PlanScenarios.prefetchFiles(fixture)
       analyze()
       explainMoves(MovesReal, byRound)
       explainHandlers(MovesReal)
+      explainPrefetch(MovesReal)
       StatementCapture.pausedFor(PlanSeed.movesRestore(fixture))
       val restore = PlanScenarios.voteMoveRestore(fixture)
       moveScenarios = byRound ++ restore
@@ -143,6 +145,7 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       inject(c, "vote moves")
       explainMoves(MovesInjected, moveScenarios)
       explainHandlers(MovesInjected)
+      explainPrefetch(MovesInjected)
     }
   }
 
@@ -468,6 +471,77 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
             case (why, r) => s"${p.shape.group}: $why: ${r.line} [${p.sql.take(110)}]"
           }
       }
+    } yield s"[$stageName] $failure"
+
+  // ---- the paced prefetch's read of a round's files ---------------------------------------------
+
+  /** The prefetch's scenarios run (PlanScenarios.prefetchFiles). */
+  var prefetchScenarios: Seq[String] = Nil
+
+  private val PrefetchGroup = "ThumbPrefetchJdbc.jurorFiles"
+
+  /** Per stage, shape id -> the plan of the statement as it ran in the prefetch's scenario. */
+  val prefetchPlansBy: mutable.Map[String, mutable.LinkedHashMap[String, Plan]] = mutable.LinkedHashMap.empty
+
+  private def explainPrefetch(stage: String): Unit =
+    for {
+      scenario <- prefetchScenarios
+      shape <- StatementCapture.all if shape.group == PrefetchGroup
+      (sql, values) <- shape.samples.get(scenario)
+    } prefetchPlansBy.getOrElseUpdate(stage, mutable.LinkedHashMap.empty)(shape.id) =
+      PlanCheck.explainAsRun(shape, sql, values)
+
+  /** Why a row of the prefetch's read is not a keyset step, if it isn't: `round_image` by its primary key from the
+    * round and the cursor on (a range or a lookup, never a scan), `images` one file's row by a lookup, `vote` the
+    * step's files' rows by `vote_page_jury_round_uidx`, the files bound (a lookup or a range of the files and jurors:
+    * never the jurors' rows of the whole round, as a materialized `EXISTS` read them); no table read whole.
+    */
+  private def prefetchRowFailure(table: String, r: PlanCheck.Row): Option[String] = {
+    val scan = Set("ALL", "index", "index_merge")(r.accessType)
+    def not(what: String) = Some(s"$table not $what (${r.accessType} key=${r.keys.mkString(",")})")
+    table match {
+      case _ if scan     => Some(s"$table read whole (${r.accessType})")
+      case "round_image" =>
+        if (r.keys == Seq("PRIMARY") && Set("range", "ref")(r.accessType)) None
+        else not("the round's files from the cursor by its primary key")
+      // its primary key, or the covering index of `deleted_at IS NULL` and the file
+      case "images" =>
+        if (Set(Seq("PRIMARY"), Seq("images_deleted_at_idx"))(r.keys) && Set("eq_ref", "const")(r.accessType)) None
+        else not("one file's row by its primary key or images_deleted_at_idx")
+      case "vote" =>
+        if (r.keys == Seq(FileFirst("vote")) && Set("ref", "eq_ref", "range")(r.accessType)) None
+        else not(s"a file's rows by ${FileFirst("vote")}")
+      case _ => None
+    }
+  }
+
+  /** The prefetch's plans: the report's lines. */
+  def prefetchPlans: Seq[String] =
+    for {
+      stageName <- Seq(MovesReal, MovesInjected)
+      p <- prefetchPlansBy.get(stageName).toSeq.flatMap(_.values)
+    } yield s"[$stageName] ${p.shape.group}: ${p.sql.take(110)}\n" + p.error.fold(
+      p.rows.map("      " + _.line).mkString("\n")
+    )(e => s"      error: $e")
+
+  /** The prefetch's read of a round's files given to its jurors reads `round_image`, `images` and `vote` as a keyset
+    * step ([[prefetchRowFailure]]), with the tables' own statistics and with vote's injected; each of its statements
+    * EXPLAINed, on each of the three tables.
+    */
+  def prefetchFailures: Seq[String] =
+    if (prefetchScenarios.isEmpty) Seq("the prefetch's statements were not run")
+    else for {
+      stageName <- Seq(MovesReal, MovesInjected)
+      ps = prefetchPlansBy.get(stageName).toSeq.flatMap(_.values)
+      failure <- Seq("round_image", "images", "vote")
+        .filterNot(t => ps.exists(p => p.error.isEmpty && rowsOn(p, t).nonEmpty))
+        .map(t => s"no plan of $PrefetchGroup on $t: its statements were not captured, or not EXPLAINed") ++
+        ps.flatMap { p =>
+          p.error.map(e => s"not EXPLAINed ($e) [${p.sql.take(110)}]").toSeq ++
+            Option.when(p.unbound)(s"no rows for its values: ${p.summary} [${p.sql.take(110)}]") ++
+            Seq("round_image", "images", "vote").flatMap(t =>
+              rowsOn(p, t).flatMap(r => prefetchRowFailure(t, r).map(why => s"$why: ${r.line} [${p.sql.take(110)}]")))
+        }
     } yield s"[$stageName] $failure"
 
   /** The canary with the real statistics (no injection): the seed size's measure (decision 2). */

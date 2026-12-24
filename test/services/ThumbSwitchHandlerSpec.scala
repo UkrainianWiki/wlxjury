@@ -22,8 +22,8 @@ import scala.jdk.CollectionConverters._
   * a scheduler of its own, inline: each file's standard set filled, scaled from a cached width wide enough else
   * downloaded, a file renamed or deleted on Commons handled as the download job does, another failure counted, and
   * the contest flipped once its last files are done, its cached scheme dropped after the commit; nothing flipped
-  * before, nor for a contest gone or a switch cancelled; a fill that outlasts its step stopped. And what it costs,
-  * told before.
+  * before, nor for a contest gone or a switch cancelled; a fill that outlasts its step stopped, one that waits for the
+  * fill lane behind another fill longer than that no failure. And what it costs, told before.
   *
   * The files are 800 × 600: their standard set 250, 330 and 500 px wide ([[LocalImageCacheService.filledWidths]]),
   * 187, 247 and 375 high; their legacy widths include 666, wide enough to scale it from.
@@ -48,8 +48,9 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
   }
 
   /** The contest's switch run to its end by a scheduler of its own, inline, two files a step: the job as it ended. */
-  private def switched(cache: LocalImageCacheService, contestId: Long, by: User): Job = {
-    val scheduler = new JobScheduler(Seq(new ThumbSwitchHandler(cache, 2, 30.seconds)),
+  private def switched(cache: LocalImageCacheService, contestId: Long, by: User,
+      timeout: FiniteDuration = 30.seconds): Job = {
+    val scheduler = new JobScheduler(Seq(new ThumbSwitchHandler(cache, 2, timeout)),
       JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
     val job = scheduler.enqueue(ThumbSwitchHandler.newJob(contestId, by.getId)).toOption.get
     scheduler.started(job.id)
@@ -137,6 +138,23 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
       val ended = Await.result(runs.asScala.head.done, 30.seconds)
       timedOut and (ended.downloaded must beLessThan(images.size)) and
         (images.map(asked).sum must beLessThan(images.size))
+    }
+
+    "wait for the fill lane without failing: a step behind another fill for longer than its time runs again" in {
+      // two downloads a second: the fill ahead's six files take about 2.5 s, the step's time is 0.3 s
+      val cache = new LocalImageCacheService(
+        Configuration("wlxjury.thumbs.rate-per-second" -> 2).withFallback(thumbsConfig()), system)
+      val (contestId, admin, Seq(file)) = contestOf("New_queued")
+      val (_, _, ahead) = contestOf((1 to 6).map(n => s"New_ahead$n"): _*)
+      val run = cache.fillStandard(ahead, "spec")
+      val job = switched(cache, contestId, admin, 300.millis)
+      val counts = Await.result(run.done, 30.seconds)
+      val order = wikimediaRequests.asScala.toSeq
+      val name = file.title.stripPrefix("File:").replace(' ', '_')
+      (job.isDone must beTrue) and (ContestJuryJdbc.thumbSizes(contestId) === ThumbSizes.Standard) and
+        (counts.downloaded === 6) and (asked(file) must beGreaterThan(0)) and
+        (order.lastIndexWhere(r => ahead.exists(i => r.contains(i.title.stripPrefix("File:").replace(' ', '_')))) must
+          beLessThan(order.indexWhere(_.contains(name))))
     }
 
     "keep a stopped fill's waiting retry from asking Wikimedia again" in {
