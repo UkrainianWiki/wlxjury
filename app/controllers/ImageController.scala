@@ -240,7 +240,8 @@ class ImageController @Inject() (
         val back = Redirect(ImageController.cacheSection(contestId))
         thumbSwitch.start(contestId, user.getId) match {
           case Right(_)  => back
-          case Left(why) => back.flashing("error" -> Messages(ThumbSwitchService.messageKey(why)))
+          case Left(why) =>
+            back.flashing(ImageController.ThumbsRefusedFlash -> Messages(ThumbSwitchService.messageKey(why)))
         }
       }
     }
@@ -254,7 +255,8 @@ class ImageController @Inject() (
         val back = Redirect(ImageController.cacheSection(contestId))
         thumbSwitch.switchBack(contestId, user.getId) match {
           case Right(_)  => back.flashing(ImageController.ThumbsLegacyFlash -> "1")
-          case Left(why) => back.flashing("error" -> Messages(ThumbSwitchService.messageKey(why)))
+          case Left(why) =>
+            back.flashing(ImageController.ThumbsRefusedFlash -> Messages(ThumbSwitchService.messageKey(why)))
         }
       }
     }
@@ -424,6 +426,11 @@ object ImageController {
     * section ([[switchThumbsBack]]).
     */
   val ThumbsLegacyFlash = "thumbsLegacy"
+
+  /** The flash key of the reason a switch of the contest's thumbnails, to the standard sizes or back, was refused,
+    * shown in the cache section ([[startThumbSwitch]], [[switchThumbsBack]]).
+    */
+  val ThumbsRefusedFlash = "thumbsRefused"
 
   /** The longest source the identity check reads (a Commons title is at most 255 bytes). */
   val MaxSourceLength = 512

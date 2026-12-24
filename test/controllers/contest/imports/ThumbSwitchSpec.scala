@@ -52,14 +52,23 @@ class ThumbSwitchSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
   private def start(app: Application, viewer: Option[User], contestId: Long): Future[Result] =
     route(app, request(POST, url(contestId), viewer, contestId).withCSRFToken).get
 
-  private def filesPage(app: Application, viewer: User, contestId: Long) =
-    Jsoup.parse(contentAsString(route(app, request(GET, s"/contest/$contestId/images", Some(viewer), contestId)).get))
+  /** The files page, read with the flash of `after` (its redirect followed). */
+  private def filesPage(app: Application, viewer: User, contestId: Long, after: Option[Future[Result]] = None) = {
+    val r = request(GET, s"/contest/$contestId/images", Some(viewer), contestId)
+    Jsoup.parse(contentAsString(route(app, after.fold(r)(a => r.withFlash(flash(a).data.toSeq: _*))).get))
+  }
 
   /** The contest's scheme as stored: its cached one dropped first. */
   private def sizes(contestId: Long) = {
     ContestThumbSizes.invalidate(contestId)
     ContestJuryJdbc.thumbSizes(contestId)
   }
+
+  /** The refusal said in the cache section of the files page that `refused` redirects to. */
+  private def refusedNotice(app: Application, viewer: User, contestId: Long, refused: Future[Result]) =
+    filesPage(app, viewer, contestId, after = Some(refused)).select(
+      "#image-cache-section [role=alert]#thumb-switch-refused")
+      .text
 
   private def switchJob(contestId: Long) = JobJdbc.activeByDedupeKey(ThumbSwitchHandler.dedupeKey(contestId))
 
@@ -95,7 +104,8 @@ class ThumbSwitchSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           (files.select("#thumb-sizes-standard").size === 1) and (files.select("#thumb-switch-link").size === 0) and
           // a contest already standard: its page back at the section, a start refused saying so
           (redirectLocation(page(app, Some(f.admin), id)) must beSome(s"/contest/$id/images#image-cache")) and
-          (flash(start(app, Some(f.admin), id)).get("error") must beSome)
+          (refusedNotice(app, f.admin, id, start(app, Some(f.admin), id)) ===
+            app.injector.instanceOf[MessagesApi].apply("thumbs.switch.already")(Lang("en")))
       }
     }
 
@@ -106,7 +116,7 @@ class ThumbSwitchSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val grantee = seriesAdmin(bySeries)
         val started = Seq(start(app, Some(byRoot.root), byRoot.id), start(app, Some(grantee), bySeries.id))
         (started.map(status(_)) === Seq(SEE_OTHER, SEE_OTHER)) and
-          (started.map(flash(_).get("error")) === Seq(None, None)) and
+          (started.map(flash(_).get(ImageController.ThumbsRefusedFlash)) === Seq(None, None)) and
           (Seq(byRoot.id, bySeries.id).map(sizes) === Seq(ThumbSizes.Standard, ThumbSizes.Standard))
       }
     }
