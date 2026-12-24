@@ -1673,9 +1673,21 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   time); `auto`, or unset, is the rule above. sbt's log line says `recycled: N at a time`. A run
   that names N forks with `on` reserves 2.5 + 1.15 × N GB, rounded up (plan §12, "Recycled forks at
   384m").
-- **Specs in flight** (off by default; the explicit-sessions plan's `parallel-specs`, `specs-first`):
-  `-Dwlxjury.test.specs-in-flight=N` on sbt's command line, read when the build loads, runs up to N specs at once in
-  each fork; unset, 1, each fork runs its specs one after another. Above 1 the build turns on
+- **Specs in flight** (the explicit-sessions plan's `parallel-specs`, `specs-first`; the default decided 2026-12-24,
+  `flight-default`): `-Dwlxjury.test.specs-in-flight=N` on sbt's command line, read when the build loads, runs up to
+  N specs at once in each fork; `=1` runs each fork's specs one after another. Unset, it is 4 in a local run of 3
+  forks or more that isn't recycled, and 1 otherwise: on CI (where `CI` is set, GitHub's runners), in a recycled
+  (memory-limited) run and with fewer forks (`TestForks.defaultSpecsInFlight`). In the full-suite A/B 4 in flight
+  took 3 forks from 286 to 206 s (−28 %) and 5 forks from 225 to 170 s (−24 %), at peaks of 5.0–5.1 and 7.3–7.4 GB,
+  within the figures above; one fork at 8 in flight lost at the forks' 384m heap (GC 18–20 % of its time), and
+  CI's cells gained nothing beyond CI's own spread (the
+  [test-cost plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "The full-suite A/B of specs in flight").
+  With more than one in flight the forks are balanced on that model: a fork takes about its serial specs' time,
+  which run alone, plus the others' divided by N, so the serial specs are placed first, spread over the forks by
+  their own time, and the others after them at their time over N (`TestForks.balance`, `balance-serial`; the
+  file's rows carry no fork's start since #585, "A fork's start in a row" above, so the serial specs' times are their
+  own); sbt's
+  log line gives each group's expected seconds so. Above 1 the build turns on
   `Test / testForkedParallel` and `Test / parallelExecution` (sbt runs a forked JVM's specs at once only with both,
   also at one fork), passes N to the forks, and logs "Specs in flight: N in each fork". sbt's forked runner
   (`sbt.ForkMain`) then runs the JVM's specs on a pool of `Runtime.availableProcessors` threads; the bound is
@@ -1692,8 +1704,9 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   read before any example since 2026-12-23)
   waited for a pool its neighbours held, until Hikari's 30 s timeout (the plan's `parallel-specs`, package 1).
   `threadsNb` (the examples' own futures) keeps its default. Specs not converted keep their examples one at a time
-  (§2.7a) and the serial group runs alone (§2.7); the munit suites run as a block after the specs2 specs. Until the
-  packages are converted it is a measurement setting: what fails at 4 is in the plan's `parallel-specs` row.
+  (§2.7a) and the serial group runs alone (§2.7); the munit suites run as a block after the specs2 specs. A spec
+  that fails only beside others in flight is diagnosed by the explicit-sessions plan's §7 rule, never retried away.
+  The Gatling simulations keep one at a time in their JVM (`Gatling / testForkedParallel` off).
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
   spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).
