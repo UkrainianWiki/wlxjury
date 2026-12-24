@@ -623,6 +623,7 @@ job.error.count.own=tour {0} : après l’ajout de ses fichiers, le tour compte 
 job.error.distribute.left=tour {0} : {1,choice,1#1 fichier est resté|1<{1,number,integer} fichiers sont restés} sans juré à la fin de la distribution. Relancez pour attribuer le reste.
 job.error.distribute.waiting=tour {0} : {1,choice,1#1 fichier qui attend un juré pouvait encore être attribué|1<{1,number,integer} fichiers qui attendent un juré pouvaient encore être attribués} à la fin de la distribution. Relancez pour attribuer le reste.
 job.error.attempts=la tâche a été arrêtée après {0} exécutions interrompues sans aboutir (le serveur s’est arrêté pendant chacune). Envoyez cette référence aux administrateurs de l’outil : {1}.
+job.error.thumbs.lane=les téléchargements de vignettes ont attendu {0} fois de suite derrière un autre téléchargement qui ne s’est pas terminé. Réessayez plus tard ; si cela se reproduit, prévenez les administrateurs de l’outil.
 sort.file=Dans l''ordre des fichiers
 sort.rate=Par ma note
 sort.latest-vote=Notés récemment

@@ -179,7 +179,8 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
     }
 
     "wait for the fill lane without failing: a step behind another fill for longer than its time runs again" in {
-      // two downloads a second: the fill ahead's six files take about 2.5 s, the step's time is 0.3 s
+      // two downloads a second: the fill ahead's six files take about 2.5 s, the step's time is 0.8 s (some waits,
+      // fewer than fail it)
       val cache = new LocalImageCacheService(
         Configuration("wlxjury.thumbs.rate-per-second" -> 2).withFallback(thumbsConfig()), system)
       val (round, Seq(file), Seq(juror)) = roundOf(ThumbSizes.Standard, Seq("New_behind"), 1)
@@ -188,13 +189,33 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
       val tag = Unique.tag()
       val ahead = Unique.pageIds(6).zipWithIndex.map { case (id, n) => image(id, s"New_ahead${n}_$tag") }
       val run = cache.fill(ahead, ThumbPrefetchHandler.widths(_, 1), "spec")
-      val job = prefetched(cache, round, Seq(juror), timeout = 300.millis)
+      val job = prefetched(cache, round, Seq(juror), timeout = 800.millis)
       val counts = Await.result(run.done, 30.seconds)
       val order = wikimediaRequests.asScala.toSeq
       val name = file.title.stripPrefix("File:").replace(' ', '_')
       (job.map(_.status) must beSome(JobStatus.Done)) and (counts.downloaded === 6) and
-        (askedAt(file) === Seq(960)) and
+        // the waits counted again from 0 once a step filled
+        (job.map(ThumbPrefetchHandler.stateOf(_).laneWaits) must beSome(0)) and (askedAt(file) === Seq(960)) and
         (order.lastIndexWhere(_.contains(s"New_ahead")) must beLessThan(order.indexWhere(_.contains(name))))
+    }
+
+    "fail, with a message key, once its fills waited for the lane six steps in a row (a lane blocked)" in {
+      // two downloads a second: the fill ahead's twenty files take about 10 s, six steps of 0.2 s far less
+      val cache = new LocalImageCacheService(
+        Configuration("wlxjury.thumbs.rate-per-second" -> 2).withFallback(thumbsConfig()), system)
+      val (round, Seq(file), Seq(juror)) = roundOf(ThumbSizes.Standard, Seq("New_blocked"), 1)
+      ScreenProfileJdbc.save(juror.getId, ScreenProfile(2, "laptop"))
+      give(round, juror, file)
+      val tag = Unique.tag()
+      val ahead = Unique.pageIds(20).zipWithIndex.map { case (id, n) => image(id, s"New_block${n}_$tag") }
+      val run = cache.fill(ahead, ThumbPrefetchHandler.widths(_, 1), "spec")
+      val job = try prefetched(cache, round, Seq(juror), timeout = 200.millis)
+      finally run.stop()
+      (job.map(_.status) must beSome(JobStatus.Failed)) and
+        (job.flatMap(_.failure).map(_.key) must beSome("job.error.thumbs.lane")) and
+        (job.map(ThumbPrefetchHandler.stateOf(_).laneWaits) must beSome(
+          LocalImageCacheService.LaneWaitsBeforeFailure)) and
+        (askedAt(file) must beEmpty)
     }
   }
 

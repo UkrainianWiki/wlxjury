@@ -141,20 +141,36 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
     }
 
     "wait for the fill lane without failing: a step behind another fill for longer than its time runs again" in {
-      // two downloads a second: the fill ahead's six files take about 2.5 s, the step's time is 0.3 s
+      // two downloads a second: the fill ahead's six files take about 2.5 s, the step's time is 0.8 s (some waits,
+      // fewer than fail it)
       val cache = new LocalImageCacheService(
         Configuration("wlxjury.thumbs.rate-per-second" -> 2).withFallback(thumbsConfig()), system)
       val (contestId, admin, Seq(file)) = contestOf("New_queued")
       val (_, _, ahead) = contestOf((1 to 6).map(n => s"New_ahead$n"): _*)
       val run = cache.fillStandard(ahead, "spec")
-      val job = switched(cache, contestId, admin, 300.millis)
+      val job = switched(cache, contestId, admin, 800.millis)
       val counts = Await.result(run.done, 30.seconds)
       val order = wikimediaRequests.asScala.toSeq
       val name = file.title.stripPrefix("File:").replace(' ', '_')
       (job.isDone must beTrue) and (ContestJuryJdbc.thumbSizes(contestId) === ThumbSizes.Standard) and
+        (ThumbSwitchHandler.stateOf(job).laneWaits === 0) and
         (counts.downloaded === 6) and (asked(file) must beGreaterThan(0)) and
         (order.lastIndexWhere(r => ahead.exists(i => r.contains(i.title.stripPrefix("File:").replace(' ', '_')))) must
           beLessThan(order.indexWhere(_.contains(name))))
+    }
+
+    "fail, with a message key, once its fills waited for the lane six steps in a row (a lane blocked), flipping nothing" in {
+      // two downloads a second: the fill ahead's twenty files take about 10 s, six steps of 0.2 s far less
+      val cache = new LocalImageCacheService(
+        Configuration("wlxjury.thumbs.rate-per-second" -> 2).withFallback(thumbsConfig()), system)
+      val (contestId, admin, Seq(file)) = contestOf("New_blocked")
+      val (_, _, ahead) = contestOf((1 to 20).map(n => s"New_block$n"): _*)
+      val run = cache.fillStandard(ahead, "spec")
+      val job = try switched(cache, contestId, admin, 200.millis)
+      finally run.stop()
+      (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome("job.error.thumbs.lane")) and
+        (ThumbSwitchHandler.stateOf(job).laneWaits === LocalImageCacheService.LaneWaitsBeforeFailure) and
+        (ContestJuryJdbc.thumbSizes(contestId) === ThumbSizes.Legacy) and (asked(file) === 0)
     }
 
     "keep a stopped fill's waiting retry from asking Wikimedia again" in {

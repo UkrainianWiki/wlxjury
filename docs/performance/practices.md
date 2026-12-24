@@ -267,8 +267,8 @@ density classes need (beside the standard set, 960 from a pixel ratio above 1.5,
 filled as the switch's, stopped as its; the fills of both share one lane (`LocalImageCacheService.fill`: the next starts
 once the one before has ended, a stopped one's download under way included) and the kind runs one step at a time over
 all contests, so they download at most `rate-per-second` together. A step waits for the lane for at most its 10 minutes,
-then fills nothing and is tried again; its 10 minutes for the fill count from when it took the lane, so one job at
-Wikimedia's 429s doesn't fail another. "Download images locally" and the gallery's misses are not on the lane, and a
+then fills nothing and is tried again (logged, `thumb_lane_wait`; six in a row fail the job, a lane blocked); its 10
+minutes for the fill count from when it took the lane, so one job at Wikimedia's 429s doesn't fail another. "Download images locally" and the gallery's misses are not on the lane, and a
 429's retries and a re-uploaded file's download again bypass the throttle (older gaps, for the proxy-miss queue's PR,
 the own-gallery plan §9.8). `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a

@@ -3,9 +3,10 @@ package services
 import controllers.Global
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, PoolTxRunner, Round, ScreenProfileJdbc, ThumbPrefetchJdbc}
 import org.intracer.wmua.{Image, ThumbSizes}
+import play.api.Logging
 import play.api.libs.json._
 import scalikejdbc.DBSession
-import services.LocalImageCacheService.{FillCounts, filledWidths}
+import services.LocalImageCacheService.{FillCounts, LaneWaitsBeforeFailure, filledWidths, laneBlocked}
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
@@ -29,6 +30,8 @@ object ThumbPrefetchParams {
   * @param cursor  the last page id of that round a committed step covered
   * @param rescan  whether files were given in its rounds since it started ([[ThumbPrefetchHandler.request]]): it
   *                covers them all again once it reaches the end
+  * @param laneWaits the steps in a row whose fill waited for the fill lane for their whole time, as a switch's
+  *                ([[ThumbSwitchState.laneWaits]])
   */
 final case class ThumbPrefetchState(
     roundAt: Int = 0,
@@ -40,7 +43,8 @@ final case class ThumbPrefetchState(
     downloaded: Long = 0L,
     renamed: Long = 0L,
     deleted: Long = 0L,
-    failed: Long = 0L
+    failed: Long = 0L,
+    laneWaits: Int = 0
 )
 
 object ThumbPrefetchState {
@@ -53,9 +57,10 @@ object ThumbPrefetchState {
   * @param roundDone whether they were the round's last: also when the round is no longer open or has no juror with
   *                  a profile left, which skip it
   * @param stop      whether the job ends here: the contest no longer at the standard sizes, or gone
+  * @param laneWait  whether its fill waited for the fill lane for the step's whole time and filled nothing
   */
 final case class ThumbPrefetchChunk(files: Int, counts: FillCounts, nextCursor: Long, roundDone: Boolean,
-    stop: Boolean = false)
+    stop: Boolean = false, laneWait: Boolean = false)
 
 /** The paced prefetch (the own-gallery plan §3.5, "Screen profile and prefetch", Q11, C1): a `thumb_prefetch` job
   * that fills, for the jurors of a contest's rounds who can vote there and reported a screen profile, the thumbnail
@@ -71,8 +76,10 @@ final case class ThumbPrefetchChunk(files: Int, counts: FillCounts, nextCursor: 
   *     paused meanwhile is no longer covered), the round's next files not deleted on Commons and which of them the
   *     jurors were given (a keyset step of the round, [[ThumbPrefetchJdbc.jurorFiles]]); then those files filled
   *     ([[LocalImageCacheService.fill]]), in the one fill lane the switch's fills share, so that the fills together
-  *     download at most `wlxjury.thumbs.rate-per-second`; one at a time over all contests (the kind's concurrency, 1). A fill still waiting for the lane after [[chunkTimeout]] fills nothing and the step is tried
-  *     again; one that runs longer than that fails the step and is stopped, as a switch's;
+  *     download at most `wlxjury.thumbs.rate-per-second`; one at a time over all contests (the kind's concurrency, 1).
+  *     A fill still waiting for the lane after [[chunkTimeout]] fills nothing, is logged (`thumb_lane_wait`) and the
+  *     step is tried again, the job failed after [[LocalImageCacheService.LaneWaitsBeforeFailure]] such steps in a
+  *     row; one that runs longer than that fails the step and is stopped, as a switch's;
   *  2. written in the step's transaction: the cursor and the figures; at a round's end the next round, and after the
   *     last one, all of them again if files were given meanwhile (`rescan`).
   *
@@ -82,7 +89,8 @@ final case class ThumbPrefetchChunk(files: Int, counts: FillCounts, nextCursor: 
   */
 @Singleton
 class ThumbPrefetchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkTimeout: FiniteDuration)
-    extends FetchingJobHandler[ThumbPrefetchChunk] {
+    extends FetchingJobHandler[ThumbPrefetchChunk]
+    with Logging {
 
   import ThumbPrefetchHandler._
 
@@ -131,7 +139,10 @@ class ThumbPrefetchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkT
             s"round=${roundOf(job, st).getOrElse(0L)} job=${job.id}")
           // a fill given up on (its time out, or the step's thread interrupted) stopped: none outlives its step; one
           // still waiting for the fill lane after the time out is no failure: nothing filled, the step tried again
-          run.await(chunkTimeout).fold(ThumbPrefetchChunk(0, FillCounts(), st.cursor, roundDone = false))(chunk)
+          run.await(chunkTimeout).fold {
+            logger.warn(s"thumb_lane_wait kind=$kind jobId=${job.id} waits=${st.laneWaits + 1} timeout=$chunkTimeout")
+            ThumbPrefetchChunk(0, FillCounts(), st.cursor, roundDone = false, laneWait = true)
+          }(chunk)
         }
     }
   }
@@ -142,9 +153,12 @@ class ThumbPrefetchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkT
     val c = chunk.counts
     val counted = st.copy(cursor = chunk.nextCursor, done = st.done + chunk.files, cached = st.cached + c.cached,
       scaled = st.scaled + c.scaled, downloaded = st.downloaded + c.downloaded, renamed = st.renamed + c.renamed,
-      deleted = st.deleted + c.deleted, failed = st.failed + c.failed)
+      deleted = st.deleted + c.deleted, failed = st.failed + c.failed,
+      laneWaits = if (chunk.laneWait) st.laneWaits + 1 else 0)
     val progress = Progress(Some(counted.done), None, Some("images"))
-    if (chunk.stop) StepResult.Done(Json.toJsObject(counted), progress)
+    if (counted.laneWaits >= LaneWaitsBeforeFailure)
+      StepResult.Failed(laneBlocked(counted.laneWaits), Json.toJsObject(counted), progress)
+    else if (chunk.stop) StepResult.Done(Json.toJsObject(counted), progress)
     else if (!chunk.roundDone) StepResult.Continue(Json.toJsObject(counted), progress)
     else if (st.roundAt + 1 < rounds)
       StepResult.Continue(Json.toJsObject(counted.copy(roundAt = st.roundAt + 1, cursor = 0L)), progress)

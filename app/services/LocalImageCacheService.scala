@@ -13,6 +13,7 @@ import org.intracer.wmua.{Image, ImageUtil, ThumbSizes}
 import play.api.libs.json.{Json, Reads, Writes}
 import play.api.{Configuration, Logging}
 import services.imports.{CommonsFileCheck, FileCheck}
+import services.jobs.JobError
 
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -1196,6 +1197,15 @@ object LocalImageCacheService {
         Option.when(tookLane)(Await.result(done, timeout))
       } finally stop()
   }
+
+  /** The steps in a row a job's fill may wait for the fill lane for its whole time ([[FillRun.await]]) before the job
+    * fails with `job.error.thumbs.lane`: at the jobs' 10 minutes a step, an hour. A fill ahead that never ends (a lane
+    * blocked) so fails the jobs behind it visibly, instead of their trying again for ever.
+    */
+  val LaneWaitsBeforeFailure = 6
+
+  /** The failure of a job whose fills waited for the lane [[LaneWaitsBeforeFailure]] steps in a row. */
+  def laneBlocked(waits: Int): JobError = JobError("job.error.thumbs.lane", Seq(waits.toString))
 
   /** What a "Download images locally" run caches: the files, at the widths of their contest's scheme. */
   private[services] final case class Download(images: Seq[Image], sizes: ThumbSizes)
