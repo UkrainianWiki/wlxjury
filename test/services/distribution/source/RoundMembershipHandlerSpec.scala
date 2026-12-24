@@ -877,13 +877,14 @@ class RoundMembershipHandlerSpec extends DbSpec with RoundMembershipHandlerFixtu
         sourceList = Some(titles(5, 6, 7))).round.getId
       def versions = sql"SELECT id, preview_job_id FROM round_source WHERE round_id = $r ORDER BY id".map(rs =>
         rs.long(1) -> rs.longOpt(2)).list()
-      val v1 = versions.head._1
-      // two more applied versions: three kept
+      // two more applied versions: three kept. Their ids as the inserts got them: another spec's round may take an id
+      // between them when specs run at once (the parallel-tests plan's specs-ab)
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         RoundSourceSnapshot.write(r, contest.getId, admin.getId, "all", None)
         RoundSourceSnapshot.write(r, contest.getId, admin.getId, "all", None)
       }
+      val applied = versions.map(_._1)
       val pv = JobJdbc.findById(fx.previews.start(proposed(round(r), identity), "list", admin.id, Some(titles(5, 6, 8)))
         .asInstanceOf[SourcePreviewService.Started].job.id)
         .get
@@ -897,10 +898,11 @@ class RoundMembershipHandlerSpec extends DbSpec with RoundMembershipHandlerFixtu
         (pst.diff.numbers(Category.Added) === Seq(
           8L)) and (proposedVersion must beSome) and (job.status === JobStatus.Done) and
         // at commit: promoted, the base and the older versions still kept (the undo's)
-        (atCommit.toSeq.map(_.map(_._1)) === Seq(Seq(v1, v1 + 1, v1 + 2, proposedVersion.get))) and
+        (applied must haveSize(3)) and
+        (atCommit.toSeq.map(_.map(_._1)) === Seq(applied :+ proposedVersion.get)) and
         (atCommit.headOption.exists(_.forall(_._2.isEmpty)) must beTrue) and
         // at Done: three applied versions, the promoted one current
-        (versions === Seq(v1 + 1, v1 + 2, proposedVersion.get).map(_ -> None)) and
+        (versions === (applied.tail :+ proposedVersion.get).map(_ -> None)) and
         (DistributionSource.currentSource(r) === proposedVersion.map(_ -> "list")) and
         (sourceDq(r) === Seq(7L)) and ((fill.params \ "sourceId").asOpt[Long] === proposedVersion) and
         (RoundDistributionHandler.imagesAdded(fill) === 1L) and (ins(r).toSet === Set(5L, 6L, 8L))

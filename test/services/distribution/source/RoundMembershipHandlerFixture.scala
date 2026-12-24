@@ -170,10 +170,15 @@ trait RoundMembershipHandlerFixture extends TestDb { this: Specification =>
     sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id"
       .map(_.long(1)).list().flatMap(JobJdbc.findById(_)).filter(RoundDistributionHandler.fillOnly)
 
-  /** The juror's vote on the spec's file `page` cast. */
+  /** The juror's vote on the spec's file `page` cast, as a juror's vote is written: its file's counts marked dirty in
+    * the same transaction ([[VoteJdbc.rate]], without the gallery's gate, so also in a paused or frozen round). Written
+    * without the mark, a rate that commits while another spec's recompute (`RoundCountsRecompute.untilClean`, which
+    * recounts every round) has read the votes and not yet committed is lost to the counts, and the round is left clean
+    * with them wrong: [[RoundImageInvariants]]' invariant 5 failed so once at 8 specs in flight (the parallel-tests
+    * plan's specs-ab). With the mark the file stays dirty for the next pass.
+    */
   protected def cast(r: Long, page: Long, juror: User, rate: Int = 1)(implicit files: ExamplePages): Unit =
-    sql"UPDATE vote SET rate = $rate WHERE round_id = $r AND page_id = ${files(page)} AND jury_id = ${juror.getId}"
-      .update(): Unit
+    DB.localTx(tx => VoteJdbc.rate(files(page), juror.getId, r, rate)(tx)): Unit
 
   /** Votes cast on files 2 (voted, to leave) and 6 (stays), and the edit leaving files 1-4 out. */
   protected val minSize: Round => Round = _.copy(minMpx = Some(1))
