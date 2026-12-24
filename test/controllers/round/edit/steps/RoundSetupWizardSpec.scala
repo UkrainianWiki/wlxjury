@@ -296,10 +296,10 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         val w = setUp()
         val contest = w.contest
         val held = inReview(w)
-        val given = distributed(w)
+        val `given` = distributed(w)
         withDates(contest)
         (checked(page(app, w.admin, contest, formPath(contest, Some(held)))) === Seq("none")) and
-          (page(app, w.admin, contest, formPath(contest, Some(given)))
+          (page(app, w.admin, contest, formPath(contest, Some(`given`)))
             .select("#round-rules-files form#round-form input[type=radio][name=uploadRule][checked]").asScala.map(
               _.attr("value")).toSeq ===
             Seq("none"))

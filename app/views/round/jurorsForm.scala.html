@@ -32,7 +32,7 @@
    the bar asks. Everyone who opens the page gets the header (RoundMenuParitySpec): the page has no heading of its own.
    The content at the frame's width, the jurors' table so; the sections with fields in the forms' column
    (.wlx-round-content-form). *@
-@implicitLayout = @{ bs.Layout.horizontal("col-md-3", "col-md-9") }
+@import bs.Layout.Implicits.{horizontal3 => implicitLayout}
 @* the Rounds page's filter, from the link that opened the page (round flow plan D3): kept by the header's tabs and by
    Distribute (in its action), to the statistics or back here *@
 @filter = @{ controllers.RoundOrigin.filterOf(req) }

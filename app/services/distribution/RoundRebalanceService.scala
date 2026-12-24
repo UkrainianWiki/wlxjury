@@ -180,7 +180,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
     val shares = round.distribution > 0
     val to = if (shares) ticked else Nil
     val unrated = unratedCounts(round.getId, others.map(_.user.getId))
-    val (given, waiting, asideGiven) =
+    val (givenTo, waiting, asideGiven) =
       if (!shares) (Map.empty[Long, Long], 0L, 0L)
       else {
         val pages = RoundReassign.unratedRows(round.getId, from, 0L, Int.MaxValue).map(_._2)
@@ -199,7 +199,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
     // every file to every juror: the juror's unrated rows of files no other active juror has stay with them (Q6)
     val kept = if (shares) 0L else RoundReassign.keptRows(round.getId, from, RoundReassign.otherActive(round, from))
     ReassignPreview(round, j.jurors.find(_.user.id.contains(from)), refused, files, j, signature(j.jurors), ticked,
-      unrated, given, waiting, asideGiven,
+      unrated, givenTo, waiting, asideGiven,
       restarted = ticked.filter(r => others.exists(o => o.user.id.contains(r) && !o.active)),
       noMembership = others.map(_.user.getId).filter(id => eligibleJuror(round.contestId, id).isEmpty).toSet,
       tooFewReceivers = !RoundReassign.enoughReceivers(from,
@@ -482,11 +482,11 @@ object RoundRebalanceService {
     */
   final case class ReassignPreview(round: Round, from: Option[JurorRow], refusal: Option[JobError],
       files: RoundReassign.JurorFiles, jury: Jury, signature: String, receivers: Seq[Long], unrated: Map[Long, Long],
-      given: Map[Long, Long], waiting: Long, asideGiven: Long, restarted: Seq[Long], noMembership: Set[Long] = Set.empty,
+      `given`: Map[Long, Long], waiting: Long, asideGiven: Long, restarted: Seq[Long], noMembership: Set[Long] = Set.empty,
       tooFewReceivers: Boolean = false, kept: Long = 0L) {
 
     /** Files given in all (N > 0). */
-    def moved: Long = given.values.sum
+    def moved: Long = `given`.values.sum
   }
 
   /** The jury as the page showed it: active and stopped jurors' ids. A change between the page and

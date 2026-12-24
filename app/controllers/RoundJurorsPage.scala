@@ -190,7 +190,7 @@ object RoundJurorsPage {
     "criteria" -> seq(text),
     "criteriaShown" -> boolean,
     "ratingSignature" -> optional(text(maxLength = 10000))
-  )(RatingPosted.apply)(RatingPosted.unapply))
+  )(RatingPosted.apply)(v => Some(Tuple.fromProductTyped(v))))
 
   /** The form filled with `round`'s rating as stored (`criteria`: its criteria as the section shows them), and its
     * signature.

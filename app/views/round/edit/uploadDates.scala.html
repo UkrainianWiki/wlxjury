@@ -22,7 +22,7 @@
 @dayErrors = @{ editRoundForm("uploadFirstDay").errors ++ editRoundForm("uploadLastDay").errors }
 @choice = @{ editRoundForm("uploadRule").value.getOrElse(UploadWindow.NoRule) }
 @period = @{ contest.flatMap(_.uploadWindow) }
-@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 @if(editable) {
 <input type="hidden" name="uploadRuleShown" value="true">
 <fieldset id="uploadRule_field" class="mb-3 round-source round-upload" aria-describedby="@(("uploadRule-help" +: modeErrors.indices.map(i => s"uploadRule-error-$i")).mkString(" "))">

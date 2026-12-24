@@ -7,7 +7,7 @@
         contestId: Option[Long]
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
-@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 
 @* the global criteria catalogue (CriteriaController): every contest's round form offers it *@
 @mainAdmin("criteria.catalogue", user, user.getId, contestId = contestId) {

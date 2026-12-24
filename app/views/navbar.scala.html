@@ -304,7 +304,7 @@
    icon, the report not listed *@
 @viewMenu(l: RoundList) = {
     @(new UiSelectionDto[GalleryView](
-        { view: GalleryView => Call("GET", l.withView(view).pageUrl(1)) },
+        { (view: GalleryView) => Call("GET", l.withView(view).pageUrl(1)) },
         l.view,
         Seq(
             GalleryView.Gallery -> SelectionItem("gallery", Some("bi bi-grid-3x3-gap-fill")),
@@ -548,7 +548,7 @@
             @* Select user: a long name cut short, so the bar keeps its pager on its line; a people icon
                and "All jurors", unlike the Votes menu's "All" (decision C of 2026-11-14) *@
             @(new UiSelectionDto[Long](
-                { userId: Long => Call("GET", l.withViewer(userId).pageUrl(1)) },
+                { (userId: Long) => Call("GET", l.withViewer(userId).pageUrl(1)) },
                 asUserId,
                 facts.roundJurors.map(u => (u.getId, SelectionItem(u.fullname, localized = false))),
                 Some(0L -> SelectionItem("jurors.all"))

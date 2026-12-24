@@ -597,15 +597,15 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
         // renamed by Name and track's save after this form was loaded: the confirmation names it as saved (review of #373)
         TestData.setRoundColumns(id, "name" -> "Renamed meanwhile")
         val before = roundRow(id)
-        val given = route(app,
+        val `given` = route(app,
           FakeRequest(POST, form.attr("action"))
             .withFormUrlEncodedBody((posted(form).filterNot(f => f._1 == "csrfToken") :+ ("newImages" -> "true")): _*)
             .withSession(Secured.UserName -> c.admin.email).withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken)
           .get
-        status(given)
+        status(`given`)
         val after = roundRow(id)
-        (status(given) === SEE_OTHER) and (redirectLocation(given) must beSome(rules(r))) and
-          (flash(given).get("success") must beSome(messagesEn(app)("round.new.files.started",
+        (status(`given`) === SEE_OTHER) and (redirectLocation(`given`) must beSome(rules(r))) and
+          (flash(`given`).get("success") must beSome(messagesEn(app)("round.new.files.started",
             messagesEn(app)("round.label.named", "Renamed meanwhile")))) and
           (Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(after) ===
             Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(before)) and
@@ -985,11 +985,11 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
             "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
             "sourcePreview" -> "true",
             "excludeRounds[]" -> busy.getId.toString))
-        val given = postAs(app, admin, "/admin/rounds/save",
+        val `given` = postAs(app, admin, "/admin/rounds/save",
           Seq("id" -> r.getId.toString, "section" -> "new-files", "newImages" -> "true"))
         def holds(res: Future[Result]) = Jsoup.parse(contentAsString(res)).select("#round-form-wait").attr("data-form")
         (status(preview) === BAD_REQUEST) and (holds(preview) === "round-form") and
-          (status(given) === BAD_REQUEST) and (holds(given) === "round-rules-new-files-form")
+          (status(`given`) === BAD_REQUEST) and (holds(`given`) === "round-rules-new-files-form")
       }
     }
 
@@ -1024,10 +1024,10 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
         val admin = Who("admin", Some(c.admin), Some(c.id))
         def confirm(d: Document, scope: String) =
           Option(d.selectFirst(s"$scope [data-to-contest-confirm=extrasToContest]"))
-        val given = doc(app, admin, rules(roundIn(c, Phase.Stopped)))
+        val `given` = doc(app, admin, rules(roundIn(c, Phase.Stopped)))
         val setUp = doc(app, admin, rules(roundIn(c, Phase.Ready)))
-        (confirm(given, "#round-rules-new-files-form").map(_.hasAttr("data-to-contest-unless")) must beSome(false)) and
-          (confirm(given, "#round-rules-new-files-form").map(_.attr("data-to-contest-list")) must beSome(
+        (confirm(`given`, "#round-rules-new-files-form").map(_.hasAttr("data-to-contest-unless")) must beSome(false)) and
+          (confirm(`given`, "#round-rules-new-files-form").map(_.attr("data-to-contest-list")) must beSome(
             "fileList")) and
           (confirm(setUp, "form#round-form").map(_.attr("data-to-contest-unless")) must beSome(
             "listToContest categoryToContest"))

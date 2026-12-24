@@ -491,16 +491,16 @@ class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup with C
         val contest = newContest()
         val first = root()
 
-        val given = Unique.email("given")
+        val `given` = Unique.email("given")
         // an organizer's new user: no password until the invitation is accepted, whatever the form said
         val givenUser = userService.createUser(first,
-          User("Given", given, roles = Set("jury"), password = Some("given-password")), Some(contest))(
+          User("Given", `given`, roles = Set("jury"), password = Some("given-password")), Some(contest))(
           messages)
         stored(givenUser.getId) must beNone
-        User.login(given, "given-password") must beNone
+        User.login(`given`, "given-password") must beNone
         status(acceptLink(givenUser, "accepted-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
-        User.login(given, "accepted-password").flatMap(_.id) === givenUser.id
+        User.login(`given`, "accepted-password").flatMap(_.id) === givenUser.id
 
         // the own profile
         status(saveProfile(first, "changed-password")) === SEE_OTHER
@@ -513,7 +513,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito with SerialGroup with C
         status(acceptLink(givenUser, "reset-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
         stored(givenUser.getId) !== before
-        User.login(given, "accepted-password") must beNone
+        User.login(`given`, "accepted-password") must beNone
 
         // a legacy hash, rehashed by signing in
         val old = root(Unique.email("legacy"), legacy("legacy-password"))

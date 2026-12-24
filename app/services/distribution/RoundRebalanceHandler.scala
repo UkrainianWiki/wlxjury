@@ -63,7 +63,7 @@ final case class RebalanceState(
     verifyFailed: Boolean = false,
     gaveAny: Boolean = false,
     quota: Map[String, Long] = Map.empty,
-    given: Map[String, Long] = Map.empty,
+    `given`: Map[String, Long] = Map.empty,
     cursors: Map[String, Long] = Map.empty,
     exhausted: Seq[Long] = Nil,
     donorRowsBefore: Map[String, Long] = Map.empty,
@@ -73,7 +73,7 @@ final case class RebalanceState(
     waitingCursor: Long = 0L,
     checks: VerifyChecks = VerifyChecks()
 ) {
-  def givenBy(donor: Long): Long = given.getOrElse(donor.toString, 0L)
+  def givenBy(donor: Long): Long = `given`.getOrElse(donor.toString, 0L)
   def quotaOf(donor: Long): Long = quota.getOrElse(donor.toString, 0L)
 }
 
@@ -226,12 +226,12 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     case Some(from) =>
       val st = reassignStateOf(job)
       Json.obj("roundId" -> roundIdOf(job), "fromId" -> from, "moved" -> st.moved, "waiting" -> st.waiting,
-        "removed" -> st.removed, "aside" -> st.asideMoved, "phase" -> st.phase, "given" -> st.given)
+        "removed" -> st.removed, "aside" -> st.asideMoved, "phase" -> st.phase, "given" -> st.`given`)
     case None =>
       val st = stateOf(job)
       Json.obj("roundId" -> roundIdOf(job), "jurorId" -> jurorOf(job), "filesGiven" -> st.filesGiven,
         "phase" -> st.phase,
-        "given" -> st.given, "waiting" -> st.waitingGiven)
+        "given" -> st.`given`, "waiting" -> st.waitingGiven)
   }
 
   /** Hook for tests: runs in a "give" step's transaction before its rows are inserted. */
@@ -327,7 +327,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       if (!st.verifyFailed) rebaseline(st, roundId, jurorOf(job))
       // fresh accounting and, for a move, fresh quotas from the files as they are now
       else st.copy(cursor = 0L, filesGiven = 0L, jurorRowsBefore = None, total = None, verifyFailed = false,
-        quota = Map.empty, given = Map.empty, cursors = Map.empty, exhausted = Nil, donorRowsBefore = Map.empty,
+        quota = Map.empty, `given` = Map.empty, cursors = Map.empty, exhausted = Nil, donorRowsBefore = Map.empty,
         quotasSet = false, waitingQuota = 0L, waitingGiven = 0L, waitingCursor = 0L,
         checks = st.checks.copy(recounted = true))
     Json.toJsObject(resumed.copy(phase = Phase.Stop, frozen = Nil))
@@ -412,7 +412,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           // the share once, from the unrated work as it is when the round is paused (kept on Retry): the
           // files waiting for a juror first, the rest from the donors
           val withQuotas =
-            if (st.quotasSet || st.quota.nonEmpty || st.given.nonEmpty) stopped
+            if (st.quotasSet || st.quota.nonEmpty || st.`given`.nonEmpty) stopped
             else {
               // the donors' files the receiver could take, and the receiver's own unrated files
               val unrated = unratedCounts(roundId, donors, receiver = Some(jurorId))
@@ -477,8 +477,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           val line = s"action=juror_add accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +
             s"roundId=$roundId jurorId=$jurorId moved=${st.filesGiven} " +
             (if (st.waitingGiven > 0) s"waiting=${st.waitingGiven} " else "") +
-            (if (st.given.nonEmpty)
-               s"from=${st.given.toSeq.sortBy(_._1.toLong).map { case (d, n) => s"$d:$n" }.mkString(",")} "
+            (if (st.`given`.nonEmpty)
+               s"from=${st.`given`.toSeq.sortBy(_._1.toLong).map { case (d, n) => s"$d:$n" }.mkString(",")} "
              else "") + s"jobId=${job.id} state=done"
           ctx.afterCommit(adminLog.info(line))
           // its end in the round's settings log: the files given (not after a Retry that counted them again)
@@ -521,14 +521,14 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       val rows = images.map { case (pageId, monumentId) =>
         Vote(pageId = pageId, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monumentId)
       }
-      val given = rows.map(_.pageId)
+      val `given` = rows.map(_.pageId)
       if (rows.nonEmpty) {
-        val before = votesPerPage(roundId, given)
+        val before = votesPerPage(roundId, `given`)
         DistributeImages.insertRows(rows, RoundImageJdbc.Origin.Manual)
-        afterTakeWaiting(roundId, given)
+        afterTakeWaiting(roundId, `given`)
         // the check: each file given has one more vote row, at most N; otherwise the whole step rolls back
-        val after = votesPerPage(roundId, given)
-        val wrong = given.filter { p =>
+        val after = votesPerPage(roundId, `given`)
+        val wrong = `given`.filter { p =>
           after.getOrElse(p, 0) != before.getOrElse(p, 0) + 1 || after.getOrElse(p, 0) > round.distribution
         }
         if (wrong.nonEmpty)
@@ -615,7 +615,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val movedBy = moving.groupMapReduce(_._3)(_ => 1L)(_ + _)
     val next = windows.foldLeft(st) { case (acc, (d, want, rows)) =>
       acc.copy(
-        given = acc.given.updated(d.toString, acc.givenBy(d) + movedBy.getOrElse(d, 0L)),
+        `given` = acc.`given`.updated(d.toString, acc.givenBy(d) + movedBy.getOrElse(d, 0L)),
         cursors = rows.lastOption.fold(acc.cursors)(last => acc.cursors.updated(d.toString, last._1)),
         // fewer candidates than asked: none left below its cursor
         exhausted = if (rows.size < want) acc.exhausted :+ d else acc.exhausted
@@ -690,7 +690,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           },
           fromRatedBefore = st.fromRatedBefore.map(_ => RoundReassign.ratedCount(roundId, fromOf(job).get)))
       else
-        st.copy(quotasSet = false, quota = Map.empty, given = Map.empty, asideGiven = Map.empty, cursor = 0L,
+        st.copy(quotasSet = false, quota = Map.empty, `given` = Map.empty, asideGiven = Map.empty, cursor = 0L,
           waiting = 0L,
           removed = 0L, asideRemoved = 0L, kept = 0L, asideCursor = 0L, receiverRowsBefore = Map.empty,
           fromRatedBefore = None, total = None, repassed = false, verifyFailed = false,
@@ -827,7 +827,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             checks = st.checks.copy(
               waitingPages = (st.checks.waitingPages ++ leftWaiting).distinct.take(MaxWaitingChecked)),
             cursor = candidates.map(_._1).max,
-            given = givenNow.foldLeft(st.given) { case (acc, (r, n)) => acc.updated(r.toString, st.givenTo(r) + n) },
+            `given` = givenNow.foldLeft(st.`given`) { case (acc, (r, n)) => acc.updated(r.toString, st.givenTo(r) + n) },
             waiting = st.waiting + (if (shares) unplaced else 0L),
             removed = st.removed + (if (shares) 0L else unplaced),
             kept = st.kept + (open.size - moving.size),
@@ -917,7 +917,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           else {
             Round.release(st.frozen, close = false)
             ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-            val toText = (st.given.keySet ++ st.asideGiven.keySet).toSeq.sortBy(_.toLong)
+            val toText = (st.`given`.keySet ++ st.asideGiven.keySet).toSeq.sortBy(_.toLong)
               .map(r => s"$r:${st.givenTo(r.toLong) + st.asideGivenTo(r.toLong)}").mkString(",")
             // after the commit: a rolled-back step logs no completion
             val line = s"action=juror_reassign accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +

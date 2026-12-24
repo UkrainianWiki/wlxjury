@@ -142,6 +142,17 @@ class Api @Inject() (
   private def contestAdmins(contestId: Long): User => Boolean =
     Secured.ContestPermission(User.ADMIN_ROLES, Some(contestId))
 
+  // Derived one by one (lazy: in any order): inside the automatic derivation of the diagnostics'
+  // answers these classes go deeper than Scala 3's 32 successive inlines.
+  private implicit lazy val importSchema: Schema[DiagnosticsJson.Import] = Schema.derived
+  private implicit lazy val contestActivitySchema: Schema[DiagnosticsJson.ContestActivity] = Schema.derived
+  private implicit lazy val reuseSummarySchema: Schema[ReuseReport.Summary] = Schema.derived
+  private implicit lazy val reuseTotalsSchema: Schema[DiagnosticsJson.ReuseTotals] = Schema.derived
+  private implicit lazy val reuseRoundSchema: Schema[DiagnosticsJson.ReuseRound] = Schema.derived
+  private implicit lazy val reuseSignalsSchema: Schema[DiagnosticsJson.ReuseSignals] = Schema.derived
+  private implicit lazy val reuseJurorsSchema: Schema[DiagnosticsJson.ReuseJurors] = Schema.derived
+  private implicit lazy val reuseClusterSchema: Schema[DiagnosticsJson.ReuseCluster] = Schema.derived
+
   private val contestHealth = securedContest("contestHealth", contestAdmins).get
     .in("health")
     .out(jsonBody[DiagnosticsJson.Health])

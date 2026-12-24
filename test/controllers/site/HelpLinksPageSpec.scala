@@ -179,7 +179,7 @@ class HelpLinksPageSpec extends AppDbSpec {
         val c = f.contest.getId
         def four(r: Round) = Seq(s"/admin/rounds/${r.getId}/rules", s"/admin/rounds/${r.getId}/files",
           s"/admin/rounds/${r.getId}/jurors", s"/roundstat/${r.getId}")
-        val given = four(f.round).map(p => p -> page(app, f.admin, p)) ++
+        val `given` = four(f.round).map(p => p -> page(app, f.admin, p)) ++
           Seq(s"/admin/rounds/${f.round.getId}/files", s"/roundstat/${f.round.getId}").map(p =>
             s"$p (organizer)" -> page(app, f.organizer, p))
         val settingUp = four(setUp).map(p => p -> page(app, f.admin, p)) :+
@@ -193,7 +193,7 @@ class HelpLinksPageSpec extends AppDbSpec {
         def header(doc: Document) =
           (topicsOf(doc, "#round-header a.help-link"), topicsOf(doc, "#round-header-name ~ a.help-link"),
             topicsOf(doc, "#round-header-state ~ a.help-link"), doc.select("h1 a.help-link").size)
-        val wrong = given.collect {
+        val wrong = `given`.collect {
           case (p, d) if header(d) != ((Seq("round-menu"), Seq("round-menu"), Nil, 0)) => s"$p: ${header(d)}"
         } ++
           settingUp.collect {
@@ -207,7 +207,7 @@ class HelpLinksPageSpec extends AppDbSpec {
               "setup-steps") ||
             newRound.select("#round-header-menu li a.help-link").size != 0)(
             s"new round: ${header(newRound)}")
-        val links = ((given ++ settingUp).map(_._2) :+ newRound).map { d =>
+        val links = ((`given` ++ settingUp).map(_._2) :+ newRound).map { d =>
           linksRight(d, d.select("#round-jurors-form a[href^='/admin/criteria?']").asScala.toSet).toResult
         }.reduce(_ and _)
         (wrong must beEmpty).toResult and

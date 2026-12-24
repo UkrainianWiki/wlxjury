@@ -164,9 +164,9 @@ class RoundRulesLockSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
           val give = roundIn(c, Phase.Stopped)
           val typed = "File:Typed <b>one</b>.jpg\nFile:Typed two.jpg"
           val jobsBefore = jobsOf(give.getId).size
-          val (given, givenWaited) =
+          val (givenResult, givenWaited) =
             jobMeanwhile(give, Seq("section" -> "new-files", "newImages" -> "true", "fileList" -> typed))
-          val givenHtml = contentAsString(given)
+          val givenHtml = contentAsString(givenResult)
           val givenDoc = Jsoup.parse(givenHtml)
           val shown = givenDoc.select("#round-rules-new-files-posted")
           (tickWaited === "LOCK WAIT") and (givenWaited === "LOCK WAIT") and (status(
@@ -174,7 +174,7 @@ class RoundRulesLockSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
             (tickDoc.select("#round-rules-coi").text must contain(
               messages("coi.remove.distributing", RoundLabel.of(coi)(messages)))) and
             (tickDoc.text must not(contain("is saved"))) and
-            (status(given) === BAD_REQUEST) and
+            (status(givenResult) === BAD_REQUEST) and
             (givenDoc.text must contain(messages("round.new.files.not.given", RoundLabel.of(give)(messages)))) and
             (givenDoc.text must contain(messages("round.distribute.running", RoundLabel.of(give)(messages)))) and
             (givenDoc.select("#round-rules-new-files #round-form-errors").text must contain(

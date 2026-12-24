@@ -117,7 +117,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
     JobJdbc.findById(job.id).get
   }
 
-  private def inline(h: Holding): JobScheduler = TestRoundServices.inlineScheduler(h)
+  private def `inline`(h: Holding): JobScheduler = TestRoundServices.inlineScheduler(h)
 
   /** The round's active flag, freeze count, saved flag and status. */
   private def roundState(r: Long): (Boolean, Int, Option[Boolean], Option[String]) =
@@ -163,7 +163,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
             val h = new Holding(kind)
             val seen = mutable.Buffer.empty[(Boolean, Boolean, Boolean, Round.VoteGate)]
             h.after(2) = () => seen += jurorsView(f)
-            val job = run(inline(h), kind, f)
+            val job = run(`inline`(h), kind, f)
             (job.status aka s"$kind stopped=$stopped" must_== JobStatus.Done) and
               (seen.toSeq aka s"$kind stopped=$stopped" must_== Seq(if (stopped) HeldStoppedView else PausedView)) and
               (roundState(f.r) aka s"$kind stopped=$stopped" must_== (if (stopped) Stopped else Open)) and
@@ -174,7 +174,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
         val h = new Holding(OtherKind)
         val seen = mutable.Buffer.empty[(Boolean, Boolean, Boolean, Round.VoteGate)]
         h.after(2) = () => seen += jurorsView(f)
-        val job = run(inline(h), OtherKind, f)
+        val job = run(`inline`(h), OtherKind, f)
         pausing and AsResult((job.status === JobStatus.Done) and
           (seen.toSeq === Seq((false, false, false, Round.VoteGate.Closed))) and (roundState(f.r) === Open))
       }
@@ -190,7 +190,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
             val seen = mutable.Buffer.empty[(Boolean, Boolean, Boolean, Round.VoteGate)]
             h.after(1) = () => outcomes += Round.setActiveOutcome(f.r, active = startedMeanwhile, f.admin.id)
             h.after(2) = () => seen += jurorsView(f)
-            val job = run(inline(h), kind, f)
+            val job = run(`inline`(h), kind, f)
             (job.status aka what must_== JobStatus.Done) and
               (outcomes.toSeq aka what must_== Seq(Round.StartStop.SavedForJob)) and
               (seen.toSeq aka what must_== Seq(if (startedMeanwhile) PausedView else HeldStoppedView)) and
@@ -204,7 +204,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
         val h = new Holding(OtherKind)
         val outcomes = mutable.Buffer.empty[Round.StartStop]
         h.after(1) = () => outcomes += Round.setActiveOutcome(f.r, active = false, f.admin.id)
-        run(inline(h), OtherKind, f)
+        run(`inline`(h), OtherKind, f)
         pausing and AsResult((outcomes.toSeq === Seq(Round.StartStop.Done)) and (roundState(f.r) === Stopped) and
           (paths(f.r) must not(contain(Some(RoundChanges.Path.StopDuringJob)))))
       }
@@ -215,7 +215,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
           val what = s"$kind $end"
           val f = fixture(what)
           val h = new Holding(kind)
-          val sch = inline(h)
+          val sch = `inline`(h)
           val outcomes = mutable.Buffer.empty[Round.StartStop]
           h.after(1) = () => {
             outcomes += Round.setActiveOutcome(f.r, active = false, f.admin.id)
@@ -236,7 +236,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
           val what = s"$kind stopped=$stopped"
           val f = fixture(what, stopped)
           val h = new Holding(kind)
-          val s = inline(h)
+          val s = `inline`(h)
           h.crashAt = Some(2)
           val failed = run(s, kind, f)
           val whileFailed = (roundState(f.r), jurorsView(f))
@@ -261,7 +261,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
         val outcomes = mutable.Buffer.empty[(Round.StartStop, (Boolean, Int, Option[Boolean], Option[String]))]
         // its first step started, the round not locked yet: the Rounds page's Stop, committed on its own
         h.before(1) = () => outcomes += (Round.setActiveOutcome(f.r, active = false, f.admin.id) -> roundState(f.r))
-        val job = run(inline(h), kind, f)
+        val job = run(`inline`(h), kind, f)
         (job.status aka kind must_== JobStatus.Done) and
           (outcomes.toSeq aka kind must_== Seq(Round.StartStop.Done -> Stopped)) and
           (paths(f.r) aka kind must contain(Some(RoundChanges.Path.Stop))) and (roundState(f.r) === Stopped)
@@ -299,7 +299,7 @@ class RoundHoldSpec extends DbSpec with AfterEach with SerialGroup with CleanTab
           h.after(1) = () =>
             sql"""UPDATE job SET owner = 'dead-instance', heartbeat_at = NOW(3) - INTERVAL 120 SECOND
                     WHERE dedupe_key = ${RoundDistributionHandler.dedupeKey(f.r)}""".update(): Unit
-          val job = run(inline(h), kind, f)
+          val job = run(`inline`(h), kind, f)
           val held = (job.status, roundState(f.r))
           val stop = Round.setActiveOutcome(f.r, active = false, f.admin.id)
           (kind, f, job, held, stop)

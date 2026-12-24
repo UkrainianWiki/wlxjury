@@ -79,8 +79,8 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       val c = contest.getId
       val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
       val juror = TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), contestId = Some(c)))
-      val Seq(given) = Unique.pageIds(1)
-      TestData.insertImages(Seq(Image(given, "File:Given.jpg", None, None, 1000, 800)))
+      val Seq(`given`) = Unique.pageIds(1)
+      TestData.insertImages(Seq(Image(`given`, "File:Given.jpg", None, None, 1000, 800)))
       var number = 0L
       def round(distributing: Boolean, status: String): Round = {
         number += 1
@@ -100,7 +100,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       }
       // a vote row of `rate`: 0 is a task a distribution adds, no vote
       def withVote(r: Round, rate: Int = 0): Round = {
-        TestData.insertVote(given, rate, juror.getId, r.getId); r
+        TestData.insertVote(`given`, rate, juror.getId, r.getId); r
       }
       def takenBy(r: Round): Long = {
         number += 1
@@ -169,12 +169,12 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Nepal")
       val c = contest.getId
       val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = Some(c)))
-      val Seq(given) = Unique.pageIds(1)
-      TestData.insertImages(Seq(Image(given, "File:Given.jpg", None, None, 1000, 800)))
+      val Seq(`given`) = Unique.pageIds(1)
+      TestData.insertImages(Seq(Image(`given`, "File:Given.jpg", None, None, 1000, 800)))
       val r = TestData.insertRound(
         Round(None, 1, Some("R1"), c, distributing = false, status = Some(Round.Status.Active), active = true))
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, admin.getId, "jury", active = true)))
-      TestData.insertVote(given, 1, admin.getId, r.getId)
+      TestData.insertVote(`given`, 1, admin.getId, r.getId)
       def reason() =
         loaded(admin, Round.findById(r.getId).get, c).rates
       val judging = reason()

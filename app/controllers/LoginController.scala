@@ -297,9 +297,9 @@ class LoginController @Inject() (
   }
 
   /** Compares the tokens' SHA-256 in constant time. */
-  private def sameToken(given: String, expected: String): Boolean = {
+  private def sameToken(`given`: String, expected: String): Boolean = {
     def sha(s: String) = MessageDigest.getInstance("SHA-256").digest(s.trim.getBytes(UTF_8))
-    MessageDigest.isEqual(sha(given), sha(expected))
+    MessageDigest.isEqual(sha(`given`), sha(expected))
   }
 
   /** "You are already signed in as ...": where a signed-in user's sign-in form, posted again
