@@ -22,9 +22,17 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, StandardCopyOption}
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicLong, AtomicReference}
-import java.util.concurrent.{ConcurrentHashMap, TimeoutException}
+import java.util.concurrent.{
+  ConcurrentHashMap,
+  LinkedBlockingQueue,
+  ThreadFactory,
+  ThreadPoolExecutor,
+  TimeUnit,
+  TimeoutException
+}
 import javax.imageio.{ImageIO, ImageTypeSpecifier}
 import javax.inject.{Inject, Singleton}
+import scala.collection.mutable.ArrayBuffer
 import scala.concurrent.blocking
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future, Promise}
@@ -90,13 +98,75 @@ class LocalImageCacheService(
 
   private val localPath = config.get[String]("wlxjury.thumbs.local-path")
   private val parallelism = config.getOptional[Int]("wlxjury.thumbs.parallelism").getOrElse(1)
-  private val ratePerSec = config.getOptional[Int]("wlxjury.thumbs.rate-per-second").getOrElse(10)
 
   /** The downloads from Wikimedia a second a run makes at most (`wlxjury.thumbs.rate-per-second`): what a switch's
     * time is told from.
     */
   def downloadsPerSecond: Int = ratePerSec
-  private val maxAttempts = config.getOptional[Int]("wlxjury.thumbs.max-attempts").getOrElse(3)
+
+  /** The gate's and the decode pool's settings, checked here: the cache is built at start (the job scheduler, an eager
+    * singleton, takes it through its thumbnail handlers), so a value out of its range fails the start.
+    */
+  private val limits = Limits.from(config)
+  private val ratePerSec = limits.ratePerSecond
+  private val maxAttempts = limits.maxAttempts
+
+  /** The one limit on the downloads from Wikimedia ([[DownloadGate]]): at most `wlxjury.thumbs.fetches` at once, at most
+    * [[ratePerSec]] a second, the gallery's misses first, newest first, each miss given up `wlxjury.thumbs.miss-wait`
+    * after it started ([[DownloadGate.miss]]).
+    */
+  private[services] val downloadGate: DownloadGate = new DownloadGate(
+    slots = limits.fetches,
+    perSecond = ratePerSec,
+    missQueue = limits.missQueue,
+    missWait = limits.missWait,
+    backgroundQueue = DownloadGate.BackgroundQueue,
+    nanoTime = () => System.nanoTime(),
+    schedule = (delay, run) => { actorSystem.scheduler.scheduleOnce(delay)(run()); () }
+  )
+
+  /** Where a miss decodes, scales and encodes its source, and writes its sizes, off Play's threads
+    * ([[fetchAndCacheAll]], [[scaledFromDisk]]): `wlxjury.thumbs.decoders` threads (4 by default). A source is decoded
+    * and scaled in one task, which answers and then writes the size that is the source itself (a downloaded one: its
+    * sharers scale it in the task that decoded it, and that size is written once all of them have answered); the other
+    * sizes are encoded and written as tasks of their own, each holding only its scaled image ([[scaleAndAnswer]]). So at
+    * most that many sources are held by running tasks, each up to about 48 MB (Wikimedia's widest thumbnail,
+    * 3840 × 2880, at 4 bytes a pixel). Its queue holds closures, scaled images and, rarely, the decoded source of a
+    * sharer that joined a download already decoded ([[Flight.scaled]]): bounded by the requests in flight, which Play
+    * bounds. Idle threads end after a minute.
+    */
+  private val decodeEc: ExecutionContext = {
+    val threads = limits.decoders
+    val count = new AtomicInteger
+    val factory: ThreadFactory = { (task: Runnable) =>
+      val thread = new DecodeThread(this, task, s"$DecodeThreadPrefix${count.incrementAndGet()}")
+      thread.setDaemon(true)
+      thread
+    }
+    val pool =
+      new ThreadPoolExecutor(threads, threads, 1L, TimeUnit.MINUTES, new LinkedBlockingQueue[Runnable](), factory)
+    pool.allowCoreThreadTimeOut(true)
+    ExecutionContext.fromExecutor(pool, ex => logger.warn(s"Decode failed: ${q(String.valueOf(ex.getMessage))}"))
+  }
+
+  /** The decode pool, but inline on one of its own threads: a sharer's scaling ([[Flight.scaled]]) runs in the task
+    * that decoded the source, or, registered once that task has ended, as a task of the pool; never on the thread that
+    * registered it, whichever way registering and the decode's end race.
+    */
+  private[services] val onDecodePoolEc: ExecutionContext = new ExecutionContext {
+    def execute(task: Runnable): Unit = Thread.currentThread() match {
+      case own: DecodeThread if own.cache eq LocalImageCacheService.this =>
+        // reported, not thrown on: a fatal error of one sharer (its answer failed already, [[failing]]) would stop the
+        // other sharers of the decode from being called, and leave them waiting for ever
+        try task.run()
+        catch {
+          case NonFatal(ex)  => reportFailure(ex)
+          case ex: Throwable => logger.error(s"Fatal error in a decode task: ${ex.getClass.getName}", ex)
+        }
+      case _ => decodeEc.execute(task)
+    }
+    def reportFailure(cause: Throwable): Unit = decodeEc.reportFailure(cause)
+  }
 
   private val userAgent =
     headers.RawHeader("User-Agent", userAgentValue(config.getOptional[String]("wlxjury.userAgent.contact")))
@@ -116,8 +186,12 @@ class LocalImageCacheService(
   /** A file in [[registry]] that is on disk (or was when the registry learned of it). */
   private object Cached
 
-  /** A file in [[registry]] being written: each write's own, so that it replaces or removes only its own claim. */
-  private final class Claim
+  /** A file in [[registry]] being written: each write's own, so that it replaces or removes only its own claim.
+    * `settled` completes once the write has moved its file in, dropped it or failed ([[writesSettled]]).
+    */
+  private final class Claim {
+    val settled: Promise[Unit] = Promise[Unit]()
+  }
 
   /** How many times each image directory has been evicted ([[evict]]), by absolute path: a write whose source was
     * read before ([[saveResized]]) is dropped. Only evicted directories: a few, those of files replaced on Commons.
@@ -142,15 +216,94 @@ class LocalImageCacheService(
     *                         the image is evicted since
     */
   private final class Flight(url: String, val evictionsAtStart: Long, val download: Future[Array[Byte]]) {
-    lazy val decoded: Future[BufferedImage] =
-      download.flatMap { bytes =>
-        decodes.incrementAndGet()
-        Option(ImageIO.read(new ByteArrayInputStream(bytes))) match {
-          case Some(sourceImg) => Future.successful(sourceImg)
-          case None            => Future.failed(new Exception(s"Could not decode image from $url"))
-        }
-      }
+    lazy val decoded: Future[BufferedImage] = {
+      // completed in the task that decodes it, not linked to it afterwards (as a future returned to `transformWith`
+      // is): its sharers' callbacks run in that task, however soon the decode ends
+      val image = Promise[BufferedImage]()
+      download.onComplete {
+        case Failure(ex)    => image.tryFailure(ex): Unit // at once, not behind the pool's queue
+        case Success(bytes) =>
+          decodeEc.execute { () =>
+            val held = ArrayBuffer.empty[Resized]
+            heldUntilAnswered.set(held)
+            try
+              failing(image) {
+                decodes.incrementAndGet()
+                val img = Option(ImageIO.read(new ByteArrayInputStream(bytes)))
+                  .getOrElse(throw new Exception(s"Could not decode image from $url"))
+                image.success(img): Unit // the sharers registered by now answer in here, inline, holding their writes back
+              }
+            finally {
+              heldUntilAnswered.remove()
+              try runHeld(held) // the size that is the source, once every sharer has answered
+              finally decodeEnded()
+            }
+          }
+      }(ExecutionContext.parasitic)
+      image.future
+    }
+
+    /** `f` of the decoded image, in the task that decoded it (its sharers registered by then, one after another), so
+      * the image is held only on a thread of the pool; on the pool if it was decoded already (a sharer that came late,
+      * which holds the image while its task waits); a failure at once. A sharer answers from within `f`, before `f`
+      * ends ([[scaleAndAnswer]]); in the task that decoded the image, the write of the size that is the source waits
+      * until every sharer has answered ([[afterAnswers]]).
+      */
+    def scaled[T](f: BufferedImage => T): Future[T] =
+      decoded.transformWith {
+        case Failure(ex)  => Future.failed(ex) // at once, not behind the pool's queue
+        case Success(img) => Future(f(img))(onDecodePoolEc)
+      }(ExecutionContext.parasitic)
   }
+
+  /** A write of `file` starts, on the thread that writes it ([[saveResized]]): a spec holds it. */
+  private[services] def writing(file: File): Unit = ()
+
+  /** The task that decoded a download has ended, its sharers answered and its held writes run ([[Flight.decoded]]):
+    * a spec sees what ran in it.
+    */
+  private[services] def decodeEnded(): Unit = ()
+
+  /** The held writes ([[Resized.writeHeld]]) of the sharers answered in the task that decoded their download
+    * ([[Flight.decoded]]): run once all of them have answered, so that none waits for another one's write.
+    */
+  private val heldUntilAnswered = new ThreadLocal[ArrayBuffer[Resized]]
+
+  /** `resized`'s held writes, now, or, in the task that decoded a download, once all its sharers have answered. */
+  private def afterAnswers(resized: Resized): Unit = Option(heldUntilAnswered.get) match {
+    case Some(held) => held += resized: Unit
+    case None       => resized.writeHeld()
+  }
+
+  /** The held writes of each of `held`, in turn; if one throws, the claims of those after it are released. */
+  private def runHeld(held: Iterable[Resized]): Unit = {
+    val rest = held.iterator
+    try rest.foreach(_.writeHeld())
+    finally rest.foreach(_.releaseHeld())
+  }
+
+  /** `body`, failing `promise` with what it throws, a fatal error too, which it then throws on: `Future.apply` and
+    * `Try` leave a fatal error's promise pending, and a request, a fill or a miss waiting for a write would wait for
+    * ever.
+    */
+  private def failing(promise: Promise[_])(body: => Unit): Unit =
+    try body
+    catch {
+      case NonFatal(ex)  => promise.tryFailure(ex): Unit
+      case ex: Throwable =>
+        promise.tryFailure(ex)
+        throw ex
+    }
+
+  /** A task on `on` that completes its future with `body`'s result, or with what it throws ([[failing]]). */
+  private def task(on: ExecutionContext)(body: => Unit): Future[Unit] = {
+    val done = Promise[Unit]()
+    on.execute(() => failing(done)(done.trySuccess(body): Unit))
+    done.future
+  }
+
+  /** The downloads under way that misses share ([[Flight]]; specs). */
+  private[services] def inFlightCount: Int = inFlight.size
 
   /** The downloads [[fetchAndCacheAll]] has decoded (specs). */
   private val decodes = new AtomicInteger(0)
@@ -180,9 +333,11 @@ class LocalImageCacheService(
     * once) share one download and, those that scale it, one decoded image ([[Flight]]): the
     * file is decoded once, not once a width.
     *
-    * The writes of the other sizes are not awaited (their failures are logged), and are dropped if the image is
-    * evicted after its source was read ([[saveResized]]). Fails if the requested size can't be written as a JPEG
-    * ([[NoJpegWriter]]).
+    * The answer goes out once the requested size is scaled and encoded; the other sizes are encoded and written as
+    * tasks of their own on the decode pool, holding only their scaled image ([[scaleAndAnswer]]), their failures
+    * logged, not thrown, and dropped if the image is evicted after its source was read ([[saveResized]]). A miss on a
+    * file whose writes are still under way waits for them first ([[writesSettled]]), so it finds their files and asks
+    * Wikimedia nothing. Fails if the requested size can't be written as a JPEG ([[NoJpegWriter]]).
     */
   def fetchAndCacheAll(image: Image, requestedPx: Int): Future[Array[Byte]] = {
     val evictionsAtRead = evictionCount(image) // before a cached source is read
@@ -190,45 +345,113 @@ class LocalImageCacheService(
     val cacheable = widths.exists(_ >= requestedPx)
     val WikimediaSource(sourcePx, urlOpt, original) = source(image, if (cacheable) widths.max else requestedPx)
     val passOn = !cacheable && (sourcePx == requestedPx || original)
+    val fill = if (cacheable) Some(widths) else None
 
-    def resized(sourceImg: BufferedImage, sourcePx: Int, evictionsAtRead: Long): Array[Byte] = {
-      // Run cascade synchronously: saves fire async inside saveResized, cascade CPU returns
-      // the requested image immediately. A try/catch preserves the current behavior where
-      // scaling errors (e.g. OOM) are logged and fall back to a direct scale rather than
-      // propagating a failed Future to the caller.
-      val imgOpt = if (!cacheable) None
-      else try {
-        saveResized(image, sourceImg, sourcePx, Some(requestedPx), Some(evictionsAtRead), Some(widths)).requested
-      } catch {
+    // the cached sources looked up here (the registry and a stat, no decode); only one to decode goes to the pool, so
+    // a cold miss reaches the gate at once, in the order it came
+    def fromCache(): Future[Option[Array[Byte]]] = {
+      val cached = if (cacheable) localSourceFiles(image, widths, requestedPx).toList else Nil
+      if (cached.isEmpty) Future.successful(None)
+      else
+        onDecodePool[Option[Array[Byte]]] { answer =>
+          // decoded and scaled in one task: the source is held only while this thread works on it
+          decodedFirst(cached) match {
+            case None                      => answer(None)
+            case Some((localPx, localImg)) =>
+              try scaleAndAnswer(image, localImg, localPx, requestedPx, evictionsAtRead, fill)(b => answer(Some(b)))
+              finally sourceLetGo()
+          }
+        }
+    }
+
+    val settled = if (cacheable) writesSettled(image, widths) else Future.unit
+    val looked =
+      if (settled.isCompleted) fromCache()
+      else // at most `miss-wait` (a write that never ends), then it goes on: the cache, else Wikimedia
+        downloadGate.untilDeadline(downloadGate.miss(), settled).flatMap(_ => fromCache())(ExecutionContext.parasitic)
+    looked.flatMap {
+      case Some(bytes) => Future.successful(bytes)
+      case None        =>
+        urlOpt match {
+          case None =>
+            Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
+          case Some(url) =>
+            // Deduplicate concurrent downloads of the same URL: only one HTTP request fires;
+            // all concurrent callers share the resulting flight, and its decoded image. Its deadline is a fresh one,
+            // from when it is asked for: one from before the wait for writes could have passed, and fail the flight,
+            // and every sharer's download with it, at once.
+            val flight: Flight =
+              inFlight.computeIfAbsent(url,
+                (_: String) =>
+                  new Flight(url, evictionCount(image),
+                    downloadWithRetry(url, attempt = 1, priority = downloadGate.miss())
+                      .flatMap {
+                        case None    => Future.failed(new Exception(s"Failed to download $url"))
+                        case Some(b) => Future.successful(b)
+                      }(ExecutionContext.parasitic)
+                      // on Play's context, not inside computeIfAbsent: a download failed at once (a url not
+                      // fetchable) would remove its flight from within its own insertion
+                      .andThen { case _ => inFlight.remove(url) }(ec))
+              )
+            if (passOn) flight.download
+            else {
+              // answered from within the sharer's task, which then goes on to write the size that is the source
+              val answer = Promise[Array[Byte]]()
+              flight.scaled { img =>
+                failing(answer) {
+                  sourceTaken()
+                  try scaleAndAnswer(image, img, sourcePx, requestedPx, flight.evictionsAtStart, fill)(answer.trySuccess)
+                  finally sourceLetGo()
+                }
+              }.failed.foreach(answer.tryFailure)(ExecutionContext.parasitic)
+              answer.future
+            }
+        }
+    }(ExecutionContext.parasitic)
+  }
+
+  /** `requestedPx` of `sourceImg` given to `answer` as soon as it is scaled and encoded, the sizes of `fill` (if a
+    * cacheable request) scaled from the source in this task and encoded and written as tasks of their own on the
+    * decode pool, each holding only its scaled image. A size that is the source itself is written after the answer,
+    * in this task (it would hold the source in the pool's queue), also if the answer failed, and in the task that
+    * decoded a download once all its sharers have answered ([[afterAnswers]]). A failed cascade is logged, and the
+    * requested size scaled directly.
+    */
+  private def scaleAndAnswer(image: Image, sourceImg: BufferedImage, sourcePx: Int, requestedPx: Int,
+      evictionsAtRead: Long, fill: Option[Seq[Int]])(answer: Array[Byte] => Unit): Unit = {
+    val resized = fill.flatMap { widths =>
+      try Some(saveResized(image, sourceImg, sourcePx, Some(requestedPx), Some(evictionsAtRead), Some(widths), decodeEc,
+          heldSource = Some(sourceImg)))
+      catch {
         case ex: Exception =>
           logger.warn(s"Cascade failed for ${q(image.title)}: ${q(String.valueOf(ex.getMessage))}")
           None
       }
-      jpegBytes(imgOpt.getOrElse(scale(sourceImg, requestedPx)))
     }
+    try answer(jpegBytes(resized.flatMap(_.requested).getOrElse(scale(sourceImg, requestedPx))))
+    finally resized.foreach(afterAnswers)
+  }
 
-    (if (cacheable) localSource(image, widths, requestedPx) else None, urlOpt) match {
-      case (Some((localPx, localImg)), _) =>
-        Future(resized(localImg, localPx, evictionsAtRead))
-      case (None, None) =>
-        Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
-      case (None, Some(url)) =>
-        // Deduplicate concurrent downloads of the same URL: only one HTTP request fires;
-        // all concurrent callers share the resulting flight, and its decoded image.
-        val flight: Flight =
-          inFlight.computeIfAbsent(url,
-            (_: String) =>
-              new Flight(url, evictionCount(image),
-                downloadWithRetry(url, attempt = 1)
-                  .flatMap {
-                    case None    => Future.failed(new Exception(s"Failed to download $url"))
-                    case Some(b) => Future.successful(b)
-                  }
-                  .andThen { case _ => inFlight.remove(url) })
-          )
-        if (passOn) flight.download
-        else flight.decoded.map(resized(_, sourcePx, flight.evictionsAtStart))
+  /** A task on the decode pool that gives its result to the function it is passed, then may go on working: the
+    * future completes with that result, or with the task's failure if it gave none.
+    */
+  private def onDecodePool[T](work: (T => Unit) => Unit): Future[T] = {
+    val result = Promise[T]()
+    decodeEc.execute(() => failing(result)(work(t => result.trySuccess(t): Unit)))
+    result.future
+  }
+
+  /** Done when the writes under way of the image's `widths`, or of any width cached in either scheme, are: moved in,
+    * dropped or failed. At once if none is. A miss waits for them before it looks for a cached source.
+    */
+  private[services] def writesSettled(image: Image, widths: Seq[Int]): Future[Unit] = {
+    val pending = (widths ++ anySchemeWidths(image)).distinct.flatMap { px =>
+      registry.get(localFile(image, px).getAbsolutePath) match {
+        case claim: Claim if !claim.settled.isCompleted => Some(claim.settled.future)
+        case _                                          => None
+      }
     }
+    pending.foldLeft(Future.unit)((all, one) => all.flatMap(_ => one)(ExecutionContext.parasitic))
   }
 
   /** The narrowest cached size of the image, of either scheme ([[cachedWidths]], [[standardCachedWidths]]), no
@@ -251,9 +474,22 @@ class LocalImageCacheService(
 
   /** The narrowest of [[localSourceFiles]] that can be read, decoded. None if none can. */
   private def localSource(image: Image, widths: Seq[Int], atLeast: Int = 0): Option[(Int, BufferedImage)] =
-    localSourceFiles(image, widths, atLeast).flatMap { case (px, file) =>
-      Try(ImageIO.read(file)).toOption.flatMap(Option(_)).map(px -> _)
+    decodedFirst(localSourceFiles(image, widths, atLeast))
+
+  /** The first of `files` (width, file) that can be read, decoded. None if none can. */
+  private def decodedFirst(files: IterableOnce[(Int, File)]): Option[(Int, BufferedImage)] =
+    files.iterator.flatMap { case (px, file) =>
+      Try(readImage(file)).toOption.flatMap(Option(_)).map(px -> _)
     }.nextOption()
+
+  /** A miss has scaled its cached source and lets it go: with [[readImage]], a spec counts the sources held at once. */
+  private[services] def sourceLetGo(): Unit = ()
+
+  /** A sharer of a download starts scaling its decoded source ([[Flight.scaled]]); [[sourceLetGo]] once it is done. */
+  private[services] def sourceTaken(): Unit = ()
+
+  /** A cached file, decoded ([[localSource]]); null if it can't be (`ImageIO.read`). A spec sees where it runs. */
+  private[services] def readImage(file: File): BufferedImage = ImageIO.read(file)
 
   /** Deletes the image's cached sizes, as of a version of the file that Commons has
     * replaced ([[FileCheck.Changed]]): under the same url, they would be served instead of
@@ -318,16 +554,16 @@ class LocalImageCacheService(
     * claims a width already on disk too, so a width may be written again once, from a wider source.
     */
   def scaledFromDisk(image: Image, px: Int): Future[Option[Array[Byte]]] =
-    Future {
+    // decoded, scaled and encoded in one task on the decode pool, as a miss's source ([[scaleAndAnswer]])
+    onDecodePool[Option[Array[Byte]]] { answer =>
       val evictionsAtRead = evictionCount(image) // before the source is read
-      widthsOnDisk(image).iterator.filter(_ >= px).flatMap { w =>
-        Try(ImageIO.read(localFile(image, w))).toOption.flatMap(Option(_)).map(img => (w, img, evictionsAtRead))
-      }.nextOption()
-    }.map(_.map { case (sourcePx, img, evictionsAtRead) =>
-      val requested = Try(saveResized(image, img, sourcePx, Some(px), Some(evictionsAtRead), Some(missWidths(image, px))))
-        .toOption.flatMap(_.requested)
-      jpegBytes(requested.getOrElse(scale(img, px)))
-    })
+      decodedFirst(widthsOnDisk(image).iterator.filter(_ >= px).map(w => w -> localFile(image, w))) match {
+        case None                  => answer(None)
+        case Some((sourcePx, img)) =>
+          try scaleAndAnswer(image, img, sourcePx, px, evictionsAtRead, Some(missWidths(image, px)))(b => answer(Some(b)))
+          finally sourceLetGo()
+      }
+    }
 
   /** [[widthsOnDisk]] of each of the files deleted on Commons among `files`, by page id: one directory listed per
     * file deleted, none for the others. Only those narrower than the file (unless only thumbnails show it,
@@ -580,14 +816,16 @@ class LocalImageCacheService(
 
   /** Fills the widths `widthsOf` gives each of `images` (narrowest first, each narrower than the file), those it lacks,
     * once the registry is read: of the files [[switchCost]] counts (a Commons file of known size), those with a cached
-    * width wide enough first, scaled here, then the others downloaded, at most [[ratePerSec]] a second, as a "Download
-    * images locally" run. A file whose thumbnail Wikimedia doesn't have is checked on Commons as that run checks it
+    * width wide enough first, scaled here, then the others downloaded through the [[downloadGate]], as a "Download images
+    * locally" run. A file whose thumbnail Wikimedia doesn't have is checked on Commons as that run checks it
     * ([[afterFailedDownload]]): a renamed one filled under its new name, a deleted one marked so; any other failure
     * is counted, not thrown, and logged with `logLabel` (the job's ids). The switch's steps and the paced prefetch's
     * ([[services.ThumbSwitchHandler]], [[services.ThumbPrefetchHandler]]).
     *
     * One fill runs at a time, over all its callers ([[fillLane]]): the next starts once the one before has ended, a
-    * stopped one's download under way included, so that the fills together download at most [[ratePerSec]] a second.
+    * stopped one's download under way included. The rate is the [[downloadGate]]'s, which every download from Wikimedia
+    * waits for: the fills, "Download images locally" and the gallery's misses download at most [[ratePerSec]] a second
+    * together, the misses first.
     *
     * @return the run: its counts once it ends, and its [[FillRun.stop]], which ends it at the next file (a download
     *         under way finishes): a step that gives up on it stops it, so that a retried step's run is the only one
@@ -604,7 +842,7 @@ class LocalImageCacheService(
       val (scaled, downloaded) = (new AtomicInteger, new AtomicInteger)
       val failures = new FailureCounts
       Source(local.map(_ -> scaled))
-        .concat(Source(remote.map(_ -> downloaded)).throttle(ratePerSec, 1.second))
+        .concat(Source(remote.map(_ -> downloaded))) // paced by the gate, as every download
         .via(switch.flow)
         .mapAsyncUnordered(parallelism) { case (image, counter) =>
           downloadAndResizeTo(image, widthsOf(image), isStopped).map(_ => counter.incrementAndGet(): Unit)
@@ -687,10 +925,10 @@ class LocalImageCacheService(
 
       update(_ => mkProgress(0, running = true))
 
-      // Those scaled from a cached size don't ask Wikimedia: first, and not throttled.
+      // Those scaled from a cached size don't ask Wikimedia: first; the downloads are paced by the gate.
       val (local, remote) = toDownload.partition(image => localSourceFile(image, filledWidths(image, sizes)).isDefined)
       Source(local)
-        .concat(Source(remote).throttle(ratePerSec, 1.second))
+        .concat(Source(remote))
         .mapAsyncUnordered(parallelism) { image =>
           downloadAndResize(image, sizes)
             .recoverWith { case ex => afterFailedDownload(image, filledWidths(_, sizes), ex, counts) }
@@ -729,7 +967,9 @@ class LocalImageCacheService(
       logger.warn(s"${logLabel.fold("")(_ + " ")}Failed to cache ${q(image.title)}: ${q(String.valueOf(e.getMessage))}")
       counts.errors.incrementAndGet()
     }
-    checkOnCommons(image, ex)
+    // a stopped run's download that never asked: no error, nothing to check
+    if (ex.isInstanceOf[StoppedWhileWaiting]) Future.unit
+    else checkOnCommons(image, ex)
       .flatMap {
         // a stopped run downloads nothing more; a re-uploaded file's old thumbnails are dropped all the same, as the
         // check has stored its new size: kept, they would pass for the new file's
@@ -876,19 +1116,30 @@ class LocalImageCacheService(
 
   /** Downloads a URL, retrying on 429 with exponential backoff + jitter.
     * Respects the Retry-After header if present. Gives up after maxAttempts, or when `stopped` says so at a retry
-    * (a [[FillRun]] stopped while it waited): None then.
+    * (a [[FillRun]] stopped while it waited): None then; one stopped while it waited for the gate fails with
+    * [[StoppedWhileWaiting]], having asked nothing.
     * None on another failed status, but a 404: [[ThumbnailNotFound]].
+    *
+    * Each attempt waits for the [[downloadGate]] at `priority` (a 429's retry too, so it counts against the limit) and holds
+    * its slot until the answer's body is read. A miss has one deadline for all its waits, at the gate and before its
+    * retries ([[DownloadGate.miss]]): past it, a wait for the gate fails with [[DownloadGate.WaitedTooLong]], and a
+    * retry that would start past it is not made (None). A request under way finishes (its own 60 s limit).
     */
   private[services] def downloadWithRetry(url: String, attempt: Int,
-      stopped: () => Boolean = NotStopped): Future[Option[Array[Byte]]] =
+      stopped: () => Boolean = NotStopped,
+      priority: DownloadGate.Priority = DownloadGate.Background): Future[Option[Array[Byte]]] =
     if (!fetchable(url)) {
       // P9: only from Wikimedia's upload host (wikiBaseUrl); the url is not logged, only its host
       logger.warn(s"image_fetch_refused host=${Try(Uri(url).authority.host.address()).getOrElse("?")}")
       Future.failed(new IllegalArgumentException("Not a Wikimedia upload url"))
     } else
-      Http()
-        // a redirect is not followed (singleRequest never does): another host's answer is a failure
-        .singleRequest(HttpRequest(uri = url, headers = List(userAgent)))
+      downloadGate(priority)(
+        if (stopped()) Future.failed(new StoppedWhileWaiting)
+        // read in full while it holds the gate's slot: a 200's body, a 429's or another status's short one
+        else Http()
+          // a redirect is not followed (singleRequest never does): another host's answer is a failure
+          .singleRequest(HttpRequest(uri = url, headers = List(userAgent)))
+          .flatMap(readInFull))
         .flatMap {
           case HttpResponse(StatusCodes.OK, _, entity, _) =>
             entity.toStrict(60.seconds).map(e => Some(e.data.toArray))
@@ -901,9 +1152,16 @@ class LocalImageCacheService(
                 Future.successful(None)
               } else {
                 val delay = retryDelay(respHeaders, attempt)
-                logger.info(
-                  s"429 on attempt $attempt for ${q(url)}, retrying in ${delay.toSeconds}s: ${q(body.take(500))}")
-                after(delay)(if (stopped()) Future.successful(None) else downloadWithRetry(url, attempt + 1, stopped))
+                if (downloadGate.pastDeadline(priority, delay)) {
+                  // a miss whose retry would start past its deadline gives up now (a Retry-After capped by it)
+                  logger.info(s"Giving up on ${q(url)} after $attempt attempts (429): its retry would wait $delay")
+                  Future.successful(None)
+                } else {
+                  logger.info(
+                    s"429 on attempt $attempt for ${q(url)}, retrying in ${delay.toSeconds}s: ${q(body.take(500))}")
+                  after(delay)(
+                    if (stopped()) Future.successful(None) else downloadWithRetry(url, attempt + 1, stopped, priority))
+                }
               }
             }
 
@@ -917,6 +1175,14 @@ class LocalImageCacheService(
             logger.warn(s"HTTP ${resp.status} for ${q(url)}")
             Future.successful(None)
         }
+
+  /** `response` with its body read in full; another status than 200 keeps its meaning (a 404's [[ThumbnailNotFound]],
+    * a 429's `Retry-After`) if its body can't be read, without the body.
+    */
+  private[services] def readInFull(response: HttpResponse): Future[HttpResponse] =
+    response.toStrict(60.seconds).recover {
+      case NonFatal(_) if response.status != StatusCodes.OK => response.withEntity(HttpEntity.Empty)
+    }(ExecutionContext.parasitic)
 
   /** Whether `url` is on [[wikiBaseUrl]]'s host (scheme, host and port the same), where every
     * thumbnail and original is fetched from: `https://upload.wikimedia.org` (P9). A url stored
@@ -954,6 +1220,10 @@ class LocalImageCacheService(
     * @param requestedPx     if Some(px), returns the BufferedImage for that width if generated
     * @param evictionsAtRead the image's [[evictionCount]] when `sourceImg` was read; if None, now
     * @param widths          the sizes to cache, of one scheme; if None, the legacy ones ([[cachedWidths]])
+    * @param writeOn         where the writes run: a miss's as tasks of their own on the decode pool
+    * @param heldSource      a write of this image itself (a width the source has already, [[cascadeScale]]) is not
+    *                        given to `writeOn` but left to [[Resized.writeHeld]], so that the source is never held by
+    *                        a task waiting in `writeOn`'s queue
     * @return the image for the requested width if it was generated, and the writes
     */
   private[services] def saveResized(
@@ -962,7 +1232,9 @@ class LocalImageCacheService(
       sourcePx: Int,
       requestedPx: Option[Int] = None,
       evictionsAtRead: Option[Long] = None,
-      widths: Option[Seq[Int]] = None
+      widths: Option[Seq[Int]] = None,
+      writeOn: ExecutionContext = ec,
+      heldSource: Option[BufferedImage] = None
   ): Resized = {
     val startedUnder = evictionsAtRead.getOrElse(evictionCount(image))
     val toGenerate = widths.getOrElse(cachedWidths(image))
@@ -972,21 +1244,53 @@ class LocalImageCacheService(
 
     val results = cascadeScale(sourceImg, toGenerate)
 
-    val writes = results.flatMap { case (px, img) =>
-      val file = localFile(image, px)
-      claim(file).map { own =>
-        file.getParentFile.mkdirs()
-        Future(write(img, file, own, startedUnder)).transform {
-          case done @ Success(_)    => done
-          case failed @ Failure(ex) =>
-            logger.warn(s"Failed to write ${q(file.getName)}: ${q(String.valueOf(ex.getMessage))}")
-            registry.remove(file.getAbsolutePath, own) // only its own claim: not a later write's
-            failed
+    // the held writes: each one's write, and the release of its claim if it is not run
+    val held = ArrayBuffer.empty[(() => Unit, () => Unit)]
+    val writes = ArrayBuffer.empty[Future[Unit]]
+    var taking: Option[(File, Claim)] = None // a claim taken and not yet given to its write
+    try results.foreach { case (px, img) =>
+        val file = localFile(image, px)
+        claim(file).foreach { own =>
+          taking = Some(file -> own)
+          file.getParentFile.mkdirs()
+          val written =
+            if (heldSource.exists(_ eq img)) {
+              val done = Promise[Unit]()
+              held += ((() => failing(done)(done.trySuccess(write(img, file, own, startedUnder)): Unit),
+                () => { release(file, own); done.tryFailure(new NotWritten(file.getName)): Unit }))
+              done.future
+            } else task(writeOn)(write(img, file, own, startedUnder))
+          writes += written.transform { result =>
+            result.failed.foreach { ex =>
+              logger.warn(s"Failed to write ${q(file.getName)}: ${q(String.valueOf(ex.getMessage))}")
+            }
+            result
+          }(ExecutionContext.parasitic)
+          taking = None
         }
       }
+    catch {
+      case ex: Throwable => // its claims released, or the writes of a miss after this one would wait for them
+        taking.foreach { case (file, own) => release(file, own) }
+        held.foreach(_._2())
+        throw ex
     }
 
-    Resized(requestedPx.flatMap(rpx => results.find(_._1 == rpx).map(_._2)), allDone(writes))
+    Resized(requestedPx.flatMap(rpx => results.find(_._1 == rpx).map(_._2)), allDone(writes.toSeq),
+      writeHeld = () => {
+        val rest = held.iterator
+        try rest.foreach(_._1())
+        finally rest.foreach(_._2()) // those after one that threw
+      },
+      releaseHeld = () => held.foreach(_._2()))
+  }
+
+  /** A write's claim of `file` let go: removed from [[registry]] unless the write moved its file in (replaced by
+    * [[Cached]]) or a later write's claim replaced it, and settled ([[writesSettled]]).
+    */
+  private def release(file: File, own: Claim): Unit = {
+    registry.remove(file.getAbsolutePath, own)
+    own.settled.trySuccess(()): Unit
   }
 
   /** A new claim of `file` for a write ([[saveResized]]); none if it is cached and on disk, or another write has
@@ -1006,26 +1310,25 @@ class LocalImageCacheService(
     * directory, or this instance's own lookups) never sees a partial JPEG; unless the image was evicted since
     * `startedUnder`: then drops it.
     */
-  private def write(img: BufferedImage, file: File, own: Claim, startedUnder: Long): Unit = {
-    val dir = file.getParentFile
-    val tmp = File.createTempFile(".tmp-", ".jpg", dir)
+  private def write(img: BufferedImage, file: File, own: Claim, startedUnder: Long): Unit =
     try {
-      writeJpeg(img, tmp)
-      dirLock(dir).synchronized {
-        if (evictionCount(dir) == startedUnder) {
-          Files.move(tmp.toPath, file.toPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-          registry.replace(file.getAbsolutePath, own, Cached)
-        } else {
-          tmp.delete()
-          registry.remove(file.getAbsolutePath, own)
+      writing(file)
+      val dir = file.getParentFile
+      val tmp = File.createTempFile(".tmp-", ".jpg", dir)
+      try {
+        writeJpeg(img, tmp)
+        dirLock(dir).synchronized {
+          if (evictionCount(dir) == startedUnder) {
+            Files.move(tmp.toPath, file.toPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            registry.replace(file.getAbsolutePath, own, Cached)
+          } else tmp.delete()
         }
+      } catch {
+        case ex: Throwable =>
+          tmp.delete()
+          throw ex
       }
-    } catch {
-      case ex: Throwable =>
-        tmp.delete()
-        throw ex
-    }
-  }
+    } finally release(file, own) // whatever it ended in, a fatal error too: else a miss on the file would wait for it
 
   /** Done when all `writes` are, failed with the first failure if one failed. */
   private def allDone(writes: Seq[Future[Unit]]): Future[Unit] =
@@ -1133,7 +1436,16 @@ object LocalImageCacheService {
     * @param requested the image at the requested width, if generated
     * @param written   the writes, done when all are, failed if one failed
     */
-  private[services] final case class Resized(requested: Option[BufferedImage], written: Future[Unit])
+  /** @param writeHeld   runs the writes [[LocalImageCacheService.saveResized]] held back (its `heldSource`), on the
+    *                    caller's thread: the caller runs it once it is done with the source's other work, also if that
+    *                    failed, or their claims stay
+    * @param releaseHeld releases the claims of the held writes instead, if they are not to be run
+    */
+  private[services] final case class Resized(requested: Option[BufferedImage], written: Future[Unit],
+      writeHeld: () => Unit = () => (), releaseHeld: () => Unit = () => ())
+
+  /** A held write ([[LocalImageCacheService.saveResized]]'s `heldSource`) whose claim was released without its run. */
+  final class NotWritten(name: String) extends Exception(s"Not written: $name")
 
   /** Whether a JPEG writer takes `img`'s type: not a 16-bit grey image, nor one with alpha. */
   def jpegWritable(img: BufferedImage): Boolean =
@@ -1154,6 +1466,11 @@ object LocalImageCacheService {
     * about 4.0 GB (the own-gallery plan §9.6).
     */
   val SwitchBytesPerPixel = 0.25
+
+  /** A download whose run was stopped while it waited for the gate ([[LocalImageCacheService.downloadWithRetry]]): it
+    * asked Wikimedia nothing.
+    */
+  final class StoppedWhileWaiting extends Exception("Stopped while waiting for a Wikimedia download")
 
   /** A download nothing stops but its own end ([[LocalImageCacheService.downloadWithRetry]]'s default). */
   val NotStopped: () => Boolean = () => false
@@ -1212,6 +1529,45 @@ object LocalImageCacheService {
 
   /** What a "Download images locally" run caches: the files, at the widths of their contest's scheme. */
   private[services] final case class Download(images: Seq[Image], sizes: ThumbSizes)
+
+  /** The download gate's, the decode pool's and the downloads' settings (`wlxjury.thumbs.*`), each checked against its
+    * range: a duration without a unit (`miss-wait = 20`) reads as milliseconds, which the lower bound refuses. Read at
+    * start by `modules.AppModule`, so a bad one fails the start.
+    */
+  final case class Limits(fetches: Int, missWait: FiniteDuration, missQueue: Int, decoders: Int,
+      ratePerSecond: Int = 10, maxAttempts: Int = 3)
+
+  object Limits {
+    def from(config: Configuration): Limits = {
+      val limits = Limits(
+        fetches = config.getOptional[Int]("wlxjury.thumbs.fetches").getOrElse(3),
+        missWait = config.getOptional[FiniteDuration]("wlxjury.thumbs.miss-wait").getOrElse(20.seconds),
+        missQueue = config.getOptional[Int]("wlxjury.thumbs.miss-queue").getOrElse(100),
+        decoders = config.getOptional[Int]("wlxjury.thumbs.decoders").getOrElse(4),
+        ratePerSecond = config.getOptional[Int]("wlxjury.thumbs.rate-per-second").getOrElse(10),
+        maxAttempts = config.getOptional[Int]("wlxjury.thumbs.max-attempts").getOrElse(3)
+      )
+      require(limits.fetches >= 1 && limits.fetches <= 16,
+        s"wlxjury.thumbs.fetches must be from 1 to 16, not ${limits.fetches}")
+      require(limits.missWait >= 1.second && limits.missWait <= 5.minutes,
+        s"wlxjury.thumbs.miss-wait must be from 1 second to 5 minutes, with its unit (20 seconds), not ${limits.missWait}")
+      require(limits.missQueue >= 1 && limits.missQueue <= 10000,
+        s"wlxjury.thumbs.miss-queue must be from 1 to 10000, not ${limits.missQueue}")
+      require(limits.decoders >= 1 && limits.decoders <= 16,
+        s"wlxjury.thumbs.decoders must be from 1 to 16, not ${limits.decoders}")
+      require(limits.ratePerSecond >= 1 && limits.ratePerSecond <= 100,
+        s"wlxjury.thumbs.rate-per-second must be from 1 to 100, not ${limits.ratePerSecond}")
+      require(limits.maxAttempts >= 1 && limits.maxAttempts <= 10,
+        s"wlxjury.thumbs.max-attempts must be from 1 to 10, not ${limits.maxAttempts}")
+      limits
+    }
+  }
+
+  /** The name of the threads that decode and scale a miss's source ([[LocalImageCacheService.fetchAndCacheAll]]). */
+  val DecodeThreadPrefix = "thumb-decode-"
+
+  /** A thread of `cache`'s decode pool. */
+  private final class DecodeThread(val cache: AnyRef, task: Runnable, name: String) extends Thread(task, name)
 
   /** What Wikimedia serves for the image: `px` wide, at `url`, the file itself or not. */
   private final case class WikimediaSource(px: Int, url: Option[String], original: Boolean)

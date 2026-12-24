@@ -21,10 +21,10 @@ final class NoLiveThumbnails @Inject() (config: Configuration, actorSystem: Acto
 ) extends LocalImageCacheService(config, actorSystem, Some(fileCheck)) {
 
   override private[services] def downloadWithRetry(url: String, attempt: Int,
-      stopped: () => Boolean): Future[Option[Array[Byte]]] =
+      stopped: () => Boolean, priority: DownloadGate.Priority): Future[Option[Array[Byte]]] =
     if (NoLiveThumbnails.wikimedia(url) && !LiveWikimedia.allowed)
       Future.failed(LiveWikimedia.refusal("Thumbnails", "download"))
-    else super.downloadWithRetry(url, attempt, stopped)
+    else super.downloadWithRetry(url, attempt, stopped, priority)
 
   /** A download of `url`, its first attempt: `testkit.SharedWikimediaSpec`'s look at the refusal. */
   def download(url: String): Future[Option[Array[Byte]]] = downloadWithRetry(url, 1)

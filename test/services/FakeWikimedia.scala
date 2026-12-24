@@ -13,9 +13,10 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
-import scala.concurrent.{Await, ExecutionContext}
+import scala.concurrent.{Await, ExecutionContext, Future, Promise, blocking}
 
 /** Wikimedia for specs: a local server that has only the files named `New_…`, and the
   * thumbnails (not the originals) of those named `Reuploaded_…`, answers 500 for those named
@@ -74,6 +75,28 @@ trait FakeWikimedia {
   def reuploaded(image: Image): Image = image.copy(width = 8000, height = 6000, size = Some(5000000))
 
   /** An empty thumbnail cache that downloads from this Wikimedia, once per file. */
+  /** A cache over this Wikimedia ([[thumbsConfig]]) that holds the download of `image`'s file until its third fill
+    * starts: a fill of it (the first) holds the fill lane until a job's step (the second) has waited for the lane for its
+    * whole time and the job runs the step again (the third). The future: that third fill started.
+    */
+  def holdingDownload(image: Image): (LocalImageCacheService, Future[Unit]) = {
+    val name = image.title.stripPrefix("File:").replace(' ', '_')
+    val letGo = Promise[Unit]()
+    val fills = new AtomicInteger
+    val cache = new LocalImageCacheService(thumbsConfig(), system) {
+      override def fill(images: Seq[Image], widthsOf: Image => Seq[Int], logLabel: String)
+          : LocalImageCacheService.FillRun = {
+        if (fills.incrementAndGet() == 3) letGo.trySuccess(())
+        super.fill(images, widthsOf, logLabel)
+      }
+      override private[services] def downloadWithRetry(url: String, attempt: Int, stopped: () => Boolean,
+          priority: DownloadGate.Priority): Future[Option[Array[Byte]]] =
+        if (url.contains(name)) letGo.future.flatMap(_ => super.downloadWithRetry(url, attempt, stopped, priority))
+        else super.downloadWithRetry(url, attempt, stopped, priority)
+    }
+    (cache, letGo.future)
+  }
+
   def thumbsConfig(): Configuration = {
     val dir = Files.createTempDirectory("thumbs").toFile
     dir.deleteOnExit()

@@ -9,6 +9,7 @@ import org.scalawiki.MwBot
 import play.api.inject.ApplicationLifecycle
 import play.api.{Configuration, Environment, Logging}
 import services.CriteriaSwitch
+import services.LocalImageCacheService
 import services.PasswordHasher
 import services.imports.{
   AnonymousBots,
@@ -60,6 +61,11 @@ class AppModule(environment: Environment, configuration: Configuration)
     // an invalid jobs.* setting (jobs.statusPollInterval's bounds) fails the start before the migrations run, not
     // only when the scheduler is made (JobSchedulerProvider reads the same settings again)
     JobScheduler.Settings.from(configuration)
+
+    // an invalid wlxjury.thumbs.* setting of the download gate, the decode pool or the downloads (fetches, miss-wait,
+    // miss-queue, decoders, rate-per-second, max-attempts) fails the start, not the first thumbnail (the cache reads
+    // the same settings again)
+    LocalImageCacheService.Limits.from(configuration)
 
     // an invalid bcrypt.* setting fails the start, not the first sign-in
     PasswordHasher.Settings.from(configuration.underlying)

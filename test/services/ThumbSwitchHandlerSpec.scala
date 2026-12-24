@@ -141,20 +141,20 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
     }
 
     "wait for the fill lane without failing: a step behind another fill for longer than its time runs again" in {
-      // two downloads a second: the fill ahead's six files take about 2.5 s, the step's time is 0.8 s (some waits,
-      // fewer than fail it)
-      val cache = new LocalImageCacheService(
-        Configuration("wlxjury.thumbs.rate-per-second" -> 2).withFallback(thumbsConfig()), system)
       val (contestId, admin, Seq(file)) = contestOf("New_queued")
-      val (_, _, ahead) = contestOf((1 to 6).map(n => s"New_ahead$n"): _*)
+      val (_, _, ahead) = contestOf((1 to 2).map(n => s"New_ahead$n"): _*)
+      // the fill ahead holds the lane until its last download is let go: once the step has waited for the lane once
+      val (cache, letGo) = holdingDownload(ahead.last)
       val run = cache.fillStandard(ahead, "spec")
-      val job = switched(cache, contestId, admin, 800.millis)
+      // a step's time long for its own fill, which no longer shares it with a fill ahead's downloads
+      val job = switched(cache, contestId, admin, 3.seconds)
       val counts = Await.result(run.done, 30.seconds)
       val order = wikimediaRequests.asScala.toSeq
       val name = file.title.stripPrefix("File:").replace(' ', '_')
-      (job.isDone must beTrue) and (ContestJuryJdbc.thumbSizes(contestId) === ThumbSizes.Standard) and
+      (letGo.isCompleted must beTrue) and (job.isDone must beTrue) and
+        (ContestJuryJdbc.thumbSizes(contestId) === ThumbSizes.Standard) and
         (ThumbSwitchHandler.stateOf(job).laneWaits === 0) and
-        (counts.downloaded === 6) and (asked(file) must beGreaterThan(0)) and
+        (counts.downloaded === 2) and (asked(file) must beGreaterThan(0)) and
         (order.lastIndexWhere(r => ahead.exists(i => r.contains(i.title.stripPrefix("File:").replace(' ', '_')))) must
           beLessThan(order.indexWhere(_.contains(name))))
     }

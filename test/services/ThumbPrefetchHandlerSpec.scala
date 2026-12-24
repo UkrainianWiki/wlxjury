@@ -179,21 +179,21 @@ class ThumbPrefetchHandlerSpec extends ScopedDbSpec with FakeWikimedia with Afte
     }
 
     "wait for the fill lane without failing: a step behind another fill for longer than its time runs again" in {
-      // two downloads a second: the fill ahead's six files take about 2.5 s, the step's time is 0.8 s (some waits,
-      // fewer than fail it)
-      val cache = new LocalImageCacheService(
-        Configuration("wlxjury.thumbs.rate-per-second" -> 2).withFallback(thumbsConfig()), system)
       val (round, Seq(file), Seq(juror)) = roundOf(ThumbSizes.Standard, Seq("New_behind"), 1)
       ScreenProfileJdbc.save(juror.getId, ScreenProfile(2, "laptop"))
       give(round, juror, file)
       val tag = Unique.tag()
-      val ahead = Unique.pageIds(6).zipWithIndex.map { case (id, n) => image(id, s"New_ahead${n}_$tag") }
+      val ahead = Unique.pageIds(2).zipWithIndex.map { case (id, n) => image(id, s"New_ahead${n}_$tag") }
+      // the fill ahead holds the lane until its last download is let go: once the step has waited for the lane once
+      val (cache, letGo) = holdingDownload(ahead.last)
       val run = cache.fill(ahead, ThumbPrefetchHandler.widths(_, 1), "spec")
-      val job = prefetched(cache, round, Seq(juror), timeout = 800.millis)
+      // a step's time long for its own fill, which no longer shares it with a fill ahead's downloads
+      val job = prefetched(cache, round, Seq(juror), timeout = 3.seconds)
       val counts = Await.result(run.done, 30.seconds)
       val order = wikimediaRequests.asScala.toSeq
       val name = file.title.stripPrefix("File:").replace(' ', '_')
-      (job.map(_.status) must beSome(JobStatus.Done)) and (counts.downloaded === 6) and
+      (letGo.isCompleted must beTrue) and (job.map(_.status) must beSome(JobStatus.Done)) and
+        (counts.downloaded === 2) and
         // the waits counted again from 0 once a step filled
         (job.map(ThumbPrefetchHandler.stateOf(_).laneWaits) must beSome(0)) and (askedAt(file) === Seq(960)) and
         (order.lastIndexWhere(_.contains(s"New_ahead")) must beLessThan(order.indexWhere(_.contains(name))))
