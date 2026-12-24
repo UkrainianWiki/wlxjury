@@ -283,9 +283,12 @@ abandoned miss leaves only so. The settings are checked at start (`Limits`: a `m
 milliseconds and is refused). A fill stopped while its download waits asks nothing. The lane stays: one fill at a time.
 Measured (the own-gallery plan §9.3): a burst from one browser shows no improvement, since Chromium's 6 connections keep
 the misses at the server under what the gate holds back, and Wikimedia's 429s stayed; what the gate gives is one limit
-over every source and a bounded wait for each miss. With the deadline, a miss whose 429 retry would pass it goes to
-Wikimedia at once: in its run 20 of 104 misses did, at 11–17 s, where 7 had given up after three 429s at up to 35 s.
-`MaxAllowedPx`
+over every source and a bounded wait for each miss. Three runs each against master (plan §9.3, "Three runs each"):
+the server's 90th percentile of slow misses falls from about 25 s to about 15 s, since a miss that meets a 429 goes to
+Wikimedia at its deadline; the longest wait is not down (31–41 s against 28–35 s: the deadline doesn't bound a
+download under way, the decode pool's queue or the wait for another miss's writes); more misses take over 1 s (68–87
+of 104 against 52–67), a 24-tile burst's median is slower (15.7–18.8 s against 12.7–14.1 s), and 10–12 misses go to
+Wikimedia directly against 2–6. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest

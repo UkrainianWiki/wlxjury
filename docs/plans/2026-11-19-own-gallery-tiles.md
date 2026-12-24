@@ -1063,7 +1063,9 @@ boxes, not the page. Since #552 the misses of one file share one download (§1.2
 still fetch at once, and nothing paces them in the proxy (the download runs' `rate-per-second`
 does not apply to it). *Since #611 (2026-12-24, Q24):* every download from Wikimedia waits for one gate, a few at
 a time within `rate-per-second`, the misses first and the newest first, each miss given up 20 s after it started
-(§9.8 item 2). Measured, it shows no improvement in a burst from one browser (§9.3).
+(§9.8 item 2). Measured over three runs each (§9.3): a shorter slow tail at the server (its 90th percentile of slow
+misses about 15 s against 25 s), but not a shorter longest wait, more misses over 1 s, a slower median in a 24-tile
+burst and more tiles loaded from Wikimedia directly.
 
 - G-0 (c) measures a cold, fast scroll. Measured (§9.3): no tile hung for good, but a batch of
   80 cold tiles took 2 minutes and some misses gave up on 429; the proposal on Q24 is in §9.8.
@@ -1964,13 +1966,10 @@ so that each met files the proxy hadn't cached:
 - The server's timing log, of the 104 thumbnail requests of each run: before, 97 answered 200 and 7 redirected to
   Wikimedia after three 429s; 51 took over 1 s (median 13.5 s, 90th percentile 26.2 s, longest 35.0 s). After, the
   same 97 and 7; 49 over 1 s (median 12.6 s, 90th percentile 26.9 s, longest 29.2 s). No miss waited out its 20 s.
-  After the review: 83 answered 200, 20 redirected to Wikimedia and 1 was a 404 (a file whose 960 px thumbnail
-  Wikimedia doesn't have: the 80's one failure); 78 over 1 s (median 12.2 s, 90th percentile 14.3 s, longest
-  24.9 s). The 20 redirects came at 11–17 s: misses that met a 429 whose retry would start past their 20 s deadline
-  went to Wikimedia at once, where before they retried and gave up after three 429s at up to 35 s. Fewer long waits,
-  for more tiles loaded from Wikimedia directly; the 24's slower median is within one run's spread (its first tile
-  alone took 1.5 s).
-- **No change a burst from one browser can show**, but the last of 80 (134 s, then 111 s; one run each). Chromium
+  After the first review: 83 answered 200, 20 redirected to Wikimedia and 1 was a 404 (a file whose 960 px
+  thumbnail Wikimedia doesn't have: the 80's one failure); 78 over 1 s (median 12.2 s, 90th percentile 14.3 s,
+  longest 24.9 s). One run of each state can't tell a change from the run's own spread; the three runs below can.
+- The first two runs: no change a burst from one browser can show, but the last of 80 (134 s, then 111 s). Chromium
   opens 6 HTTP/1.1 connections, so the server sees at most 6 misses at once, as in G-0: the gate holds three of them
   for a slot, and the newest-first order and the wait's bound don't come into play. They do when more misses arrive
   at once than the gate lets through: several jurors on a cold round, or a browser over HTTP/2 (whether production's
@@ -1979,6 +1978,37 @@ so that each met files the proxy hadn't cached:
   second, far below `rate-per-second`; its limit counts misses per address over time (§9.5), not the misses at once.
   What would answer it is a pause of the whole gate for a 429's `Retry-After`, not of the one download: not built
   (a proposal for the maintainer).
+
+**Three runs each, after the second review (#611, 2026-12-24).** The miss answers once its width is encoded, its
+other widths written after the answer. Master at db80ce19 (#610, the branch's base) and the branch alternating, each
+run on a fresh fixture server with an empty cache folder, `burst --sizes 24,80` at `--first-page` 900 to 1000 in steps
+of 20, so that no run met a file an earlier one had asked Wikimedia for. The median of the three runs, their range in
+brackets:
+
+| | Master | Branch |
+|---|---|---|
+| 24 at once: median tile | 13.0 s (12.7–14.1) | 15.9 s (15.7–18.8) |
+| 24 at once: last tile | 28.4 s (28.2–33.6) | 35.1 s (30.2–45.7) |
+| 80 at once: median tile | 54.4 s (52.6–55.6) | 48.2 s (43.2–57.8) |
+| 80 at once: last tile | 115.3 s (107.7–116.0) | 108.2 s (101.8–120.8) |
+| Failed tiles | 0, 1, 0 (the 1 a 404) | 0, 0, 0 |
+| Server: thumbnail requests over 1 s, of 104 | 58 (52–67) | 71 (68–87) |
+| Server: 90th percentile of those | 25.4 s (24.5–25.7) | 15.1 s (14.7–15.3) |
+| Server: longest | 29.0 s (28.0–34.6) | 31.6 s (30.9–40.5) |
+| Server: redirected to Wikimedia | 3 (2–6), at 23–26 s | 11 (10–12), at 11–20 s |
+
+- **What the branch buys:** the slow tail at the server is shorter. The 90th percentile of the slow misses falls from
+  about 25 s to about 15 s, since a miss that meets a 429 goes to Wikimedia at its 20 s deadline (at 11–20 s) instead
+  of after its third 429 (23–26 s).
+- **The longest wait is not down:** 31–41 s against 28–35 s. The deadline bounds a miss's waits for the gate and a
+  retry's start, not a download already under way (its own 60 s limit), the decode pool's queue or the wait for
+  another miss's writes.
+- **More misses over 1 s** (68–87 against 52–67), and **the 24's median tile is slower in all three runs** (15.7–18.8 s
+  against 12.7–14.1 s, the ranges apart). The 80's median and last tiles overlap master's.
+- **More tiles from Wikimedia directly:** 10–12 misses redirected a run against 2–6.
+- Not measured apart, so a guess: the slower 24 is the decode pool. Its 2 threads now do every miss's decode, scale,
+  encode and writes, which ran on Play's default context on master. Proposal for the maintainer: the same three runs
+  with `wlxjury.thumbs.decoders` 4 (about 192 MB of decoded sources at most) before choosing the default.
 
 ### 9.4 (d) Bytes per page
 
