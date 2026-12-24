@@ -104,7 +104,7 @@ What each outcome changes (`flight-default`, one PR, with testing §8.5, workflo
 | Step | Label | What its PR shows |
 |---|---|---|
 | **Done 2026-12-23 in #585:** CI run 51410343507 of master `40205f7f`, 548 rows (321 changed), three warm-up rows set from runs where those specs ran later; the forks' expected times 218, 218, 218 s → 210, 210, 210 s at 3 (the old groups in the new times 201, 201, 227 s) and 131 → 126 s at 5 (the old groups 102–161 s); the serial share 40.8 %. With the new groups a fork ran out of heap: `SerialGroupSpec`'s and `ExamplesAtOnceSpec`'s class scans were held JVM-wide (about 120 MB to the fork's end), now held by each spec. **Open:** `SerialGroupSpec` takes 31–37 s in CI (3–9 s before 2026-12-23) and needs about 260 MB live while it runs, at a 384m heap: a follow-up. **Done 2026-12-24 in #590** (`serial-guard-cost`): one copy of each name and reference of the class reads, each method's steps and hits found once, no test class loaded to find the specs; the verdicts dumped before and after, no difference; alone in one fork 7–13 s → 3–4 s and about 165 → 75 MB live; after the 90 specs before it in its fork of 3, 22–38 s (37 full collections of a full heap) → 4–6 s. Its row in the durations file waits for the next refresh. **Done 2026-12-24 in #595** (`durations-touchup`): `SerialGroupSpec` 31.4 → 7.0 s and `ExamplesAtOnceSpec` 7.0 → 5.4 s from master's CI run 51455834586 of `b7d61474`, nothing else; the forks' expected times 210 → 201 s each at 3, 126 → 121 s at 5. Refresh the durations file from master's latest green CI run (its `test-reports` artifact, testing §8.5), the warm-up rows named in the PR | `durations-refresh` | the file's specs against the compiled ones; the three forks' expected times before and after |
-| the A/B: results as a subsection of the test-cost plan's §12, with a decision for the maintainer | `specs-ab` | the 18 runs and the pool runs (medians, spreads, gains), failures only in one side with their causes, memory, CI's cells |
+| **Done 2026-12-24 in #599:** the results in the test-cost plan's §12 ("The full-suite A/B of specs in flight"): 4 in flight −28.0 % at 3 forks (286 → 206 s) and −24.4 % at 5 (225 → 170 s; −10.6 % on master after #596), 1 fork at 8 in flight +14.5 % at the 384m heap (−5 % at 768m); the failures seen only in flight fixed in #596 and #598, one distribution failure at 8 in flight open; CI's cells within CI's noise; recommended: 4 in flight for local runs of 3 or more forks that aren't recycled, with `balance-serial`. The A/B: results as a subsection of the test-cost plan's §12, with a decision for the maintainer | `specs-ab` | the 18 runs and the pool runs (medians, spreads, gains), failures only in one side with their causes, memory, CI's cells |
 | the default and the balance, by the result | `flight-default`, `balance-serial` | `TestForksSpec` examples for the new rules; one full run at the new default, alone on the lock; the docs' figures |
 
 ### Decisions
@@ -119,6 +119,14 @@ What each outcome changes (`flight-default`, one PR, with testing §8.5, workflo
 - **`ab-timing`:** run the A/B now (after `durations-refresh`) or after §3's serial steps? Recommended: now. Specs in
   flight already reaches every spec (unconverted ones keep their examples in order), so the result stands; after §3,
   one pair per budget again.
+- **`flight-default`** (asked after #599's results): should local test runs with 3 or more forks run 4 specs at a
+  time per fork by default, together with the serial group spread by its own time (`balance-serial`), while CI and
+  the memory-limited runs stay as they are? **Decided 2026-12-24 (the maintainer): yes**, as #599 recommends: an
+  unset `specs-in-flight` defaults to 4 for local runs of 3 or more forks that `TestForks.plan` doesn't recycle.
+  The memory-limited runs (its recycled forks, such as 3 recycled forks at `--run-gb 6` on 12 cores) stay one spec
+  at a time even with 3 or more forks; one fork at 8 in flight waits for its own heap, a quiet timed A/B, a pool
+  run under 100 ms and the open distribution failure resolved (diagnosed and fixed, or shown to be unrelated).
+  CI keeps 3 forks, one spec at a time; `balance-serial` in the same PR.
 
 ## 2. More `ScopedAppDbSpec` packages
 
@@ -284,6 +292,10 @@ becomes most of a fork's time; the packages (5, 9, 10, 14) run beside them, one 
 **Decided 2026-12-23 (the maintainer): all as recommended.** `ab-timing`: the A/B now, after
 `durations-refresh` (and `sbt-patch`, §5's order). `packages-pr`: #489 stays open until U7 (a GitHub Packages token for
 local and agent builds) is done; merged after it.
+
+**Decided 2026-12-24 (the maintainer):** `flight-default` and `balance-serial` as #599 recommends (§1's decisions):
+4 specs in flight by default for local runs of 3 or more forks that aren't recycled, the serial group spread by its
+own time; CI and the memory-limited (recycled) runs one spec at a time, as before.
 
 **Changed 2026-12-23 (the maintainer):** §4's `saveResized` cascade from "leave recorded" to "do"; done in #587
 (R185-1 items 2, 3 and 8).
