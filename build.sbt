@@ -337,6 +337,9 @@ lazy val root =
       Gatling / scalaSource := (Test / sourceDirectory).value / "gatling" / "simulations",
       Gatling / unmanagedSourceDirectories := Seq((Gatling / scalaSource).value),
       Gatling / unmanagedResourceDirectories := Nil,
+      // The simulations one at a time in their JVM, whatever Test's specs in flight (Test / testForkedParallel,
+      // on by default in a local run of 3 forks or more), which the Gatling configuration would inherit
+      Gatling / testForkedParallel := false,
       Test / unmanagedSources := {
         val simulations = (Gatling / scalaSource).value.toPath
         (Test / unmanagedSources).value.filterNot(_.toPath.startsWith(simulations))
@@ -688,15 +691,22 @@ lazy val testForks: wlxjury.build.TestForks.Plan =
 lazy val testForkCount: Int = testForks.forks
 
 // The specs in flight in each fork (testing practices §8.5; the explicit-sessions plan's parallel-specs,
-// specs-first): -Dwlxjury.test.specs-in-flight=N on sbt's command line, read when the build loads; 1
-// unset (each fork runs its specs one after another, as before). At most the cores' number: sbt's forked
+// specs-first): -Dwlxjury.test.specs-in-flight=N on sbt's command line, read when the build loads; unset,
+// 4 in a local run of 3 forks or more that isn't recycled, else 1 (TestForks.defaultSpecsInFlight; decided
+// 2026-12-24, flight-default: CI, where CI is set, and the memory-limited runs one spec at a time); =1
+// runs each fork's specs one after another. At most the cores' number: sbt's forked
 // runner runs a JVM's specs on as many threads (project/TestForks.scala, specsInFlightOn). The forks get
 // it as the same property: testkit.SpecGate holds them to it and the serial group alone, and the shared
 // pool is specs2's threads plus 4, at least 8 (SharedTestDb.poolSize); specs2's own pool is 2N, at least 4, also at 1
 // (TestForks.specs2Threads).
+lazy val testSpecsInFlightSet: Option[String] =
+  sys.props.get(wlxjury.build.TestForks.SpecsInFlightProperty).filter(_.trim.nonEmpty)
 lazy val testSpecsInFlightAsked: Int =
-  wlxjury.build.TestForks.specsInFlight(sys.props.get(wlxjury.build.TestForks.SpecsInFlightProperty))
-    .fold(message => throw new MessageOnlyException(message), identity)
+  wlxjury.build.TestForks.specsInFlight(
+    testSpecsInFlightSet,
+    wlxjury.build.TestForks.defaultSpecsInFlight(testForks,
+      sys.env.get(wlxjury.build.TestForks.CiVariable))
+  ).fold(message => throw new MessageOnlyException(message), identity)
 lazy val testSpecsInFlight: Int =
   wlxjury.build.TestForks.specsInFlightOn(testSpecsInFlightAsked, java.lang.Runtime.getRuntime.availableProcessors)
 
@@ -818,8 +828,11 @@ Test / testGrouping := {
       "flight, the cores' number (sbt's forked runner runs a JVM's specs on as many threads)")
   if (testSpecsInFlight > 1)
     log.info(
-      s"Specs in flight: $testSpecsInFlight in each fork (-D${wlxjury.build.TestForks.SpecsInFlightProperty}), " +
-        "the serial group alone (testkit.SpecGate); specs2's pool " +
+      s"Specs in flight: $testSpecsInFlight in each fork (-D${wlxjury.build.TestForks.SpecsInFlightProperty}" +
+        (if (testSpecsInFlightSet.isEmpty)
+           ", unset: the default of a local run of 3 forks or more; =1 for one at a time"
+         else "") +
+        "), the serial group alone (testkit.SpecGate); specs2's pool " +
         wlxjury.build.TestForks.specs2Threads(testSpecsInFlight) + " threads (testing practices §8.5)")
   val forks =
     if (testForks.groups == 1) Seq(new Tests.Group("<default>", ordered(others), Tests.SubProcess(options)))
@@ -828,8 +841,12 @@ Test / testGrouping := {
       val durations = wlxjury.build.TestForks.parseDurations(if (file.exists) IO.readLines(file) else Nil)
         .fold(message => throw new MessageOnlyException(message), identity)
       wlxjury.build.TestForks.staleWarning((Test / definedTests).value.map(_.name), durations).foreach(log.warn(_))
-      val groups = wlxjury.build.TestForks.balance(others.map(_.name), durations, testForks.groups)
-      val expected = wlxjury.build.TestForks.groupSeconds(groups, durations).map(s => math.round(s)).mkString(" s, ")
+      // with specs in flight, the serial specs spread over the forks by their own time and the others counted at
+      // their time over the specs in flight (TestForks.balance; balance-serial, decided 2026-12-24)
+      val groups = wlxjury.build.TestForks.balance(others.map(_.name), durations, testForks.groups, serial,
+        testSpecsInFlight)
+      val expected = wlxjury.build.TestForks.groupSeconds(groups, durations, serial, testSpecsInFlight)
+        .map(s => math.round(s)).mkString(" s, ")
       val recycled =
         if (testForks.recycled)
           s", recycled: ${testForks.forks} at a time (-D${wlxjury.build.TestForks.RecycleProperty})"

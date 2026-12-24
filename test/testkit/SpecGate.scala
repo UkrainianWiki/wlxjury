@@ -60,8 +60,10 @@ object SpecGate {
     */
   lazy val jvm: SpecGate = new SpecGate(specsInFlight)
 
-  /** The specs in flight in this JVM, by the property the build passes to the forks: 1 without it. */
+  /** The specs in flight in this JVM, by the property the build passes to the forks: 1 without it (the build passes
+    * the run's number above 1, its default included, [[TestForks.defaultSpecsInFlight]]).
+    */
   lazy val specsInFlight: Int =
-    TestForks.specsInFlight(sys.props.get(TestForks.SpecsInFlightProperty)).fold(
+    TestForks.specsInFlight(sys.props.get(TestForks.SpecsInFlightProperty), unset = 1).fold(
       m => throw new IllegalArgumentException(m), identity)
 }
