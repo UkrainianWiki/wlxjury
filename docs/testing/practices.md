@@ -381,7 +381,10 @@ account per email), a live series' name (`Unique.name`), a cast's emails (`Authz
 Unique.tag())`), a value the app looks up among every account (a wiki account, `Unique.name("Shared Wiki")`,
 `WikiTakenPanelSpec`), each made in the example, not once for the spec; and a file's Commons page
 id (`images.page_id`, the file's key, from Wikimedia, not the database) from `Unique.pageIds(n)`
-(`TestData.newFiles(n)`), or a file shared read-only by the spec's examples. The shared builders do so:
+(`TestData.newFiles(n)`), or a file shared read-only by the spec's examples; and a monument row's id
+(`monument.id`, the table's key, which `TestData.insertMonuments` upserts) in the lists' form from
+`Unique.monuments(range)`, a block of the spec's own range of the last four digits, listed there
+(`GroupedListSpec`, `RegionMenuSpec`). The shared builders do so:
 `TestDb.newContests(n)` / `newContest()`,
 `Fixtures.adminContest(contests = n)` (its admin, root and jurors at unique emails), `verifiedRoot`,
 `TestData.createUser`, `createRoot`, `newFiles`, `TestDb.contestUser` / `createUsers` (`email<i>-<n>`),
@@ -393,7 +396,8 @@ takes no id, and an `AuthzCast` without a `tag` doesn't compile; `TestData.inser
 contest with an id when it runs. What review still checks, since no type tells it: a literal email or
 other unique value written to the database (a fixture's own, not from `Unique`); a literal page id
 written to the database (`Image(501L, …)` inserted, `insertImagesFor(1L)`); an id chosen as "no such
-row", which stays below the database's first id, 1,000,000 (999, 999999); a direct DAO call with an
+row", which stays below the database's first id, 1,000,000 (999, 999999), never the next one (`getId + 1`: another
+example's, created beside it); a literal monument id written to the `monument` table; a direct DAO call with an
 id (`ContestJuryJdbc.create(Some(10), …)`); a row inserted in `vote_aside` without an id, which takes that
 table's own AUTO_INCREMENT, an id other examples' votes have too (both tables count from the first id), so the app's
 move of such a vote aside (`REPLACE INTO vote_aside`) drops the fixture's row, or the fixture's row makes that move

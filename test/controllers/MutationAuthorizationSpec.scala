@@ -724,7 +724,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
             subjectId = Some(1L)))
             .toOption.get
         }
-        val missing = job.id + 1000
+        // below the ids the database assigns (from 1,000,000), so no job has it, whatever other examples queue
+        val missing = 999999L
         val controller = new JobController(
           app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
           PoolTxRunner)

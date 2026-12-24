@@ -31,4 +31,23 @@ class UniqueSpec extends Specification {
         ((a ++ b).max must be_<(Int.MaxValue.toLong)) and (Unique.pageIds(0) must beEmpty)
     }
   }
+
+  "a block of monument numbers" should {
+
+    "move an id's last four digits into a block of ten of the range, its prefix and order kept, the range's blocks in turn" in {
+      val blocks = (1 to 3).map(_ => Unique.monuments(6000 to 6999))
+      val two = Seq.fill(2)(Unique.monuments(7000 to 7019).first)
+      val b = blocks.head
+      (blocks.map(_.first).distinct.size === 3) and (two.sorted === Seq(7000, 7010)) and
+        (blocks.map(_.first).forall(n => n >= 6000 && n <= 6990 && n % 10 == 0) must beTrue) and
+        (b("07-101-0002") === s"07-101-${b.first + 2}") and (b("071-01-0005") === s"071-01-${b.first + 5}") and
+        (Seq("07-101-0001", "07-101-0003", "07-102-0002", "14-101-0000").map(b(_)) === Seq(s"07-101-${b.first + 1}",
+          s"07-101-${b.first + 3}", s"07-102-${b.first + 2}", s"14-101-${b.first}")) and
+        (Unique.monuments(0 to 9)("12-345-0004") === "12-345-0004") and
+        (b("07-101-0010") must throwAn[IllegalArgumentException]) and
+        (b("07-101-1") must throwAn[IllegalArgumentException]) and
+        (Unique.monuments(6000 to 6004) must throwAn[IllegalArgumentException]) and
+        (Unique.monuments(9990 to 10009) must throwAn[IllegalArgumentException])
+    }
+  }
 }

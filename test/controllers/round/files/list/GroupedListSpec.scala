@@ -24,9 +24,11 @@ class GroupedListSpec extends DbSpec {
 
   /** A seeded round and its jurors. Its files are numbered as the tables below number them; file `n`'s page id is
     * `base + n`, from page ids [[Unique]] allocated for the example (so in the same order), and the examples read the
-    * lists' page ids back as those numbers ([[n]]).
+    * lists' page ids back as those numbers ([[n]]). The monument ids the examples write (`07-101-0002`) are moved into
+    * the example's block of the spec's range ([[Unique.monuments]], [[monuments]]): their regions, sub-regions and
+    * order stay, and the monument rows are the example's own.
     */
-  private final case class Seeded(round: Round, jurors: Seq[User], base: Long) {
+  private final case class Seeded(round: Round, jurors: Seq[User], base: Long, monuments: Unique.MonumentBlock) {
 
     /** The page id of file `n`. */
     def p(n: Long): Long = base + n
@@ -91,6 +93,7 @@ class GroupedListSpec extends DbSpec {
       specialNomination: Option[String] = None, criteria: Boolean = false): Seeded = {
     require(votes.forall(_._1 <= MaxFile), s"files up to $MaxFile")
     val base = Unique.pageIds(MaxFile).head - 1
+    val block = Unique.monuments(1000 to 2999)
     val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
       worstMark = rates != Round.binaryRound, specialNomination = specialNomination,
@@ -99,7 +102,7 @@ class GroupedListSpec extends DbSpec {
       TestData.createAccount(User(s"Juror $n", Unique.email(s"juror$n", "example.org"), None, Set("jury"),
         contestId = contest.id)))
     val images = votes.map { case (n, monument, _) =>
-      Image(base + n, s"File:Image${base + n}.jpg", None, None, 640, 480, monument)
+      Image(base + n, s"File:Image${base + n}.jpg", None, None, 640, 480, monument.map(block(_)))
     }
     TestData.insertImages(images)
     val monuments = images.flatMap(_.monumentId).distinct
@@ -109,7 +112,7 @@ class GroupedListSpec extends DbSpec {
     TestData.insertVotes(images.zip(votes).flatMap { case (image, (_, _, rates)) =>
       users.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
     })
-    Seeded(round, users, base)
+    Seeded(round, users, base, block)
   }
 
   /** The check on the list read from the votes and from the counts (a request of its own), and
@@ -317,7 +320,8 @@ class GroupedListSpec extends DbSpec {
       val first = byRate(round).withCountsRead(true)
       first.countsSession.beforeRead = () => {
         first.countsSession.beforeRead = () => ()
-        TestData.insertVotes(Seq(Vote(seed.p(7), newcomer.getId, round.getId, 5, monumentId = Some("80-102-0007"))))
+        TestData.insertVotes(
+          Seq(Vote(seed.p(7), newcomer.getId, round.getId, 5, monumentId = Some(seed.monuments("80-102-0007")))))
       }
       val firstIds = ids(first)
       // a list after it, until the recount
