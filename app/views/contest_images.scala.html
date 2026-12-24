@@ -205,9 +205,12 @@
            last switch if it failed (its Retry) or was cancelled. The way back's form is named by the line above it:
            the section holds the cache's form too *@
         <div class="mt-3" id="thumb-sizes">
-        @* the switch back just done: said here, where its redirect lands *@
+        @* the switch back just done, or a switch refused: said here, where their redirects land *@
         @flash.get(ImageController.ThumbsLegacyFlash).map { _ =>
             <div class="alert alert-success mb-2" id="thumb-legacy-done" role="status">@Messages("thumbs.legacy.done")</div>
+        }
+        @flash.get(ImageController.ThumbsRefusedFlash).map { why =>
+            <div class="alert alert-warning mb-2" id="thumb-switch-refused" role="alert">@why</div>
         }
         @thumbs match {
             case services.ThumbSwitchService.Status(org.intracer.wmua.ThumbSizes.Standard, running, _) => {

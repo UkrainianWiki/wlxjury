@@ -63,6 +63,14 @@ class ThumbSwitchBackSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     Jsoup.parse(contentAsString(route(app, after.fold(r)(a => r.withFlash(flash(a).data.toSeq: _*))).get))
   }
 
+  private def message(app: Application, key: String) = app.injector.instanceOf[MessagesApi].apply(key)(Lang("en"))
+
+  /** The refusal said in the cache section of the files page that `refused` redirects to. */
+  private def refusedNotice(app: Application, viewer: User, contestId: Long, refused: Future[Result]) =
+    filesPage(app, viewer, contestId, after = Some(refused)).select(
+      "#image-cache-section [role=alert]#thumb-switch-refused")
+      .text
+
   /** The contest's scheme as stored: its cached one dropped first. */
   private def sizes(contestId: Long) = {
     ContestThumbSizes.invalidate(contestId)
@@ -82,16 +90,16 @@ class ThumbSwitchBackSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val after = filesPage(app, f.admin, id, after = Some(done))
         val notice = after.select("#image-cache-section [role=status]#thumb-legacy-done")
         val reread = filesPage(app, f.admin, id)
-        val again = flash(back(app, Some(f.admin), id)).get("error")
+        val again = refusedNotice(app, f.admin, id, back(app, Some(f.admin), id))
         val legacy = sizes(id)
         val forward = status(start(app, Some(f.admin), id))
         (offered.attr("action") === backUrl(id)) and (offered.attr("method") === "post") and
           (doneStatus === SEE_OTHER) and (redirectLocation(done) must beSome(s"/contest/$id/images#image-cache")) and
-          (notice.text === app.injector.instanceOf[MessagesApi].apply("thumbs.legacy.done")(Lang("en"))) and
+          (notice.text === message(app, "thumbs.legacy.done")) and
           (reread.select("#thumb-legacy-done").size === 0) and (legacy === ThumbSizes.Legacy) and
           (after.select("#thumb-switch-link").size === 1) and (after.select("#thumb-legacy-form").size === 0) and
           // a contest already legacy: refused, saying so
-          (again must beSome) and
+          (again === message(app, "thumbs.legacy.already")) and
           (forward === SEE_OTHER) and (sizes(id) === ThumbSizes.Standard)
       }
     }
@@ -104,7 +112,7 @@ class ThumbSwitchBackSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         Seq(byRoot.id, bySeries.id).foreach(standard)
         val done = Seq(back(app, Some(byRoot.root), byRoot.id), back(app, Some(grantee), bySeries.id))
         (done.map(status(_)) === Seq(SEE_OTHER, SEE_OTHER)) and
-          (done.map(flash(_).get("error")) === Seq(None, None)) and
+          (done.map(flash(_).get(ImageController.ThumbsRefusedFlash)) === Seq(None, None)) and
           (Seq(byRoot.id, bySeries.id).map(sizes) === Seq(ThumbSizes.Legacy, ThumbSizes.Legacy))
       }
     }
@@ -120,7 +128,8 @@ class ThumbSwitchBackSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         }
         val refused = Seq(running, queued).map(f => back(app, Some(f.admin), f.contest.getId))
         (refused.map(status(_)) === Seq(SEE_OTHER, SEE_OTHER)) and
-          (refused.map(flash(_).get("error").isDefined) === Seq(true, true)) and
+          (Seq(running, queued).zip(refused).map { case (f, r) => refusedNotice(app, f.admin, f.contest.getId, r) } ===
+            Seq.fill(2)(message(app, "thumbs.switch.running"))) and
           (Seq(running, queued).map(f => sizes(f.contest.getId)) === Seq(ThumbSizes.Standard, ThumbSizes.Standard)) and
           (Seq(running, queued).map(f => filesPage(app, f.admin, f.contest.getId).select("#thumb-legacy-form").size) ===
             Seq(0, 0))
