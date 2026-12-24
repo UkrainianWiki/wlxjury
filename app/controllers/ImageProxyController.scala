@@ -5,8 +5,8 @@ import db.scalikejdbc.{ImageJdbc, PoolTxRunner}
 import org.intracer.wmua.Image
 import play.api.Logger
 import play.api.mvc._
-import services.LocalImageCacheService
 import services.imports.FileCheck
+import services.{DownloadGate, LocalImageCacheService}
 
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
@@ -201,9 +201,14 @@ class ImageProxyController(
             Ok(bytes).as(LocalImageCacheService.contentType(bytes))
               .withHeaders(CacheControl)
           }
-          .recoverWith { case ex =>
-            logger.warn(s"Failed to fetch $path: ${ex.getMessage}")
-            onFailure(ex)
+          .recoverWith {
+            // waited too long for one of the few downloads at a time: redirected to Wikimedia, as after its 429s
+            case ex: DownloadGate.WaitedTooLong =>
+              logger.info("thumb_miss_wait gave up waiting for a download")
+              onFailure(ex)
+            case ex =>
+              logger.warn(s"Failed to fetch $path: ${ex.getMessage}")
+              onFailure(ex)
           }
     }
 

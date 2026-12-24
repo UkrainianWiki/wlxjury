@@ -1,0 +1,145 @@
+package services
+package images
+
+import org.specs2.mutable.Specification
+
+import scala.collection.mutable
+import scala.concurrent.duration._
+import scala.concurrent.{ExecutionContext, Future, Promise}
+
+/** The download gate's rules ([[DownloadGate]]), on a clock and a scheduler of the example's own: time passes only
+  * when the example moves it, and every future runs on the caller's thread.
+  */
+class DownloadGateSpec extends Specification {
+
+  private implicit val ec: ExecutionContext = ExecutionContext.parasitic
+
+  /** A clock and a scheduler that move only when [[advance]]d. */
+  private final class Time {
+    private var now = 0L
+    private val tasks = mutable.ArrayBuffer.empty[(Long, () => Unit)]
+    def nanoTime(): Long = now
+    def schedule(delay: FiniteDuration, run: () => Unit): Unit = tasks += ((now + delay.toNanos, run))
+    def advance(by: FiniteDuration): Unit = {
+      val until = now + by.toNanos
+      var due = tasks.filter(_._1 <= until).sortBy(_._1).headOption
+      while (due.isDefined) {
+        val task @ (at, run) = due.get
+        tasks -= task
+        now = math.max(now, at)
+        run()
+        due = tasks.filter(_._1 <= until).sortBy(_._1).headOption
+      }
+      now = until
+    }
+  }
+
+  private def gate(time: Time, slots: Int = 1, perSecond: Int = 1000, missQueue: Int = 100,
+      missWait: FiniteDuration = 20.seconds, backgroundQueue: Int = 100): DownloadGate =
+    new DownloadGate(slots, perSecond, missQueue, missWait, backgroundQueue, () => time.nanoTime(), time.schedule)
+
+  /** Downloads started through a gate, each held until the example ends it. */
+  private final class Downloads(g: DownloadGate) {
+    val started = mutable.ArrayBuffer.empty[String]
+    private val held = mutable.Map.empty[String, Promise[String]]
+    def start(name: String, priority: DownloadGate.Priority): Future[String] =
+      g(priority) {
+        started += name
+        val promise = Promise[String]()
+        held(name) = promise
+        promise.future
+      }
+    def end(name: String): Unit = held.remove(name).foreach(_.success(name))
+  }
+
+  "the download gate" should {
+
+    "let at most its slots' downloads run at once, the next once one has ended" in {
+      val time = new Time
+      val downloads = new Downloads(gate(time, slots = 3))
+      Seq("m1", "m2", "m3", "m4").foreach(downloads.start(_, DownloadGate.Miss))
+      time.advance(1.second)
+      val atFirst = downloads.started.toList
+      downloads.end("m4")
+      time.advance(1.second)
+      // m1 at once, then the newest waiting first
+      (atFirst === List("m1", "m4", "m3")) and (downloads.started.toList === List("m1", "m4", "m3", "m2"))
+    }
+
+    "start a download at most every 1 / perSecond s, misses and background downloads together" in {
+      val time = new Time
+      val g = gate(time, slots = 10, perSecond = 4)
+      val startedAt = mutable.ArrayBuffer.empty[Long]
+      def start(priority: DownloadGate.Priority) = g(priority) { startedAt += time.nanoTime(); Future.unit }
+      Seq(DownloadGate.Background, DownloadGate.Miss, DownloadGate.Background, DownloadGate.Miss, DownloadGate.Miss)
+        .foreach(start)
+      time.advance(10.seconds)
+      startedAt.toList.map(_.nanos.toMillis) === List(0L, 250L, 500L, 750L, 1000L)
+    }
+
+    "let the newest waiting miss in first, every miss before the background downloads, those in their order" in {
+      val time = new Time
+      val downloads = new Downloads(gate(time))
+      downloads.start("running", DownloadGate.Background)
+      downloads.start("b1", DownloadGate.Background)
+      downloads.start("m1", DownloadGate.Miss)
+      downloads.start("b2", DownloadGate.Background)
+      downloads.start("m2", DownloadGate.Miss)
+      for (name <- Seq("running", "m2", "m1", "b1")) { downloads.end(name); time.advance(1.second) }
+      downloads.started.toList === List("running", "m2", "m1", "b1", "b2")
+    }
+
+    "keep a slot for the misses: the background downloads hold all but one" in {
+      val time = new Time
+      val downloads = new Downloads(gate(time, slots = 3))
+      Seq("b1", "b2", "b3").foreach(downloads.start(_, DownloadGate.Background))
+      time.advance(1.second)
+      val background = downloads.started.toList
+      downloads.start("m1", DownloadGate.Miss)
+      time.advance(1.second)
+      (background === List("b1", "b2")) and (downloads.started.toList === List("b1", "b2", "m1"))
+    }
+
+    "fail a miss that waited past its limit, out of the queue, and give the slot to the next" in {
+      val time = new Time
+      val g = gate(time, missWait = 1.second)
+      val downloads = new Downloads(g)
+      downloads.start("running", DownloadGate.Miss)
+      val first = downloads.start("m1", DownloadGate.Miss)
+      time.advance(600.millis)
+      val second = downloads.start("m2", DownloadGate.Miss)
+      time.advance(600.millis) // m1 has waited 1.2 s, m2 0.6 s
+      val failedFirst = first.value.flatMap(_.failed.toOption)
+      val waitingThen = g.waiting
+      downloads.end("running")
+      time.advance(1.millis)
+      (failedFirst must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and (waitingThen === 1) and
+        (second.isCompleted must beFalse) and (downloads.started.toList === List("running", "m2"))
+    }
+
+    "drop the oldest waiting miss from a full queue, and refuse a background download beyond its queue" in {
+      val time = new Time
+      val downloads = new Downloads(gate(time, missQueue = 2, backgroundQueue = 1))
+      downloads.start("running", DownloadGate.Miss)
+      val misses = Seq("m1", "m2", "m3").map(downloads.start(_, DownloadGate.Miss))
+      val background = Seq("b1", "b2").map(downloads.start(_, DownloadGate.Background))
+      def failure(f: Future[String]) = f.value.flatMap(_.failed.toOption)
+      (failure(misses(0)) must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and
+        (misses.drop(1).map(_.isCompleted) === Seq(false, false)) and (background(0).isCompleted must beFalse) and
+        (failure(background(1)) must beSome(beAnInstanceOf[DownloadGate.QueueFull]))
+    }
+
+    "give the slot back when a download fails or throws" in {
+      val time = new Time
+      val g = gate(time)
+      val failed = g(DownloadGate.Miss)(Future.failed[String](new RuntimeException("refused")))
+      time.advance(1.second)
+      val thrown = g(DownloadGate.Miss)(throw new RuntimeException("thrown"))
+      time.advance(1.second)
+      val next = g(DownloadGate.Miss)(Future.successful("next"))
+      time.advance(1.second)
+      (failed.value.exists(_.isFailure) must beTrue) and (thrown.value.exists(_.isFailure) must beTrue) and
+        (next.value.flatMap(_.toOption) must beSome("next")) and (g.runningNow === 0)
+    }
+  }
+}

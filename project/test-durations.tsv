@@ -106,6 +106,7 @@
 0.4	controllers.gallery.image.DeletedFilePagesSpec
 0.6	controllers.gallery.image.ImageProxyControllerSpec
 3.7	controllers.gallery.image.ImageProxyFileCheckSpec
+1.0	controllers.gallery.image.ImageProxyMissWaitSpec
 2.1	controllers.gallery.image.ImageProxyWidthSpec
 1.1	controllers.gallery.image.LargeImageSpec
 0.1	controllers.gallery.image.StoredAuthorDisplaySpec
@@ -437,6 +438,8 @@
 0.0	services.images.ChangedImagesSpec
 0.5	services.images.CleanupDeletedFilesSpec
 0.4	services.images.DeletedFileThumbsSpec
+0.4	services.images.DownloadGateSpec
+7.0	services.images.DownloadLimitSpec
 0.1	services.images.DownloadSizesSpec
 2.3	services.images.LocalImageCacheCleanupSpec
 0.7	services.images.LocalImageCacheFileCheckSpec

@@ -268,16 +268,27 @@ filled as the switch's, stopped as its; the fills of both share one lane (`Local
 once the one before has ended, a stopped one's download under way included) and the kind runs one step at a time over
 all contests, so they download at most `rate-per-second` together. A step waits for the lane for at most its 10 minutes,
 then fills nothing and is tried again (logged, `thumb_lane_wait`; six in a row fail the job, a lane blocked); its 10
-minutes for the fill count from when it took the lane, so one job at Wikimedia's 429s doesn't fail another. "Download images locally" and the gallery's misses are not on the lane, and a
-429's retries and a re-uploaded file's download again bypass the throttle (older gaps, for the proxy-miss queue's PR,
-the own-gallery plan §9.8). `MaxAllowedPx`
+minutes for the fill count from when it took the lane, so one job at Wikimedia's 429s doesn't fail another. **One
+limit for every download** (`DownloadGate`, the own-gallery plan §9.8 item 2): each request to Wikimedia, the gallery's
+misses, "Download images locally", the fills, each 429 retry and a renamed or re-uploaded file's download again, waits
+for one of `wlxjury.thumbs.fetches` slots (3), and one starts at most every 1 / `rate-per-second` s, so together they
+download at most `rate-per-second`; the runs' streams are no longer throttled themselves. A waiting miss (a juror waiting
+for a tile) goes before every background download, the newest first, so the tiles in view go before those scrolled
+past; the background downloads hold at most `fetches - 1` slots, so a miss never waits for a fill's downloads to end. A
+miss waits at most `miss-wait` (20 s), then is redirected to Wikimedia as after its 429s (logged `thumb_miss_wait`); at
+most `miss-queue` (100) wait, a new one dropping the oldest; Play doesn't tell an action that its client went away, so
+an abandoned miss leaves only so. A fill stopped while its download waits asks nothing. The lane stays: one fill at a
+time. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest
 size (`Global.thumbnailPx`, 3840), so a file is downloaded whole only when it is no wider than that; a
 panorama shown wider in the binary gallery gets the 3840 px thumbnail, which the browser scales up.
 Callers that share a download (`fetchAndCacheAll`, a page asking several widths of a file at once) share
-its decoded image too. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
+its decoded image too. A miss decodes and scales its source, cached or downloaded, on a pool of its own
+(`wlxjury.thumbs.decoders`, 2 threads, `thumb-decode-N`), never on Play's threads: at most that many sources of up to
+about 48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4 bytes a pixel) at once, about 96 MB; the background runs
+decode on the default context as before, at most their `parallelism` each. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
 (about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551). The writes of the cached
 sizes run off the request: the download job awaits them and counts a failed one as an error, the proxy
 answers without waiting. An eviction (a file replaced on Commons, `evict`) waits on the image directory's
