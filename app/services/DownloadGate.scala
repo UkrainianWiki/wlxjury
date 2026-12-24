@@ -14,13 +14,17 @@ import scala.util.control.NonFatal
   *
   * Priority: a waiting miss (a juror waiting for a tile) is let in before every background download, the newest miss
   * first, so that the tiles in view go before those scrolled past; the background downloads in the order they came.
-  * The background downloads hold at most `slots - 1` slots (all of them if there is one), so a miss never waits for a
-  * long fill's downloads to end, only for the next start the rate allows.
+  * The background downloads hold at most `max(1, slots - 1)` slots, so with two slots or more a miss never waits for
+  * a long fill's downloads to end, only for the next start the rate allows; with one slot it waits for the download
+  * under way.
   *
   * Bounded: a miss has one deadline, `missWait` after it started ([[miss]]), for all its waits here and before its
   * retries; past it a wait fails with [[DownloadGate.WaitedTooLong]] (the proxy redirects it to Wikimedia); at most `missQueue` misses wait, a new one dropping the oldest (failed so too); at most
   * `backgroundQueue` background downloads wait, a new one beyond that refused with [[DownloadGate.QueueFull]]. A miss
   * whose client has gone away stays until it is let in or times out: Play doesn't tell an action of it.
+  *
+  * A download starts on the thread that lets it in (the caller's, the one that ended the download before it, or the
+  * timer's), at the moment the rate allows: not later, on another thread, where starts let in apart could bunch up.
   *
   * @param nanoTime the clock, in nanoseconds
   * @param schedule runs the function once after the delay
@@ -33,7 +37,7 @@ final class DownloadGate(
     backgroundQueue: Int,
     nanoTime: () => Long,
     schedule: (FiniteDuration, () => Unit) => Unit
-)(implicit ec: ExecutionContext) {
+) {
   import DownloadGate._
 
   require(slots >= 1, "wlxjury.thumbs.fetches must be at least 1")
@@ -58,7 +62,9 @@ final class DownloadGate(
 
   private val admittedCount = new AtomicLong
 
-  /** Runs `fetch` once a slot is free and the rate allows ([[DownloadGate]]); the slot is held until its future ends. */
+  /** Runs `fetch` once a slot is free and the rate allows ([[DownloadGate]]), on the thread that lets it in; the slot
+    * is held until its future ends.
+    */
   def apply[T](priority: Priority)(fetch: => Future[T]): Future[T] =
     admit(priority).flatMap { _ =>
       val result =
@@ -66,7 +72,7 @@ final class DownloadGate(
         catch { case NonFatal(ex) => Future.failed(ex) }
       result.onComplete(_ => release(priority))(ExecutionContext.parasitic)
       result
-    }
+    }(ExecutionContext.parasitic)
 
   private def admit(priority: Priority): Future[Unit] = {
     val waiter = new Waiter(priority)
@@ -116,11 +122,18 @@ final class DownloadGate(
     * allows if one still waits for it.
     */
   private def pump(): Unit = {
-    val (admitted, wakeIn) = synchronized {
+    val (admitted, expired, wakeIn) = synchronized {
       var admitted = List.empty[Waiter]
+      var expired = List.empty[Waiter]
       var wakeIn: Option[Long] = None
       var more = true
       while (more) {
+        // a miss past its deadline whose timer hasn't run yet leaves, failed, without a slot or a start
+        while (!misses.isEmpty && (misses.peekFirst().priority match {
+            case Miss(until) => until - nanoTime() <= 0
+            case Background  => false
+          }))
+          expired ::= misses.pollFirst()
         val next =
           if (running >= slots) None
           else if (!misses.isEmpty) Some(misses)
@@ -146,8 +159,9 @@ final class DownloadGate(
             }
         }
       }
-      (admitted.reverse, wakeIn)
+      (admitted.reverse, expired, wakeIn)
     }
+    expired.foreach(_.admitted.tryFailure(new WaitedTooLong))
     wakeIn.foreach(nanos => schedule(nanos.nanos, () => { synchronized { timerArmed = false }; pump() }))
     admitted.foreach { waiter =>
       // a slot taken for a waiter that has failed meanwhile (it can't: it left the queue to be let in) is given back

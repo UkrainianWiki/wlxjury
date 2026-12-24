@@ -136,7 +136,7 @@ class LocalImageCacheService(
     val threads = limits.decoders
     val count = new AtomicInteger
     val factory: ThreadFactory = { (task: Runnable) =>
-      val thread = new Thread(task, s"$DecodeThreadPrefix${count.incrementAndGet()}")
+      val thread = new DecodeThread(this, task, s"$DecodeThreadPrefix${count.incrementAndGet()}")
       thread.setDaemon(true)
       thread
     }
@@ -144,6 +144,18 @@ class LocalImageCacheService(
       new ThreadPoolExecutor(threads, threads, 1L, TimeUnit.MINUTES, new LinkedBlockingQueue[Runnable](), factory)
     pool.allowCoreThreadTimeOut(true)
     ExecutionContext.fromExecutor(pool, ex => logger.warn(s"Decode failed: ${q(String.valueOf(ex.getMessage))}"))
+  }
+
+  /** The decode pool, but inline on one of its own threads: a sharer's scaling ([[Flight.scaled]]) runs in the task
+    * that decoded the source, or, registered once that task has ended, as a task of the pool; never on the thread that
+    * registered it, whichever way registering and the decode's end race.
+    */
+  private[services] val onDecodePoolEc: ExecutionContext = new ExecutionContext {
+    def execute(task: Runnable): Unit = Thread.currentThread() match {
+      case own: DecodeThread if own.cache eq LocalImageCacheService.this => task.run()
+      case _                                                             => decodeEc.execute(task)
+    }
+    def reportFailure(cause: Throwable): Unit = decodeEc.reportFailure(cause)
   }
 
   private val userAgent =
@@ -212,11 +224,10 @@ class LocalImageCacheService(
       * ends ([[scaleAndAnswer]]).
       */
     def scaled[T](f: BufferedImage => T): Future[T] =
-      decoded.value match {
-        case Some(Failure(ex)) => Future.failed(ex)
-        case Some(Success(_))  => decoded.map(f)(decodeEc)
-        case None              => decoded.map(f)(ExecutionContext.parasitic)
-      }
+      decoded.transformWith {
+        case Failure(ex)  => Future.failed(ex) // at once, not behind the pool's queue
+        case Success(img) => Future(f(img))(onDecodePoolEc)
+      }(ExecutionContext.parasitic)
   }
 
   /** A write of `file` starts, on the thread that writes it ([[saveResized]]): a spec holds it. */
@@ -1437,6 +1448,9 @@ object LocalImageCacheService {
 
   /** The name of the threads that decode and scale a miss's source ([[LocalImageCacheService.fetchAndCacheAll]]). */
   val DecodeThreadPrefix = "thumb-decode-"
+
+  /** A thread of `cache`'s decode pool. */
+  private final class DecodeThread(val cache: AnyRef, task: Runnable, name: String) extends Thread(task, name)
 
   /** What Wikimedia serves for the image: `px` wide, at `url`, the file itself or not. */
   private final case class WikimediaSource(px: Int, url: Option[String], original: Boolean)

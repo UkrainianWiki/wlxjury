@@ -13,7 +13,7 @@ import java.io.{File, IOException}
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicReference}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
-import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.concurrent.{Await, ExecutionContext, Future, Promise}
 import scala.jdk.CollectionConverters._
 
 /** The thumbnail cache's downloads behind its one gate ([[DownloadGate]], the own-gallery plan §9.8 item 2): the
@@ -193,7 +193,8 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         val served = images.map(cache.fetchAndCacheAll(_, widths.min))
         allAsked.countDown()
         Await.result(Future.sequence(served), 20.seconds)
-        (most.get === 1) and (held.get === 0) and (wikimedia.arrived.asScala must beEmpty)
+        waitFor("every source let go")(held.get == 0) // each task lets its source go after it has answered
+        (most.get === 1) and (wikimedia.arrived.asScala must beEmpty)
       }
 
     "hold at most the decode pool's size of decoded sources at once over the sharers of downloads" in
@@ -214,8 +215,9 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         wikimedia.releaseOldest()
         wikimedia.releaseOldest()
         val answers = Await.result(Future.sequence(served), 20.seconds)
+        waitFor("every source let go")(held.get == 0) // each sharer lets its source go after it has answered
         (answers.size === 6) and (answers.forall(_.nonEmpty) must beTrue) and (most.get === 1) and
-          (held.get === 0) and (wikimedia.arrived.size === 2)
+          (wikimedia.arrived.size === 2)
       }
 
     "answer a miss before its other sizes are written, and a miss on the file meanwhile wait for them, asking nothing" in
@@ -259,6 +261,21 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         Await.result(cache.writesSettled(image, Seq(250, 330, 500)), 10.seconds)
         (bytes must not(beEmpty)) and (wikimedia.arrived.asScala.head must contain("/500px-")) and
           (atSourceWrite.get must beSome((1, true))) and (cache.fileIfCached(image, 500) must beSome)
+      }
+
+    "scale a sharer on the decode pool whatever thread registers it, inline on the pool's own threads" in
+      withWikimedia() { wikimedia =>
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("decoders" -> 1), system)
+        val fromCaller = Promise[String]()
+        cache.onDecodePoolEc.execute(() => fromCaller.success(Thread.currentThread().getName))
+        val inline = Promise[Boolean]()
+        cache.onDecodePoolEc.execute { () =>
+          val ran = new AtomicBoolean(false)
+          cache.onDecodePoolEc.execute(() => ran.set(true)) // with one thread, queued would run only after this task
+          inline.success(ran.get)
+        }
+        (Await.result(fromCaller.future, 5.seconds) must startWith(LocalImageCacheService.DecodeThreadPrefix)) and
+          (Await.result(inline.future, 5.seconds) must beTrue)
       }
 
     "let go of a download that failed at once, so the next miss on its url asks again" in

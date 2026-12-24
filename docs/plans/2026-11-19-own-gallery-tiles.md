@@ -2185,7 +2185,7 @@ below keep their wording as the record of what was proposed.
      `wlxjury.thumbs.fetches` (3) at once and one start every 1 / `rate-per-second` s, so the misses, "Download images
      locally", the switch's and the prefetch's fills, a 429's retries and a renamed or re-uploaded file's download again
      download at most `rate-per-second` together (the runs' own throttles dropped); the misses first, newest first, and
-     the background downloads at most `fetches - 1` at once, so a miss never waits for a fill's downloads to end; a
+     the background downloads at most `max(1, fetches - 1)` at once, so with `fetches` 2 or more a miss never waits for a fill's downloads to end (with 1, for the one under way); a
      miss has one deadline, 20 s (`miss-wait`) after it started, for all its waits, at the gate and before a 429's
      retry (one that would start past it is not made), then is redirected to Wikimedia as after its 429s, and at most
      100 wait (`miss-queue`, a new one dropping the oldest); the settings are checked at start; a fill stopped while

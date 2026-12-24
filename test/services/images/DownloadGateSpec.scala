@@ -7,9 +7,10 @@ import org.specs2.mutable.Specification
 import play.api.{Configuration, Environment}
 import testkit.ExamplesAtOnce
 
+import java.util.concurrent.ConcurrentLinkedQueue
 import scala.collection.mutable
 import scala.concurrent.duration._
-import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.concurrent.{Future, Promise}
 import scala.jdk.CollectionConverters._
 
 /** The download gate's rules ([[DownloadGate]]), on a clock and a scheduler of the example's own: time passes only
@@ -18,8 +19,6 @@ import scala.jdk.CollectionConverters._
 class DownloadGateSpec extends Specification with ExamplesAtOnce {
   override protected def parallelReason: String =
     "each example builds its own clock, scheduler and gate, and runs every future on its own thread"
-
-  private implicit val ec: ExecutionContext = ExecutionContext.parasitic
 
   /** A clock and a scheduler that move only when [[advance]]d. */
   private final class Time {
@@ -39,6 +38,9 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
       }
       now = until
     }
+
+    /** The clock moved on, its due tasks not run: a timer late. */
+    def jump(by: FiniteDuration): Unit = now += by.toNanos
   }
 
   private def gate(time: Time, slots: Int = 1, perSecond: Int = 1000, missQueue: Int = 100,
@@ -124,6 +126,34 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
       time.advance(1.millis)
       (failedFirst must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and (waitingThen === 1) and
         (second.isCompleted must beFalse) and (downloads.started.toList === List("running", "m2"))
+    }
+
+    "let in no miss past its deadline whose timer is late, the slot going to the next" in {
+      val time = new Time
+      val g = gate(time, missWait = 1.second)
+      val downloads = new Downloads(g)
+      downloads.start("running", downloads.miss)
+      val late = downloads.start("late", downloads.miss)
+      time.jump(1200.millis) // past its deadline, its timer not run
+      downloads.start("behind", DownloadGate.Background)
+      downloads.end("running")
+      (late.value.flatMap(_.failed.toOption) must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and
+        (downloads.started.toList === List("running", "behind"))
+    }
+
+    "start a download on the thread that lets it in, at the moment the rate allows" in {
+      val time = new Time
+      val g = gate(time, slots = 2, perSecond = 1)
+      val caller = Thread.currentThread()
+      val ran = new ConcurrentLinkedQueue[(String, Boolean, Long)]()
+      def start(name: String) = g(g.miss()) {
+        ran.add((name, Thread.currentThread() eq caller, time.nanoTime()))
+        Promise[Unit]().future
+      }
+      start("first")
+      start("second") // let in by the timer, one second on
+      time.advance(1.second)
+      ran.toArray.toList === List(("first", true, 0L), ("second", true, 1.second.toNanos))
     }
 
     "give a miss one deadline for all its waits: none past it, a retry that would start past it refused" in {

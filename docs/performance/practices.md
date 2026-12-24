@@ -274,7 +274,7 @@ misses, "Download images locally", the fills, each 429 retry and a renamed or re
 for one of `wlxjury.thumbs.fetches` slots (3), and one starts at most every 1 / `rate-per-second` s, so together they
 download at most `rate-per-second`; the runs' streams are no longer throttled themselves. A waiting miss (a juror waiting
 for a tile) goes before every background download, the newest first, so the tiles in view go before those scrolled
-past; the background downloads hold at most `fetches - 1` slots, so a miss never waits for a fill's downloads to end. A
+past; the background downloads hold at most `max(1, fetches - 1)` slots, so with `fetches` 2 or more a miss never waits for a fill's downloads to end (with 1 it waits for the one under way). A
 miss has one deadline, `miss-wait` (20 s) after it started, for all its waits, at the gate and before a 429's retry (a
 retry that would start past it is not made, which caps a `Retry-After`); past it the miss is redirected to Wikimedia as
 after its 429s (logged `thumb_miss_wait` with the page id); a request under way finishes (its own 60 s limit). At most

@@ -14,7 +14,7 @@ import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File, IOException}
 import java.nio.file.Files
 import java.util.ArrayDeque
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, CyclicBarrier, TimeUnit}
 import javax.imageio.ImageIO
 import scala.concurrent.Promise
@@ -1118,11 +1118,12 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       // evicted between the read and the writes
       val read = new CountDownLatch(1)
       val evicted = new CountDownLatch(1)
+      val evictedFirst = new AtomicBoolean(false)
       val svc = new LocalImageCacheService(mkConfig(mkTempDir()), system) {
         override private[services] def readImage(file: File): BufferedImage = {
           val image = super.readImage(file)
           read.countDown()
-          evicted.await(10, TimeUnit.SECONDS)
+          evictedFirst.set(evicted.await(10, TimeUnit.SECONDS)) // false: the order read, evict, write not kept
           image
         }
       }
@@ -1140,7 +1141,8 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
 
       val answered = Await.result(bytes, 30.seconds)
       Await.result(svc.writesSettled(img, neededWidths), 30.seconds)
-      (wasRead must beTrue) and (answered must not(beEmpty)) and (narrowerOnDisk(svc, img) must beEmpty)
+      (wasRead must beTrue) and (evictedFirst.get must beTrue) and (answered must not(beEmpty)) and
+        (narrowerOnDisk(svc, img) must beEmpty)
     }
 
     "be dropped if the image was evicted while its source was downloaded, in the proxy" in {
