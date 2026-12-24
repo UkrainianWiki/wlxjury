@@ -9,7 +9,9 @@
         // the upload period's form as posted (a refusal); else the contest's stored values
         periodForm: Option[Form[(Option[String], Option[String], String)]] = None,
         // the queued or running jobs that hold "Import files" and "Update monuments"
-        busy: services.ImageService.Busy = services.ImageService.Busy()
+        busy: services.ImageService.Busy = services.ImageService.Busy(),
+        // the contest's thumbnail sizes and its switch's job, if one is queued or running (ThumbSwitchService.status)
+        thumbs: (org.intracer.wmua.ThumbSizes, Option[services.jobs.Job]) = (org.intracer.wmua.ThumbSizes.Legacy, None)
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
     @import helper._
     @import services.imports.{ImageImportHandler, SourceName}
@@ -197,6 +199,23 @@
              data-text-nothing="@Messages("image.cache.nothing", "{0}")"
              data-text-also-cached="@Messages("image.cache.also.cached", "{0}")"></div>
         @snippets.imageCacheForm(routes.ImageController.startImageCache(contest.getId), "cache-status")
+        @* the contest's thumbnail sizes: Wikimedia's standard ones; the switch to them running, its progress with
+           Cancel; else the way to the switch, which tells its cost first (ImageController.thumbSwitch) *@
+        <div class="mt-3" id="thumb-sizes">
+        @thumbs match {
+            case (org.intracer.wmua.ThumbSizes.Standard, _) => {
+                <p class="mb-0" id="thumb-sizes-standard">@Messages("thumbs.standard")</p>
+            }
+            case (_, Some(job)) => {
+                <div id="thumb-switch-job">@snippets.jobStatus(job, views.ReturnTo.here(routes.ImageController.images(contest.getId).url), label = Some(Messages("job.title.thumbs.switch")))</div>
+                @if(importJobs.isEmpty) {<script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>}
+            }
+            case _ => {
+                <p class="mb-1"><a id="thumb-switch-link" href="@routes.ImageController.thumbSwitch(contest.getId)">@Messages("thumbs.switch.link")</a></p>
+                <p class="small text-body-secondary mb-0">@Messages("thumbs.switch.hint")</p>
+            }
+        }
+        </div>
         </section>
 
         <script src="@routes.Assets.versioned("javascripts/select-search.js")"></script>

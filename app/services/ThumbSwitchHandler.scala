@@ -1,0 +1,130 @@
+package services
+
+import db.scalikejdbc.{ContestJuryJdbc, ContestThumbSizes, ImageJdbc, PoolTxRunner}
+import org.intracer.wmua.{Image, ThumbSizes}
+import play.api.libs.json._
+import scalikejdbc.DBSession
+import services.LocalImageCacheService.FillCounts
+import services.jobs._
+
+import javax.inject.{Inject, Singleton}
+import scala.concurrent.Await
+import scala.concurrent.duration._
+
+/** The resume cursor and the figures of a `contest_thumb_switch` job (`job.state`).
+  *
+  * @param cursor     the last page id a committed step covered
+  * @param total      the contest's files when the job started
+  * @param done       of those, covered so far
+  * @param cached     of [[done]], nothing to do: the standard set filled before, or not a Commons image
+  * @param scaled     of [[done]], scaled here from a cached width wide enough
+  * @param downloaded of [[done]], downloaded from Wikimedia
+  * @param failed     of [[done]], failed (logged): a later page view fills them, as any miss
+  */
+final case class ThumbSwitchState(
+    cursor: Long = 0L,
+    total: Option[Long] = None,
+    done: Long = 0L,
+    cached: Long = 0L,
+    scaled: Long = 0L,
+    downloaded: Long = 0L,
+    failed: Long = 0L
+)
+
+object ThumbSwitchState {
+  implicit val format: OFormat[ThumbSwitchState] = Json.using[Json.WithDefaultValues].format[ThumbSwitchState]
+}
+
+/** What one fetch of a `contest_thumb_switch` job did: the files after the cursor, up to the next cursor, filled.
+  *
+  * @param found whether the contest is there: a contest deleted meanwhile ends the job, flipping nothing
+  */
+final case class ThumbSwitchChunk(files: Int, counts: FillCounts, nextCursor: Long, last: Boolean,
+    total: Option[Long], found: Boolean = true)
+
+/** "Switch to standard sizes" (the own-gallery plan §3.5, Q8, C1): a contest's job of kind `contest_thumb_switch`
+  * that fills the standard set of each of the contest's files and then flips the contest to the standard scheme
+  * (`contest_jury.thumb_sizes`), which its pages ask for from then on.
+  *
+  * Each step is [[chunkSize]] files by page id:
+  *  1. fetched on the scheduler's fetch lane, outside any transaction: the files read, then their standard sets
+  *     filled ([[LocalImageCacheService.fillStandard]]): scaled here from a cached width wide enough, else downloaded
+  *     at `wlxjury.thumbs.rate-per-second`; a file's failure is counted, not fatal;
+  *  2. written in the step's transaction: the cursor and the figures; after the last files, the flip
+  *     ([[ContestJuryJdbc.setThumbSizes]]), its cached scheme dropped once it has committed
+  *     ([[ContestThumbSizes.invalidate]], db practices §3.4).
+  *
+  * A Cancel or a failure flips nothing: the contest stays as it was, its files filled so far kept (the proxy serves
+  * both schemes' widths at all times). A restart resumes at the cursor; a fetch done again fills nothing twice.
+  */
+@Singleton
+class ThumbSwitchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkTimeout: FiniteDuration)
+    extends FetchingJobHandler[ThumbSwitchChunk] {
+
+  import ThumbSwitchHandler._
+
+  @Inject() def this(cache: LocalImageCacheService) = this(cache, ThumbSwitchHandler.ChunkSize, 10.minutes)
+
+  require(chunkSize > 0, "chunkSize must be positive")
+
+  val kind: String = Kind
+
+  override def title(job: Job): JobTitle = JobTitle.Plain("job.title.thumbs.switch")
+
+  override def details(job: Job): JsObject = Json.toJsObject(stateOf(job))
+
+  def cursorOf(job: Job): JsValue = Json.obj("cursor" -> stateOf(job).cursor)
+
+  def fetch(job: Job): ThumbSwitchChunk = {
+    val st = stateOf(job)
+    val read = PoolTxRunner.read { implicit session =>
+      job.contestId.flatMap(id => ContestJuryJdbc.findById(id)).map { contest =>
+        val images = contest.categoryId.fold(List.empty[Image])(ImageJdbc.findByCategoryAfter(_, st.cursor, chunkSize))
+        (images, st.total.orElse(Some(ImageJdbc.countByContest(contest))))
+      }
+    }
+    read.fold(ThumbSwitchChunk(0, FillCounts(), st.cursor, last = true, st.total, found = false)) {
+      case (images, total) =>
+        val counts = Await.result(cache.fillStandard(images), chunkTimeout)
+        ThumbSwitchChunk(images.size, counts, images.lastOption.fold(st.cursor)(_.pageId), images.size < chunkSize,
+          total)
+    }
+  }
+
+  def write(job: Job, chunk: ThumbSwitchChunk, ctx: StepContext): StepResult = {
+    implicit val session: DBSession = ctx.session
+    val st = stateOf(job)
+    val c = chunk.counts
+    val next = st.copy(cursor = chunk.nextCursor, total = chunk.total, done = st.done + chunk.files,
+      cached = st.cached + c.cached, scaled = st.scaled + c.scaled, downloaded = st.downloaded + c.downloaded,
+      failed = st.failed + c.failed)
+    val progress = Progress(Some(next.done), next.total, Some("images"))
+    (job.contestId, chunk.found, chunk.last) match {
+      case (Some(contestId), true, true) =>
+        ContestJuryJdbc.setThumbSizes(contestId, ThumbSizes.Standard)
+        ctx.afterCommit(ContestThumbSizes.invalidate(contestId))
+        StepResult.Done(Json.toJsObject(next), progress)
+      case (Some(_), true, false) => StepResult.Continue(Json.toJsObject(next), progress)
+      case _                      =>
+        StepResult.Failed(JobError("error.contest.not.found"), Json.toJsObject(next), progress)
+    }
+  }
+}
+
+object ThumbSwitchHandler {
+
+  val Kind = "contest_thumb_switch"
+
+  /** Files a step fills: at 10 downloads a second, about 5 s if none can be scaled here. */
+  val ChunkSize = 50
+
+  /** One switch of a contest at a time. */
+  def dedupeKey(contestId: Long): String = s"$Kind:$contestId"
+
+  /** The switch of the contest, queued by `by`. */
+  def newJob(contestId: Long, by: Long): NewJob =
+    NewJob(kind = Kind, contestId = Some(contestId), dedupeKey = Some(dedupeKey(contestId)),
+      state = Json.toJsObject(ThumbSwitchState()), progress = Progress(unit = Some("images")), createdBy = Some(by))
+
+  def stateOf(job: Job): ThumbSwitchState = job.state.asOpt[ThumbSwitchState].getOrElse(ThumbSwitchState())
+}

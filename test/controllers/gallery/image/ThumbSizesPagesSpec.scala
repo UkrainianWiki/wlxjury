@@ -45,7 +45,8 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
   /** The file, given a Commons url (the fixture's have none), under which the cache keeps its thumbnails. */
   private def withCommonsUrl(pageId: Long): Option[Image] =
     ImageJdbc.findById(pageId).map { image =>
-      val url = s"https://upload.wikimedia.org/wikipedia/commons/a/ab/${image.title.stripPrefix("File:").replace(' ', '_')}"
+      val url =
+        s"https://upload.wikimedia.org/wikipedia/commons/a/ab/${image.title.stripPrefix("File:").replace(' ', '_')}"
       sql"UPDATE images SET url = $url WHERE page_id = $pageId".update()
       image.copy(url = Some(url))
     }

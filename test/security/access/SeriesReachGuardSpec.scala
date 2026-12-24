@@ -61,7 +61,9 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundConflictsController.scala" -> (2,
       "conflicts of interest: disqualify and requalify (their page " +
         "is Matching files' Disqualified tab)"),
-    "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
+    "app/controllers/ImageController.scala" -> (10,
+      "imports, the image cache and the upload period (V121); Switch to standard sizes, its page and its POST (as " +
+        "the image cache)"),
     "app/controllers/CriteriaController.scala" -> (2,
       "the criteria catalogue (404 while criteria are turned off: CriteriaSwitch)"),
     "app/controllers/GalleryController.scala" -> (8, "galleries and contest files (votes stay VotePermission)"),

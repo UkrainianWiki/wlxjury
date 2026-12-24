@@ -86,6 +86,11 @@ class LocalImageCacheService(
   private val localPath = config.get[String]("wlxjury.thumbs.local-path")
   private val parallelism = config.getOptional[Int]("wlxjury.thumbs.parallelism").getOrElse(1)
   private val ratePerSec = config.getOptional[Int]("wlxjury.thumbs.rate-per-second").getOrElse(10)
+
+  /** The downloads from Wikimedia a second a run makes at most (`wlxjury.thumbs.rate-per-second`): what a switch's
+    * time is told from.
+    */
+  def downloadsPerSecond: Int = ratePerSec
   private val maxAttempts = config.getOptional[Int]("wlxjury.thumbs.max-attempts").getOrElse(3)
 
   private val userAgent =
@@ -504,6 +509,54 @@ class LocalImageCacheService(
 
   private def downloadable(img: Image): Boolean =
     img.isImage && img.url.isDefined && img.width > 0 && img.height > 0
+
+  /** What switching the files `images` to the standard sizes costs ([[services.ThumbSwitchHandler]]), read from the
+    * registry, not the disk: the files whose standard set ([[filledWidths]]) is not all cached; of them, those it
+    * scales here from a cached width of either scheme wide enough ([[localSourceFile]]'s rule) and those it downloads;
+    * and the bytes the missing widths add, at about [[SwitchBytesPerPixel]]. None while the registry is still read at
+    * the start: nothing to count from yet.
+    */
+  def switchCost(images: Seq[Image]): Option[SwitchCost] =
+    Option.when(registryReady.isCompleted) {
+      def cached(image: Image, px: Int) = registry.containsKey(localFile(image, px).getAbsolutePath)
+      images.filter(i => downloadable(i) && CommonsFileCheck.isCommonsFile(i)).foldLeft(SwitchCost()) { (cost, image) =>
+        val missing = filledWidths(image, ThumbSizes.Standard).filterNot(cached(image, _))
+        if (missing.isEmpty) cost
+        else {
+          val scaled = anySchemeWidths(image).exists(px => px >= missing.max && cached(image, px))
+          val pixels = missing.map(px => px.toLong * math.max(1L, px.toLong * image.height / image.width)).sum
+          cost.copy(
+            files = cost.files + 1,
+            downloads = cost.downloads + (if (scaled) 0 else 1),
+            bytes = cost.bytes + (pixels * SwitchBytesPerPixel).toLong
+          )
+        }
+      }
+    }
+
+  /** Fills the standard set of each of `images` that lacks one ([[downloadAndResize]] with [[ThumbSizes.Standard]]),
+    * once the registry is read: those with a cached width wide enough first, scaled here, then the others downloaded,
+    * at most [[ratePerSec]] a second, as a "Download images locally" run. A file's failure is counted, not thrown.
+    * The switch's steps ([[services.ThumbSwitchHandler]]).
+    */
+  def fillStandard(images: Seq[Image]): Future[FillCounts] =
+    registryReady.flatMap { _ =>
+      val toFill = images.filter(downloadable).filterNot(allSizesCached(_, ThumbSizes.Standard))
+      val (local, remote) =
+        toFill.partition(image => localSourceFile(image, filledWidths(image, ThumbSizes.Standard)).isDefined)
+      val (scaled, downloaded, failed) = (new AtomicInteger, new AtomicInteger, new AtomicInteger)
+      Source(local.map(_ -> scaled))
+        .concat(Source(remote.map(_ -> downloaded)).throttle(ratePerSec, 1.second))
+        .mapAsyncUnordered(parallelism) { case (image, counter) =>
+          downloadAndResize(image, ThumbSizes.Standard).map(_ => counter.incrementAndGet()).recover {
+            case NonFatal(ex) =>
+              logger.warn(s"Failed to fill the standard sizes of ${q(image.title)}: ${q(String.valueOf(ex.getMessage))}")
+              failed.incrementAndGet()
+          }
+        }
+        .runWith(Sink.ignore)
+        .map(_ => FillCounts(images.size - toFill.size, scaled.get, downloaded.get, failed.get))
+    }
 
   private[services] def runDownload(contestId: Long, images: Seq[Image],
       sizes: ThumbSizes = ThumbSizes.Legacy): Future[Unit] = {
@@ -999,6 +1052,21 @@ object LocalImageCacheService {
     if (!ImageIO.write(img, "JPEG", out)) throw new NoJpegWriter(img.getType)
     out.toByteArray
   }
+
+  /** The bytes a standard thumbnail stored here takes a pixel, about: the fixture's standard set, 16,601 megapixels in
+    * about 4.0 GB (the own-gallery plan §9.6).
+    */
+  val SwitchBytesPerPixel = 0.25
+
+  /** What a switch to the standard sizes costs ([[LocalImageCacheService.switchCost]]): the files it fills, of them
+    * those it downloads (the others scaled here), and the bytes it adds, about.
+    */
+  final case class SwitchCost(files: Int = 0, downloads: Int = 0, bytes: Long = 0L)
+
+  /** What a fill of the standard sizes did ([[LocalImageCacheService.fillStandard]]): of its files, those with
+    * nothing to do (filled before, or not a Commons image), those scaled here, those downloaded, and those that failed.
+    */
+  final case class FillCounts(cached: Int = 0, scaled: Int = 0, downloaded: Int = 0, failed: Int = 0)
 
   /** What a "Download images locally" run caches: the files, at the widths of their contest's scheme. */
   private[services] final case class Download(images: Seq[Image], sizes: ThumbSizes)

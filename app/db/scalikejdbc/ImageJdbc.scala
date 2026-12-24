@@ -747,6 +747,25 @@ object ImageJdbc extends CRUDMapper[Image]
         .isNull(i.column("deleted_at"))
     }.map(ImageJdbc(i)).list()
 
+  /** [[findByCategory]]'s images after the page id `after`, in page id order, at most `limit`: a keyset page, by the
+    * index of `category_members` (category_id, page_id). Fewer than `limit`: the last.
+    */
+  def findByCategoryAfter(categoryId: Long, after: Long, limit: Int)(implicit session: DBSession): List[Image] =
+    withSQL {
+      select
+        .from[Image](ImageJdbc as i)
+        .innerJoin(CategoryLinkJdbc as cl)
+        .on(i.pageId, cl.pageId)
+        .where
+        .eq(cl.categoryId, categoryId)
+        .and
+        .gt(cl.pageId, after)
+        .and
+        .isNull(i.column("deleted_at"))
+        .orderBy(cl.pageId)
+        .limit(limit)
+    }.map(ImageJdbc(i)).list()
+
   /** The number of [[findByCategory]]'s images: those deleted on Commons are left out. */
   def countByCategory(categoryId: Long)(implicit session: DBSession): Long = {
     import sqls.{distinct, count => _count}

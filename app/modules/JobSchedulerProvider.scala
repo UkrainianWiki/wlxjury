@@ -3,7 +3,6 @@ package modules
 import play.api.Configuration
 import play.api.db.DBApi
 import play.api.inject.ApplicationLifecycle
-import services.AccountJoinHandler
 import services.distribution.{
   RoundConflictsHandler,
   RoundDistributionHandler,
@@ -20,6 +19,7 @@ import services.imports.{
 }
 import services.jobs.JobScheduler
 import services.series.ReuseScanHandler
+import services.{AccountJoinHandler, ThumbSwitchHandler}
 
 import javax.inject.{Inject, Provider, Singleton}
 import scala.concurrent.Future
@@ -48,13 +48,14 @@ class JobSchedulerProvider @Inject() (
     reuseScan: ReuseScanHandler,
     sourcePreview: RoundSourcePreviewHandler,
     membership: RoundMembershipHandler,
-    conflicts: RoundConflictsHandler
+    conflicts: RoundConflictsHandler,
+    thumbSwitch: ThumbSwitchHandler
 ) extends Provider[JobScheduler] {
 
   lazy val get: JobScheduler = {
     val scheduler = new JobScheduler(
       Seq(roundDistribution, imageImport, monumentLists, roundImageCheck, authorNormalize,
-        firstUploadBackfill, roundRebalance, accountJoin, reuseScan, sourcePreview, membership, conflicts),
+        firstUploadBackfill, roundRebalance, accountJoin, reuseScan, sourcePreview, membership, conflicts, thumbSwitch),
       JobScheduler.Settings.from(config))
     scheduler.start()
     lifecycle.addStopHook(() => Future.successful(scheduler.stop()))
