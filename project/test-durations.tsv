@@ -426,6 +426,7 @@
 1.0	services.distribution.source.SourcePreviewListSpec
 6.5	services.distribution.source.SourcePreviewSpec
 0.0	services.images.ChangedImagesSpec
+0.4	services.images.DeletedFileThumbsSpec
 0.1	services.images.DownloadSizesSpec
 0.7	services.images.LocalImageCacheFileCheckSpec
 0.0	services.images.LocalImageCacheServiceDockerSpec

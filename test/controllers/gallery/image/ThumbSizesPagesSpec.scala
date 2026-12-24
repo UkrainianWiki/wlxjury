@@ -45,7 +45,8 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
   /** The file, given a Commons url (the fixture's have none), under which the cache keeps its thumbnails. */
   private def withCommonsUrl(pageId: Long): Option[Image] =
     ImageJdbc.findById(pageId).map { image =>
-      val url = s"https://upload.wikimedia.org/wikipedia/commons/a/ab/${image.title.stripPrefix("File:").replace(' ', '_')}"
+      val url =
+        s"https://upload.wikimedia.org/wikipedia/commons/a/ab/${image.title.stripPrefix("File:").replace(' ', '_')}"
       sql"UPDATE images SET url = $url WHERE page_id = $pageId".update()
       image.copy(url = Some(url))
     }
@@ -139,21 +140,22 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         ContestJuryJdbc.setThumbSizes(c.id, ThumbSizes.Standard)
         // a finished round keeps a deleted file's votes, so its lists still show it
         val round = roundIn(c, Phase.Stopped)
-        val juror = c.jurors.head
         val (first, pageId) = (1000L * c.id + 1, 1000L * c.id + 2)
-        TestData.addComment(juror, round, pageId, "a comment")
+        TestData.addComment(c.jurors.head, round, pageId, "a comment")
         ImageJdbc.setDeleted(Seq(pageId))
         val title = ImageJdbc.findById(pageId).fold("")(_.title)
-        val lists = s"round/${round.getId}/user/${juror.getId}"
+        // all the jurors' lists, as its admin views a finished round's
+        val lists = s"round/${round.getId}/user/0"
+        def seen(path: String, selector: String) = widths(app, c.admin, c.id, path, selector)
         val pages = Map(
-          "gallery" -> widths(app, juror, c.id, s"/gallery/$lists/page/1", s"""#gallery img[alt*="$title"]"""),
-          "by rate" -> widths(app, juror, c.id, s"/byrate/$lists/page/1", s"""li[id="$pageId"] img"""),
-          "comments" -> widths(app, juror, c.id, s"/comments/$lists/page/1", s"""article[id="$pageId"] img"""),
-          "strip" -> widths(app, juror, c.id, s"/large/$lists/pageid/$first", s"""ul.gallery a[href*="/$pageId"] img""")
+          "gallery" -> seen(s"/gallery/$lists/page/1", s"""#gallery img[alt*="$title"]"""),
+          "by rate" -> seen(s"/byrate/$lists/page/1", s"""li[id="$pageId"] img"""),
+          "comments" -> seen(s"/comments/$lists/page/1", s"""article[id="$pageId"] img"""),
+          "strip" -> seen(s"/large/$lists/pageid/$first", s"""ul.gallery a[href*="/$pageId"] img""")
         )
-        val others = widths(app, juror, c.id, s"/byrate/$lists/page/1", s"""li:not([id="$pageId"]) img""")
+        val others = seen(s"/byrate/$lists/page/1", s"""li:not([id="$pageId"]) img""")
         // the legacy scheme's widths, none of the standard set's own; the pages that don't show it or ask otherwise
-        (pages.filter { case (_, seen) => seen.isEmpty || seen.toSet.intersect(Standard - 500).nonEmpty } must
+        (pages.filter { case (_, asked) => asked.isEmpty || asked.toSet.intersect(Standard - 500).nonEmpty } must
           beEmpty) and standardOnly(others)
       }
     }
