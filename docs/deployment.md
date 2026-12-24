@@ -559,8 +559,8 @@ cleanup doesn't run. For the releases from #552 to #593 it is, on one line witho
 
 A release from before "Switch to standard sizes" (G-1a's fifth PR) has no handler for
 `contest_thumb_switch` jobs: a queued or running one never runs there and can't be cancelled. Its
-contest isn't harmed (only the job's last step switches it), but the job stays in the contest's
-files page. So, **on the new release, before restoring an older one**: let every "Switching the
+contest isn't harmed (only the job's last step switches it), but the job stays in the database,
+not shown on the older release's files page. So, **on the new release, before restoring an older one**: let every "Switching the
 thumbnails to standard sizes" job finish, or cancel it. A contest that has switched stays at the
 standard sizes in a release from #594 on; a release from before #594 asks for the legacy sizes
 again, which a switched contest's files still have, but shows a file deleted on Commons that is

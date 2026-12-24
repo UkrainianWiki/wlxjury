@@ -1571,6 +1571,22 @@ look-up.
 - **Placement:** performance follow-ups (users page), with the invitee batching that the fix PR (number pending) does
   for `UserController.scala:54-55`.
 
+### R601-1: A width another write has claimed counts as cached before it is written
+
+- **PR:** #601 (the switch to standard sizes), CodeRabbit. At its tip:
+  `app/services/LocalImageCacheService.scala` `allSizesCached` (a width counts once its path is in
+  the registry, a write's `Claim` included) and `claim` (`saveResized` skips a width another write
+  has claimed, without waiting for it). Older than #601: the download job and the proxy use both.
+- **Severity:** Low (a count only; nothing is lost).
+- **Failure scenario:** a page asks for a file's standard widths while the switch reaches it; the
+  switch counts the file as cached (or as filled) while the page's writes are under way; if those
+  writes fail, the job's figures say it was filled, and the file's thumbnails are fetched when a
+  page next shows it, as for any miss.
+- **Suggested fix:** a claim carries a promise of its write; `allSizesCached` for a count, and
+  `saveResized` for a claimed width, wait on it (with the step's time limit) and count a failed
+  write as a failure; a spec with a write held by a test hook while the switch runs.
+- **Placement:** the own-gallery plan's G-1a follow-ups (the image cache's write path), not this PR.
+
 New entries use the format `### R<PR>-<n>: <short title>`, then PR and file:line
 at its tip, severity, whether it is still at the final tip, the failure
 scenario, the suggested fix and the placement (append after an existing plan,

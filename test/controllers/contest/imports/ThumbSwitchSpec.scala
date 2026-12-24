@@ -87,8 +87,9 @@ class ThumbSwitchSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val f = fixture()
         val id = f.contest.getId
         val started = start(app, Some(f.admin), id)
+        val startedStatus = status(started) // the switch done (inline) before the page is read
         val files = filesPage(app, f.admin, id)
-        (status(started) === SEE_OTHER) and
+        (startedStatus === SEE_OTHER) and
           (redirectLocation(started) must beSome(s"/contest/$id/images#image-cache")) and
           (sizes(id) === ThumbSizes.Standard) and (switchJob(id) must beNone) and
           (files.select("#thumb-sizes-standard").size === 1) and (files.select("#thumb-switch-link").size === 0) and
@@ -110,7 +111,7 @@ class ThumbSwitchSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "show the contest's last switch that failed, with its Retry, or was cancelled, beside the way to a new one" in {
+    "show the contest's last switch that failed, with its Retry, or was cancelled, beside the way to a new one; a running one first" in {
       testDbApp { app =>
         val failed = fixture()
         val cancelled = fixture()
@@ -120,13 +121,22 @@ class ThumbSwitchSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           id
         }
         val (failedId, cancelledId) = (ended(failed, JobStatus.Failed), ended(cancelled, JobStatus.Cancelled))
+        // an older failed switch retried after a newer one was cancelled: the running one shown, by its key
+        val retried = fixture()
+        val older = ended(retried, JobStatus.Failed)
+        ended(retried, JobStatus.Cancelled)
+        PoolTxRunner.localTx(implicit s =>
+          JobJdbc.update(older, JobStatus.Running, Json.toJsObject(ThumbSwitchState()), Progress(), None))
+        val running = filesPage(app, retried.admin, retried.contest.getId)
         val pages = Seq(failed, cancelled).map(f => filesPage(app, f.admin, f.contest.getId))
         val retry = pages.map(_.select(s"#thumb-switch-ended form.job-retry").attr("style"))
         (pages.map(_.select("#thumb-switch-ended .job-status").attr("data-src")) ===
           Seq(s"/admin/jobs/$failedId", s"/admin/jobs/$cancelledId")) and
           (retry.map(_.contains("inline")) === Seq(true, false)) and
           (pages.map(_.select("#thumb-switch-link").size) === Seq(1, 1)) and
-          (pages.map(_.select("#thumb-switch-job").size) === Seq(0, 0))
+          (pages.map(_.select("#thumb-switch-job").size) === Seq(0, 0)) and
+          (running.select("#thumb-switch-job .job-status").attr("data-src") === s"/admin/jobs/$older") and
+          (running.select("#thumb-switch-ended, #thumb-switch-link").size === 0)
       }
     }
 

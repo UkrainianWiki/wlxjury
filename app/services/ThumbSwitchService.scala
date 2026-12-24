@@ -15,11 +15,15 @@ import scala.util.control.NoStackTrace
 @Singleton
 class ThumbSwitchService @Inject() (jobs: JobScheduler, cache: LocalImageCacheService, tx: TxRunner) {
 
-  /** The contest's scheme and its latest switch ([[ThumbSwitchService.Status]]), read in the action's read. */
+  /** The contest's scheme and its switch ([[ThumbSwitchService.Status]]), read in the action's read: the one holding
+    * its key, else the latest (an older failed switch retried after a newer one was cancelled holds the key).
+    */
   def status(contestId: Long)(implicit session: DBSession): ThumbSwitchService.Status = {
-    val latest = JobJdbc.ofContest(contestId, Seq(ThumbSwitchHandler.Kind), 1).headOption
-    ThumbSwitchService.Status(ContestJuryJdbc.thumbSizes(contestId), latest.filter(_.isActive),
-      latest.filter(j => j.isFailed || j.status == JobStatus.Cancelled))
+    val running = JobJdbc.activeByDedupeKey(ThumbSwitchHandler.dedupeKey(contestId))
+    val ended =
+      if (running.isDefined) None else JobJdbc.ofContest(contestId, Seq(ThumbSwitchHandler.Kind), 1).headOption
+    ThumbSwitchService.Status(ContestJuryJdbc.thumbSizes(contestId), running,
+      ended.filter(j => j.isFailed || j.status == JobStatus.Cancelled))
   }
 
   /** What switching the contest's files costs ([[LocalImageCacheService.switchCost]]): its files read in the action's

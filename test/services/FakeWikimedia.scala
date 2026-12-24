@@ -4,6 +4,7 @@ import com.typesafe.config.ConfigFactory
 import controllers.Global
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
+import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, StatusCodes}
 import org.intracer.wmua.Image
 import play.api.Configuration
@@ -18,7 +19,8 @@ import scala.concurrent.{Await, ExecutionContext}
 
 /** Wikimedia for specs: a local server that has only the files named `New_…`, and the
   * thumbnails (not the originals) of those named `Reuploaded_…`, answers 500 for those named
-  * `Error_…` and 404 for the rest; and a thumbnail cache over it. As the real one, it answers
+  * `Error_…`, 429 with a `Retry-After` of 1 s for those named `Busy_…`, the thumbnails up to 250 px of those
+  * named `Shrunk_…` (uploaded again smaller) and 404 for the rest; and a thumbnail cache over it. As the real one, it answers
   * a thumbnail at a width not among Wikimedia's sizes with 400 ([[FakeWikimedia.refused]]).
   * The paths asked for are in [[wikimediaRequests]].
   */
@@ -44,6 +46,9 @@ trait FakeWikimedia {
       else if (path.contains("New_") || (path.contains("Reuploaded_") && path.contains("/thumb/")))
         HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, jpeg))
       else if (path.contains("Error_")) HttpResponse(StatusCodes.InternalServerError)
+      else if (path.contains("Busy_")) HttpResponse(StatusCodes.TooManyRequests, List(RawHeader("Retry-After", "1")))
+      else if (path.contains("Shrunk_") && FakeWikimedia.thumbnailWidth(path).exists(_ <= 250))
+        HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, jpeg))
       else HttpResponse(StatusCodes.NotFound)
     },
     5.seconds

@@ -98,16 +98,18 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
         (cache.allSizesCached(failing, ThumbSizes.Standard) must beFalse) and (stored(contestId) must beSome("standard"))
     }
 
-    "fill a file renamed on Commons under its new name and count one deleted there, as the download job does" in {
-      val (contestId, admin, Seq(old, gone)) = contestOf("Old", "Gone")
-      val source = new FakeCommonsSource(Seq(FakeFile(renamed(old, s"New_${Unique.tag()}"))))
+    "fill a file renamed or re-uploaded on Commons as it is now and count one deleted there, as the download job does" in {
+      // uploaded again 300 px wide: Wikimedia has no 500 px thumbnail of it any more, only its 250 px one
+      val (contestId, admin, Seq(old, gone, shrunk)) = contestOf("Old", "Gone", "Shrunk")
+      val source = new FakeCommonsSource(Seq(FakeFile(renamed(old, s"New_${Unique.tag()}")),
+        FakeFile(shrunk.copy(width = 300, height = 225, size = Some(30000)))))
       val check = new CommonsFileCheck(source, batchWindow = 20.millis)
       val cache = new LocalImageCacheService(thumbsConfig(), system, Some(check))
       val job = try switched(cache, contestId, admin)
       finally check.stop()
       val state = ThumbSwitchHandler.stateOf(job)
       (job.isDone must beTrue) and
-        ((state.renamed, state.deleted, state.failed, state.downloaded) === ((1L, 1L, 0L, 0L))) and
+        ((state.renamed, state.deleted, state.failed, state.downloaded) === ((1L, 1L, 0L, 1L))) and
         (asked(gone) must beGreaterThan(0))
     }
 
@@ -123,6 +125,17 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
       val atStop = requests
       Thread.sleep(1500) // three more downloads, were the fill not stopped
       timedOut and (atStop must beLessThan(images.size)) and (requests === atStop)
+    }
+
+    "keep a stopped fill's waiting retry from asking Wikimedia again" in {
+      // Wikimedia answers 429, retry in 1 s; the step gives up at 300 ms
+      val cache = new LocalImageCacheService(
+        Configuration("wlxjury.thumbs.max-attempts" -> 3).withFallback(thumbsConfig()), system)
+      val (contestId, _, Seq(busy)) = contestOf("Busy")
+      val handler = new ThumbSwitchHandler(cache, 50, 300.millis)
+      val timedOut = handler.fetch(runningJob(Some(contestId))) must throwA[TimeoutException]
+      Thread.sleep(1500) // past the retry's time
+      timedOut and (asked(busy) === 1)
     }
 
     "leave the contest at the legacy sizes when cancelled while it runs, the files filled so far kept" in {
