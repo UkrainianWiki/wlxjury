@@ -3324,6 +3324,8 @@ by one run. CI's memory isn't sampled. By the build's figures, 1 fork takes abou
   (2 A, 3 B), with no failure after #596, the pool's longest wait 80 ms and memory at 7.3–7.4 GB of 10.
 - **CI:** no gain beyond CI's own noise; its one failure is fixed in #598.
 
+**Decided 2026-12-24 (the maintainer): as recommended below** (the parallel-tests plan's §1 decisions).
+
 **Recommended to the maintainer (`flight-default`, `balance-serial`):**
 - **`flight-default`:** an unset `specs-in-flight` defaults to **4 for local runs of 3 or more forks** (the 7 GB
   and 10 GB budgets). #596 and #598, the fixes of every failure seen in flight, are merged.

@@ -119,6 +119,12 @@ What each outcome changes (`flight-default`, one PR, with testing §8.5, workflo
 - **`ab-timing`:** run the A/B now (after `durations-refresh`) or after §3's serial steps? Recommended: now. Specs in
   flight already reaches every spec (unconverted ones keep their examples in order), so the result stands; after §3,
   one pair per budget again.
+- **`flight-default`** (asked after #599's results): should local test runs with 3 or more forks run 4 specs at a
+  time per fork by default, together with the serial group spread by its own time (`balance-serial`), while CI and
+  the memory-limited runs stay as they are? **Decided 2026-12-24 (the maintainer): yes**, as #599 recommends: an
+  unset `specs-in-flight` defaults to 4 for local runs of 3 or more forks; the memory-limited runs keep recycled
+  forks (8 in flight waits for its own heap, a quiet timed A/B, a pool run under 100 ms and the open distribution
+  failure resolved); CI keeps 3 forks, one spec at a time; `balance-serial` in the same PR.
 
 ## 2. More `ScopedAppDbSpec` packages
 
@@ -284,6 +290,10 @@ becomes most of a fork's time; the packages (5, 9, 10, 14) run beside them, one 
 **Decided 2026-12-23 (the maintainer): all as recommended.** `ab-timing`: the A/B now, after
 `durations-refresh` (and `sbt-patch`, §5's order). `packages-pr`: #489 stays open until U7 (a GitHub Packages token for
 local and agent builds) is done; merged after it.
+
+**Decided 2026-12-24 (the maintainer):** `flight-default` and `balance-serial` as #599 recommends (§1's decisions):
+4 specs in flight by default for local runs of 3 or more forks, the serial group spread by its own time; CI and the
+memory-limited runs unchanged.
 
 **Changed 2026-12-23 (the maintainer):** §4's `saveResized` cascade from "leave recorded" to "do"; done in #587
 (R185-1 items 2, 3 and 8).
