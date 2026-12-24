@@ -254,7 +254,12 @@ page's deleted files (`ImageJdbc.deletedAmong`, by primary key). The proxy serve
 never asking Wikimedia (`serveDeleted`): a width on disk as it is; a served width scaled from the narrowest wider one
 on disk (one `Files.list`, one decode), caching the widths it can; else a redirect to the widest on disk; 404 with none;
 "Download images locally" fills the contest's
-scheme. `MaxAllowedPx`
+scheme. "Switch to standard sizes" is a job (`contest_thumb_switch`): 50 files a step by page id (the
+`category_members` index), filled on the fetch lane, scaled here from a cached width wide enough, else downloaded at
+`rate-per-second` (Commons files only, as the cost counts them); a step's fill that outlasts its 10 minutes is stopped
+(a kill switch), so a Retry's fill is the only one downloading (a file re-uploaded on Commons still loses its old
+thumbnails then, the check having stored its new size); its page counts the cost from the in-memory registry (no disk access), reading the contest's files
+once (38k rows on the fixture), on the blocking pool. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest

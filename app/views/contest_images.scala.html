@@ -9,7 +9,9 @@
         // the upload period's form as posted (a refusal); else the contest's stored values
         periodForm: Option[Form[(Option[String], Option[String], String)]] = None,
         // the queued or running jobs that hold "Import files" and "Update monuments"
-        busy: services.ImageService.Busy = services.ImageService.Busy()
+        busy: services.ImageService.Busy = services.ImageService.Busy(),
+        // the contest's thumbnail sizes and its switch's job, if one is queued or running (ThumbSwitchService.status)
+        thumbs: services.ThumbSwitchService.Status = services.ThumbSwitchService.Status()
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
     @import helper._
     @import services.imports.{ImageImportHandler, SourceName}
@@ -197,6 +199,41 @@
              data-text-nothing="@Messages("image.cache.nothing", "{0}")"
              data-text-also-cached="@Messages("image.cache.also.cached", "{0}")"></div>
         @snippets.imageCacheForm(routes.ImageController.startImageCache(contest.getId), "cache-status")
+        @* the contest's thumbnail sizes: Wikimedia's standard ones, with the way back to the legacy ones
+           (ImageController.switchThumbsBack) unless a switch runs; the switch to them running, its progress with
+           Cancel; else the way to the switch, which tells its cost first (ImageController.thumbSwitch), after the
+           last switch if it failed (its Retry) or was cancelled. The way back's form is named by the line above it:
+           the section holds the cache's form too *@
+        <div class="mt-3" id="thumb-sizes">
+        @* the switch back just done: said here, where its redirect lands *@
+        @flash.get(ImageController.ThumbsLegacyFlash).map { _ =>
+            <div class="alert alert-success mb-2" id="thumb-legacy-done" role="status">@Messages("thumbs.legacy.done")</div>
+        }
+        @thumbs match {
+            case services.ThumbSwitchService.Status(org.intracer.wmua.ThumbSizes.Standard, running, _) => {
+                <p class="mb-1" id="thumb-sizes-standard">@Messages("thumbs.standard")</p>
+                @if(running.isEmpty) {
+                    <form method="post" action="@routes.ImageController.switchThumbsBack(contest.getId)" id="thumb-legacy-form"
+                          class="mb-1" aria-labelledby="thumb-sizes-standard">
+                        @csrfField()
+                        <button type="submit" class="btn btn-outline-secondary btn-sm" id="thumb-legacy-start">@Messages("thumbs.legacy.start")</button>
+                    </form>
+                    <p class="small text-body-secondary mb-0">@Messages("thumbs.legacy.hint")</p>
+                }
+            }
+            case services.ThumbSwitchService.Status(_, Some(job), _) => {
+                <div id="thumb-switch-job">@snippets.jobStatus(job, views.ReturnTo.here(routes.ImageController.images(contest.getId).url), label = Some(Messages("job.title.thumbs.switch")))</div>
+                @if(importJobs.isEmpty) {<script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>}
+            }
+            case services.ThumbSwitchService.Status(_, _, ended) => {
+                @for(job <- ended) {
+                    <div id="thumb-switch-ended" class="mb-2">@snippets.jobStatus(job, views.ReturnTo.here(routes.ImageController.images(contest.getId).url), label = Some(Messages("job.title.thumbs.switch")))</div>
+                }
+                <p class="mb-1"><a id="thumb-switch-link" href="@routes.ImageController.thumbSwitch(contest.getId)">@Messages("thumbs.switch.link")</a></p>
+                <p class="small text-body-secondary mb-0">@Messages("thumbs.switch.hint")</p>
+            }
+        }
+        </div>
         </section>
 
         <script src="@routes.Assets.versioned("javascripts/select-search.js")"></script>

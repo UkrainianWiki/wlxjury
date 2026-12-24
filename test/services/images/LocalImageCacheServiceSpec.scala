@@ -740,7 +740,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val slow = Promise[Unit]()
       val tasks = new TrackingEc
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system)(tasks) {
-        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes) =
+        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes, stopped: () => Boolean) =
           if (image.pageId == 1L) slow.future else throw new IllegalStateException("fails the stream")
       }
 
@@ -762,7 +762,8 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       val tmpDir = Files.createTempDirectory("contest-cache-newer").toFile
       val slow = Promise[Unit]()
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
-        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes) = slow.future
+        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes, stopped: () => Boolean) =
+          slow.future
       }
 
       val run = svc.runDownload(8L, Seq(mkImage(1, filename = "Slow.jpg")))
@@ -797,7 +798,8 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         override private[services] def contestDownload(contestId: Long) = Download(images, ThumbSizes.Legacy)
         override private[services] def roundDownload(contestId: Long, roundId: Long) =
           Download(images, ThumbSizes.Legacy)
-        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes) = Future.unit
+        override private[services] def downloadAndResize(image: Image, sizes: ThumbSizes, stopped: () => Boolean) =
+          Future.unit
       }
       Await.result(svc.unusedSizesCleanedUp, 30.seconds)
       for (img <- cached; px <- neededWidths) {

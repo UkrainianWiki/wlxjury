@@ -2,7 +2,7 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, TxRunner, User}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.ContestJury
+import org.intracer.wmua.{ContestJury, ThumbSizes}
 import play.api.Configuration
 import play.api.Logger
 import play.api.data.Forms._
@@ -16,7 +16,7 @@ import services.diagnostics.ContestIdentity
 import services.imports.WikiTitle
 import services.imports.{CommonsSource, FileTitles, ImportSource, NameProbe, SourceName}
 import services.jobs.Job
-import services.{ImageService, LocalImageCacheService}
+import services.{ImageService, LocalImageCacheService, ThumbSwitchService}
 
 import java.time.LocalDate
 import javax.inject.Inject
@@ -31,7 +31,8 @@ class ImageController @Inject() (
     localImageCacheService: LocalImageCacheService,
     blocking: BlockingExecutionContext,
     config: Configuration,
-    tx: TxRunner
+    tx: TxRunner,
+    thumbSwitch: ThumbSwitchService
 )(implicit ec: ExecutionContext)
     extends Secured(cc)
     with I18nSupport {
@@ -48,7 +49,7 @@ class ImageController @Inject() (
         val sourceImageNum = getNumberOfImages(contest)
         // the contest's stored files, whether a job is on it and its latest import jobs, in one read (after the source's
         // count on Commons)
-        val (dbImagesNum, busy, jobs) = pageReads(contest)
+        val (dbImagesNum, busy, jobs, thumbs) = pageReads(contest)
 
         val filledForm =
           importImagesForm.fill((contest.images.getOrElse(""), "", ""))
@@ -56,7 +57,7 @@ class ImageController @Inject() (
           views.html
             .contest_images(filledForm, contest, user, sourceImageNum, dbImagesNum, jobs,
               identityWarning = ContestHealth.sourceWarning(contest, contest.images.getOrElse("")),
-              busy = busy)
+              busy = busy, thumbs = thumbs)
         )
       }
     }
@@ -83,14 +84,15 @@ class ImageController @Inject() (
       NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
     )(f)
 
-  /** The files page's reads, in one read: the contest's stored files, whether a job is on it ([[ImageService.busy]])
-    * and its latest import jobs, each with what it does.
+  /** The files page's reads, in one read: the contest's stored files, whether a job is on it ([[ImageService.busy]]),
+    * its latest import jobs, each with what it does, and its thumbnails' scheme with its latest switch
+    * ([[ThumbSwitchService.status]]).
     */
   private def pageReads(contest: ContestJury)(
-      implicit messages: Messages): (Long, ImageService.Busy, Seq[(Job, String)]) =
+      implicit messages: Messages): (Long, ImageService.Busy, Seq[(Job, String)], ThumbSwitchService.Status) =
     tx.read { implicit s =>
       (ImageJdbc.countByContest(contest), imageService.busy(contest),
-        imageService.latestJobs(contest.getId).map(j => j -> imageService.title(j)))
+        imageService.latestJobs(contest.getId).map(j => j -> imageService.title(j)), thumbSwitch.status(contest.getId))
     }
 
   /** The number of files in the contest's source, if it is a category. */
@@ -119,9 +121,10 @@ class ImageController @Inject() (
         withContest(user, contestId) { contest =>
           // the typed source's identity warning (DG10): shown again with the form, never a refusal
           def page(form: Form[(String, String, String)], check: Option[ImageController.SourceCheck] = None) = {
-            val (stored, busy, jobs) = pageReads(contest)
+            val (stored, busy, jobs, thumbs) = pageReads(contest)
             views.html.contest_images(form, contest, user, 0, stored, jobs,
-              check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)), busy = busy)
+              check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)), busy = busy,
+              thumbs = thumbs)
           }
           importImagesForm
             .bindFromRequest()
@@ -209,6 +212,53 @@ class ImageController @Inject() (
       else Redirect(routes.ImageController.images(contestId).url + "#" + ImageController.ImageCacheSection)
     }
 
+  /** "Switch to standard sizes", asked from the files page's cache section: what it costs
+    * ([[ThumbSwitchService.cost]]) and its button. A contest already standard, or switching, goes back to that
+    * section, where its state is. On the blocking pool: it counts every file of the contest against the cache.
+    */
+  def thumbSwitch(contestId: Long): EssentialAction =
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        withContest(user, contestId) { contest =>
+          val (status, cost) = tx.read { implicit s =>
+            val status = thumbSwitch.status(contestId)
+            (status,
+              if (status.sizes == ThumbSizes.Legacy && status.running.isEmpty) thumbSwitch.cost(contest) else None)
+          }
+          if (status.sizes != ThumbSizes.Legacy || status.running.nonEmpty)
+            Redirect(ImageController.cacheSection(contestId))
+          else Ok(views.html.thumbSwitch(user, contest, cost, localImageCacheService.downloadsPerSecond))
+        }
+    }
+
+  /** Queues the contest's switch to the standard sizes ([[services.ThumbSwitchHandler]]), and goes back to the files
+    * page's cache section, where its progress is: refused, saying so, for a contest already standard or switching.
+    */
+  def startThumbSwitch(contestId: Long): EssentialAction =
+    withAuthForm(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
+      withContest(user, contestId) { _ =>
+        val back = Redirect(ImageController.cacheSection(contestId))
+        thumbSwitch.start(contestId, user.getId) match {
+          case Right(_)  => back
+          case Left(why) => back.flashing("error" -> Messages(ThumbSwitchService.messageKey(why)))
+        }
+      }
+    }
+
+  /** Switches the contest's thumbnails back to the legacy sizes ([[ThumbSwitchService.switchBack]]), and goes back to
+    * the files page's cache section: refused, saying so, for a contest already legacy or switching.
+    */
+  def switchThumbsBack(contestId: Long): EssentialAction =
+    withAuthForm(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
+      withContest(user, contestId) { _ =>
+        val back = Redirect(ImageController.cacheSection(contestId))
+        thumbSwitch.switchBack(contestId, user.getId) match {
+          case Right(_)  => back.flashing(ImageController.ThumbsLegacyFlash -> "1")
+          case Left(why) => back.flashing("error" -> Messages(ThumbSwitchService.messageKey(why)))
+        }
+      }
+    }
+
   def imageCacheStatus(contestId: Long): EssentialAction =
     withAuthJson(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { _ => _ =>
       Ok(Json.toJson(localImageCacheService.progress(contestId)))
@@ -255,9 +305,9 @@ class ImageController @Inject() (
           val bound = ImageController.uploadPeriodForm.bindFromRequest()
           ImageController.checkedPeriod(bound) match {
             case Left(refused) =>
-              val (stored, busy, jobs) = pageReads(contest)
+              val (stored, busy, jobs, thumbs) = pageReads(contest)
               BadRequest(views.html.contest_images(importImagesForm.fill((contest.images.getOrElse(""), "", "")),
-                contest, user, 0, stored, jobs, periodForm = Some(refused), busy = busy))
+                contest, user, 0, stored, jobs, periodForm = Some(refused), busy = busy, thumbs = thumbs))
             case Right((first, last, zone)) =>
               val changed = tx.autoCommit(implicit s => ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone))
               // ids only, never a name (secure coding §13)
@@ -356,6 +406,9 @@ object ImageController {
     */
   val ImageCacheSection = "image-cache"
 
+  /** The files page at its cache section ([[ImageCacheSection]]). */
+  def cacheSection(contestId: Long): String = routes.ImageController.images(contestId).url + "#" + ImageCacheSection
+
   /** The id of the round form's "Local image cache" heading ([[ImageController.startRoundImageCache]]). */
   val RoundImageCacheSection: String = RoundRulesPage.anchor(RoundRulesPage.Cache)
 
@@ -366,6 +419,11 @@ object ImageController {
     * ([[services.ImageService.ListCopy.NotCopied]]).
     */
   val ListNotCopiedFlash = "listNotCopied"
+
+  /** The flash key of the notice that the contest's thumbnails are back at the legacy sizes, shown in the cache
+    * section ([[switchThumbsBack]]).
+    */
+  val ThumbsLegacyFlash = "thumbsLegacy"
 
   /** The longest source the identity check reads (a Commons title is at most 255 bytes). */
   val MaxSourceLength = 512

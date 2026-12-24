@@ -1,0 +1,36 @@
+@import services.LocalImageCacheService.SwitchCost
+@(
+        user: db.scalikejdbc.User,
+        contest: org.intracer.wmua.ContestJury,
+        cost: Option[SwitchCost],
+        downloadsPerSecond: Int
+)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@* "Switch to standard sizes" (ImageController.thumbSwitch): what it costs, counted against the image cache (none
+   while the cache is still read after a restart), and its button, which queues the switch's job
+   (ImageController.startThumbSwitch). The form is named by the page's heading: the navbar holds forms too *@
+@mainAdmin("thumbs.switch.title", user, user.getId, contestId = contest.id) {
+    <h1 class="h3" id="thumb-switch-title">@Messages("thumbs.switch.title")@snippets.helpLink("image-cache")</h1>
+    <p><a id="thumb-switch-back" href="@controllers.ImageController.cacheSection(contest.getId)">&larr; @Messages("thumbs.switch.back")</a></p>
+    @cost match {
+        case None => {
+            <p class="alert alert-info" id="thumb-switch-counting" role="status">@Messages("thumbs.switch.counting")</p>
+        }
+        case Some(c) => {
+            @if(c.files == 0) {
+                <p id="thumb-switch-nothing">@Messages("thumbs.switch.nothing")</p>
+            } else {
+                @* by the plural forms of its counts; with no download, no time told *@
+                <p id="thumb-switch-cost" data-files="@c.files" data-downloads="@c.downloads" data-bytes="@c.bytes">@Messages("thumbs.switch.files." + views.Plural.form(c.files, messages.lang.language), c.files)
+                    @if(c.downloads == 0) {@Messages("thumbs.switch.no.downloads")} else {@Messages("thumbs.switch.downloads." + views.Plural.form(c.downloads, messages.lang.language),
+                        c.downloads, c.downloadMinutes(downloadsPerSecond), downloadsPerSecond)}
+                    @Messages("thumbs.switch.disk", math.max(1L, c.bytes / 1000000L))</p>
+            }
+            <p class="small text-body-secondary">@Messages("thumbs.switch.explain")</p>
+            <form method="post" action="@routes.ImageController.startThumbSwitch(contest.getId)" id="thumb-switch-form"
+                  aria-labelledby="thumb-switch-title">
+                @csrfField()
+                <button type="submit" class="btn btn-primary" id="thumb-switch-start">@Messages("thumbs.switch.start")</button>
+            </form>
+        }
+    }
+}

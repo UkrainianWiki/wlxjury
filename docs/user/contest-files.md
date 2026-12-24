@@ -157,3 +157,31 @@ thumbnail of their own. A download that also found files already cached adds how
 already cached"). **Download failed** means the download couldn't run: try again, and if it fails
 again, tell the tool's administrators.
 
+<a id="a-thumb-switch"></a>
+### Standard thumbnail sizes
+
+A contest's thumbnails are at the sizes the tool has always used, unless its admin switches it to
+Wikimedia's standard sizes: these look sharper on high-density screens (most phones and many
+laptops). Below **Download images locally**, the section says which sizes the contest uses.
+
+**Switch to standard sizes…** opens a page that says first what the switch costs: how many of the
+contest's files need their standard sizes, how many of those it downloads from Commons and about
+how long that takes, and about how much more disk they take. The other files are scaled on the
+server from the thumbnails it already keeps. Press **Switch to standard sizes** there to start it.
+If the server has just restarted, the page asks you to try again in a minute: it counts once the
+cache has been read.
+
+The switch runs in the background, like an import: the section shows its progress, with
+**Cancel**. The contest's pages keep the current sizes until it finishes, then ask for the standard
+ones; a cancelled switch changes nothing. A switch that failed stays in the section with **Retry**,
+and a cancelled one is shown there too, above the link that starts a new one. A file renamed on
+Commons is fetched under its new name; one deleted there keeps the thumbnails the server has; any
+other file it couldn't fetch is counted and fetched when a page first shows it. Once a contest has switched, **Download images locally** fills the standard
+sizes.
+
+A switched contest's section offers **Switch back to legacy sizes** (unless a switch is running).
+It takes effect at once: the contest's pages ask for the earlier sizes again. Most files are
+already on the server; the rest (files imported after the switch, or not shown before it) are
+fetched as pages show them. The standard sizes stay on disk, so switching to them again later
+downloads little.
+
