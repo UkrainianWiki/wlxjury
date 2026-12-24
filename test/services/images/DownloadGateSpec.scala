@@ -221,8 +221,8 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
       s"wlxjury.thumbs.$k" -> v
     }: _*))
 
-    "default to 3 fetches, a 20 s miss wait, 100 misses waiting and 2 decoders" in {
-      limits() === Limits(fetches = 3, missWait = 20.seconds, missQueue = 100, decoders = 2)
+    "default to 3 fetches, a 20 s miss wait, 100 misses waiting and 4 decoders" in {
+      limits() === Limits(fetches = 3, missWait = 20.seconds, missQueue = 100, decoders = 4)
     }
 
     "refuse a miss wait without its unit (milliseconds) or out of its range, and counts out of theirs" in {

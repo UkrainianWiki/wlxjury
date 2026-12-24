@@ -1432,7 +1432,7 @@ object LocalImageCacheService {
         fetches = config.getOptional[Int]("wlxjury.thumbs.fetches").getOrElse(3),
         missWait = config.getOptional[FiniteDuration]("wlxjury.thumbs.miss-wait").getOrElse(20.seconds),
         missQueue = config.getOptional[Int]("wlxjury.thumbs.miss-queue").getOrElse(100),
-        decoders = config.getOptional[Int]("wlxjury.thumbs.decoders").getOrElse(2)
+        decoders = config.getOptional[Int]("wlxjury.thumbs.decoders").getOrElse(4)
       )
       require(limits.fetches >= 1 && limits.fetches <= 16,
         s"wlxjury.thumbs.fetches must be from 1 to 16, not ${limits.fetches}")

@@ -4,4 +4,4 @@ section: Features
 
 section: Operations
 
-- Thumbnails: new settings `wlxjury.thumbs.fetches` (3), `miss-wait` (20 seconds), `miss-queue` (100) and `decoders` (2), checked at start (#611).
+- Thumbnails: new settings `wlxjury.thumbs.fetches` (3), `miss-wait` (20 seconds), `miss-queue` (100) and `decoders` (4), checked at start (#611).

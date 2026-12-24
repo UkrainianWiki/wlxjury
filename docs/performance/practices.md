@@ -281,14 +281,15 @@ after its 429s (logged `thumb_miss_wait` with the page id); a request under way 
 `miss-queue` (100) wait, a new one dropping the oldest; Play doesn't tell an action that its client went away, so an
 abandoned miss leaves only so. The settings are checked at start (`Limits`: a `miss-wait` without its unit reads as
 milliseconds and is refused). A fill stopped while its download waits asks nothing. The lane stays: one fill at a time.
-Measured (the own-gallery plan §9.3): a burst from one browser shows no improvement, since Chromium's 6 connections keep
-the misses at the server under what the gate holds back, and Wikimedia's 429s stayed; what the gate gives is one limit
-over every source and a bounded wait for each miss. Three runs each against master (plan §9.3, "Three runs each"):
-the server's 90th percentile of slow misses falls from about 25 s to about 15 s, since a miss that meets a 429 goes to
-Wikimedia at its deadline; the longest wait is not down (31–41 s against 28–35 s: the deadline doesn't bound a
-download under way, the decode pool's queue or the wait for another miss's writes); more misses take over 1 s (68–87
-of 104 against 52–67), a 24-tile burst's median is slower (15.7–18.8 s against 12.7–14.1 s), and 10–12 misses go to
-Wikimedia directly against 2–6. `MaxAllowedPx`
+Measured (the own-gallery plan §9.3, three runs each against master, the median and range): with 2 decoders a 24-tile
+burst's median tile was slower than master's in all three runs (15.7–18.8 s against 12.7–14.1 s); with the default 4
+("Four decoders") it is not: 24 at once, median tile 14.8 s (14.3–15.9) against 14.7 s (14.3–15.4), last tile 32.2 s
+(28.6–36.3) against 38.0 s (35.6–41.5); 80 at once, median 44.3 s (42.2–53.0) against 51.9 s (41.8–52.3), last
+111.8 s (105.0–116.5) against 112.4 s (109.1–125.2). At the server, of 104 thumbnail requests: the longest wait is
+down, 24.8 s (24.6–24.9) against 30.4 s (27.0–35.2), and the 90th percentile of those over 1 s 16.4 s (15.0–19.6)
+against 25.1 s (25.0–25.8), since a miss that meets a 429 goes to Wikimedia at its 20 s deadline instead of after
+its third 429; more take over 1 s, 68 (68–69) against 64 (53–66); and more go to Wikimedia directly, 13 (12–13)
+against 3 (1–4). `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest
@@ -296,10 +297,10 @@ size (`Global.thumbnailPx`, 3840), so a file is downloaded whole only when it is
 panorama shown wider in the binary gallery gets the 3840 px thumbnail, which the browser scales up.
 Callers that share a download (`fetchAndCacheAll`, a page asking several widths of a file at once) share
 its decoded image too. A miss decodes and scales its source, cached or downloaded, on a pool of its own
-(`wlxjury.thumbs.decoders`, 2 threads, `thumb-decode-N`), off Play's threads; so does a file deleted on Commons scaled
+(`wlxjury.thumbs.decoders`, 4 threads, `thumb-decode-N`), off Play's threads; so does a file deleted on Commons scaled
 from its disk (`scaledFromDisk`). A source is decoded and scaled to all its sizes in one task (a downloaded one's sharers
 scale it in the task that decoded it), so the misses hold at most that many decoded sources at once, each up to about
-48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4 bytes a pixel): about 96 MB. The exception is a sharer that joins
+48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4 bytes a pixel): about 192 MB at the default 4 (2 were measured slower than master, plan §9.3 "Four decoders"). The exception is a sharer that joins
 a download already decoded, rare, whose task holds the image while it waits. The miss answers once its requested size is
 encoded; the other sizes are encoded and written as tasks of their own on the pool, each holding only its scaled image
 (a size that is the source itself is written after the answer, in the source's task, so the source never waits in the
