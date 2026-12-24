@@ -1618,8 +1618,11 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
     files keep (Q13), and before #597 shows a deleted file cached only in the standard widths as a broken
     tile.
   - **A switch that turns out wrong for a contest** is undone on the files page, without a release:
-    "Switch back to legacy sizes" (C4) flips it back at once, nothing downloaded (both schemes' files
-    stay on disk), and a later switch forward again finds its standard sets cached.
+    "Switch back to legacy sizes" (C4) flips it back at once. Most files' legacy widths are on disk
+    (both schemes' files stay); a file with only its standard set (imported after the switch, or not
+    shown before it) is fetched from Wikimedia once, on its first view: the miss fills its legacy set,
+    whose widest is wider than the standard set's 500 (`ThumbSwitchBackPagesSpec`). A later switch
+    forward again finds its standard sets cached.
 - **R5. Disk.**
   - Contests that switch keep their current-scheme files (Q13) and add the standard set. The
     960 px files (about 150 KB each) are stored for the jurors who need them (Q11), so the disk
@@ -1708,8 +1711,10 @@ meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b
 - **C4. A way back from the standard sizes.** (§3.5, Q8) The plan had a contest switch one way.
   **Decided 2026-12-24 (the maintainer): "Switch back to legacy sizes" in #601**, for the same people
   as the forward switch (the contest's admins, root, a series admin): no job (the legacy widths stay
-  on disk, Q13, and a miss fills at the contest's scheme), refused while a switch is queued or
-  running, so a switch never flips a contest to standard after it is switched back.
+  on disk, Q13, and a miss fills at the contest's scheme: from a cached width wide enough for the
+  whole set, else one download from Wikimedia), refused while a switch is queued or running, so a switch never flips a
+  contest to standard after it is switched back; and a Retry of a failed switch is refused once a
+  newer switch exists or the contest isn't legacy, so a stale one doesn't flip it either.
 - **C5. Comparing the two schemes.** **Decided 2026-12-24 (the maintainer):** "Comparing the two
   schemes: tested locally first, on a restored production dump with the switch and the switch-back
   (#601). A root-only override of the scheme for the session (a cookie, not stored on the account,

@@ -180,7 +180,8 @@ other file it couldn't fetch is counted and fetched when a page first shows it. 
 sizes.
 
 A switched contest's section offers **Switch back to legacy sizes** (unless a switch is running).
-It takes effect at once: the contest's pages ask for the earlier sizes again, which the server
-still has, so nothing is downloaded; the standard ones stay on disk, so switching to them again
-later is quick.
+It takes effect at once: the contest's pages ask for the earlier sizes again. Most files are
+already on the server; the rest (files imported after the switch, or not shown before it) are
+fetched as pages show them. The standard sizes stay on disk, so switching to them again later
+downloads little.
 

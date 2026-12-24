@@ -80,6 +80,20 @@ class ThumbSwitchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkTim
 
   def cursorOf(job: Job): JsValue = Json.obj("cursor" -> stateOf(job).cursor)
 
+  /** A Retry of a failed switch, refused (the job stays failed) once it is stale: when a newer switch of its contest
+    * exists, or the contest isn't at the legacy sizes (switched since, or switched back after a newer switch). Resumed
+    * at its old cursor, it would flip the contest without the cost page; a new switch tells its cost first.
+    */
+  override def onRetry(job: Job, ctx: StepContext): JsObject = {
+    implicit val session: DBSession = ctx.session
+    job.contestId.foreach { contestId =>
+      val newer = JobJdbc.ofContest(contestId, Seq(Kind), 1).headOption.exists(_.id != job.id)
+      if (newer || ContestJuryJdbc.storedThumbSizes(contestId) != ThumbSizes.Legacy)
+        throw JobScheduler.RetryRefusal("thumbs.switch.retry.stale")
+    }
+    job.state
+  }
+
   def fetch(job: Job): ThumbSwitchChunk = {
     val st = stateOf(job)
     val read = PoolTxRunner.read { implicit session =>

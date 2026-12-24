@@ -1,19 +1,20 @@
 package services
 
-import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, User}
+import db.scalikejdbc.{ContestJuryJdbc, ContestThumbSizes, PoolTxRunner, User}
 import org.intracer.wmua.{Image, ThumbSizes}
 import org.specs2.specification.AfterAll
 import play.api.Configuration
 import play.api.libs.json.Json
 import scalikejdbc._
-import services.LocalImageCacheService.{FillCounts, SwitchCost}
+import services.LocalImageCacheService.{FillCounts, FillRun, SwitchCost}
 import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile}
 import services.jobs._
 import testkit.{ScopedDbSpec, TestData, Unique}
 
 import java.time.Instant
-import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.{ConcurrentLinkedQueue, TimeoutException}
+import scala.concurrent.Await
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
 
@@ -53,6 +54,19 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
     val job = scheduler.enqueue(ThumbSwitchHandler.newJob(contestId, by.getId)).toOption.get
     scheduler.started(job.id)
     scheduler.current(job)
+  }
+
+  /** A cache over this Wikimedia, `config` over [[thumbsConfig]]'s, that keeps each of its fills' runs. */
+  private def recording(config: Configuration): (LocalImageCacheService, ConcurrentLinkedQueue[FillRun]) = {
+    val runs = new ConcurrentLinkedQueue[FillRun]()
+    val cache = new LocalImageCacheService(config.withFallback(thumbsConfig()), system) {
+      override def fillStandard(images: Seq[Image], logLabel: String): FillRun = {
+        val run = super.fillStandard(images, logLabel)
+        runs.add(run)
+        run
+      }
+    }
+    (cache, runs)
   }
 
   /** A running job of the switch of `contest`, as the scheduler hands it to a step. */
@@ -115,27 +129,25 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
 
     "stop its fill when a step outlasts its time, asking Wikimedia nothing more" in {
       // two downloads a second: the 20 files would take 10 s
-      val cache = new LocalImageCacheService(
-        Configuration("wlxjury.thumbs.rate-per-second" -> 2).withFallback(thumbsConfig()), system)
+      val (cache, runs) = recording(Configuration("wlxjury.thumbs.rate-per-second" -> 2))
       val (contestId, _, images) = contestOf((1 to 20).map(n => s"New_slow$n"): _*)
       val handler = new ThumbSwitchHandler(cache, 50, 300.millis)
-      def requests = images.map(asked).sum
       val timedOut = handler.fetch(runningJob(Some(contestId))) must throwA[TimeoutException]
-      Thread.sleep(200) // a download in flight at the stop lands
-      val atStop = requests
-      Thread.sleep(1500) // three more downloads, were the fill not stopped
-      timedOut and (atStop must beLessThan(images.size)) and (requests === atStop)
+      // the stopped run ends once its downloads under way have: what it asked by then is all it asks
+      val ended = Await.result(runs.asScala.head.done, 30.seconds)
+      timedOut and (ended.downloaded must beLessThan(images.size)) and
+        (images.map(asked).sum must beLessThan(images.size))
     }
 
     "keep a stopped fill's waiting retry from asking Wikimedia again" in {
       // Wikimedia answers 429, retry in 1 s; the step gives up at 300 ms
-      val cache = new LocalImageCacheService(
-        Configuration("wlxjury.thumbs.max-attempts" -> 3).withFallback(thumbsConfig()), system)
+      val (cache, runs) = recording(Configuration("wlxjury.thumbs.max-attempts" -> 3))
       val (contestId, _, Seq(busy)) = contestOf("Busy")
       val handler = new ThumbSwitchHandler(cache, 50, 300.millis)
       val timedOut = handler.fetch(runningJob(Some(contestId))) must throwA[TimeoutException]
-      Thread.sleep(1500) // past the retry's time
-      timedOut and (asked(busy) === 1)
+      // the run ends once its file's download has, the retry's time past: retried, it would have asked again
+      val ended = Await.result(runs.asScala.head.done, 30.seconds)
+      timedOut and (ended.failed === 1) and (asked(busy) === 1)
     }
 
     "leave the contest at the legacy sizes when cancelled while it runs, the files filled so far kept" in {
@@ -157,6 +169,38 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
       val job = sched.current(queued)
       (job.status === JobStatus.Cancelled) and (ThumbSwitchHandler.stateOf(job).done === 1L) and
         (stored(contestId) must beSome("legacy"))
+    }
+
+    "refuse a Retry of a failed switch once a newer one has run or the contest is no longer legacy, else resume it" in {
+      val cache = new LocalImageCacheService(thumbsConfig(), system)
+      val scheduler = new JobScheduler(Seq(new ThumbSwitchHandler(cache, 2, 30.seconds)),
+        JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+      def failed(contestId: Long, by: User) = {
+        val job = scheduler.enqueue(ThumbSwitchHandler.newJob(contestId, by.getId)).toOption.get
+        PoolTxRunner.localTx(implicit s => JobJdbc.update(job.id, JobStatus.Failed, job.state, Progress(), None))
+        job.id
+      }
+      def scheme(contestId: Long, sizes: ThumbSizes) = {
+        PoolTxRunner.localTx(implicit s => ContestJuryJdbc.setThumbSizes(contestId, sizes))
+        ContestThumbSizes.invalidate(contestId)
+      }
+      def retried(jobId: Long) = scheduler.retry(jobId).left.map(_.messageKey).map(_.status)
+      // a newer switch has run, and the contest was switched back after it
+      val (overtaken, admin, _) = contestOf("New_overtaken")
+      val stale = failed(overtaken, admin)
+      val newer = scheduler.enqueue(ThumbSwitchHandler.newJob(overtaken, admin.getId)).toOption.get
+      scheduler.started(newer.id)
+      scheme(overtaken, ThumbSizes.Legacy)
+      // switched to standard since, by any way
+      val (switched, admin2, _) = contestOf("New_switched")
+      val behind = failed(switched, admin2)
+      scheme(switched, ThumbSizes.Standard)
+      // the contest's latest switch, the contest still legacy
+      val (resumed, admin3, _) = contestOf("New_resumed")
+      val latest = failed(resumed, admin3)
+      (retried(stale) must beLeft("thumbs.switch.retry.stale")) and (stored(overtaken) must beSome("legacy")) and
+        (retried(behind) must beLeft("thumbs.switch.retry.stale")) and
+        (retried(latest) must beRight(JobStatus.Done)) and (stored(resumed) must beSome("standard"))
     }
 
     "flip nothing before its last files, nor for a contest that is gone" in {

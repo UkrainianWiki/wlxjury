@@ -103,16 +103,19 @@ class ThumbSwitchBackSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
     "be refused, changing nothing, while a switch is queued or running, and not offered then" in {
       testDbApp { app =>
-        val f = fixture()
-        val id = f.contest.getId
+        val (running, queued) = (fixture(), fixture())
         PoolTxRunner.localTx { implicit s =>
-          val job = JobJdbc.insert(ThumbSwitchHandler.newJob(id, f.admin.getId), owner = None)
+          val job = JobJdbc.insert(ThumbSwitchHandler.newJob(running.contest.getId, running.admin.getId), owner = None)
           JobJdbc.update(job, JobStatus.Running, Json.toJsObject(ThumbSwitchState()), Progress(), None)
+          // queued, as inserted
+          JobJdbc.insert(ThumbSwitchHandler.newJob(queued.contest.getId, queued.admin.getId), owner = None)
         }
-        val refused = back(app, Some(f.admin), id)
-        (status(refused) === SEE_OTHER) and (flash(refused).get("error") must beSome) and
-          (sizes(id) === ThumbSizes.Standard) and
-          (filesPage(app, f.admin, id).select("#thumb-legacy-form").size === 0)
+        val refused = Seq(running, queued).map(f => back(app, Some(f.admin), f.contest.getId))
+        (refused.map(status(_)) === Seq(SEE_OTHER, SEE_OTHER)) and
+          (refused.map(flash(_).get("error").isDefined) === Seq(true, true)) and
+          (Seq(running, queued).map(f => sizes(f.contest.getId)) === Seq(ThumbSizes.Standard, ThumbSizes.Standard)) and
+          (Seq(running, queued).map(f => filesPage(app, f.admin, f.contest.getId).select("#thumb-legacy-form").size) ===
+            Seq(0, 0))
       }
     }
 
