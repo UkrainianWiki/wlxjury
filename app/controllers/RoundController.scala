@@ -1408,18 +1408,18 @@ class RoundController @Inject() (
                   // on "Jurors and voting" (part 3), which this form neither shows nor posts. Written as they are now, not as
                   // read before the lock: a section's save that committed in between is kept
                   val locked = Round.findById(roundId)
-                  val given = locked.filter(RoundEditState.givenOut)
+                  val `given` = locked.filter(RoundEditState.givenOut)
                   // the one form (no section) of a round given out under the lock: given out by someone else after the
                   // POST's check (this save gives out nothing before its commit), answered as a stale post, nothing saved
                   // (task B5's second fix round, G1)
-                  if (section.isEmpty && given.isDefined) throw RoundController.GivenOutMeanwhile
+                  if (section.isEmpty && `given`.isDefined) throw RoundController.GivenOutMeanwhile
                   // a section of File rules of a round given out (task B5's fix round, F3) writes its own columns only:
                   // every other value as the row has it under the lock, so that two sections saved at once each keep
                   // the other's (Name and track its name; the conflicts' and the new files' sections the name as the row
                   // has it; only the conflicts' section the box)
                   val nameFromRow = section.exists(_ != RoundRulesPage.Name)
                   val writes = ratingWrites(stored, edited)
-                  val toWrite = given.fold(edited.copy(worstMark = writes.worstMark))(now =>
+                  val toWrite = `given`.fold(edited.copy(worstMark = writes.worstMark))(now =>
                     edited.copy(averageRule = now.averageRule, worstMark = now.worstMark,
                       name = if (nameFromRow) now.name else edited.name))
                   val writesCoi = section.forall(_ == RoundRulesPage.Coi)
@@ -2713,7 +2713,7 @@ object RoundController {
       .flashing((("success" -> messages("round.saved.edit.here", RoundLabel.of(saved)(messages))) +: more): _*)
 
   /** A new-round form's token as its address carries it: trimmed, in its own format (a UUID's), else none. */
-  def validToken(given: Option[String]): Option[String] = given.map(_.trim).filter(TokenPattern.matches)
+  def validToken(`given`: Option[String]): Option[String] = `given`.map(_.trim).filter(TokenPattern.matches)
 
   /** The rounds a refusal shown now may name ([[views.RoundLabel.relabel]]): `round` first, then its contest's others
     * (a later round that takes its files, a round to leave out); a new round's form, its contest's.

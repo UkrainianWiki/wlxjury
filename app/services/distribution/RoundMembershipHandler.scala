@@ -456,10 +456,10 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       removals.grouped(SourcePreview.MembersWindow).flatMap(VoteJdbc.workRecorded(roundId, _, criteria)).toSet
     val unvoted = removals.filterNot(worked)
     val now = SourcePreview.Digest.of(unvoted)
-    val then = st.recheck.diff.unvotedRemovalDigest
+    val `then` = st.recheck.diff.unvotedRemovalDigest
     val changed =
-      if (now == then) None
-      else if (now.count > then.count) Some(SourcePreview.Stale.Files)
+      if (now == `then`) None
+      else if (now.count > `then`.count) Some(SourcePreview.Stale.Files)
       else Some(SourcePreview.Stale.Votes)
     (changed, unvoted)
   }

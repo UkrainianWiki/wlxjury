@@ -585,14 +585,14 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
           (j, ctx)
         }
       }
-    val given =
+    val `given` =
       try record(cleanup = true)
       catch {
         case NonFatal(e) =>
           logger.error(s"Job $jobId: its handler's cleanup failed while giving it up ref=$reference", e)
           record(cleanup = false)
       }
-    given.foreach { case (j, ctx) =>
+    `given`.foreach { case (j, ctx) =>
       logger.error(s"Job $jobId (${j.kind}): failed after ${j.attempts} claims that ended without an outcome " +
         s"(jobs.maxAttempts = ${settings.maxAttempts}) ref=$reference")
       runAfterCommit(ctx)

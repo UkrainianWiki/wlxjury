@@ -402,7 +402,7 @@ class RoundReviewController @Inject() (
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       tx.read { implicit s =>
         withRoundIn(sessionUser, id) { (user, round) =>
-          val given = !round.distributing && round.active
+          val `given` = !round.distributing && round.active
           // in the action's read, after its check: the list, the file's place and the files around it, and (the file in the list) its monument and its
           // comments in the contest with the other rounds they were written in, as a round's large view shows them, with
           // the comment form's checks (where the comment's POST takes it now, ImageDiscussionController.takesComment: the
@@ -415,7 +415,7 @@ class RoundReviewController @Inject() (
             val index = files.indexWhere(_.image.pageId == pageId)
             val shown = Option.when(index >= 0) {
               val inReview = round.distributing && ImageDiscussionController.inReview(user, round, pageId)
-              val refusal = Option.when(given)(
+              val refusal = Option.when(`given`)(
                 galleryService.refusal(user, Some(round), round.contestId, galleryService.viewerRounds(user, round)))
                 .flatten
               val comments = CommentJdbc.findBySubjectAndContest(pageId, round.contestId)

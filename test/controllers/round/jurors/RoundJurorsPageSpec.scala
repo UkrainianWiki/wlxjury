@@ -843,8 +843,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundJu
         def locked(d: Document) = (d.select("#round-quorum-choose, #round-quorum-to, #round-quorum-figures").size,
           Option(d.getElementById("round-quorum-locked")).map(_.text))
         def refused(key: String) = (0, Some(messages(key, RoundLabel.of(round)(messages))))
-        def capped(lang: String, eligible: Int, jurors: Int, then: String) =
-          Some(in(lang)("round.quorum.capped", eligible, jurors) + " " + in(lang)(then))
+        def capped(lang: String, eligible: Int, jurors: Int, `then`: String) =
+          Some(in(lang)("round.quorum.capped", eligible, jurors) + " " + in(lang)(`then`))
 
         val normal = at()
         val previewed = at("?perFile=1")

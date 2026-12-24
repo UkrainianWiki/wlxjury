@@ -47,7 +47,7 @@ final case class ReassignState(
     restarted: Seq[Long] = Nil,
     quotasSet: Boolean = false,
     quota: Map[String, Long] = Map.empty,
-    given: Map[String, Long] = Map.empty,
+    `given`: Map[String, Long] = Map.empty,
     asideGiven: Map[String, Long] = Map.empty,
     cursor: Long = 0L,
     waiting: Long = 0L,
@@ -63,9 +63,9 @@ final case class ReassignState(
     movedAny: Boolean = false,
     checks: VerifyChecks = VerifyChecks()
 ) {
-  def givenTo(r: Long): Long = given.getOrElse(r.toString, 0L)
+  def givenTo(r: Long): Long = `given`.getOrElse(r.toString, 0L)
   def asideGivenTo(r: Long): Long = asideGiven.getOrElse(r.toString, 0L)
-  def moved: Long = given.values.sum
+  def moved: Long = `given`.values.sum
   def asideMoved: Long = asideGiven.values.sum
 
   /** Each receiver's quota left (it may go below zero: a file goes to an eligible receiver whatever

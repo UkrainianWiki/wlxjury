@@ -448,7 +448,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         val (round, _, users) = setUp()
         val r = round.getId
         val st = ReassignState(phase = "move", stopped = true, movedAny = true,
-          given = Map(users("juror2").getId.toString -> 2L))
+          `given` = Map(users("juror2").getId.toString -> 2L))
         val id = JobJdbc.insert(
           NewJob(RoundRebalanceHandler.Kind, Some(ctx.contestId), Some("round"),
             Some(r), Some(RoundDistributionHandler.dedupeKey(r)),

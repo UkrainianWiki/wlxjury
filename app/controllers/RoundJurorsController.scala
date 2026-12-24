@@ -65,9 +65,9 @@ class RoundJurorsController @Inject() (
                 val name = User.findById(jurorId).map(_.fullname).getOrElse(jurorId.toString)
                 val text =
                   if (job.isDone) {
-                    val given = RoundRebalanceHandler.filesGiven(job)
-                    messages("round.juror.add.done", name, RoundLabel.of(round)(messages), given) + sharesChanged(
-                      given > 0
+                    val `given` = RoundRebalanceHandler.filesGiven(job)
+                    messages("round.juror.add.done", name, RoundLabel.of(round)(messages), `given`) + sharesChanged(
+                      `given` > 0
                     )(messages)
                   } else messages("round.juror.add.queued", name,
                     RoundLabel.of(round)(messages)) + sharesWillChange(messages)

@@ -91,7 +91,7 @@
                     } else {
                         @if(p.files.unrated > 0) {
                             <p id="round-juror-reassign-result">@Messages("round.juror.reassign.result", p.files.unrated, p.receivers.size,
-                                p.receivers.map(r => nameOf(p.jury, r) + " +" + p.given.getOrElse(r, 0L)).mkString(", "))</p>
+                                p.receivers.map(r => nameOf(p.jury, r) + " +" + p.`given`.getOrElse(r, 0L)).mkString(", "))</p>
                         }
                         @if(p.waiting > 0) {
                             <p id="round-juror-reassign-waiting">@Messages("round.juror.reassign.waiting", p.waiting)</p>
