@@ -187,7 +187,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         val r = round.getId
         // file 4: a conflict deleted on Commons; file 3: disqualified (left out by a change of the files); file 1 in the
         // history (disqualified, then requalified: in); file 5: in the history, no longer in the round
-        TestData.insertImages(Seq(4, 5).map(fx.file(_, Some("Board member"))))
+        TestData.insertImages(Seq(4, 5).map(fx.file(_, Some(fx.board))))
         TestData.insertVote(fx.p(4), 0, User.findByEmail(fx.email("juror")).head.getId, r)
         status(post(app, Some(fx.email("admin")), disqualify(r), boardPerson)) === SEE_OTHER
         status(post(app, Some(fx.email("admin")), requalify(r), "pageId[]" -> fx.p(1).toString,
@@ -628,7 +628,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         val admin = get(app, fx.email("admin"), tab(r))
         val organizer = get(app, fx.email("organizer"), tab(r))
         (status(admin) === OK) and (contentAsString(admin) must contain(s"data-coi-match=\"${fx.p(1)}\"")) and
-          (contentAsString(admin) must contain("Board member — Board")) and
+          (contentAsString(admin) must contain(s"${fx.board} — Board")) and
           (contentAsString(admin) must contain(disqualify(r))) and
           (contentAsString(admin) must contain("name=\"person[]\"")) and
           (status(organizer) === OK) and (contentAsString(organizer) must contain(s"data-coi-match=\"${fx.p(2)}\"")) and
@@ -641,9 +641,9 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
       testDbApp { app =>
         implicit val fx: Fx = setUp()
         val round = fx.round
-        val juror = member(fx.email("juror2"), "jury", fx.contestId, wikiAccount = Some("Juror one"))
+        val juror = member(fx.email("juror2"), "jury", fx.contestId, wikiAccount = Some(fx.jurorOne))
         TestData.insertImages(
-          Seq(fx.file(4, author = Some("Juror one"))))
+          Seq(fx.file(4, author = Some(fx.jurorOne))))
         TestData.insertVote(fx.p(4), 0, juror.getId, round.getId)
         def text(lang: String): String = contentAsString(route(app,
           FakeRequest(GET, tab(round.getId))
@@ -656,14 +656,14 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         val stored = RoundImageJdbc.disqualified(round.getId).flatMap(_.detail).sorted
         def disqualifiedTable(html: String) = html.substring(html.indexOf("id=\"coi-disqualified\""))
         val (enDq, frDq) = (disqualifiedTable(text("en")), disqualifiedTable(text("fr")))
-        (en must contain("Juror one — Juror")) and (en must contain("Board member — Board")) and
+        (en must contain(s"${fx.jurorOne} — Juror")) and (en must contain(s"${fx.board} — Board")) and
           (en must not(contain("— jury"))) and (en must not(contain("— board"))) and
-          (fr must contain("Juror one — Juré")) and (fr must not(contain("— jury"))) and
+          (fr must contain(s"${fx.jurorOne} — Juré")) and (fr must not(contain("— jury"))) and
           (dqStatus === SEE_OTHER) and
-          (stored === Seq("Board member — board", "Board member — board", "Juror one — jury")) and
-          (enDq must contain(": Juror one — Juror")) and (enDq must contain(": Board member — Board")) and
-          (frDq must contain(": Juror one — Juré")) and (frDq must contain(
-            ": Board member — Conseil d&#x27;administration")) and
+          (stored === Seq(s"${fx.board} — board", s"${fx.board} — board", s"${fx.jurorOne} — jury")) and
+          (enDq must contain(s": ${fx.jurorOne} — Juror")) and (enDq must contain(s": ${fx.board} — Board")) and
+          (frDq must contain(s": ${fx.jurorOne} — Juré")) and (frDq must contain(
+            s": ${fx.board} — Conseil d&#x27;administration")) and
           (frDq must not(contain("— jury"))) and (frDq must not(contain("— board")))
       }
     }
@@ -992,7 +992,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         // on the stopped round: offered, done
         val stopped = sent(app, Some(fx.email("admin")), disqualify(r), boardPerson)
         // file 2's conflict ended since
-        sql"UPDATE images SET author = 'Former member' WHERE page_id = ${fx.p(2)}".update()
+        sql"UPDATE images SET author = ${fx.former} WHERE page_id = ${fx.p(2)}".update()
         TestData.setRoundActive(r, active = true)
         val d = doc(app, fx.email("admin"), tab(r))
         // one after another, each sent once the one before answered (`sent`): its job runs inline within that answer, so
@@ -1609,7 +1609,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         val past = rowIds(doc(app, fx.email("admin"), s"${tab(r)}&coiPage=9"), "data-coi-match")
         val o = doc(app, fx.email("organizer"), tab(r))
         (people.map(_._2) === Seq(
-          Seq("Board member", "Board", "152"), Seq("Juror one", "Juror", "60"), Seq("Org one", "Organizer", "30"))) and
+          Seq(fx.board, "Board", "152"), Seq(fx.jurorOne, "Juror", "60"), Seq(fx.orgOne, "Organizer", "30"))) and
           (people.map(_._1) === Seq(idOf(fx.email("board")), idOf(fx.email("juror-one")),
             idOf(fx.email("org-one")))) and
           (boxes.map(_.attr("value").toLong) === people.map(_._1)) and forall(boxes)(
@@ -1619,7 +1619,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
           (d.select(
             "form#coi-disqualify button[type=submit]").text === "Disqualify the files of the ticked people (242 files)") and
           (d.select("#coi-matches tbody tr").size === 100) and (d.select("#coi-matches input").size === 0) and
-          (d.select(s"tr[data-coi-match=${c.start}] td").last.text === "Board member — Board") and
+          (d.select(s"tr[data-coi-match=${c.start}] td").last.text === s"${fx.board} — Board") and
           (pages.map(_.size) === Seq(100, 100, 42)) and (pages.flatten.sorted === c.conflicts) and
           (people.map(_._2.last.toInt).sum === pages.flatten.size) and
           (past === pages(2)) and
@@ -1645,10 +1645,11 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         // another contest's admin with a wiki account and a file of theirs in this round (no conflict here), and a
         // member of this contest with a wiki account and no file in the round: neither adds a file
         val otherAdmin = idOf(fx.email("other-admin"))
-        User.setWikiAccount(otherAdmin, Some("Other admin"))
-        member(fx.email("no-files"), "jury", fx.contestId, wikiAccount = Some("No files"))
+        val otherWiki = Unique.wikiName("Other admin")
+        User.setWikiAccount(otherAdmin, Some(otherWiki))
+        member(fx.email("no-files"), "jury", fx.contestId, wikiAccount = Some(Unique.wikiName("No files")))
         val otherFile = Unique.pageIds(1).head
-        sql"INSERT INTO images (page_id, title, width, height, author) VALUES ($otherFile, 'File:Other admin.jpg', 640, 480, 'Other admin')".update()
+        sql"INSERT INTO images (page_id, title, width, height, author) VALUES ($otherFile, 'File:Other admin.jpg', 640, 480, $otherWiki)".update()
         sql"INSERT INTO round_image (round_id, page_id, status, added_how) VALUES ($r, $otherFile, 'in', 'legacy')".update()
         val two = sent(app, Some(fx.email("admin")), disqualify(r), boardPerson,
           "person[]" -> idOf(fx.email("juror-one")).toString,

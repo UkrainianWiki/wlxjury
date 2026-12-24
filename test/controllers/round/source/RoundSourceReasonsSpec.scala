@@ -27,14 +27,14 @@ class RoundSourceReasonsSpec extends AppDbSpec {
 
   /** Of the page ids given (an example's own, [[Unique.pageIds]]), titled by them (keys no other example's fakes
     * hold, testing practices §2.6): the 1st eligible; the 2nd under 1 Mpx; the 3rd by
-    * the contest's board member (a conflict of interest); the 4th under 1 Mpx, its reason cleared below as a version
-    * written before V124 has none.
+    * the contest's board member `board` (a conflict of interest); the 4th under 1 Mpx, its reason cleared below as a
+    * version written before V124 has none.
     */
-  private def filesOf(ids: Seq[Long]) = Seq(
+  private def filesOf(ids: Seq[Long], board: String) = Seq(
     FakeFile(Image(ids(0), s"File:One ${ids(0)}.jpg", None, None, 2000, 1600)),
     FakeFile(Image(ids(1), s"File:Small ${ids(1)}.jpg", None, None, 100, 80)),
     FakeFile(Image(ids(2), s"File:Three ${ids(2)}.jpg", None, None, 2000, 1600),
-      text = Some("{{Information|author=[[User:Board_member|Board member]]}}")),
+      text = Some(s"{{Information|author=[[User:${board.replace(' ', '_')}|$board]]}}")),
     FakeFile(Image(ids(3), s"File:Old ${ids(3)}.jpg", None, None, 100, 80)))
 
   "a list round's not-eligible files" should {
@@ -42,7 +42,8 @@ class RoundSourceReasonsSpec extends AppDbSpec {
     "say why on Matching files' List lines tab and in the summaries, a conflict of interest to those who see the round's conflicts, " +
       "and stay hidden from everyone else" in {
         val ids = Unique.pageIds(4)
-        val files = filesOf(ids)
+        val board = Unique.wikiName("Board member")
+        val files = filesOf(ids, board)
         testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
           val contest = TestData.insertContest("WLE", 2026, "Nepal")
           val other = TestData.insertContest("WLM", 2026, "Nepal")
@@ -72,7 +73,7 @@ class RoundSourceReasonsSpec extends AppDbSpec {
             TestData.createAccount(User("Former", Unique.email("former"), None, Set("admin"), contestId = other.id))
           TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
           TestData.createAccount(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
-            wikiAccount = Some("Board_member")))
+            wikiAccount = Some(board.replace(' ', '_'))))
           val fields = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
             "rates" -> "1", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> "all", "sourceMode" -> "list",
             "excludeCoi" -> "true", "sourceControlsShown" -> "true",

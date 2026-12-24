@@ -21,6 +21,19 @@ class UniqueSpec extends Specification {
     }
   }
 
+  "a wiki account name" should {
+
+    "be the base and a number, with the base's separator, never the same twice" in {
+      val names = Seq.fill(3)(Unique.wikiName("Board member"))
+      (names.distinct.size === 3) and (names must contain(beMatching("""Board member \d+""")).forall) and
+        (Unique.wikiName("Board_member") must beMatching("""Board_member_\d+""")) and
+        (Unique.wikiName("Juror") must beMatching("""Juror \d+""")) and
+        (Unique.wikiName("Juror_one two") must beMatching("""Juror_one two \d+""")) and
+        (Unique.wikiName("") must throwAn[IllegalArgumentException]) and
+        (Unique.wikiName(" Juror") must throwAn[IllegalArgumentException])
+    }
+  }
+
   "page ids" should {
 
     "be consecutive in a call, from 1,500,000,000 up and below Int.MaxValue, never given twice" in {

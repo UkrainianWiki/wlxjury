@@ -38,6 +38,21 @@ object Unique {
   /** `<base> <n>`: a name no other call returns. */
   def name(base: String): String = s"$base ${next()}"
 
+  /** `<base> <n>`, or `<base>_<n>` for a base written with underscores (`Board_member`): a wiki account name no
+    * other call returns, for an account's `users.wiki_account` and the files' authors that name it. The app looks a
+    * wiki account up among every account, not the example's contest only (another account with the name on the edit
+    * form, a verified name's owner, sign-in by Wikimedia, the root users in every contest's conflicts of interest),
+    * so a name two examples in flight both write lets one see the other's account (testing practices §1.9a). The
+    * number keeps the base's separator, so a base in MediaWiki's form (the first letter capitalized, spaces, as the
+    * app stores it) gives a name in that form, and one with underscores the same name as MediaWiki writes it in a
+    * link; `.replace(' ', '_')` of one gives the other's form of the same name.
+    */
+  def wikiName(base: String): String = {
+    require(base.nonEmpty && base.trim == base, s"a base without spaces at its ends: '$base'")
+    val separator = if (base.contains('_') && !base.contains(' ')) "_" else " "
+    s"$base$separator${next()}"
+  }
+
   /** `count` consecutive page ids no other call returns, from [[FirstPageId]] up. */
   def pageIds(count: Int): Seq[Long] = {
     require(count >= 0, s"count $count")

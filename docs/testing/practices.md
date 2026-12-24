@@ -378,7 +378,7 @@ what it inserted and the spec passes that id on (`ac.contest.getId`, `round.getI
 10 or round 1. What a fixture picks itself and a unique key holds, or a spec asserts on, comes from
 `testkit.Unique`: an account's email (`Unique.email("admin")`, `admin-<n>@example.com`: one
 account per email), a live series' name (`Unique.name`), a cast's emails (`AuthzCast(…, tag =
-Unique.tag())`), a value the app looks up among every account (a wiki account, `Unique.name("Shared Wiki")`,
+Unique.tag())`), a value the app looks up among every account (a wiki account, `Unique.wikiName("Shared Wiki")`,
 `WikiTakenPanelSpec`), each made in the example, not once for the spec; and a file's Commons page
 id (`images.page_id`, the file's key, from Wikimedia, not the database) from `Unique.pageIds(n)`
 (`TestData.newFiles(n)`), or a file shared read-only by the spec's examples; and a monument row's id
@@ -411,6 +411,18 @@ inserts of contest 10 or of `admin@example.com` are a duplicate key, and in roll
 deadlock between InnoDB's locks on the key (the test-cost plan's parallel spike, 2026-12-20). `Unique`
 is a counter per JVM: each test JVM has its own database (§8.5), whose rows stay to the fork's end
 (the cleanup runs once per fork, §2.1a), so a value never comes back within the JVM.
+- **Wiki account names per example:** a wiki account a spec writes (`users.wiki_account`, by a fixture, a form or
+  SQL) and the files' authors that name it are the example's own, `Unique.wikiName("Board member")` (`Board member
+  <n>`; a base written with `_`, `Board_member`, gives `Board_member_<n>`), never a literal. The app looks a wiki
+  account up among every account: another account with it on the edit form (`User.otherAccountsWithWikiAccount`),
+  a verified name's owner, sign-in by Wikimedia, an import by wiki account, and a root user's or a series admin's
+  wiki account is a conflict of interest in every contest it reaches; two examples in flight that write one name see
+  each other's account. A spec that needs both forms takes one value and writes the other with
+  `.replace(' ', '_')`; its expectations are built from that value, never by the app's normalizer
+  (`CoiMembers.normalize`). Left as literals: names that never reach the database (pure value specs, in-memory
+  users rendered by a view spec, fakes' profiles of a pure spec), rolled-back examples (`AutoRollbackDb`), authors
+  of files no account of the example names, and the screenshot server and benchmarks of `test/gatling` and
+  `test/stress`, which run alone on a database of their own.
 
 ## 2. Isolation and the shared server
 

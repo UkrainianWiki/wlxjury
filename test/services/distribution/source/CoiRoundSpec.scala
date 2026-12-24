@@ -25,14 +25,24 @@ import testkit.Unique
   */
 class CoiRoundSpec extends DbSpec {
 
+  /** The example's wiki accounts ([[ExamplePages.wikiName]]): the board member's (stored as MediaWiki writes it in a
+    * link, [[boardLink]]), the juror's, the root user's, the staff member's, and file 8's author's.
+    */
+  private def board(implicit pages: ExamplePages): String = pages.wikiName("Board member")
+  private def boardLink(implicit pages: ExamplePages): String = board.replace(' ', '_')
+  private def jurorOne(implicit pages: ExamplePages): String = pages.wikiName("Juror one")
+  private def rootUser(implicit pages: ExamplePages): String = pages.wikiName("Root user")
+  private def staffer(implicit pages: ExamplePages): String = pages.wikiName("Staffer")
+  private def somebody(implicit pages: ExamplePages): String = pages.wikiName("Somebody")
+
   /** Files 1-10: 2 by the board member, 4 by a juror, 6 by a root user, 8 by someone else,
     * the rest without an author.
     */
-  private def author(id: Long): Option[String] = id match {
-    case 2 => Some("Board member")
-    case 4 => Some("Juror one")
-    case 6 => Some("Root user")
-    case 8 => Some("Somebody")
+  private def author(id: Long)(implicit pages: ExamplePages): Option[String] = id match {
+    case 2 => Some(board)
+    case 4 => Some(jurorOne)
+    case 6 => Some(rootUser)
+    case 8 => Some(somebody)
     case _ => None
   }
 
@@ -47,7 +57,7 @@ class CoiRoundSpec extends DbSpec {
   /** On Commons only: by the staff member. */
   private def onCommons(implicit pages: ExamplePages) =
     FakeFile(Image(pages(100), title(100), Some("url100"), None, 640, 480),
-      text = Some("{{Information|author=[[User:Staffer|Staffer]]}}"))
+      text = Some(s"{{Information|author=[[User:$staffer|$staffer]]}}"))
 
   private def service(implicit pages: ExamplePages): RoundService =
     TestRoundServices.roundService(TestRoundServices.handler(commons = new FakeCommonsSource(Seq(onCommons))))
@@ -58,14 +68,14 @@ class CoiRoundSpec extends DbSpec {
     addContestFiles(contest.getId, images)
     val jurors = Seq(
       TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), Some("h"), contest.id,
-        wikiAccount = Some("Juror one"))),
+        wikiAccount = Some(jurorOne))),
       TestData.createAccount(User("Juror 2", Unique.email("juror2"), None, Set("jury"), Some("h"), contest.id))
     )
     val board = TestData.createAccount(User("Board", "", None, Set("board"), Some("h"), contest.id,
-      wikiAccount = Some("Board_member")))
-    TestData.createAccount(User("Staff", "", None, Set("staff"), Some("h"), contest.id, wikiAccount = Some("Staffer")))
+      wikiAccount = Some(boardLink)))
+    TestData.createAccount(User("Staff", "", None, Set("staff"), Some("h"), contest.id, wikiAccount = Some(staffer)))
     TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("h"), None,
-      wikiAccount = Some("Root user")))
+      wikiAccount = Some(rootUser)))
     (contest, jurors, board)
   }
 
@@ -107,7 +117,7 @@ class CoiRoundSpec extends DbSpec {
       VoteJdbc.byRound(first.getId).foreach(s => TestData.rateVote(s.pageId, s.juryId, first.getId, 1))
       // file 8's author joins the contest's staff after round 1
       TestData.createAccount(User("Somebody", Unique.email("somebody"), None, Set("staff"), Some("h"), contest.id,
-        wikiAccount = Some("Somebody")))
+        wikiAccount = Some(somebody)))
 
       val next = svc.createNewRound(
         newRound(contest, excludeCoi = true, number = 2)
@@ -140,9 +150,9 @@ class CoiRoundSpec extends DbSpec {
       job.status === JobStatus.Done
       val st = RoundDistributionHandler.stateOf(job)
       st.coiLeftOut === 2L
-      st.coiTitles === Seq(s"${title(2)} (Board_member — board)", s"${title(100)} (Staffer — staff)")
+      st.coiTitles === Seq(s"${title(2)} ($boardLink — board)", s"${title(100)} ($staffer — staff)")
       // the fetched file's author, as an import stores it
-      ImageJdbc.findById(pages(100)).flatMap(_.author) === Some("Staffer")
+      ImageJdbc.findById(pages(100)).flatMap(_.author) === Some(staffer)
     }
 
     "refresh a pasted list's stored files from Commons, their authors deciding" in {
@@ -150,18 +160,18 @@ class CoiRoundSpec extends DbSpec {
       val (contest, jurors, _) = setUp()
       // 8 stored with an author Commons no longer names; 2 fetched without its text; 3 not on Commons
       val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = new FakeCommonsSource(Seq(
-        FakeFile(image(8), text = Some("{{Information|author=[[User:Board_member|B]]}}")),
+        FakeFile(image(8), text = Some(s"{{Information|author=[[User:$boardLink|B]]}}")),
         FakeFile(image(2), text = None)))))
       val round = svc.createNewRound(newRound(contest, excludeCoi = true).copy(minMpx = Some(100)), jurors.map(_.getId))
 
       svc.distributeNewFiles(round.getId, titles = Seq(title(8), title(2), title(3)),
         newFiles = false)
 
-      ImageJdbc.findById(pages(8)).flatMap(_.author) === Some("Board member")
-      ImageJdbc.findById(pages(2)).flatMap(_.author) === Some("Board member") // kept: no text
+      ImageJdbc.findById(pages(8)).flatMap(_.author) === Some(board)
+      ImageJdbc.findById(pages(2)).flatMap(_.author) === Some(board) // kept: no text
       pageIds(round.getId) === Set(3L)
       RoundDistributionHandler.stateOf(jobOf(round.getId)).coiTitles ===
-        Seq(s"${title(2)} (Board_member — board)", s"${title(8)} (Board_member — board)")
+        Seq(s"${title(2)} ($boardLink — board)", s"${title(8)} ($boardLink — board)")
     }
 
     "take a pasted list's stored file by its title when Commons has another file of that name" in {
@@ -254,9 +264,9 @@ class CoiRoundSpec extends DbSpec {
       criteriaRates(round.getId) === rates
       statuses(round.getId).filter(_._2 == "dq").keySet === conflicts
       RoundImageJdbc.disqualified(round.getId).map(r => (pages.index(r.pageId), r.code, r.detail, r.by)) === Seq(
-        (2L, Some("coi"), Some("Board_member — board"), admin.id),
-        (4L, Some("coi"), Some("Juror one — jury"), admin.id),
-        (6L, Some("coi"), Some("Root user — root"), admin.id))
+        (2L, Some("coi"), Some(s"$boardLink — board"), admin.id),
+        (4L, Some("coi"), Some(s"$jurorOne — jury"), admin.id),
+        (6L, Some("coi"), Some(s"$rootUser — root"), admin.id))
       RoundImageJdbc.disqualified(round.getId).forall(_.at.isDefined) must beTrue
       roundDao.findById(round.getId).get.excludeCoi must beTrue
       RoundImageCounts.get(Seq(round.getId))(ImageJdbc.imageCountByRounds) === Map(round.getId -> 7)
@@ -546,7 +556,7 @@ class CoiRoundSpec extends DbSpec {
       implicit val pages: ExamplePages = new ExamplePages
       val (contest, jurors, _) = setUp()
       // files 1 and 3 by the juror too: five conflicts, 1, 2, 3, 4 and 6
-      sql"UPDATE images SET author = 'Juror one' WHERE page_id IN (${pages(Seq(1L, 3L))})".update()
+      sql"UPDATE images SET author = $jurorOne WHERE page_id IN (${pages(Seq(1L, 3L))})".update()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       val admin = jurors.head

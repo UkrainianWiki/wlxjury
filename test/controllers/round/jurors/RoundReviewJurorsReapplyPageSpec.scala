@@ -565,8 +565,9 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec with SerialGroup {
         implicit val ctx: Ctx = newCtx()
         val (round, jurors) = setUp()
         val r = round.getId
-        sql"UPDATE users SET wiki_account = 'Juror One' WHERE id = ${jurors.head.getId}".update()
-        sql"UPDATE images SET author = 'Juror One' WHERE page_id IN (${ctx.file(1)}, ${ctx.file(6)})".update()
+        val author = Unique.wikiName("Juror One")
+        sql"UPDATE users SET wiki_account = $author WHERE id = ${jurors.head.getId}".update()
+        sql"UPDATE images SET author = $author WHERE page_id IN (${ctx.file(1)}, ${ctx.file(6)})".update()
         sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = ${ctx.file(1)}".update()
         val done = post(app, ctx.cast.email("admin"), "/admin/rounds/save",
           edit(round, "reapply" -> "true", "minMpx" -> "No", "excludeCoi" -> "true"): _*)

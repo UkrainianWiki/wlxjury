@@ -47,16 +47,16 @@ class AuthorsSpec extends AppDbSpec with SerialGroup {
         // list's own: all the jurors' votes in the binary order) with the author; the large view
         // has the contest files page as an icon beside it, the file list's rows have no third link
         val ofList = RoundList(f.binary, 0, order = ListOrder.Binary(BinaryOrder.Default))
-          .withAuthor(Some(Petro))
-        def inRound(url: String) = (Petro, url, WikiLinks.commonsUserUrl(Petro))
+          .withAuthor(Some(f.petro))
+        def inRound(url: String) = (f.petro, url, WikiLinks.commonsUserUrl(f.petro))
         (authorLinks(large) === Seq(inRound(ofList.pageUrl(1)))) and
-          (Jsoup.parse(large).selectFirst("#author a.author-files").attr("href") === filesUrl(f, Some(Petro))) and
+          (Jsoup.parse(large).selectFirst("#author a.author-files").attr("href") === filesUrl(f, Some(f.petro))) and
           (authorLinks(contestLarge) === Seq(petroLink(f))) and
           (authorLinks(fileList) must contain(inRound(ofList.withView(GalleryView.FileList).pageUrl(1)))) and
           (Jsoup.parse(fileList).select("td.file-author a.author-files").asScala must beEmpty) and
           (authorLinks(fileList).map(_._1) must contain(allOf("Ivan", "ivan", "Iván", "O'Brien"))) and
           (Jsoup.parse(coi).select("#coi-people .author-links").asScala.map(_.selectFirst("a.author-files").text) ===
-            Seq(Petro)) and
+            Seq(f.petro)) and
           (authorLinks(coi) === Seq(petroLink(f))) and (tiles(coi) === List(f.p(4))) and
           (tiles(get(app, f.organizer, authorLinks(coi).head._2)._2) === List(f.p(4))) and
           // the counts as the bar's (snippets/count, the maintainer's decision of 2026-11-16): the

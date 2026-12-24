@@ -452,8 +452,9 @@ class CutPickerFormSpec extends AppDbSpec {
         val (contest, prev) = (cut.contest, cut.prev)
         val body = newRound(contest, prev, "topImages" -> "4", "excludeCoi" -> "true")
         val clean = doc(preview(app, cut.admin, body: _*))
-        SQL("UPDATE images SET author = 'Coiauthor' WHERE page_id = ?").bind(pageId(contest, 1)).update()
-        User.setWikiAccount(cut.accounts.jurors.head.getId, Some("Coiauthor"))
+        val author = Unique.wikiName("Coiauthor")
+        SQL("UPDATE images SET author = ? WHERE page_id = ?").bind(author, pageId(contest, 1)).update()
+        User.setWikiAccount(cut.accounts.jurors.head.getId, Some(author))
         val conflicted = doc(preview(app, cut.admin, body: _*))
         (link(clean).size === 1) and (link(conflicted) === Nil) and (cuts(conflicted).nonEmpty must beTrue)
       }

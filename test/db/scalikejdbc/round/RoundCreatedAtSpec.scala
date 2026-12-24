@@ -80,10 +80,11 @@ class RoundCreatedAtSpec extends ScopedDbSpec {
       // one conflict of interest with a juror's vote: the job has a file to disqualify (final review Y5)
       val contestId = Round.findById(id).get.contestId
       val file = Unique.pageIds(1).head
+      val board = Unique.wikiName("Board member")
       TestData.insertImages(Seq(Image(file, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"),
-        author = Some("Board member"))))
+        author = Some(board))))
       TestData.createAccountIn(
-        User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some("Board member")))
+        User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some(board)))
       val juror =
         TestData.createAccountIn(User("Juror", Unique.email("juror"), None, Set("jury"), Some("h"), Some(contestId)))
       TestData.insertVote(file, rate = 0, juryId = juror.getId, roundId = id)

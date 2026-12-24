@@ -288,10 +288,11 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         // a conflict of interest (a file by a board member of the contest) and a disqualified file: the In tab's count of
         // conflicts, a link to the Disqualified tab's section, and that tab's tables with each file's large view
         val boardEmail = Unique.email("board")
+        val board = Unique.wikiName("Board member")
         TestData.createAccount(
           User(boardEmail, boardEmail, None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
-            wikiAccount = Some("Board member")))
-        sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
+            wikiAccount = Some(board)))
+        sql"UPDATE images SET author = $board WHERE page_id = ${c.id * 1000 + 2}".update()
         sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = ${c.id * 1000 + 3}".update()
         // a round created from it: the lineage's link to its statistics
         val next = TestRoundServices.roundService().submit(
@@ -311,10 +312,10 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val crowd = SQLSyntax.createUnsafely(s"seq_${crowdIds.head}_to_${crowdIds.last}") // MariaDB's sequence engine
         val lastIn = crowdIds(149)
         sql"""INSERT INTO images (page_id, title, width, height, author)
-              SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, 'Board member' FROM $crowd""".update()
+              SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, $board FROM $crowd""".update()
         sql"""INSERT INTO round_image (round_id, page_id, status, added_how, dq_code, dq_detail, dq_at)
               SELECT $stopped, seq, IF(seq <= $lastIn, 'in', 'dq'), 'legacy', IF(seq <= $lastIn, NULL, 'coi'),
-                IF(seq <= $lastIn, NULL, 'Board member — board'), IF(seq <= $lastIn, NULL, NOW(3)) FROM $crowd""".update()
+                IF(seq <= $lastIn, NULL, ${s"$board — board"}), IF(seq <= $lastIn, NULL, NOW(3)) FROM $crowd""".update()
         val dqForms = contentAsString(get(app, a.admin, s"${files(stopped)}?tab=dq&coiPage=2&dqPage=2&$q"))
         // the lines tab (part 3): a list version of the round, a sub-tab of it shown
         val list = {

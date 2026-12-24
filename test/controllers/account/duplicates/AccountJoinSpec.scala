@@ -280,10 +280,11 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
       testDbApp { implicit app =>
         val Seq(contestId, otherId) = newContests(2).map(_.getId)
         val root = verifiedRoot(named = true)
-        val kept =
-          person("Kept Person", Unique.email("kept", "example.org"), Some(contestId), "jury", wiki = Some("Kept Wiki"))
+        val oldWiki = Unique.wikiName("Old Wiki")
+        val kept = person("Kept Person", Unique.email("kept", "example.org"), Some(contestId), "jury",
+          wiki = Some(Unique.wikiName("Kept Wiki")))
         val joined = person("Joined Person", Unique.email("joined", "example.org"), Some(contestId), "organizer",
-          wiki = Some("Old Wiki"))
+          wiki = Some(oldWiki))
         UserContestJdbc.createMembership(joined.getId, otherId, "jury")
         UserIdentityJdbc.create(
           UserIdentity("google", s"g-joined${Unique.tag()}", joined.getId, Some(Unique.email("joined", "gmail.example")),
@@ -312,7 +313,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
         roundRow must contain("First")
         roundRow must contain("3 files, 2 voted")
         section.select("ul.account-join-collisions li").size === 1
-        section.text must contain("Old Wiki is no longer checked")
+        section.text must contain(s"$oldWiki is no longer checked")
         section.selectFirst("li.account-join-identities").text must contain("google: Joined G")
         section.text must contain("Comments moved: 1.")
         section.selectFirst("div.account-join-refusals").text must contain("1 files have a vote of both accounts")

@@ -78,7 +78,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val c = contest.getId
         // a wiki account of the example's own: other examples' accounts stay (testing practices §2.1a)
-        val wiki = Unique.name("Same Wiki")
+        val wiki = Unique.wikiName("Same Wiki")
         val n = wiki.stripPrefix("Same Wiki ")
         val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some(wiki))
         val second =
@@ -129,7 +129,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val c = contest.getId
         // a wiki account of the example's own: other examples' accounts stay (testing practices §2.1a)
-        val wiki = Unique.name("Same Wiki")
+        val wiki = Unique.wikiName("Same Wiki")
         val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some(wiki))
         val second =
           person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some(wiki))

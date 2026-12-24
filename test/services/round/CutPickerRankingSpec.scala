@@ -430,8 +430,9 @@ class CutPickerRankingSpec extends DbSpec with SerialGroup {
       val round = next(contest, prev, _.copy(excludeCoi = true))
       val none = service.cutPicker(round, None).get
       // a juror of the contest who is file 1's author: a conflict of interest, left out by the picker
-      sql"UPDATE images SET author = 'Coiauthor' WHERE page_id = ${p(1)}".update()
-      User.setWikiAccount(jurors.head.getId, Some("Coiauthor"))
+      val author = Unique.wikiName("Coiauthor")
+      sql"UPDATE images SET author = $author WHERE page_id = ${p(1)}".update()
+      User.setWikiAccount(jurors.head.getId, Some(author))
       val some = service.cutPicker(round, None).get
       (none.m === 8) and (service.cutViewable(round, none, None) must beTrue) and (some.ranking.listed === 8) and
         (some.m === 7) and (service.cutViewable(round, some, None) must beFalse)

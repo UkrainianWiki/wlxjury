@@ -104,10 +104,11 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         // an organizer of the third, not its admin: not a source
         join(admin, thirdId, "organizer")
         val anna = person("Anna Juror", annaEmail, Some(otherId))
-        val bohdan = person("Bohdan Org", bohdanEmail, Some(otherId), "organizer", wiki = Some("BohdanWiki"),
+        val (bohdanWiki, wikiOnlyName) = (Unique.wikiName("BohdanWiki"), Unique.wikiName("WikiOnly"))
+        val bohdan = person("Bohdan Org", bohdanEmail, Some(otherId), "organizer", wiki = Some(bohdanWiki),
           wikiVerified = true)
         val member = join(person("Already Member", memberEmail, Some(contestId)), otherId, "jury")
-        val wikiOnly = person("Wiki Only", "", Some(otherId), password = None, wiki = Some("WikiOnly"))
+        val wikiOnly = person("Wiki Only", "", Some(otherId), password = None, wiki = Some(wikiOnlyName))
         val gone = person("Gone Person", goneEmail, Some(otherId))
         delete(gone)
         val rootAccount = join(verifiedRoot(), otherId, "jury")
@@ -148,9 +149,9 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         html must beMatching(s"""(?s).*id="add-from-role-${bohdan.getId}".*?<option value="organizer" selected>.*""")
         html must contain("Already in this contest (Juror).")
         // known only by a wiki account nobody verified: tickable (the maintainer, 2026-11-18)
-        html must contain("WikiOnly")
+        html must contain(wikiOnlyName)
         html must contain(annaEmail).and(contain(elsewhereEmail))
-        html must contain("BohdanWiki")
+        html must contain(bohdanWiki)
         // never a deleted account, nor a root account for an admin
         html must not(contain("Gone Person")).and(not(contain(rootAccount.email)))
         rows(html).map(_._1) must not(contain(rootAccount.getId))
@@ -212,9 +213,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         val member = join(person("Member", memberEmail, Some(contestId)), otherId, "jury")
         // known only by a wiki account nobody verified: no password, no email (it joins, and needs a
         // link to sign in), and with a password (no invitation can reach it: skipped)
-        val wikiOnly = person("Wiki Only", "", Some(otherId), password = None, wiki = Some("WikiOnly"))
+        val wikiOnly = person("Wiki Only", "", Some(otherId), password = None, wiki = Some(Unique.wikiName("WikiOnly")))
         val wikiPassword =
-          person("Wiki Password", "", Some(otherId), "board", verified = false, wiki = Some("WikiPassword"))
+          person("Wiki Password", "", Some(otherId), "board", verified = false,
+            wiki = Some(Unique.wikiName("WikiPassword")))
 
         val (r, lines) = accountLog(LogCapture.everyThread) {
           val r = add(admin, contestId, otherId.toString,
@@ -579,7 +581,8 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         val anna = person("Anna", annaEmail, Some(otherId))
         // no email, no password, and also in a contest this admin doesn't administer
         val wikiOnly =
-          join(person("Wiki Only", "", Some(otherId), password = None, wiki = Some("WikiOnly")), thirdId, "jury")
+          join(person("Wiki Only", "", Some(otherId), password = None, wiki = Some(Unique.wikiName("WikiOnly"))),
+            thirdId, "jury")
         val r =
           add(admin, contestId, otherId.toString, Seq(anna.getId.toString -> "admin", wikiOnly.getId.toString -> "jury"))
         val message = flash(r).get("users-added").get
@@ -761,7 +764,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         case _ => (email, None, false)
       }
       val u = TestData.createAccount(User(s"$role $state", mail, None, Set(role), password, Some(contestId),
-        wikiAccount = Option.when(mail.isEmpty)(s"Wiki $role $state"),
+        wikiAccount = Option.when(mail.isEmpty)(Unique.wikiName(s"Wiki $role $state")),
         emailVerifiedAt = Option.when(verified)(ZonedDateTime.now)))
       def invitation(shared: Boolean) = TestData.createLink(u.getId, AccountTokenJdbc.Invitation,
         email, Some(contestId), None, setter.id, shared = shared, unsent = !shared, logCreated = false)._2

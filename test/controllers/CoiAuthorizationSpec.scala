@@ -55,7 +55,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     val other = newContest()
     val contestId = contest.getId
     val cast = AuthzCast(contestId, other = other.getId, root = false, tag = Unique.tag())
-    val boardAccount = Unique.name("Board member")
+    val boardAccount = Unique.wikiName("Board member")
     val Seq(p1, p2, p3) = Unique.pageIds(3)
     val images = Seq(image(p1, 1, Some(boardAccount)), image(p2, 2, Some(boardAccount)), image(p3, 3))
     addContestFiles(contestId, images)
@@ -441,7 +441,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         implicit val mat: Materializer = app.materializer
         val contestId = newContest().getId
         val admin = member(Unique.email("admin"), "admin", contestId)
-        val someone = Unique.name("Someone")
+        val someone = Unique.wikiName("Someone")
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
           app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)

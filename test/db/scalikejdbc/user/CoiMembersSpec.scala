@@ -44,28 +44,30 @@ class CoiMembersSpec extends ScopedDbSpec {
     "give the contest's members in conflict-of-interest roles, by account, and every root user" in {
       val Seq(contest, other) = newContests(2).map(_.getId)
       val roles = Seq("admin", "organizer", "jury", "board", "auditor", "staff")
-      val members = roles.map(r => r -> user(r, Some(s"${r}_account"), Some(contest -> r))).toMap
-      val no = user("no", Some("no account"), Some(contest -> User.NO_ROLE))
-      val otherJuror = user("other", Some("Other contest"), Some(other -> "jury"))
+      // each role's account by its name (`Admin account <n>`), stored as `admin_account_<n>`: keyed by the name
+      val names = roles.map(r => r -> Unique.wikiName(s"${r.capitalize} account")).toMap
+      def stored(r: String) = r + names(r).stripPrefix(r.capitalize).replace(' ', '_')
+      val members = roles.map(r => r -> user(r, Some(stored(r)), Some(contest -> r))).toMap
+      val no = user("no", Some(Unique.wikiName("No account")), Some(contest -> User.NO_ROLE))
+      val otherJuror = user("other", Some(Unique.wikiName("Other contest")), Some(other -> "jury"))
       val noAccount = user("noaccount", None, Some(contest -> "board"))
       // every root user is in every contest's map: a wiki account of the example's own (other examples' roots stay)
-      val rootAccount = Unique.name("root user")
+      val rootAccount = Unique.wikiName("Root user")
       val root = user("root", Some(rootAccount), root = true)
 
       val coi =
         ofExample(CoiMembers.forContest(contest), members.values.toSeq ++ Seq(no, otherJuror, noAccount, root): _*)
-      (coi.keySet === roles.map(r => CoiMembers.normalize(s"${r}_account")).toSet + CoiMembers.normalize(
-        rootAccount)) and
-        (coi.get("Board account") === Some(CoiMembers.Member(members("board").getId, "board_account", "board"))) and
-        (coi.get(CoiMembers.normalize(rootAccount)) === Some(CoiMembers.Member(root.getId, rootAccount, "root")))
+      (coi.keySet === names.values.toSet + rootAccount) and
+        (coi.get(names("board")) === Some(CoiMembers.Member(members("board").getId, stored("board"), "board"))) and
+        (coi.get(rootAccount) === Some(CoiMembers.Member(root.getId, rootAccount, "root")))
     }
 
     "report a root user who is a member with their contest role, and leave out deleted users" in {
       val contest = newContest().getId
-      val rooty = Unique.name("Rooty")
+      val rooty = Unique.wikiName("Rooty")
       val rootJuror = user("rootjuror", Some(rooty), Some(contest -> "jury"), root = true)
-      val deletedRoot = user("deletedroot", Some(Unique.name("Gone")), root = true)
-      val deletedJuror = user("deletedjuror", Some("Gone juror"), Some(contest -> "jury"))
+      val deletedRoot = user("deletedroot", Some(Unique.wikiName("Gone")), root = true)
+      val deletedJuror = user("deletedjuror", Some(Unique.wikiName("Gone juror")), Some(contest -> "jury"))
       sql"UPDATE users SET deleted_at = NOW() WHERE id IN (${Seq(deletedRoot.getId, deletedJuror.getId)})".update()
 
       ofExample(CoiMembers.forContest(contest), rootJuror, deletedRoot, deletedJuror) ===
@@ -74,22 +76,24 @@ class CoiMembersSpec extends ScopedDbSpec {
 
     "count a membership's change at once" in {
       val contest = newContest().getId
-      val board = user("board", Some("Board member"), Some(contest -> "board"))
+      val name = Unique.wikiName("Board member")
+      val board = user("board", Some(name), Some(contest -> "board"))
       val before = ofExample(CoiMembers.forContest(contest), board).keySet
       TestData.setRole(board.getId, contest, User.NO_ROLE)
-      (before === Set("Board member")) and (ofExample(CoiMembers.forContest(contest), board) must beEmpty)
+      (before === Set(name)) and (ofExample(CoiMembers.forContest(contest), board) must beEmpty)
     }
   }
 
   "files" should {
     "match the category's files by their stored author, exactly" in {
       implicit val contest: ContestJury = newContest()
-      user("staff", Some("Staff_member"), Some(contest.getId -> "staff"))
+      val staff = Unique.wikiName("Staff member")
+      user("staff", Some(staff.replace(' ', '_')), Some(contest.getId -> "staff"))
       val Seq(p1, p2, p3, p4) = Unique.pageIds(4)
       val images = Seq(
-        Image(p1, "File:1.jpg", author = Some("Staff member")),
-        Image(p2, "File:2.jpg", author = Some("Staff Member")), // equal in the column's collation only
-        Image(p3, "File:3.jpg", author = Some("[[User:Staff member|Staff]]")), // not imported again
+        Image(p1, "File:1.jpg", author = Some(staff)),
+        Image(p2, "File:2.jpg", author = Some(staff.replace("member", "Member"))), // equal in the column's collation only
+        Image(p3, "File:3.jpg", author = Some(s"[[User:$staff|Staff]]")), // not imported again
         Image(p4, "File:4.jpg")
       )
       addContestFiles(contest.getId, images)
@@ -103,8 +107,11 @@ class CoiMembersSpec extends ScopedDbSpec {
   "users without an email" should {
     "be stored, two of them, with a NULL email" in {
       val contest = newContest().id
-      val a = TestData.createAccount(User("", "", None, Set("board"), Some("hash"), contest, wikiAccount = Some("A")))
-      val b = TestData.createAccount(User("", "", None, Set("staff"), Some("hash"), contest, wikiAccount = Some("B")))
+      val a = TestData.createAccount(
+        User("", "", None, Set("board"), Some("hash"), contest, wikiAccount = Some(Unique.wikiName("A"))))
+      val b = TestData.createAccount(
+        User("", "", None, Set("staff"), Some("hash"), contest, wikiAccount = Some(Unique.wikiName("B")))
+      )
       (User.findById(a.getId).map(_.email) === Some("")) and (User.findById(b.getId).map(_.email) === Some("")) and
         (sql"SELECT COUNT(*) FROM users WHERE email IS NULL AND id IN (${a.getId}, ${b.getId})".map(
           _.int(1)).single() ===

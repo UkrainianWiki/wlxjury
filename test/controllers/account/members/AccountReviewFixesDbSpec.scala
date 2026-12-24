@@ -24,10 +24,11 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport with Seria
 
   "H2: a session" should {
     "end when an admin changes the account's wiki account or email" in {
-      val user = account(Unique.email("user"), None, "no", wikiAccount = Some("Name"))
-      User.setWikiAccount(user.getId, Some("Name")) // unchanged: nothing ends
+      val name = Unique.wikiName("Name")
+      val user = account(Unique.email("user"), None, "no", wikiAccount = Some(name))
+      User.setWikiAccount(user.getId, Some(name)) // unchanged: nothing ends
       User.findById(user.getId).get.authVersion === 0
-      User.setWikiAccount(user.getId, Some("Other name"))
+      User.setWikiAccount(user.getId, Some(Unique.wikiName("Other name")))
       User.findById(user.getId).get.authVersion === 1
       User.setEmail(user.getId, Unique.email("user2"), verified = false)
       User.findById(user.getId).get.authVersion === 2
@@ -47,12 +48,13 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport with Seria
 
   "the follow-up review" should {
     "resolve a session by its exact wiki name: renaming a near-duplicate never moves an old cookie to another account" in {
-      val a = account(Unique.email("a"), None, "no", verified = true, wikiAccount = Some("Foo_bar"))
-      val b = account(Unique.email("b"), None, "no", verified = true, wikiAccount = Some("Foo bar"))
-      Secured.sessionUser("Foo_bar", None, None, None).flatMap(_.id) === a.id
-      User.setWikiAccount(a.getId, Some("Renamed"))
-      Secured.sessionUser("Foo_bar", None, None, None) must beNone
-      Secured.sessionUser("Foo bar", None, None, None).flatMap(_.id) === b.id
+      val (spaced, underscored) = { val n = Unique.wikiName("Foo bar"); (n, n.replace(' ', '_')) }
+      val a = account(Unique.email("a"), None, "no", verified = true, wikiAccount = Some(underscored))
+      val b = account(Unique.email("b"), None, "no", verified = true, wikiAccount = Some(spaced))
+      Secured.sessionUser(underscored, None, None, None).flatMap(_.id) === a.id
+      User.setWikiAccount(a.getId, Some(Unique.wikiName("Renamed")))
+      Secured.sessionUser(underscored, None, None, None) must beNone
+      Secured.sessionUser(spaced, None, None, None).flatMap(_.id) === b.id
     }
 
     "give the first root a non-zero auth version, and keep versions within an Int" in {
@@ -69,9 +71,10 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport with Seria
 
   "nits" should {
     "sign in by a wiki account typed with underscores, as names are stored" in {
+      val name = Unique.wikiName("Some name")
       val user = account(Unique.email("user"), None, "no", password = Some("pw-user"), verified = true,
-        wikiAccount = Some("Some name"))
-      User.login("Some_name", "pw-user").flatMap(_.id) === user.id
+        wikiAccount = Some(name))
+      User.login(name.replace(' ', '_'), "pw-user").flatMap(_.id) === user.id
     }
 
     "list only pending invitations sent to the account's current address" in {

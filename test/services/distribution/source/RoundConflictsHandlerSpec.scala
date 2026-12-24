@@ -95,9 +95,12 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
 
     /** A file by the board member. */
     def isConflict(pageId: Long): Boolean = conflictIds.contains(pageId)
+
+    /** The board member's wiki account, the example's own. */
+    val boardWiki: String = files.wikiName("Board member")
     private val images = (otherIds ++ conflictIds).map(i =>
       Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-${files.index(i)}"),
-        author = Option.when(isConflict(i))("Board member")))
+        author = Option.when(isConflict(i))(boardWiki)))
     addContestFiles(contest.getId, images)
     val jurors: Seq[User] = Seq(
       TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), Some("h"), contest.id)),
@@ -105,7 +108,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     val admin: User =
       TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), Some("h"), contest.id))
     val board: User = TestData.createAccount(User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
-      wikiAccount = Some("Board member")))
+      wikiAccount = Some(boardWiki)))
     val r: Long = rounds.createNewRound(Round(None, 1, Some("R"), contest.getId, distribution = 0, active = true),
       jurors.map(_.getId)).getId
     sql"UPDATE vote SET rate = IF(id % 2 = 0, 1, -1) WHERE round_id = $r AND jury_id = ${jurors.head.getId}".update()
@@ -1055,8 +1058,9 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       // file 1003 and 1004 by another member of the contest (a juror's account)
       val other =
         TestData.createAccount(User("Staff", Unique.email("staff"), None, Set("staff"), Some("h"), f.contest.id,
-          wikiAccount = Some("Staffer")))
-      sql"UPDATE images SET author = 'Staffer' WHERE page_id IN (${f.conflictIds.drop(2)})".update()
+          wikiAccount = Some(f.files.wikiName("Staffer"))))
+      sql"UPDATE images SET author = ${f.files.wikiName("Staffer")} WHERE page_id IN (${f.conflictIds.drop(2)})"
+        .update()
       def pages(e: Either[JobError, Job]) = e.map(RoundConflictsHandler.pagesParam(_).ids)
       val all = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
       sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
@@ -1095,7 +1099,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         Some(RoundConflicts.RequalifyReason.ConflictEnded))
       val counted = RoundConflicts.endedCount(f.r, CoiMembers.forContest(f.contest.getId))
       sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
-      sql"UPDATE images SET author = 'Board member' WHERE page_id IN (${f.conflictIds.drop(2)})".update()
+      sql"UPDATE images SET author = ${f.boardWiki} WHERE page_id IN (${f.conflictIds.drop(2)})".update()
       val none = queue(f, Action.Requalify, RoundConflictsService.Selection.Ended,
         Some(RoundConflicts.RequalifyReason.ConflictEnded))
       (asDisqualify.left.map(_.key) must beLeft("error.invalid")) and

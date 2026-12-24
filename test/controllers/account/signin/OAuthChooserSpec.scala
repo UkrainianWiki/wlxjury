@@ -85,7 +85,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport wi
   private final case class Twins(placeholder: User, juror: User, wiki: String, subject: String, contest: ContestJury)
 
   /** A wiki account name and a Wikimedia subject no other example has. */
-  private def wikiAndSubject(): (String, String) = (Unique.name("Twin Name"), s"wm${Unique.tag()}")
+  private def wikiAndSubject(): (String, String) = (Unique.wikiName("Twin Name"), s"wm${Unique.tag()}")
 
   /** Two accounts with the same wiki account ("Twin Name <n>"), as S2 stores both: a placeholder (no
     * password, no email) and a juror who signs in with a password and has a verified email.
