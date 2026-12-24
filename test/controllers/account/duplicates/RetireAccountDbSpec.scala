@@ -3,14 +3,14 @@ package account.duplicates
 
 import RetireAccountFixture.{image, invitation, retired, roundOf, stored}
 import db.scalikejdbc._
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
+import org.intracer.wmua.{CommentJdbc, ContestJury, Image, ScreenProfile, Vote}
 import play.api.Configuration
 import scalikejdbc._
 import services.AccountRetirement._
 import services.distribution.RoundDistributionHandler
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
-import services.{AccountRetirement, TestRoundServices}
+import services.{AccountRetirement, ScreenProfiles, TestRoundServices}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.TestData.{addToContestCategory, newFiles}
@@ -101,6 +101,22 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport with SerialGrou
       // a live invitation into the contest ties it
       AccountRetirement.retire(admin10, invitedOnly.getId, contest.id, None).map(_.links) === Right(1)
       AccountRetirement.retire(root, loose.getId, None, None).isRight must beTrue
+    }
+  }
+
+  "a retirement's own rows [A-25]" should {
+
+    "remove the account's screen profile (its users row stays, so no cascade does), and store none reported after" in {
+      val Seq(contest) = newContests(1)
+      val root = verifiedRoot(named = true)
+      val juror = person("Juror", Unique.email("juror"), contest.id)
+      val other = person("Other", Unique.email("other"), contest.id)
+      Seq(juror, other).foreach(u => ScreenProfileJdbc.save(u.getId, ScreenProfile(2, "laptop")))
+      val retire = AccountRetirement.retire(root, juror.getId, contest.id, None)
+      val reported = new ScreenProfiles(PoolTxRunner).report(juror.getId, ScreenProfile(3, "phone"))
+      (retire.isRight must beTrue) and (retired(juror) must beTrue) and (ScreenProfileJdbc.find(
+        juror.getId) must beNone) and
+        (reported must beFalse) and (ScreenProfileJdbc.find(other.getId) must beSome(ScreenProfile(2, "laptop")))
     }
   }
 

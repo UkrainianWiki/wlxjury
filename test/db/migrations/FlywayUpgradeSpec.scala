@@ -898,4 +898,51 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V128's rollback SQL after reopen (the script's last comment): the table dropped. */
+  private val v128Rollback = Seq(
+    "DROP TABLE IF EXISTS screen_profile",
+    "DELETE FROM flyway_schema_history WHERE version = '128'")
+
+  "V128's screen profiles of the accounts" should {
+    "create the table empty, take a profile and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "128").last
+      val previous = startAt(before, "fw_v128")
+      Using.resource(connect("fw_v128"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com')")))
+      flyway("fw_v128", production.copy(target = Some("128"))).migrate().success must beTrue
+      val once = schema("fw_v128")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("128"))
+      def profiles = Using.resource(connect("fw_v128"))(c =>
+        rows(c, "SELECT user_id, density, width FROM screen_profile ORDER BY user_id")(rs =>
+          (rs.getLong(1), rs.getInt(2), rs.getString(3))))
+      val existing = profiles
+      def store(user: Int, density: String, width: String) = Try(Using.resource(connect("fw_v128"))(c =>
+        run(c,
+          Seq(
+            s"INSERT INTO screen_profile (user_id, density, width) VALUES ($user, $density, $width)"))))
+      val taken = store(1, "2", "'laptop'").isSuccess
+      (walked === tablesOnly(once)) and (history("fw_v128").map(_.split(" \\| ")(1)) === upTo("128")) and
+        (existing === Nil) and (taken must beTrue) and
+        (store(1, "3", "'phone'") must beFailedTry) and // one row per account
+        (store(2, "1", "'large'") must beFailedTry) and // no such account
+        (profiles === List((1L, 2, "laptop"))) and
+        {
+          // the table emptied first, so that the rerun checks the schema as the migration left it
+          Using.resource(connect("fw_v128"))(c =>
+            run(c, Seq("DELETE FROM screen_profile") ++ statements("V128__Screen_profile.sql")))
+          tablesOnly(schema("fw_v128")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v128"))(c => run(c, v128Rollback))
+          (history("fw_v128").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v128")) === tablesOnly(previous)) and
+            (flyway("fw_v128", production.copy(target = Some("128"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v128")) === tablesOnly(once))
+        }
+    }
+  }
+
 }
