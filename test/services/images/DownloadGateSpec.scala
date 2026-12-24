@@ -3,6 +3,7 @@ package images
 
 import org.specs2.mutable.Specification
 import play.api.Configuration
+import testkit.ExamplesAtOnce
 
 import scala.collection.mutable
 import scala.concurrent.duration._
@@ -11,7 +12,9 @@ import scala.concurrent.{ExecutionContext, Future, Promise}
 /** The download gate's rules ([[DownloadGate]]), on a clock and a scheduler of the example's own: time passes only
   * when the example moves it, and every future runs on the caller's thread.
   */
-class DownloadGateSpec extends Specification {
+class DownloadGateSpec extends Specification with ExamplesAtOnce {
+  override protected def parallelReason: String =
+    "each example builds its own clock, scheduler and gate, and runs every future on its own thread"
 
   private implicit val ec: ExecutionContext = ExecutionContext.parasitic
 
