@@ -1948,8 +1948,9 @@ had opened were requested at once, as a fast scroll through a continuous list wo
 
 **Again with the Q24 queue (#611, 2026-12-24).** The same command before and after the gate (§9.8 item 2), one run
 each, the fixture server as above at master 65923514 and on the PR's branch (`wlxjury.thumbs.fetches` 3,
-`rate-per-second` 10), each with an empty cache folder of its own, `burst --first-page 600` before and `700` after so
-that both met files the proxy hadn't cached:
+`rate-per-second` 10), each with an empty cache folder of its own, `burst --first-page 600` before, `700` after and
+`800` after the review's fixes (one deadline a miss, a cold miss straight to the gate, decode and scale in one task),
+so that each met files the proxy hadn't cached:
 
 | Thumbnails at once | Run | First | Median | 90th percentile | Last | Failed |
 |---|---|---|---|---|---|---|
@@ -1957,10 +1958,18 @@ that both met files the proxy hadn't cached:
 | 24 | after | 0.56 s | 13.3 s | 26.3 s | 28.4 s | 0 |
 | 80 | before | 0.27 s | 53.7 s | 105.8 s | 133.6 s | 0 |
 | 80 | after | 0.36 s | 54.6 s | 108.4 s | 111.3 s | 0 |
+| 24 | after the review | 1.50 s | 17.8 s | 30.2 s | 31.5 s | 0 |
+| 80 | after the review | 0.28 s | 54.1 s | 105.4 s | 119.3 s | 1 |
 
 - The server's timing log, of the 104 thumbnail requests of each run: before, 97 answered 200 and 7 redirected to
   Wikimedia after three 429s; 51 took over 1 s (median 13.5 s, 90th percentile 26.2 s, longest 35.0 s). After, the
   same 97 and 7; 49 over 1 s (median 12.6 s, 90th percentile 26.9 s, longest 29.2 s). No miss waited out its 20 s.
+  After the review: 83 answered 200, 20 redirected to Wikimedia and 1 was a 404 (a file whose 960 px thumbnail
+  Wikimedia doesn't have: the 80's one failure); 78 over 1 s (median 12.2 s, 90th percentile 14.3 s, longest
+  24.9 s). The 20 redirects came at 11–17 s: misses that met a 429 whose retry would start past their 20 s deadline
+  went to Wikimedia at once, where before they retried and gave up after three 429s at up to 35 s. Fewer long waits,
+  for more tiles loaded from Wikimedia directly; the 24's slower median is within one run's spread (its first tile
+  alone took 1.5 s).
 - **No change a burst from one browser can show**, but the last of 80 (134 s, then 111 s; one run each). Chromium
   opens 6 HTTP/1.1 connections, so the server sees at most 6 misses at once, as in G-0: the gate holds three of them
   for a slot, and the newest-first order and the wait's bound don't come into play. They do when more misses arrive
