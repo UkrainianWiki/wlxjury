@@ -21,7 +21,7 @@ import services.imports.{CommonsSource, FirstUploadIntake, ImageText, ImportSour
 import services.imports.{FirstUploadBackfillHandler, WikiTitle}
 import services.jobs._
 import services.regions.ContestKind
-import services.{ImageService, RoundLineage}
+import services.{ImageService, RoundLineage, ThumbPrefetchHandler}
 import services.{RoundService, TopNCandidates}
 
 import javax.inject.{Inject, Singleton}
@@ -1683,7 +1683,11 @@ class RoundDistributionHandler @Inject() (
              (if (st.coiLeftOut > 0) s", ${st.coiLeftOut} left out as conflicts of interest" else "") + ")"
          else "")
     )
-    StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st))
+    // the jurors' thumbnails at their screens' sizes, paced, once it has given files out
+    val prefetch =
+      if (st.rowsAdded + st.passes.topUpRows > 0) ThumbPrefetchHandler.followUp(c.round, c.jurors.flatMap(_.id), job)
+      else None
+    StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st), prefetch)
   }
 
   /** The images with their monument ids as committed now, their rows read in share mode in

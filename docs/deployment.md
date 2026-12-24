@@ -555,6 +555,13 @@ cleanup doesn't run. For the releases from #552 to #593 it is, on one line witho
 `*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240 max3840`
 (`printf '%s' '…' > /var/www/jury-images/.cache-sizes`).
 
+### Before rolling back past the paced prefetch
+
+A release from before the paced prefetch of jurors' thumbnails (G-1a's sixth PR, its second part) has no handler for
+`thumb_prefetch` jobs ("Preparing the jurors' thumbnails of round …"): a queued or running one never runs there and
+can't be cancelled; nothing else depends on it. So, on the new release, before restoring an older one: let every such
+job finish, or cancel it.
+
 ### Before rolling back past "Switch to standard sizes"
 
 A release from before "Switch to standard sizes" (G-1a's fifth PR) has no handler for

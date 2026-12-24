@@ -19,7 +19,7 @@ import services.imports.{
 }
 import services.jobs.JobScheduler
 import services.series.ReuseScanHandler
-import services.{AccountJoinHandler, ThumbSwitchHandler}
+import services.{AccountJoinHandler, ThumbPrefetchHandler, ThumbSwitchHandler}
 
 import javax.inject.{Inject, Provider, Singleton}
 import scala.concurrent.Future
@@ -49,13 +49,15 @@ class JobSchedulerProvider @Inject() (
     sourcePreview: RoundSourcePreviewHandler,
     membership: RoundMembershipHandler,
     conflicts: RoundConflictsHandler,
-    thumbSwitch: ThumbSwitchHandler
+    thumbSwitch: ThumbSwitchHandler,
+    thumbPrefetch: ThumbPrefetchHandler
 ) extends Provider[JobScheduler] {
 
   lazy val get: JobScheduler = {
     val scheduler = new JobScheduler(
       Seq(roundDistribution, imageImport, monumentLists, roundImageCheck, authorNormalize,
-        firstUploadBackfill, roundRebalance, accountJoin, reuseScan, sourcePreview, membership, conflicts, thumbSwitch),
+        firstUploadBackfill, roundRebalance, accountJoin, reuseScan, sourcePreview, membership, conflicts, thumbSwitch,
+        thumbPrefetch),
       JobScheduler.Settings.from(config))
     scheduler.start()
     lifecycle.addStopHook(() => Future.successful(scheduler.stop()))

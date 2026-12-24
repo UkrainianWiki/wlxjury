@@ -97,5 +97,12 @@ class QueryPlanSpec extends Specification with BeforeAfterAll with SerialGroup {
         run.handlerPlans.foreach(p => println(s"HANDLERLOCK $p"))
         run.handlerLockFailures
       }
+
+    // QueryPlanRun.prefetchFailures: the same fixture, a step's 50 files of a round (PlanScenarios.prefetchFiles)
+    "read round_image, images and vote in the paced prefetch's read of a round's files given to its jurors as a keyset step: the round's files from the cursor by round_image's primary key, each file's row by a lookup, the votes by the step's files, no table read whole" in
+      check { run =>
+        run.prefetchPlans.foreach(p => println(s"PREFETCH $p"))
+        run.prefetchFailures
+      }
   }
 }

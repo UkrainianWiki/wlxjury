@@ -398,7 +398,8 @@
 1.1	security.output.RawHtmlSinksSpec
 1.1	security.output.RoundArgIdsSpec
 5.1	security.output.SecurityHeadersSpec
-9.8	services.ThumbSwitchHandlerSpec
+11.0	services.ThumbPrefetchHandlerSpec
+12.3	services.ThumbSwitchHandlerSpec
 1.1	services.diagnostics.ContestHealthSpec
 0.0	services.diagnostics.ContestIdentitySpec
 0.0	services.diagnostics.RecentActivityUnitSpec
@@ -411,6 +412,7 @@
 0.5	services.distribution.RoundImageCheckSpec
 2.7	services.distribution.RoundReviewFlowSpec
 1.2	services.distribution.RoundReviewJurorsReapplySpec
+1.4	services.distribution.ThumbPrefetchHooksSpec
 2.8	services.distribution.jurors.HandlerLocksSpec
 1.2	services.distribution.jurors.JurorRecheckSpec
 1.6	services.distribution.jurors.RoundJuryChangesSpec
