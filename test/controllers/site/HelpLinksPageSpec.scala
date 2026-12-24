@@ -28,7 +28,7 @@ import scala.jdk.CollectionConverters._
 class HelpLinksPageSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, previous: Round, round: Round, admin: User, organizer: User,
-      juror: User, pageIds: Seq[Long])
+      juror: User, pageIds: Seq[Long], monument: String)
 
   private def fixture(): Fixture = {
     val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Ukraine")
@@ -40,14 +40,17 @@ class HelpLinksPageSpec extends AppDbSpec {
     val admin = user("Admin", "admin")
     val organizer = user("Org", "organizer")
     val juror = user("Juror", "jury")
+    // the example's own monument ids (the monument table is keyed by id, testing practices §1.9a)
+    val monuments = Unique.monuments(4500 to 4699)
     val images = Unique.pageIds(2).zipWithIndex.map { case (id, i) =>
-      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-${i + 1}"))
+      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(monuments(s"12-345-000${i + 1}")))
     }
     TestData.insertImages(images)
-    TestData.insertMonuments(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
+    TestData.insertMonuments(Seq(Monument(page = "List of monuments", id = images.head.monumentId.get,
+      name = "Town hall")))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))
-    Fixture(contest, previous, round, admin, organizer, juror, images.map(_.pageId))
+    Fixture(contest, previous, round, admin, organizer, juror, images.map(_.pageId), images.head.monumentId.get)
   }
 
   private def page(app: Application, viewer: User, path: String): Document = {
@@ -349,7 +352,7 @@ class HelpLinksPageSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val commentsPath = s"/comments/round/${f.round.getId}/user/${f.juror.getId}/page/1"
-        val monumentPath = s"/monuments/id/12-345-1?contest=${f.contest.getId}&round=${f.round.getId}"
+        val monumentPath = s"/monuments/id/${f.monument}?contest=${f.contest.getId}&round=${f.round.getId}"
         val comments = page(app, f.juror, commentsPath)
         val monument = page(app, f.juror, monumentPath)
         (topics(comments) must not(contain("comments-report"))) and

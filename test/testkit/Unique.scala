@@ -1,5 +1,6 @@
 package testkit
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /** Values a fixture must not share with another example: an account's email (`users.email` is unique), a name a
@@ -42,5 +43,58 @@ object Unique {
     require(count >= 0, s"count $count")
     val first = pages.getAndAdd(count.toLong)
     first until first + count
+  }
+
+  /** A block of [[MonumentBlock.Size]] numbers of `range` for the example's monuments: ids of its own in the lists'
+    * form (`NN-NNN-NNNN`), where a spec's assertions need the form (a region is the id's first two digits, a sub-region
+    * its first six). The `monument` table is keyed by id and `TestData.insertMonuments` upserts, so a spec in flight
+    * beside another that writes the same id replaces the other's row, its name and `adm1` (the parallel-tests plan's
+    * specs-ab: `MonumentControllerSpec`'s `07-101-0001`, named by `GroupedListSpec`). Each spec that writes monument
+    * rows in the lists' form takes its own range of the last four digits, which no other spec uses:
+    *
+    * | range     | spec                     |
+    * |-----------|--------------------------|
+    * | 1000-2999 | `GroupedListSpec`        |
+    * | 3000-3999 | `RoundListDbSpec`        |
+    * | 4000-4499 | `RegionMenuSpec`         |
+    * | 4500-4699 | `HelpLinksPageSpec`      |
+    * | 9000-9999 | `MonumentControllerSpec` |
+    *
+    * Below 1000: the fixed ids of specs that write no monument row (an image's monument id only), the serial specs'
+    * (`RoundImageReadParitySpec`, `MonumentListImportSpec`) and `RegionStatSpec`'s and `MonumentSpec`'s
+    * `<region>-<n>-0001`. The calls with one range take its blocks in turn, from a counter of the range's: a block
+    * comes back only after all the others, a finished example's by then (a spec's range has a block for many more
+    * examples than run at once), whose rows the new example's upsert replaces before it reads them.
+    */
+  def monuments(range: Range): MonumentBlock = {
+    require(
+      range.step == 1 && range.nonEmpty && range.start >= 0 && range.last <= 9999 &&
+        range.size % MonumentBlock.Size == 0,
+      s"a range of whole blocks of four-digit numbers: $range")
+    val taken = monumentBlocks.computeIfAbsent(range.start, _ => new AtomicLong(0)).getAndIncrement()
+    MonumentBlock(range.start + (taken % (range.size / MonumentBlock.Size)).toInt * MonumentBlock.Size)
+  }
+
+  /** The blocks each range (by its start) gave. */
+  private val monumentBlocks = new ConcurrentHashMap[Int, AtomicLong]()
+
+  /** [[MonumentBlock.Size]] monument numbers from `first`: an example's own (see [[monuments]]). */
+  final case class MonumentBlock(first: Int) {
+
+    /** `id` (`<prefix><nnnn>`, as a spec writes it: `07-101-0002`) with its last four digits `n`, below
+      * [[MonumentBlock.Size]], moved into the block: `07-101-<first + n>`. The order of the ids of one prefix stays.
+      */
+    def apply(id: String): String = id match {
+      case MonumentBlock.Written(prefix, n) if n.toInt < MonumentBlock.Size => f"$prefix${first + n.toInt}%04d"
+      case _ => throw new IllegalArgumentException(s"not <prefix><four digits below ${MonumentBlock.Size}>: $id")
+    }
+  }
+
+  object MonumentBlock {
+
+    /** The numbers of a block. */
+    val Size = 10
+
+    private val Written = """(.*)(\d{4})""".r
   }
 }

@@ -28,10 +28,12 @@ class RegionMenuSpec extends AppDbSpec with SerialGroup {
   override protected def serialReason: String =
     "counts the statements of requests to the app, run on its threads, by ScalikeJDBC's JVM-wide listener"
 
-  private case class Fixture(contest: ContestJury, admin: User, juror: User, other: User, binary: Round, rated: Round)
+  private case class Fixture(contest: ContestJury, admin: User, juror: User, other: User, binary: Round, rated: Round,
+      monuments: Seq[String])
 
   /** A contest of monuments with a binary and a rated round; two jurors voting on files in 07,
-    * 14 and the nomination prefix 99 and one without a monument id, at different rates.
+    * 14 and the nomination prefix 99 and one without a monument id, at different rates. The monument ids are the
+    * example's own, in a block of the spec's range ([[Unique.monuments]]): the monument table is keyed by id.
     */
   private def fixture(name: String = "Wiki Loves Monuments", country: String = "Ukraine",
       specialNomination: Option[String] = None): Fixture = {
@@ -45,7 +47,9 @@ class RegionMenuSpec extends AppDbSpec with SerialGroup {
     val (binary, rated) = (round(1, Round.binaryRound), round(2, Round.ratesById(5)))
     for (r <- Seq(binary, rated))
       TestData.addRoundUsers(r, Seq(juror, other).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
-    val monuments = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306", "")
+    val block = Unique.monuments(4000 to 4499)
+    val monuments =
+      Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-0006").map(block(_)) :+ ""
     val images = monuments.zip(Unique.pageIds(monuments.size)).zipWithIndex.map { case ((m, pageId), i) =>
       Image(pageId, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(m).filter(_.nonEmpty))
     }
@@ -55,7 +59,7 @@ class RegionMenuSpec extends AppDbSpec with SerialGroup {
       Vote(image.pageId, u.getId, r.getId, rate, monumentId = image.monumentId)
     }
     TestData.insertVotes(Seq(binary, rated).flatMap(r => votes(r, juror, 0) ++ votes(r, other, 1).take(5)))
-    Fixture(contest, admin, juror, other, binary, rated)
+    Fixture(contest, admin, juror, other, binary, rated, monuments.filter(_.nonEmpty))
   }
 
   private def request(path: String, user: Option[User], script: Boolean)(implicit app: Application): Future[Result] = {
@@ -225,8 +229,7 @@ class RegionMenuSpec extends AppDbSpec with SerialGroup {
     "list a Віа Регіа round's sub-regions, without counts" in {
       testDbApp { implicit app =>
         val f = fixture(specialNomination = Some("Віа Регіа"))
-        val monumentIds =
-          Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306")
+        val monumentIds = f.monuments
         TestData.insertMonuments(monumentIds.map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
         // the example's monuments only: the other examples' and specs' rows of the fork stay as they were
         sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6) WHERE id IN ($monumentIds)".update()
