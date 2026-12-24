@@ -322,7 +322,7 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
           (cache.writesSettled(image, widths).isCompleted must beTrue)
       }
 
-    "wait for a file's writes under way no longer than the miss's deadline, then go on" in
+    "wait for a file's writes under way no longer than miss-wait, then download with a deadline of its own" in
       withWikimedia() { wikimedia =>
         val stuck = new CountDownLatch(1)
         val cache = new LocalImageCacheService(wikimedia.thumbsConfig("miss-wait" -> "1 second"), system) {
@@ -334,12 +334,16 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         waitFor("the download asked for")(wikimedia.arrived.size == 1)
         wikimedia.releaseOldest()
         val one = Await.result(first, 10.seconds)
-        // past its deadline the miss looks at the cache (no 500 there), then the gate refuses it: the proxy redirects
-        val second = try Await.ready(cache.fetchAndCacheAll(image, 500), 10.seconds)
-        finally stuck.countDown()
-        (one must not(beEmpty)) and
-          (second.value.flatMap(_.failed.toOption) must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and
-          (wikimedia.arrived.size === 1)
+        // its whole 1 s spent on the write, the miss finds no 500 cached and asks Wikimedia: its download's deadline
+        // starts then, not with the miss, so the gate lets it in
+        val second = cache.fetchAndCacheAll(image, 500)
+        val two =
+          try {
+            waitFor("the next miss at Wikimedia")(wikimedia.arrived.size == 2)
+            wikimedia.releaseOldest()
+            Await.result(second, 10.seconds)
+          } finally stuck.countDown()
+        (one must not(beEmpty)) and (two must not(beEmpty)) and (wikimedia.arrived.size === 2)
       }
 
     "scale a sharer on the decode pool whatever thread registers it, inline on the pool's own threads" in

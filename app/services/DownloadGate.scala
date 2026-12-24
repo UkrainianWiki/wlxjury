@@ -18,8 +18,8 @@ import scala.util.control.NonFatal
   * a long fill's downloads to end, only for the next start the rate allows; with one slot it waits for the download
   * under way.
   *
-  * Bounded: a miss has one deadline, `missWait` after it started ([[miss]]), for all its waits here, before its
-  * retries and for the writes under way of its file ([[untilDeadline]]); past it a wait fails with [[DownloadGate.WaitedTooLong]] (the proxy redirects it to Wikimedia); at most `missQueue` misses wait, a new one dropping the oldest (failed so too); at most
+  * Bounded: a miss's download has one deadline, `missWait` after it was asked for ([[miss]]), for all its waits here
+  * and before its retries; past it a wait fails with [[DownloadGate.WaitedTooLong]] (the proxy redirects it to Wikimedia); at most `missQueue` misses wait, a new one dropping the oldest (failed so too); at most
   * `backgroundQueue` background downloads wait, a new one beyond that refused with [[DownloadGate.QueueFull]]. A miss
   * whose client has gone away stays until it is let in or times out: Play doesn't tell an action of it.
   *
@@ -173,7 +173,7 @@ final class DownloadGate(
   def miss(): Miss = Miss(nanoTime() + missWait.toNanos)
 
   /** Done when `wait` is, or at the miss's deadline if that comes first: a wait before the gate (a miss's for the
-    * writes under way of its file) bounded by the same deadline as its waits here. At once if the deadline has passed.
+    * writes under way of its file) bounded as its waits here are. At once if the deadline has passed.
     */
   def untilDeadline(miss: Miss, wait: Future[Unit]): Future[Unit] = {
     val left = miss.until - nanoTime()

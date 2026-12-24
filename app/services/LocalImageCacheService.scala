@@ -159,7 +159,10 @@ class LocalImageCacheService(
         // reported, not thrown on: a fatal error of one sharer (its answer failed already, [[failing]]) would stop the
         // other sharers of the decode from being called, and leave them waiting for ever
         try task.run()
-        catch { case ex: Throwable => reportFailure(ex) }
+        catch {
+          case NonFatal(ex)  => reportFailure(ex)
+          case ex: Throwable => logger.error(s"Fatal error in a decode task: ${ex.getClass.getName}", ex)
+        }
       case _ => decodeEc.execute(task)
     }
     def reportFailure(cause: Throwable): Unit = decodeEc.reportFailure(cause)
@@ -361,13 +364,11 @@ class LocalImageCacheService(
         }
     }
 
-    // one deadline for the miss's waits: for the writes under way of its file, then at the gate
-    val priority = downloadGate.miss()
     val settled = if (cacheable) writesSettled(image, widths) else Future.unit
     val looked =
       if (settled.isCompleted) fromCache()
-      else // past the deadline (a write that never ends) it goes on: the cache, else Wikimedia, else the proxy redirects
-        downloadGate.untilDeadline(priority, settled).flatMap(_ => fromCache())(ExecutionContext.parasitic)
+      else // at most `miss-wait` (a write that never ends), then it goes on: the cache, else Wikimedia
+        downloadGate.untilDeadline(downloadGate.miss(), settled).flatMap(_ => fromCache())(ExecutionContext.parasitic)
     looked.flatMap {
       case Some(bytes) => Future.successful(bytes)
       case None        =>
@@ -376,12 +377,14 @@ class LocalImageCacheService(
             Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
           case Some(url) =>
             // Deduplicate concurrent downloads of the same URL: only one HTTP request fires;
-            // all concurrent callers share the resulting flight, and its decoded image.
+            // all concurrent callers share the resulting flight, and its decoded image. Its deadline is a fresh one,
+            // from when it is asked for: one from before the wait for writes could have passed, and fail the flight,
+            // and every sharer's download with it, at once.
             val flight: Flight =
               inFlight.computeIfAbsent(url,
                 (_: String) =>
                   new Flight(url, evictionCount(image),
-                    downloadWithRetry(url, attempt = 1, priority = priority)
+                    downloadWithRetry(url, attempt = 1, priority = downloadGate.miss())
                       .flatMap {
                         case None    => Future.failed(new Exception(s"Failed to download $url"))
                         case Some(b) => Future.successful(b)
