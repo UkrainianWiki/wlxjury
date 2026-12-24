@@ -1106,19 +1106,31 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     }
 
     "be dropped if the image was evicted after its cached source was read, in the proxy" in {
-      val tasks = new TrackingEc
-      val gate = new GatedEc(tasks)
-      withWidestCached(on = gate) { (svc, img) =>
-        gate.close()
-        val bytes = svc.fetchAndCacheAll(img, neededWidths.head) // reads the cached widest size
-
-        svc.evict(img)
-        gate.release()
-
-        Await.result(bytes, 30.seconds) must not(beEmpty)
-        tasks.idle() must beTrue
-        narrowerOnDisk(svc, img) must beEmpty
+      // a miss reads, scales and writes in one task on its decode pool: evicted between the read and the writes
+      val read = new CountDownLatch(1)
+      val evicted = new CountDownLatch(1)
+      val svc = new LocalImageCacheService(mkConfig(mkTempDir()), system) {
+        override private[services] def readImage(file: File): BufferedImage = {
+          val image = super.readImage(file)
+          read.countDown()
+          evicted.await(10, TimeUnit.SECONDS)
+          image
+        }
       }
+      Await.result(svc.unusedSizesCleanedUp, 30.seconds)
+      val img = mkImage(filename = "Widest_cached.jpg")
+      val widest = svc.localFile(img, neededWidths.last)
+      widest.getParentFile.mkdirs()
+      ImageIO.write(rgb(neededWidths.last), "JPEG", widest)
+      Await.result(svc.initRegistry(), 10.seconds)
+      val bytes = svc.fetchAndCacheAll(img, neededWidths.head)
+      val wasRead = read.await(10, TimeUnit.SECONDS) // the old version's widest size
+
+      svc.evict(img)
+      evicted.countDown()
+
+      (wasRead must beTrue) and (Await.result(bytes, 30.seconds) must not(beEmpty)) and
+        (narrowerOnDisk(svc, img) must beEmpty)
     }
 
     "be dropped if the image was evicted while its source was downloaded, in the proxy" in {
