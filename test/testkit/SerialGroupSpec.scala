@@ -159,6 +159,13 @@ object SerialGroupSpec {
         "account can't see (its grants) and a column read as root would without nullDatabaseMeansCurrent=true in the " +
         "URL (SharedTestDb, CurrentDatabaseColumnsSpec)"
     ),
+    "services.images.LocalImageCacheWidthsSpec" -> (
+      Set(Facility.Threads.label),
+      "its futures (a file's widths asked at once) wait on its own services, temp folders and loopback server; the " +
+        "scan finds the database in its services' code, which reads it only in a download run (contestDownload, " +
+        "roundDownload: it starts none) and in the start's cleanup of a cache that holds files of unused sizes " +
+        "(deletedFiles: each example's cache is a new, empty folder), and it gives them no file check"
+    ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),
       "its DDL and root connections are on two databases of its own (v86_*) on the fork's server, which no other spec " +

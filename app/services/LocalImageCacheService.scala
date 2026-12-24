@@ -71,12 +71,15 @@ object CacheProgress {
     Json.reads[CacheProgress]
 }
 
-/** @param fileCheck asks Commons about a file whose thumbnail can't be downloaded */
+/** @param fileCheck asks Commons about a file whose thumbnail can't be downloaded
+  * @param retryUnit what one second of a retry's wait after a 429 is ([[retryDelay]]): a second, but in specs
+  */
 @Singleton
 class LocalImageCacheService(
     config: Configuration,
     actorSystem: ActorSystem,
-    fileCheck: Option[CommonsFileCheck]
+    fileCheck: Option[CommonsFileCheck],
+    retryUnit: FiniteDuration = 1.second
 )(implicit ec: ExecutionContext)
     extends Logging {
 
@@ -990,7 +993,7 @@ class LocalImageCacheService(
     }.getOrElse(false)
 
   /** Delay before next retry: Retry-After header value if present, otherwise
-    * exponential backoff (2^attempt seconds) capped at 5 minutes, with jitter.
+    * exponential backoff (2^attempt seconds) capped at 5 minutes, with jitter; each second a `retryUnit`.
     */
   private[services] def retryDelay(respHeaders: Seq[HttpHeader], attempt: Int): FiniteDuration = {
     val retryAfterSeconds = respHeaders
@@ -1002,7 +1005,7 @@ class LocalImageCacheService(
     }
     // Add up to 30% jitter to avoid thundering herd when many images retry simultaneously
     val jitter = Random.nextInt(math.max(1, baseSeconds / 3))
-    (baseSeconds + jitter).seconds
+    retryUnit * (baseSeconds + jitter).toLong
   }
 
   /** Generates all target sizes via cascaded downscaling and saves them asynchronously: those not cached,

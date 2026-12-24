@@ -443,9 +443,11 @@
 0.1	services.images.DownloadSizesSpec
 2.3	services.images.LocalImageCacheCleanupSpec
 0.7	services.images.LocalImageCacheFileCheckSpec
+4.0	services.images.LocalImageCacheRetrySpec
 0.0	services.images.LocalImageCacheServiceDockerSpec
 0.0	services.images.LocalImageCacheServiceIntegrationSpec
-28.4	services.images.LocalImageCacheServiceSpec
+7.3	services.images.LocalImageCacheServiceSpec
+7.5	services.images.LocalImageCacheWidthsSpec
 0.3	services.imports.AuthorNormalizeSpec
 0.9	services.imports.CommonsFileCheckSpec
 0.3	services.imports.ContestSpec
