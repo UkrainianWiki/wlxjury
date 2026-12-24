@@ -1602,6 +1602,14 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
     sets, the only copies of deleted files' among them. So a rollback past PR 5 needs a cache backup, or
     the older release's marker written first (deployment.md, "Before rolling back past the two
     thumbnail schemes").
+  - **A rollback past PR 5** (the switch, a `contest_thumb_switch` job, C1): a release before it has no
+    handler for the job, so a queued or running switch never runs there and can't be cancelled; its
+    contest stays as it was, since only the job's last step flips it. Before restoring such a release,
+    each switch is let finish or cancelled (deployment.md, "Before rolling back past 'Switch to standard
+    sizes'"). A switched contest stays standard in a release from #594 on, which reads
+    `contest_jury.thumb_sizes`; one from before #594 (V127) asks for the legacy widths again, which its
+    files keep (Q13), and before #597 shows a deleted file cached only in the standard widths as a broken
+    tile.
 - **R5. Disk.**
   - Contests that switch keep their current-scheme files (Q13) and add the standard set. The
     960 px files (about 150 KB each) are stored for the jurors who need them (Q11), so the disk
