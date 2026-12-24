@@ -102,10 +102,11 @@ class RoundActionsPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           Viewer.Juror -> c.jurors.head)
         // a conflict of interest in every round that has the contest's file 2 (its board member's): Disqualify's table
         val boardEmail = Unique.email("board")
+        val board = Unique.wikiName("Board member")
         TestData.createAccount(
           User(boardEmail, boardEmail, None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
-            wikiAccount = Some("Board member")))
-        SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}").update.apply()
+            wikiAccount = Some(board)))
+        SQL(s"UPDATE images SET author = '$board' WHERE page_id = ${c.id * 1000 + 2}").update.apply()
         val seen = for {
           phase <- Phase.all
           // rated: the Rating section's file score is a rated round's (a yes/no round's section has the vote type only)

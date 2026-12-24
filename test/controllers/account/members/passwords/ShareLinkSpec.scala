@@ -201,7 +201,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         val admin = ac.admin
         val contestId = ac.contest.getId
         // a wiki account of the example's own: it is the account's login, and other examples' accounts stay
-        val wikiName = Unique.name("Wiki juror")
+        val wikiName = Unique.wikiName("Wiki juror")
         val wiki = TestData.createAccount(
           User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(wikiName)))
         val mail = new RecordingMail
@@ -412,8 +412,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         UserIdentityJdbc.deleteByUser(unlinked.getId)
         val verified = newAdmin("verified", verified = true)
         val wikiVerified = newAdmin("wiki")
-        sql"UPDATE users SET wiki_account = 'Wiki admin', wiki_account_verified_at = NOW(3) WHERE id = ${wikiVerified.getId}"
-          .update.apply()
+        sql"""UPDATE users SET wiki_account = ${Unique.wikiName("Wiki admin")}, wiki_account_verified_at = NOW(3)
+              WHERE id = ${wikiVerified.getId}""".update.apply()
         val in20 = newAdmin("in20")
         TestData.addMembership(in20.getId, otherId, "admin")
         val invited20 = newAdmin("invited20")
@@ -644,7 +644,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         val otherId = ac.contests(1).getId
         val admin20 = account(admin20Email, Some(otherId), "admin", verified = true)
         // the example's own wiki account: the name it signs in with, and the import below finds it alone
-        val jurorWiki = Unique.name("Juror wiki")
+        val jurorWiki = Unique.wikiName("Juror wiki")
         val juror = account(jurorEmail, Some(contestId), "jury", password = Some("old-password"), verified = true,
           wikiAccount = Some(jurorWiki))
         sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply()
@@ -738,7 +738,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         val admin = ac.admin
         val contestId = ac.contest.getId
         // a wiki account of the example's own: it is the account's login, and other examples' accounts stay
-        val wikiName = Unique.name("Wiki juror")
+        val wikiName = Unique.wikiName("Wiki juror")
         val wiki = TestData.createAccount(
           User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(wikiName)))
         val settings = new OAuthSettings(Configuration.from(Map(
@@ -768,7 +768,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         val admin = ac.admin
         val contestId = ac.contest.getId
         // a wiki account of the example's own: it is the account's login, and other examples' accounts stay
-        val wikiName = Unique.name("Wiki juror")
+        val wikiName = Unique.wikiName("Wiki juror")
         val wiki = TestData.createAccount(
           User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(wikiName)))
         val mail = new RecordingMail

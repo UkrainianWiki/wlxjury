@@ -64,7 +64,7 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
           (tiles(get(app, f.organizer, filesUrl(f, Some("Iván")))._2) === List(f.p(3))) and
           (tiles(get(app, f.organizer, filesUrl(f, Some("IVAN")))._2) === Nil) and
           (tiles(get(app, f.organizer, filesUrl(f, Some("Ivan ")))._2) === Nil) and
-          (tiles(get(app, f.organizer, filesUrl(f, Some(Petro)))._2) === List(f.p(4))) and
+          (tiles(get(app, f.organizer, filesUrl(f, Some(f.petro)))._2) === List(f.p(4))) and
           (tiles(get(app, f.organizer, filesUrl(f, Some("Ivan"), deleted = true))._2) === List(f.p(5)))
       }
     }
@@ -72,7 +72,7 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
     "link the author's Commons page beside the filter in a new tab, with Commons' mark" in {
       readApp { app =>
         val f = fixture
-        val doc = Jsoup.parse(get(app, f.organizer, filesUrl(f, Some(Petro)))._2)
+        val doc = Jsoup.parse(get(app, f.organizer, filesUrl(f, Some(f.petro)))._2)
         (doc.select("a.author-commons").size === 1) and
           (ExternalLinksCheck.problems(doc) must beEmpty) and
           // and the guide's help link (HelpLinks), on GitHub
@@ -130,7 +130,7 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
             "#authors-summary").text === "Contest: 5 authors, 7 files; most by one author: 2 (28.6%)") and
           (doc.selectFirst("#authors-without").text === "Files without a stored author: 1") and
           (rows(page).map { case (a, cells) => a -> cells.head } ===
-            Seq("Ivan" -> "2", "ivan" -> "1", "Iván" -> "1", "O'Brien" -> "1", Petro -> "1")) and
+            Seq("Ivan" -> "2", "ivan" -> "1", "Iván" -> "1", "O'Brien" -> "1", f.petro -> "1")) and
           (authorLinks(page) must contain(petroLink(f)))
       }
     }
@@ -143,7 +143,7 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
         val doc = Jsoup.parse(page)
         val links = doc.select("#authors-table th a").asScala.toSeq
         // approval rates 100% (Ivan, Петро), 0% (ivan, O'Brien), none (Iván)
-        (code === OK) and (rows(page).map(_._1) === Seq("Ivan", Petro, "ivan", "O'Brien", "Iván")) and
+        (code === OK) and (rows(page).map(_._1) === Seq("Ivan", f.petro, "ivan", "O'Brien", "Iván")) and
           (rows(page).toMap.apply("Ivan") === Seq("1", "1 (100.0%)", "0 (0.0%)", "0 (0.0%)", "100.0%")) and
           (heads(page) === Seq("N", "Author", "Files", "Approved", "Rejected by all", "Not voted yet",
             "Approval rate")) and

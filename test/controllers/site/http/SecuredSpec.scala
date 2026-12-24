@@ -393,8 +393,9 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       secured.userFromRequest(request()).map(_.getId) === created.id
       // a stale version: a password change, a sign-out everywhere, root's "end sessions"
       secured.userFromRequest(request(Secured.AuthVersion -> "6")) === None
-      // signed in to another account
-      secured.userFromRequest(request(Secured.AccountId -> (created.getId + 1).toString)) === None
+      // signed in to another account: 999999, below the ids the database assigns (from 1,000,000), so no account has
+      // it (the next id may be another example's account, created beside this one)
+      secured.userFromRequest(request(Secured.AccountId -> "999999")) === None
       // past the absolute limit (a year from sign-in), however recent its last request
       secured.userFromRequest(request(SessionLifetime.IssuedAt -> (now - 366 * day).toString)) === None
       secured.userFromRequest(request(SessionLifetime.IssuedAt -> (now - 364 * day).toString)).map(

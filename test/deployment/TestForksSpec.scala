@@ -151,7 +151,7 @@ class TestForksSpec extends Specification {
       (TestForks.staleWarning(many, known) must beNone) and
         (TestForks.staleWarning(many ++ (1 to 5).map(i => s"y.New$i"), known) must beNone) and
         (TestForks.staleWarning(many ++ (1 to 6).map(i => s"y.New$i"), known) must beSome(
-          contain("sbt testDurations"))) and
+          contain("sbt testDurations") and contain("-Dwlxjury.test.specs-in-flight=1"))) and
         (TestForks.staleWarning(many.tail, known) must beSome(contain("x.S1")))
     }
   }
@@ -192,6 +192,43 @@ class TestForksSpec extends Specification {
     "be the same for the same input, whatever the order of equal times" in {
       val equal = Map("x" -> 2.0, "y" -> 2.0, "z" -> 2.0)
       TestForks.balance(Seq("z", "y", "x"), equal, 2) === Seq(Seq("z", "x"), Seq("y"))
+    }
+  }
+
+  "the balance with specs in flight" should {
+    // two serial specs, which run alone, and one other, which runs beside the fork's others
+    val serial = Set("s1", "s2")
+    val times = Map("s1" -> 10.0, "s2" -> 10.0, "a" -> 20.0)
+    val specs = Seq("s1", "s2", "a")
+
+    "spread the serial specs by their own time, the others at their time over the specs in flight" in {
+      // by summed time a 20 | s1 10, s2 10: both serial specs in one fork, 20 s alone there; here s1 | s2, then
+      // a's 20 / 4 = 5 where the least is
+      (TestForks.balance(specs, times, 2, serial, inFlight = 4) === Seq(Seq("s1", "a"), Seq("s2"))) and
+        (TestForks.balance(specs, times, 2) === Seq(Seq("a"), Seq("s1", "s2")))
+    }
+    "expect a group to take its serial specs' time plus the others' over the specs in flight" in {
+      (TestForks.groupSeconds(Seq(Seq("s1", "a"), Seq("s2")), times, serial, inFlight = 4) === Seq(15.0, 10.0)) and
+        (TestForks.groupSeconds(Seq(Seq("a"), Seq("s1", "s2")), times, serial, inFlight = 4) === Seq(5.0, 20.0)) and
+        (TestForks.groupSeconds(Seq(Seq("s1", "a")), times, serial, inFlight = 1) === Seq(30.0))
+    }
+    "be the balance by summed time with one spec at a time, whatever the serial specs" in {
+      val more = Seq("e", "d", "c", "b", "a", "s1", "s2")
+      val all = times ++ Map("b" -> 6.0, "c" -> 5.0, "d" -> 4.0, "e" -> 1.0)
+      TestForks.balance(more, all, 3, serial, inFlight = 1) === TestForks.balance(more, all, 3)
+    }
+    "give each of 3 forks a serial spec when there are 5, whatever the others" in {
+      val serial5 = Set("t1", "t2", "t3", "t4", "t5")
+      val all = Map("t1" -> 30.0, "t2" -> 20.0, "t3" -> 10.0, "t4" -> 5.0, "t5" -> 1.0, "x" -> 200.0, "y" -> 100.0)
+      val groups = TestForks.balance(all.keys.toSeq.sorted, all, 3, serial5, inFlight = 4)
+      (groups must haveSize(3)) and (groups.forall(_.exists(serial5)) must beTrue)
+    }
+    "keep every spec once, in the given order within a group" in {
+      val more = Seq("e", "s2", "d", "c", "s1", "b", "a")
+      val all = times ++ Map("b" -> 6.0, "c" -> 5.0, "d" -> 4.0, "e" -> 1.0)
+      val groups = TestForks.balance(more, all, 3, serial, inFlight = 4)
+      (groups.flatten.sorted === more.sorted) and
+        (groups.forall(group => group === more.filter(group.contains)) must beTrue)
     }
   }
 
@@ -259,12 +296,51 @@ class TestForksSpec extends Specification {
   }
 
   "the specs in flight (-Dwlxjury.test.specs-in-flight)" should {
-    "be 1 unset, else the property's, a whole number of at least 1" in {
-      (TestForks.specsInFlight(None) must beRight(1)) and
-        (TestForks.specsInFlight(Some(" ")) must beRight(1)) and
-        (TestForks.specsInFlight(Some(" 4 ")) must beRight(4)) and
-        (TestForks.specsInFlight(Some("0")) must beLeft(contain("-Dwlxjury.test.specs-in-flight=0"))) and
-        (TestForks.specsInFlight(Some("four")) must beLeft)
+    "be the default unset or blank, else the property's, a whole number of at least 1" in {
+      (TestForks.specsInFlight(None, unset = 4) must beRight(4)) and
+        (TestForks.specsInFlight(Some(" "), unset = 1) must beRight(1)) and
+        (TestForks.specsInFlight(Some(" 4 "), unset = 1) must beRight(4)) and
+        (TestForks.specsInFlight(Some("1"), unset = 4) must beRight(1)) and
+        (TestForks.specsInFlight(Some("0"), unset = 4) must beLeft(contain("-Dwlxjury.test.specs-in-flight=0"))) and
+        (TestForks.specsInFlight(Some("four"), unset = 4) must beLeft)
+    }
+    "default to 4 in a local run of 3 forks or more, else 1: fewer forks, a recycled run, CI" in {
+      def unset(forks: Int, groups: Int, ci: Option[String] = None) =
+        TestForks.defaultSpecsInFlight(TestForks.Plan(forks, groups), ci)
+      (unset(3, 3) === 4) and
+        (unset(5, 5) === 4) and
+        (unset(2, 2) === 1) and
+        (unset(1, 1) === 1) and
+        (unset(2, 4) === 1) and
+        (unset(3, 6) === 1) and
+        (unset(3, 3, ci = Some("true")) === 1) and
+        (unset(5, 5, ci = Some("1")) === 1) and
+        (unset(3, 3, ci = Some("false")) === 4) and
+        (unset(3, 3, ci = Some("0")) === 4) and
+        (unset(3, 3, ci = Some(" No ")) === 4) and
+        (unset(3, 3, ci = Some("")) === 4)
+    }
+    "follow the forks' plan: a shared --run-gb 7 and a run alone take 4, the default slot and a 4-core host 1" in {
+      def unset(cores: Int, admittedGb: Option[String], alone: Option[String] = None) =
+        TestForks.plan(None, None, cores, admittedGb, alone).map(TestForks.defaultSpecsInFlight(_, None))
+      (unset(12, Some("7")) must beRight(4)) and
+        (unset(12, Some("10"), alone = Some("yes")) must beRight(4)) and
+        (unset(12, None) must beRight(4)) and
+        (unset(12, Some("5")) must beRight(1)) and
+        (unset(4, None) must beRight(1))
+    }
+    "follow explicit forks: 3 take 4, on a small host too, 3 recycled and 2 take 1" in {
+      def unset(forks: String, recycle: Option[String], cores: Int) =
+        TestForks.plan(Some(forks), recycle, cores).map(TestForks.defaultSpecsInFlight(_, None))
+      (unset("3", None, cores = 12) must beRight(4)) and
+        (unset("3", None, cores = 4) must beRight(4)) and
+        (unset("3", Some("on"), cores = 12) must beRight(1)) and
+        (unset("2", None, cores = 12) must beRight(1))
+    }
+    "stay 1 in a memory-limited run of 3 forks or more: --run-gb 6 on 12 cores, 3 recycled forks" in {
+      val limited = TestForks.plan(None, None, 12, Some("6"))
+      (limited must beRight(TestForks.Plan(3, 6))) and
+        (limited.map(TestForks.defaultSpecsInFlight(_, None)) must beRight(1))
     }
     "be at most the cores' number, which sbt's forked runner has threads for" in {
       (TestForks.specsInFlightOn(4, cores = 12) must_== 4) and

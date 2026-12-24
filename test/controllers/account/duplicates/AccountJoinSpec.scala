@@ -2,7 +2,7 @@ package controllers
 package account.duplicates
 
 import db.scalikejdbc._
-import org.intracer.wmua.{CommentJdbc, Image, Vote}
+import org.intracer.wmua.{CommentJdbc, Image, ScreenProfile, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.Configuration
@@ -280,10 +280,11 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
       testDbApp { implicit app =>
         val Seq(contestId, otherId) = newContests(2).map(_.getId)
         val root = verifiedRoot(named = true)
-        val kept =
-          person("Kept Person", Unique.email("kept", "example.org"), Some(contestId), "jury", wiki = Some("Kept Wiki"))
+        val oldWiki = Unique.wikiName("Old Wiki")
+        val kept = person("Kept Person", Unique.email("kept", "example.org"), Some(contestId), "jury",
+          wiki = Some(Unique.wikiName("Kept Wiki")))
         val joined = person("Joined Person", Unique.email("joined", "example.org"), Some(contestId), "organizer",
-          wiki = Some("Old Wiki"))
+          wiki = Some(oldWiki))
         UserContestJdbc.createMembership(joined.getId, otherId, "jury")
         UserIdentityJdbc.create(
           UserIdentity("google", s"g-joined${Unique.tag()}", joined.getId, Some(Unique.email("joined", "gmail.example")),
@@ -312,7 +313,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
         roundRow must contain("First")
         roundRow must contain("3 files, 2 voted")
         section.select("ul.account-join-collisions li").size === 1
-        section.text must contain("Old Wiki is no longer checked")
+        section.text must contain(s"$oldWiki is no longer checked")
         section.selectFirst("li.account-join-identities").text must contain("google: Joined G")
         section.text must contain("Comments moved: 1.")
         section.selectFirst("div.account-join-refusals").text must contain("1 files have a vote of both accounts")
@@ -694,6 +695,18 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
         AccountJoinJdbc.joining(Seq(j.getId)) must beEmpty
         ApiTokenService.authenticate(joinedToken) must beNone
         ApiTokenJdbc.findByHash(ApiTokenService.hash(joinedToken)).get.revoked must beTrue
+      }
+    }
+
+    "remove the joined account's screen profile, keeping the kept account's" in {
+      testDbApp { implicit app =>
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j, contestId) = (ac.root, ac.juror("K"), ac.juror("J"), ac.contest.getId)
+        ScreenProfileJdbc.save(k.getId, ScreenProfile(1, "large"))
+        ScreenProfileJdbc.save(j.getId, ScreenProfile(2, "laptop"))
+        (startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(contestId), k, j)._1).status ===
+          JobStatus.Done) and (ScreenProfileJdbc.find(j.getId) must beNone) and
+          (ScreenProfileJdbc.find(k.getId) must beSome(ScreenProfile(1, "large")))
       }
     }
 

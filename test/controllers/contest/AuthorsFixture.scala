@@ -21,17 +21,16 @@ import scala.jdk.CollectionConverters._
 private[contest] object AuthorsFixture {
 
   final case class Fixture(contest: ContestJury, binary: Round, otherRound: Round, admin: User, organizer: User,
-      juror: User, otherOrganizer: User, root: User, pages: Seq[Long]) {
+      juror: User, otherOrganizer: User, root: User, pages: Seq[Long], petro: String) {
 
     /** The page id of file `n` (1 to 7), in the order of [[build]]'s description. */
     def p(n: Int): Long = pages(n - 1)
   }
 
-  val Petro = "Петро Грушко"
-
   /** Contest A's category, files 1-7 at unique page ids in that order: 1 and 5 (deleted on
-    * Commons) by "Ivan", 2 by "ivan", 3 by "Iván", 4 by [[Petro]] (the organizer's wiki account
-    * `петро_Грушко`, normalized: a conflict of interest), 6 by nobody, 7 by "O'Brien". Its yes/no
+    * Commons) by "Ivan", 2 by "ivan", 3 by "Iván", 4 by [[Fixture.petro]] (`Петро Грушко <n>`, [[Unique.wikiName]]:
+    * the organizer's wiki account `петро_Грушко_<n>`, normalized: a conflict of interest), 6 by nobody, 7 by
+    * "O'Brien". Its yes/no
     * round, one juror's: 1 and 4 yes, 2 and 7 no, 3 and 6 a vote yet to come. Contest B has an
     * organizer and a round of its own. On empty tables.
     */
@@ -44,13 +43,14 @@ private[contest] object AuthorsFixture {
           wikiAccount = account))
     val admin = user("Admin", "admin", Some(a))
     // the wiki account as an admin may enter it: lowercase first letter, `_` for the space
-    val organizer = user("Org", "organizer", Some(a), Some("петро_Грушко"))
+    val petro = Unique.wikiName("Петро Грушко")
+    val organizer = user("Org", "organizer", Some(a), Some("п" + petro.tail.replace(' ', '_')))
     val juror = user("Juror", "jury", Some(a))
     val otherOrganizer = user("OrgB", "organizer", Some(b))
     val root = user("Root", "root", None)
     val pages = Unique.pageIds(7)
     def p(n: Int) = pages(n - 1)
-    val authors = Seq(p(1) -> Some("Ivan"), p(2) -> Some("ivan"), p(3) -> Some("Iván"), p(4) -> Some(Petro),
+    val authors = Seq(p(1) -> Some("Ivan"), p(2) -> Some("ivan"), p(3) -> Some("Iván"), p(4) -> Some(petro),
       p(5) -> Some("Ivan"), p(6) -> None, p(7) -> Some("O'Brien"))
     val images = authors.map { case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = author) }
     TestData.addContestFiles(a.getId, images)
@@ -62,7 +62,7 @@ private[contest] object AuthorsFixture {
       case (id, rate) =>
         Vote(images.find(_.pageId == id).get, juror, binary, rate)
     })
-    Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root, pages)
+    Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root, pages, petro)
   }
 
   def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")
@@ -105,7 +105,7 @@ private[contest] object AuthorsFixture {
     Jsoup.parse(page).select("#authors-table th").asScala.map(_.text).toSeq
 
   def petroLink(f: Fixture): (String, String, String) =
-    (Petro, filesUrl(f, Some(Petro)), WikiLinks.commonsUserUrl(Petro))
+    (f.petro, filesUrl(f, Some(f.petro)), WikiLinks.commonsUserUrl(f.petro))
 
   /** The authors list's rows: author -> its cells' texts from the files' count on. */
   def rows(page: String): Seq[(String, Seq[String])] =

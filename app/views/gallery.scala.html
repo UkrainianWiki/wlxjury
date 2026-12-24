@@ -12,7 +12,8 @@
         rates: RateDistribution,
         commented: Option[Int] = None,
         commentCounts: Map[Long, Int] = Map.empty,
-        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None,
+        screenProfile: Option[views.ScreenProfileReport] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
 @import java.net.URLEncoder
 
@@ -84,5 +85,8 @@
                     }
             </div>
         </div>
+        @* last on the page: the scripts that read the first [data-csrf-token] (tile-votes.js, vote-errors.js) take the
+           votes' element, with its texts *@
+        @snippets.screenProfile(screenProfile)
         }
     }

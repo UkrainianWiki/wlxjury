@@ -376,10 +376,11 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     // given out by a fill (not added by hand, which a change of the source keeps)
     sql"UPDATE round_image SET added_how = ${RoundImageJdbc.AddedHow.Fill} WHERE round_id = ${all.getId}".update()
     sql"UPDATE images SET width = 3000, height = 2000 WHERE page_id IN (${file(1)}, ${file(2)}, ${file(3)}, ${file(8)})".update()
-    sql"UPDATE images SET author = 'Board member' WHERE page_id = ${file(4)}".update()
+    val board = Unique.wikiName("Board member")
+    sql"UPDATE images SET author = $board WHERE page_id = ${file(4)}".update()
     addToContestCategory(contestId, ImageJdbc.findByPageIds(files.take(8)).values.toSeq)
     TestData.createAccount(User("board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
-      wikiAccount = Some("Board member")))
+      wikiAccount = Some(board)))
     val fresh = TestData.insertRound(
       Round(None, 4, Some("Fresh"), contestId, distribution = 0, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(fresh,

@@ -322,8 +322,11 @@ class RoundListDbSpec extends DbSpec {
       */
     def setUpRated(): (Round, Seq[User], Seq[Long]) = {
       val (contest, round, user) = setUp(Round.ratesById(5))
+      // the example's own monument ids, in region 12 or 14 (the monument table is keyed by id, testing practices §1.9a)
+      val monuments = Unique.monuments(3000 to 3999)
       val images = Unique.pageIds(6).zipWithIndex.map { case (pageId, id) =>
-        Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some(s"${if (id < 2) 12 else 14}-345-$id"))
+        Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480,
+          Some(monuments(f"${if (id < 2) 12 else 14}-345-$id%04d")))
       }
       TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
@@ -393,8 +396,10 @@ class RoundListDbSpec extends DbSpec {
       val round =
         TestData.insertRound(Round(None, 2, contestId = contest.getId, rates = Round.ratesById(5), active = true,
           specialNomination = Some("Віа Регіа")))
+      // the example's own monument ids, of sub-regions 07-101, 07-102 and 14-101 (testing practices §1.9a)
+      val monuments = Unique.monuments(3000 to 3999)
       val images = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004").zip(Unique.pageIds(4)).map {
-        case (id, pageId) => Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some(id))
+        case (id, pageId) => Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some(monuments(id)))
       }
       TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>

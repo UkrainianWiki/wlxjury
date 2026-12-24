@@ -80,8 +80,9 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
 
   private val roundService: RoundService = TestRoundServices.roundService()
 
-  /** A contest of `n` files, `jurors` jurors (wiki accounts "Juror i") in a round created and distributed with each
-    * file to `perFile` jurors (0: every juror), open; its admin, and file i's page id (from 1, ascending in i).
+  /** A contest of `n` files, `jurors` jurors (wiki accounts "Juror i <n>", the example's own, [[Unique.wikiName]]) in a
+    * round created and distributed with each file to `perFile` jurors (0: every juror), open; its admin, and file i's
+    * page id (from 1, ascending in i).
     */
   private def setUp(n: Int, perFile: Int, jurors: Int, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil,
       averageRule: AverageRule = AverageRule.Default): (Round, Seq[User], User, Int => Long) = {
@@ -90,7 +91,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
     addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     js.zipWithIndex.foreach { case (j, i) =>
-      sql"UPDATE users SET wiki_account = ${s"Juror ${i + 1}"} WHERE id = ${j.getId}".update()
+      sql"UPDATE users SET wiki_account = ${Unique.wikiName(s"Juror ${i + 1}")} WHERE id = ${j.getId}".update()
     }
     val admin = createUsers("admin", 200).head
     val round = roundService.createNewRound(
@@ -100,6 +101,9 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
       js.map(_.getId))
     (Round.findById(round.getId).get, js.map(j => User.findById(j.getId).get), admin, i => imgs(i - 1).pageId)
   }
+
+  /** The wiki account setUp gave juror `j`: the author of a file of theirs. */
+  private def author(j: User): String = j.wikiAccount.get
 
   private def rows(r: Long, page: Long): Seq[(Long, Int)] =
     sql"SELECT jury_id, rate FROM vote WHERE round_id = $r AND page_id = $page ORDER BY jury_id".map(rs =>
@@ -235,7 +239,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
       TestData.setRoundUserActive(r, a.getId, active = false)
       // a file c could take, held by b: c is its author (conflicts of interest kept in the round)
       val fx = jurorPages(r, b.getId).head
-      sql"UPDATE images SET author = 'Juror 3' WHERE page_id = $fx".update()
+      sql"UPDATE images SET author = ${author(c)} WHERE page_id = $fx".update()
       val preview = plan(round, 3)
       implicit val (service, _) = inline(new Hooks(chunkRows = 3))
       val job = queued(change(service, round, 3, admin))
@@ -256,9 +260,9 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
       val r = round.getId
       val Seq(a, _, c, d) = js
       // c and d: one person's two juror accounts
-      sql"UPDATE users SET wiki_account = 'Juror 3' WHERE id = ${d.getId}".update()
+      sql"UPDATE users SET wiki_account = ${author(c)} WHERE id = ${d.getId}".update()
       val fx = jurorPages(r, a.getId).head
-      sql"UPDATE images SET author = 'Juror 3' WHERE page_id = $fx".update()
+      sql"UPDATE images SET author = ${author(c)} WHERE page_id = $fx".update()
       val preview = plan(round, 3)
       implicit val (service, _) = inline(new Hooks(chunkRows = 3))
       val job = queued(change(service, round, 3, admin))
@@ -698,10 +702,10 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
     "report the files short of N as they are when it ends: one deleted on Commons since its fill no longer counts" in {
       val (round, js, admin, _) = setUp(8, 1, jurors = 3)
       val r = round.getId
-      val Seq(a, _, _) = js
+      val Seq(a, _, c) = js
       // a file c can't take: its author (conflicts of interest kept in the round)
       val fx = jurorPages(r, a.getId).head
-      sql"UPDATE images SET author = 'Juror 3' WHERE page_id = $fx".update()
+      sql"UPDATE images SET author = ${author(c)} WHERE page_id = $fx".update()
       val h = new Hooks(chunkRows = 10)
       // marked deleted in the "verify" step's transaction (its votes not moved aside: only the figures are read)
       h.onVerify = Some { implicit s => sql"UPDATE images SET deleted_at = NOW() WHERE page_id = $fx".update() }
@@ -752,7 +756,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
         sql"DELETE FROM vote WHERE round_id = $r AND page_id = ${file(1)} AND jury_id = ${a.getId}".update()
         RoundImageJdbc.syncPairs(Seq(r -> file(1)))
       }
-      sql"UPDATE images SET author = 'Juror 1' WHERE page_id = ${file(1)}".update()
+      sql"UPDATE images SET author = ${author(a)} WHERE page_id = ${file(1)}".update()
       val start = roundService.distributeNewFiles(r, topUpWaiting = true)
       val fill =
         sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id DESC LIMIT 1"
@@ -767,7 +771,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach with SerialGroup {
       // with 2 jurors per file every file waits for its other juror; file 1's other juror is its author
       val holder = rows(r, file(1)).head._1
       val other = js.indexWhere(_.getId != holder) + 1
-      sql"UPDATE images SET author = ${s"Juror $other"} WHERE page_id = ${file(1)}".update()
+      sql"UPDATE images SET author = ${author(js(other - 1))} WHERE page_id = ${file(1)}".update()
       val count = Seq(1, 2, 10000).map(page => RoundTopUp.takeable(r, 2, js, page))
       count === Seq(3L, 3L, 3L)
     }

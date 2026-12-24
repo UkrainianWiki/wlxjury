@@ -94,7 +94,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
     "accept a wiki account name with underscores, spaces, a tab or non-breaking spaces, and the next request too" in {
       testDbApp { implicit app =>
         val contest = newContest()
-        val name = Unique.name("Wiki juror")
+        val name = Unique.wikiName("Wiki juror")
         val wiki = account(Unique.email("wiki"), contest.id, "jury", wikiAccount = Some(name))
 
         for (login <- Seq(s" $name", s"${underscored(name)}\t", s"$Nbsp${underscored(name).toLowerCase}$Nbsp",
@@ -126,7 +126,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         val (admin, contestId) = (ac.admin, ac.contest.getId)
         val mail = new RecordingMail
         val pasted = Unique.email("pasted")
-        val wikiName = Unique.name("Pasted name")
+        val wikiName = Unique.wikiName("Pasted name")
 
         val result = save(mail, admin, contestId, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Pasted",
           "email" -> s"$Nbsp${capitalized(pasted)}\t$Nbsp",
@@ -166,15 +166,17 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         val invitee = account(Unique.email("old"), ac.contest.id, "jury", password = None)
         val mail = new RecordingMail
         val newEmail = Unique.email("new")
+        val wikiName = Unique.wikiName("Invitee wiki")
 
         val result = save(mail, admin, contestId, "id" -> invitee.getId.toString, "fullname" -> "Invitee",
-          "email" -> s"$Nbsp${capitalized(newEmail)}$Nbsp", "wikiAccount" -> s"\tinvitee_wiki$Nbsp",
+          "email" -> s"$Nbsp${capitalized(newEmail)}$Nbsp",
+          "wikiAccount" -> s"\t${underscored(wikiName).toLowerCase}$Nbsp",
           "roles" -> "jury", "contest" -> contestId.toString)
 
         status(result) === SEE_OTHER
         val after = User.findById(invitee.getId).get
         after.email === newEmail
-        after.wikiAccount === Some("Invitee wiki")
+        after.wikiAccount === Some(wikiName)
       }
     }
 
@@ -205,9 +207,10 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val ac = adminContest()
         val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val legacy = Unique.wikiName("Legacy wiki")
         val juror = account(Unique.email("juror"), ac.contest.id, "jury", password = Some("pw-juror"), verified = true,
-          wikiAccount = Some("Legacy wiki"))
-        val padded = s"${Nbsp}Legacy wiki"
+          wikiAccount = Some(legacy))
+        val padded = s"$Nbsp$legacy"
         sql"UPDATE users SET wiki_account = $padded WHERE id = ${juror.getId}".update.apply()
         def stored = User.findById(juror.getId).get
         val version = stored.authVersion
@@ -237,7 +240,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         val admin = ac.admin
         val mail = new RecordingMail
         val imported = Unique.email("imported")
-        val wikiName = Unique.name("Imported wiki")
+        val wikiName = Unique.wikiName("Imported wiki")
 
         status(importUsers(mail, admin, ac.contest.getId,
           s"$Nbsp$imported$Nbsp\n\tUser:${underscored(wikiName)}$Nbsp")) === SEE_OTHER

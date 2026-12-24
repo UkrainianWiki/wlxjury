@@ -36,7 +36,7 @@ class SourcePreviewListSpec extends DbSpec {
   private def image(i: Long)(implicit pages: ExamplePages): Image =
     Image(pages(i), pages.title(i), None, None, if (i <= 4 || i == 101) 1000 else 3000,
       if (i <= 4 || i == 101) 800 else 2000,
-      Some(s"14-101-$i"), author = Option.when(i == 12)("Board member"))
+      Some(s"14-101-$i"), author = Option.when(i == 12)(pages.wikiName("Board member")))
 
   /** Commons has the contest's files 1-12, 100 (large) and 101 (small), neither stored. */
   private class Commons(maxIds: Int = 500)(implicit pages: ExamplePages)
@@ -44,7 +44,8 @@ class SourcePreviewListSpec extends DbSpec {
         ((1L to 12L) ++ Seq(100L, 101L)).map(i =>
           FakeFile(image(i),
             // file 12 by the board member, as its page says
-            text = Option.when(i == 12)("{{Information|author=[[User:Board_member|Board member]]}}"),
+            text = Option.when(i == 12)(
+              s"{{Information|author=[[User:${pages.wikiName("Board member").replace(' ', '_')}|B]]}}"),
             // Commons answers file 100's first upload only (V118): 101's stays not checked
             firstUpload = Option.when(i == 100)(CommonsSource.FirstUpload(Some(InMay), Some("Uploader"))))),
         maxIdsPerRequest = maxIds) {
@@ -78,7 +79,7 @@ class SourcePreviewListSpec extends DbSpec {
     val imgs = (1L to 12L).map(image)
     addContestFiles(contest.getId, imgs)
     TestData.createAccount(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
-      wikiAccount = Some("Board_member")))
+      wikiAccount = Some(pages.wikiName("Board member").replace(' ', '_'))))
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId))
   }
 

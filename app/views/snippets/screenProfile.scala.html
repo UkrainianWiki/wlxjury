@@ -1,0 +1,10 @@
+@(report: Option[views.ScreenProfileReport])(implicit request: RequestHeader)
+@* A juror's own gallery (gallery, galleryByRate): the account's stored screen profile, which screen-profile.js
+   compares with the screen's and reports (POST, the Csrf-Token header) only when it differs; empty values when none is
+   stored. Nothing on another viewer's page. *@
+@for(r <- report) {
+<div id="screen-profile" hidden data-screen-profile-url="@routes.ScreenProfileController.report()"
+    data-screen-density="@r.stored.fold("")(_.density.toString)" data-screen-width="@r.stored.fold("")(_.width)"
+    data-csrf-token="@play.filters.csrf.CSRF.getToken.fold("")(_.value)"></div>
+<script src="@routes.Assets.versioned("javascripts/screen-profile.js")"></script>
+}

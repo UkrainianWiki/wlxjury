@@ -93,6 +93,7 @@
 0.4	controllers.gallery.NavbarMenusSpec
 0.0	controllers.gallery.PagerSpec
 0.5	controllers.gallery.RegionMenuSpec
+2.6	controllers.gallery.ScreenProfileSpec
 1.0	controllers.gallery.ViewMenuSpec
 0.2	controllers.gallery.comments.CommentAuthorizationSpec
 0.2	controllers.gallery.comments.CommentsByPersonDbSpec
@@ -330,6 +331,7 @@
 0.1	db.scalikejdbc.user.ApiTokenJdbcSpec
 0.1	db.scalikejdbc.user.CoiMembersSpec
 0.0	db.scalikejdbc.user.ContestSpec
+0.2	db.scalikejdbc.user.ScreenProfileJdbcSpec
 0.0	db.scalikejdbc.user.UserContestRolesSpec
 0.2	db.scalikejdbc.user.UserContestSpec
 0.0	db.scalikejdbc.user.UserDbSpec

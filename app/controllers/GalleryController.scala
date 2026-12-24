@@ -16,6 +16,7 @@ import services.LocalImageCacheService
 import services.imports.ContestCountries
 import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
+import views.ScreenProfileReport
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -302,14 +303,19 @@ class GalleryController @Inject() (
       else if (VoteJdbc.castBy(round.getId, asUserId, round.hasCriteria)) None
       else RoundRatingChanges.latest(round.getId, round.contestId)
 
+    // the account's stored screen profile, which the page's script reports again only when the screen's differs (the
+    // own-gallery plan §3.5): for one who votes in the round viewing their own files, on its gallery and by rate
+    lazy val screenProfile =
+      Option.when(asUserId == user.getId && user.mayVoteIn(round))(ScreenProfileReport(ScreenProfileJdbc.find(asUserId)))
+
     list.view match {
       case GalleryView.Gallery if round.isBinary =>
-        val (shown, pages, placeMenu, votes, withComments, badges, change) =
-          (files, pager, menu, rates, commented, commentCounts, ratingChange)
+        val (shown, pages, placeMenu, votes, withComments, badges, change, profile) =
+          (files, pager, menu, rates, commented, commentCounts, ratingChange, screenProfile)
         val withDeleted = list.withDeleted(shown.map(_.pageId))
         () =>
           Ok(RequestTiming.render(views.html.gallery(user, withDeleted, shown, pages, rounds, placeMenu, votes,
-            withComments, badges, change)))
+            withComments, badges, change, profile)))
 
       case GalleryView.Csv =>
         // the jurors, a criteria round's average columns, named in the viewer's language (U8), the list's page ids
@@ -377,8 +383,8 @@ class GalleryController @Inject() (
         }
 
       case GalleryView.Gallery | GalleryView.ByRate =>
-        val (shown, pages, placeMenu, votes, withComments, badges, change) =
-          (files, pager, menu, rates, commented, commentCounts, ratingChange)
+        val (shown, pages, placeMenu, votes, withComments, badges, change, profile) =
+          (files, pager, menu, rates, commented, commentCounts, ratingChange, screenProfile)
         val ranked = ranks(shown)
         // the cut the round form's cut control links to (`?cut=N`), on the page with file N: after that
         // file, where this list shows it (RoundList.cutAt)
@@ -400,7 +406,7 @@ class GalleryController @Inject() (
           }
           Ok(RequestTiming.render(
             views.html.galleryByRate(user, withCriteria(withDeleted, criteria), shown, pages, rounds,
-              placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change)))
+              placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change, profile)))
         }
     }
   }

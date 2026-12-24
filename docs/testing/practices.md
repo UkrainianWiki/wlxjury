@@ -378,10 +378,13 @@ what it inserted and the spec passes that id on (`ac.contest.getId`, `round.getI
 10 or round 1. What a fixture picks itself and a unique key holds, or a spec asserts on, comes from
 `testkit.Unique`: an account's email (`Unique.email("admin")`, `admin-<n>@example.com`: one
 account per email), a live series' name (`Unique.name`), a cast's emails (`AuthzCast(…, tag =
-Unique.tag())`), a value the app looks up among every account (a wiki account, `Unique.name("Shared Wiki")`,
+Unique.tag())`), a value the app looks up among every account (a wiki account, `Unique.wikiName("Shared Wiki")`,
 `WikiTakenPanelSpec`), each made in the example, not once for the spec; and a file's Commons page
 id (`images.page_id`, the file's key, from Wikimedia, not the database) from `Unique.pageIds(n)`
-(`TestData.newFiles(n)`), or a file shared read-only by the spec's examples. The shared builders do so:
+(`TestData.newFiles(n)`), or a file shared read-only by the spec's examples; and a monument row's id
+(`monument.id`, the table's key, which `TestData.insertMonuments` upserts) in the lists' form from
+`Unique.monuments(range)`, a block of the spec's own range of the last four digits, listed there
+(`GroupedListSpec`, `RegionMenuSpec`). The shared builders do so:
 `TestDb.newContests(n)` / `newContest()`,
 `Fixtures.adminContest(contests = n)` (its admin, root and jurors at unique emails), `verifiedRoot`,
 `TestData.createUser`, `createRoot`, `newFiles`, `TestDb.contestUser` / `createUsers` (`email<i>-<n>`),
@@ -393,7 +396,8 @@ takes no id, and an `AuthzCast` without a `tag` doesn't compile; `TestData.inser
 contest with an id when it runs. What review still checks, since no type tells it: a literal email or
 other unique value written to the database (a fixture's own, not from `Unique`); a literal page id
 written to the database (`Image(501L, …)` inserted, `insertImagesFor(1L)`); an id chosen as "no such
-row", which stays below the database's first id, 1,000,000 (999, 999999); a direct DAO call with an
+row", which stays below the database's first id, 1,000,000 (999, 999999), never the next one (`getId + 1`: another
+example's, created beside it); a literal monument id written to the `monument` table; a direct DAO call with an
 id (`ContestJuryJdbc.create(Some(10), …)`); a row inserted in `vote_aside` without an id, which takes that
 table's own AUTO_INCREMENT, an id other examples' votes have too (both tables count from the first id), so the app's
 move of such a vote aside (`REPLACE INTO vote_aside`) drops the fixture's row, or the fixture's row makes that move
@@ -407,6 +411,18 @@ inserts of contest 10 or of `admin@example.com` are a duplicate key, and in roll
 deadlock between InnoDB's locks on the key (the test-cost plan's parallel spike, 2026-12-20). `Unique`
 is a counter per JVM: each test JVM has its own database (§8.5), whose rows stay to the fork's end
 (the cleanup runs once per fork, §2.1a), so a value never comes back within the JVM.
+- **Wiki account names per example:** a wiki account a spec writes (`users.wiki_account`, by a fixture, a form or
+  SQL) and the files' authors that name it are the example's own, `Unique.wikiName("Board member")` (`Board member
+  <n>`; a base written with `_`, `Board_member`, gives `Board_member_<n>`), never a literal. The app looks a wiki
+  account up among every account: another account with it on the edit form (`User.otherAccountsWithWikiAccount`),
+  a verified name's owner, sign-in by Wikimedia, an import by wiki account, and a root user's or a series admin's
+  wiki account is a conflict of interest in every contest it reaches; two examples in flight that write one name see
+  each other's account. A spec that needs both forms takes one value and writes the other with
+  `.replace(' ', '_')`; its expectations are built from that value, never by the app's normalizer
+  (`CoiMembers.normalize`). Left as literals: names that never reach the database (pure value specs, in-memory
+  users rendered by a view spec, fakes' profiles of a pure spec), rolled-back examples (`AutoRollbackDb`), authors
+  of files no account of the example names, and the screenshot server and benchmarks of `test/gatling` and
+  `test/stress`, which run alone on a database of their own.
 
 ## 2. Isolation and the shared server
 
@@ -1595,8 +1611,11 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   It is refreshed at each release and after a move of the test tree (and whenever sbt warns that
   it is stale: more than 5 % of the specs in neither name, or entries for specs that no longer
   exist): clear `target/test-reports` (sbt keeps the reports of specs that no longer exist), run
-  the full suite in one fork, then `sbt testDurations`, which writes the file from that run's
-  reports, and commit it. Or take a master push's CI run instead of a local one: its `sbt test` job uploads the
+  the full suite in one fork, one spec at a time (`-Dwlxjury.test.forks=1 -Dwlxjury.test.specs-in-flight=1`), then
+  `sbt testDurations`, which writes the file from that run's reports, and commit it. Never from a run with specs in
+  flight (a local run of 3 forks or more by default, "Specs in flight" below): its reports' times include the
+  neighbours' load, and the balance divides the others' times by N again. Or take a master push's CI run instead of
+  a local one (CI runs one spec at a time): its `sbt test` job uploads the
   reports (the artifact `test-reports-0-attempt-1`, MariaDB 10.6; `gh run download <run> -n <artifact>`); copy its
   `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-23
   from CI run 51410343507 of master `40205f7f`, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs).
@@ -1673,9 +1692,23 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   time); `auto`, or unset, is the rule above. sbt's log line says `recycled: N at a time`. A run
   that names N forks with `on` reserves 2.5 + 1.15 × N GB, rounded up (plan §12, "Recycled forks at
   384m").
-- **Specs in flight** (off by default; the explicit-sessions plan's `parallel-specs`, `specs-first`):
-  `-Dwlxjury.test.specs-in-flight=N` on sbt's command line, read when the build loads, runs up to N specs at once in
-  each fork; unset, 1, each fork runs its specs one after another. Above 1 the build turns on
+- **Specs in flight** (the explicit-sessions plan's `parallel-specs`, `specs-first`; the default decided 2026-12-24,
+  `flight-default`): `-Dwlxjury.test.specs-in-flight=N` on sbt's command line, read when the build loads, runs up to
+  N specs at once in each fork; `=1` runs each fork's specs one after another. Unset, it is 4 in a local run of 3
+  forks or more that isn't recycled, and 1 otherwise: on CI (where `CI` is set, GitHub's runners), in a recycled
+  (memory-limited) run and with fewer forks (`TestForks.defaultSpecsInFlight`). In the full-suite A/B 4 in flight
+  took 3 forks from 286 to 206 s (−28 %) and 5 forks from 225 to 170 s (−24 %), at peaks of 5.0–5.1 and 7.3–7.4 GB,
+  within the figures above; one fork at 8 in flight lost at the forks' 384m heap (GC 18–20 % of its time), and
+  CI's cells gained nothing beyond CI's own spread (the
+  [test-cost plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "The full-suite A/B of specs in flight").
+  An explicit `-Dwlxjury.test.forks=3` (or more) on a small local host gets 4 in flight too, CI's shape, where 4 in
+  flight gained nothing; such a run adds `-Dwlxjury.test.specs-in-flight=1` for one spec at a time.
+  With more than one in flight the forks are balanced on that model: a fork takes about its serial specs' time,
+  which run alone, plus the others' divided by N, so the serial specs are placed first, spread over the forks by
+  their own time, and the others after them at their time over N (`TestForks.balance`, `balance-serial`; the
+  file's rows carry no fork's start since #585, "A fork's start in a row" above, so the serial specs' times are their
+  own); sbt's
+  log line gives each group's expected seconds so. Above 1 the build turns on
   `Test / testForkedParallel` and `Test / parallelExecution` (sbt runs a forked JVM's specs at once only with both,
   also at one fork), passes N to the forks, and logs "Specs in flight: N in each fork". sbt's forked runner
   (`sbt.ForkMain`) then runs the JVM's specs on a pool of `Runtime.availableProcessors` threads; the bound is
@@ -1692,8 +1725,9 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   read before any example since 2026-12-23)
   waited for a pool its neighbours held, until Hikari's 30 s timeout (the plan's `parallel-specs`, package 1).
   `threadsNb` (the examples' own futures) keeps its default. Specs not converted keep their examples one at a time
-  (§2.7a) and the serial group runs alone (§2.7); the munit suites run as a block after the specs2 specs. Until the
-  packages are converted it is a measurement setting: what fails at 4 is in the plan's `parallel-specs` row.
+  (§2.7a) and the serial group runs alone (§2.7); the munit suites run as a block after the specs2 specs. A spec
+  that fails only beside others in flight is diagnosed by the explicit-sessions plan's §7 rule, never retried away.
+  The Gatling simulations keep one at a time in their JVM (`Gatling / testForkedParallel` off).
 - **A fork-safe spec** keeps to its JVM and its container: its own database's tables, temporary
   files of its own, a free port (`new ServerSocket(0)`). One that is not writes a fixed path another
   spec reads, binds a fixed port, or expects another spec to have run before it in its JVM (§2.5).

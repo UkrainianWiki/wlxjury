@@ -308,9 +308,11 @@ class RoundReassignJobSpec extends DbSpec with AfterEach with SerialGroup {
     }
 
     "never give a receiver a file they authored (Q6): another receiver takes it, or it waits" in {
-      def authoredBy(juror: User, account: String, pages: Seq[Long]): Unit = {
-        sql"UPDATE users SET wiki_account = $account WHERE id = ${juror.getId}".update()
-        sql"UPDATE images SET author = ${CoiMembers.normalize(account)} WHERE page_id IN ($pages)".update()
+      // a name of the example's own, typed with `_` for a space; its files' author in MediaWiki's form, with spaces
+      def authoredBy(juror: User, base: String, pages: Seq[Long]): Unit = {
+        val name = Unique.wikiName(base)
+        sql"UPDATE users SET wiki_account = ${name.replace(' ', '_')} WHERE id = ${juror.getId}".update()
+        sql"UPDATE images SET author = $name WHERE page_id IN ($pages)".update()
       }
       // x's first two files are a's own, the third b's; ticked: a alone, then a and b
       def run(both: Boolean) = {
@@ -320,8 +322,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach with SerialGroup {
         val Seq(x, a, b) = js
         val xs = rows(r, x.getId).map(_._1)
         val (ofA, ofB) = (xs.take(2), xs.slice(2, 3))
-        authoredBy(a, "Juror_A", ofA)
-        authoredBy(b, "Juror_B", ofB)
+        authoredBy(a, "Juror A", ofA)
+        authoredBy(b, "Juror B", ofB)
         implicit val (service, _) = inline(new Hooks(chunkRows = 100))
         val to = (if (both) Seq(a, b) else Seq(a)).map(_.getId)
         val preview = service.reassignPreview(round, x.getId, Some(to))
@@ -421,8 +423,9 @@ class RoundReassignJobSpec extends DbSpec with AfterEach with SerialGroup {
       val Seq(x, a, b) = js
       // a authored files 2 and 3 and lacks them (an added juror isn't given their own files); b is paused, so of the
       // active jurors only x has them; file 3 is deleted on Commons, its rows set aside
-      sql"UPDATE users SET wiki_account = 'Juror_A' WHERE id = ${a.getId}".update()
-      sql"UPDATE images SET author = 'Juror A' WHERE page_id IN (${Seq(file(2), file(3))})".update()
+      val juror = Unique.wikiName("Juror A")
+      sql"UPDATE users SET wiki_account = ${juror.replace(' ', '_')} WHERE id = ${a.getId}".update()
+      sql"UPDATE images SET author = $juror WHERE page_id IN (${Seq(file(2), file(3))})".update()
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN (${Seq(file(2), file(3))})".update()
@@ -460,8 +463,9 @@ class RoundReassignJobSpec extends DbSpec with AfterEach with SerialGroup {
       val xAside = sql"SELECT page_id FROM vote_aside WHERE round_id = $r AND jury_id = ${x.getId} ORDER BY id"
         .map(_.long(1)).list()
       val kept = xAside.take(2)
-      sql"UPDATE users SET wiki_account = 'Juror_A' WHERE id = ${a.getId}".update()
-      sql"UPDATE images SET author = 'Juror A' WHERE page_id IN ($kept)".update()
+      val juror = Unique.wikiName("Juror A")
+      sql"UPDATE users SET wiki_account = ${juror.replace(' ', '_')} WHERE id = ${a.getId}".update()
+      sql"UPDATE images SET author = $juror WHERE page_id IN ($kept)".update()
       sql"DELETE FROM vote_aside WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN ($kept)".update()
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))

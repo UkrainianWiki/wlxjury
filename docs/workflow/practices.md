@@ -365,7 +365,7 @@ falls back to the default forks), and about 5 GB (the default slot) for the full
 only the forks its `--run-gb` has room for, at least one; if that is fewer than the cores give, it
 runs recycled forks instead, twice as many groups at about 1.15 GB a fork (on 12 cores the default
 5 GB slot, for a few specs, runs two, `--run-gb 6` three; testing §8.5). An explicit `-Dwlxjury.test.forks=N` is not capped, and the lock still counts the run
-at its `--run-gb`: a run that names N reserves 2.5 + 1.35 × N GB for it, rounded up (`--run-gb 7` for 3). On Linux `agent-check.py --lock` makes the check itself
+at its `--run-gb`: a run that names N reserves 2.5 + 1.35 × N GB for it, rounded up (`--run-gb 7` for 3). A local run of 3 forks or more runs 4 specs at a time in each fork unless `-Dwlxjury.test.specs-in-flight` says otherwise (testing §8.5, "Specs in flight"), within the same figures: the full suite at 4 in flight peaked at 5.0–5.1 GB in 3 forks and 7.3–7.4 GB in 5, each fork about 1.0–1.15 GB resident as one spec at a time (the [test-cost plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "The full-suite A/B of specs in flight"); a recycled run and CI keep one spec at a time. On Linux `agent-check.py --lock` makes the check itself
 for a run that shares the lock (§4.2), the fixture server's included; a run that is alone (one
 slot, `--exclusive`), a run on macOS or Windows and a run without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB while it compiles (`Test / trimSbtHeap` gives

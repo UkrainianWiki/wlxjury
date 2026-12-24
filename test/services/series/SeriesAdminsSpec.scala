@@ -122,7 +122,8 @@ class SeriesAdminsSpec extends DbSpec {
     "come back to confirm when its series is un-retired: nothing until root confirms it, the granter first" in {
       val r = root
       val (sid, Seq(c26)) = seriesWith(r, thisYear)
-      val (a, b, c, d) = (member("a", c26, wiki = Some("Admin A")), member("b", c26), member("c", c26), member("d", c26))
+      val adminA = Unique.wikiName("Admin A")
+      val (a, b, c, d) = (member("a", c26, wiki = Some(adminA)), member("b", c26), member("c", c26), member("d", c26))
       SeriesAdmins.grant(r, sid, a.getId, None, None) must beRight
       SeriesAdmins.grant(a, sid, b.getId, None, None) must beRight
       SeriesAdmins.grant(r, sid, c.getId, None, None) must beRight
@@ -138,7 +139,7 @@ class SeriesAdminsSpec extends DbSpec {
         (SeriesAdminJdbc.seriesAccountContests(a.getId) must beEmpty) and
         // access none, protection kept (M1)
         (User.isProtectedTarget(a) must beTrue) and
-        (CoiMembers.forContest(c26.getId).get("Admin A") must beNone) and
+        (CoiMembers.forContest(c26.getId).get(adminA) must beNone) and
         (SeriesAdmins.grant(a, sid, d.getId, None, None) === Left("series.admin.refused.not.admin")) and
         (SeriesAdmins.grant(r, sid, a.getId, None, None) === Left("series.admin.refused.existing")) and
         // root only; b's granter a still waits: refused, nothing revived
@@ -302,16 +303,17 @@ class SeriesAdminsSpec extends DbSpec {
       val r = root
       val (sid, Seq(c26)) = seriesWith(r, thisYear)
       val (_, Seq(other)) = seriesWith(r, thisYear)
-      val a = member("a", other, wiki = Some("Series Admin A"))
+      val seriesAdminA = Unique.wikiName("Series Admin A")
+      val a = member("a", other, wiki = Some(seriesAdminA))
       join(a, c26, "organizer")
       SeriesAdmins.grant(r, sid, a.getId, None, None) must beRight
       TestData.removeMembership(a.getId, c26.getId) // no real row in the contest any more
       val coi = CoiMembers.forContest(c26.getId)
       val protectedNow = User.isProtectedTarget(a)
       ContestSeries.retireSeries(sid, r.getId, None) must beRight
-      (coi.get("Series Admin A").map(_.role) must beSome(CoiMembers.SeriesAdminRole)) and
+      (coi.get(seriesAdminA).map(_.role) must beSome(CoiMembers.SeriesAdminRole)) and
         (protectedNow must beTrue) and
-        (CoiMembers.forContest(c26.getId).get("Series Admin A") must beNone) and
+        (CoiMembers.forContest(c26.getId).get(seriesAdminA) must beNone) and
         (User.isProtectedTarget(a) must beTrue) and {
           SeriesAdmins.revoke(r, grantIdOf(a, sid), chain = false) must beRight
           User.isProtectedTarget(a) must beFalse

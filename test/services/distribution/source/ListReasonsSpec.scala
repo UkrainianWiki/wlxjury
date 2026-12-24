@@ -40,8 +40,11 @@ class ListReasonsSpec extends DbSpec {
 
   private val ids = 1L to 11L
 
-  private def text(i: Long): String = s"{{UkrainianMonument|${monument(i)}}}" +
-    (if (byBoard(i)) "{{Information|author=[[User:Board_member|Board member]]}}"
+  /** The board member's wiki account, as MediaWiki writes it in a link: the example's own. */
+  private def boardLink(implicit pages: ExamplePages): String = pages.wikiName("Board member").replace(' ', '_')
+
+  private def text(i: Long)(implicit pages: ExamplePages): String = s"{{UkrainianMonument|${monument(i)}}}" +
+    (if (byBoard(i)) s"{{Information|author=[[User:$boardLink|B]]}}"
      else s"{{Information|author=[[User:Author$i|Author $i]]}}")
 
   /** An example's files ([[ExamplePages]]), on Commons too, and the services that read them there. */
@@ -67,10 +70,10 @@ class ListReasonsSpec extends DbSpec {
     import w.pages
     implicit val contest: ContestJury = newContest()
     sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
-    val stored = ids.map(i => image(i).copy(author = Some(if (byBoard(i)) "Board_member" else s"Author$i")))
+    val stored = ids.map(i => image(i).copy(author = Some(if (byBoard(i)) boardLink else s"Author$i")))
     addContestFiles(contest.getId, stored)
     TestData.createAccount(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
-      wikiAccount = Some("Board_member")))
+      wikiAccount = Some(boardLink)))
     val jurors = createUsers("jury", 1, 2, 3).sortBy(_.getId)
     val x = TestData.insertRound(Round(None, 99, Some("X"), contest.getId, active = false)).getId
     DB.localTx { implicit s =>

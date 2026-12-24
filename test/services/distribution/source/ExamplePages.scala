@@ -4,6 +4,8 @@ package source
 
 import testkit.Unique
 
+import scala.collection.concurrent.TrieMap
+
 /** An example's files by its spec's numbering: the spec's file `i` (from 1 to [[ExamplePages.Block]] - 1) is page id
   * `apply(i)`, of a block of page ids no other example has ([[Unique.pageIds]], testing practices §1.9a). A spec
   * keeps its numbering ("files 1-10", "file 2 by the board member") and maps it at the database's edge: `apply` for a
@@ -39,6 +41,15 @@ final class ExamplePages {
     * resolved by title).
     */
   def title(i: Long): String = s"File:Image${apply(i)}.jpg"
+
+  private val wikiNames = TrieMap.empty[String, String]
+
+  /** The example's wiki account name of `base` ([[Unique.wikiName]]: `Board member <n>`), the same at each call of the
+    * example: the account a fixture gives it and the authors of the files it names ("file 2 by the board member").
+    * The app looks a wiki account up among every account (a root user's is a conflict of interest in every contest),
+    * so no other example has it (testing practices §1.9a).
+    */
+  def wikiName(base: String): String = wikiNames.getOrElseUpdate(base, Unique.wikiName(base))
 }
 
 object ExamplePages {

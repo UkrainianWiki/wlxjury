@@ -171,7 +171,9 @@ object TestForks {
     else Some(s"$DurationsFile is out of date: ${unknown.size} of ${specs.distinct.size} specs have no time there" +
       (if (gone.isEmpty) ""
        else s", and ${gone.size} of its entries no longer exist (e.g. ${gone.take(3).mkString(", ")})") +
-      ". Refresh it: clear target/test-reports, run the full suite, then `sbt testDurations` (testing practices §8.5)")
+      ". Refresh it from master's CI run (its test-reports artifact), or clear target/test-reports, run the full suite " +
+      s"in one fork one spec at a time (-D$Property=1 -D$SpecsInFlightProperty=1), then `sbt testDurations` " +
+      "(testing practices §8.5)")
   }
 
   /** Each spec's seconds from the durations file: `<seconds>\t<spec>` lines, `#` comments and blank
@@ -219,23 +221,49 @@ object TestForks {
     * least time so far (the lower index on a tie; longest processing time first), each spec's time by
     * [[secondsOf]]. Deterministic: the same names and times give the same groups. Each group keeps the order of `specs`. Groups that
     * get no spec are left out, so there are never more groups than specs.
+    *
+    * With specs in flight (`inFlight` above 1) a fork takes about its serial specs' time, which run alone, plus the
+    * others' divided by `inFlight` ([[expectedSeconds]]; the parallel-tests plan's `balance-serial`, decided
+    * 2026-12-24 with `flight-default`). So the serial specs (`serial`) are placed first, by their own time, which
+    * spreads them over the forks, and then the others, each counted at its time divided by `inFlight`, onto those
+    * loads. One spec at a time, every spec counts at its time, as before.
     */
-  def balance(specs: Seq[String], durations: Map[String, Double], forks: Int): Seq[Seq[String]] = {
+  def balance(specs: Seq[String], durations: Map[String, Double], forks: Int, serial: String => Boolean = _ => false,
+      inFlight: Int = 1): Seq[Seq[String]] = {
     require(forks >= 1, s"forks: $forks")
+    require(inFlight >= 1, s"inFlight: $inFlight")
     val seconds = secondsOf(durations)
     val loads = Array.fill(forks)(0.0)
     val assigned = mutable.Map.empty[String, Int]
-    // by hand, not by Ordering[Double], which Scala 2.13 deprecates and 2.12 has no replacement for
-    val longestFirst = specs.distinct.sortWith { (a, b) =>
-      val bySeconds = JDouble.compare(seconds(b), seconds(a))
-      if (bySeconds != 0) bySeconds < 0 else a < b
+    def place(names: Seq[String], cost: String => Double): Unit = {
+      // by hand, not by Ordering[Double], which Scala 2.13 deprecates and 2.12 has no replacement for
+      val longestFirst = names.sortWith { (a, b) =>
+        val bySeconds = JDouble.compare(seconds(b), seconds(a))
+        if (bySeconds != 0) bySeconds < 0 else a < b
+      }
+      longestFirst.foreach { spec =>
+        val group = loads.indices.foldLeft(0)((least, i) => if (loads(i) < loads(least)) i else least)
+        loads(group) += cost(spec)
+        assigned(spec) = group
+      }
     }
-    longestFirst.foreach { spec =>
-      val group = loads.indices.foldLeft(0)((least, i) => if (loads(i) < loads(least)) i else least)
-      loads(group) += seconds(spec)
-      assigned(spec) = group
+    val distinct = specs.distinct
+    if (inFlight == 1) place(distinct, seconds)
+    else {
+      val (serialSpecs, others) = distinct.partition(serial)
+      place(serialSpecs, seconds)
+      place(others, spec => seconds(spec) / inFlight)
     }
     (0 until forks).map(group => specs.filter(spec => assigned(spec) == group)).filter(_.nonEmpty)
+  }
+
+  /** A group's expected seconds at `inFlight` specs in flight: its serial specs' times plus the others' divided by
+    * `inFlight` (one spec at a time, the sum of its specs' times).
+    */
+  def expectedSeconds(group: Seq[String], seconds: String => Double, serial: String => Boolean, inFlight: Int)
+      : Double = {
+    val (serialSpecs, others) = group.distinct.partition(serial)
+    serialSpecs.map(seconds).sum + others.map(seconds).sum / math.max(1, inFlight)
   }
 
   /** The system property that orders the specs inside each fork's group: `reverse`, or `shuffle:<seed>` (a seeded
@@ -292,22 +320,41 @@ object TestForks {
 
   /** The system property that sets the specs in flight in each fork: `sbt -Dwlxjury.test.specs-in-flight=4 test`
     * (testing practices §8.5; the explicit-sessions plan's `parallel-specs`, decided 2026-12-22 as `specs-first`).
-    * Unset, 1: each fork runs its specs one after another, as before. Above 1 the build turns on
+    * Unset, [[defaultSpecsInFlight]]; 1: each fork runs its specs one after another. Above 1 the build turns on
     * `Test / testForkedParallel` (with `Test / parallelExecution`, which sbt needs for it) and passes the number to
     * the forks, where `testkit.SpecGate` holds it, the serial group alone, and `SharedTestDb` sizes the shared pool
     * by it.
     */
   val SpecsInFlightProperty = "wlxjury.test.specs-in-flight"
 
-  /** The specs in flight in each fork by [[SpecsInFlightProperty]]'s `setting`: 1 unset or blank, else a whole
-    * number of at least 1; Left with the message otherwise.
+  /** The specs in flight in each fork by [[SpecsInFlightProperty]]'s `setting`: `unset` when it is unset or blank
+    * ([[defaultSpecsInFlight]]), else a whole number of at least 1; Left with the message otherwise.
     */
-  def specsInFlight(setting: Option[String]): Either[String, Int] =
+  def specsInFlight(setting: Option[String], unset: Int): Either[String, Int] =
     setting.map(_.trim).filter(_.nonEmpty) match {
-      case None    => Right(1)
+      case None    => Right(unset)
       case Some(s) =>
         Try(s.toInt).toOption.filter(_ >= 1).toRight(s"-D$SpecsInFlightProperty=$s: a whole number of at least 1")
     }
+
+  /** The specs in flight of a run whose [[SpecsInFlightProperty]] is unset, and the fewest forks that take them. */
+  val DefaultSpecsInFlight = 4
+  val FlightMinForks = 3
+
+  /** The environment variable that marks a CI run (GitHub Actions sets `CI=true`). */
+  val CiVariable = "CI"
+
+  /** The specs in flight of a run that doesn't set [[SpecsInFlightProperty]]: [[DefaultSpecsInFlight]] in a local
+    * run of [[FlightMinForks]] forks or more that isn't recycled, else 1 (decided 2026-12-24, `flight-default`; the
+    * test-cost plan's §12, "The full-suite A/B of specs in flight": 4 in flight took a full run 28 % under one spec
+    * at a time at 3 forks and 24 % at 5, within the same memory figures). On CI (`ci`, the [[CiVariable]], set and not
+    * `false`, `0` or `no`) 1: its cells gained nothing beyond CI's own spread. A recycled run (memory-limited,
+    * [[plan]]) and a run of fewer forks 1: 4 in flight wasn't measured on them.
+    */
+  def defaultSpecsInFlight(forks: Plan, ci: Option[String]): Int = {
+    val onCi = ci.map(_.trim.toLowerCase(Locale.ROOT)).exists(v => v.nonEmpty && !Set("false", "0", "no")(v))
+    if (!onCi && !forks.recycled && forks.forks >= FlightMinForks) DefaultSpecsInFlight else 1
+  }
 
   /** The specs in flight a fork can run: sbt's forked runner (`sbt.ForkMain`) runs a JVM's specs on a pool of as
     * many threads as the JVM's processors, which `testkit.SpecGate`'s slots bound but can't raise. So at most the
@@ -349,10 +396,13 @@ object TestForks {
   val GatedSpecs2Framework = "testkit.GatedSpecs2Framework"
   val GatedMunitFramework = "testkit.GatedMunitFramework"
 
-  /** The expected seconds of each group, for the build's log line. */
-  def groupSeconds(groups: Seq[Seq[String]], durations: Map[String, Double]): Seq[Double] = {
+  /** The expected seconds of each group at `inFlight` specs in flight ([[expectedSeconds]]), for the build's log
+    * line.
+    */
+  def groupSeconds(groups: Seq[Seq[String]], durations: Map[String, Double], serial: String => Boolean = _ => false,
+      inFlight: Int = 1): Seq[Double] = {
     val seconds = secondsOf(durations)
-    groups.map(_.distinct.map(seconds).sum)
+    groups.map(expectedSeconds(_, seconds, serial, inFlight))
   }
 
   private val SuiteName = """<testsuite\b[^>]*\bname="([^"]+)"""".r
