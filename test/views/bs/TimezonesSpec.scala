@@ -34,6 +34,16 @@ class TimezonesSpec extends Specification {
         (Timezones.utcOffset(ZoneOffset.ofHoursMinutes(-3, -30)) === "UTC-03:30")
     }
 
+    "read a listed zone's names from the table looked up once, Helsinki's EET and EEST" in {
+      val names = Timezones.shortNames("Europe/Helsinki")
+      (names === Seq("EET", "EEST")) and (names must beTheSameAs(Timezones.table("Europe/Helsinki"))) and
+        (Timezones.shortNames("Europe/Helsinki") must beTheSameAs(names))
+    }
+
+    "look up an id outside the list on the spot: PST, the JDK's old name of Los Angeles" in {
+      (Timezones.table.contains("PST") must beFalse) and (Timezones.shortNames("PST") === Seq("PST", "PDT"))
+    }
+
     "leave out a daylight name the zone doesn't use, names that are only an offset, and UTC" in {
       (Timezones.text("Asia/Tokyo", winter) === "Asia/Tokyo (UTC+09:00, JST)") and
         (Timezones.text("Etc/GMT+5", winter) === "Etc/GMT+5 (UTC-05:00)") and
