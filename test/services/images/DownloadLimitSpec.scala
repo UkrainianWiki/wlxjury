@@ -238,6 +238,29 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
           (wikimedia.arrived.size === 1) and (cache.fileIfCached(image, wide) must beSome)
       }
 
+    "write a size that is the downloaded source itself after the answer, in the task that holds the source" in
+      withWikimedia() { wikimedia =>
+        val taken = new AtomicInteger
+        val atSourceWrite = new AtomicReference[Option[(Int, Boolean)]](None)
+        val answer = new AtomicReference[Future[Array[Byte]]]()
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("decoders" -> 1), system) {
+          override private[services] def sourceTaken(): Unit = taken.incrementAndGet(): Unit
+          override private[services] def sourceLetGo(): Unit = taken.decrementAndGet(): Unit
+          override private[services] def writing(file: File): Unit =
+            if (file.getName.startsWith("500px-"))
+              atSourceWrite.set(Some((taken.get, Option(answer.get).exists(_.isCompleted))))
+        }
+        val Seq(image) = files("Source", 1)
+        // a standard width: the miss fills 250, 330 and 500 from Wikimedia's 500 px thumbnail, its 500 the source
+        answer.set(cache.fetchAndCacheAll(image, 330))
+        waitFor("the download asked for")(wikimedia.arrived.size == 1)
+        wikimedia.releaseOldest()
+        val bytes = Await.result(answer.get, 10.seconds)
+        Await.result(cache.writesSettled(image, Seq(250, 330, 500)), 10.seconds)
+        (bytes must not(beEmpty)) and (wikimedia.arrived.asScala.head must contain("/500px-")) and
+          (atSourceWrite.get must beSome((1, true))) and (cache.fileIfCached(image, 500) must beSome)
+      }
+
     "let go of a download that failed at once, so the next miss on its url asks again" in
       withWikimedia() { wikimedia =>
         val asked = new AtomicInteger

@@ -770,6 +770,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         withServer(_ => HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, webp))) { port =>
           val svc = mkService(mkTempDir(), serverPort = Some(port))
           val bytes = Await.result(svc.fetchAndCacheAll(img, widths.head), 30.seconds)
+          Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
           LocalImageCacheService.contentType(bytes) mustEqual "image/jpeg"
           val decoded = ImageIO.read(new ByteArrayInputStream(bytes))
           decoded.getWidth mustEqual widths.head
@@ -808,6 +809,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         val svc = mkService(tmpDir, serverPort = Some(port))
         val px = neededWidths.head
         val bytes = Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
 
         bytes must not be empty
         ImageIO.read(new ByteArrayInputStream(bytes)) must not(beNull)
@@ -828,6 +830,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         val svc = mkService(tmpDir, serverPort = Some(port))
         val px = neededWidths.head
         Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(neededWidths.map(w => svc.localFile(img, w)): _*)
         neededWidths.foreach { w =>
           svc.registryContains(svc.localFile(img, w)) must beTrue
@@ -851,6 +854,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         svc.saveResized(img, src, 800) // pre-cache all sizes into registry
 
         val bytes = Await.result(svc.fetchAndCacheAll(img, neededWidths.head), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
         bytes must not be empty
       }
 
@@ -895,6 +899,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         val svc = mkService(tmpDir, serverPort = Some(port))
         val px = neededWidths.head
         Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(svc.localFile(img, px))
 
         // Delete the file from disk while leaving the registry entry intact.
@@ -904,6 +909,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
 
         // fetchAndCacheAll must heal the cache; saveResized re-writes the missing file.
         Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(svc.localFile(img, px))
 
         svc.localFile(img, px).exists() must beTrue
@@ -925,6 +931,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         ))) { port =>
         val svc = mkService(tmpDir, serverPort = Some(port))
         val bytes = Await.result(svc.fetchAndCacheAll(img, 100), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
 
         bytes must not be empty
         ImageIO.read(new ByteArrayInputStream(bytes)) must not(beNull)
@@ -951,6 +958,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         val tasks = new TrackingEc
         val svc = mkService(tmpDir, serverPort = Some(binding.localAddress.getPort), on = tasks)
         val bytes = Await.result(svc.fetchAndCacheAll(img, px), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
 
         ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === px
         requested.asScala.toSeq === Seq("/wikipedia/commons/thumb/a/ab/Test_photo.jpg/1920px-Test_photo.jpg")
@@ -1106,7 +1114,8 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     }
 
     "be dropped if the image was evicted after its cached source was read, in the proxy" in {
-      // a miss reads, scales and writes in one task on its decode pool: evicted between the read and the writes
+      // a miss reads and scales in one task on its decode pool, its writes tasks of their own after the answer:
+      // evicted between the read and the writes
       val read = new CountDownLatch(1)
       val evicted = new CountDownLatch(1)
       val svc = new LocalImageCacheService(mkConfig(mkTempDir()), system) {
@@ -1129,8 +1138,9 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       svc.evict(img)
       evicted.countDown()
 
-      (wasRead must beTrue) and (Await.result(bytes, 30.seconds) must not(beEmpty)) and
-        (narrowerOnDisk(svc, img) must beEmpty)
+      val answered = Await.result(bytes, 30.seconds)
+      Await.result(svc.writesSettled(img, neededWidths), 30.seconds)
+      (wasRead must beTrue) and (answered must not(beEmpty)) and (narrowerOnDisk(svc, img) must beEmpty)
     }
 
     "be dropped if the image was evicted while its source was downloaded, in the proxy" in {
@@ -1151,6 +1161,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         proceed.countDown()
 
         Await.result(bytes, 30.seconds) must not(beEmpty)
+        Await.result(svc.writesSettled(img, neededWidths), 30.seconds) // its writes, after the answer
         tasks.idle() must beTrue
         neededWidths.filter(px => svc.localFile(img, px).exists()) must beEmpty
       }
@@ -1212,6 +1223,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     "answer the proxy with a JPEG of a 16-bit grey cached size" in {
       withWidestCached(write = (px, f) => ImageIO.write(grey(px), "png", f)) { (svc, img) =>
         val bytes = Await.result(svc.fetchAndCacheAll(img, neededWidths.last), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
         LocalImageCacheService.contentType(bytes) === "image/jpeg"
         ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === neededWidths.last
       }
@@ -1330,6 +1342,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     "give the other sizes to the proxy without asking Wikimedia" in {
       withWidestCached { (svc, img, requests) =>
         val bytes = Await.result(svc.fetchAndCacheAll(img, 300), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
 
         ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === 300
         awaitFiles(neededWidths.map(svc.localFile(img, _)): _*)
@@ -1348,6 +1361,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         Await.result(svc.initRegistry(), 10.seconds)
 
         val bytes = Await.result(svc.fetchAndCacheAll(img, narrowest), 30.seconds)
+        Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
         ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === narrowest
         requests.get() === 0
       }
@@ -1422,6 +1436,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     "fill the legacy set on a miss on a width in both, and none of the standard set's own widths" in {
       withSchemes(photo) { (svc, paths, tasks) =>
         Await.result(svc.fetchAndCacheAll(photo, 500), 30.seconds)
+        Await.result(svc.writesSettled(photo, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(legacy.map(svc.localFile(photo, _)): _*)
         tasks.idle() must beTrue
         (onDisk(svc, photo, standardOnly) must beEmpty) and
@@ -1434,6 +1449,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       val square = mkImage(filename = "Schemes_square.jpg", w = 1000, h = 1000)
       withSchemes(square) { (svc, _, tasks) =>
         Await.result(svc.fetchAndCacheAll(square, 250), 30.seconds)
+        Await.result(svc.writesSettled(square, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(Seq(119, 180, 239, 250, 375, 500).map(svc.localFile(square, _)): _*)
         tasks.idle() must beTrue
         onDisk(svc, square, Seq(330, 960)) must beEmpty
@@ -1443,6 +1459,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     "fill the standard set's 250, 330 and 500 from Wikimedia's 500 on a miss on 330, and none of the legacy set" in {
       withSchemes(photo) { (svc, paths, tasks) =>
         val bytes = Await.result(svc.fetchAndCacheAll(photo, 330), 30.seconds)
+        Await.result(svc.writesSettled(photo, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(Seq(250, 330, 500).map(svc.localFile(photo, _)): _*)
         tasks.idle() must beTrue
         (ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === 330) and
@@ -1454,6 +1471,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     "store a 960 when it is first asked for, the smaller standard widths scaled from it" in {
       withSchemes(photo) { (svc, paths, tasks) =>
         Await.result(svc.fetchAndCacheAll(photo, 960), 30.seconds)
+        Await.result(svc.writesSettled(photo, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(Seq(250, 330, 500, 960).map(svc.localFile(photo, _)): _*)
         tasks.idle() must beTrue
         paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(960)
@@ -1464,6 +1482,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       withSchemes(photo) { (svc, paths, tasks) =>
         cache(svc, photo, legacy)
         Await.result(svc.fetchAndCacheAll(photo, 330), 30.seconds)
+        Await.result(svc.writesSettled(photo, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(Seq(250, 330).map(svc.localFile(photo, _)): _*)
         tasks.idle() must beTrue
         paths.isEmpty must beTrue
@@ -1474,6 +1493,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       withSchemes(photo) { (svc, paths, tasks) =>
         cache(svc, photo, Seq(250, 330, 500, 960))
         Await.result(svc.fetchAndCacheAll(photo, 600), 30.seconds)
+        Await.result(svc.writesSettled(photo, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(legacy.map(svc.localFile(photo, _)): _*)
         tasks.idle() must beTrue
         paths.isEmpty must beTrue
@@ -1487,6 +1507,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         Files.write(svc.localFile(photo, 330).toPath, "not a JPEG".getBytes)
         Await.result(svc.initRegistry(), 10.seconds)
         val bytes = Await.result(svc.fetchAndCacheAll(photo, 300), 30.seconds)
+        Await.result(svc.writesSettled(photo, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(svc.localFile(photo, 300))
         tasks.idle() must beTrue
         (ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === 300) and (paths.isEmpty must beTrue)
@@ -1499,6 +1520,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       withSchemes(portrait) { (svc, paths, tasks) =>
         cache(svc, portrait, Seq(90, 135, 180, 187, 281, 375))
         Await.result(svc.fetchAndCacheAll(portrait, 330), 30.seconds)
+        Await.result(svc.writesSettled(portrait, Nil), 30.seconds) // its writes, after the answer
         awaitFiles(Seq(250, 330, 500).map(svc.localFile(portrait, _)): _*)
         tasks.idle() must beTrue
         paths.asScala.toSeq.flatMap(FakeWikimedia.thumbnailWidth) === Seq(500)

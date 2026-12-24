@@ -35,15 +35,25 @@ final class HeldWikimedia(work: Option[FiniteDuration] = None)(implicit system: 
   private val atOnce = new AtomicInteger
   private val maxSeen = new AtomicInteger
 
-  private lazy val jpeg: Array[Byte] = {
+  /** A 4:3 JPEG `width` wide. */
+  private def jpeg(width: Int): Array[Byte] = {
     val out = new ByteArrayOutputStream()
-    ImageIO.write(new BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB), "JPEG", out)
+    ImageIO.write(new BufferedImage(width, width * 3 / 4, BufferedImage.TYPE_INT_RGB), "JPEG", out)
     out.toByteArray
   }
 
+  /** A thumbnail's path (`…/500px-Name.jpg`) answered as wide as it says, the file itself 800 wide. */
+  private val thumbWidth = raw"/(\d+)px-[^/]*$$".r.unanchored
+
   private def answer(path: String): HttpResponse =
     if (path.contains("Busy_")) HttpResponse(StatusCodes.TooManyRequests, List(RawHeader("Retry-After", "1")))
-    else HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, jpeg))
+    else {
+      val width = path match {
+        case thumbWidth(px) => px.toInt
+        case _              => 800
+      }
+      HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, jpeg(width)))
+    }
 
   private val binding = Await.result(
     Http().newServerAt("127.0.0.1", 0).bind { request =>

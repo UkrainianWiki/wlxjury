@@ -208,7 +208,8 @@ class LocalImageCacheService(
 
     /** `f` of the decoded image, in the task that decoded it (its sharers registered by then, one after another), so
       * the image is held only on a thread of the pool; on the pool if it was decoded already (a sharer that came late,
-      * which holds the image while its task waits); a failure at once.
+      * which holds the image while its task waits); a failure at once. A sharer answers from within `f`, before `f`
+      * ends ([[scaleAndAnswer]]).
       */
     def scaled[T](f: BufferedImage => T): Future[T] =
       decoded.value match {
@@ -308,15 +309,16 @@ class LocalImageCacheService(
                       .andThen { case _ => inFlight.remove(url) }(ec))
               )
             if (passOn) flight.download
-            else
+            else {
+              // answered from within the sharer's task, which then goes on to write the size that is the source
+              val answer = Promise[Array[Byte]]()
               flight.scaled { img =>
                 sourceTaken()
-                try {
-                  val answer = Promise[Array[Byte]]()
-                  scaleAndAnswer(image, img, sourcePx, requestedPx, flight.evictionsAtStart, fill)(answer.success)
-                  answer.future
-                } finally sourceLetGo()
-              }.flatten
+                try scaleAndAnswer(image, img, sourcePx, requestedPx, flight.evictionsAtStart, fill)(answer.trySuccess)
+                finally sourceLetGo()
+              }.failed.foreach(answer.tryFailure)(ExecutionContext.parasitic)
+              answer.future
+            }
         }
     }(ExecutionContext.parasitic)
   }
