@@ -171,7 +171,9 @@ object TestForks {
     else Some(s"$DurationsFile is out of date: ${unknown.size} of ${specs.distinct.size} specs have no time there" +
       (if (gone.isEmpty) ""
        else s", and ${gone.size} of its entries no longer exist (e.g. ${gone.take(3).mkString(", ")})") +
-      ". Refresh it: clear target/test-reports, run the full suite, then `sbt testDurations` (testing practices §8.5)")
+      ". Refresh it from master's CI run (its test-reports artifact), or clear target/test-reports, run the full suite " +
+      s"in one fork one spec at a time (-D$Property=1 -D$SpecsInFlightProperty=1), then `sbt testDurations` " +
+      "(testing practices §8.5)")
   }
 
   /** Each spec's seconds from the durations file: `<seconds>\t<spec>` lines, `#` comments and blank
@@ -346,11 +348,11 @@ object TestForks {
     * run of [[FlightMinForks]] forks or more that isn't recycled, else 1 (decided 2026-12-24, `flight-default`; the
     * test-cost plan's §12, "The full-suite A/B of specs in flight": 4 in flight took a full run 28 % under one spec
     * at a time at 3 forks and 24 % at 5, within the same memory figures). On CI (`ci`, the [[CiVariable]], set and not
-    * `false`) 1: its cells gained nothing beyond CI's own spread. A recycled run (memory-limited, [[plan]]) 1: one
-    * fork with 8 in flight needs a heap of its own first, and fewer than 3 forks weren't measured at 4.
+    * `false`, `0` or `no`) 1: its cells gained nothing beyond CI's own spread. A recycled run (memory-limited,
+    * [[plan]]) and a run of fewer forks 1: 4 in flight wasn't measured on them.
     */
   def defaultSpecsInFlight(forks: Plan, ci: Option[String]): Int = {
-    val onCi = ci.map(_.trim.toLowerCase(Locale.ROOT)).exists(v => v.nonEmpty && v != "false")
+    val onCi = ci.map(_.trim.toLowerCase(Locale.ROOT)).exists(v => v.nonEmpty && !Set("false", "0", "no")(v))
     if (!onCi && !forks.recycled && forks.forks >= FlightMinForks) DefaultSpecsInFlight else 1
   }
 

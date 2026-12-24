@@ -151,7 +151,7 @@ class TestForksSpec extends Specification {
       (TestForks.staleWarning(many, known) must beNone) and
         (TestForks.staleWarning(many ++ (1 to 5).map(i => s"y.New$i"), known) must beNone) and
         (TestForks.staleWarning(many ++ (1 to 6).map(i => s"y.New$i"), known) must beSome(
-          contain("sbt testDurations"))) and
+          contain("sbt testDurations") and contain("-Dwlxjury.test.specs-in-flight=1"))) and
         (TestForks.staleWarning(many.tail, known) must beSome(contain("x.S1")))
     }
   }
@@ -216,6 +216,12 @@ class TestForksSpec extends Specification {
       val more = Seq("e", "d", "c", "b", "a", "s1", "s2")
       val all = times ++ Map("b" -> 6.0, "c" -> 5.0, "d" -> 4.0, "e" -> 1.0)
       TestForks.balance(more, all, 3, serial, inFlight = 1) === TestForks.balance(more, all, 3)
+    }
+    "give each of 3 forks a serial spec when there are 5, whatever the others" in {
+      val serial5 = Set("t1", "t2", "t3", "t4", "t5")
+      val all = Map("t1" -> 30.0, "t2" -> 20.0, "t3" -> 10.0, "t4" -> 5.0, "t5" -> 1.0, "x" -> 200.0, "y" -> 100.0)
+      val groups = TestForks.balance(all.keys.toSeq.sorted, all, 3, serial5, inFlight = 4)
+      (groups must haveSize(3)) and (groups.forall(_.exists(serial5)) must beTrue)
     }
     "keep every spec once, in the given order within a group" in {
       val more = Seq("e", "s2", "d", "c", "s1", "b", "a")
@@ -310,6 +316,8 @@ class TestForksSpec extends Specification {
         (unset(3, 3, ci = Some("true")) === 1) and
         (unset(5, 5, ci = Some("1")) === 1) and
         (unset(3, 3, ci = Some("false")) === 4) and
+        (unset(3, 3, ci = Some("0")) === 4) and
+        (unset(3, 3, ci = Some(" No ")) === 4) and
         (unset(3, 3, ci = Some("")) === 4)
     }
     "follow the forks' plan: a shared --run-gb 7 and a run alone take 4, the default slot and a 4-core host 1" in {
@@ -320,6 +328,14 @@ class TestForksSpec extends Specification {
         (unset(12, None) must beRight(4)) and
         (unset(12, Some("5")) must beRight(1)) and
         (unset(4, None) must beRight(1))
+    }
+    "follow explicit forks: 3 take 4, on a small host too, 3 recycled and 2 take 1" in {
+      def unset(forks: String, recycle: Option[String], cores: Int) =
+        TestForks.plan(Some(forks), recycle, cores).map(TestForks.defaultSpecsInFlight(_, None))
+      (unset("3", None, cores = 12) must beRight(4)) and
+        (unset("3", None, cores = 4) must beRight(4)) and
+        (unset("3", Some("on"), cores = 12) must beRight(1)) and
+        (unset("2", None, cores = 12) must beRight(1))
     }
     "stay 1 in a memory-limited run of 3 forks or more: --run-gb 6 on 12 cores, 3 recycled forks" in {
       val limited = TestForks.plan(None, None, 12, Some("6"))

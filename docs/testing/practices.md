@@ -1595,8 +1595,11 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   It is refreshed at each release and after a move of the test tree (and whenever sbt warns that
   it is stale: more than 5 % of the specs in neither name, or entries for specs that no longer
   exist): clear `target/test-reports` (sbt keeps the reports of specs that no longer exist), run
-  the full suite in one fork, then `sbt testDurations`, which writes the file from that run's
-  reports, and commit it. Or take a master push's CI run instead of a local one: its `sbt test` job uploads the
+  the full suite in one fork, one spec at a time (`-Dwlxjury.test.forks=1 -Dwlxjury.test.specs-in-flight=1`), then
+  `sbt testDurations`, which writes the file from that run's reports, and commit it. Never from a run with specs in
+  flight (a local run of 3 forks or more by default, "Specs in flight" below): its reports' times include the
+  neighbours' load, and the balance divides the others' times by N again. Or take a master push's CI run instead of
+  a local one (CI runs one spec at a time): its `sbt test` job uploads the
   reports (the artifact `test-reports-0-attempt-1`, MariaDB 10.6; `gh run download <run> -n <artifact>`); copy its
   `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-23
   from CI run 51410343507 of master `40205f7f`, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs).
@@ -1682,6 +1685,8 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   within the figures above; one fork at 8 in flight lost at the forks' 384m heap (GC 18–20 % of its time), and
   CI's cells gained nothing beyond CI's own spread (the
   [test-cost plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "The full-suite A/B of specs in flight").
+  An explicit `-Dwlxjury.test.forks=3` (or more) on a small local host gets 4 in flight too, CI's shape, where 4 in
+  flight gained nothing; such a run adds `-Dwlxjury.test.specs-in-flight=1` for one spec at a time.
   With more than one in flight the forks are balanced on that model: a fork takes about its serial specs' time,
   which run alone, plus the others' divided by N, so the serial specs are placed first, spread over the forks by
   their own time, and the others after them at their time over N (`TestForks.balance`, `balance-serial`; the
