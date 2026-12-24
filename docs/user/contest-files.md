@@ -173,7 +173,9 @@ cache has been read.
 
 The switch runs in the background, like an import: the section shows its progress, with
 **Cancel**. The contest's pages keep the current sizes until it finishes, then ask for the standard
-ones; a cancelled switch changes nothing. A file it couldn't fetch is counted and fetched when a
-page first shows it. Once a contest has switched, **Download images locally** fills the standard
+ones; a cancelled switch changes nothing. A switch that failed stays in the section with **Retry**,
+and a cancelled one is shown there too, above the link that starts a new one. A file renamed on
+Commons is fetched under its new name; one deleted there keeps the thumbnails the server has; any
+other file it couldn't fetch is counted and fetched when a page first shows it. Once a contest has switched, **Download images locally** fills the standard
 sizes. A contest doesn't switch back.
 

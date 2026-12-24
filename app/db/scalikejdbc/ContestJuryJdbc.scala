@@ -71,10 +71,15 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     * read within the last minute ([[ContestThumbSizes]]); legacy for a contest not found.
     */
   def thumbSizes(contestId: Long)(implicit session: DBSession): ThumbSizes =
-    ContestThumbSizes.get(contestId) {
-      sql"SELECT thumb_sizes FROM contest_jury WHERE id = $contestId".map(_.string(1)).single()
-        .flatMap(ThumbSizes.parse).getOrElse(ThumbSizes.Legacy)
-    }
+    ContestThumbSizes.get(contestId)(storedThumbSizes(contestId))
+
+  /** The contest's thumbnail size scheme as stored, read in the caller's session, never the cached one: for a decision
+    * in a transaction (db practices §5.4), which a write committed since the cache read would change. Legacy for a
+    * contest not found.
+    */
+  def storedThumbSizes(contestId: Long)(implicit session: DBSession): ThumbSizes =
+    sql"SELECT thumb_sizes FROM contest_jury WHERE id = $contestId".map(_.string(1)).single()
+      .flatMap(ThumbSizes.parse).getOrElse(ThumbSizes.Legacy)
 
   /** Sets the contest's thumbnail size scheme (V127), in the caller's session. Once that commits, the caller drops its
     * cached one, `ContestThumbSizes.invalidate` (db practices §3.4): dropped before the commit, a read in between

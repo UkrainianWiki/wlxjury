@@ -5,22 +5,27 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, ThumbSizes}
 import org.jsoup.Jsoup
 import play.api.Application
-import play.api.mvc.Result
+import play.api.i18n.{Lang, MessagesApi}
+import play.api.libs.json.Json
+import play.api.mvc.{Flash, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.ThumbSwitchHandler
-import services.jobs.JobJdbc
+import services.LocalImageCacheService.SwitchCost
+import services.jobs.{JobJdbc, JobStatus, Progress}
+import services.{ThumbSwitchHandler, ThumbSwitchState}
 import testkit.CsrfTestApp.{token, withCsrfApp}
-import testkit.{AuthzCast, ScopedAppDbSpec, TestData, Unique}
+import testkit.{AuthzCast, RoundPhaseFixtures, ScopedAppDbSpec, TestData, Unique}
 
 import scala.concurrent.Future
 
-/** "Switch to standard sizes" on a contest's files page (the own-gallery plan §3.5, Q8): its cost and button on a
-  * page of its own, its job queued by the contest's admins only, the contest switched once it has run (jobs run
-  * inline here); refused, switching nothing, to another contest's admin, an organizer, a juror, an inactive
-  * membership and the signed out, and without the CSRF token. The job itself: `services.ThumbSwitchHandlerSpec`.
+/** "Switch to standard sizes" on a contest's files page (the own-gallery plan §3.5, Q8): its cost, by the plural forms
+  * of its counts, and button on a page of its own, its job queued by the contest's admins only (root and a series
+  * admin among them), the contest switched once it has run (jobs run inline here), a switch that failed or was
+  * cancelled shown with its Retry; refused, switching nothing, to another contest's admin, an organizer, a juror, an
+  * inactive membership and the signed out, and without the CSRF token. The job itself:
+  * `services.ThumbSwitchHandlerSpec`.
   */
-class ThumbSwitchSpec extends ScopedAppDbSpec {
+class ThumbSwitchSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User,
       inactive: User)
@@ -90,6 +95,57 @@ class ThumbSwitchSpec extends ScopedAppDbSpec {
           // a contest already standard: its page back at the section, a start refused saying so
           (redirectLocation(page(app, Some(f.admin), id)) must beSome(s"/contest/$id/images#image-cache")) and
           (flash(start(app, Some(f.admin), id)).get("error") must beSome)
+      }
+    }
+
+    "switch the contest when root or a series admin of it starts it" in {
+      testDbApp { app =>
+        val byRoot = phaseContest(files = 0, smallFiles = 0, jurors = 0, organizer = false, adminJuror = false)
+        val bySeries = phaseContest(files = 0, smallFiles = 0, jurors = 0, organizer = false, adminJuror = false)
+        val grantee = seriesAdmin(bySeries)
+        val started = Seq(start(app, Some(byRoot.root), byRoot.id), start(app, Some(grantee), bySeries.id))
+        (started.map(status(_)) === Seq(SEE_OTHER, SEE_OTHER)) and
+          (started.map(flash(_).get("error")) === Seq(None, None)) and
+          (Seq(byRoot.id, bySeries.id).map(sizes) === Seq(ThumbSizes.Standard, ThumbSizes.Standard))
+      }
+    }
+
+    "show the contest's last switch that failed, with its Retry, or was cancelled, beside the way to a new one" in {
+      testDbApp { app =>
+        val failed = fixture()
+        val cancelled = fixture()
+        def ended(f: Fixture, st: String) = PoolTxRunner.localTx { implicit s =>
+          val id = JobJdbc.insert(ThumbSwitchHandler.newJob(f.contest.getId, f.admin.getId), owner = None)
+          JobJdbc.update(id, st, Json.toJsObject(ThumbSwitchState()), Progress(), None)
+          id
+        }
+        val (failedId, cancelledId) = (ended(failed, JobStatus.Failed), ended(cancelled, JobStatus.Cancelled))
+        val pages = Seq(failed, cancelled).map(f => filesPage(app, f.admin, f.contest.getId))
+        val retry = pages.map(_.select(s"#thumb-switch-ended form.job-retry").attr("style"))
+        (pages.map(_.select("#thumb-switch-ended .job-status").attr("data-src")) ===
+          Seq(s"/admin/jobs/$failedId", s"/admin/jobs/$cancelledId")) and
+          (retry.map(_.contains("inline")) === Seq(true, false)) and
+          (pages.map(_.select("#thumb-switch-link").size) === Seq(1, 1)) and
+          (pages.map(_.select("#thumb-switch-job").size) === Seq(0, 0))
+      }
+    }
+
+    "tell its cost by the plural forms of its counts, and no time when nothing is downloaded" in {
+      testDbApp { app =>
+        val f = fixture()
+        val api = app.injector.instanceOf[MessagesApi]
+        val request = FakeRequest(GET, url(f.contest.getId)).withCSRFToken
+        def cost(lang: String, c: SwitchCost) = Jsoup.parse(views.html.thumbSwitch(f.admin, f.contest, Some(c), 10)(
+          Flash(), api.preferred(Seq(Lang(lang))), request).body)
+          .select("#thumb-switch-cost").text()
+        val ru = cost("ru", SwitchCost(files = 21, downloads = 0, bytes = 5000000L))
+        val en = cost("en", SwitchCost(files = 2, downloads = 1, bytes = 5000000L))
+        val many = cost("en", SwitchCost(files = 700, downloads = 601, bytes = 5000000L))
+        (ru must contain("21 файлу")) and (ru must contain("ничего не скачивается")) and (ru must not(
+          contain("мин"))) and
+          (en must contain("1 file is downloaded")) and (en must contain("about 1 min at 10 a second")) and
+          // 601 downloads at 10 a second: 61 s, told as about 2 min
+          (many must contain("601 are downloaded")) and (many must contain("about 2 min"))
       }
     }
 

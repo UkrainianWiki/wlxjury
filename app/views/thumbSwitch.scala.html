@@ -19,9 +19,11 @@
             @if(c.files == 0) {
                 <p id="thumb-switch-nothing">@Messages("thumbs.switch.nothing")</p>
             } else {
-                <p id="thumb-switch-cost" data-files="@c.files" data-downloads="@c.downloads" data-bytes="@c.bytes">@Messages("thumbs.switch.cost",
-                    c.files, c.downloads, math.max(1L, c.downloads.toLong / math.max(1, downloadsPerSecond) / 60),
-                    downloadsPerSecond, math.max(1L, c.bytes / 1000000L))</p>
+                @* by the plural forms of its counts; with no download, no time told *@
+                <p id="thumb-switch-cost" data-files="@c.files" data-downloads="@c.downloads" data-bytes="@c.bytes">@Messages("thumbs.switch.files." + views.Plural.form(c.files, messages.lang.language), c.files)
+                    @if(c.downloads == 0) {@Messages("thumbs.switch.no.downloads")} else {@Messages("thumbs.switch.downloads." + views.Plural.form(c.downloads, messages.lang.language),
+                        c.downloads, c.downloadMinutes(downloadsPerSecond), downloadsPerSecond)}
+                    @Messages("thumbs.switch.disk", math.max(1L, c.bytes / 1000000L))</p>
             }
             <p class="small text-body-secondary">@Messages("thumbs.switch.explain")</p>
             <form method="post" action="@routes.ImageController.startThumbSwitch(contest.getId)" id="thumb-switch-form"

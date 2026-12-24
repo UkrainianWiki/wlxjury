@@ -85,11 +85,11 @@ class ImageController @Inject() (
     )(f)
 
   /** The files page's reads, in one read: the contest's stored files, whether a job is on it ([[ImageService.busy]]),
-    * its latest import jobs, each with what it does, and its thumbnails' scheme with its switch's job
+    * its latest import jobs, each with what it does, and its thumbnails' scheme with its latest switch
     * ([[ThumbSwitchService.status]]).
     */
   private def pageReads(contest: ContestJury)(
-      implicit messages: Messages): (Long, ImageService.Busy, Seq[(Job, String)], (ThumbSizes, Option[Job])) =
+      implicit messages: Messages): (Long, ImageService.Busy, Seq[(Job, String)], ThumbSwitchService.Status) =
     tx.read { implicit s =>
       (ImageJdbc.countByContest(contest), imageService.busy(contest),
         imageService.latestJobs(contest.getId).map(j => j -> imageService.title(j)), thumbSwitch.status(contest.getId))
@@ -220,11 +220,13 @@ class ImageController @Inject() (
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
         withContest(user, contestId) { contest =>
-          val (sizes, running, cost) = tx.read { implicit s =>
-            val (sizes, running) = thumbSwitch.status(contestId)
-            (sizes, running, if (sizes == ThumbSizes.Legacy && running.isEmpty) thumbSwitch.cost(contest) else None)
+          val (status, cost) = tx.read { implicit s =>
+            val status = thumbSwitch.status(contestId)
+            (status,
+              if (status.sizes == ThumbSizes.Legacy && status.running.isEmpty) thumbSwitch.cost(contest) else None)
           }
-          if (sizes != ThumbSizes.Legacy || running.nonEmpty) Redirect(ImageController.cacheSection(contestId))
+          if (status.sizes != ThumbSizes.Legacy || status.running.nonEmpty)
+            Redirect(ImageController.cacheSection(contestId))
           else Ok(views.html.thumbSwitch(user, contest, cost, localImageCacheService.downloadsPerSecond))
         }
     }
@@ -236,11 +238,10 @@ class ImageController @Inject() (
     withAuthForm(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
       withContest(user, contestId) { _ =>
         val back = Redirect(ImageController.cacheSection(contestId))
-        if (tx.read(implicit s => ContestJuryJdbc.thumbSizes(contestId)) != ThumbSizes.Legacy)
-          back.flashing("error" -> Messages("thumbs.switch.already"))
-        else thumbSwitch.start(contestId, user.getId) match {
-          case Right(_) => back
-          case Left(_)  => back.flashing("error" -> Messages("thumbs.switch.running"))
+        thumbSwitch.start(contestId, user.getId) match {
+          case Right(_)                                 => back
+          case Left(ThumbSwitchService.AlreadyStandard) => back.flashing("error" -> Messages("thumbs.switch.already"))
+          case Left(ThumbSwitchService.Running(_))      => back.flashing("error" -> Messages("thumbs.switch.running"))
         }
       }
     }

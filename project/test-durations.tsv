@@ -77,7 +77,7 @@
 0.1	controllers.contest.imports.ImportResultsSpec
 1.8	controllers.contest.imports.ImportSourceCheckSpec
 0.7	controllers.contest.imports.ImportSourceCheckUnitSpec
-0.7	controllers.contest.imports.ThumbSwitchSpec
+0.8	controllers.contest.imports.ThumbSwitchSpec
 0.3	controllers.contest.imports.UploadPeriodSpec
 0.1	controllers.contest.imports.WikiLinkSourceSpec
 0.4	controllers.contest.series.ReuseReportControllerSpec
@@ -394,7 +394,7 @@
 1.1	security.output.RawHtmlSinksSpec
 1.1	security.output.RoundArgIdsSpec
 5.1	security.output.SecurityHeadersSpec
-1.7	services.ThumbSwitchHandlerSpec
+4.0	services.ThumbSwitchHandlerSpec
 1.1	services.diagnostics.ContestHealthSpec
 0.0	services.diagnostics.ContestIdentitySpec
 0.0	services.diagnostics.RecentActivityUnitSpec

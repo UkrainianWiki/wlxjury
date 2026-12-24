@@ -19,7 +19,9 @@ import scala.concurrent.duration._
   * @param cached     of [[done]], nothing to do: the standard set filled before, or not a Commons image
   * @param scaled     of [[done]], scaled here from a cached width wide enough
   * @param downloaded of [[done]], downloaded from Wikimedia
-  * @param failed     of [[done]], failed (logged): a later page view fills them, as any miss
+  * @param renamed    of [[done]], renamed on Commons: filled under their new name
+  * @param deleted    of [[done]], deleted on Commons: marked so, their thumbnails on disk kept
+  * @param failed     of [[done]], failed otherwise (logged): a later page view fills them, as any miss
   */
 final case class ThumbSwitchState(
     cursor: Long = 0L,
@@ -28,6 +30,8 @@ final case class ThumbSwitchState(
     cached: Long = 0L,
     scaled: Long = 0L,
     downloaded: Long = 0L,
+    renamed: Long = 0L,
+    deleted: Long = 0L,
     failed: Long = 0L
 )
 
@@ -49,7 +53,8 @@ final case class ThumbSwitchChunk(files: Int, counts: FillCounts, nextCursor: Lo
   * Each step is [[chunkSize]] files by page id:
   *  1. fetched on the scheduler's fetch lane, outside any transaction: the files read, then their standard sets
   *     filled ([[LocalImageCacheService.fillStandard]]): scaled here from a cached width wide enough, else downloaded
-  *     at `wlxjury.thumbs.rate-per-second`; a file's failure is counted, not fatal;
+  *     at `wlxjury.thumbs.rate-per-second`; a file's failure is counted, not fatal. A fill that outlasts
+  *     [[chunkTimeout]] fails the step and is stopped, so that a Retry's fill is the only one asking Wikimedia;
   *  2. written in the step's transaction: the cursor and the figures; after the last files, the flip
   *     ([[ContestJuryJdbc.setThumbSizes]]), its cached scheme dropped once it has committed
   *     ([[ContestThumbSizes.invalidate]], db practices §3.4).
@@ -85,7 +90,10 @@ class ThumbSwitchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkTim
     }
     read.fold(ThumbSwitchChunk(0, FillCounts(), st.cursor, last = true, st.total, found = false)) {
       case (images, total) =>
-        val counts = Await.result(cache.fillStandard(images), chunkTimeout)
+        val run = cache.fillStandard(images, s"contest=${job.contestId.getOrElse(0L)} job=${job.id}")
+        // a fill given up on (its time out, or the step's thread interrupted) stopped: none outlives its step
+        val counts = try Await.result(run.done, chunkTimeout)
+        finally run.stop()
         ThumbSwitchChunk(images.size, counts, images.lastOption.fold(st.cursor)(_.pageId), images.size < chunkSize,
           total)
     }
@@ -97,11 +105,11 @@ class ThumbSwitchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkTim
     val c = chunk.counts
     val next = st.copy(cursor = chunk.nextCursor, total = chunk.total, done = st.done + chunk.files,
       cached = st.cached + c.cached, scaled = st.scaled + c.scaled, downloaded = st.downloaded + c.downloaded,
-      failed = st.failed + c.failed)
+      renamed = st.renamed + c.renamed, deleted = st.deleted + c.deleted, failed = st.failed + c.failed)
     val progress = Progress(Some(next.done), next.total, Some("images"))
     (job.contestId, chunk.found, chunk.last) match {
       case (Some(contestId), true, true) =>
-        ContestJuryJdbc.setThumbSizes(contestId, ThumbSizes.Standard)
+        ContestJuryJdbc.setThumbSizes(contestId, Target)
         ctx.afterCommit(ContestThumbSizes.invalidate(contestId))
         StepResult.Done(Json.toJsObject(next), progress)
       case (Some(_), true, false) => StepResult.Continue(Json.toJsObject(next), progress)
@@ -114,6 +122,9 @@ class ThumbSwitchHandler(cache: LocalImageCacheService, chunkSize: Int, chunkTim
 object ThumbSwitchHandler {
 
   val Kind = "contest_thumb_switch"
+
+  /** The scheme a switch flips its contest to: the files' standard sets are what it fills. */
+  val Target: ThumbSizes = ThumbSizes.Standard
 
   /** Files a step fills: at 10 downloads a second, about 5 s if none can be scaled here. */
   val ChunkSize = 50

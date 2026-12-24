@@ -1598,15 +1598,16 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
   - **A rollback past cleanup v2** (#593): an older release sees the `v2 …` marker, which differs from
     its own, and runs v1's cleanup once: it deletes every standard width that isn't also a legacy one,
     and doesn't skip the directories of files deleted on Commons. Harmless before PR 5 (the standard
-    sets are only the proxy's on-demand widths); after PR 5 it would delete switched contests' standard
-    sets, the only copies of deleted files' among them. So a rollback past PR 5 needs a cache backup, or
-    the older release's marker written first (deployment.md, "Before rolling back past the two
-    thumbnail schemes").
+    sets are only the proxy's on-demand widths); once PR 5 is deployed it would delete switched contests'
+    standard sets, the only copies of deleted files' among them. So, once PR 5 has been deployed, a
+    rollback past #593 needs a cache backup, or the older release's marker written first (deployment.md,
+    "Before rolling back past the two thumbnail schemes"), besides the switches' step below.
   - **A rollback past PR 5** (the switch, a `contest_thumb_switch` job, C1): a release before it has no
     handler for the job, so a queued or running switch never runs there and can't be cancelled; its
-    contest stays as it was, since only the job's last step flips it. Before restoring such a release,
-    each switch is let finish or cancelled (deployment.md, "Before rolling back past 'Switch to standard
-    sizes'"). A switched contest stays standard in a release from #594 on, which reads
+    contest stays as it was, since only the job's last step flips it. A rollback past PR 5 alone, to a
+    release from #593 on, needs only each switch let finish or cancelled first (deployment.md, "Before
+    rolling back past 'Switch to standard sizes'"): that release's cleanup is v2, which keeps the
+    standard sets. A switched contest stays standard in a release from #594 on, which reads
     `contest_jury.thumb_sizes`; one from before #594 (V127) asks for the legacy widths again, which its
     files keep (Q13), and before #597 shows a deleted file cached only in the standard widths as a broken
     tile.
