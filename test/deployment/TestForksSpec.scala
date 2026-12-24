@@ -201,7 +201,7 @@ class TestForksSpec extends Specification {
     val times = Map("s1" -> 10.0, "s2" -> 10.0, "a" -> 20.0)
     val specs = Seq("s1", "s2", "a")
 
-    "spread the serial specs over the forks by their own time, the others counted at their time over the specs in flight" in {
+    "spread the serial specs by their own time, the others at their time over the specs in flight" in {
       // by summed time a 20 | s1 10, s2 10: both serial specs in one fork, 20 s alone there; here s1 | s2, then
       // a's 20 / 4 = 5 where the least is
       (TestForks.balance(specs, times, 2, serial, inFlight = 4) === Seq(Seq("s1", "a"), Seq("s2"))) and
@@ -320,6 +320,11 @@ class TestForksSpec extends Specification {
         (unset(12, None) must beRight(4)) and
         (unset(12, Some("5")) must beRight(1)) and
         (unset(4, None) must beRight(1))
+    }
+    "stay 1 in a memory-limited run of 3 forks or more: --run-gb 6 on 12 cores, 3 recycled forks" in {
+      val limited = TestForks.plan(None, None, 12, Some("6"))
+      (limited must beRight(TestForks.Plan(3, 6))) and
+        (limited.map(TestForks.defaultSpecsInFlight(_, None)) must beRight(1))
     }
     "be at most the cores' number, which sbt's forked runner has threads for" in {
       (TestForks.specsInFlightOn(4, cores = 12) must_== 4) and
