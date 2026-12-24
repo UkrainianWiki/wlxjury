@@ -3163,6 +3163,180 @@ refusal record, the schedulers' buffers) can be counted only once the ids no lon
   PR then drops it for its converted specs, and a spec that keeps it gives the reason the guard requires (the
   explicit-sessions plan's §7).
 
+### The full-suite A/B of specs in flight (2026-12-24)
+
+The parallel-tests plan's `specs-ab` ([2026-12-23-parallel-tests-next.md](2026-12-23-parallel-tests-next.md) §1;
+decided `ab-matrix`, `ab-rule`, `ab-ci`, `ab-timing`). It compares the whole suite (`test`) one spec at a time
+against specs in flight (`-Dwlxjury.test.specs-in-flight=N`, #553) at each memory budget: A B A B A B alone on the
+lock, then one pool run of each B cell (`-Dwlxjury.test.pool-peak=true`). Before it, #595 set `SerialGroupSpec`'s
+and `ExamplesAtOnceSpec`'s rows of the durations file from a CI run after #590, which moved the forks' expected
+times at 3 from 210 to 201 s each, and #592 gave `ci.yml`'s manual run a `specs_in_flight` input.
+
+**How it was run.** The 18 timed runs and the pool runs used master `0f1634fc` (#592) after one warm
+`Test/compile`. Each budget's runs went inside one `agent-check.py --lock --exclusive --run-gb <budget>`, on the
+spike's host (12 cores, 62 GB, OpenJDK 21.0.13, `mariadb:10.6.22` on the host's own Docker). The spike's runner
+(`docs/parallel-spike-tools`), adapted to master's properties, sampled each run:
+- every second, the process tree's RSS and the containers' cgroup memory;
+- the CPU of sbt and its children, of the containers and of the host;
+- the JUnit reports;
+- each fork's GC log (`-Xlog:gc` to a file per fork; the serial collector's pauses summed);
+- the pool files.
+
+Times are sbt's `Total time` of `test`, 6,073 examples a run. The reruns after #596 used master `b955fea4`
+(6,109 examples).
+
+**Other CPU, and the runs left out.** Each run's *other CPU* is the host's busy CPU less the run's (sbt and its
+children) and its containers': agents, the IDE, and processes outside the lock. On a quiet host it was 0.41–0.58
+cores in every cell. Another project's sbt runs (about 4–6 cores at times) and an `npm ci` ran outside the
+wlxjury lock during some runs. **A run with more than 0.7 cores of other CPU is left out of the times and kept for
+failures.** After the first exclusions, each rerun waited for a quiet window: under 1 core busy for 15 s, up to
+30 min a run. The waits took 15–375 s each, 24 min in all (within the 2 h set for them). The load still came back
+during most runs: after #596 no 5 GB run was quiet, so that budget's times are the quiet runs on `0f1634fc` only,
+**written with what we have**. One spec at a time barely felt it (left-out
+`slot-today` runs took 327–347 s against 310–331 quiet), but one fork at 8 in flight slowed by a quarter
+(457–469 s against 361–373).
+
+| Run | Time (s) | Other CPU (cores) | Used |
+|---|---:|---:|---|
+| `slot-today-1`, `slot-flight-1` | 347, 387 | 2.22, 2.01 | no |
+| `slot-today-2`, `-3` | 310, 331 | 0.53, 0.44 | yes |
+| `slot-flight-2`, `-3` (and `-pool`, 394, not timed) | 361, 373 | 0.47, 0.49 (0.45) | yes |
+| `three-*`, all 6 (and `-pool`) | 205–286 | 0.41–0.54 | yes |
+| `five-*` 1–3, all 6 (and `-pool`) | 170–225 | 0.41–0.51 | yes |
+| after #596: `five-today-r1`, `five-flight-r1` | 206, 184 | 0.56, 0.58 | yes |
+| after #596: `five-today-r2`, `-r3`, `five-flight-r2`, `-r3` | 277, 235, 253, 204 | 5.77, 3.49, 5.50, 2.73 | no |
+| after #596: `slot-today-r1`, `-q1` | 333, 327 | 1.71, 1.55 | no |
+| after #596: `slot-flight-r1`, `-q1` | 457, 469 | 3.70, 5.31 | no |
+| 768m heap (below): `slot-flight768-1`, `-2`, `slot-flight1g-1` | 306, 304, 305 | 0.47, 0.43, 0.52 | yes |
+| 768m heap after #596: `-r1`, `-r2`, `-q1`, `-q2` | 400, 383, 351, 320 | 5.86, 4.25, 3.05, 1.46 | no |
+| after #596: `slot-today-q2` | 398 | 4.90 | no |
+| after #596: `five-today-q1`, `five-flight-q1`, `five-flight-q2` | 201, 182, 181 | 0.59, 0.60, 0.62 | yes |
+| after #596: `five-today-q2` | 218 | 2.21 | no |
+
+#### Time
+
+| Budget | A | A's runs (s) | Median | B | B's runs (s) | Median | B against A |
+|---|---|---|---:|---|---|---:|---:|
+| 5 GB | `slot-today`: 2 forks recycled | 310, 331 | 320.5 | `slot-flight`: 1 fork, 8 in flight | 361, 373 | 367 | **+14.5 %** (slower) |
+| 7 GB | `three-today`: 3 forks | 286, 286, 286 | 286 | `three-flight`: 3 forks, 4 in flight | 207, 206, 205 | 206 | **−28.0 %** |
+| 10 GB | `five-today`: 5 forks | 224, 225, 225 | 225 | `five-flight`: 5 forks, 4 in flight | 170, 170, 170 | 170 | **−24.4 %** |
+
+The quiet runs spread by under 1 % in each cell, except the 5 GB cell (`slot-today` 21 s, 6.5 %; `slot-flight`
+12 s, 3.3 %). **On master after #596**, the 10 GB budget's quiet runs took 206 and 201 s (A, median 203.5) and 184, 182 and
+181 s (B, median 182): −10.6 %. On that master one fork was the long one in both: in the first pair (`-r1`) A's
+forks ran 134–194 s, B's 113–171 s. That is
+the forks' balance below, not the setting.
+
+**Why one fork at 8 loses at the default heap: the 384m heap.** `slot-flight`'s one fork spent 18.3–20.2 % of its
+time in GC: 146–174 full collections, 66–76 s of pauses in a 375 s run. Each of `slot-today`'s forks spent
+2.2–3.8 % (8–10 full collections). Eight specs in flight hold more at once than one, in a heap sized for one
+(testing §8.5). The same cell with the fork's heap raised (`-Xmx` in `Test / javaOptions`, which wins over the
+build's), quiet runs only:
+
+| Fork heap | Runs (s) | GC | Fork's RSS | Run's peak |
+|---|---|---|---:|---:|
+| 384m (the build's) | 361, 373 | 18.3–19.8 % | 1.46–1.54 GB | 4.62–4.66 GB |
+| 768m | 306, 304 | 4.5–4.6 % (14–15 full) | 1.84–1.87 GB | 4.53–4.58 GB |
+| 1g | 305 | 4.3 % | 1.89 GB | 4.62 GB |
+
+At 768m, one fork with 8 in flight takes 304–306 s, against `slot-today`'s 310–331 (−5 % on the median): under
+§1's 5 %. It stays inside the 5 GB slot; its peak is at or below `slot-today`'s (4.47–5.24 GB), since one
+container replaces four. 1g gains nothing on 768m. Both 768m runs failed #596's invariant-5 example (they ran
+before #596). The four 768m runs after #596 had no failure, but too much other CPU to time.
+
+#### Failures, flakes
+
+No example failed in any A run (all 17 local A runs, left-out ones included). In the B runs, three examples failed. Each
+was diagnosed under the explicit-sessions plan's §7 rule as an artifact of the test, not a concurrency bug of the
+app, and each was fixed in a PR of its own:
+
+| Example | Runs | Cause | Fix |
+|---|---|---|---|
+| `RoundMembershipHandlerSpec`, "a list's change should promote the preview's version …" | `slot-flight-2`, `five-flight-2` | expected the round's three applied source versions at consecutive ids; another spec's round took an id between them | #596: the versions by the ids their inserts got |
+| `RoundMembershipHandlerSpec`, "end out of date when a file it would remove got a vote since the preview …" | `slot-flight-pool`, `slot-flight768-1`, `slot-flight768-2` | the fixture's `cast` set a rate by a bare `UPDATE`, without the count mark every production writer leaves. Another spec's `RoundCountsRecompute.untilClean`, which recounts every round, read the votes before the cast committed and left the round clean with its counts wrong (invariant 5). Not reproduced by sequencing: the race is inside one recount transaction | #596: `cast` writes through `VoteJdbc.rate`, which marks the file |
+| `MonumentControllerSpec`, "a monument's page should show the list's data …" | CI's `one-four-3` | the `monument` table is keyed by id, and `GroupedListSpec` upserts the same `07-101-0001`, named by its id. Reproduced: that row written after the fixture fails with CI's message | #598: the spec's monument ids its own |
+
+Each is a flake in §1's sense (some runs of a cell, not all), fixed before any default changes. The B runs after
+#596 (11, left-out ones included) and CI's cells after #598 had no failure. **One failure is open:**
+`services.distribution.*` at 8 in flight in one fork, with #596's changes, passed 15 of 16 runs. The one failure
+was in a script that kept only the totals, so its example and cause are unknown. All 10 runs since, with the full
+output and reports kept, passed. Until it is seen again and diagnosed, no default with 8 in flight.
+
+#### The pool
+
+| Cell (pool run) | Pool | Peak active | Peak waiting | Borrows that waited 5 ms or more | Longest wait | Timeouts |
+|---|---:|---:|---:|---:|---:|---:|
+| `slot-flight` (8 in flight, 384m) | 20 | 18 | 12 | 93 | **379 ms** | 0 |
+| `three-flight` (each fork) | 12 | 10, 10, 12 | 8, 4, 8 | 3, 0, 139 | 11, 3, 21 ms | 0 |
+| `five-flight` (each fork) | 12 | 8–11 | 1–8 | 8–155 | 8–80 ms | 0 |
+
+No Hikari timeout anywhere. At 4 in flight the longest wait stays under §1's 100 ms. At 8 in flight it is 379 ms,
+which by §1's rule **reopens `pool-rule` for 8 in flight**. That run's fork spent 21 % of its time in GC, and a full
+collection stops the holders too, so the wait may come from the heap rather than the pool. No pool run was made
+at 768m.
+
+#### Memory and GC
+
+| Cell | Run's peak (GB) | Fork's RSS (max) | Containers (GB) | GC per fork |
+|---|---|---:|---:|---|
+| `slot-today` | 4.47–5.24 | 1.02–1.05 GB | 1.07–1.13 | 2.2–3.8 % |
+| `slot-flight` | 4.62–4.66 | 1.46–1.54 GB | 0.83 | 18.3–20.2 % |
+| `three-today` | 5.36–5.89 | 1.14–1.16 GB | 1.52 | 2.3–3.4 % |
+| `three-flight` | 5.00–5.14 | 1.13–1.15 GB | 0.85–0.90 | 3.5–6.6 % |
+| `five-today` | 6.90–7.05 | 1.00 GB | 1.76–1.77 | 2.2–3.6 % |
+| `five-flight` | 7.30–7.41 | 1.01–1.03 GB | 1.99–2.01 | 3.3–6.6 % |
+
+Every B stayed within its budget's figure, and no run hit an `OutOfMemoryError`. At 4 in flight a fork spends
+about the same GC seconds as one spec at a time (three forks: 6.7–7.0 s against 6.0–6.4 s), spread over a shorter
+run, hence the higher share: its heap is not the limit. At 8 in flight in one fork it is (above).
+
+**The forks' balance.** A run takes its longest fork's time, and the forks don't end together. `three-today`'s
+forks ran 274, 184 and 179 s (expected 201 each by the file), `three-flight`'s 195, 135 and 109 s, `five-today`'s
+139–213 s, `five-flight`'s 115–158 s. With specs in flight a fork takes about its serial specs' time plus the
+rest's divided by N, which the balance by summed time doesn't model: §1's `balance-serial`.
+
+#### CI's cells
+
+Dispatched by `workflow_dispatch` (#592's input), one at a time, since a commit's manual runs share one concurrency
+group. `--ref master` ran each on master as it stood at its start: `0f1634fc` (the first), `f1735992` (the next
+two), `2eb774cf` (the next six), `15f44226` (the pair after #598); 6,078–6,114 examples. Times are sbt's
+`Total time` of `test`, with `QueryPlanSpec`, as in every manual run.
+
+| Cell | Runs (s) | Median | Against `three-today` |
+|---|---|---|---:|
+| `three-today`: 3 forks | 467, 385, 419; after #598 458 | 438.5 | — |
+| 1 fork, 4 in flight | 404, 371, 505 (failed: `MonumentControllerSpec`, above); after #598 468 (passed) | 436 | −0.6 % |
+| 2 forks, 2 in flight | 352, 368, 416 | 368 | −16.1 % |
+
+CI's own spread is wide (`three-today` 385–467 s, 21 %), wider than any gain here. The spike's model expected at
+most about 10 % on CI's 4 CPU-bound cores, and the cells agree: 2 forks at 2 is the only setting below the A range,
+by one run. CI's memory isn't sampled. By the build's figures, 1 fork takes about 3.85 GB and 3 forks about 6.55 GB.
+
+#### Outcome, by §1's table
+
+- **`slot-flight`:** loses at the build's 384m heap (+14.5 %, GC 18–20 %). By §1's rule, GC above a few per cent
+  sets the fork heap for flight by its own measurement first. At 768m it is −5 %, under the 5 % rule, and only two
+  quiet runs back that figure. Its pool waited 379 ms, and the distribution failure at 8 in flight is open. **Not
+  a gain; no default from this cell.**
+- **`three-flight`:** wins at −28 %, with no failure in its runs, the pool's longest wait 21 ms and memory at
+  5.0–5.1 GB of 7.
+- **`five-flight`:** wins at −24 % in the three pairs on `0f1634fc` and −11 % in the quiet runs after #596
+  (2 A, 3 B), with no failure after #596, the pool's longest wait 80 ms and memory at 7.3–7.4 GB of 10.
+- **CI:** no gain beyond CI's own noise; its one failure is fixed in #598.
+
+**Decided 2026-12-24 (the maintainer): as recommended below** (the parallel-tests plan's §1 decisions).
+
+**Recommended to the maintainer (`flight-default`, `balance-serial`):**
+- **`flight-default`:** an unset `specs-in-flight` defaults to **4 for local runs of 3 or more forks that aren't
+  recycled** (the 7 GB and 10 GB budgets). #596 and #598, the fixes of every failure seen in flight, are merged.
+  - Memory-limited runs (`TestForks.plan`'s recycled forks, such as 3 recycled forks at `--run-gb 6` on 12 cores)
+    keep one spec at a time, whatever their forks. One fork at 8 in flight first needs its own heap (768m, above),
+    a timed A/B at that heap on a quiet host, a pool run under 100 ms, and the open distribution failure resolved:
+    diagnosed and fixed, or shown to be unrelated to specs in flight.
+  - CI keeps 3 forks, one spec at a time: its cells gain nothing beyond CI's noise.
+- **`balance-serial`:** with the default, as §1 says. The forks' spread above (up to 86 s between forks at 4 in
+  flight) is now most of what is left to gain, and it is what moved the 10 GB runs after #596.
+
 ## 13. sbt 1.13 and Scala 2.13.18: results (2026-12-18)
 
 §8 step 3's sbt update, measured as §6 E says: A and B on the new sbt against master, plus one
