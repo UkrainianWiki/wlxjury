@@ -48,11 +48,17 @@ class ImageProxyFileCheckSpec
 
   /** The controller, with an empty local cache and the files Commons has. */
   private def controller(commons: Seq[Image]): (ImageProxyController, FakeCommonsSource, CommonsFileCheck) = {
+    val (proxy, source, check, _) = withCache(commons)
+    (proxy, source, check)
+  }
+
+  /** [[controller]], and its cache. */
+  private def withCache(commons: Seq[Image])
+      : (ImageProxyController, FakeCommonsSource, CommonsFileCheck, LocalImageCacheService) = {
     val source = new FakeCommonsSource(commons.map(FakeFile(_)))
     val check = new CommonsFileCheck(source, batchWindow = 20.millis)
-    val proxy =
-      new ImageProxyController(stubControllerComponents(), new LocalImageCacheService(thumbsConfig(), system, Some(check)))
-    (proxy, source, check)
+    val cache = new LocalImageCacheService(thumbsConfig(), system, Some(check))
+    (new ImageProxyController(stubControllerComponents(), cache), source, check, cache)
   }
 
   /** The image, voted on by one juror in one round; the juror. */
@@ -250,6 +256,20 @@ class ImageProxyFileCheckSpec
       count(sql"SELECT COUNT(*) FROM images WHERE page_id = ${gone.pageId} AND deleted_at IS NOT NULL") === 1
       count(sql"SELECT COUNT(*) FROM vote WHERE page_id = ${gone.pageId}") === 0
       count(sql"SELECT COUNT(*) FROM vote_aside WHERE page_id = ${gone.pageId}") === 1
+    }
+
+    "serve it from its thumbnails on disk when Commons deleted the file: scaled from a wider one, not 404" in {
+      val gone = file("Gone")
+      val juror = store(gone)
+      val (proxy, _, check, cache) = withCache(Nil)
+      // cached at 500 only: too narrow a source for the legacy set's widest, 666, so the miss asks Wikimedia first
+      FakeWikimedia.placeCached(cache, gone, 500)
+
+      val result = proxy.serve(thumb("Gone"))(signedIn(juror))
+      val decoded = Option(ImageIO.read(new ByteArrayInputStream(contentAsBytes(result).toArray)))
+      check.stop()
+      (status(result) === OK) and (decoded.map(_.getWidth) must beSome(333)) and
+        (count(sql"SELECT COUNT(*) FROM images WHERE page_id = ${gone.pageId} AND deleted_at IS NOT NULL") === 1)
     }
 
     "redirect to Wikimedia at its next size up when Commons has the file as stored" in {

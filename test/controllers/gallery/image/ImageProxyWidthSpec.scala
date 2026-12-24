@@ -11,7 +11,8 @@ import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
 
-import java.io.ByteArrayInputStream
+import java.awt.image.BufferedImage
+import java.io.{ByteArrayInputStream, File}
 import javax.imageio.ImageIO
 
 /** The image proxy serves a stored file only at the widths the pages of either size scheme ask for
@@ -276,6 +277,23 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       (status(at333) === OK) and (decoded.map(_.getWidth) must beSome(333)) and
         (status(at666) === FOUND) and (redirectLocation(at666) must beSome(endWith(s"/500px-$goneFile.jpg"))) and
         (wikimediaRequests.isEmpty must beTrue)
+    }
+
+    "send a file deleted on Commons to its widest thumbnail on disk named as today, not to one named by an older rule" in {
+      val goneFile = titled("Gone")
+      val image = commonsImage(Unique.pageIds(1).head, goneFile).copy(width = 4000, height = 3000)
+      val juror = store(image)
+      val (controller, cache) = proxy()
+      Seq(250, 330).foreach(FakeWikimedia.placeCached(cache, image, _))
+      // read as 500 wide, but not the name the cache opens at 500: a redirect to it would come back (a loop)
+      val stray = cache.fileOnDisk(image, 330).map(f => new File(f.getParentFile, s"page1-500px-$goneFile.jpg"))
+      stray.foreach(ImageIO.write(new BufferedImage(500, 375, BufferedImage.TYPE_INT_RGB), "JPEG", _))
+      ImageJdbc.setDeleted(Seq(image.pageId))
+
+      val result = controller.serve(s"a/ab/$goneFile.jpg/333px-$goneFile.jpg")(signedIn(juror))
+      (stray.exists(_.isFile) must beTrue) and (status(result) === FOUND) and
+        (redirectLocation(result) must beSome(
+          endWith(s"/330px-$goneFile.jpg"))) and (wikimediaRequests.isEmpty must beTrue)
     }
 
     "be 404 for a file deleted on Commons with no thumbnail on disk, Wikimedia asked nothing" in {

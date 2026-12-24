@@ -277,7 +277,9 @@ class LocalImageCacheService(
   /** The widths of the image's thumbnails on disk, narrowest first, at most [[Global.maxThumbnailPx]]: from one
     * `Files.list` of its directory, not the widths either scheme lists. For a file deleted on Commons, whose
     * thumbnails can't be fetched again: what its pages may ask for (the own-gallery plan §3.5), which the proxy serves
-    * from the disk too ([[fileOnDisk]], [[scaledFromDisk]]), also before the registry is read after a start. None if
+    * from the disk too ([[fileOnDisk]], [[scaledFromDisk]]), also before the registry is read after a start. Only the
+    * files named as the cache names that width today ([[localFile]]): one named by an older rule (a TIFF's `page1-`
+    * before `lossy-page1-`, a long title's `thumbnail.jpg`) can't be opened at its width, so it is not listed. None if
     * its directory can't be read.
     */
   def widthsOnDisk(image: Image): Seq[Int] =
@@ -285,8 +287,11 @@ class LocalImageCacheService(
       Try {
         val stream = Files.list(dir.toPath)
         try
-          stream.iterator().asScala.filter(p => Files.isRegularFile(p)).flatMap(p => thumbnailPx(p.getFileName.toString))
-            .toVector
+          stream.iterator().asScala.filter(p => Files.isRegularFile(p)).flatMap { p =>
+            val name = p.getFileName.toString
+            // only a name the cache gives the width today: one of an older rule can't be opened at it
+            thumbnailPx(name).filter(px => localFile(image, px).getName == name)
+          }.toVector
         finally stream.close()
       }.getOrElse(Vector.empty)
     }.filter(_ <= Global.maxThumbnailPx).distinct.sorted
@@ -299,7 +304,8 @@ class LocalImageCacheService(
   /** A file deleted on Commons `px` wide, scaled from its thumbnails on disk alone ([[widthsOnDisk]], the own-gallery
     * plan §3.5): from the narrowest at least that wide that can be read, caching the widths a miss on it fills
     * ([[missWidths]]) no wider than that one. Wikimedia is not asked: the file is gone there. None if no thumbnail on
-    * disk is that wide, or none of those can be read.
+    * disk is that wide, or none of those can be read. Until [[initRegistry]] has read the disk after a start, a write
+    * claims a width already on disk too, so a width may be written again once, from a wider source.
     */
   def scaledFromDisk(image: Image, px: Int): Future[Option[Array[Byte]]] =
     Future {
