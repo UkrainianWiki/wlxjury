@@ -12,6 +12,7 @@ import play.api.mvc._
 import scalikejdbc.DBSession
 import services.CutPicker
 import services.GalleryService
+import services.LocalImageCacheService
 import services.imports.ContestCountries
 import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
@@ -30,6 +31,7 @@ class GalleryController @Inject() (
     blocking: BlockingExecutionContext,
     votes: VoteExecutionContext,
     tx: TxRunner,
+    cache: LocalImageCacheService,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -304,9 +306,10 @@ class GalleryController @Inject() (
       case GalleryView.Gallery if round.isBinary =>
         val (shown, pages, placeMenu, votes, withComments, badges, change) =
           (files, pager, menu, rates, commented, commentCounts, ratingChange)
+        val withDeleted = list.withDeleted(shown.map(_.pageId))
         () =>
-          Ok(RequestTiming.render(views.html.gallery(user, list, shown, pages, rounds, placeMenu, votes, withComments,
-            badges, change)))
+          Ok(RequestTiming.render(views.html.gallery(user, withDeleted, shown, pages, rounds, placeMenu, votes,
+            withComments, badges, change)))
 
       case GalleryView.Csv =>
         // the jurors, a criteria round's average columns, named in the viewer's language (U8), the list's page ids
@@ -344,8 +347,9 @@ class GalleryController @Inject() (
         val commentRounds =
           if (otherRounds.isEmpty) Map.empty[Long, Round]
           else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
+        val withDeleted = list.withDeleted(shown.map(_.pageId))
         () => {
-          Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteria),
+          Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(withDeleted, criteria),
             shown, pages, rounds, placeMenu, votes, comments, commentRounds, total, commenter, galleries, authors,
             change)))
         }
@@ -363,10 +367,12 @@ class GalleryController @Inject() (
           (asUser, files, pager, menu, rates, commented, jurors, ratingChange)
         val ranked = ranks(shown)
         val criteria = criteriaResults(list, shown)
+        val withDeleted = list.withDeleted(shown.map(_.pageId))
         () => {
           val useTable = !round.isBinary || asUserId == 0
           val showAuthor = user.canViewOrgInfo(round) && shown.exists(_.image.author.nonEmpty)
-          Ok(views.html.fileList(user, withCriteria(list, criteria), viewed, shown, ranked, juryOf, rounds, placeMenu,
+          Ok(views.html.fileList(user, withCriteria(withDeleted, criteria), viewed, shown, ranked, juryOf, rounds,
+            placeMenu,
             pages, "wiki", useTable, votes, showAuthor, criteria, withComments, change))
         }
 
@@ -384,6 +390,7 @@ class GalleryController @Inject() (
         // a criteria round's stars are per criterion, and its files' criteria averages: read
         // once for the page
         val criteria = criteriaResults(list, shown)
+        val withDeleted = list.withDeleted(shown.map(_.pageId))
         () => {
           // the by-rate gallery's ranks among all the list's files, as a file list's; none in file
           // order, which they would not follow (RoundList.ranked)
@@ -391,8 +398,9 @@ class GalleryController @Inject() (
             val index = n - 1 - pages.offset
             Option.when(index >= 0 && index < shown.size)(index -> text)
           }
-          Ok(RequestTiming.render(views.html.galleryByRate(user, withCriteria(list, criteria), shown, pages, rounds,
-            placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change)))
+          Ok(RequestTiming.render(
+            views.html.galleryByRate(user, withCriteria(withDeleted, criteria), shown, pages, rounds,
+              placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change)))
         }
     }
   }
@@ -723,7 +731,11 @@ class GalleryController @Inject() (
             )
             (files, pager, view)
           }
-        }.fold(notFoundPage(user, _), { case (files, pager, view) => Ok(views.html.contestFiles(user, files, pager, view)) })
+        }.fold(notFoundPage(user, _),
+          { case (files, pager, view) =>
+            // the deleted files' widths on disk, after the read: a directory listed per deleted file on the page
+            Ok(views.html.contestFiles(user, files, pager, view.copy(onDisk = cache.widthsOnDiskOfDeleted(files))))
+          })
     }
 
   /** The regions of a contest files page's list (without its region), with the list's files in
@@ -826,8 +838,11 @@ class GalleryController @Inject() (
             if (index < 0) Redirect(view.pageUrl(1))
             else {
               val following = read.drop(index + 1).take(Neighbourhood.Following)
+              // the deleted files' widths on disk, the file's and its strip's, after the read
+              val shown = view.copy(onDisk = cache.widthsOnDiskOfDeleted(files.lift(index).toSeq ++ following))
               Ok(
-                views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index), monument))
+                views.html.large.contestFile(user, shown, files, index, following, Pager.pageOf(offset + index),
+                  monument))
             }
           })
     }
@@ -927,14 +942,45 @@ final case class ContestFilesView(
     // RoundReviewController.backOf): its way back to the list leads there; its previous, next and comment form keep it
     back: Option[String] = None,
     // the contest's thumbnail size scheme (ContestJuryJdbc.thumbSizes), which the page's thumbnails take, but a deleted
-    // file's: those of the legacy scheme, which its cache keeps
-    thumbSizes: ThumbSizes = ThumbSizes.Legacy
+    // file's: those on disk (onDisk)
+    thumbSizes: ThumbSizes = ThumbSizes.Legacy,
+    // the widths on disk of the files deleted on Commons the page shows (LocalImageCacheService.widthsOnDisk), by page
+    // id: their thumbnails can't be fetched again, so the page asks for those only
+    onDisk: Map[Long, Seq[Int]] = Map.empty
 ) {
 
-  /** The scheme of the file's thumbnails: the contest's ([[thumbSizes]]), the legacy one for a file deleted on
-    * Commons, whose cache keeps those.
+  /** The file's thumbnail shown `shownPx` wide: at the contest's scheme ([[thumbSizes]]), with `scheme`; a file deleted
+    * on Commons at one of its widths on disk ([[LocalImageCacheService.cachedPx]]), else (none) at the legacy scheme's,
+    * as before the schemes, which fails to load and shows its box.
     */
-  def thumbSizesOf(deleted: Boolean): ThumbSizes = if (deleted) ThumbSizes.Legacy else thumbSizes
+  private def src(file: ImageJdbc.StoredFile, shownPx: Int)(scheme: ThumbSizes => String): String =
+    if (file.deletedAt.isEmpty) scheme(thumbSizes)
+    else LocalImageCacheService.cachedPx(shownPx, onDisk.getOrElse(file.image.pageId, Nil))
+      .fold(scheme(ThumbSizes.Legacy))(Global.resizeToPx(file.image, _))
+
+  /** The file's tile in the gallery, [[Global.gallerySizeY]] high ([[src]]). */
+  def gallerySrc(file: ImageJdbc.StoredFile): String =
+    src(file, file.image.resizeTo(Global.gallerySizeY))(Global.resizeTo(file.image, Global.gallerySizeY, _))
+
+  /** The file's thumbnail in the large view's strip ([[src]]). */
+  def stripSrc(file: ImageJdbc.StoredFile): String =
+    src(file, file.image.resizeTo(Global.thumbSizeX, Global.thumbSizeY))(
+      Global.resizeTo(file.image, Global.thumbSizeX, Global.thumbSizeY, _))
+
+  /** The `srcset` of the file's thumbnail in the large view's strip: at the contest's scheme, a deleted file's of its
+    * widths on disk ([[LocalImageCacheService.cachedSrcSet]]).
+    */
+  def stripSrcSet(file: ImageJdbc.StoredFile): String =
+    if (file.deletedAt.isEmpty) Global.srcSet(file.image, Global.thumbSizeX, Global.thumbSizeY, thumbSizes)
+    else LocalImageCacheService.cachedSrcSet(file.image, Global.thumbSizeX, Global.thumbSizeY,
+      onDisk.getOrElse(file.image.pageId, Nil))
+
+  /** A file deleted on Commons in the large view: its widest thumbnail on disk, its width and url. None if there is
+    * none (a grey box), or the file isn't deleted.
+    */
+  def largestCached(file: ImageJdbc.StoredFile): Option[(Int, String)] =
+    file.deletedAt.flatMap(_ => onDisk.getOrElse(file.image.pageId, Nil).lastOption)
+      .map(px => px -> Global.resizeToPx(file.image, px))
 
   /** The page is a round's review ([[RoundReviewController]]), not the contest's files. */
   def review: Boolean = reviewStatus.isDefined && round.isDefined

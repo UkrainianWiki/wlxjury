@@ -100,6 +100,7 @@
 0.2	controllers.gallery.comments.CommentsReportDbSpec
 1.0	controllers.gallery.comments.CommentsReportSpec
 1.1	controllers.gallery.comments.JurorCommentsReportSpec
+0.4	controllers.gallery.image.DeletedFilePagesSpec
 0.6	controllers.gallery.image.ImageProxyControllerSpec
 3.7	controllers.gallery.image.ImageProxyFileCheckSpec
 2.1	controllers.gallery.image.ImageProxyWidthSpec
@@ -427,6 +428,7 @@
 6.5	services.distribution.source.SourcePreviewSpec
 0.0	services.images.ChangedImagesSpec
 0.5	services.images.CleanupDeletedFilesSpec
+0.4	services.images.DeletedFileThumbsSpec
 0.1	services.images.DownloadSizesSpec
 2.3	services.images.LocalImageCacheCleanupSpec
 0.7	services.images.LocalImageCacheFileCheckSpec

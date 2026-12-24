@@ -11,6 +11,10 @@ import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
 
+import java.awt.image.BufferedImage
+import java.io.{ByteArrayInputStream, File}
+import javax.imageio.ImageIO
+
 /** The image proxy serves a stored file only at the widths the pages of either size scheme ask for
   * ([[LocalImageCacheService.servedWidths]]), or at a width on disk; another width is redirected to the nearest of
   * them, not scaled again on every request (P5). Wikimedia is a local server ([[FakeWikimedia]]).
@@ -81,12 +85,12 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
         Option.when(url.startsWith("/wikipedia/commons/thumb/"))(url.substring(url.lastIndexOf('/') + 1))
           .flatMap(LocalImageCacheService.thumbnailPx)
       forall(files) { file =>
+        // a file deleted on Commons is asked for at its widths on disk, which are served as they are
         def boxes(x: Int, y: Int) = Seq(Global.resizeTo(file, x, y)) ++
-          Global.srcSet(file, x, y).split(", ").map(_.split(" ").head) ++
-          Global.cachedSrcSet(file, x, y).split(", ").filter(_.nonEmpty).map(_.split(" ").head)
+          Global.srcSet(file, x, y).split(", ").map(_.split(" ").head)
         val urls = boxes(Global.gallerySizeX, Global.gallerySizeY) ++ boxes(Global.thumbSizeX, Global.thumbSizeY) ++
           Seq(1.0, 1.5, 2.0).map(f => Global.resizeTo(file, (Global.gallerySizeY * f).toInt)) ++
-          Global.largestCachedThumbnail(file) ++ Global.largeImage(file).fallback
+          Global.largeImage(file).fallback
         val widths = urls.flatMap(proxied)
         widths must not(beEmpty)
         LocalImageCacheService.servedWidths(file) must containAllOf(widths.distinct)
@@ -254,6 +258,53 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
             w < file.width && Global.wikimediaSteps.contains(w))
         }
       }
+    }
+
+    "serve a file deleted on Commons, cached at the standard widths only, at a round list's legacy widths: scaled from the narrowest wider on disk, else sent to the widest, Wikimedia asked nothing" in {
+      // a 4000 × 3000 file of a standard contest, cached at 250, 330 and 500, then deleted; a finished round's lists
+      // ask for it at the legacy widths (333 at 1x, 666 at 2x)
+      val goneFile = titled("Gone")
+      val image = commonsImage(Unique.pageIds(1).head, goneFile).copy(width = 4000, height = 3000)
+      val juror = store(image)
+      val (controller, cache) = proxy()
+      Seq(250, 330, 500).foreach(FakeWikimedia.placeCached(cache, image, _))
+      ImageJdbc.setDeleted(Seq(image.pageId))
+      def ask(px: Int) = controller.serve(s"a/ab/$goneFile.jpg/${px}px-$goneFile.jpg")(signedIn(juror))
+
+      val at333 = ask(333)
+      val decoded = Option(ImageIO.read(new ByteArrayInputStream(contentAsBytes(at333).toArray)))
+      val at666 = ask(666)
+      (status(at333) === OK) and (decoded.map(_.getWidth) must beSome(333)) and
+        (status(at666) === FOUND) and (redirectLocation(at666) must beSome(endWith(s"/500px-$goneFile.jpg"))) and
+        (wikimediaRequests.isEmpty must beTrue)
+    }
+
+    "send a file deleted on Commons to its widest thumbnail on disk named as today, not to one named by an older rule" in {
+      val goneFile = titled("Gone")
+      val image = commonsImage(Unique.pageIds(1).head, goneFile).copy(width = 4000, height = 3000)
+      val juror = store(image)
+      val (controller, cache) = proxy()
+      Seq(250, 330).foreach(FakeWikimedia.placeCached(cache, image, _))
+      // read as 500 wide, but not the name the cache opens at 500: a redirect to it would come back (a loop)
+      val stray = cache.fileOnDisk(image, 330).map(f => new File(f.getParentFile, s"page1-500px-$goneFile.jpg"))
+      stray.foreach(ImageIO.write(new BufferedImage(500, 375, BufferedImage.TYPE_INT_RGB), "JPEG", _))
+      ImageJdbc.setDeleted(Seq(image.pageId))
+
+      val result = controller.serve(s"a/ab/$goneFile.jpg/333px-$goneFile.jpg")(signedIn(juror))
+      (stray.exists(_.isFile) must beTrue) and (status(result) === FOUND) and
+        (redirectLocation(result) must beSome(
+          endWith(s"/330px-$goneFile.jpg"))) and (wikimediaRequests.isEmpty must beTrue)
+    }
+
+    "be 404 for a file deleted on Commons with no thumbnail on disk, Wikimedia asked nothing" in {
+      val goneFile = titled("Gone")
+      val image = file(goneFile)
+      val juror = store(image)
+      val (controller, _) = proxy()
+      ImageJdbc.setDeleted(Seq(image.pageId))
+
+      (status(controller.serve(s"a/ab/$goneFile.jpg/333px-$goneFile.jpg")(signedIn(juror))) === NOT_FOUND) and
+        (wikimediaRequests.isEmpty must beTrue)
     }
 
     "be 404 with a trailing slash, as its last segment isn't a thumbnail's name" in {

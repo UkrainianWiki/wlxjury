@@ -56,8 +56,8 @@ class ImageJdbcSpec extends ScopedRollbackDbSpec {
       ImageJdbc.recordRename(s"File:$current", p2) // a later upload took the name over
       ImageJdbc.recordRename(s"File:$former", p2)
 
-      ImageJdbc.findForThumbnail(current).map { case (i, direct) => (i.pageId, direct) } must beSome((p1, true))
-      ImageJdbc.findForThumbnail(former).map { case (i, direct) => (i.pageId, direct) } must beSome((p2, false))
+      ImageJdbc.findForThumbnail(current).map(f => (f.image.pageId, f.direct, f.deleted)) must beSome((p1, true, false))
+      ImageJdbc.findForThumbnail(former).map(f => (f.image.pageId, f.direct, f.deleted)) must beSome((p2, false, false))
       ImageJdbc.findForThumbnail(named("Unknown")) must beNone
     }
 
@@ -68,8 +68,8 @@ class ImageJdbcSpec extends ScopedRollbackDbSpec {
       ImageJdbc.setDeleted(Seq(p1, p2)) // the third is a later upload under the second's name
 
       ImageJdbc.findByFilename(gone) must beNone
-      ImageJdbc.findForThumbnail(gone).map { case (i, direct) => (i.pageId, direct) } must beSome((p1, true))
-      ImageJdbc.findForThumbnail(reused).map(_._1.pageId) must beSome(p3)
+      ImageJdbc.findForThumbnail(gone).map(f => (f.image.pageId, f.direct, f.deleted)) must beSome((p1, true, true))
+      ImageJdbc.findForThumbnail(reused).map(_.image.pageId) must beSome(p3)
     }
 
     "tell former names apart by case, as Commons does" in new AutoRollbackDb {
@@ -80,8 +80,8 @@ class ImageJdbcSpec extends ScopedRollbackDbSpec {
       ImageJdbc.recordRename(s"File:Foo bar $n.jpg", p1)
       ImageJdbc.recordRename(s"File:Foo Bar $n.jpg", p2)
 
-      ImageJdbc.findForThumbnail(s"Foo bar $n.jpg").map(_._1.pageId) must beSome(p1)
-      ImageJdbc.findForThumbnail(s"Foo Bar $n.jpg").map(_._1.pageId) must beSome(p2)
+      ImageJdbc.findForThumbnail(s"Foo bar $n.jpg").map(_.image.pageId) must beSome(p1)
+      ImageJdbc.findForThumbnail(s"Foo Bar $n.jpg").map(_.image.pageId) must beSome(p2)
     }
   }
 }

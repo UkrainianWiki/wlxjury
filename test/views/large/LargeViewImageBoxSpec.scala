@@ -70,8 +70,9 @@ class LargeViewImageBoxSpec extends Specification {
     }
 
     "give a deleted file's cached thumbnail the box of its width" in {
-      // the cache's widest thumbnail of a 4000 × 3000 file: 500 px tall, 666 wide
-      val doc = Jsoup.parse(contestFile(middle, sizes = landscape, deleted = Set(middle)))
+      // the widest thumbnail on disk of a 4000 × 3000 file: 666 wide, 500 px tall
+      val doc = Jsoup.parse(contestFile(middle, sizes = landscape, deleted = Set(middle),
+        onDisk = Map(middle -> Seq(330, 500, 666))))
       (img(doc).attr("src") must contain("/666px-")) and (box(doc) must beSome(("666", "500")))
     }
 

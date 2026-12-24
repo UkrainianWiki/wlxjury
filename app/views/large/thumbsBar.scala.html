@@ -24,8 +24,8 @@
                 @* loading/decoding: the strip is long; its box is fixed, width/height keep the image's own size from jumping *@
                 <img class="cropped" loading="lazy" decoding="async" alt="@if(file.image.isVideo) {@Messages("video"): }@file.title"
                 @for((width, height) <- Global.thumbBox(file.image, Global.thumbSizeX, Global.thumbSizeY)) {width="@width" height="@height"}
-                src="@Global.resizeTo(file.image, Global.thumbSizeX, Global.thumbSizeY, list.thumbSizes)"
-                srcset="@Global.srcSet(file.image, Global.thumbSizeX, Global.thumbSizeY, list.thumbSizes)">
+                src="@Global.resizeTo(file.image, Global.thumbSizeX, Global.thumbSizeY, list.thumbSizesOf(file.pageId))"
+                srcset="@Global.srcSet(file.image, Global.thumbSizeX, Global.thumbSizeY, list.thumbSizesOf(file.pageId))">
                 @if(file.image.isVideo) {@snippets.videoMark()}
             </a>
         </div>

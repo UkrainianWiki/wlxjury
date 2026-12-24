@@ -97,12 +97,29 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "ask for a file deleted on Commons at the legacy widths, which its cache keeps" in {
+    "ask for a file deleted on Commons at the legacy widths in a finished round's lists and its large view's strip" in {
       testDbApp { app =>
-        val (c, _) = standardContest()
-        ImageJdbc.setDeleted(Seq(1000L * c.id + 1))
-        val seen = widths(app, c.admin, c.id, s"/contest/${c.id}/files?deleted=true", "#gallery img")
-        (seen must not(beEmpty)) and (seen.toSet.intersect(Standard) must beEmpty)
+        val c = phaseContest()
+        ContestJuryJdbc.setThumbSizes(c.id, ThumbSizes.Standard)
+        // a finished round keeps a deleted file's votes, so its lists still show it
+        val round = roundIn(c, Phase.Stopped)
+        val (first, pageId) = (1000L * c.id + 1, 1000L * c.id + 2)
+        TestData.addComment(c.jurors.head, round, pageId, "a comment")
+        ImageJdbc.setDeleted(Seq(pageId))
+        val title = ImageJdbc.findById(pageId).fold("")(_.title)
+        // all the jurors' lists, as its admin views a finished round's
+        val lists = s"round/${round.getId}/user/0"
+        def seen(path: String, selector: String) = widths(app, c.admin, c.id, path, selector)
+        val pages = Map(
+          "gallery" -> seen(s"/gallery/$lists/page/1", s"""#gallery img[alt*="$title"]"""),
+          "by rate" -> seen(s"/byrate/$lists/page/1", s"""li[id="$pageId"] img"""),
+          "comments" -> seen(s"/comments/$lists/page/1", s"""article[id="$pageId"] img"""),
+          "strip" -> seen(s"/large/$lists/pageid/$first", s"""ul.gallery a[href*="/$pageId"] img""")
+        )
+        val others = seen(s"/byrate/$lists/page/1", s"""li:not([id="$pageId"]) img""")
+        // the legacy scheme's widths, none of the standard set's own; the pages that don't show it or ask otherwise
+        (pages.filter { case (_, asked) => asked.isEmpty || asked.toSet.intersect(Standard - 500).nonEmpty } must
+          beEmpty) and standardOnly(others)
       }
     }
 

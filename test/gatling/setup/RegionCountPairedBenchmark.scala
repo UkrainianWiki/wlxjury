@@ -13,7 +13,7 @@ import play.api.mvc.ControllerComponents
 import play.api.test.Helpers.writeableOf_AnyContentAsEmpty
 import play.api.test.{FakeRequest, Helpers}
 import scalikejdbc.{AutoSession, DBSession, SQL}
-import services.GalleryService
+import services.{GalleryService, LocalImageCacheService}
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
@@ -120,7 +120,7 @@ object RegionCountPairedBenchmark {
     def controller(mode: String) = new GalleryController(injector.instanceOf[GalleryService],
       injector.instanceOf[ControllerComponents], injector.instanceOf[BlockingExecutionContext],
       injector.instanceOf[VoteExecutionContext], injector.instanceOf[TxRunner],
-      Configuration("gallery.regionCounts" -> mode))
+      injector.instanceOf[LocalImageCacheService], Configuration("gallery.regionCounts" -> mode))
     val off = controller("off")
     val on = controller("all")
 

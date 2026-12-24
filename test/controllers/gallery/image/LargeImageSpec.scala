@@ -15,7 +15,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import play.filters.csrf.CSRF
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
-import services.GalleryService
+import services.{GalleryService, LocalImageCacheService}
 import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, CsrfTestApp, TestBlocking}
@@ -847,7 +847,8 @@ class LargeImageSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val (roundA, _, juror1, juror2, _, _, _, _, _, images) = setUpContests()
         val gallery = new GalleryController(galleryService, Helpers.stubControllerComponents(),
-          new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner)
+          new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner,
+          app.injector.instanceOf[LocalImageCacheService])
 
         val galleryStatus = status(call(gallery.list(juror1.getId, 1, "all", roundA.getId),
           FakeRequest(GET, s"/gallery/round/${roundA.getId}/user/${juror1.getId}/page/1")
@@ -1136,7 +1137,8 @@ class LargeImageSpec extends AppDbSpec {
 
     def gallery(app: Application) =
       new GalleryController(galleryService, Helpers.stubControllerComponents(),
-        new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner)
+        new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner,
+        app.injector.instanceOf[LocalImageCacheService])
 
     def back(app: Application, pageId: Long, query: String = "") = {
       implicit val materializer: Materializer = app.materializer

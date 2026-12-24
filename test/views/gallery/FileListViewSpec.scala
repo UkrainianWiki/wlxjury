@@ -4,7 +4,7 @@ package gallery
 import controllers.KOATUU
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
 import db.scalikejdbc.User
-import org.intracer.wmua.{Image, ImageWithRating, Vote}
+import org.intracer.wmua.{Image, ImageWithRating, ThumbSizes, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Comment, Document}
 import play.api.i18n.Messages
@@ -107,6 +107,24 @@ class FileListViewSpec extends AppSpec {
         (copy.child(1).hasClass("wlx-votes-legend") must beTrue) and
         (copy.child(1).text must_== "selected rejected · unrated filelist.legend.not.assigned") and
         (copy.child(1).select("[aria-hidden=true]").size must_== 3)
+    }
+
+    "give its html output's thumbnails the contest's scheme, a file deleted on Commons the legacy one" in {
+      // 2000 × 1000 files in the 300 × 250 box: 300 wide in the legacy scheme, 330 in the standard one
+      val shown = Seq(301L, 302L).map { pageId =>
+        ImageWithRating(
+          Image(pageId = pageId, title = s"File:Image $pageId.jpg",
+            url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image_$pageId.jpg"), width = 2000,
+            height = 1000),
+          votes = Nil)
+      }
+      val list = RoundList(round, 0L, view = GalleryView.FileList, thumbSizes = ThumbSizes.Standard, deleted = Set(302L))
+      val text = Jsoup.parse(contentAsString(views.html.fileList(juror, list, null, shown, Seq("1", "2"), jurors, Nil,
+        None, Pager(1, 2, RoundList.FileListPageSize), "html", false,
+        new RateDistribution(Map.empty))))
+        .text
+      (text must contain("/330px-Image_301.jpg")) and (text must contain("/300px-Image_302.jpg")) and
+        (text must not(contain("/300px-Image_301.jpg")))
     }
 
     "show a juror's own list without the legend" in {

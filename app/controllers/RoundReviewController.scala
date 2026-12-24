@@ -42,7 +42,7 @@ import services.distribution.{RoundSourceSnapshot, RoundStartBlock, UploadTally}
 import services.jobs.{Job, JobJdbc}
 import services.places.{Place, PlaceScheme}
 import services.{CriteriaSwitch, RoundLineage}
-import services.{GalleryService, RoundService}
+import services.{GalleryService, LocalImageCacheService, RoundService}
 import views.{Plural, RoundLabel}
 
 import javax.inject.Inject
@@ -85,7 +85,8 @@ class RoundReviewController @Inject() (
     criteriaSwitch: CriteriaSwitch,
     rebalance: RoundRebalanceService,
     galleryService: GalleryService,
-    tx: TxRunner
+    tx: TxRunner,
+    cache: LocalImageCacheService
 ) extends Secured(cc)
     with I18nSupport {
 
@@ -338,7 +339,9 @@ class RoundReviewController @Inject() (
                         repair = read.repair
                       )
                       Secured.switchingContest(sessionUser, user)(
-                        Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
+                        // the deleted files' widths on disk, after the read
+                        Ok(views.html.contestFiles(user, files, pager,
+                          view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), Some(summary))))
                     })
                 })
           }
@@ -431,7 +434,10 @@ class RoundReviewController @Inject() (
                 shown.fold(Redirect(view.listUrl(1))) { case (monument, comments, commentRounds, takesComment) =>
                   val following = read.drop(index + 1).take(Neighbourhood.Following)
                   Secured.switchingContest(sessionUser, user)(
-                    Ok(views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index),
+                    Ok(views.html.large.contestFile(user,
+                      // the deleted files' widths on disk, the file's and its strip's, after the read
+                      view.copy(onDisk = cache.widthsOnDiskOfDeleted(files.lift(index).toSeq ++ following)), files,
+                      index, following, Pager.pageOf(offset + index),
                       monument,
                       // the form where the comment's POST takes it now (ImageDiscussionController.takesComment): a round in
                       // review for its staff; a round given out while open, for a file in it (not a disqualified or a deleted one)
