@@ -3028,6 +3028,7 @@ job.title.monument.lists = Updating the monument lists of {0}
 job.title.first.uploads = Checking first uploads
 job.title.authors.normalize = Normalizing the stored authors
 job.title.thumbs.switch = Switching the thumbnails to standard sizes
+job.title.thumbs.prefetch = Preparing the jurors'' thumbnails of round {0}
 job.title.reuse.scan = Scanning contests for reuse
 job.title.import.monument.ids = Updating the monument ids of the files from {0}
 job.title.import.listed = Importing {0,choice,1#1 listed file|1<{0,number,integer} listed files}

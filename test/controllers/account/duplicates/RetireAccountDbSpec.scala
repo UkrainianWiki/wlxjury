@@ -9,7 +9,7 @@ import scalikejdbc._
 import services.AccountRetirement._
 import services.distribution.RoundDistributionHandler
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
-import services.jobs.JobError
+import services.jobs.{JobError, JobScheduler}
 import services.{AccountRetirement, ScreenProfiles, TestRoundServices}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
@@ -113,7 +113,9 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport with SerialGrou
       val other = person("Other", Unique.email("other"), contest.id)
       Seq(juror, other).foreach(u => ScreenProfileJdbc.save(u.getId, ScreenProfile(2, "laptop")))
       val retire = AccountRetirement.retire(root, juror.getId, contest.id, None)
-      val reported = new ScreenProfiles(PoolTxRunner).report(juror.getId, ScreenProfile(3, "phone"))
+      val reported = new ScreenProfiles(PoolTxRunner,
+        new JobScheduler(Nil, JobScheduler.Settings(mode = JobScheduler.Mode.Inline))).report(juror.getId,
+        ScreenProfile(3, "phone"))
       (retire.isRight must beTrue) and (retired(juror) must beTrue) and (ScreenProfileJdbc.find(
         juror.getId) must beNone) and
         (reported must beFalse) and (ScreenProfileJdbc.find(other.getId) must beSome(ScreenProfile(2, "laptop")))

@@ -259,7 +259,13 @@ scheme. "Switch to standard sizes" is a job (`contest_thumb_switch`): 50 files a
 `rate-per-second` (Commons files only, as the cost counts them); a step's fill that outlasts its 10 minutes is stopped
 (a kill switch), so a Retry's fill is the only one downloading (a file re-uploaded on Commons still loses its old
 thumbnails then, the check having stored its new size); its page counts the cost from the in-memory registry (no disk access), reading the contest's files
-once (38k rows on the fixture), on the blocking pool. `MaxAllowedPx`
+once (38k rows on the fixture), on the blocking pool. The paced prefetch of jurors' thumbnails is a job too
+(`thumb_prefetch`, queued as a distribution, a juror's add, a reassign or a raise of the jurors per file ends, and by a
+juror's first screen profile): 50 of the round's files a step by `round_image`'s key, those given to its jurors, at the
+widths their density classes need (960, or 1280 for a panorama, beside the standard set), filled as the switch's,
+stopped as its; the fills of both share one lane (`LocalImageCacheService.fill`: the next starts once the one before has
+ended, a stopped one's download under way included) and the kind runs one step at a time over all contests, so they
+download at most `rate-per-second` together. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest

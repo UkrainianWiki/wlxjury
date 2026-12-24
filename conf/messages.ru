@@ -2989,6 +2989,7 @@ job.title.monument.lists = Обновление списков памятник�
 job.title.first.uploads = Проверка первых загрузок
 job.title.authors.normalize = Нормализация сохранённых авторов
 job.title.thumbs.switch = Переход миниатюр на стандартные размеры
+job.title.thumbs.prefetch = Подготовка миниатюр членов жюри раунда {0}
 job.title.reuse.scan = Поиск повторного использования в конкурсах
 job.title.import.monument.ids = Обновление идентификаторов памятников у файлов из {0}
 job.title.import.listed = Импорт файлов из списка: {0,number,integer}

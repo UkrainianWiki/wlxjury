@@ -2,7 +2,7 @@ package db.scalikejdbc
 
 import db.RoundRepo
 import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryRule, HasId, RejectedMode, Vote}
+import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryRule, HasId, RejectedMode, ThumbSizes, Vote}
 import play.api.libs.json.JsBoolean
 import scalikejdbc._
 import scalikejdbc.orm.{CRUDMapper, JoinTable}
@@ -774,6 +774,18 @@ object Round extends RoundRepo with CRUDMapper[Round] {
             JOIN round_user ru ON ru.round_id = r.id AND ru.user_id = $userId AND ru.active = TRUE
             WHERE r.contest_id IN (${contestIds.distinct}) AND ${openOrPausedCond(sqls"r")} AND r.distributing = FALSE"""
         .map(_.long(1)).list().toSet
+
+  /** The rounds open to the user as a juror in any contest, as [[contestsWithOpenRound]] takes them (active or paused,
+    * not being distributed, an active round_user row of the user), in the contests of the standard thumbnail sizes
+    * (`contest_jury.thumb_sizes`, as stored): (round id, contest id), by round id. One query; the paced prefetch's
+    * queue on a juror's first screen profile ([[services.ScreenProfiles.report]]).
+    */
+  def openStandardOfJuror(userId: Long)(implicit session: DBSession): Seq[(Long, Long)] =
+    sql"""SELECT r.id, r.contest_id FROM round r
+          JOIN round_user ru ON ru.round_id = r.id AND ru.user_id = $userId AND ru.active = TRUE
+          JOIN contest_jury c ON c.id = r.contest_id AND c.thumb_sizes = ${ThumbSizes.Standard.key}
+          WHERE ${openOrPausedCond(sqls"r")} AND r.distributing = FALSE ORDER BY r.id"""
+      .map(rs => rs.long(1) -> rs.long(2)).list()
 
   /** The user's rounds as a juror in their current contest: active or paused for a rebalance
     * ([[pausedCond]]), not being distributed, with an active round_user row of the user.

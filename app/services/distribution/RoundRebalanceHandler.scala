@@ -6,6 +6,7 @@ import org.intracer.wmua.cmd.DistributeImages
 import play.api.libs.json._
 import play.api.{Configuration, Logger, Logging}
 import scalikejdbc._
+import services.ThumbPrefetchHandler
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
@@ -488,7 +489,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
                 RoundChanges.ended(RoundChanges.Outcome.Finished,
                   Json.obj("juror" -> jurorId) ++
                     (if (st.checks.recounted) Json.obj() else Json.obj("files" -> st.filesGiven))))
-          StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st))
+          // the juror's thumbnails at their screen's sizes, paced, once it was given files
+          val prefetch =
+            if (st.filesGiven > 0) ThumbPrefetchHandler.followUp(round, Seq(jurorId), job) else None
+          StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st), prefetch)
         }
 
       case other => throw new IllegalStateException(s"Job ${job.id}: unknown phase $other")
@@ -937,7 +941,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
                       (if (st.checks.recounted) Json.obj()
                        else if (shares) Json.obj("moved" -> (st.moved + st.asideMoved), "waiting" -> st.waiting)
                        else Json.obj("removed" -> (st.removed + st.asideRemoved)))))
-            StepResult.Done(Json.toJsObject(done), reassignProgress(done))
+            // the receivers' thumbnails at their screens' sizes, paced
+            val receiving = (st.given.keySet ++ st.asideGiven.keySet).toSeq.flatMap(_.toLongOption).sorted
+            StepResult.Done(Json.toJsObject(done), reassignProgress(done),
+              ThumbPrefetchHandler.followUp(round, receiving, job))
           }
         }
 
@@ -1173,7 +1180,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         s"roundId=$roundId from=${quorumFrom(job)} to=$to added=${done.added} removed=${done.removed} " +
         s"above=${done.above} short=${done.short} jobId=${job.id} state=done"
       ctx.afterCommit(adminLog.info(line))
-      StepResult.Done(Json.toJsObject(done), quorumProgress(done))
+      // the jurors' thumbnails at their screens' sizes, paced, once it gave files out
+      val prefetch =
+        if (done.added > 0) ThumbPrefetchHandler.followUp(round, RoundUser.activeJurors(roundId).map(_.userId), job)
+        else None
+      StepResult.Done(Json.toJsObject(done), quorumProgress(done), prefetch)
     }
   }
 

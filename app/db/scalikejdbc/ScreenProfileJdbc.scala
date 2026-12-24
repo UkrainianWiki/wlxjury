@@ -15,6 +15,16 @@ object ScreenProfileJdbc {
       .single()
       .flatten
 
+  /** The profiles of those of the accounts `userIds` that reported one, by account id, in one query. */
+  def findAll(userIds: Seq[Long])(implicit session: DBSession): Map[Long, ScreenProfile] =
+    if (userIds.isEmpty) Map.empty
+    else
+      sql"SELECT user_id, density, width FROM screen_profile WHERE user_id IN (${userIds.distinct})"
+        .map(rs => ScreenProfile.parse(rs.int("density").toString, rs.string("width")).map(rs.long("user_id") -> _))
+        .list()
+        .flatten
+        .toMap
+
   /** Stores the account's profile, in the caller's session: inserted, or its row's values replaced. */
   def save(userId: Long, profile: ScreenProfile)(implicit session: DBSession): Unit = {
     sql"""INSERT INTO screen_profile (user_id, density, width) VALUES ($userId, ${profile.density}, ${profile.width})

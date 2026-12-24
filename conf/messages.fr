@@ -3012,6 +3012,7 @@ job.title.monument.lists = Mise à jour des listes de monuments de {0}
 job.title.first.uploads = Vérification des premiers téléversements
 job.title.authors.normalize = Normalisation des auteurs enregistrés
 job.title.thumbs.switch = Passage des vignettes aux tailles standard
+job.title.thumbs.prefetch = Préparation des vignettes des jurés du tour {0}
 job.title.reuse.scan = Recherche de réutilisations dans les concours
 job.title.import.monument.ids = Mise à jour des identifiants de monuments des fichiers de {0}
 job.title.import.listed = Importation de {0,choice,1#1 fichier listé|1<{0,number,integer} fichiers listés}

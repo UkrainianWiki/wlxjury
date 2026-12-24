@@ -26,7 +26,7 @@ import javax.imageio.{ImageIO, ImageTypeSpecifier}
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.blocking
 import scala.concurrent.duration._
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 import scala.util.{Failure, Random, Success, Try}
@@ -568,36 +568,46 @@ class LocalImageCacheService(
       }
     }
 
-  /** Fills the standard set of each of `images` that lacks one ([[downloadAndResize]] with [[ThumbSizes.Standard]]),
+  /** Fills the standard set of each of `images` that lacks one ([[fill]] of [[filledWidths]] in
+    * [[ThumbSizes.Standard]]): the switch's steps ([[services.ThumbSwitchHandler]]).
+    */
+  def fillStandard(images: Seq[Image], logLabel: String): FillRun =
+    fill(images, filledWidths(_, ThumbSizes.Standard), logLabel)
+
+  /** Fills the widths `widthsOf` gives each of `images` (narrowest first, each narrower than the file), those it lacks,
     * once the registry is read: of the files [[switchCost]] counts (a Commons file of known size), those with a cached
     * width wide enough first, scaled here, then the others downloaded, at most [[ratePerSec]] a second, as a "Download
     * images locally" run. A file whose thumbnail Wikimedia doesn't have is checked on Commons as that run checks it
     * ([[afterFailedDownload]]): a renamed one filled under its new name, a deleted one marked so; any other failure
-    * is counted, not thrown, and logged with `logLabel` (the job's ids). The switch's steps
-    * ([[services.ThumbSwitchHandler]]).
+    * is counted, not thrown, and logged with `logLabel` (the job's ids). The switch's steps and the paced prefetch's
+    * ([[services.ThumbSwitchHandler]], [[services.ThumbPrefetchHandler]]).
+    *
+    * One fill runs at a time, over all its callers ([[fillLane]]): the next starts once the one before has ended, a
+    * stopped one's download under way included, so that the fills together download at most [[ratePerSec]] a second.
     *
     * @return the run: its counts once it ends, and its [[FillRun.stop]], which ends it at the next file (a download
     *         under way finishes): a step that gives up on it stops it, so that a retried step's run is the only one
     *         asking Wikimedia
     */
-  def fillStandard(images: Seq[Image], logLabel: String): FillRun = {
-    val switch = KillSwitches.shared("fill-standard")
+  def fill(images: Seq[Image], widthsOf: Image => Seq[Int], logLabel: String): FillRun = {
+    val switch = KillSwitches.shared("fill")
     val stopped = new AtomicBoolean(false)
     val isStopped = () => stopped.get
-    val done = registryReady.flatMap { _ =>
+    val ended = Promise[Unit]()
+    val before = fillLane.getAndSet(ended.future)
+    val done = before.flatMap(_ => registryReady).flatMap { _ =>
       val fillable = images.filter(i => downloadable(i) && CommonsFileCheck.isCommonsFile(i))
-      val toFill = fillable.filterNot(allSizesCached(_, ThumbSizes.Standard))
-      val (local, remote) =
-        toFill.partition(image => localSourceFile(image, filledWidths(image, ThumbSizes.Standard)).isDefined)
+      val toFill = fillable.filterNot(i => allCached(i, widthsOf(i)))
+      val (local, remote) = toFill.partition(image => localSourceFile(image, widthsOf(image)).isDefined)
       val (scaled, downloaded) = (new AtomicInteger, new AtomicInteger)
       val failures = new FailureCounts
       Source(local.map(_ -> scaled))
         .concat(Source(remote.map(_ -> downloaded)).throttle(ratePerSec, 1.second))
         .via(switch.flow)
         .mapAsyncUnordered(parallelism) { case (image, counter) =>
-          downloadAndResize(image, ThumbSizes.Standard, isStopped).map(_ => counter.incrementAndGet(): Unit)
+          downloadAndResizeTo(image, widthsOf(image), isStopped).map(_ => counter.incrementAndGet(): Unit)
             .recoverWith { case NonFatal(ex) =>
-              afterFailedDownload(image, ThumbSizes.Standard, ex, failures, Some(logLabel), isStopped)
+              afterFailedDownload(image, widthsOf, ex, failures, Some(logLabel), isStopped)
             }
         }
         .runWith(Sink.ignore)
@@ -605,8 +615,12 @@ class LocalImageCacheService(
           FillCounts(images.size - toFill.size, scaled.get, downloaded.get + failures.reuploaded.get,
             failures.renamed.get, failures.deleted.get, failures.errors.get))
     }
+    done.onComplete(_ => ended.success(()))
     new FillRun(done, () => { stopped.set(true); switch.shutdown() })
   }
+
+  /** The end of the last fill started ([[fill]]): the next starts after it. */
+  private val fillLane = new AtomicReference[Future[Unit]](Future.unit)
 
   private[services] def runDownload(contestId: Long, images: Seq[Image],
       sizes: ThumbSizes = ThumbSizes.Legacy): Future[Unit] = {
@@ -669,7 +683,7 @@ class LocalImageCacheService(
         .concat(Source(remote).throttle(ratePerSec, 1.second))
         .mapAsyncUnordered(parallelism) { image =>
           downloadAndResize(image, sizes)
-            .recoverWith { case ex => afterFailedDownload(image, sizes, ex, counts) }
+            .recoverWith { case ex => afterFailedDownload(image, filledWidths(_, sizes), ex, counts) }
             .map { _ =>
               val d = done.incrementAndGet()
               update(_ => mkProgress(d, running = true))
@@ -699,7 +713,7 @@ class LocalImageCacheService(
     * new name, a re-uploaded one for its new size; a deleted one is counted apart from the
     * errors.
     */
-  private def afterFailedDownload(image: Image, sizes: ThumbSizes, ex: Throwable, counts: FailureCounts,
+  private def afterFailedDownload(image: Image, widthsOf: Image => Seq[Int], ex: Throwable, counts: FailureCounts,
       logLabel: Option[String] = None, stopped: () => Boolean = NotStopped): Future[Unit] = {
     def error(e: Throwable): Unit = {
       logger.warn(s"${logLabel.fold("")(_ + " ")}Failed to cache ${q(image.title)}: ${q(String.valueOf(e.getMessage))}")
@@ -714,12 +728,12 @@ class LocalImageCacheService(
           evict(image)
           Future.unit
         case FileCheck.Renamed(current) =>
-          downloadAndResize(current, sizes, stopped)
+          downloadAndResizeTo(current, widthsOf(current), stopped)
             .map(_ => counts.renamed.incrementAndGet(): Unit)
             .recover { case e => error(e) }
         case FileCheck.Changed(current) =>
           evict(image)
-          downloadAndResize(current, sizes, stopped)
+          downloadAndResizeTo(current, widthsOf(current), stopped)
             .map(_ => counts.reuploaded.incrementAndGet(): Unit)
             .recover { case e => error(e) }
         case FileCheck.Deleted =>
@@ -765,8 +779,12 @@ class LocalImageCacheService(
 
   /** Whether the `sizes` scheme's filled widths of the image ([[filledWidths]]) are cached. */
   private[services] def allSizesCached(image: Image, sizes: ThumbSizes = ThumbSizes.Legacy): Boolean =
-    CommonsFileCheck.isCommonsFile(image) &&
-      filledWidths(image, sizes).forall(px => registry.containsKey(localFile(image, px).getAbsolutePath))
+    allCached(image, filledWidths(image, sizes))
+
+  /** Whether the image's `widths` are cached (of a Commons file only). */
+  private[services] def allCached(image: Image, widths: Seq[Int]): Boolean =
+    CommonsFileCheck.isCommonsFile(image) && widths.forall(px =>
+      registry.containsKey(localFile(image, px).getAbsolutePath))
 
   /** Where Wikimedia serves the file `px` wide: its thumbnail, or the file itself if it is
     * no wider and a browser can show it ([[Image.thumbnailOnly]], as
@@ -807,9 +825,12 @@ class LocalImageCacheService(
     * Wikimedia. Done once they are written: failed if a write failed ([[saveResized]]).
     */
   private[services] def downloadAndResize(image: Image, sizes: ThumbSizes = ThumbSizes.Legacy,
-      stopped: () => Boolean = NotStopped): Future[Unit] = {
+      stopped: () => Boolean = NotStopped): Future[Unit] =
+    downloadAndResizeTo(image, filledWidths(image, sizes), stopped)
+
+  /** Caches the image's `widths` (narrowest first), as [[downloadAndResize]] its scheme's filled widths. */
+  private def downloadAndResizeTo(image: Image, widths: Seq[Int], stopped: () => Boolean): Future[Unit] = {
     val evictionsAtRead = evictionCount(image) // before the source is read
-    val widths = filledWidths(image, sizes)
     Future(localSource(image, widths)).flatMap {
       case Some((localPx, localImg)) =>
         saveResized(image, localImg, localPx, evictionsAtRead = Some(evictionsAtRead), widths = Some(widths)).written
