@@ -25,10 +25,16 @@
     return 'large';
   }
 
-  /** The profile of the window `win`'s screen: {density, width}. */
+  /** The profile of the window `win`'s screen: {density, width}. Its width bucket doesn't turn with the screen: a
+   * phone by its narrower side, under 768, else the bucket of its wider side, so that a phone or tablet held sideways
+   * keeps its bucket and a 1920 x 1080 screen is large. Without the screen's sides, the window's width.
+   */
   function profileOf(win) {
-    var screenWidth = win.screen && win.screen.width ? win.screen.width : win.innerWidth;
-    return { density: densityOf(win.devicePixelRatio), width: widthOf(screenWidth) };
+    var s = win.screen || {};
+    var sides = [Number(s.width) || 0, Number(s.height) || 0].filter(function (side) { return side > 0; });
+    var narrow = sides.length ? Math.min.apply(null, sides) : win.innerWidth;
+    var wide = sides.length ? Math.max.apply(null, sides) : win.innerWidth;
+    return { density: densityOf(win.devicePixelRatio), width: widthOf(narrow) === 'phone' ? 'phone' : widthOf(wide) };
   }
 
   /** Whether `profile` differs from the one stored, as the holder's attributes give it (empty: none stored). */

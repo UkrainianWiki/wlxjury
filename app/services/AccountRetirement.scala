@@ -2,7 +2,7 @@ package services
 
 import controllers.UserController
 import db.scalikejdbc.AccountTokenJdbc
-import db.scalikejdbc.{AccountChangeJdbc, ApiTokenJdbc, User, UserContestJdbc, WriteTx}
+import db.scalikejdbc.{AccountChangeJdbc, ApiTokenJdbc, ScreenProfileJdbc, User, UserContestJdbc, WriteTx}
 import play.api.Logger
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
@@ -238,6 +238,8 @@ object AccountRetirement {
             password = NULL, auth_version = ${User.BumpAuthVersion}
           WHERE id = $accountId""".update.apply()
     ApiTokenJdbc.revokeAll(accountId)
+    // its screen profile (V128): the row of `users` is kept, so its foreign key's cascade never removes it
+    ScreenProfileJdbc.delete(accountId)
     // its series grants go with it (contest series plan §3.3, "Joins and retirement")
     series.SeriesAdmins.onRetire(actor, accountId)
     AccountChangeLog.record(actor, accountId, contestId, AccountChangeJdbc.AccountRetired, oldValue = oldEmail,

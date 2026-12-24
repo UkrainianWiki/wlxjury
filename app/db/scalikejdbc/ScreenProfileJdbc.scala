@@ -21,4 +21,10 @@ object ScreenProfileJdbc {
           ON DUPLICATE KEY UPDATE density = VALUES(density), width = VALUES(width), updated_at = CURRENT_TIMESTAMP"""
       .update(): Unit
   }
+
+  /** Removes the account's profile, in the caller's session: a retirement's ([[services.AccountRetirement.retireIn]],
+    * which an account join's retires the joined account by), after it has locked the account's row.
+    */
+  def delete(userId: Long)(implicit session: DBSession): Int =
+    sql"DELETE FROM screen_profile WHERE user_id = $userId".update()
 }

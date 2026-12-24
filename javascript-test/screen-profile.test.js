@@ -46,6 +46,12 @@ describe("profileOf", () => {
         expect(profileOf(win(2, 1440))).toEqual({ density: 2, width: "laptop" });
         expect(profileOf({ devicePixelRatio: 1, screen: {}, innerWidth: 1700 })).toEqual({ density: 1, width: "large" });
     });
+    test("a bucket that doesn't turn: a phone by its narrower side, else its wider side's bucket", () => {
+        const screen = (width, height, ratio = 2) => ({ devicePixelRatio: ratio, screen: { width, height } });
+        expect([screen(390, 844, 3), screen(844, 390, 3)].map(profileOf).map((p) => p.width)).toEqual(["phone", "phone"]);
+        expect([screen(820, 1180), screen(1180, 820)].map(profileOf).map((p) => p.width)).toEqual(["laptop", "laptop"]);
+        expect([screen(1920, 1080, 1), screen(1080, 1920, 1)].map(profileOf).map((p) => p.width)).toEqual(["large", "large"]);
+    });
 });
 
 describe("init", () => {

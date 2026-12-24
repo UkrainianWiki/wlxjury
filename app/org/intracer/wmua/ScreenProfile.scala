@@ -16,7 +16,9 @@ object ScreenProfile {
   /** The density classes: 1x, 2x and 3x. */
   val Densities: Seq[Int] = Seq(1, 2, 3)
 
-  /** The width buckets: a phone (under 768 CSS px), a laptop (under 1600) and a large screen. */
+  /** The width buckets, which don't turn with the screen: a phone (its narrower side under 768 CSS px), a laptop (its
+    * wider side under 1600) and a large screen.
+    */
   val Widths: Seq[String] = Seq("phone", "laptop", "large")
 
   /** The profile of a reported `density` and `width`, exactly one of each's values; None for anything else. */

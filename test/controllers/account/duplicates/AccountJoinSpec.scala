@@ -2,7 +2,7 @@ package controllers
 package account.duplicates
 
 import db.scalikejdbc._
-import org.intracer.wmua.{CommentJdbc, Image, Vote}
+import org.intracer.wmua.{CommentJdbc, Image, ScreenProfile, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.Configuration
@@ -694,6 +694,18 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
         AccountJoinJdbc.joining(Seq(j.getId)) must beEmpty
         ApiTokenService.authenticate(joinedToken) must beNone
         ApiTokenJdbc.findByHash(ApiTokenService.hash(joinedToken)).get.revoked must beTrue
+      }
+    }
+
+    "remove the joined account's screen profile, keeping the kept account's" in {
+      testDbApp { implicit app =>
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
+        val (root, k, j, contestId) = (ac.root, ac.juror("K"), ac.juror("J"), ac.contest.getId)
+        ScreenProfileJdbc.save(k.getId, ScreenProfile(1, "large"))
+        ScreenProfileJdbc.save(j.getId, ScreenProfile(2, "laptop"))
+        (startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(contestId), k, j)._1).status ===
+          JobStatus.Done) and (ScreenProfileJdbc.find(j.getId) must beNone) and
+          (ScreenProfileJdbc.find(k.getId) must beSome(ScreenProfile(1, "large")))
       }
     }
 

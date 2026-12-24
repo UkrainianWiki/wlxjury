@@ -136,6 +136,17 @@ class ScreenProfileSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    "carry none on the own list of a viewer who doesn't vote in the round: an admin's, an organizer's" in {
+      testDbApp { app =>
+        val c = phaseContest(organizer = true)
+        val round = roundIn(c, Phase.Open)
+        Seq(c.admin, c.organizer).foreach(u => ScreenProfileJdbc.save(u.getId, ScreenProfile(2, "laptop")))
+        def own(u: User) = Seq(s"/gallery/round/${round.getId}/user/${u.getId}/page/1",
+          s"/byrate/round/${round.getId}/user/${u.getId}/page/1").map(holder(app, u, c.id, _))
+        (own(c.admin) === Seq(None, None)) and (own(c.organizer) === Seq(None, None))
+      }
+    }
+
     "carry none on another viewer's page: the jurors' lists as the round's admin views them" in {
       testDbApp { app =>
         val c = phaseContest()

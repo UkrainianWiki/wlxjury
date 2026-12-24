@@ -908,7 +908,8 @@ needs; never put personal data in a log line (§13), a URL, a shared cache or a 
 from production. **A screen profile** (`screen_profile`, V128) is two coarse values a juror's
 gallery reports by script, a density class (1, 2 or 3) and a width bucket (phone, laptop or
 large): not a fingerprint, no exact sizes, stored for the account itself only
-(`ScreenProfileController.report`) and read only to prefetch the thumbnail sizes it needs.
+(`ScreenProfileController.report`) and read only to prefetch the thumbnail sizes it needs; a
+retirement, and so an account join for the joined account, deletes it (`AccountRetirement.retireIn`).
 **Emails** are shown to the account itself and on the contest's users page,
 which is for admins and root only (`UserController.users`, `User.ADMIN_ROLES`). **Names** of a
 round's jurors (the galleries' juror menu, `User.findRoundJurorsToView` read by `views.NavbarFacts.load`;
