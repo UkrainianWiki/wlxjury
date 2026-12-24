@@ -3,9 +3,12 @@ package images
 
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.headers.RawHeader
-import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, StatusCodes}
+import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, StatusCode, StatusCodes}
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 import org.specs2.mutable.Specification
 
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -101,18 +104,37 @@ class LocalImageCacheRetrySpec extends Specification with LocalImageCacheFixture
       }
     }
 
-    "fail with ThumbnailNotFound on a 404, without retrying" in {
+    "fail with ThumbnailNotFound on a 404, without retrying, its answer read by readInFull" in {
       val requestsSeen = new AtomicInteger(0)
+      val read = new AtomicInteger(0)
       withServer { n =>
         requestsSeen.set(n)
         HttpResponse(StatusCodes.NotFound)
       } { port =>
-        Await.result(
-          mkService(mkTempDir(), serverPort = Some(port)).downloadWithRetry(s"http://localhost:$port/img", attempt = 1),
-          10.seconds
-        ) must throwA[ThumbnailNotFound]
-        requestsSeen.get() === 1
+        val svc = new LocalImageCacheService(mkConfig(mkTempDir(), 3, Some(port)), system) {
+          override private[services] def readInFull(response: HttpResponse) = {
+            read.incrementAndGet()
+            super.readInFull(response)
+          }
+        }
+        Await.result(svc.downloadWithRetry(s"http://localhost:$port/img", attempt = 1), 10.seconds) must
+          throwA[ThumbnailNotFound]
+        (requestsSeen.get() === 1) and (read.get === 1)
       }
+    }
+
+    "keep a 404's or a 429's status when its body breaks off, not a 200's" in {
+      val svc = mkService(mkTempDir())
+      def broken(status: StatusCode) = HttpResponse(status,
+        headers = List(RawHeader("Retry-After", "7")),
+        entity = HttpEntity.Chunked.fromData(ContentTypes.`text/plain(UTF-8)`,
+          Source.single(ByteString("not ")).concat(Source.failed(new IOException("the body breaks off")))))
+      val notFound = Await.result(svc.readInFull(broken(StatusCodes.NotFound)), 10.seconds)
+      val tooMany = Await.result(svc.readInFull(broken(StatusCodes.TooManyRequests)), 10.seconds)
+      (notFound.status === StatusCodes.NotFound) and
+        (tooMany.status === StatusCodes.TooManyRequests) and
+        (tooMany.headers.find(_.is("retry-after")).map(_.value) must beSome("7")) and
+        (Await.result(svc.readInFull(broken(StatusCodes.OK)), 10.seconds) must throwAn[IOException])
     }
 
     "propagate a connection-refused failure as a failed Future" in {

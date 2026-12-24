@@ -2221,6 +2221,13 @@ below keep their wording as the record of what was proposed.
      download beside a switch or a prefetch, each at `rate-per-second`; and a 429's retries and
      `afterFailedDownload`'s downloads again (a file re-uploaded or renamed) bypass the fill's
      throttle. The queue's PR puts them all behind one limit.
+   - **Follow-up, not built in #611: a sharer's own deadline.** A miss that joins a download already
+     waiting for the gate (another width of the same file) shares that download's deadline, set by the
+     miss that started it: one joining at 19 s is redirected at 20 s, after about a second of its own.
+     The fallback is the designed one (a redirect to Wikimedia), so the cost is an earlier redirect, not
+     an error. A fix keeps the shared download waiting while any sharer's deadline lasts (the gate's
+     waiter given the latest of its sharers' deadlines) and redirects each sharer at its own; raised by
+     CodeRabbit on #611.
 3. **The Continuous cap (Q18): keep about 480 tiles** (20 batches of 24). The slowed laptop
    degrades between 500 and 1,000 tiles, and Firefox's memory at DPR 3 passes 1.7 GB at 1,000
    (§9.7). 480 sits below both, with room for real tiles' captions. G-5b rechecks it with real

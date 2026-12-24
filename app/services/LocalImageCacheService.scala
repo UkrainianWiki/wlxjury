@@ -1062,7 +1062,7 @@ class LocalImageCacheService(
         else Http()
           // a redirect is not followed (singleRequest never does): another host's answer is a failure
           .singleRequest(HttpRequest(uri = url, headers = List(userAgent)))
-          .flatMap(_.toStrict(60.seconds)))
+          .flatMap(readInFull))
         .flatMap {
           case HttpResponse(StatusCodes.OK, _, entity, _) =>
             entity.toStrict(60.seconds).map(e => Some(e.data.toArray))
@@ -1098,6 +1098,14 @@ class LocalImageCacheService(
             logger.warn(s"HTTP ${resp.status} for ${q(url)}")
             Future.successful(None)
         }
+
+  /** `response` with its body read in full; another status than 200 keeps its meaning (a 404's [[ThumbnailNotFound]],
+    * a 429's `Retry-After`) if its body can't be read, without the body.
+    */
+  private[services] def readInFull(response: HttpResponse): Future[HttpResponse] =
+    response.toStrict(60.seconds).recover {
+      case NonFatal(_) if response.status != StatusCodes.OK => response.withEntity(HttpEntity.Empty)
+    }(ExecutionContext.parasitic)
 
   /** Whether `url` is on [[wikiBaseUrl]]'s host (scheme, host and port the same), where every
     * thumbnail and original is fetched from: `https://upload.wikimedia.org` (P9). A url stored
