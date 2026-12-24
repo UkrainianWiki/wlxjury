@@ -213,12 +213,13 @@ class LocalImageCacheService(
     *                         the image is evicted since
     */
   private final class Flight(url: String, val evictionsAtStart: Long, val download: Future[Array[Byte]]) {
-    lazy val decoded: Future[BufferedImage] =
-      // a failed download's failure passes on at once, not behind the pool's queue
-      download.transformWith {
-        case Failure(ex)    => Future.failed(ex)
+    lazy val decoded: Future[BufferedImage] = {
+      // completed in the task that decodes it, not linked to it afterwards (as a future returned to `transformWith`
+      // is): its sharers' callbacks run in that task, however soon the decode ends
+      val image = Promise[BufferedImage]()
+      download.onComplete {
+        case Failure(ex)    => image.tryFailure(ex): Unit // at once, not behind the pool's queue
         case Success(bytes) =>
-          val image = Promise[BufferedImage]()
           decodeEc.execute { () =>
             val held = ArrayBuffer.empty[Resized]
             heldUntilAnswered.set(held)
@@ -235,8 +236,9 @@ class LocalImageCacheService(
               finally decodeEnded()
             }
           }
-          image.future
       }(ExecutionContext.parasitic)
+      image.future
+    }
 
     /** `f` of the decoded image, in the task that decoded it (its sharers registered by then, one after another), so
       * the image is held only on a thread of the pool; on the pool if it was decoded already (a sharer that came late,
