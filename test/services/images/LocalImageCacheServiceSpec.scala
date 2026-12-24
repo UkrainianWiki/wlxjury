@@ -2,16 +2,12 @@ package services
 package images
 
 import LocalImageCacheService.Download
-import com.typesafe.config.ConfigFactory
 import controllers.Global
-import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
-import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, _}
 import org.apache.pekko.util.ByteString
 import org.intracer.wmua.{Image, ImageUtil, ThumbSizes}
 import org.specs2.mutable.Specification
-import play.api.Configuration
 import testkit.SerialGroup
 
 import java.awt.image.BufferedImage
@@ -27,31 +23,17 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
 import scala.util.Try
 
-class LocalImageCacheServiceSpec extends Specification with SerialGroup {
+/** [[LocalImageCacheService]]: its files, writes, registry, fetches and download runs. Its retries after a 429:
+  * [[LocalImageCacheRetrySpec]]; the widths it asks of Wikimedia: [[LocalImageCacheWidthsSpec]].
+  */
+class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixture with SerialGroup {
   override protected def serialReason: String =
-    "decodes images of up to 4000×3000 (48 MB each) two at a time in a fork's 384 MB heap, on threads of its own; " +
-      "its service's code reads the database (each example that reaches a read overrides it, unseen by the scan)"
+    "threads of its own (writes behind a barrier, gated executors) over services whose code reads the database: each " +
+      "example that reaches a read overrides it, unseen by the scan; up to about 110 MB in use after a collection"
 
   sequential
 
-  // ── shared Pekko system ──────────────────────────────────────────────────
-
-  private implicit val system: ActorSystem = ActorSystem("LocalImageCacheServiceSpec")
-  private implicit val ec: ExecutionContext = system.dispatcher
-
   // ── helpers ──────────────────────────────────────────────────────────────
-
-  /** A service whose own start (registry, then the unused-sizes cleanup, which writes the sizes
-    * marker through a `.tmp-` file) has finished, so an example's explicit `initRegistry()` doesn't
-    * walk the cache while that temp file is moved (`NoSuchFileException` from `Files.walk`, CI
-    * run 41693236416 on #249).
-    */
-  private def mkService(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None,
-      on: ExecutionContext = ec): LocalImageCacheService = {
-    val svc = new LocalImageCacheService(mkConfig(dir, maxAttempts, serverPort), system)(on)
-    Await.result(svc.unusedSizesCleanedUp, 30.seconds)
-    svc
-  }
 
   /** The service's execution context, counting its tasks not yet run to their end: [[idle]] waits until none is
     * left, for an example that checks that background work did nothing (a write, a progress update) without
@@ -100,32 +82,6 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
   }
 
-  /** The Wikimedia base of a service with no server of the example's: nothing listens there (port 1 can't be bound
-    * without root), so a fetch is refused at once and a service built here never reaches live Wikimedia, which
-    * `testkit.LiveWikimedia`'s guard doesn't cover for a service built by hand.
-    */
-  private val NoWikimedia = "http://127.0.0.1:1"
-
-  private def mkConfig(dir: File, maxAttempts: Int = 3, serverPort: Option[Int] = None): Configuration = {
-    val wikiBase = serverPort.map(p => s"http://localhost:$p").getOrElse(NoWikimedia)
-    Configuration(
-      ConfigFactory.parseString(
-        s"""wlxjury.thumbs.local-path = "${dir.getAbsolutePath.replace("\\", "/")}"
-           |wlxjury.thumbs.parallelism = 2
-           |wlxjury.thumbs.rate-per-second = 10
-           |wlxjury.thumbs.max-attempts = $maxAttempts
-           |wlxjury.thumbs.wiki-base-url = "$wikiBase"
-           |""".stripMargin
-      )
-    )
-  }
-
-  private def mkTempDir(): File = {
-    val d = Files.createTempDirectory("wlxjury-test").toFile
-    d.deleteOnExit()
-    d
-  }
-
   /** Polls until all given files exist, or throws after the timeout. */
   private def awaitFiles(files: File*): Unit = {
     val deadline = System.currentTimeMillis() + 5000L
@@ -144,14 +100,6 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     progress
   }
 
-  /** Minimal valid JPEG bytes for a synthetic image of given dimensions. */
-  private def jpegBytes(w: Int = 800, h: Int = 600): Array[Byte] = {
-    val img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
-    val baos = new ByteArrayOutputStream()
-    ImageIO.write(img, "JPEG", baos)
-    baos.toByteArray
-  }
-
   /** Image with a standard wikimedia URL pattern. */
   private def mkImage(
       id: Long = 1,
@@ -165,30 +113,6 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     width = w,
     height = h
   )
-
-  /** As Wikimedia: 400 for a thumbnail at a width not among its sizes ([[FakeWikimedia.refused]]). */
-  private def asWikimedia(request: HttpRequest)(response: => HttpResponse): HttpResponse =
-    if (FakeWikimedia.refused(request.uri.path.toString)) HttpResponse(StatusCodes.BadRequest) else response
-
-  /** Starts a local HTTP server whose response depends on the (1-based) request count; as
-    * Wikimedia, it refuses a thumbnail at a width not among its sizes ([[asWikimedia]]).
-    * Shuts down the server after the body returns.
-    */
-  private def withServer[T](handler: Int => HttpResponse)(body: Int => T): T = {
-    val requestCount = new AtomicInteger(0)
-    val binding = Await.result(
-      Http().newServerAt("127.0.0.1", 0).bindSync { request =>
-        val n = requestCount.incrementAndGet()
-        asWikimedia(request)(handler(n))
-      },
-      5.seconds
-    )
-    try {
-      body(binding.localAddress.getPort)
-    } finally {
-      Await.result(binding.unbind(), 5.seconds)
-    }
-  }
 
   // ── wikiThumbUrl ──────────────────────────────────────────────────────────
 
@@ -439,80 +363,8 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
 
   // ── downloadWithRetry ──────────────────────────────────────────────────────
 
+  // its retries: LocalImageCacheRetrySpec
   "downloadWithRetry" should {
-
-    val okBytes = jpegBytes()
-
-    "return bytes on an immediate 200" in {
-      withServer(_ => HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, okBytes))) { port =>
-        val result = Await.result(
-          mkService(mkTempDir(), serverPort = Some(port)).downloadWithRetry(s"http://localhost:$port/img", attempt = 1),
-          10.seconds
-        )
-        result must beSome
-        result.get.length === okBytes.length
-      }
-    }
-
-    "retry after a 429 and succeed on the next attempt" in {
-      withServer { n =>
-        if (n == 1)
-          HttpResponse(StatusCodes.TooManyRequests, headers = List(RawHeader("Retry-After", "0")))
-        else
-          HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, okBytes))
-      } { port =>
-        val result = Await.result(
-          mkService(mkTempDir(), serverPort = Some(port)).downloadWithRetry(s"http://localhost:$port/img", attempt = 1),
-          10.seconds
-        )
-        result must beSome
-      }
-    }
-
-    "make exactly maxAttempts requests before giving up on repeated 429" in {
-      val requestsSeen = new AtomicInteger(0)
-      withServer { n =>
-        requestsSeen.set(n)
-        HttpResponse(StatusCodes.TooManyRequests, headers = List(RawHeader("Retry-After", "0")))
-      } { port =>
-        val result = Await.result(
-          mkService(mkTempDir(), maxAttempts = 3, serverPort = Some(port)).downloadWithRetry(
-            s"http://localhost:$port/img", attempt = 1),
-          10.seconds
-        )
-        result must beNone
-        requestsSeen.get() === 3
-      }
-    }
-
-    "return None on a non-200/non-429/non-404 status without retrying" in {
-      val requestsSeen = new AtomicInteger(0)
-      withServer { n =>
-        requestsSeen.set(n)
-        HttpResponse(StatusCodes.InternalServerError)
-      } { port =>
-        val result = Await.result(
-          mkService(mkTempDir(), serverPort = Some(port)).downloadWithRetry(s"http://localhost:$port/img", attempt = 1),
-          10.seconds
-        )
-        result must beNone
-        requestsSeen.get() === 1
-      }
-    }
-
-    "fail with ThumbnailNotFound on a 404, without retrying" in {
-      val requestsSeen = new AtomicInteger(0)
-      withServer { n =>
-        requestsSeen.set(n)
-        HttpResponse(StatusCodes.NotFound)
-      } { port =>
-        Await.result(
-          mkService(mkTempDir(), serverPort = Some(port)).downloadWithRetry(s"http://localhost:$port/img", attempt = 1),
-          10.seconds
-        ) must throwA[ThumbnailNotFound]
-        requestsSeen.get() === 1
-      }
-    }
 
     "download a response larger than the default 16 MB Pekko HTTP limit" in {
       // Pekko HTTP's parser wraps the response entity with withSizeLimit(max-content-length).
@@ -525,22 +377,6 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
         15.seconds
       )
       result.data.length === largeBytes.length
-    }
-
-    "propagate a connection-refused failure as a failed Future" in {
-      // Bind then immediately unbind to get a port nothing listens on
-      val port = {
-        val b = Await.result(Http().newServerAt("127.0.0.1", 0).bindSync(_ => HttpResponse()), 5.seconds)
-        val p = b.localAddress.getPort
-        Await.result(b.unbind(), 5.seconds)
-        p
-      }
-      Await.result(
-        mkService(mkTempDir(), serverPort = Some(port))
-          .downloadWithRetry(s"http://localhost:$port/img", attempt = 1)
-          .failed,
-        10.seconds
-      ) must beAnInstanceOf[Exception]
     }
   }
 
@@ -624,42 +460,6 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
       isCommonsUrl("https://evil.example/x?//upload.wikimedia.org/wikipedia/commons/a/ab/X.jpg") must beFalse
       isCommonsUrl("https://upload.wikimedia.org.evil.example/wikipedia/commons/a/ab/X.jpg") must beFalse
       isCommonsUrl("https://upload.wikimedia.org/wikipedia/uk/a/ab/X.jpg") must beFalse
-    }
-  }
-
-  // ── retryDelay ────────────────────────────────────────────────────────────
-
-  "retryDelay" should {
-
-    val svc = mkService(mkTempDir())
-
-    // attempt=1 → base=2s, jitter=Random.nextInt(max(1, 2/3))=Random.nextInt(1)=0 → exactly 2s
-    "return 2 seconds for attempt 1 with no Retry-After header" in {
-      svc.retryDelay(Nil, attempt = 1) === 2.seconds
-    }
-
-    // attempt=2 → base=4s, jitter=Random.nextInt(max(1, 4/3=1))=Random.nextInt(1)=0 → exactly 4s
-    "return 4 seconds for attempt 2 with no Retry-After header" in {
-      svc.retryDelay(Nil, attempt = 2) === 4.seconds
-    }
-
-    // attempt=20 → base capped at 300s, jitter 0..99 → range [300s, 399s]
-    "cap base delay at 300 seconds for large attempt numbers" in {
-      val delay = svc.retryDelay(Nil, attempt = 20)
-      delay must be_>=(300.seconds)
-      delay must be_<=(399.seconds)
-    }
-
-    // Retry-After=10 → base=10, jitter=Random.nextInt(max(1, 10/3=3))=0..2 → range [10s, 12s]
-    "use Retry-After header value when present" in {
-      val delay = svc.retryDelay(List(RawHeader("Retry-After", "10")), attempt = 1)
-      delay must be_>=(10.seconds)
-      delay must be_<=(12.seconds)
-    }
-
-    "fall back to exponential backoff when Retry-After is non-numeric" in {
-      val delay = svc.retryDelay(List(RawHeader("Retry-After", "Wed, 01 Jan 2025 00:00:00 GMT")), attempt = 1)
-      delay === 2.seconds
     }
   }
 
@@ -1862,87 +1662,7 @@ class LocalImageCacheServiceSpec extends Specification with SerialGroup {
     }
   }
 
-  // ── widths asked of Wikimedia ────────────────────────────────────────────
-
-  "the widths asked of Wikimedia" should {
-
-    // the files of ImageProxyWidthSpec's size list, a photo and a PDF each
-    val files = for {
-      (w, h) <- Seq((800, 600), (4000, 3000), (3000, 4000), (640, 480), (10000, 1000), (200, 150), (300, 400))
-      ext <- Seq("Photo_%dx%d.jpg", "Doc_%dx%d.pdf")
-      name = ext.format(w, h)
-    } yield Image(1L, s"File:$name", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"), None, w, h)
-
-    /** The paths asked of a Wikimedia that answers each with an image of the size asked for
-      * (the file's for an original) and refuses non-standard widths ([[asWikimedia]]).
-      */
-    def requested(fetch: LocalImageCacheService => Image => Future[Any], of: Seq[Image] = files): Seq[String] = {
-      val paths = new ConcurrentLinkedQueue[String]()
-      val binding = Await.result(
-        Http().newServerAt("127.0.0.1", 0).bindSync { req =>
-          val path = req.uri.path.toString
-          paths.add(path)
-          val image = files.find(f => path.contains(f.title.stripPrefix("File:"))).get
-          val w = FakeWikimedia.thumbnailWidth(path).getOrElse(image.width)
-          asWikimedia(req)(HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`,
-            ByteString(jpegBytes(w, math.max(1, w * image.height / image.width))))))
-        },
-        5.seconds
-      )
-      try {
-        of.foreach { file =>
-          val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(binding.localAddress.getPort))
-          Try(Await.result(fetch(svc)(file), 30.seconds))
-        }
-      } finally Await.result(binding.unbind(), 5.seconds)
-      paths.asScala.toSeq
-    }
-
-    "be one of Wikimedia's sizes or the original, for every width the proxy serves" in {
-      val paths = requested(svc =>
-        file =>
-          Future.sequence(
-            LocalImageCacheService.servedWidths(file).map(px => svc.fetchAndCacheAll(file, px).recover { case _ => () })))
-      paths must not(beEmpty)
-      forall(paths)(path => FakeWikimedia.refused(path) must beFalse)
-    }
-
-    "be one of Wikimedia's sizes or the original when a round is prefetched" in {
-      val paths = requested(svc => file => svc.downloadAndResize(file))
-      paths.size must be_>=(files.size)
-      forall(paths)(path => FakeWikimedia.refused(path) must beFalse)
-    }
-
-    "never be the original of a file wider than Wikimedia's widest size, for the proxy or the download job" in {
-      // the photos wider: 4000 × 3000, and 10000 × 1000, shown 5000 wide 500 tall, whose
-      // thumbnails come from the 3840 px one
-      val wide = files.filter(f => f.width > 3840 && !f.thumbnailOnly)
-      val paths =
-        requested(
-          svc =>
-            file =>
-              Future.sequence(
-                LocalImageCacheService.servedWidths(file).map(px => svc.fetchAndCacheAll(file, px).recover { case _ => () })),
-          wide) ++ requested(svc => file => svc.downloadAndResize(file), wide)
-      wide.map(f => (f.width, f.height)) === Seq((4000, 3000), (10000, 1000))
-      // 3840 for the legacy set, 500 for the standard one's 250, 330 and 500, 960 and 1280 when asked for
-      paths.filter(_.contains("Photo_10000x1000")).flatMap(FakeWikimedia.thumbnailWidth).distinct.sorted ===
-        Seq(500, 960, 1280, 3840)
-      forall(paths)(path => FakeWikimedia.thumbnailWidth(path) must beSome)
-    }
-
-    "be refused as Wikimedia does at other widths, so that a regression fails here" in {
-      FakeWikimedia.refused("/wikipedia/commons/thumb/a/ab/Photo.jpg/333px-Photo.jpg") must beTrue
-      FakeWikimedia.refused("/wikipedia/commons/thumb/a/ab/Doc.pdf/page1-824px-Doc.pdf.jpg") must beTrue
-      FakeWikimedia.refused("/wikipedia/commons/thumb/a/ab/Photo.jpg/330px-Photo.jpg") must beFalse
-      FakeWikimedia.refused("/wikipedia/commons/a/ab/Photo.jpg") must beFalse
-    }
-  }
-
   // ── teardown ─────────────────────────────────────────────────────────────
 
-  step {
-    Await.result(Http().shutdownAllConnectionPools(), 10.seconds)
-    Await.result(system.terminate(), 10.seconds)
-  }
+  step(shutdown())
 }

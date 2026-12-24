@@ -883,8 +883,12 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `CommonsLoginSpec`, `FakesRegistrySpec`) waits on nothing another spec holds, and runs beside the others. A spec
   off the database calls no app service that reaches it (reviewers check what the guard can't follow);
   `LocalImageCacheServiceSpec` stays in the group: its service reads the database (each example that reaches a
-  read overrides it, which the scan can't see), and it decodes images of up to 4000×3000, 48 MB each, two at a
-  time, in a fork's 384 MB heap;
+  read overrides it, which the scan can't see), and it holds up to about 110 MB after a collection in a fork's
+  384 MB heap. Its retries after a 429 are in `LocalImageCacheRetrySpec`, out of the group, at a millisecond for each
+  second of the wait (the service's `retryUnit`, a second by default); the widths it asks of Wikimedia are in
+  `LocalImageCacheWidthsSpec`, beside the group (`SerialGroupSpec.Beside`): its futures wait on its own services,
+  whose database reads (a download run's, the start's cleanup of a cache with files of unused sizes) its examples
+  never reach, and it holds about 50 MB after a collection;
 - **DDL and table locks:** a DDL statement waits on the metadata lock of every open transaction that read its
   table, and every later statement on that table queues behind it; DDL also commits implicitly;
 - **the whole server's state:** the commit-visibility specs and every `ReadOnlyFixtureSpec` (its write check
