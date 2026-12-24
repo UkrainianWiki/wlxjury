@@ -30,7 +30,7 @@ class ImageProxyMissWaitSpec extends DbSpec with AfterAll {
       val wikimedia = new HeldWikimedia()
       try {
         val cache =
-          new LocalImageCacheService(wikimedia.thumbsConfig("fetches" -> 1, "miss-wait" -> "300 ms"), system)
+          new LocalImageCacheService(wikimedia.thumbsConfig("fetches" -> 1, "miss-wait" -> "1 second"), system)
         val proxy =
           new ImageProxyController(stubControllerComponents(), cache, () => System.currentTimeMillis(), _ => true)
         val tag = Unique.tag()
@@ -43,10 +43,11 @@ class ImageProxyMissWaitSpec extends DbSpec with AfterAll {
         val first = proxy.serve(path("Ahead"))(session)
         val deadline = 10.seconds.fromNow
         while (wikimedia.heldPaths.isEmpty && deadline.hasTimeLeft()) Thread.sleep(5)
+        val aheadUnderWay = wikimedia.heldPaths.size == 1
         val second = proxy.serve(path("Behind"))(session)
         val (secondStatus, location) = (status(second), header("Location", second))
         wikimedia.releaseOldest()
-        (secondStatus === SEE_OTHER) and
+        (aheadUnderWay must beTrue) and (secondStatus === SEE_OTHER) and
           (location must beSome(contain("/wikipedia/commons/thumb/a/ab/Behind_"))) and
           (wikimedia.asked(s"Behind_$tag") must beFalse) and (status(first) === OK)
       } finally wikimedia.stop()

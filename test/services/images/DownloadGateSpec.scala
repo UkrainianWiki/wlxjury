@@ -2,6 +2,7 @@ package services
 package images
 
 import org.specs2.mutable.Specification
+import play.api.Configuration
 
 import scala.collection.mutable
 import scala.concurrent.duration._
@@ -50,6 +51,9 @@ class DownloadGateSpec extends Specification {
         promise.future
       }
     def end(name: String): Unit = held.remove(name).foreach(_.success(name))
+
+    /** A new miss's priority, its deadline from now. */
+    def miss: DownloadGate.Priority = g.miss()
   }
 
   "the download gate" should {
@@ -57,7 +61,7 @@ class DownloadGateSpec extends Specification {
     "let at most its slots' downloads run at once, the next once one has ended" in {
       val time = new Time
       val downloads = new Downloads(gate(time, slots = 3))
-      Seq("m1", "m2", "m3", "m4").foreach(downloads.start(_, DownloadGate.Miss))
+      Seq("m1", "m2", "m3", "m4").foreach(downloads.start(_, downloads.miss))
       time.advance(1.second)
       val atFirst = downloads.started.toList
       downloads.end("m4")
@@ -71,8 +75,7 @@ class DownloadGateSpec extends Specification {
       val g = gate(time, slots = 10, perSecond = 4)
       val startedAt = mutable.ArrayBuffer.empty[Long]
       def start(priority: DownloadGate.Priority) = g(priority) { startedAt += time.nanoTime(); Future.unit }
-      Seq(DownloadGate.Background, DownloadGate.Miss, DownloadGate.Background, DownloadGate.Miss, DownloadGate.Miss)
-        .foreach(start)
+      Seq(DownloadGate.Background, g.miss(), DownloadGate.Background, g.miss(), g.miss()).foreach(start)
       time.advance(10.seconds)
       startedAt.toList.map(_.nanos.toMillis) === List(0L, 250L, 500L, 750L, 1000L)
     }
@@ -82,9 +85,9 @@ class DownloadGateSpec extends Specification {
       val downloads = new Downloads(gate(time))
       downloads.start("running", DownloadGate.Background)
       downloads.start("b1", DownloadGate.Background)
-      downloads.start("m1", DownloadGate.Miss)
+      downloads.start("m1", downloads.miss)
       downloads.start("b2", DownloadGate.Background)
-      downloads.start("m2", DownloadGate.Miss)
+      downloads.start("m2", downloads.miss)
       for (name <- Seq("running", "m2", "m1", "b1")) { downloads.end(name); time.advance(1.second) }
       downloads.started.toList === List("running", "m2", "m1", "b1", "b2")
     }
@@ -95,7 +98,7 @@ class DownloadGateSpec extends Specification {
       Seq("b1", "b2", "b3").foreach(downloads.start(_, DownloadGate.Background))
       time.advance(1.second)
       val background = downloads.started.toList
-      downloads.start("m1", DownloadGate.Miss)
+      downloads.start("m1", downloads.miss)
       time.advance(1.second)
       (background === List("b1", "b2")) and (downloads.started.toList === List("b1", "b2", "m1"))
     }
@@ -104,10 +107,10 @@ class DownloadGateSpec extends Specification {
       val time = new Time
       val g = gate(time, missWait = 1.second)
       val downloads = new Downloads(g)
-      downloads.start("running", DownloadGate.Miss)
-      val first = downloads.start("m1", DownloadGate.Miss)
+      downloads.start("running", downloads.miss)
+      val first = downloads.start("m1", downloads.miss)
       time.advance(600.millis)
-      val second = downloads.start("m2", DownloadGate.Miss)
+      val second = downloads.start("m2", downloads.miss)
       time.advance(600.millis) // m1 has waited 1.2 s, m2 0.6 s
       val failedFirst = first.value.flatMap(_.failed.toOption)
       val waitingThen = g.waiting
@@ -117,11 +120,28 @@ class DownloadGateSpec extends Specification {
         (second.isCompleted must beFalse) and (downloads.started.toList === List("running", "m2"))
     }
 
+    "give a miss one deadline for all its waits: none past it, a retry that would start past it refused" in {
+      val time = new Time
+      val g = gate(time, missWait = 1.second)
+      val downloads = new Downloads(g)
+      downloads.start("running", downloads.miss)
+      val miss = g.miss()
+      time.advance(800.millis)
+      val (longRetry, shortRetry, background) =
+        (g.pastDeadline(miss, 300.millis), g.pastDeadline(miss, 100.millis),
+          g.pastDeadline(DownloadGate.Background, 1.hour))
+      time.advance(300.millis) // past its deadline: a wait for the gate now fails at once
+      val late = downloads.start("late", miss)
+      (longRetry must beTrue) and (shortRetry must beFalse) and (background must beFalse) and
+        (late.value.flatMap(_.failed.toOption) must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and
+        (g.waiting === 0)
+    }
+
     "drop the oldest waiting miss from a full queue, and refuse a background download beyond its queue" in {
       val time = new Time
       val downloads = new Downloads(gate(time, missQueue = 2, backgroundQueue = 1))
-      downloads.start("running", DownloadGate.Miss)
-      val misses = Seq("m1", "m2", "m3").map(downloads.start(_, DownloadGate.Miss))
+      downloads.start("running", downloads.miss)
+      val misses = Seq("m1", "m2", "m3").map(downloads.start(_, downloads.miss))
       val background = Seq("b1", "b2").map(downloads.start(_, DownloadGate.Background))
       def failure(f: Future[String]) = f.value.flatMap(_.failed.toOption)
       (failure(misses(0)) must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and
@@ -132,14 +152,36 @@ class DownloadGateSpec extends Specification {
     "give the slot back when a download fails or throws" in {
       val time = new Time
       val g = gate(time)
-      val failed = g(DownloadGate.Miss)(Future.failed[String](new RuntimeException("refused")))
+      val failed = g(g.miss())(Future.failed[String](new RuntimeException("refused")))
       time.advance(1.second)
-      val thrown = g(DownloadGate.Miss)(throw new RuntimeException("thrown"))
+      val thrown = g(g.miss())(throw new RuntimeException("thrown"))
       time.advance(1.second)
-      val next = g(DownloadGate.Miss)(Future.successful("next"))
+      val next = g(g.miss())(Future.successful("next"))
       time.advance(1.second)
       (failed.value.exists(_.isFailure) must beTrue) and (thrown.value.exists(_.isFailure) must beTrue) and
         (next.value.flatMap(_.toOption) must beSome("next")) and (g.runningNow === 0)
+    }
+  }
+
+  "the gate's settings" should {
+    import LocalImageCacheService.Limits
+
+    def limits(settings: (String, Any)*) = Limits.from(Configuration(settings.map { case (k, v) =>
+      s"wlxjury.thumbs.$k" -> v
+    }: _*))
+
+    "default to 3 fetches, a 20 s miss wait, 100 misses waiting and 2 decoders" in {
+      limits() === Limits(fetches = 3, missWait = 20.seconds, missQueue = 100, decoders = 2)
+    }
+
+    "refuse a miss wait without its unit (milliseconds) or out of its range, and counts out of theirs" in {
+      (limits("miss-wait" -> 20) must throwAn[IllegalArgumentException](message = "miss-wait")) and
+        (limits("miss-wait" -> "10 minutes") must throwAn[IllegalArgumentException](message = "miss-wait")) and
+        (limits("miss-wait" -> "20 seconds").missWait === 20.seconds) and
+        (limits("fetches" -> 0) must throwAn[IllegalArgumentException](message = "fetches")) and
+        (limits("fetches" -> 17) must throwAn[IllegalArgumentException](message = "fetches")) and
+        (limits("miss-queue" -> 0) must throwAn[IllegalArgumentException](message = "miss-queue")) and
+        (limits("decoders" -> 0) must throwAn[IllegalArgumentException](message = "decoders"))
     }
   }
 }

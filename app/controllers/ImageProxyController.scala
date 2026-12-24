@@ -202,9 +202,9 @@ class ImageProxyController(
               .withHeaders(CacheControl)
           }
           .recoverWith {
-            // waited too long for one of the few downloads at a time: redirected to Wikimedia, as after its 429s
+            // past its deadline waiting for one of the few downloads at a time: redirected to Wikimedia, as after its 429s
             case ex: DownloadGate.WaitedTooLong =>
-              logger.info("thumb_miss_wait gave up waiting for a download")
+              logger.info(s"thumb_miss_wait page_id=${image.pageId} gave up waiting for a download")
               onFailure(ex)
             case ex =>
               logger.warn(s"Failed to fetch $path: ${ex.getMessage}")

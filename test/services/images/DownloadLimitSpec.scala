@@ -3,13 +3,14 @@ package images
 
 import org.apache.pekko.actor.ActorSystem
 import org.intracer.wmua.{Image, ThumbSizes}
+import org.specs2.execute.{Failure, FailureException}
 import org.specs2.mutable.Specification
 import org.specs2.specification.AfterAll
 import testkit.{SerialGroup, Unique}
 
 import java.awt.image.BufferedImage
 import java.io.File
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicReference}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -45,11 +46,11 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
 
   private def name(image: Image): String = image.title.stripPrefix("File:").replace(' ', '_')
 
-  /** Waits for `condition` (the gate's or the server's state), 10 s at most. */
-  private def waitFor(condition: => Boolean): Boolean = {
+  /** Waits for `condition` (the gate's or the server's state), 10 s at most; fails the example if it never holds. */
+  private def waitFor(what: String)(condition: => Boolean): Unit = {
     val deadline = 10.seconds.fromNow
     while (!condition && deadline.hasTimeLeft()) Thread.sleep(5)
-    condition
+    if (!condition) throw new FailureException(Failure(s"never reached: $what"))
   }
 
   "the thumbnail cache's downloads" should {
@@ -60,21 +61,22 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
       val Seq(m1, m2) = files("Miss", 2)
       // the fill's first download holds the one slot, its second (of two at a time) waits
       val run = cache.fillStandard(Seq(f1, f2, f3), "spec")
-      val fillWaits = waitFor(wikimedia.heldPaths.size == 1 && cache.downloadGate.waiting == 1)
-      val misses = Seq(m1, m2).map { m =>
+      waitFor("the fill's first download held, its second waiting")(
+        wikimedia.heldPaths.size == 1 && cache.downloadGate.waiting == 1)
+      val misses = Seq(m1, m2).zip(Seq(2, 3)).map { case (m, waiting) =>
         val miss = cache.fetchAndCacheAll(m, 250)
-        waitFor(cache.downloadGate.waiting == (if (m == m1) 2 else 3))
+        waitFor(s"$waiting downloads waiting")(cache.downloadGate.waiting == waiting)
         miss
       }
-      val order = (1 to 5).map { _ =>
-        waitFor(wikimedia.heldPaths.nonEmpty)
+      val order = (1 to 5).map { n =>
+        waitFor(s"download $n under way")(wikimedia.heldPaths.nonEmpty)
         wikimedia.releaseOldest()
       }
       Await.result(Future.sequence(misses), 10.seconds)
       Await.result(run.done, 10.seconds)
       val asked = order.map(p => Seq(f1, f2, f3, m1, m2).find(i => p.contains(name(i))).get)
       // the fill's first two downloads start in either order; its third once one has ended
-      (fillWaits must beTrue) and (asked.slice(1, 3) === Seq(m2, m1)) and
+      (asked.slice(1, 3) === Seq(m2, m1)) and
         (Set(asked(0), asked(3)) === Set(f1, f2)) and (asked(4) === f3)
     }
 
@@ -94,20 +96,31 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
 
     "count a 429's retries against the limit, each attempt let in by the gate" in withWikimedia(Some(1.millis)) {
       wikimedia =>
-        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("max-attempts" -> 3), system)
+        // each second of a retry's wait (Retry-After: 1) a millisecond
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("max-attempts" -> 3), system, None, 1.milli)
         val Seq(busy) = files("Busy_", 1)
         val failed = Await.result(cache.fetchAndCacheAll(busy, 250).failed, 10.seconds)
         (failed.getMessage must startWith("Failed to download")) and (wikimedia.arrived.size === 3) and
           (cache.downloadGate.admitted === 3L)
     }
 
+    "give up a 429's retry that would start past the miss's deadline, asking once" in withWikimedia(Some(1.millis)) {
+      wikimedia =>
+        // Retry-After: 1, a second a second: the retry would start at the miss's deadline of 1 s
+        val cache = new LocalImageCacheService(
+          wikimedia.thumbsConfig("max-attempts" -> 3, "miss-wait" -> "1 second"), system, None, 1.second)
+        val Seq(busy) = files("Busy_", 1)
+        val failed = Await.result(cache.fetchAndCacheAll(busy, 250).failed, 10.seconds)
+        (failed.getMessage must startWith("Failed to download")) and (wikimedia.arrived.size === 1)
+    }
+
     "fail a miss that waited too long for the gate, having asked nothing, and serve the miss ahead of it" in
       withWikimedia() { wikimedia =>
         val cache =
-          new LocalImageCacheService(wikimedia.thumbsConfig("fetches" -> 1, "miss-wait" -> "300 ms"), system)
+          new LocalImageCacheService(wikimedia.thumbsConfig("fetches" -> 1, "miss-wait" -> "1 second"), system)
         val Seq(ahead, behind) = files("Waited", 2)
         val first = cache.fetchAndCacheAll(ahead, 250)
-        waitFor(wikimedia.heldPaths.size == 1)
+        waitFor("the first miss under way")(wikimedia.heldPaths.size == 1)
         val failed = Await.result(cache.fetchAndCacheAll(behind, 250).failed, 10.seconds)
         val waitingAfter = cache.downloadGate.waiting
         wikimedia.releaseOldest()
@@ -120,15 +133,14 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
       val Seq(miss) = files("Ahead", 1)
       val Seq(filled) = files("Stopped", 1)
       val served = cache.fetchAndCacheAll(miss, 250)
-      waitFor(wikimedia.heldPaths.size == 1)
+      waitFor("the miss under way")(wikimedia.heldPaths.size == 1)
       val run = cache.fillStandard(Seq(filled), "spec")
-      val queued = waitFor(cache.downloadGate.waiting == 1)
+      waitFor("the fill's download waiting")(cache.downloadGate.waiting == 1)
       run.stop()
       wikimedia.releaseOldest()
       Await.result(served, 10.seconds)
       val counts = Await.result(run.done, 10.seconds)
-      (queued must beTrue) and (wikimedia.asked(
-        name(filled)) must beFalse) and (counts.downloaded === 0) and (counts.failed === 0)
+      (wikimedia.asked(name(filled)) must beFalse) and (counts.downloaded === 0) and (counts.failed === 0)
     }
   }
 
@@ -161,5 +173,56 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         (decodedOn.get.getName must startWith(LocalImageCacheService.DecodeThreadPrefix)) and
         (bytes must not(beEmpty)) and (wikimedia.arrived.asScala must beEmpty)
     }
+
+    "hold at most the decode pool's size of decoded sources at once, each decoded and scaled in one task" in
+      withWikimedia() { wikimedia =>
+        val allAsked = new CountDownLatch(1)
+        val (held, most) = (new AtomicInteger, new AtomicInteger)
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("decoders" -> 1), system) {
+          override private[services] def readImage(file: File): BufferedImage = {
+            allAsked.await(10, TimeUnit.SECONDS) // the first decode holds the one thread until all four are asked
+            val image = super.readImage(file)
+            most.accumulateAndGet(held.incrementAndGet(), math.max)
+            image
+          }
+          override private[services] def sourceLetGo(): Unit = held.decrementAndGet(): Unit
+        }
+        val images = files("Held", 4)
+        val widths = LocalImageCacheService.cachedWidths(images.head)
+        images.foreach(FakeWikimedia.placeCached(cache, _, widths.max))
+        val served = images.map(cache.fetchAndCacheAll(_, widths.min))
+        allAsked.countDown()
+        Await.result(Future.sequence(served), 20.seconds)
+        (most.get === 1) and (held.get === 0) and (wikimedia.arrived.asScala must beEmpty)
+      }
+
+    "not delay a cold miss: it reaches the gate while the pool decodes, and one behind it gives up at its deadline" in
+      withWikimedia() { wikimedia =>
+        val decoding = new CountDownLatch(1)
+        val release = new CountDownLatch(1)
+        val cache = new LocalImageCacheService(
+          wikimedia.thumbsConfig("decoders" -> 1, "fetches" -> 1, "miss-wait" -> "1 second"), system) {
+          override private[services] def readImage(file: File): BufferedImage = {
+            decoding.countDown()
+            release.await(10, TimeUnit.SECONDS) // the cached miss holds the pool's one thread
+            super.readImage(file)
+          }
+        }
+        val Seq(cached) = files("Decoding", 1)
+        val Seq(cold, behind) = files("Cold", 2)
+        val widths = LocalImageCacheService.cachedWidths(cached)
+        FakeWikimedia.placeCached(cache, cached, widths.max)
+        val fromCache = cache.fetchAndCacheAll(cached, widths.min)
+        waitFor("the cached miss decoding")(decoding.await(10, TimeUnit.SECONDS))
+        val first = cache.fetchAndCacheAll(cold, 250)
+        waitFor("the cold miss at Wikimedia while the pool decodes")(wikimedia.asked(name(cold)))
+        val failed = Await.result(cache.fetchAndCacheAll(behind, 250).failed, 10.seconds)
+        val stillDecoding = release.getCount == 1
+        release.countDown()
+        wikimedia.releaseOldest()
+        (failed must beAnInstanceOf[DownloadGate.WaitedTooLong]) and (stillDecoding must beTrue) and
+          (wikimedia.asked(name(behind)) must beFalse) and (Await.result(first, 10.seconds) must not(beEmpty)) and
+          (Await.result(fromCache, 10.seconds) must not(beEmpty))
+      }
   }
 }

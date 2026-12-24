@@ -17,8 +17,8 @@ import scala.util.control.NonFatal
   * The background downloads hold at most `slots - 1` slots (all of them if there is one), so a miss never waits for a
   * long fill's downloads to end, only for the next start the rate allows.
   *
-  * Bounded: a miss waits at most `missWait`, then fails with [[DownloadGate.WaitedTooLong]] (the proxy redirects it
-  * to Wikimedia); at most `missQueue` misses wait, a new one dropping the oldest (failed so too); at most
+  * Bounded: a miss has one deadline, `missWait` after it started ([[miss]]), for all its waits here and before its
+  * retries; past it a wait fails with [[DownloadGate.WaitedTooLong]] (the proxy redirects it to Wikimedia); at most `missQueue` misses wait, a new one dropping the oldest (failed so too); at most
   * `backgroundQueue` background downloads wait, a new one beyond that refused with [[DownloadGate.QueueFull]]. A miss
   * whose client has gone away stays until it is let in or times out: Play doesn't tell an action of it.
   *
@@ -72,7 +72,10 @@ final class DownloadGate(
     val waiter = new Waiter(priority)
     val dropped: Option[Waiter] = synchronized {
       priority match {
-        case Miss =>
+        case Miss(until) if until - nanoTime() <= 0 =>
+          waiter.admitted.tryFailure(new WaitedTooLong)
+          None
+        case _: Miss =>
           misses.addFirst(waiter)
           if (misses.size > missQueue) Option(misses.pollLast()) else None
         case Background =>
@@ -87,12 +90,15 @@ final class DownloadGate(
     }
     dropped.foreach(_.admitted.tryFailure(new WaitedTooLong))
     pump()
-    if (priority == Miss && !waiter.admitted.isCompleted)
-      schedule(missWait, () => timeOut(waiter))
+    priority match {
+      case Miss(until) if !waiter.admitted.isCompleted =>
+        schedule(math.max(0L, until - nanoTime()).nanos, () => timeOut(waiter))
+      case _ =>
+    }
     waiter.admitted.future
   }
 
-  /** A miss still waiting after [[missWait]] leaves the queue, failed. */
+  /** A miss still waiting at its deadline leaves the queue, failed. */
   private def timeOut(waiter: Waiter): Unit = {
     val removed = synchronized(misses.remove(waiter))
     if (removed) waiter.admitted.tryFailure(new WaitedTooLong)
@@ -149,6 +155,17 @@ final class DownloadGate(
     }
   }
 
+  /** A new miss's priority: its deadline `missWait` from now, for all its waits ([[DownloadGate]]). */
+  def miss(): Miss = Miss(nanoTime() + missWait.toNanos)
+
+  /** Whether a wait of `delay` from now would end past `priority`'s deadline (a miss's; a background download has
+    * none): a miss's retry is not made then.
+    */
+  def pastDeadline(priority: Priority, delay: FiniteDuration): Boolean = priority match {
+    case Miss(until) => nanoTime() + delay.toNanos >= until
+    case Background  => false
+  }
+
   /** The downloads let in so far (specs: every request to Wikimedia passes here). */
   private[services] def admitted: Long = admittedCount.get
 
@@ -161,10 +178,12 @@ object DownloadGate {
 
   /** Whose download: a miss of the image proxy, a juror waiting ([[Miss]]), or work in the background. */
   sealed trait Priority
-  case object Miss extends Priority
+
+  /** A miss, given up at `until` (the gate's clock, nanoseconds): [[DownloadGate.miss]]. */
+  final case class Miss(until: Long) extends Priority
   case object Background extends Priority
 
-  /** A miss waited longer than its limit for a slot, or was dropped from a full queue. */
+  /** A miss reached its deadline waiting for a slot, or was dropped from a full queue. */
   final class WaitedTooLong extends Exception("Waited too long for a Wikimedia download")
 
   /** The background downloads' queue was full. */

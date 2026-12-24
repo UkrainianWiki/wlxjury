@@ -1,7 +1,7 @@
 section: Features
 
-- Thumbnails: on a cold cache they load in view order, the newest first, with fewer failures; all downloads from Wikimedia share one limit (#611).
+- Thumbnails: one download limit towards Wikimedia for the galleries, "Download images locally" and the size jobs; a thumbnail that waits too long loads from Commons instead (#611).
 
 section: Operations
 
-- Thumbnails: new settings `wlxjury.thumbs.fetches` (3), `miss-wait` (20 s), `miss-queue` (100) and `decoders` (2) (#611).
+- Thumbnails: new settings `wlxjury.thumbs.fetches` (3), `miss-wait` (20 seconds), `miss-queue` (100) and `decoders` (2), checked at start (#611).

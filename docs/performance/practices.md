@@ -275,23 +275,35 @@ for one of `wlxjury.thumbs.fetches` slots (3), and one starts at most every 1 / 
 download at most `rate-per-second`; the runs' streams are no longer throttled themselves. A waiting miss (a juror waiting
 for a tile) goes before every background download, the newest first, so the tiles in view go before those scrolled
 past; the background downloads hold at most `fetches - 1` slots, so a miss never waits for a fill's downloads to end. A
-miss waits at most `miss-wait` (20 s), then is redirected to Wikimedia as after its 429s (logged `thumb_miss_wait`); at
-most `miss-queue` (100) wait, a new one dropping the oldest; Play doesn't tell an action that its client went away, so
-an abandoned miss leaves only so. A fill stopped while its download waits asks nothing. The lane stays: one fill at a
-time. `MaxAllowedPx`
+miss has one deadline, `miss-wait` (20 s) after it started, for all its waits, at the gate and before a 429's retry (a
+retry that would start past it is not made, which caps a `Retry-After`); past it the miss is redirected to Wikimedia as
+after its 429s (logged `thumb_miss_wait` with the page id); a request under way finishes (its own 60 s limit). At most
+`miss-queue` (100) wait, a new one dropping the oldest; Play doesn't tell an action that its client went away, so an
+abandoned miss leaves only so. The settings are checked at start (`Limits`: a `miss-wait` without its unit reads as
+milliseconds and is refused). A fill stopped while its download waits asks nothing. The lane stays: one fill at a time.
+Measured (the own-gallery plan §9.3): a burst from one browser shows no improvement, since Chromium's 6 connections keep
+the misses at the server under what the gate holds back, and Wikimedia's 429s stayed; what the gate gives is one limit
+over every source and a bounded wait for each miss. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest
 size (`Global.thumbnailPx`, 3840), so a file is downloaded whole only when it is no wider than that; a
 panorama shown wider in the binary gallery gets the 3840 px thumbnail, which the browser scales up.
 Callers that share a download (`fetchAndCacheAll`, a page asking several widths of a file at once) share
-its decoded image too. A miss decodes and scales its source, cached or downloaded, on a pool of its own
-(`wlxjury.thumbs.decoders`, 2 threads, `thumb-decode-N`), never on Play's threads: at most that many sources of up to
-about 48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4 bytes a pixel) at once, about 96 MB; the background runs
-decode on the default context as before, at most their `parallelism` each. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
-(about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551). The writes of the cached
-sizes run off the request: the download job awaits them and counts a failed one as an error, the proxy
-answers without waiting. An eviction (a file replaced on Commons, `evict`) waits on the image directory's
+its decoded image too. A miss decodes, scales and encodes its source, cached or downloaded, and writes its sizes on a
+pool of its own (`wlxjury.thumbs.decoders`, 2 threads, `thumb-decode-N`), off Play's threads; so does a file deleted on
+Commons scaled from its disk (`scaledFromDisk`). A source is decoded and scaled in one task (a downloaded one's sharers
+scale it in the task that decoded it, and its sizes are written in that task too, before the answer), so the misses hold
+at most that many decoded sources at once, each up to about 48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4
+bytes a pixel): about 96 MB. The exception is a sharer that joins a download already decoded, rare, whose task holds the
+image while it waits. The pool's queue holds closures only. Writing before the answer (it was after) costs a miss its
+sizes' encodes, tens of milliseconds, and spares the next request for another width of the file a second download
+while they were still being written. A miss looks for a cached source on its own thread (the registry and a stat, no
+decode) and goes to the pool only with one to decode, so a cold miss reaches the gate at once, in the order it came.
+The background runs decode and write on the default context as before, at most their `parallelism` each. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
+(about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551). The download job awaits
+the writes of the cached sizes and counts a failed one as an error; a miss writes them in its task on the decode pool
+before it answers (a failed write logged, not the miss's failure). An eviction (a file replaced on Commons, `evict`) waits on the image directory's
 lock only for a move under way, never for an encode or a download: it deletes the files, then raises the
 directory's eviction count, and a write whose source was read under the old count is dropped at its move
 (`saveResized`). When the sizes cached change (the marker `.cache-sizes`, `cachedSizes`), the next start deletes
