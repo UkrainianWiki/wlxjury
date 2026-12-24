@@ -426,6 +426,8 @@
 1.0	services.distribution.source.SourcePreviewListSpec
 6.5	services.distribution.source.SourcePreviewSpec
 0.0	services.images.ChangedImagesSpec
+0.5	services.images.CleanupDeletedFilesSpec
+0.4	services.images.DeletedFileThumbsSpec
 0.1	services.images.DownloadSizesSpec
 0.5	services.images.CleanupDeletedFilesSpec
 2.3	services.images.LocalImageCacheCleanupSpec
@@ -487,7 +489,7 @@
 0.5	services.site.PasswordHasherSpec
 0.0	testkit.DbWritesSpec
 0.0	testkit.ExamplesAtOnceRunSpec
-7.0	testkit.ExamplesAtOnceSpec
+5.4	testkit.ExamplesAtOnceSpec
 0.0	testkit.FakesRegistrySpec
 0.1	testkit.FixtureIdsSpec
 0.0	testkit.HeldConnectionCallSpec
@@ -495,7 +497,7 @@
 0.0	testkit.PageLoadsSpec
 0.0	testkit.ReadOnlyFixtureBaseSpec
 0.0	testkit.RefusalRecordSpec
-31.4	testkit.SerialGroupSpec
+7.0	testkit.SerialGroupSpec
 1.8	testkit.SharedWikimediaSpec
 2.9	testkit.SpecBasesSpec
 1.9	testkit.SpecGateSpec
