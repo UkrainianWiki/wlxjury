@@ -91,10 +91,11 @@ class RoundRulesLockSpec extends AppDbSpec with RoundPhaseFixtures with RoundRul
         TestData.addRoundUsers(r, c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         // a conflict of interest in the round: a board member's file
         val boardEmail = Unique.email("board.rules")
+        val board = Unique.wikiName("Board member")
         TestData.createAccount(
           User(boardEmail, boardEmail, None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
-            wikiAccount = Some("Board member")))
-        SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply()
+            wikiAccount = Some(board)))
+        SQL(s"UPDATE images SET author = '$board' WHERE page_id = ${1000L * c.id + 1}").update.apply()
         val jobsBefore = snapshot(r.getId)("~jobs")
         val pool = Executors.newFixedThreadPool(1)
         implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)

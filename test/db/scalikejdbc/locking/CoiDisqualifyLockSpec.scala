@@ -47,13 +47,14 @@ class CoiDisqualifyLockSpec extends DbSpec with SerialGroup {
     implicit val contest: ContestJury = newContest()
     val pageIds = Unique.pageIds(4)
     val f = (n: Int) => pageIds(n - 1)
+    val board = Unique.wikiName("Board member")
     TestData.insertImages((1 to 4).map(i =>
       Image(f(i), s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"),
-        author = Option.when(i != 3)("Board member"))))
+        author = Option.when(i != 3)(board))))
     val juror = TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), Some("h"), contest.id))
     val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), Some("h"), contest.id))
     TestData.createAccount(
-      User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id, wikiAccount = Some("Board member")))
+      User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id, wikiAccount = Some(board)))
     val round = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = false)).getId
     (1 to 3).foreach(n => TestData.insertVote(f(n), rate = 0, juryId = juror.getId, roundId = round))
     (round, juror, admin, f)

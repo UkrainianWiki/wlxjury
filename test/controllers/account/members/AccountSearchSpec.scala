@@ -93,12 +93,13 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val (admin, contestId, otherId) = (ac.admin, ac.contest.getId, ac.contests(1).getId)
         val w = word()
         val member =
-          person(s"Anna$w Member", Unique.email("member", "example.org"), Some(contestId), wiki = Some("MemberWiki"))
+          person(s"Anna$w Member", Unique.email("member", "example.org"), Some(contestId),
+            wiki = Some(Unique.wikiName("MemberWiki")))
         val outside = person(s"Anna$w Kovalenko", Unique.email("anna.k", "example.org"), Some(otherId), "organizer")
         val byWiki =
           person("Someone Else", Unique.email("wiki.only", "example.org"), Some(otherId),
             wiki = Some(s"Anna${w}WikiName"))
-        val noEmail = person(s"Anna$w Without", "", None, password = None, wiki = Some("Without"))
+        val noEmail = person(s"Anna$w Without", "", None, password = None, wiki = Some(Unique.wikiName("Without")))
         person("Bohdan", Unique.email("bohdan", "example.org"), Some(otherId))
 
         val text = s"aNNa$w"
@@ -252,7 +253,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
           person("Bohdan", Unique.email("z", "example.org"), Some(otherId),
             wiki = Some(s"Anna$w hidden${w}2@example.net"))
         val inside = person(s"Anna$w open.member$w@example.org", Unique.email("y", "example.org"), Some(contestId),
-          wiki = Some("Wiki shown@example.net"))
+          wiki = Some(s"Wiki shown$w@example.net"))
         ids(results(search(admin, contestId, s"anna$w"))) === Seq(inside.getId)
         ids(results(search(admin, contestId, s"secret$w"))) must beEmpty
         // both wiki accounts' addresses: hidden<word>@ and hidden<word>2@
@@ -265,7 +266,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
           String] === s"Anna$w h***@example.net"
         val found = results(search(admin, contestId, s"open.member$w"))
         (byId(found, inside) \ "name").as[String] === s"Anna$w open.member$w@example.org"
-        (byId(found, inside) \ "wikiAccount").as[String] === "Wiki shown@example.net"
+        (byId(found, inside) \ "wikiAccount").as[String] === s"Wiki shown$w@example.net"
         // root finds them by a part
         ids(results(search(root, contestId, s"secret$w"))) === Seq(outside.getId)
         ids(results(search(root, contestId, s"hidden${w}2"))) === Seq(outsideWiki.getId)
@@ -552,7 +553,8 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val verified = person("Verified Elsewhere", Unique.email("verified", "example.org"), Some(otherId))
         val unverified = person("Unverified", Unique.email("unverified", "example.org"), None, verified = false)
         val noRole = person("No Role", Unique.email("norole", "example.org"), None)
-        val placeholder = person("No Address", "", Some(otherId), password = None, wiki = Some("PlaceholderWiki"))
+        val placeholder =
+          person("No Address", "", Some(otherId), password = None, wiki = Some(Unique.wikiName("PlaceholderWiki")))
         val mail = new RecordingMail
         implicit val messages: Messages = messagesOf
         val service = userService(mail)
@@ -790,7 +792,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.findByUser(gone.getId) must beEmpty
 
         // a password and no address: it may not take the role, and no invitation can reach it
-        val noAddress = person("No Address", "", None, verified = false, wiki = Some("NoAddressWiki"))
+        val noAddress = person("No Address", "", None, verified = false, wiki = Some(Unique.wikiName("NoAddressWiki")))
         val refused = add(admin, contestId, noAddress.getId.toString)
         status(refused) === SEE_OTHER
         flash(refused).get("users-added") must beSome(contain("the account has no email for an invitation"))

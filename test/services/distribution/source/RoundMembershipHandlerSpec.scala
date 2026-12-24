@@ -814,7 +814,7 @@ class RoundMembershipHandlerSpec extends DbSpec with RoundMembershipHandlerFixtu
       val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
       TestData.createAccountIn(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
-        wikiAccount = Some("Board_member")))
+        wikiAccount = Some(files.wikiName("Board member").replace(' ', '_'))))
       val p = openRound(fx, contest, jurors, "P")
       for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes))
         TestData.rateVote(files(page), j.getId, p, 1)
@@ -824,7 +824,7 @@ class RoundMembershipHandlerSpec extends DbSpec with RoundMembershipHandlerFixtu
       val inside = Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
       sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE WHERE page_id BETWEEN ${files.lowest} AND ${files.highest}".update()
       // file 12 by the board member, its first upload not checked
-      sql"""UPDATE images SET author = 'Board member', first_upload_ms = NULL, first_upload_checked = FALSE
+      sql"""UPDATE images SET author = ${files.wikiName("Board member")}, first_upload_ms = NULL, first_upload_checked = FALSE
             WHERE page_id = ${files(12)}""".update()
       val may = UploadWindow.of(UploadWindow.Custom,
         LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
@@ -1217,11 +1217,11 @@ class RoundMembershipHandlerSpec extends DbSpec with RoundMembershipHandlerFixtu
       val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
       TestData.createAccountIn(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
-        wikiAccount = Some("Board_member")))
+        wikiAccount = Some(files.wikiName("Board member").replace(' ', '_'))))
       val r = openRound(fx, contest, jurors)
       firstUpload(1L to 12L, Some(inside))
       // 5: a conflict of interest's file, early; 6: one, inside; 7: early only; 2: small and early
-      sql"UPDATE images SET author = 'Board member' WHERE page_id IN (${files(Seq(5L, 6L))})".update()
+      sql"UPDATE images SET author = ${files.wikiName("Board member")} WHERE page_id IN (${files(Seq(5L, 6L))})".update()
       firstUpload(Seq(5L, 7L, 2L), Some(early))
       DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
       val pst = SourcePreview.stateOf(previewOf(fx, r, minSize.andThen(_.copy(uploadWindow = Some(may))), by = admin))

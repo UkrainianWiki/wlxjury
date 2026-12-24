@@ -65,12 +65,13 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
         val ac = adminContest()
         val (admin, contest) = (ac.admin, ac.contest)
         val c = contest.getId
-        val verified = account(Unique.email("verified"), None, "no", verified = true, wikiAccount = Some("Wiki one"))
+        val (one, two) = (Unique.wikiName("Wiki one"), Unique.wikiName("Wiki two"))
+        val verified = account(Unique.email("verified"), None, "no", verified = true, wikiAccount = Some(one))
         val passwordless =
-          account(Unique.email("placeholder"), None, "no", password = None, wikiAccount = Some("Wiki two"))
+          account(Unique.email("placeholder"), None, "no", password = None, wikiAccount = Some(two))
         val mail = new RecordingMail
 
-        val result = importUsers(mail, admin, c, "User:Wiki one\nUser:Wiki_two")
+        val result = importUsers(mail, admin, c, s"User:$one\nUser:${two.replace(' ', '_')}")
         status(result) === SEE_OTHER
         // by an import: not added, to be confirmed in the add row one by one (A-3)
         flash(result).get("users-added") must beSome(
@@ -187,7 +188,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
         val mail = new RecordingMail
         status(
           save(mail, root, contest.getId, "id" -> member.getId.toString, "fullname" -> member.fullname, "email" -> "",
-            "wikiAccount" -> "Member", "roles" -> "jury")) === BAD_REQUEST
+            "wikiAccount" -> Unique.wikiName("Member"), "roles" -> "jury")) === BAD_REQUEST
         mail.sent must beEmpty
         AccountTokenJdbc.findByUser(member.getId) must beEmpty
       }

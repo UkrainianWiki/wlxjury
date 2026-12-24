@@ -263,8 +263,9 @@ class RoundChangesSpec extends AppDbSpec {
             TestData.createAccount(User("<b>Ann</b>", Unique.email("actor"), None, Set("admin"), None, Some(f.contestId)))
           val jane =
             TestData.createAccount(User("Jane Juror", Unique.email("jane"), None, Set("jury"), None, Some(f.contestId)))
+          val wikiJuror = Unique.wikiName("WikiJuror")
           val wiki = TestData.createAccount(
-            User("", Unique.email("wiki"), None, Set("jury"), None, Some(f.contestId), wikiAccount = Some("WikiJuror")))
+            User("", Unique.email("wiki"), None, Set("jury"), None, Some(f.contestId), wikiAccount = Some(wikiJuror)))
           def entry(jury: JsObject) = DB.localTx { implicit s =>
             ContestChangeJdbc.create(Some(f.contestId), None, actor.getId, ContestChangeJdbc.RoundChanged,
               detail = Json.obj("round" -> round.getId, "number" -> 1,
@@ -279,7 +280,7 @@ class RoundChangesSpec extends AppDbSpec {
               "#round-setting-changes")
           def lines(changes: Elements) = changes.select("li.round-setting-change").eachText().asScala
             .map(_.replaceFirst("^.* UTC — ", "")).toSeq.reverse
-          val expected = Seq("Round “<b>x</b>”: juror added by <b>Ann</b>: WikiJuror; Files taken from: Jane Juror",
+          val expected = Seq(s"Round “<b>x</b>”: juror added by <b>Ann</b>: $wikiJuror; Files taken from: Jane Juror",
             "Round “<b>x</b>”: juror added by <b>Ann</b>: #999999")
           val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
           def changeLog(lang: Option[String] = None) =
@@ -290,13 +291,13 @@ class RoundChangesSpec extends AppDbSpec {
           val (admin, ukStat, rows, ukRows) = (stat(f.admin.email), stat(f.admin.email, Some("uk")),
             changeLog(), changeLog(Some("uk")))
           (lines(admin) === expected) and (lines(stat(f.organizer.email)) === expected) and
-            (log(rows) === Seq(("Round juror added", "<b>Ann</b>", "Round 1: WikiJuror; Files taken from: Jane Juror"),
+            (log(rows) === Seq(("Round juror added", "<b>Ann</b>", s"Round 1: $wikiJuror; Files taken from: Jane Juror"),
               ("Round juror added", "<b>Ann</b>", "Round 1: #999999"))) and
             // in Ukrainian: the line and the log's row, the items too
             (lines(ukStat).headOption must beSome(
-              "Раунд «<b>x</b>»: члена журі додано (<b>Ann</b>): WikiJuror; Файли взято в: Jane Juror")) and
+              s"Раунд «<b>x</b>»: члена журі додано (<b>Ann</b>): $wikiJuror; Файли взято в: Jane Juror")) and
             (log(ukRows).headOption must beSome(
-              ("Додано члена журі раунду", "<b>Ann</b>", "Раунд 1: WikiJuror; Файли взято в: Jane Juror"))) and
+              ("Додано члена журі раунду", "<b>Ann</b>", s"Раунд 1: $wikiJuror; Файли взято в: Jane Juror"))) and
             // the names as text: no element of them
             (admin.select("b").size === 0) and (ukStat.select("b").size === 0) and (rows.select("b").size === 0)
         }

@@ -93,11 +93,13 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val ac = adminContest()
         val (admin, contestId) = (ac.admin, ac.contest.getId)
-        account(Unique.email("wiki"), Some(contestId), "jury", wikiAccount = Some("Jane Doe"))
+        val jane = Unique.wikiName("Jane Doe")
+        account(Unique.email("wiki"), Some(contestId), "jury", wikiAccount = Some(jane))
         val doc = Jsoup.parse(usersPage(admin, contestId))
-        // the user page and the talk page
-        (doc.select("a[href^=https://commons.wikimedia.org/wiki/User:Jane_Doe]").size === 1) and
-          (doc.select("a[href*=User_talk:Jane_Doe]").size must be_>=(1)) and
+        // the user page and the talk page, the name in a link's form (`_` for a space)
+        val link = jane.replace(' ', '_')
+        (doc.select(s"a[href^=https://commons.wikimedia.org/wiki/User:$link]").size === 1) and
+          (doc.select(s"a[href*=User_talk:$link]").size must be_>=(1)) and
           (ExternalLinksCheck.problems(doc) must beEmpty) and
           // and the guide's help links (HelpLinks), on GitHub
           (ExternalLinksCheck.sites(doc) === Set("commons", "other"))

@@ -79,7 +79,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "show the other accounts as the admin may see them, counted within their contests only" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val shared = Unique.name("Shared Wiki")
+        val shared = Unique.wikiName("Shared Wiki")
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
@@ -153,7 +153,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "show root every address in full, every contest and every count" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val (shared, own) = (Unique.name("Shared Wiki"), Unique.name("Own Name"))
+        val (shared, own) = (Unique.wikiName("Shared Wiki"), Unique.wikiName("Own Name"))
         val Seq(contest, otherContest) = newContests(2)
         val (c, o) = (contest.getId, otherContest.getId)
         val root = verifiedRoot(named = true)
@@ -187,7 +187,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "show at most 10 of a legacy group, never a root account to an admin, none preselected" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val (legacy, rootAndOne) = (Unique.name("Legacy Name"), Unique.name("Root And One"))
+        val (legacy, rootAndOne) = (Unique.wikiName("Legacy Name"), Unique.wikiName("Root And One"))
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
@@ -224,7 +224,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "add that account instead through the panel's form: the account search's add by id, no mail unless ticked" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val shared = Unique.name("Shared Wiki")
+        val shared = Unique.wikiName("Shared Wiki")
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
@@ -263,7 +263,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "refuse an account in another contest before the panel: no panel, nothing logged" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val shared = Unique.name("Shared Wiki")
+        val shared = Unique.wikiName("Shared Wiki")
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
@@ -291,7 +291,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "give signed-out users, jurors, organizers, inactive members and other contests' admins no panel" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val shared = Unique.name("Shared Wiki")
+        val shared = Unique.wikiName("Shared Wiki")
         val Seq(contest, otherContest) = newContests(2)
         val (c, o) = (contest.getId, otherContest.getId)
         val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
@@ -336,7 +336,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { app =>
         implicit val a: Application = app
         implicit val mat: Materializer = app.materializer
-        val shared = Unique.name("Shared Wiki")
+        val shared = Unique.wikiName("Shared Wiki")
         val contest = newContest()
         val root = verifiedRoot(named = true)
         val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)

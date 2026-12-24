@@ -177,12 +177,13 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
     "be read-only until the Commons login verifies it" in {
       testDbApp { implicit app =>
         val contest = newContest()
-        val juror = account(Unique.email("juror"), contest.id, "jury", verified = true, wikiAccount = Some("Juror"))
+        val name = Unique.wikiName("Juror")
+        val juror = account(Unique.email("juror"), contest.id, "jury", verified = true, wikiAccount = Some(name))
         val result = save(new RecordingMail, juror, contest.id, own(juror, "wikiAccount" -> "Someone else"): _*)
         status(result) === BAD_REQUEST
-        reloaded(juror).wikiAccount === Some("Juror")
+        reloaded(juror).wikiAccount === Some(name)
         status(save(new RecordingMail, juror, contest.id, own(juror, "fullname" -> "Renamed"): _*)) === SEE_OTHER
-        reloaded(juror).wikiAccount === Some("Juror")
+        reloaded(juror).wikiAccount === Some(name)
       }
     }
   }
@@ -279,15 +280,17 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest()
         val (contest, admin) = (ac.contest, ac.admin)
         // stored before names were validated
-        val juror = account(Unique.email("juror"), contest.id, "jury", wikiAccount = Some("A&preload=x?y#z"))
+        val name = Unique.wikiName("A&preload=x?y#z")
+        val n = name.split(' ').last
+        val juror = account(Unique.email("juror"), contest.id, "jury", wikiAccount = Some(name))
         implicit val request: RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
         implicit val flash: Flash = Flash()
         implicit val messages: Messages = messagesOf
         val html = views.html.users(admin, Seq(juror.copy(hasWikiEmail = true)),
           userController(new RecordingMail).editUserForm, Some(contest)).body
 
-        html must contain("User:A%26preload%3Dx%3Fy%23z")
-        html must contain("Special:EmailUser/A%26preload%3Dx%3Fy%23z?")
+        html must contain(s"User:A%26preload%3Dx%3Fy%23z_$n")
+        html must contain(s"Special:EmailUser/A%26preload%3Dx%3Fy%23z_$n?")
         html must not(contain("User_talk:A&preload"))
         html must contain("email-unverified")
         html must contain(routes.UserController.reinvite(juror.getId, contest.getId).url)
@@ -298,7 +301,9 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val ac = adminContest()
         val (contest, admin) = (ac.contest, ac.admin)
-        val juror = account(Unique.email("juror"), contest.id, "jury", wikiAccount = Some("Juror A"))
+        val name = Unique.wikiName("Juror A")
+        val link = name.replace(' ', '_')
+        val juror = account(Unique.email("juror"), contest.id, "jury", wikiAccount = Some(name))
         implicit val request: RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
         implicit val flash: Flash = Flash()
         implicit val messages: Messages = messagesOf
@@ -308,8 +313,8 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
           userController(new RecordingMail).editUserForm, Some(contest), commonsLinks = links).body
 
         html must contain(
-          "User_talk:Juror_A&amp;action=edit&amp;section=new&amp;preload=Commons%3AOther_page%2FText&amp;")
-        html must not(contain("Special:EmailUser/Juror_A"))
+          s"User_talk:$link&amp;action=edit&amp;section=new&amp;preload=Commons%3AOther_page%2FText&amp;")
+        html must not(contain(s"Special:EmailUser/$link"))
       }
     }
   }

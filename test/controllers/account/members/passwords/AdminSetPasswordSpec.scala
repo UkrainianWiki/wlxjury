@@ -69,7 +69,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport with Serial
       testDbApp { implicit app =>
         val ac = adminContest()
         val (admin, contestId) = (ac.admin, ac.contest.getId)
-        val jurorWiki = Unique.name("Juror wiki")
+        val jurorWiki = Unique.wikiName("Juror wiki")
         val juror =
           account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true,
             wikiAccount = Some(jurorWiki))
@@ -252,7 +252,8 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport with Serial
         val ac = adminContest(root = true)
         val (root, admin, contestId) = (ac.root, ac.admin, ac.contest.getId)
         val wiki = TestData.createAccount(
-          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(Unique.name("Wiki juror"))))
+          User("Wiki juror", "", None, Set("jury"), None, Some(contestId),
+            wikiAccount = Some(Unique.wikiName("Wiki juror"))))
         // Wikimedia sign-in offered: an account without an email signs in with it, no password
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))

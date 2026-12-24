@@ -13,6 +13,7 @@ import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.Unique
 import testkit.{AnotherRequest, SerialGroup}
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
@@ -1188,13 +1189,16 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
 
   // ── no juror gets their own file (quorum D2, extended by the workflow review's Q6) ──
 
-  /** The juror's wiki account set to `account` (as typed: `_` for a space), and these files authored by it as the
-    * import stores an author (normalized).
+  /** The juror's wiki account set to a name of the example's own from `base` ([[Unique.wikiName]]: `Juror Y <n>`),
+    * typed with `_` for a space, and these files authored by it as the import stores an author (MediaWiki's form, with
+    * spaces): the name.
     */
-  private def authoredBy(juror: User, account: String, pages: Seq[Long]): Unit = {
-    sql"UPDATE users SET wiki_account = $account WHERE id = ${juror.getId}".update()
+  private def authoredBy(juror: User, base: String, pages: Seq[Long]): String = {
+    val name = Unique.wikiName(base)
+    sql"UPDATE users SET wiki_account = ${name.replace(' ', '_')} WHERE id = ${juror.getId}".update()
     if (pages.nonEmpty)
-      sql"UPDATE images SET author = ${CoiMembers.normalize(account)} WHERE page_id IN ($pages)".update()
+      sql"UPDATE images SET author = $name WHERE page_id IN ($pages)".update()
+    name
   }
 
   "adding a juror, their own files (Q6)" should {
@@ -1202,9 +1206,9 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
     "with every file to every juror, give the new juror every file but those they authored" in {
       val (_, round, _, y, admin, file) = setUp(6)
       val r = round.getId
-      authoredBy(y, "Juror_Y", Seq(file(2), file(5)))
+      val name = authoredBy(y, "Juror Y", Seq(file(2), file(5)))
       // another account's file with the same name in other case is not theirs
-      sql"UPDATE images SET author = 'JUROR Y' WHERE page_id = ${file(3)}".update()
+      sql"UPDATE images SET author = ${name.toUpperCase} WHERE page_id = ${file(3)}".update()
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 2))
       val preview = service.preview(round, y.getId)
       val job = queued(service.add(round, y.getId, admin, signature(round), Nil))
@@ -1216,14 +1220,14 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
     "keep with its donor a file whose author became the new juror between the move's read and its locks" in {
       val (round, js, y, admin, _) = setUpN(10, 1, jurors = 2)
       val r = round.getId
-      sql"UPDATE users SET wiki_account = 'Juror_Y' WHERE id = ${y.getId}".update()
+      val name = authoredBy(y, "Juror Y", Nil)
       val h = new MoveHooks(chunkRows = 100)
       // after the candidates' plain read, before the step's locks: the first candidate's file is now y's own
       // (committed on its own connection)
       var raced: Option[(Long, Long)] = None
       h.preLock = Some(ids => {
         val (page, donor, _) = voteRow(ids.head).get
-        sql"UPDATE images SET author = 'Juror Y' WHERE page_id = $page".update()
+        sql"UPDATE images SET author = $name WHERE page_id = $page".update()
         raced = Some(page -> donor)
       })
       implicit val (service, _) = inline(h)
@@ -1243,7 +1247,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
       // three of the waiting files and three of each donor's others are the new juror's own
       val own =
         waitingPages.take(3) ++ js.flatMap(j => rows(r, j.getId).map(_._1).filterNot(waitingPages.contains).take(3))
-      authoredBy(y, "Juror_Y", own)
+      authoredBy(y, "Juror Y", own)
       val donors = js.map(_.getId)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 2))
       val preview = service.preview(Round.findById(r).get, y.getId)
@@ -1271,7 +1275,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
         sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${b.getId} AND page_id IN (${Seq(file(1), file(2))})".update()
         RoundImageJdbc.syncPairs(Seq(r -> file(1), r -> file(2)))
       }
-      authoredBy(b, "Bee", Seq(file(1)))
+      authoredBy(b, "Bee", Seq(file(1))): Unit
       val stored = Round.findById(r).get
       val split = RoundReassign.waitingSplit(stored)
       // b paused: no active juror lacks file 1 but its author, nor file 2 any more; both plain waiting

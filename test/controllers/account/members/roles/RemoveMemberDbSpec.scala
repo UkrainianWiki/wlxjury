@@ -178,7 +178,10 @@ private[members] object RemoveMemberFixture extends AccountTestSupport {
 
   def retired(u: User): Boolean = User.findById(u.getId).exists(_.deletedAt.nonEmpty)
 
-  /** A placeholder of the contest: a juror known by the wiki account `name` alone, without an email. */
+  /** A placeholder of the contest: a juror named `name`, known by a wiki account alone (the example's own from `name`,
+    * [[Unique.wikiName]]), without an email.
+    */
   def placeholder(name: String)(implicit contest: ContestJury): User =
-    TestData.createAccountIn(User(name, "", None, Set("jury"), None, contest.id, wikiAccount = Some(name)))
+    TestData.createAccountIn(
+      User(name, "", None, Set("jury"), None, contest.id, wikiAccount = Some(Unique.wikiName(name))))
 }

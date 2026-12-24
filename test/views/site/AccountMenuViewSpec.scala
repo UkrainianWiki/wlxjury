@@ -40,9 +40,10 @@ class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
     "name the signed-in juror and admin, with wiki login, email and contest role, and nobody else" in {
       testDbApp { implicit app =>
         val contest = newContest()
-        val juror = named(Unique.email("juror"), contest.id, "jury", "Jana Juror", Some("JanaWiki"))
+        val (janaWiki, olgaWiki) = (Unique.wikiName("JanaWiki"), Unique.wikiName("OlgaWiki"))
+        val juror = named(Unique.email("juror"), contest.id, "jury", "Jana Juror", Some(janaWiki))
         val admin = named(Unique.email("admin"), contest.id, "admin", "Adam Admin", None)
-        val other = named(Unique.email("other"), contest.id, "jury", "Olga Other", Some("OlgaWiki"))
+        val other = named(Unique.email("other"), contest.id, "jury", "Olga Other", Some(olgaWiki))
 
         val ofJuror = menu(juror, contest.id)
         val ofAdmin = menu(admin, contest.id)
@@ -51,14 +52,14 @@ class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
 
         (ofJuror.size === 1) and
           (ofJuror.select(".dropdown-item, a, button").size === 0) and
-          shows(ofJuror, "Signed in as", "Jana Juror", "JanaWiki", juror.email) and
+          shows(ofJuror, "Signed in as", "Jana Juror", janaWiki, juror.email) and
           (ofJuror.select(".navbar-account-role").text === "Role: Juror") and
           (ofJuror.select(".navbar-account-wiki .visually-hidden").text === "Wiki account:") and
           // the role first, then which login
           (ofJuror.select(".navbar-account-role, .navbar-account-wiki, .navbar-account-email").eachAttr("class")
             .toArray.toSeq.map(_.toString.split(' ').filter(_.startsWith("navbar-account-")).mkString) ===
             Seq("navbar-account-role", "navbar-account-wiki", "navbar-account-email")) and
-          hides(ofJuror, other.fullname, "OlgaWiki", other.email, "Admin") and
+          hides(ofJuror, other.fullname, olgaWiki, other.email, "Admin") and
           shows(ofAdmin, "Adam Admin", admin.email) and
           (ofAdmin.select(".navbar-account-role").text === "Role: Admin") and
           (ofAdmin.select(".navbar-account-wiki").size === 0) and

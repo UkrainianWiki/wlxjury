@@ -411,16 +411,17 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         val ac = adminContest(unusablePassword = true)
         val (admin, first) = (ac.admin, ac.contest.getId)
+        val wiki = Unique.wikiName("BoardMember")
         val board = TestData.createAccount(User("Board", "", None, Set("board"), Some("hash"), Some(first),
-          wikiAccount = Some("BoardMember")))
-        val fields = form(board, first, "staff") :+ ("wikiAccount" -> "BoardMember")
+          wikiAccount = Some(wiki)))
+        val fields = form(board, first, "staff") :+ ("wikiAccount" -> wiki)
 
         status(save(admin, first, fields: _*)) === SEE_OTHER
         UserContestJdbc.findByUser(board.getId) === Seq(UserContest(board.getId, first, "staff"))
 
-        status(save(admin, first, form(board, first, "no") :+ ("wikiAccount" -> "BoardMember"): _*)) === SEE_OTHER
+        status(save(admin, first, form(board, first, "no") :+ ("wikiAccount" -> wiki): _*)) === SEE_OTHER
         UserContestJdbc.findByUser(board.getId).map(_.role) === Seq("no")
-        User.findById(board.getId).map(u => (u.email, u.wikiAccount)) === Some(("", Some("BoardMember")))
+        User.findById(board.getId).map(u => (u.email, u.wikiAccount)) === Some(("", Some(wiki)))
       }
     }
 

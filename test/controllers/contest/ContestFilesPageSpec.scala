@@ -195,7 +195,8 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         val f = fixture()
         addFiles(f.contest, Seq(image(f.p(3), "A & <i>b</i>")))
         // a conflict of interest whose account has markup in it: its "account — role" line
-        val account = "Board <i>x</i> & y"
+        val account = Unique.wikiName("Board <i>x</i> & y")
+        val n = account.split(' ').last
         TestData.createAccount(
           User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some(account)))
         sql"UPDATE images SET author = $account WHERE page_id = ${f.p(3)}".update()
@@ -205,11 +206,11 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         // with .html() (docs/vendor/unitegallery.md §3; register N8)
         val description = Jsoup.parse(page).select(s"#gallery img[data-pageId=${f.p(3)}]").attr("data-description")
         description must startWith(
-          "<b>File:A &amp; &lt;i&gt;b&lt;/i&gt;.jpg</b><br>Board &lt;i&gt;x&lt;/i&gt; &amp; y — ")
+          s"<b>File:A &amp; &lt;i&gt;b&lt;/i&gt;.jpg</b><br>Board &lt;i&gt;x&lt;/i&gt; &amp; y $n — ")
         val shown = Jsoup.parseBodyFragment(description)
         shown.select("i").size === 0
         shown.select("b").text === "File:A & <i>b</i>.jpg"
-        shown.body.text must startWith("File:A & <i>b</i>.jpg Board <i>x</i> & y — ")
+        shown.body.text must startWith(s"File:A & <i>b</i>.jpg Board <i>x</i> & y $n — ")
       }
     }
 
@@ -292,9 +293,10 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         byMonuments(f.contest)
         addRegionFiles(f)
         // 3 and 4 by the board member: region 07 and 14
+        val board = Unique.wikiName("Board member")
         TestData.createAccount(
-          User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some("Board member")))
-        sql"UPDATE images SET author = 'Board member' WHERE page_id IN (${f.p(3)}, ${f.p(4)})".update()
+          User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some(board)))
+        sql"UPDATE images SET author = $board WHERE page_id IN (${f.p(3)}, ${f.p(4)})".update()
         val base = s"/contest/${f.contest.getId}/files"
 
         val (_, coi) = get(s"$base?coi=true", f.admin)

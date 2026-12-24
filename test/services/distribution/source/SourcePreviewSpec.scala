@@ -30,14 +30,14 @@ class SourcePreviewSpec extends DbSpec {
   private def images(ids: Seq[Long])(implicit files: ExamplePages): Seq[Image] =
     ids.map(i =>
       Image(files(i), files.title(i), None, None, if (i <= 4) 1000 else 3000, if (i <= 4) 800 else 2000,
-        Some(s"14-101-$i"), author = Option.when(i == 12)("Board member")))
+        Some(s"14-101-$i"), author = Option.when(i == 12)(files.wikiName("Board member"))))
 
   /** Images 1..n in the contest's category, three jurors, a board member (a conflict of interest). */
   private def setUp(n: Int = 12)(implicit files: ExamplePages): (ContestJury, Seq[User]) = {
     implicit val contest: ContestJury = newContest()
     addImages(contest, (1 to n).map(_.toLong))
     TestData.createAccount(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
-      wikiAccount = Some("Board_member")))
+      wikiAccount = Some(files.wikiName("Board member").replace(' ', '_'))))
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId))
   }
 
