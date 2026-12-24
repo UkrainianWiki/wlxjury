@@ -3327,11 +3327,12 @@ by one run. CI's memory isn't sampled. By the build's figures, 1 fork takes abou
 **Decided 2026-12-24 (the maintainer): as recommended below** (the parallel-tests plan's §1 decisions).
 
 **Recommended to the maintainer (`flight-default`, `balance-serial`):**
-- **`flight-default`:** an unset `specs-in-flight` defaults to **4 for local runs of 3 or more forks** (the 7 GB
-  and 10 GB budgets). #596 and #598, the fixes of every failure seen in flight, are merged.
-  - Memory-limited runs keep recycled forks (`TestForks.plan`). One fork at 8 in flight first needs its own heap
-    (768m, above), a timed A/B at that heap on a quiet host, a pool run under 100 ms, and the open distribution
-    failure diagnosed or not seen again.
+- **`flight-default`:** an unset `specs-in-flight` defaults to **4 for local runs of 3 or more forks that aren't
+  recycled** (the 7 GB and 10 GB budgets). #596 and #598, the fixes of every failure seen in flight, are merged.
+  - Memory-limited runs (`TestForks.plan`'s recycled forks, such as 3 recycled forks at `--run-gb 6` on 12 cores)
+    keep one spec at a time, whatever their forks. One fork at 8 in flight first needs its own heap (768m, above),
+    a timed A/B at that heap on a quiet host, a pool run under 100 ms, and the open distribution failure resolved:
+    diagnosed and fixed, or shown to be unrelated to specs in flight.
   - CI keeps 3 forks, one spec at a time: its cells gain nothing beyond CI's noise.
 - **`balance-serial`:** with the default, as §1 says. The forks' spread above (up to 86 s between forks at 4 in
   flight) is now most of what is left to gain, and it is what moved the 10 GB runs after #596.
