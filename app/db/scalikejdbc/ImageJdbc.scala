@@ -281,12 +281,19 @@ object ImageJdbc extends CRUDMapper[Image]
     * rounds still show from the cache. Each looked up only if the one before finds none:
     * nearly every thumbnail is of a file stored under its name.
     *
-    * @return the file, and whether it is stored under that name
+    * @return the file, whether it is stored under that name, and whether it is the one deleted on Commons
     */
-  def findForThumbnail(filename: String)(implicit session: DBSession): Option[(Image, Boolean)] =
-    findByFilename(filename).map(_ -> true)
-      .orElse(findRenamed(filename).map(_ -> false))
-      .orElse(findDeletedByFilename(filename).map(_ -> true))
+  def findForThumbnail(filename: String)(implicit session: DBSession): Option[ThumbnailFile] =
+    findByFilename(filename).map(ThumbnailFile(_, direct = true))
+      .orElse(findRenamed(filename).map(ThumbnailFile(_, direct = false)))
+      .orElse(findDeletedByFilename(filename).map(ThumbnailFile(_, direct = true, deleted = true)))
+
+  /** The file a thumbnail's name finds ([[findForThumbnail]]).
+    *
+    * @param direct  whether it is stored under that name (not a former one)
+    * @param deleted whether it is deleted on Commons: its thumbnails come from the cache's disk alone
+    */
+  final case class ThumbnailFile(image: Image, direct: Boolean, deleted: Boolean = false)
 
   /** Remembers a file's former title (V63), for [[findRenamed]]. */
   def recordRename(formerTitle: String, pageId: Long)(implicit session: DBSession): Unit =

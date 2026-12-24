@@ -26,7 +26,12 @@ import views.ExternalLinksCheck
   */
 class MonumentControllerSpec extends AppDbSpec {
 
-  private val Id = "07-101-0001"
+  // The monuments' ids are the spec's own, in the lists' form (NN-NNN-NNNN), in 9000-9899, which no other spec uses
+  // (9999 is this spec's missing monument): the monument table is keyed by id, and a spec in flight beside this one
+  // may write a row of the same id (the parallel-tests plan's specs-ab: GroupedListSpec's 07-101-0001, named by its
+  // id, replaced this spec's name)
+  private val Id = f"07-101-${9000 + Unique.next() % 900}%04d"
+  private val Nomination = f"99-101-${9000 + Unique.next() % 900}%04d"
   private val Author = "SecretAuthor"
 
   private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, juror2: User,
@@ -47,7 +52,7 @@ class MonumentControllerSpec extends AppDbSpec {
       Monument(page = "Вікіпедія:Вікі любить пам'ятки/Волинська область", id = Id, name = "[[Замок Любарта]]",
         city = Some("[[Луцьк]]"), place = Some("вул. Кафедральна, 1"), year = Some("XIV ст."), typ = Some("А-нац"),
         gallery = Some("Lubart's Castle"), otherParams = Map("wikidata" -> "Q1229950")),
-      Monument(page = "Вікіпедія:Вікі любить пам'ятки/Єврейська спадщина", id = "99-101-0001", name = "Synagogue")
+      Monument(page = "Вікіпедія:Вікі любить пам'ятки/Єврейська спадщина", id = Nomination, name = "Synagogue")
     ))
     def image(id: Long, monument: String) =
       Image(id, s"File:F$id.jpg", None, None, 800, 600, monumentId = Some(monument), author = Some(Author))
@@ -95,10 +100,10 @@ class MonumentControllerSpec extends AppDbSpec {
   "the monument lists [A-13]" should {
     "send a visitor who isn't signed in to the login page" in {
       testDbApp { implicit app =>
-        Seq("/monuments", "/monuments/id/07-101-0001").map { path =>
+        Seq("/monuments", s"/monuments/id/${Id}").map { path =>
           val result = route(app, FakeRequest("GET", path)).get
           (status(result), redirectLocation(result))
-        } === Seq("/monuments", "/monuments/id/07-101-0001")
+        } === Seq("/monuments", s"/monuments/id/${Id}")
           .map(path => (SEE_OTHER, Some(routes.LoginController.login(Some(path)).url)))
       }
     }
@@ -116,17 +121,17 @@ class MonumentControllerSpec extends AppDbSpec {
         body must contain(
           """<a href="https://uk.wikipedia.org/wiki/%D0%9B%D1%83%D1%86%D1%8C%D0%BA" target="_blank" rel="noopener">Луць<span class="wlx-ext-nowrap">к<span class="wlx-ext-tail">&nbsp;<span class="wlx-ext-mark" data-site="wikipedia" aria-hidden="true">""")
         body must contain("вул. Кафедральна, 1")
-        body must contain("07-101-0001 · А-нац · XIV ст.")
+        body must contain(s"${Id} · А-нац · XIV ст.")
         // the list's row: its id is the anchor of the regional lists' rows
         """id="monument-list-link" href="([^"]*)"""".r.findFirstMatchIn(body).map(_.group(1)) must
           beSome(MonumentPage.wikiUrl("uk.wikipedia.org",
-            "Вікіпедія:Вікі любить пам'ятки/Волинська область") + "#07-101-0001")
+            "Вікіпедія:Вікі любить пам'ятки/Волинська область") + s"#${Id}")
         body must contain(
           """href="https://uk.wikipedia.org/wiki/%D0%92%D1%96%D0%BA%D1%96%D0%BF%D0%B5%D0%B4%D1%96%D1%8F:""")
         body must contain(
-          "/%D0%92%D0%BE%D0%BB%D0%B8%D0%BD%D1%81%D1%8C%D0%BA%D0%B0_%D0%BE%D0%B1%D0%BB%D0%B0%D1%81%D1%82%D1%8C#07-101-0001\"")
+          s"/%D0%92%D0%BE%D0%BB%D0%B8%D0%BD%D1%81%D1%8C%D0%BA%D0%B0_%D0%BE%D0%B1%D0%BB%D0%B0%D1%81%D1%82%D1%8C#${Id}\"")
         body must contain(
-          """ #07-101-000<span class="wlx-ext-nowrap">1<span class="wlx-ext-tail">&nbsp;<span class="wlx-ext-mark" data-site="wikipedia" aria-hidden="true">""")
+          s""" #${Id.init}<span class="wlx-ext-nowrap">${Id.last}<span class="wlx-ext-tail">&nbsp;<span class="wlx-ext-mark" data-site="wikipedia" aria-hidden="true">""")
         body must contain(
           """id="monument-commons-link" href="https://commons.wikimedia.org/wiki/Category:Lubart%27s_Castle"""")
         body must contain("""id="monument-wikidata-link" href="https://www.wikidata.org/wiki/Q1229950"""")
@@ -145,12 +150,12 @@ class MonumentControllerSpec extends AppDbSpec {
     "link a nomination's list without an anchor, and leave out a category or item it doesn't have" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val (code, body) = get("/monuments/id/99-101-0001", f.juror)
+        val (code, body) = get(s"/monuments/id/${Nomination}", f.juror)
         code === OK
         body must contain("Synagogue")
         """id="monument-list-link" href="([^"]*)"""".r.findFirstMatchIn(body).map(_.group(1)) must
           beSome(MonumentPage.wikiUrl("uk.wikipedia.org", "Вікіпедія:Вікі любить пам'ятки/Єврейська спадщина"))
-        body must not contain "#99-101-0001"
+        body must not contain s"#${Nomination}"
         body must not contain "monument-commons-link"
         body must not contain "monument-wikidata-link"
       }
@@ -173,9 +178,9 @@ class MonumentControllerSpec extends AppDbSpec {
           expected)
         val body = page(f.organizer, contestQuery(f, Some(f.round)))
         body must contain(
-          s"""id="monument-contest-files" href="/contest/${f.contest.getId}/files?monument=07-101-0001"""")
+          s"""id="monument-contest-files" href="/contest/${f.contest.getId}/files?monument=${Id}"""")
         // the round's list of all the jurors' votes (0), in its default order, with the monument
-        roundLink(body) must beSome(s"/gallery/round/${f.round}/user/0/page/1?monument=07-101-0001&sort=rate")
+        roundLink(body) must beSome(s"/gallery/round/${f.round}/user/0/page/1?monument=${Id}&sort=rate")
         // the round alone gives its contest
         files(page(f.organizer, s"?round=${f.round}")) === expected
       }
@@ -188,14 +193,14 @@ class MonumentControllerSpec extends AppDbSpec {
         files(body) === Some("In round “Main”: 1 (yours) →")
         // their own gallery (their id, never 0), in their order, with the monument
         roundLink(body) must beSome(
-          s"/gallery/round/${f.round}/user/${f.juror.getId}/page/1?monument=07-101-0001&sort=file")
+          s"/gallery/round/${f.round}/user/${f.juror.getId}/page/1?monument=${Id}&sort=file")
         body must not contain "monument-contest-files"
         // no link to the contest files page anywhere on a juror's page
         body must not contain "/contest/"
         body must not contain Author
         files(page(f.juror2, contestQuery(f, Some(f.round)))) === Some("In round “Main”: 1 (yours) →")
         roundLink(page(f.juror2, contestQuery(f, Some(f.round)))) must
-          beSome(s"/gallery/round/${f.round}/user/${f.juror2.getId}/page/1?monument=07-101-0001&sort=file")
+          beSome(s"/gallery/round/${f.round}/user/${f.juror2.getId}/page/1?monument=${Id}&sort=file")
         files(page(f.juror2, contestQuery(f, Some(f.otherRound)))) === Some("In round “Other”: 1 (yours) →")
       }
     }
@@ -203,11 +208,11 @@ class MonumentControllerSpec extends AppDbSpec {
     "show a juror's round without the monument's files as a count without a link" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val (code, body) = get(s"/monuments/id/99-101-0001${contestQuery(f, Some(f.round))}", f.juror)
+        val (code, body) = get(s"/monuments/id/${Nomination}${contestQuery(f, Some(f.round))}", f.juror)
         code === OK
         files(body) === Some("In round “Main”: 0 (yours)")
         roundLink(body) must beNone
-        body must not contain "monument=99-101-0001"
+        body must not contain s"monument=${Nomination}"
       }
     }
 
@@ -272,7 +277,7 @@ class MonumentControllerSpec extends AppDbSpec {
         status(result) === OK
         files(contentAsString(result)) === Some("In round “Main”: 1 (yours) →")
         roundLink(contentAsString(result)) must
-          beSome(s"/gallery/round/${f.round}/user/${both.getId}/page/1?monument=07-101-0001&sort=file")
+          beSome(s"/gallery/round/${f.round}/user/${both.getId}/page/1?monument=${Id}&sort=file")
         session(result).get(Secured.CurrentContestId) must not(beSome(f.contest.getId.toString)) // still bothContest
       }
     }
@@ -280,7 +285,7 @@ class MonumentControllerSpec extends AppDbSpec {
     "show a contest without the monument's files as a count without a link" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val (code, body) = get(s"/monuments/id/99-101-0001${contestQuery(f, Some(f.round))}", f.organizer)
+        val (code, body) = get(s"/monuments/id/${Nomination}${contestQuery(f, Some(f.round))}", f.organizer)
         code === OK
         files(body) === Some("In the contest: 0 · In round “Main”: 0")
         body must not contain "files?monument="
@@ -317,9 +322,9 @@ class MonumentControllerSpec extends AppDbSpec {
         implicit val flash: Flash = Flash()
         val image = Image(1, "File:F1.jpg", None, None, 800, 600, monumentId = Some(Id))
         views.html.large.monumentInfo(image, monument, f.contest.id, Some(f.round)).body must
-          contain(s"""<span id="monument-id">07-101-0001</span> &middot; <a id="monument-page" href="/monuments/id/07-101-0001?contest=${f.contest.getId}&amp;round=${f.round}" title="Monument page">Page &rarr;</a></div>""")
+          contain(s"""<span id="monument-id">${Id}</span> &middot; <a id="monument-page" href="/monuments/id/${Id}?contest=${f.contest.getId}&amp;round=${f.round}" title="Monument page">Page &rarr;</a></div>""")
         views.html.large.monumentInfo(image, monument).body must
-          contain("""id="monument-page" href="/monuments/id/07-101-0001" title="Monument page">""")
+          contain(s"""id="monument-page" href="/monuments/id/${Id}" title="Monument page">""")
       }
     }
 
@@ -333,22 +338,22 @@ class MonumentControllerSpec extends AppDbSpec {
         implicit val flash: Flash = Flash()
         val image = Image(1, "File:F1.jpg", None, None, 800, 600, monumentId = Some(Id))
         val page =
-          s"""<a id="monument-page" href="/monuments/id/07-101-0001?contest=${f.contest.getId}&amp;round=${f.round}" title="Monument page">Page &rarr;</a>"""
+          s"""<a id="monument-page" href="/monuments/id/${Id}?contest=${f.contest.getId}&amp;round=${f.round}" title="Monument page">Page &rarr;</a>"""
         val linked = views.html.large.monumentInfo(image, monument, f.contest.id, Some(f.round),
-          Some(MonumentLine(Id, 3, Some("/gallery/round/1/user/2/page/1?monument=07-101-0001&sort=file")))).body
+          Some(MonumentLine(Id, 3, Some(s"/gallery/round/1/user/2/page/1?monument=${Id}&sort=file")))).body
         linked must contain(
-          """<span id="monument-id">07-101-0001</span> &middot; <a id="monument-round-list" href="/gallery/round/1/user/2/page/1?monument=07-101-0001&amp;sort=file" title="Show only this monument&#x27;s photos in the gallery">Gallery<span class="wlx-count"> 3</span></a> &middot; """ + page)
+          s"""<span id="monument-id">${Id}</span> &middot; <a id="monument-round-list" href="/gallery/round/1/user/2/page/1?monument=${Id}&amp;sort=file" title="Show only this monument&#x27;s photos in the gallery">Gallery<span class="wlx-count"> 3</span></a> &middot; """ + page)
         // the id once, "Monument" nowhere
-        linked.split("07-101-0001</span>").length === 2
+        linked.split(s"${Id}</span>").length === 2
         linked must not contain "Monument 07"
         // the only file: the id and the page
         val only = views.html.large.monumentInfo(image, monument, f.contest.id, Some(f.round),
           Some(MonumentLine(Id, 1, None))).body
-        only must contain("""<span id="monument-id">07-101-0001</span> &middot; """ + page)
+        only must contain(s"""<span id="monument-id">${Id}</span> &middot; """ + page)
         only must not contain "monument-round-list"
         // the list already filtered to the monument (no line): the id and the page
         val filtered = views.html.large.monumentInfo(image, monument, f.contest.id, Some(f.round), None, Some(Id)).body
-        filtered must contain("""<span id="monument-id">07-101-0001</span> &middot; """ + page)
+        filtered must contain(s"""<span id="monument-id">${Id}</span> &middot; """ + page)
         filtered must not contain "monument-round-list"
         // a monument without a row: its id and the gallery, no monument page (a 404 without a row)
         val bare = Image(9, "File:F9.jpg", None, None, 800, 600, monumentId = Some("07-101-9999"))

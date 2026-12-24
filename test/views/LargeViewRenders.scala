@@ -143,9 +143,13 @@ object LargeViewRenders {
 
   /** A contest files page's large view (GalleryController.contestFileLarge) of index `index`. */
   def contestFile(index: Int, cookies: Seq[Cookie] = Nil, videos: Set[Int] = Set.empty,
-      deleted: Set[Int] = Set.empty, sizes: Map[Int, (Int, Int)] = Map.empty): String = {
-    val view = ContestFilesView(contest, deletedOnly = false, round = None)
-    val stored = files(videos = videos, sizes = sizes).zipWithIndex.map { case (f, i) =>
+      deleted: Set[Int] = Set.empty, sizes: Map[Int, (Int, Int)] = Map.empty,
+      onDisk: Map[Int, Seq[Int]] = Map.empty): String = {
+    val shown = files(videos = videos, sizes = sizes)
+    // the widths on disk of the deleted files, by index (LocalImageCacheService.widthsOnDiskOfDeleted's, by page id)
+    val view = ContestFilesView(contest, deletedOnly = false, round = None,
+      onDisk = onDisk.map { case (i, widths) => shown(i).image.pageId -> widths })
+    val stored = shown.zipWithIndex.map { case (f, i) =>
       ImageJdbc.StoredFile(f.image,
         deletedAt = Option.when(deleted(i))(ZonedDateTime.parse("2026-11-01T00:00:00Z")))
     }

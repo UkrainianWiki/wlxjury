@@ -1,5 +1,6 @@
 package controllers
 
+import db.scalikejdbc.ImageJdbc.ThumbnailFile
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner}
 import org.intracer.wmua.Image
 import play.api.Logger
@@ -118,12 +119,15 @@ class ImageProxyController(
             .getOrElse(None)
         ))
           .flatMap {
-            // a width on disk is served as it is, also one no page asks for now (a file deleted on Commons keeps its
-            // thumbnails of an older scheme: the own-gallery plan §3.4)
-            case Some((image, _)) if !LocalImageCacheService.servedWidths(image).contains(px) && !onDisk(image, px) =>
-              Future.successful(atServedWidth(image, px, path))
+            case Some(found) if found.deleted =>
+              serveDeleted(found.image, px, path)
 
-            case Some((image, direct)) =>
+            // a width on disk is served as it is, also one no page asks for now (the own-gallery plan §3.4)
+            case Some(found)
+                if !LocalImageCacheService.servedWidths(found.image).contains(px) && !onDisk(found.image, px) =>
+              Future.successful(atServedWidth(found.image, px, path))
+
+            case Some(ThumbnailFile(image, direct, _)) =>
               serveImage(image, px, path) { ex =>
                 if (direct) afterFailedFetch(image, ex, px, path) else Future.successful(onWikimedia(image, px, path))
               }
@@ -134,6 +138,30 @@ class ImageProxyController(
           }
     }
   }
+
+  /** A thumbnail of a file deleted on Commons, from the cache's disk alone (the own-gallery plan §3.5): Wikimedia no
+    * longer has it, and the pages ask for the widths of either scheme or those on disk. The width on disk as it is,
+    * also one no page asks for now (a file keeps its thumbnails of an older scheme, §3.4); another width the pages
+    * don't ask for redirected as any file's ([[atServedWidth]]); one they do scaled from the narrowest wider on disk
+    * ([[LocalImageCacheService.scaledFromDisk]]), else redirected to the widest on disk, which the browser scales up;
+    * 404 with none.
+    */
+  private def serveDeleted(image: Image, px: Int, path: String): Future[Result] =
+    cache.fileOnDisk(image, px) match {
+      case Some(file) =>
+        Future.successful(Ok.sendFile(file, inline = true).as("image/jpeg").withHeaders(CacheControl))
+      case None if !LocalImageCacheService.servedWidths(image).contains(px) =>
+        Future.successful(atServedWidth(image, px, path))
+      case None =>
+        cache.scaledFromDisk(image, px).map {
+          case Some(bytes) => Ok(bytes).as(LocalImageCacheService.contentType(bytes)).withHeaders(CacheControl)
+          case None        =>
+            val slash = path.lastIndexOf('/')
+            cache.widthsOnDisk(image).lastOption.filter(_ != px)
+              .flatMap(w => LocalImageCacheService.withThumbnailPx(path.substring(slash + 1), w))
+              .fold[Result](NotFound)(name => Redirect(ThumbPrefix + path.substring(0, slash + 1) + name, FOUND))
+        }
+    }
 
   /** Whether the image's thumbnail `px` wide is cached and on disk. */
   private def onDisk(image: Image, px: Int): Boolean = cache.fileIfCached(image, px).exists(_.exists())
@@ -183,7 +211,7 @@ class ImageProxyController(
     * the file was renamed, re-uploaded or deleted on Commons
     * ([[LocalImageCacheService.checkOnCommons]]). A renamed or re-uploaded file's thumbnail
     * is served right away ([[serveCurrent]]), a re-uploaded one's other cached sizes dropped
-    * ([[LocalImageCacheService.evict]]); a deleted file's is 404. Other failures and
+    * ([[LocalImageCacheService.evict]]); a deleted file's comes from the disk alone ([[serveDeleted]]). Other failures and
     * answers, or none in time, redirect to Wikimedia as before ([[onWikimedia]]).
     */
   private def afterFailedFetch(image: Image, ex: Throwable, px: Int, path: String): Future[Result] =
@@ -192,7 +220,7 @@ class ImageProxyController(
       case FileCheck.Changed(current) =>
         cache.evict(image)
         serveCurrent(current, px, path)
-      case FileCheck.Deleted => Future.successful(NotFound)
+      case FileCheck.Deleted => serveDeleted(image, px, path)
       case _                 => Future.successful(onWikimedia(image, px, path))
     }
 
