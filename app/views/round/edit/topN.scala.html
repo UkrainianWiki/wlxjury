@@ -17,7 +17,7 @@
    list needs them. A page that comes with the control (a save that refused its cut) isn't loaded again
    as it opens (data-cut-loaded). Nothing is saved but by the form's Save. An existing round whose
    filters aren't edited shows its cut read only. *@
-@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 @field = @{ editRoundForm("topImages") }
 @stored = @{ field.value.map(_.trim).filter(_.nonEmpty) }
 @storedRate = @{ editRoundForm("minAvgRate").value.map(_.trim).filter(_.nonEmpty).flatMap(controllers.EditRound.threshold) }

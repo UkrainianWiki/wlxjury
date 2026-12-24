@@ -23,7 +23,7 @@
         // its heading's level: an h3 inside File rules' "Which files" (an h2)
         headingLevel: Int = 2
 )(implicit messages: Messages)
-@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 @* the category boxes as shown (a round's rule, or a refused form's boxes): the section opens by
    itself when either has a category *@
 @categoryView = @{ controllers.EditRound.categoryBoxes(editRoundForm) }

@@ -21,7 +21,7 @@ class ImageDiscussionController @Inject() (cc: ControllerComponents, galleryServ
     mapping(
       "id" -> longNumber(),
       "text" -> text()
-    )(CommentBody.apply)(CommentBody.unapply)
+    )(CommentBody.apply)(v => Some(Tuple.fromProductTyped(v)))
   )
 
   /** Comments on a file of a round, as its large view shows them: for those who may view

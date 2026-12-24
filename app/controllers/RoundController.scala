@@ -2167,7 +2167,7 @@ class RoundController @Inject() (
     mapping(
       "currentId" -> text,
       "setActive" -> boolean
-    )(SelectRound.apply)(SelectRound.unapply)
+    )(SelectRound.apply)(v => Some(Tuple.fromProductTyped(v)))
   )
 
   val setRoundUserForm = Form(
@@ -2175,7 +2175,7 @@ class RoundController @Inject() (
       "parentId" -> text,
       "currentId" -> text,
       "setActive" -> boolean
-    )(SetRoundUser.apply)(SetRoundUser.unapply)
+    )(SetRoundUser.apply)(v => Some(Tuple.fromProductTyped(v)))
   )
 
 }

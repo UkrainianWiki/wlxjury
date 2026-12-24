@@ -7,7 +7,7 @@
 )(implicit flash: Flash, messages: Messages, request: RequestHeader)
     @import helper._
 
-    @implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+    @import bs.Layout.Implicits.{horizontal4 => implicitLayout}
 
     @mainAdmin("users", adminUser, adminUser.getId, contestId = Some(contestId)) {
         <div class="row" >

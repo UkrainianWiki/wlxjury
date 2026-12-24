@@ -1259,7 +1259,7 @@ object RoundReviewController {
     "coordinatorNote" -> EditRound.detailMapping,
     "deadline" -> EditRound.deadlineMapping,
     "detailsShown" -> boolean
-  )(DistributeChoice.apply)(DistributeChoice.unapply))
+  )(DistributeChoice.apply)(v => Some(Tuple.fromProductTyped(v))))
 }
 
 /** What Distribute's form posted ([[RoundReviewController.distributeForm]]). */

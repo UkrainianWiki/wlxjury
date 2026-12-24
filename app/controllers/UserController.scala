@@ -1581,7 +1581,7 @@ class UserController @Inject() (cc: ControllerComponents,
     mapping(
       "greetingtemplate" -> optional(text),
       "use" -> boolean
-    )(Greeting.apply)(Greeting.unapply)
+    )(Greeting.apply)(v => Some(Tuple.fromProductTyped(v)))
   )
 
   /** Makes `contestId`, one of the user's contests, the session's current contest: a POST
@@ -1967,7 +1967,7 @@ object UserController {
       "comment" -> optional(text(maxLength = AccountChangeJdbc.CommentMaxLength)
         .verifying("account.change.comment.reserved",
           c => !UserService.isReservedComment(c)))
-    )(EditExtras.apply)(EditExtras.unapply)
+    )(EditExtras.apply)(v => Some(Tuple.fromProductTyped(v)))
   )
 
   /** POST /style's fields ([[UserController.setStyle]]): the choice, `Some(Some(set))` for one of the three sets,
@@ -2013,7 +2013,7 @@ object UserController {
       "sendInvitation" -> default(boolean, false),
       "tellOwner" -> default(boolean, false),
       "confirmed" -> default(boolean, false)
-    )(WikiConfirm.apply)(WikiConfirm.unapply)
+    )(WikiConfirm.apply)(v => Some(Tuple.fromProductTyped(v)))
   )
 
   /** The import's flash when rows matched an unverified wiki account: its page links the users
