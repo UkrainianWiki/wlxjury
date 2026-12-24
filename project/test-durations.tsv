@@ -429,7 +429,6 @@
 0.5	services.images.CleanupDeletedFilesSpec
 0.4	services.images.DeletedFileThumbsSpec
 0.1	services.images.DownloadSizesSpec
-0.5	services.images.CleanupDeletedFilesSpec
 2.3	services.images.LocalImageCacheCleanupSpec
 0.7	services.images.LocalImageCacheFileCheckSpec
 0.0	services.images.LocalImageCacheServiceDockerSpec
