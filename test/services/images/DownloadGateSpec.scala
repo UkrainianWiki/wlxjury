@@ -66,6 +66,22 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
 
   "the download gate" should {
 
+    "end a wait before the gate at the miss's deadline, or when it ends; at once past the deadline" in {
+      val time = new Time
+      val g = gate(time, missWait = 10.seconds)
+      val miss = g.miss()
+      val (never, ending) = (Promise[Unit](), Promise[Unit]())
+      val bounded = g.untilDeadline(miss, never.future)
+      val ended = g.untilDeadline(miss, ending.future)
+      time.advance(4.seconds)
+      val early = (bounded.isCompleted, ended.isCompleted)
+      ending.success(())
+      val afterEnd = ended.isCompleted
+      time.advance(6.seconds)
+      (early === ((false, false))) and (afterEnd must beTrue) and (bounded.isCompleted must beTrue) and
+        (g.untilDeadline(miss, Promise[Unit]().future).isCompleted must beTrue)
+    }
+
     "let at most its slots' downloads run at once, the next once one has ended" in {
       val time = new Time
       val downloads = new Downloads(gate(time, slots = 3))
@@ -221,8 +237,9 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
       s"wlxjury.thumbs.$k" -> v
     }: _*))
 
-    "default to 3 fetches, a 20 s miss wait, 100 misses waiting and 4 decoders" in {
-      limits() === Limits(fetches = 3, missWait = 20.seconds, missQueue = 100, decoders = 4)
+    "default to 3 fetches, a 20 s miss wait, 100 misses waiting, 4 decoders, 10 a second and 3 attempts" in {
+      limits() === Limits(fetches = 3, missWait = 20.seconds, missQueue = 100, decoders = 4, ratePerSecond = 10,
+        maxAttempts = 3)
     }
 
     "refuse a miss wait without its unit (milliseconds) or out of its range, and counts out of theirs" in {
@@ -232,7 +249,11 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
         (limits("fetches" -> 0) must throwAn[IllegalArgumentException](message = "fetches")) and
         (limits("fetches" -> 17) must throwAn[IllegalArgumentException](message = "fetches")) and
         (limits("miss-queue" -> 0) must throwAn[IllegalArgumentException](message = "miss-queue")) and
-        (limits("decoders" -> 0) must throwAn[IllegalArgumentException](message = "decoders"))
+        (limits("decoders" -> 0) must throwAn[IllegalArgumentException](message = "decoders")) and
+        (limits("rate-per-second" -> 0) must throwAn[IllegalArgumentException](message = "rate-per-second")) and
+        (limits("rate-per-second" -> 101) must throwAn[IllegalArgumentException](message = "rate-per-second")) and
+        (limits("max-attempts" -> 0) must throwAn[IllegalArgumentException](message = "max-attempts")) and
+        (limits("max-attempts" -> 11) must throwAn[IllegalArgumentException](message = "max-attempts"))
     }
 
     "be checked at the app's start, in AppModule" in {

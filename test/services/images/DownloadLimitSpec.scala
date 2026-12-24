@@ -11,7 +11,7 @@ import testkit.{SerialGroup, Unique}
 import java.awt.image.BufferedImage
 import java.io.{File, IOException}
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicReference}
-import java.util.concurrent.{CountDownLatch, TimeUnit}
+import java.util.concurrent.{CountDownLatch, RejectedExecutionException, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future, Promise}
 import scala.jdk.CollectionConverters._
@@ -242,15 +242,14 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
 
     "write a size that is the downloaded source itself after the answer, in the task that holds the source" in
       withWikimedia() { wikimedia =>
-        val taken = new AtomicInteger
-        val atSourceWrite = new AtomicReference[Option[(Int, Boolean)]](None)
+        val ended = new AtomicBoolean(false)
+        val atSourceWrite = new AtomicReference[Option[(Boolean, Boolean)]](None)
         val answer = new AtomicReference[Future[Array[Byte]]]()
         val cache = new LocalImageCacheService(wikimedia.thumbsConfig("decoders" -> 1), system) {
-          override private[services] def sourceTaken(): Unit = taken.incrementAndGet(): Unit
-          override private[services] def sourceLetGo(): Unit = taken.decrementAndGet(): Unit
+          override private[services] def decodeEnded(): Unit = ended.set(true)
           override private[services] def writing(file: File): Unit =
             if (file.getName.startsWith("500px-"))
-              atSourceWrite.set(Some((taken.get, Option(answer.get).exists(_.isCompleted))))
+              atSourceWrite.set(Some((ended.get, Option(answer.get).exists(_.isCompleted))))
         }
         val Seq(image) = files("Source", 1)
         // a standard width: the miss fills 250, 330 and 500 from Wikimedia's 500 px thumbnail, its 500 the source
@@ -260,7 +259,87 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         val bytes = Await.result(answer.get, 10.seconds)
         Await.result(cache.writesSettled(image, Seq(250, 330, 500)), 10.seconds)
         (bytes must not(beEmpty)) and (wikimedia.arrived.asScala.head must contain("/500px-")) and
-          (atSourceWrite.get must beSome((1, true))) and (cache.fileIfCached(image, 500) must beSome)
+          (atSourceWrite.get must beSome((false, true))) and (cache.fileIfCached(image, 500) must beSome)
+      }
+
+    "answer every sharer of a download before the size that is the source is written" in
+      withWikimedia() { wikimedia =>
+        val sourceWrite = new CountDownLatch(1)
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("decoders" -> 1), system) {
+          override private[services] def writing(file: File): Unit =
+            if (file.getName.startsWith("500px-")) { sourceWrite.await(30, TimeUnit.SECONDS); () }
+        }
+        val Seq(image) = files("Sharers", 1)
+        // two standard widths, both filled from Wikimedia's 500 px thumbnail: one download, two sharers
+        val (first, second) = (cache.fetchAndCacheAll(image, 330), cache.fetchAndCacheAll(image, 250))
+        waitFor("the download asked for")(wikimedia.arrived.size == 1)
+        wikimedia.releaseOldest()
+        try waitFor("both sharers answered while the source's write is held")(first.isCompleted && second.isCompleted)
+        finally sourceWrite.countDown()
+        Await.result(cache.writesSettled(image, Seq(250, 330, 500)), 10.seconds)
+        (Await.result(first, 10.seconds) must not(beEmpty)) and (Await.result(second, 10.seconds) must not(beEmpty)) and
+          (wikimedia.arrived.size === 1) and (cache.fileIfCached(image, 500) must beSome)
+      }
+
+    "let go of a write's claim when the write ends in a fatal error, so the next miss on the file still answers" in
+      withWikimedia() { wikimedia =>
+        val thrown = new AtomicBoolean(false)
+        // a long deadline: the next miss's answer comes from the claim let go, not from its wait given up
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("miss-wait" -> "1 minute"), system) {
+          override private[services] def writing(file: File): Unit =
+            if (file.getName.startsWith("500px-") && thrown.compareAndSet(false, true))
+              throw new OutOfMemoryError("a write's fatal error (spec)")
+        }
+        val Seq(image) = files("Fatal", 1)
+        val first = cache.fetchAndCacheAll(image, 330)
+        waitFor("the download asked for")(wikimedia.arrived.size == 1)
+        wikimedia.releaseOldest()
+        val one = Await.result(first, 10.seconds)
+        waitFor("the write failed")(thrown.get)
+        val second = cache.fetchAndCacheAll(image, 500)
+        waitFor("the next miss at Wikimedia")(wikimedia.arrived.size == 2)
+        wikimedia.releaseOldest()
+        val two = Await.result(second, 10.seconds)
+        Await.result(cache.writesSettled(image, Seq(500)), 10.seconds)
+        (one must not(beEmpty)) and (two must not(beEmpty)) and (cache.fileIfCached(image, 500) must beSome)
+      }
+
+    "let go of the claims a cascade has taken when it throws, so that no miss waits for their writes" in
+      withWikimedia() { wikimedia =>
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig(), system)
+        val refusing = new ExecutionContext {
+          def execute(task: Runnable): Unit = throw new RejectedExecutionException("a pool that refuses (spec)")
+          def reportFailure(cause: Throwable): Unit = ()
+        }
+        val Seq(image) = files("Refusing", 1)
+        val source = new BufferedImage(500, 375, BufferedImage.TYPE_INT_RGB)
+        val widths = Seq(250, 330, 500)
+        // 500 is the source: held back for after the answer; 330 given to the pool, which refuses it
+        val thrown = cache.saveResized(image, source, 500, Some(330), None, Some(widths), refusing,
+          heldSource = Some(source)) must throwA[RejectedExecutionException]
+        thrown and (widths.map(px => cache.registryContains(cache.localFile(image, px))) === Seq(false, false,
+          false)) and
+          (cache.writesSettled(image, widths).isCompleted must beTrue)
+      }
+
+    "wait for a file's writes under way no longer than the miss's deadline, then go on" in
+      withWikimedia() { wikimedia =>
+        val stuck = new CountDownLatch(1)
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("miss-wait" -> "1 second"), system) {
+          override private[services] def writing(file: File): Unit =
+            if (file.getName.startsWith("500px-")) { stuck.await(30, TimeUnit.SECONDS); () } // a write that never ends
+        }
+        val Seq(image) = files("Stuck", 1)
+        val first = cache.fetchAndCacheAll(image, 330)
+        waitFor("the download asked for")(wikimedia.arrived.size == 1)
+        wikimedia.releaseOldest()
+        val one = Await.result(first, 10.seconds)
+        // past its deadline the miss looks at the cache (no 500 there), then the gate refuses it: the proxy redirects
+        val second = try Await.ready(cache.fetchAndCacheAll(image, 500), 10.seconds)
+        finally stuck.countDown()
+        (one must not(beEmpty)) and
+          (second.value.flatMap(_.failed.toOption) must beSome(beAnInstanceOf[DownloadGate.WaitedTooLong])) and
+          (wikimedia.arrived.size === 1)
       }
 
     "scale a sharer on the decode pool whatever thread registers it, inline on the pool's own threads" in

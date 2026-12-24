@@ -304,8 +304,13 @@ scale it in the task that decoded it), so the misses hold at most that many deco
 a download already decoded, rare, whose task holds the image while it waits. The miss answers once its requested size is
 encoded; the other sizes are encoded and written as tasks of their own on the pool, each holding only its scaled image
 (a size that is the source itself is written after the answer, in the source's task, so the source never waits in the
-queue). The queue holds closures and scaled images, bounded by Play's requests in flight. A miss on a file whose writes
-are still under way waits for them (`writesSettled`), so it finds their files and asks Wikimedia nothing. A miss looks
+queue; in the task that decoded a download, once every sharer has answered, so that none waits for another's write).
+The queue holds closures and scaled images, bounded by Play's requests in flight. A miss on a file whose writes are
+still under way waits for them (`writesSettled`), so it finds their files and asks Wikimedia nothing; at most until its
+deadline (`miss-wait`, one for this wait and the gate's), then it goes on, so a write that never ends delays a miss by
+that much at worst. A write lets go of its claim whatever it ends in, a fatal error such as an `OutOfMemoryError` too
+(`Future.apply` and `Try` leave a fatal error's future pending), and a cascade that throws lets go of the claims it
+took; the answers fail on a fatal error too, so no request waits for ever. A miss looks
 for a cached source on its own thread (the registry and a stat, no decode) and goes to the pool only with one to decode,
 so a cold miss reaches the gate at once, in the order it came.
 The background runs decode and write on the default context as before, at most their `parallelism` each. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded

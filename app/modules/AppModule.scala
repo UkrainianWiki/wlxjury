@@ -62,8 +62,9 @@ class AppModule(environment: Environment, configuration: Configuration)
     // only when the scheduler is made (JobSchedulerProvider reads the same settings again)
     JobScheduler.Settings.from(configuration)
 
-    // an invalid wlxjury.thumbs.* setting of the download gate or the decode pool fails the start, not the first
-    // thumbnail (the cache reads the same settings again)
+    // an invalid wlxjury.thumbs.* setting of the download gate, the decode pool or the downloads (fetches, miss-wait,
+    // miss-queue, decoders, rate-per-second, max-attempts) fails the start, not the first thumbnail (the cache reads
+    // the same settings again)
     LocalImageCacheService.Limits.from(configuration)
 
     // an invalid bcrypt.* setting fails the start, not the first sign-in
