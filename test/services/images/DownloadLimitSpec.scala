@@ -9,7 +9,7 @@ import org.specs2.specification.AfterAll
 import testkit.{SerialGroup, Unique}
 
 import java.awt.image.BufferedImage
-import java.io.File
+import java.io.{File, IOException}
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicReference}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
@@ -194,6 +194,65 @@ class DownloadLimitSpec extends Specification with AfterAll with SerialGroup {
         allAsked.countDown()
         Await.result(Future.sequence(served), 20.seconds)
         (most.get === 1) and (held.get === 0) and (wikimedia.arrived.asScala must beEmpty)
+      }
+
+    "hold at most the decode pool's size of decoded sources at once over the sharers of downloads" in
+      withWikimedia() { wikimedia =>
+        val (held, most) = (new AtomicInteger, new AtomicInteger)
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("decoders" -> 1), system) {
+          override private[services] def sourceTaken(): Unit = {
+            most.accumulateAndGet(held.incrementAndGet(), math.max)
+            Thread.sleep(30) // a sharer's scaling takes a while: another one beside it would show
+          }
+          override private[services] def sourceLetGo(): Unit = held.decrementAndGet(): Unit
+        }
+        val images = files("Shared", 2)
+        val widths = LocalImageCacheService.cachedWidths(images.head).take(3)
+        // three widths of each file at once: one download a file, its three requests sharing it
+        val served = images.flatMap(image => widths.map(cache.fetchAndCacheAll(image, _)))
+        waitFor("both downloads asked for")(wikimedia.arrived.size == 2)
+        wikimedia.releaseOldest()
+        wikimedia.releaseOldest()
+        val answers = Await.result(Future.sequence(served), 20.seconds)
+        (answers.size === 6) and (answers.forall(_.nonEmpty) must beTrue) and (most.get === 1) and
+          (held.get === 0) and (wikimedia.arrived.size === 2)
+      }
+
+    "answer a miss before its other sizes are written, and a miss on the file meanwhile wait for them, asking nothing" in
+      withWikimedia() { wikimedia =>
+        val writes = new CountDownLatch(1)
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig("decoders" -> 1), system) {
+          override private[services] def writing(file: File): Unit = { writes.await(10, TimeUnit.SECONDS); () }
+        }
+        val Seq(image) = files("Writing", 1)
+        val Seq(narrow, wide) = LocalImageCacheService.cachedWidths(image).take(2)
+        val first = cache.fetchAndCacheAll(image, narrow)
+        waitFor("the download asked for")(wikimedia.arrived.size == 1)
+        wikimedia.releaseOldest()
+        waitFor("the miss answered while its writes are held")(first.isCompleted)
+        val second = cache.fetchAndCacheAll(image, wide)
+        val waiting = !second.isCompleted
+        writes.countDown()
+        val (one, two) = (Await.result(first, 10.seconds), Await.result(second, 10.seconds))
+        (one must not(beEmpty)) and (waiting must beTrue) and (two must not(beEmpty)) and
+          (wikimedia.arrived.size === 1) and (cache.fileIfCached(image, wide) must beSome)
+      }
+
+    "let go of a download that failed at once, so the next miss on its url asks again" in
+      withWikimedia() { wikimedia =>
+        val asked = new AtomicInteger
+        val cache = new LocalImageCacheService(wikimedia.thumbsConfig(), system) {
+          override private[services] def downloadWithRetry(url: String, attempt: Int, stopped: () => Boolean,
+              priority: DownloadGate.Priority): Future[Option[Array[Byte]]] = {
+            asked.incrementAndGet()
+            Future.failed(new IOException("refused at once"))
+          }
+        }
+        val Seq(image) = files("Refused", 1)
+        val px = LocalImageCacheService.cachedWidths(image).head
+        val failures = (1 to 2).map(_ => Await.result(cache.fetchAndCacheAll(image, px).failed, 10.seconds))
+        (failures.map(_.getMessage) === Seq("refused at once", "refused at once")) and (asked.get === 2) and
+          (cache.inFlightCount === 0)
       }
 
     "not delay a cold miss: it reaches the gate while the pool decodes, and one behind it gives up at its deadline" in

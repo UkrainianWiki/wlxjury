@@ -1,13 +1,16 @@
 package services
 package images
 
+import com.google.inject.spi.{Elements, Message}
+import modules.AppModule
 import org.specs2.mutable.Specification
-import play.api.Configuration
+import play.api.{Configuration, Environment}
 import testkit.ExamplesAtOnce
 
 import scala.collection.mutable
 import scala.concurrent.duration._
 import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.jdk.CollectionConverters._
 
 /** The download gate's rules ([[DownloadGate]]), on a clock and a scheduler of the example's own: time passes only
   * when the example moves it, and every future runs on the caller's thread.
@@ -185,6 +188,17 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
         (limits("fetches" -> 17) must throwAn[IllegalArgumentException](message = "fetches")) and
         (limits("miss-queue" -> 0) must throwAn[IllegalArgumentException](message = "miss-queue")) and
         (limits("decoders" -> 0) must throwAn[IllegalArgumentException](message = "decoders"))
+    }
+
+    "be checked at the app's start, in AppModule" in {
+      // AppModule's bindings as Guice records them, without an injector: an error is a message
+      def errors(missWait: String) = {
+        val env = Environment.simple()
+        Elements.getElements(new AppModule(env, Configuration.load(env, Map("wlxjury.thumbs.miss-wait" -> missWait))))
+          .asScala.toSeq.collect { case m: Message => m.getMessage }
+      }
+      (errors("20 seconds") must beEmpty) and
+        (errors("20") must contain(contain("wlxjury.thumbs.miss-wait must be from 1 second")).atLeastOnce)
     }
   }
 }

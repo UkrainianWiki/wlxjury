@@ -292,20 +292,22 @@ large images: every width the pages ask for, and so every width cached, is at mo
 size (`Global.thumbnailPx`, 3840), so a file is downloaded whole only when it is no wider than that; a
 panorama shown wider in the binary gallery gets the 3840 px thumbnail, which the browser scales up.
 Callers that share a download (`fetchAndCacheAll`, a page asking several widths of a file at once) share
-its decoded image too. A miss decodes, scales and encodes its source, cached or downloaded, and writes its sizes on a
-pool of its own (`wlxjury.thumbs.decoders`, 2 threads, `thumb-decode-N`), off Play's threads; so does a file deleted on
-Commons scaled from its disk (`scaledFromDisk`). A source is decoded and scaled in one task (a downloaded one's sharers
-scale it in the task that decoded it, and its sizes are written in that task too, before the answer), so the misses hold
-at most that many decoded sources at once, each up to about 48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4
-bytes a pixel): about 96 MB. The exception is a sharer that joins a download already decoded, rare, whose task holds the
-image while it waits. The pool's queue holds closures only. Writing before the answer (it was after) costs a miss its
-sizes' encodes, tens of milliseconds, and spares the next request for another width of the file a second download
-while they were still being written. A miss looks for a cached source on its own thread (the registry and a stat, no
-decode) and goes to the pool only with one to decode, so a cold miss reaches the gate at once, in the order it came.
+its decoded image too. A miss decodes and scales its source, cached or downloaded, on a pool of its own
+(`wlxjury.thumbs.decoders`, 2 threads, `thumb-decode-N`), off Play's threads; so does a file deleted on Commons scaled
+from its disk (`scaledFromDisk`). A source is decoded and scaled to all its sizes in one task (a downloaded one's sharers
+scale it in the task that decoded it), so the misses hold at most that many decoded sources at once, each up to about
+48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4 bytes a pixel): about 96 MB. The exception is a sharer that joins
+a download already decoded, rare, whose task holds the image while it waits. The miss answers once its requested size is
+encoded; the other sizes are encoded and written as tasks of their own on the pool, each holding only its scaled image
+(a size that is the source itself is written after the answer, in the source's task, so the source never waits in the
+queue). The queue holds closures and scaled images, bounded by Play's requests in flight. A miss on a file whose writes
+are still under way waits for them (`writesSettled`), so it finds their files and asks Wikimedia nothing. A miss looks
+for a cached source on its own thread (the registry and a stat, no decode) and goes to the pool only with one to decode,
+so a cold miss reaches the gate at once, in the order it came.
 The background runs decode and write on the default context as before, at most their `parallelism` each. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
 (about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551). The download job awaits
-the writes of the cached sizes and counts a failed one as an error; a miss writes them in its task on the decode pool
-before it answers (a failed write logged, not the miss's failure). An eviction (a file replaced on Commons, `evict`) waits on the image directory's
+the writes of the cached sizes and counts a failed one as an error; a miss writes them as tasks of their own on the
+decode pool, after its answer (a failed write logged, not the miss's failure). An eviction (a file replaced on Commons, `evict`) waits on the image directory's
 lock only for a move under way, never for an encode or a download: it deletes the files, then raises the
 directory's eviction count, and a write whose source was read under the old count is dropped at its move
 (`saveResized`). When the sizes cached change (the marker `.cache-sizes`, `cachedSizes`), the next start deletes
