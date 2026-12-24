@@ -248,9 +248,11 @@ Wikimedia's bytes passed on. An odd width is redirected to the nearest of the un
 before to 333), so an old or made-up URL can fill the standard set, which is bounded as every miss is. A page asks
 for its contest's scheme's widths (`contest_jury.thumb_sizes`, V127, through `ContestThumbSizes`, kept a minute: at
 most one query a minute per contest). A file deleted on Commons: contest files and Matching files ask for its widths
-on disk (`widthsOnDisk`, one `Files.list` of its directory per deleted file shown, in either scheme); a round's lists
-(a finished round keeps its votes) for the legacy scheme's, one query of the page's deleted files
-(`ImageJdbc.deletedAmong`, by primary key), which the proxy serves from disk or scales from a wider width on disk;
+on disk (`widthsOnDisk`, one `Files.list` of its directory per deleted file shown, in either scheme, only those
+narrower than the file); a round's lists (a finished round keeps its votes) for the legacy scheme's, one query of the
+page's deleted files (`ImageJdbc.deletedAmong`, by primary key). The proxy serves a deleted file from its disk alone,
+never asking Wikimedia (`serveDeleted`): a width on disk as it is; a served width scaled from the narrowest wider one
+on disk (one `Files.list`, one decode), caching the widths it can; else a redirect to the widest on disk; 404 with none;
 "Download images locally" fills the contest's
 scheme. `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a

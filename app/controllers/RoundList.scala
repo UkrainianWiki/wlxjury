@@ -782,8 +782,9 @@ final case class RoundList(
     copy(deleted = ImageJdbc.deletedAmong(pageIds))
 
   /** The scheme of the file's thumbnails: the contest's ([[thumbSizes]]), the legacy one for a file deleted on
-    * Commons ([[deleted]]), whose thumbnails can't be fetched again: the image proxy serves a width on disk, else
-    * scales it from a wider one on disk, of either scheme.
+    * Commons ([[deleted]]), whose thumbnails can't be fetched again: the image proxy serves such a file from its
+    * thumbnails on disk alone (`ImageProxyController.serveDeleted`): a width on disk as it is, else scaled from the
+    * narrowest wider one on disk, of either scheme, else sent to the widest on disk, which the browser scales up.
     */
   def thumbSizesOf(pageId: Long): ThumbSizes = if (deleted.contains(pageId)) ThumbSizes.Legacy else thumbSizes
 

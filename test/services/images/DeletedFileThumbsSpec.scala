@@ -2,6 +2,7 @@ package services
 package images
 
 import com.typesafe.config.ConfigFactory
+import db.scalikejdbc.ImageJdbc.StoredFile
 import org.apache.pekko.actor.ActorSystem
 import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
@@ -11,6 +12,7 @@ import testkit.ExamplesAtOnce
 
 import java.awt.image.BufferedImage
 import java.nio.file.Files
+import java.time.ZonedDateTime
 import javax.imageio.ImageIO
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -58,6 +60,22 @@ class DeletedFileThumbsSpec extends Specification with ExamplesAtOnce with After
       Files.write(dir.toPath.resolve(".tmp-123.jpg"), Array[Byte](1))
       Files.write(dir.toPath.resolve("notes.txt"), Array[Byte](1))
       svc.widthsOnDisk(photo) === Seq(330, 500, 666)
+    }
+
+    "be, for the pages, only those narrower than the file: none for a file of unknown width, whose page shows a grey box, not the file gone" in {
+      val svc = service()
+      val small = photo.copy(pageId = 2L, title = "File:Small.jpg",
+        url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Small.jpg"), width = 400, height = 300)
+      val unknown = photo.copy(pageId = 3L, title = "File:Unknown.jpg",
+        url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Unknown.jpg"), width = 0, height = 0)
+      for (image <- Seq(small, unknown); px <- Seq(250, 330, 500)) {
+        val f = svc.localFile(image, px)
+        f.getParentFile.mkdirs()
+        ImageIO.write(new BufferedImage(px, px * 3 / 4, BufferedImage.TYPE_INT_RGB), "JPEG", f)
+      }
+      val gone = Some(ZonedDateTime.now())
+      svc.widthsOnDiskOfDeleted(Seq(StoredFile(small, gone), StoredFile(unknown, gone))) ===
+        Map(2L -> Seq(250, 330), 3L -> Nil)
     }
 
     "be none for a file never cached" in {

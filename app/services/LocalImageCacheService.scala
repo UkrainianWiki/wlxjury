@@ -276,8 +276,9 @@ class LocalImageCacheService(
 
   /** The widths of the image's thumbnails on disk, narrowest first, at most [[Global.maxThumbnailPx]]: from one
     * `Files.list` of its directory, not the widths either scheme lists. For a file deleted on Commons, whose
-    * thumbnails can't be fetched again: what its pages may ask for (the own-gallery plan §3.5). None if its
-    * directory can't be read.
+    * thumbnails can't be fetched again: what its pages may ask for (the own-gallery plan §3.5), which the proxy serves
+    * from the disk too ([[fileOnDisk]], [[scaledFromDisk]]), also before the registry is read after a start. None if
+    * its directory can't be read.
     */
   def widthsOnDisk(image: Image): Seq[Int] =
     imageDir(image).toSeq.flatMap { dir =>
@@ -290,11 +291,37 @@ class LocalImageCacheService(
       }.getOrElse(Vector.empty)
     }.filter(_ <= Global.maxThumbnailPx).distinct.sorted
 
+  /** The image's thumbnail `px` wide on disk, by the disk, not the registry: so also before [[initRegistry]] has read
+    * it after a start. None without a Commons url.
+    */
+  def fileOnDisk(image: Image, px: Int): Option[File] = imageDir(image).map(_ => localFile(image, px)).filter(_.isFile)
+
+  /** A file deleted on Commons `px` wide, scaled from its thumbnails on disk alone ([[widthsOnDisk]], the own-gallery
+    * plan §3.5): from the narrowest at least that wide that can be read, caching the widths a miss on it fills
+    * ([[missWidths]]) no wider than that one. Wikimedia is not asked: the file is gone there. None if no thumbnail on
+    * disk is that wide, or none of those can be read.
+    */
+  def scaledFromDisk(image: Image, px: Int): Future[Option[Array[Byte]]] =
+    Future {
+      val evictionsAtRead = evictionCount(image) // before the source is read
+      widthsOnDisk(image).iterator.filter(_ >= px).flatMap { w =>
+        Try(ImageIO.read(localFile(image, w))).toOption.flatMap(Option(_)).map(img => (w, img, evictionsAtRead))
+      }.nextOption()
+    }.map(_.map { case (sourcePx, img, evictionsAtRead) =>
+      val requested = Try(saveResized(image, img, sourcePx, Some(px), Some(evictionsAtRead), Some(missWidths(image, px))))
+        .toOption.flatMap(_.requested)
+      jpegBytes(requested.getOrElse(scale(img, px)))
+    })
+
   /** [[widthsOnDisk]] of each of the files deleted on Commons among `files`, by page id: one directory listed per
-    * file deleted, none for the others.
+    * file deleted, none for the others. Only those narrower than the file (unless only thumbnails show it,
+    * [[Image.thumbnailOnly]]): a page links a width no narrower to the file itself ([[Global.resizeToPx]]), gone from
+    * Commons; so none for a file of unknown width, shown as a grey box.
     */
   def widthsOnDiskOfDeleted(files: Seq[ImageJdbc.StoredFile]): Map[Long, Seq[Int]] =
-    files.filter(_.deletedAt.isDefined).map(f => f.image.pageId -> widthsOnDisk(f.image)).toMap
+    files.filter(_.deletedAt.isDefined).map { f =>
+      f.image.pageId -> widthsOnDisk(f.image).filter(px => px < f.image.width || f.image.thumbnailOnly)
+    }.toMap
 
   /** How many times the image's directory has been evicted ([[evict]]). */
   private[services] def evictionCount(image: Image): Long = imageDir(image).fold(0L)(evictionCount)
