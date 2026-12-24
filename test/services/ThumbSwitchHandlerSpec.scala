@@ -7,15 +7,15 @@ import play.api.Configuration
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.LocalImageCacheService.{FillCounts, FillRun, SwitchCost}
-import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile}
+import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile, FileCheck}
 import services.jobs._
 import testkit.{ScopedDbSpec, TestData, Unique}
 
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.{ConcurrentLinkedQueue, TimeoutException}
-import scala.concurrent.Await
 import scala.concurrent.duration._
+import scala.concurrent.{Await, Future}
 import scala.jdk.CollectionConverters._
 
 /** The job of "Switch to standard sizes" ([[ThumbSwitchHandler]]) over a local Wikimedia ([[FakeWikimedia]]), run by
@@ -148,6 +148,34 @@ class ThumbSwitchHandlerSpec extends ScopedDbSpec with FakeWikimedia with AfterA
       // the run ends once its file's download has, the retry's time past: retried, it would have asked again
       val ended = Await.result(runs.asScala.head.done, 30.seconds)
       timedOut and (ended.failed === 1) and (asked(busy) === 1)
+    }
+
+    "drop a re-uploaded file's old thumbnails though its fill stopped while Commons was asked" in {
+      // uploaded again 300 px wide; its old 250 px thumbnail on disk: kept, it would pass for the new file's
+      val (contestId, _, Seq(shrunk)) = contestOf("Shrunk")
+      val source = new FakeCommonsSource(Seq(FakeFile(shrunk.copy(width = 300, height = 225, size = Some(30000)))))
+      val check = new CommonsFileCheck(source, batchWindow = 20.millis)
+      val runs = new ConcurrentLinkedQueue[FillRun]()
+      val checks = new ConcurrentLinkedQueue[FileCheck]()
+      // the run stopped once Commons has answered, before the fill acts on the answer: as a step's timeout would
+      val cache = new LocalImageCacheService(thumbsConfig(), system, Some(check)) {
+        override def fillStandard(images: Seq[Image], logLabel: String): FillRun = {
+          val run = super.fillStandard(images, logLabel)
+          runs.add(run)
+          run
+        }
+        override def checkOnCommons(image: Image, ex: Throwable): Future[FileCheck] =
+          super.checkOnCommons(image, ex).map { answer =>
+            checks.add(answer)
+            runs.asScala.foreach(_.stop())
+            answer
+          }(system.dispatcher)
+      }
+      FakeWikimedia.placeCached(cache, shrunk, 250)
+      try Await.result(cache.fillStandard(Seq(shrunk), "test").done, 30.seconds)
+      finally check.stop()
+      (checks.asScala.toSeq must contain(beAnInstanceOf[FileCheck.Changed])) and
+        (cache.fileIfCached(shrunk, 250) must beNone)
     }
 
     "leave the contest at the legacy sizes when cancelled while it runs, the files filled so far kept" in {

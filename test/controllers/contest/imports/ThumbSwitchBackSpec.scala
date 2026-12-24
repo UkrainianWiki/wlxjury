@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, ThumbSizes}
 import org.jsoup.Jsoup
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -56,8 +57,11 @@ class ThumbSwitchBackSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
   private def start(app: Application, viewer: Option[User], contestId: Long): Future[Result] =
     route(app, request(POST, s"/contest/$contestId/images/thumb-switch", viewer, contestId).withCSRFToken).get
 
-  private def filesPage(app: Application, viewer: User, contestId: Long) =
-    Jsoup.parse(contentAsString(route(app, request(GET, s"/contest/$contestId/images", Some(viewer), contestId)).get))
+  /** The files page, read with the flash of `after` (its redirect followed). */
+  private def filesPage(app: Application, viewer: User, contestId: Long, after: Option[Future[Result]] = None) = {
+    val r = request(GET, s"/contest/$contestId/images", Some(viewer), contestId)
+    Jsoup.parse(contentAsString(route(app, after.fold(r)(a => r.withFlash(flash(a).data.toSeq: _*))).get))
+  }
 
   /** The contest's scheme as stored: its cached one dropped first. */
   private def sizes(contestId: Long) = {
@@ -74,13 +78,17 @@ class ThumbSwitchBackSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val offered = filesPage(app, f.admin, id).select("form#thumb-legacy-form")
         val done = back(app, Some(f.admin), id)
         val doneStatus = status(done) // switched back before the page is read
-        val after = filesPage(app, f.admin, id)
+        // the redirect followed: the notice said in the cache section
+        val after = filesPage(app, f.admin, id, after = Some(done))
+        val notice = after.select("#image-cache-section [role=status]#thumb-legacy-done")
+        val reread = filesPage(app, f.admin, id)
         val again = flash(back(app, Some(f.admin), id)).get("error")
         val legacy = sizes(id)
         val forward = status(start(app, Some(f.admin), id))
         (offered.attr("action") === backUrl(id)) and (offered.attr("method") === "post") and
           (doneStatus === SEE_OTHER) and (redirectLocation(done) must beSome(s"/contest/$id/images#image-cache")) and
-          (flash(done).get("success") must beSome) and (legacy === ThumbSizes.Legacy) and
+          (notice.text === app.injector.instanceOf[MessagesApi].apply("thumbs.legacy.done")(Lang("en"))) and
+          (reread.select("#thumb-legacy-done").size === 0) and (legacy === ThumbSizes.Legacy) and
           (after.select("#thumb-switch-link").size === 1) and (after.select("#thumb-legacy-form").size === 0) and
           // a contest already legacy: refused, saying so
           (again must beSome) and

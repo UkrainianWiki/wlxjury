@@ -707,9 +707,13 @@ class LocalImageCacheService(
     }
     checkOnCommons(image, ex)
       .flatMap {
-        // a stopped run downloads nothing more
-        case FileCheck.Renamed(_) | FileCheck.Changed(_) if stopped() => Future.unit
-        case FileCheck.Renamed(current)                               =>
+        // a stopped run downloads nothing more; a re-uploaded file's old thumbnails are dropped all the same, as the
+        // check has stored its new size: kept, they would pass for the new file's
+        case FileCheck.Renamed(_) if stopped() => Future.unit
+        case FileCheck.Changed(_) if stopped() =>
+          evict(image)
+          Future.unit
+        case FileCheck.Renamed(current) =>
           downloadAndResize(current, sizes, stopped)
             .map(_ => counts.renamed.incrementAndGet(): Unit)
             .recover { case e => error(e) }

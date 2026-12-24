@@ -253,7 +253,7 @@ class ImageController @Inject() (
       withContest(user, contestId) { _ =>
         val back = Redirect(ImageController.cacheSection(contestId))
         thumbSwitch.switchBack(contestId, user.getId) match {
-          case Right(_)  => back.flashing("success" -> Messages("thumbs.legacy.done"))
+          case Right(_)  => back.flashing(ImageController.ThumbsLegacyFlash -> "1")
           case Left(why) => back.flashing("error" -> Messages(ThumbSwitchService.messageKey(why)))
         }
       }
@@ -419,6 +419,11 @@ object ImageController {
     * ([[services.ImageService.ListCopy.NotCopied]]).
     */
   val ListNotCopiedFlash = "listNotCopied"
+
+  /** The flash key of the notice that the contest's thumbnails are back at the legacy sizes, shown in the cache
+    * section ([[switchThumbsBack]]).
+    */
+  val ThumbsLegacyFlash = "thumbsLegacy"
 
   /** The longest source the identity check reads (a Commons title is at most 255 bytes). */
   val MaxSourceLength = 512
