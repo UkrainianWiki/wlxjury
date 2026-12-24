@@ -11,6 +11,7 @@ import play.api.Configuration
 import testkit.ExamplesAtOnce
 
 import java.awt.image.BufferedImage
+import java.io.File
 import java.nio.file.Files
 import java.time.ZonedDateTime
 import javax.imageio.ImageIO
@@ -60,6 +61,18 @@ class DeletedFileThumbsSpec extends Specification with ExamplesAtOnce with After
       Files.write(dir.toPath.resolve(".tmp-123.jpg"), Array[Byte](1))
       Files.write(dir.toPath.resolve("notes.txt"), Array[Byte](1))
       svc.widthsOnDisk(photo) === Seq(330, 500, 666)
+    }
+
+    "leave out a file named by an older rule, which can't be opened at its width" in {
+      val svc = service()
+      val dir = svc.localFile(photo, 330).getParentFile
+      dir.mkdirs()
+      ImageIO.write(new BufferedImage(330, 247, BufferedImage.TYPE_INT_RGB), "JPEG", svc.localFile(photo, 330))
+      // a TIFF's page prefix before `lossy-`, and a long title's thumbnail name: both read as 666 and 960 wide
+      Seq("page1-666px-Photo.jpg", "960px-thumbnail.jpg").foreach { name =>
+        ImageIO.write(new BufferedImage(10, 8, BufferedImage.TYPE_INT_RGB), "JPEG", new File(dir, name))
+      }
+      svc.widthsOnDisk(photo) === Seq(330)
     }
 
     "be, for the pages, only those narrower than the file: none for a file of unknown width, whose page shows a grey box, not the file gone" in {
