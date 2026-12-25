@@ -7,7 +7,9 @@
 //   - Sharp, never enlarged: at DPR 1 and 2 each image takes the narrowest candidate whose width reaches its `sizes`
 //     times the DPR, else its widest (Chromium 156 and Firefox 157 alike, the plan's §9.5), only this server's
 //     proxy URLs; the contest is in the legacy scheme (the fixture's), whose widths sit at 1x, 1.5x and 2x.
-//   - A thumbnail that fails (here a 404 from the proxy) keeps its box, grey (gallery-tiles.js).
+//   - A file lower than the tallest row (wlx-tile-small) is shown at most at its own size, inside its box.
+//   - A thumbnail that fails (here a 404 from the proxy) keeps its box, grey (gallery-tiles.js), its alt still the
+//     link's name.
 // Read-only: the organizer's list of all the jurors' votes and the juror's own list, no vote cast. The fixture's
 // thumbnails are the guard's placeholder, so `currentSrc` says what was chosen, not what a photo looks like.
 import { test, expect } from '../lib/fixtures.js';
@@ -119,11 +121,45 @@ test.describe('the organizer\'s by-rate list of all the jurors\' votes', () => {
     expect(box.height).toBeGreaterThanOrEqual(199);
     expect(box.width).toBeGreaterThan(30);
     const look = await failed.evaluate((el) => ({
-      background: getComputedStyle(el).backgroundColor, image: getComputedStyle(el.querySelector('img')).visibility,
+      background: getComputedStyle(el).backgroundColor, image: getComputedStyle(el.querySelector('img')).opacity,
+      alt: el.querySelector('img').alt,
     }));
-    expect(look.image).toBe('hidden');
+    expect(look.image).toBe('0');
     expect(look.background).not.toBe('rgba(0, 0, 0, 0)');
+    // transparent, not hidden: its alt still names the link for screen readers
+    expect(look.alt).not.toBe('');
+    await expect(failed).toHaveAccessibleName(look.alt);
   });
+
+  test('shows a file lower than the tallest row at most at its own size, in a row that would enlarge it',
+    { tag: ['@O-02'] }, async ({ page, fixture }) => {
+      await page.goto(byRate(fixture.roundRatingId, 0));
+      await settled(page);
+      // a small file's tile (views.TileImage.tile: less than 247 px high), as the server draws it, at the head of
+      // the first row, which is full: its image a thumbnail of the page without srcset, so its own size is the
+      // thumbnail's
+      const own = await page.evaluate(() => {
+        const first = document.querySelector('.wlx-tile');
+        const img = first.querySelector('img');
+        const tile = first.cloneNode(true);
+        tile.className = 'wlx-tile wlx-r-200 wlx-tile-small wlx-cap-0';
+        tile.dataset.pageId = 'small';
+        const copy = tile.querySelector('img');
+        copy.removeAttribute('srcset');
+        copy.removeAttribute('sizes');
+        copy.removeAttribute('loading');
+        copy.src = img.currentSrc;
+        first.before(tile);
+        return { width: img.naturalWidth, height: img.naturalHeight };
+      });
+      const small = page.locator('.wlx-tile[data-page-id="small"]');
+      await expect.poll(() => small.locator('img').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+      const [link, img] = [await small.locator('.wlx-tile-link').boundingBox(), await small.locator('img').boundingBox()];
+      expect(img.width, 'not wider than the file').toBeLessThanOrEqual(own.width + 0.5);
+      expect(img.height, 'not higher than the file').toBeLessThanOrEqual(own.height + 0.5);
+      expect(img.height, 'inside its box').toBeLessThanOrEqual(link.height + 0.5);
+      expect(img.width, 'inside its box').toBeLessThanOrEqual(link.width + 0.5);
+    });
 });
 
 for (const dpr of [1, 2]) {

@@ -471,7 +471,8 @@ Sketch of a tile (attribute order and class names are for the PR):
   `snippets.commentChip`, `binaryTally(…, chip = true)`). `tile-votes.js` only updates them
   after a vote.
 - **`width`/`height`** are the displayed size at the base row height (200 px × aspect ratio),
-  or the file's own size for a file less than 200 px high (`wlx-tile-small`, §3.2). A file with
+  or the file's own size for a file less than 247 px high (`wlx-tile-small`, §3.2; 200 before
+  G-1b's review). A file with
   no stored size gets 4:3, as P6 does.
 - **The ratio class** `wlx-r-NNN` (§3.2) is computed by the server from the stored size.
 - **No `id` equal to the page id** on any element (`tile-title-<id>` is prefixed). The tile
@@ -518,9 +519,12 @@ in steps of 0.05, from 0.30 to 4.00 (75 classes, written once in `main.css`, for
 - **Never enlarged:**
   - `sizes` (§3.4) is the widest the image can be shown, the file's exact aspect × 247. Since
     the class rounds the ratio down, the tile is never wider than that.
-  - **A file smaller than the row** (less than 200 px high) gets `wlx-tile-small`. Its `width`
-    and `height` attributes are the file's own size, and the image is shown at that size,
-    centred in its tile with grey around it, never larger than the file itself.
+  - **A file smaller than the row** (less than 247 px high, the tallest row, as built in G-1b:
+    #615's review found a 400 × 200 file enlarged to 494 × 247 in a full row when only files
+    under 200 px were small) gets `wlx-tile-small`. Its `width` and `height` attributes are the
+    file's own size, and the image is shown at that size at most, smaller in a lower row,
+    centred in its box (the tile's link, `aspect-ratio: var(--r)`) with grey around it, never
+    larger than the file itself.
   - **A panorama wider than the page** shrinks to the page width, smaller, never larger.
 - **Why 247:**
   - The common 4:3 file is then at most 329 px wide, so at 1x it lands on Wikimedia's 330 px
@@ -603,7 +607,9 @@ exception is the proxy's redirect above.
 - **In both schemes:**
   - Only widths below the file's own are listed.
   - A file narrower than the smallest candidate keeps today's `src` (the file itself) and no
-    `srcset`.
+    `srcset`; so does one where no listed width reaches `sizes` (as built in G-1b, from #615's
+    review: a 300 × 150 file in the standard scheme listed only 250w, which the browser enlarged
+    to 300).
   - A file of unknown width (0) gets `src` only, with no `srcset` or `sizes`, as
     `Global.resizeTo` gives it now.
 
@@ -1373,7 +1379,7 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 - **New `GalleryTileViewSpec`** (the partial, for each set of options):
   - The link's `href` is `largeUrl`; `alt` is the title escaped once ("Video:" for a video).
   - The `img` has `width`/`height`, `loading`, `decoding` and `sizes` =
-    `ImageUtil.resizeTo(w, h, 247)`. A file less than 200 px high has `wlx-tile-small`, its
+    `ImageUtil.resizeTo(w, h, 247)`. A file less than 247 px high has `wlx-tile-small`, its
     own `width`/`height`, and `sizes` = its width.
   - **The ratio class** is the file's ratio rounded **down** to 0.05, clamped to 0.30–4.00. So
     the tile is never proportionally wider than the file, and `sizes` ≥ the tile's widest.
@@ -1589,7 +1595,7 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
   - **as built in G-1b** (`gallery-tiles.spec.js`): the rule at DPR 1 and 2 on the fixture's by-rate list, in the
     current scheme (the fixture's); the standard scheme's candidates are checked as values (`TileImageSpec`);
   - a panorama (5:1) at DPR 1 takes a candidate at least as wide as it is shown (1280w);
-  - a file less than 200 px high is shown at its own size;
+  - a file less than 247 px high is shown at most at its own size;
   - only proxy URLs appear;
   - with three files, the row is 200 px high, not stretched;
   - at DPR 1, no image is shown wider than its `currentSrc`'s natural width. At DPR 2 that
@@ -2071,9 +2077,9 @@ master just before G-1b and then on G-1b's branch (`measure/gallery.mjs pages --
   for a 4:3 file where the old list's widest was 600. Firefox asked for 30 thumbnails for the 15
   files at DPR 2 before and after, and on the phone 20 before and 23 after (Chromium, warm: 15
   and 15, 30 and 28); why it asks for more than one a file was not looked into here.
-- The time to all tiles, cold, fell from 14–28 s to 1–6 s in both engines. Part of it is lazy
-  loading (the first 8 tiles load at once, the rest as they come near the window); one run each,
-  so a trend, not a figure.
+- The time until every tile in the window had loaded (`allTilesMs`: all 15 on a desktop, 2 or 3
+  on the phone; the script doesn't scroll), cold, fell from 14–28 s to 1–6 s in both engines. One
+  run each, against Wikimedia's answers of the moment, so not a figure; not looked into here.
 - Firefox's 3 failed requests, before and after, are its 3 direct `upload.wikimedia.org` requests.
 
 ### 9.5 (e) Which candidate each engine takes, and bytes per screen

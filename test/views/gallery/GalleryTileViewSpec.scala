@@ -86,7 +86,7 @@ class GalleryTileViewSpec extends Specification with ExamplesAtOnce {
       doc.select(".wlx-tile img").asScala.map(_.attr("loading")).toSeq === Seq.fill(8)("") ++ Seq("lazy", "lazy")
     }
 
-    "show a file less than 200 px high at its own size" in {
+    "show a file less than 247 px high at its own size" in {
       val (_, doc) = render(Seq(file(201, 300, 150)))
       val img = doc.selectFirst(".wlx-tile img")
       (doc.selectFirst(".wlx-tile").hasClass("wlx-tile-small") must beTrue) and (img.attr("width") === "300") and

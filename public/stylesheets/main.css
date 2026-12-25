@@ -781,9 +781,10 @@ div.thumb_small.wlx-thumb-failed img {
     visibility: hidden;
 }
 /* the shared tile's and the comments report's thumbnail that failed (gallery-tiles.js): its box, kept by its width,
-   height and ratio, grey with the failure's mark */
+   height and ratio, grey with the failure's mark; the image transparent, not hidden, so that its alt still names the
+   tile's link for screen readers */
 .wlx-tile-link.wlx-thumb-failed, .wlx-comments-thumb.wlx-thumb-failed { background-color: var(--wlx-thumb-failed-bg); }
-.wlx-tile-link.wlx-thumb-failed img, .wlx-comments-thumb.wlx-thumb-failed img { visibility: hidden; }
+.wlx-tile-link.wlx-thumb-failed img, .wlx-comments-thumb.wlx-thumb-failed img { opacity: 0; }
 .wlx-thumb-failed .wlx-video-mark { display: none; }
 .ug-thumb-wrapper.wlx-thumb-failed::after, a.wlx-large-failed::after, div.thumb_small.wlx-thumb-failed::after,
 .wlx-tile-link.wlx-thumb-failed::after, .wlx-comments-thumb.wlx-thumb-failed::after {
@@ -796,6 +797,9 @@ div.thumb_small.wlx-thumb-failed img {
     color: var(--wlx-thumb-failed-mark);
     pointer-events: none;
 }
+/* the failure's mark above, decorative: no alternative text, so the tile's link keeps the image's alt as its whole
+   name (Chromium reads ::after's content into it); an engine without the alt syntax keeps the plain mark above */
+.wlx-tile-link.wlx-thumb-failed::after, .wlx-comments-thumb.wlx-thumb-failed::after { content: "\2298" / ""; }
 
 /* the mark after a link that leaves the tool (snippets/externalMark: Commons, Wikipedia, Wikidata
    or another site), in the link's colour (currentColor), after a no-break space; never underlined
@@ -950,9 +954,10 @@ a:has(> .btn) { text-decoration: none; }
    fills the width; at most to 247 px high (max-width), a row that would need more ending a little short of the edge.
    The last row, or the only one, keeps its 200 px and is not stretched (::after takes its room). A caption wider than
    the image (a narrow or portrait file's stars and rate, --wlx-caption-min, a class per number of stars) widens the
-   tile, not the image: it keeps the width it would have had, centred, the page's grey beside it, so the images of a
-   row keep one height and nothing of the caption is clipped. A file less than 200 px high (wlx-tile-small) is shown at
-   its own size, centred in its tile, never enlarged; a panorama wider than the page shrinks to it. */
+   tile, not the image: its link (the image's box) keeps the width it would have had, centred, so the images of a
+   row keep one height and nothing of the caption is clipped. A file less than 247 px high (wlx-tile-small), which a
+   full row would enlarge, is shown at most at its own size, centred in its box with grey around it; a panorama wider
+   than the page shrinks to it. */
 .wlx-tiles { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px; }
 .wlx-tiles::after { content: ""; flex-grow: 1000000; }
 .wlx-tile {
@@ -967,20 +972,23 @@ a:has(> .btn) { text-decoration: none; }
     justify-content: center;
     align-items: center;
     position: relative;
+    width: calc(100% - var(--wlx-caption-room));
+    margin-inline: auto;
+    aspect-ratio: var(--r);
+    overflow: hidden;
     background-color: var(--bs-tertiary-bg);
 }
 .wlx-tile-link img {
     display: block;
-    width: calc(100% - var(--wlx-caption-room));
-    max-width: calc(var(--r) * 247px);
+    width: 100%;
     height: auto;
     aspect-ratio: var(--r);
     object-fit: cover;
 }
 /* narrower than 0.30: shown whole, the grey beside it */
 .wlx-r-030 .wlx-tile-link img { object-fit: contain; }
-.wlx-tile-small .wlx-tile-link { aspect-ratio: var(--r); }
-.wlx-tile-small .wlx-tile-link img { width: auto; max-width: 100%; aspect-ratio: auto; }
+/* its own size at most (its sizes, the file's width), smaller in a lower row */
+.wlx-tile-small .wlx-tile-link img { width: auto; height: auto; max-width: 100%; max-height: 100%; aspect-ratio: auto; }
 .wlx-tile-link:focus-visible {
     outline: var(--bs-focus-ring-width) solid var(--bs-focus-ring-color);
     outline-offset: 2px;
@@ -993,7 +1001,10 @@ a:has(> .btn) { text-decoration: none; }
 .wlx-cap-1 { --wlx-caption-min: 4.8rem; } .wlx-cap-2 { --wlx-caption-min: 6.1rem; } .wlx-cap-3 { --wlx-caption-min: 7.4rem; }
 .wlx-cap-4 { --wlx-caption-min: 8.7rem; } .wlx-cap-5 { --wlx-caption-min: 10rem; } .wlx-cap-6 { --wlx-caption-min: 11.3rem; }
 .wlx-cap-7 { --wlx-caption-min: 12.6rem; } .wlx-cap-8 { --wlx-caption-min: 13.9rem; } .wlx-cap-9 { --wlx-caption-min: 15.2rem; }
-.wlx-cap-10 { --wlx-caption-min: 16.5rem; }
+.wlx-cap-10 { --wlx-caption-min: 16.5rem; } .wlx-cap-11 { --wlx-caption-min: 17.8rem; } .wlx-cap-12 { --wlx-caption-min: 19.1rem; }
+.wlx-cap-13 { --wlx-caption-min: 20.4rem; } .wlx-cap-14 { --wlx-caption-min: 21.7rem; } .wlx-cap-15 { --wlx-caption-min: 23rem; }
+.wlx-cap-16 { --wlx-caption-min: 24.3rem; } .wlx-cap-17 { --wlx-caption-min: 25.6rem; } .wlx-cap-18 { --wlx-caption-min: 26.9rem; }
+.wlx-cap-19 { --wlx-caption-min: 28.2rem; } .wlx-cap-20 { --wlx-caption-min: 29.5rem; }
 
 /* the ratio classes, from 0.30 to 4.00 by 0.05 (views.TileImage.ratioOf) */
 .wlx-r-030 { --r: 0.30; } .wlx-r-035 { --r: 0.35; } .wlx-r-040 { --r: 0.40; } .wlx-r-045 { --r: 0.45; }
@@ -1187,7 +1198,7 @@ summary.wlx-disclosure::-webkit-details-marker { display: none; }
 /* the same stars in the juror's own by-rate list (galleryByRate.scala.html), in the line of
    the rank and the rate text, at the static stars' size; a file whose rate changed keeps its
    place until a reload, its rank greyed and dotted (its title says why) */
-.wlx-byrate-stars .wlx-tile-stars { display: inline-flex; vertical-align: text-bottom; }
+.wlx-byrate-stars .wlx-tile-stars { display: inline-flex; flex-wrap: wrap; vertical-align: text-bottom; }
 .wlx-byrate-stars .wlx-tile-stars .wlx-star,
 .wlx-byrate-stars .wlx-tile-stars .raty-cancel { font-size: 1rem; }
 .wlx-rate-changed .rank-line b {

@@ -92,7 +92,7 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
     }
   }
 
-  "a file less than 200 px high" should {
+  "a file less than 247 px high, the tallest row" should {
     val file = image(300, 150)
 
     "be shown at its own size, never enlarged" in {
@@ -106,9 +106,30 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
         (t.src === "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg")
     }
 
-    "list the standard widths narrower than it, at its own width" in {
+    "keep the file itself in the standard scheme too: its one narrower width, 250, is less than it is shown" in {
       val t = TileImage.tile(file, ThumbSizes.Standard)
-      (widths(t) === Seq(250)) and (t.sizes must beSome(300))
+      (t.candidates must beEmpty) and (t.sizes must beNone) and
+        (t.src === "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg")
+    }
+
+    "be shown at its own size between the base row's 200 px and the tallest row's 247, where a row would enlarge it" in {
+      forall(Seq(ThumbSizes.Legacy, ThumbSizes.Standard)) { sizes =>
+        val t = TileImage.tile(image(400, 230), sizes)
+        (t.small must beTrue) and (t.box must beSome((400, 230))) and (t.candidates must beEmpty)
+      }
+    }
+
+    "not be a small one from 247 px high" in {
+      TileImage.tile(image(4000, 247), ThumbSizes.Standard).small must beFalse
+    }
+  }
+
+  "a file only a little wider than it is shown" should {
+    "keep the file itself, without a srcset, where no narrower width is as wide as it is shown" in {
+      // 320 x 250: shown 316 wide at 247 px high; of the standard widths only 250 is narrower than the file
+      val t = TileImage.tile(image(320, 250), ThumbSizes.Standard)
+      (t.small must beFalse) and (t.candidates must beEmpty) and (t.sizes must beNone) and
+        (t.src === "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg") and (t.box must beSome((256, 200)))
     }
   }
 

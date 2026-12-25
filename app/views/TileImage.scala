@@ -9,14 +9,17 @@ import org.intracer.wmua.{Image, ThumbSizes}
   * class and whether the file is smaller than the row ([[TileImage.tile]]).
   *
   * @param src the candidate a screen of pixel ratio 1 takes (the narrowest at least `sizes` wide, else the
-  *   widest), or without candidates the thumbnail the page drew before (the file itself if it is that narrow)
+  *   widest), or without
+  *   candidates the thumbnail the page drew before (the file itself if it is that narrow)
   * @param candidates the `srcset`'s widths with their URLs, narrowest first ([[Global.tileWidths]],
-  *   [[Global.boxWidths]]); none for a file narrower than the narrowest, or of unknown width
+  *   [[Global.boxWidths]]); none for a file of unknown width, nor where none is as wide as the image is shown and
+  *   the file itself is the thumbnail the page drew before (a file little wider than that: never one the browser
+  *   enlarges)
   * @param sizes the widest the image is shown, in CSS px; None without candidates
   * @param box the `width` and `height` attributes; None without a stored size (the comments report's box)
   * @param ratio a tile's width over its height in hundredths, a step of [[TileImage.RatioStep]], from
   *   [[TileImage.MinRatio]] to [[TileImage.MaxRatio]]
-  * @param small a tile's file less than [[TileImage.RowPx]] high, shown at its own size
+  * @param small a tile's file less than [[TileImage.MaxRowPx]] high, shown at its own size at most
   */
 final case class TileImage(
     src: String,
@@ -67,11 +70,12 @@ object TileImage {
 
   /** A file's tile image in the `sizes` scheme: shown at most [[MaxRowPx]] high (`sizes`, the file's own width if it
     * is narrower), the [[Global.tileWidths]] narrower than the file as candidates, its box the size at the base row
-    * height [[RowPx]]; a file less than [[RowPx]] high at its own size (`small`).
+    * height [[RowPx]]; a file less than [[MaxRowPx]] high at its own size at most (`small`: a full row would show it
+    * larger than it is), its box its own size.
     */
   def tile(image: Image, sizes: ThumbSizes): TileImage = {
     val (w, h) = (image.width, image.height)
-    val small = h > 0 && h < RowPx
+    val small = h > 0 && h < MaxRowPx
     val box =
       if (w <= 0 || h <= 0) (UnknownRatio * RowPx / 100, RowPx)
       else if (small) (w, h)
@@ -89,10 +93,19 @@ object TileImage {
     of(image, Global.boxWidths(image, x, y, sizes), image.resizeTo(x, y), Global.resizeTo(image, x, y, sizes))
       .copy(box = Global.thumbBox(image, x, y))
 
-  private def of(image: Image, widths: Seq[Int], shown: Int, fallback: String): TileImage =
-    if (widths.isEmpty || image.width <= 0 || shown <= 0) TileImage(fallback, Nil, None, None)
+  /** The candidates and `src` of a file shown `shown` px wide: the narrowest candidate at least that wide its `src`;
+    * where none is, and the `fallback` is the file itself (a file little wider than it is shown), that file without
+    * a `srcset`, so that no screen takes a thumbnail smaller than the image and enlarges it; else (a panorama wider
+    * than the widest thumbnail, which the page then shows narrower) the widest.
+    */
+  private def of(image: Image, widths: Seq[Int], shown: Int, fallback: String): TileImage = {
+    val ownFile = !image.thumbnailOnly && image.url.contains(fallback)
+    if (widths.isEmpty || image.width <= 0 || shown <= 0 || (ownFile && !widths.exists(_ >= shown)))
+      TileImage(fallback, Nil, None, None)
     else {
       val candidates = widths.map(px => px -> Global.thumbUrl(image, px, 0))
-      TileImage(candidates.find(_._1 >= shown).getOrElse(candidates.last)._2, candidates, Some(shown), None)
+      val src = candidates.find(_._1 >= shown).getOrElse(candidates.last)._2
+      TileImage(src, candidates, Some(shown), None)
     }
+  }
 }
