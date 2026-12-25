@@ -1266,6 +1266,16 @@ order): specs2's diff of two failed sequences that long ran a fork's 384m heap o
 `SourcePreviewSpec`'s handlers and scheduler stay the spec's: inline, they keep a job's state by its id, and the example
 that fakes a category's files builds handlers of its own (a handler caches a category's files by its name).
 
+**Converted** (package 5, `parity-package`, the test plan of 2026-12-23, §2):
+`controllers.round.header.RoundActionsParitySpec`, on `ScopedDbSpec`. Each example builds its own phase contest
+(`RoundPhaseFixtures`: database-assigned ids, `Unique` emails and tags, page ids from the contest's id) and reads and
+changes only its rounds, their jobs by the round's key or subject and its contest's change log; its one spec-level service (`RoundRebalanceService`) keeps no state, and its
+schedulers run only the job they queue (inline) or none (never started). "Give out the files" keeps its high-water
+mark (`MAX(id)` of `job` and `contest_change` before each press) with its deletes scoped by the contest: a row above
+the mark in the example's contest is the press's own, also with the spec's other examples at once. No example moved,
+none needs another transaction at once (no lock spec), and the spec stays whole: its 21 examples take 1–3 s each, so
+a split would not shorten a fork's tail.
+
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
 voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,

@@ -273,7 +273,7 @@ account: filtered by a word of the example's own, the unfiltered totals to a sma
 | 2 | sbt 1.13.2 | `sbt-patch` | — | S | none measured; the A/B on the build that stays |
 | 3 | the full-suite A/B | `specs-ab` | 1, 2 | M (about 2 h alone on the lock, CI runs) | decides the default |
 | 4 | the default and the balance | `flight-default`, `balance-serial` | 3 | S–M | by the A/B |
-| 5 | `RoundActionsParitySpec` | `parity-package` | — | S | the longest unconverted spec's tail |
+| 5 | `RoundActionsParitySpec`. **Done 2026-12-26 in #630:** on `ScopedDbSpec`, its 21 examples at once; each example's phase contest, rounds, jobs and change log rows were its own already, its service keeps no state and its schedulers run only their own job or none, and "Give out the files"' high-water marks hold with their deletes scoped by the contest; no example moved, no lock spec, not split (examples of 0.8–3.2 s); one fork 55–58 s `-- sequential` → 25–31 s at once (a loaded host); at 4 in flight twice (once shuffled), 115 examples passing; three mutations, each failing its scoped read | `parity-package` | — | S | the longest unconverted spec's tail |
 | 6 | `LocalImageCacheServiceSpec` split | `image-cache-split` | — | S–M | up to about 23 s out of the group |
 | 7 | the handler specs split | `handler-split` | — | M | up to 17.9 s out of the group |
 | 8 | scoped cleanups | `clean-scope` | — | S–M | up to 19.7 s out of the group |
