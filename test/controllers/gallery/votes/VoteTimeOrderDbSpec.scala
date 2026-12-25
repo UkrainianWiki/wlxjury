@@ -5,9 +5,9 @@ import db.scalikejdbc._
 import db.scalikejdbc.rewrite.ImageDbNew.Limit
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
+import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
-import testkit.{DbSpec, SerialGroup}
 
 import java.time.{ZoneId, ZonedDateTime}
 
@@ -16,10 +16,7 @@ import java.time.{ZoneId, ZonedDateTime}
   * last, ties in file order; the same order on every page and in the large view's places; a new vote's move. The
   * gallery pages, through the router, are [[VoteTimeOrderSpec]]'s.
   */
-class VoteTimeOrderDbSpec extends DbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
-
+class VoteTimeOrderDbSpec extends DbSpec {
   import VoteTimeOrderFixture.{Fixture, binaryRates, fixture, starRates}
 
   private def list(f: Fixture, order: ListOrder, filter: VoteFilter = VoteFilter.All) =
@@ -53,7 +50,6 @@ class VoteTimeOrderDbSpec extends DbSpec with SerialGroup {
     "order a rated round's rated tab and a yes/no round's selected and rejected tabs the same way" in {
       val rated = fixture(Round.ratesById(5), starRates)
       val ratedTab = ids(list(rated, ListOrder.LatestVote, VoteFilter.Rated))
-      SharedTestDb.truncateAll()
       val f = fixture(Round.binaryRound, binaryRates)
       (ratedTab === rated.ps(1, 5, 8, 3, 4, 7)) and
         (ids(list(f, ListOrder.LatestVote, VoteFilter.Rate(1))) === f.ps(1, 8, 3, 4)) and

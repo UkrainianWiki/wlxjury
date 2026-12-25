@@ -5,8 +5,8 @@ import db.scalikejdbc._
 import org.intracer.wmua.BinaryOrder
 import org.intracer.wmua.{CriteriaRate, Vote}
 import org.jsoup.Jsoup
+import testkit.AppDbSpec
 import testkit.TestData
-import testkit.{AppDbSpec, SerialGroup}
 import views.WikiLinks
 
 import scala.jdk.CollectionConverters._
@@ -21,18 +21,11 @@ import scala.jdk.CollectionConverters._
   * ([[views.gallery.AuthorsViewSpec]]); what its rows count on the database
   * ([[db.scalikejdbc.authors.AuthorStatsSpec]]).
   */
-class AuthorsSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
-
+class AuthorsSpec extends AppDbSpec {
   import AuthorsFixture._
 
-  /** [[AuthorsFixture.build]] on empty tables. */
-  private def fixture(): Fixture = {
-    SharedTestDb.truncateAll()
-    RegionCountCache.clear()
-    build()
-  }
+  /** [[AuthorsFixture.build]]: the example's own contests, accounts and files. */
+  private def fixture(): Fixture = build()
 
   "the author links" should {
 

@@ -1,6 +1,7 @@
 package testkit
 
-import db.scalikejdbc.{PlayTestDb, SharedTestDb}
+import db.scalikejdbc.{AutoRollbackMunitDb, PlayTestDb, SharedTestDb}
+import munit.FunSuite
 import scalikejdbc.{DBSession, SQL}
 import services.LocalImageCacheService
 
@@ -77,6 +78,13 @@ object SerialGroupProbes {
   class SharedApp extends PlayTestDb {
     def run(): Unit = testDbApp(_ => ())
   }
+
+  // abstract: sbt's munit runner would run a concrete suite
+  abstract class MunitCleansEachTest extends FunSuite with AutoRollbackMunitDb {
+    override protected def cleanTablesReason: Option[String] = Some("a probe's whole-table read")
+  }
+
+  abstract class MunitWithoutReason extends FunSuite with AutoRollbackMunitDb
 
   class Reasoned extends SerialGroup {
     override protected def serialReason: String = "runs DDL"

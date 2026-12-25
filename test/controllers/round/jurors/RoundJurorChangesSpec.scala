@@ -8,7 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.{AppDbSpec, LogCapture, SerialGroup}
+import testkit.{AppDbSpec, LogCapture}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -21,10 +21,7 @@ import scala.jdk.CollectionConverters._
   * 2026-12-10), not to an organizer who judges it. The examples without the Play app are in
   * [[RoundJurorChangesDbSpec]].
   */
-class RoundJurorChangesSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
-
+class RoundJurorChangesSpec extends AppDbSpec {
   private def setRound(app: Application, by: User, round: Round, active: Boolean): Future[Result] =
     route(app,
       FakeRequest(POST, "/admin/setround")
@@ -44,7 +41,7 @@ class RoundJurorChangesSpec extends AppDbSpec with SerialGroup {
     "be logged on stop and on start again, with an entry each, and none for an admin who doesn't judge it" in {
       testDbApp { app =>
         val f = fixture()
-        val (codes, logs) = LogCapture.everyThread("security.authz") {
+        val (codes, logs) = LogCapture.ids(contests = f.contest.id, rounds = f.round.id)("security.authz") {
           Seq(
             status(setRound(app, f.adminJ, f.round, active = false)),
             status(setRound(app, f.adminJ, f.round, active = true)),

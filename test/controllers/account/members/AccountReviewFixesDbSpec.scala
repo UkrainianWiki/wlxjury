@@ -1,26 +1,19 @@
 package controllers
 package account.members
 
-import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, User}
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService}
-import testkit.CleanTablesEachExample
-import testkit.SerialGroup
 import testkit.{AccountTestSupport, DbSpec}
 import testkit.{TestData, Unique}
 
 /** The fixes of S2's independent review that hold on the database alone, without the Play app: a session ended
   * by a change of wiki account or email, an API token refused for an ended session, sessions resolved by the exact
   * wiki name, auth versions, sign-in by a wiki account with underscores, and the pending invitations listed. The
-  * examples through a request, a controller or the app's mailer stay in [[AccountReviewFixesSpec]].
+  * examples through a request, a controller or the app's mailer stay in [[AccountReviewFixesSpec]]; the first root's
+  * auth version, on a database without accounts, in [[FirstRootAuthVersionSpec]].
   */
-class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "User.createFirstRoot creates the root only on a database without accounts"
+class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
 
   "H2: a session" should {
     "end when an admin changes the account's wiki account or email" in {
@@ -57,10 +50,7 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport with Seria
       Secured.sessionUser(spaced, None, None, None).flatMap(_.id) === b.id
     }
 
-    "give the first root a non-zero auth version, and keep versions within an Int" in {
-      PoolTxRunner.quiet.autoCommit(implicit s =>
-        User.createFirstRoot(Unique.email("first"), hash("root-password"))).map(
-        _.authVersion) must beSome(be_>(0))
+    "keep auth versions within an Int" in {
       (1 to 1000).map(_ => User.newAuthVersion()).forall(v => v > 0 && v <= (1 << 30)) must beTrue
       val user = account(Unique.email("user"), None, "no")
       sql"UPDATE users SET auth_version = 2147483646 WHERE id = ${user.getId}".update.apply()

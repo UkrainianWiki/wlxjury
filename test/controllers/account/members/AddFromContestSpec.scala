@@ -23,11 +23,9 @@ import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, AddFromContest, UserService}
 import services.{AccountTokenService, LinkHost, PasswordHasher}
-import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
-import testkit.SerialGroup
 import testkit.SignIn.sessionFor
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
@@ -43,13 +41,7 @@ import scala.concurrent.Future
   * jurors, other contests' admins and signed-out users get nothing; a source the admin doesn't
   * administer, or an id that is not one of its members, is a 404.
   */
-class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "root's sources are every other contest of the database: an example needs them all retired, which only its own can be"
-
+class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
   private def join(user: User, contestId: Long, role: String): User = {
     TestData.addMembership(user.getId, contestId, role)
     user
@@ -124,7 +116,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         pickerHtml must contain(s"${ac.contests(3).name} 2025 in")
         pickerHtml must not(contain("id=\"add-from-form\""))
 
-        val (listed, listLines) = accountLog(LogCapture.everyThread) {
+        val (listed, listLines) = accountLog(LogCapture.ids(contests = Seq(contestId))) {
           val r = page(admin, contestId, s"&from=$otherId")
           status(r)
           r
@@ -218,7 +210,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
           person("Wiki Password", "", Some(otherId), "board", verified = false,
             wiki = Some(Unique.wikiName("WikiPassword")))
 
-        val (r, lines) = accountLog(LogCapture.everyThread) {
+        val (r, lines) = accountLog(LogCapture.ids(contests = Seq(contestId))) {
           val r = add(admin, contestId, otherId.toString,
             Seq(verified.getId -> "organizer", unverified.getId -> "jury",
               member.getId -> "admin", wikiOnly.getId -> "jury", wikiPassword.getId -> "jury")
@@ -369,25 +361,6 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
       }
     }
 
-    "offer root no link where every other contest is retired, as the list of sources is then empty" in {
-      testDbApp { implicit app =>
-        implicit val mat: Materializer = app.materializer
-        val Seq(contestId, otherId, thirdId) = newContests(3).map(_.getId)
-        val root = verifiedRoot()
-        def linked() = contentAsString(route(app,
-          FakeRequest(GET, s"/admin/users?contestId=$contestId").withSession(sessionFor(root, Some(contestId)): _*)).get)
-          .contains("add-from-link")
-        linked() must beTrue
-        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $otherId".update.apply()
-        // one other contest not retired: still a source
-        linked() must beTrue
-        AddFromContest.hasSources(root, contestId) must beTrue
-        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $thirdId".update.apply()
-        (linked() must beFalse) and (AddFromContest.hasSources(root, contestId) must beFalse) and
-          (AddFromContest.sources(root, contestId) must beEmpty)
-      }
-    }
-
     "give organizers, jurors, inactive members and other contests' admins nothing" in {
       testDbApp { implicit app =>
         val targetEmail = Unique.email("target", "example.org")
@@ -436,7 +409,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
           status(add(admin, contestId, from, Seq(in30.getId.toString -> "jury"))) === NOT_FOUND
         }
         // a member of another contest, with a member of the source: nobody is added
-        val (forged, lines) = accountLog(LogCapture.everyThread) {
+        val (forged, lines) = accountLog(LogCapture.ids(contests = Seq(contestId))) {
           val r =
             add(admin, contestId, otherId.toString, Seq(inSource.getId.toString -> "jury", in40.getId.toString -> "jury"))
           status(r)
@@ -831,8 +804,9 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
       testDbApp { implicit app =>
         val bothEmail = Unique.email("both")
         val Seq(contestId, sourceId) = newContests(2).map(_.getId)
-        val ((outcome, message), lines) = accountLog(LogCapture.everyThread)(matrix(contestId, sourceId,
-          join(person("Admin Both", bothEmail, Some(contestId), "admin"), sourceId, "admin")))
+        val ((outcome, message), lines) =
+          accountLog(LogCapture.ids(contests = Seq(contestId)))(matrix(contestId, sourceId,
+            join(person("Admin Both", bothEmail, Some(contestId), "admin"), sourceId, "admin")))
         outcome === expected
         message must contain("Joined the contest: 20. Invited, as their email address isn't verified yet")
         message must not(contain("People with a Juror"))
@@ -1157,8 +1131,9 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
               case UserService.JoinedContest(u, m) => UserService.JoinedContest(u.copy(id = None), m)
               case other                           => other
             }))
-        val (outcome, lines) = accountLog(LogCapture.everyThread)(AddFromContest.add(failing, admin, source, contest,
-          Seq(anna.getId -> "jury"), sendInvitation = false))
+        val (outcome, lines) =
+          accountLog(LogCapture.ids(contests = Seq(contestId)))(AddFromContest.add(failing, admin, source, contest,
+            Seq(anna.getId -> "jury"), sendInvitation = false))
         (outcome.joined, outcome.skippedCount, outcome.reference.nonEmpty) === ((1, 0, true))
         UserContestJdbc.find(anna.getId, contestId) must beSome(UserContest(anna.getId, contestId, "jury"))
         lines.exists(

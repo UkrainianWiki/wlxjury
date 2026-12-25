@@ -73,10 +73,11 @@ object Unique {
     * | 3000-3999 | `RoundListDbSpec`        |
     * | 4000-4499 | `RegionMenuSpec`         |
     * | 4500-4699 | `HelpLinksPageSpec`      |
+    * | 4700-5299 | `RoundImageReadParitySpec` (six blocks an example) |
     * | 9000-9999 | `MonumentControllerSpec` |
     *
     * Below 1000: the fixed ids of specs that write no monument row (an image's monument id only), the serial specs'
-    * (`RoundImageReadParitySpec`, `MonumentListImportSpec`) and `RegionStatSpec`'s and `MonumentSpec`'s
+    * (`MonumentListImportSpec`) and `RegionStatSpec`'s and `MonumentSpec`'s
     * `<region>-<n>-0001`. The calls with one range take its blocks in turn, from a counter of the range's: a block
     * comes back only after all the others, a finished example's by then (a spec's range has a block for many more
     * examples than run at once), whose rows the new example's upsert replaces before it reads them.

@@ -9,9 +9,9 @@ import scalikejdbc._
 import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
 import services.imports.DeletedFiles
+import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
-import testkit.{DbSpec, SerialGroup}
 
 import scala.util.Random
 
@@ -21,10 +21,7 @@ import scala.util.Random
   * open rounds and restored, a file moved between rounds, a file and the unrated votes removed),
   * plus votes without a page id and of a round that doesn't exist, which no read lists.
   */
-class RoundImageReadParitySpec extends DbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
-
+class RoundImageReadParitySpec extends DbSpec {
   private def q[A](statement: SQLSyntax)(
       f: WrappedResultSet => A): List[A] = sql"$statement".map(f).list()
 
@@ -85,13 +82,19 @@ class RoundImageReadParitySpec extends DbSpec with SerialGroup {
 
   private val authors = Seq("Alice", "Bob")
 
+  /** The spec's range of monument numbers ([[Unique.monuments]]): 60 blocks, six an example. */
+  private val MonumentRange = 4700 to 5299
+
   /** 60 files in regions 07 (07-101, 07-102) and 14, every 9th without a monument id, every
     * 5th by Alice or Bob; rounds 1-4 (4 closed), 5 jurors, each round a random subset of the
     * files to 1-3 jurors with random rates; then the app's bulk writers. The rounds and the files' page ids
-    * ([[Unique.pageIds]], ascending: file `n`'s is `pages(n - 1)`).
+    * ([[Unique.pageIds]], ascending: file `n`'s is `pages(n - 1)`); the monuments' numbers the example's own, six
+    * blocks of [[Unique.monuments]] (file `n`'s in block `(n - 1) / 10`).
     */
   private def setUp(seed: Int): (Seq[Long], Seq[Long]) = {
     val pages = Unique.pageIds(60)
+    val blocks = Seq.fill(6)(Unique.monuments(MonumentRange))
+    def monumentOf(prefix: String, n: Int) = blocks((n - 1) / 10)(f"$prefix${(n - 1) % 10}%04d")
     val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val rounds = (1 to 4).map(n =>
       TestData.insertRound(Round(None, n, contestId = contest.getId, active = n != 4)).getId)
@@ -100,16 +103,17 @@ class RoundImageReadParitySpec extends DbSpec with SerialGroup {
     val images = (1 to 60).map { n =>
       val monument = n match {
         case _ if n % 9 == 0 => None
-        case _ if n % 3 == 0 => Some(f"14-101-$n%04d")
-        case _ if n % 3 == 1 => Some(f"07-101-$n%04d")
-        case _               => Some(f"07-102-$n%04d")
+        case _ if n % 3 == 0 => Some(monumentOf("14-101-", n))
+        case _ if n % 3 == 1 => Some(monumentOf("07-101-", n))
+        case _               => Some(monumentOf("07-102-", n))
       }
       Image(pages(n - 1), s"File:Image$n.jpg", None, None, 640, 480, monument,
         author = if (n % 5 == 0) Some(authors(n % 2)) else None)
     }
     TestData.insertImages(images)
-    TestData.insertMonuments(images.flatMap(_.monumentId).map(id => new Monument(id = id, name = s"M $id", page = "T")))
-    sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update()
+    val monuments = images.flatMap(_.monumentId)
+    TestData.insertMonuments(monuments.map(id => new Monument(id = id, name = s"M $id", page = "T")))
+    sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6) WHERE id IN ($monuments)".update()
     val random = new Random(seed)
     rounds.foreach { roundId =>
       val round = roundDao.findById(roundId).get
@@ -145,7 +149,6 @@ class RoundImageReadParitySpec extends DbSpec with SerialGroup {
 
     "give what the vote-based queries gave, over random data" in {
       forall(Seq(1, 2, 3)) { seed =>
-        SharedTestDb.truncateAll()
         val (rounds, pages) = setUp(seed)
         val members = authors.zipWithIndex.map { case (a, i) => a -> CoiMembers.Member(i.toLong + 1, a, "board") }.toMap
         (forall(rounds)(r => RoundImageInvariants.violations(r) must beEmpty)) and

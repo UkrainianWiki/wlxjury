@@ -1,68 +1,28 @@
 package controllers
 package contest.imports
 
-import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
-import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.imports.ImageImportHandler
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
-import testkit.CleanTablesEachExample
-import testkit.SerialGroup
 import testkit.SharedWikimedia.Fakes
 import testkit.{TestData, Unique}
 
 /** A contest's monument id template: the admin's, else its campaign config's, read when it
   * is used, never written for it.
   */
-class ContestTemplateSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "root's contests page lists every contest of the database, defaulting to the latest year, and an example asserts no row shows a default template"
-
-  private def root(): User =
-    TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
-
-  private def admin(contest: ContestJury): User =
-    TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
-
-  private def get(path: String, user: User)(implicit app: Application): String =
-    contentAsString(route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email).withCSRFToken).get)
+class ContestTemplateSpec extends AppDbSpec with ContestTemplateRequests {
 
   "a contest's monument id template [A-13]" should {
-
-    "stay empty when saved empty, and show as the campaign config's" in {
-      testDbApp { implicit app =>
-        val user = root()
-        val saved = route(app,
-          FakeRequest(POST, "/contests/save")
-            .withSession(Secured.UserName -> user.email)
-            .withFormUrlEncodedBody("name" -> "Wiki Loves Earth", "country" -> "Ukraine", "year" -> "2025",
-              "monumentIdTemplate" -> "", "useGreeting" -> "true")
-            .withCSRFToken)
-          .get
-        status(saved) === SEE_OTHER
-
-        val contest = contestDao.findAll().find(_.name == "Wiki Loves Earth").get
-        contest.monumentIdTemplate must beNone
-
-        val page = get("/contests", user)
-        // (the apostrophe of "contest's" is escaped in the page)
-        page must beMatching(
-          """(?s).*UkrainianNaturalHeritageSite\s*<span class="text-muted">\(the default of this contest\S*s campaign, or of its type and country\)</span>.*""")
-      }
-    }
 
     "show an admin's own template as it is" in {
       testDbApp { implicit app =>
         val user = root()
-        TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine",
-          monumentIdTemplate = Some("Custom template"))
-        val page = get("/contests", user)
+        // a type of the example's own: root's contests page of it lists only its contest
+        val kind = Unique.name("Wiki Loves Monuments")
+        TestData.insertContest(kind, 2025, "Ukraine", monumentIdTemplate = Some("Custom template"))
+        val page = get(s"/contests?contestType=${kind.replace(' ', '+')}&year=2025", user)
         page must contain("Custom template")
         // the row's note, not the add form's help, which says the same in other words
         page must not contain "or of its type and country)</span>"
