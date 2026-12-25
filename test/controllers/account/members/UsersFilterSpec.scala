@@ -1,167 +1,39 @@
 package controllers
 package account.members
 
-import db.scalikejdbc.{User, UserContestJdbc}
+import db.scalikejdbc.User
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
-import play.api.Application
-import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
-import testkit.CleanTablesEachExample
-import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
-
-import scala.collection.mutable
-import scala.concurrent.Future
-import scala.jdk.CollectionConverters._
 
 /** Root's all-users page's Type, Country, Year and Role menus (the maintainer's decision of
   * 2026-11-19, [[UsersFilter]]) through the app: the page reads the filter from the request (the
   * router's decoding included) and renders its list and menus (each menu's counts of accounts, the
-  * chosen item and All kept at 0, the links, the navbar's group); the none-match notice; what the
-  * database decides (no deleted account, the memberships loaded); no menus on a contest's users
-  * page; the page's statements not growing with the accounts and contests; and the page still
+  * chosen item and All kept at 0, the links); the none-match notice; what the database decides (no
+  * deleted account, the memberships loaded); no menus on a contest's users page; and the page still
   * root's only. Which accounts each choice keeps, the counts and the URLs: [[UsersFilterUnitSpec]].
+  *
+  * The page lists every account of the database, beside other examples' accounts: an example's accounts and contest
+  * types carry a word of its own ([[UsersFilterPages.Fixture]]), and it reads its own names among those listed, or a
+  * page of its own type, whose menus count only its accounts. The default page's counts and the page at production's
+  * size: [[UsersFilterAllAccountsSpec]].
   */
-class UsersFilterSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "root's all-users page lists and counts every account of the database, its menus every country and role"
-
-  private val WLM = "Wiki Loves Monuments"
-  private val WLE = "Wiki Loves Earth"
-  private val Page = "/admin/allUsers"
-
-  private case class Fixture(
-      wlmUa2024: ContestJury,
-      wlmUa2025: ContestJury,
-      wleAm2025: ContestJury,
-      wleIntl2025: ContestJury,
-      wleAnimals2025: ContestJury,
-      root: User
-  )
-
-  /** Accounts, in the order created (the page's order):
-    *  - Root: root, no membership;
-    *  - Ann: admin of WLM Ukraine 2024, juror of WLE Armenia 2025;
-    *  - Bob: organizer of WLM Ukraine 2025;
-    *  - Cat: juror of WLE International 2025;
-    *  - Dan: juror of WLE "Ukraine, Animals" 2025 (a country text the tool doesn't know);
-    *  - Eve: no membership;
-    *  - Fay: "no role" in WLM Ukraine 2025 and board of WLE Armenia 2025 (inactive memberships);
-    *  - Gus: admin of WLE International 2025, juror of WLM Ukraine 2025.
-    */
-  private def fixture(): Fixture = {
-    val wlmUa2024 = TestData.insertContest(WLM, 2024, "Ukraine")
-    val wlmUa2025 = TestData.insertContest(WLM, 2025, "Ukraine")
-    val wleAm2025 = TestData.insertContest(WLE, 2025, "Armenia")
-    val wleIntl2025 = TestData.insertContest(WLE, 2025, "International")
-    val wleAnimals2025 = TestData.insertContest(WLE, 2025, "Ukraine, Animals")
-    val root =
-      TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
-    def account(name: String, memberships: (ContestJury, String)*): User = {
-      val u = TestData.createAccount(User(name, Unique.email(name.toLowerCase), password = Some("hash")))
-      memberships.foreach { case (c, role) => TestData.addMembership(u.getId, c.getId, role) }
-      u
-    }
-    account("Ann", wlmUa2024 -> "admin", wleAm2025 -> "jury")
-    account("Bob", wlmUa2025 -> "organizer")
-    account("Cat", wleIntl2025 -> "jury")
-    account("Dan", wleAnimals2025 -> "jury")
-    account("Eve")
-    account("Fay", wlmUa2025 -> User.NO_ROLE, wleAm2025 -> User.BOARD_ROLE)
-    account("Gus", wleIntl2025 -> "admin", wlmUa2025 -> "jury")
-    Fixture(wlmUa2024, wlmUa2025, wleAm2025, wleIntl2025, wleAnimals2025, root)
-  }
-
-  private val Everyone = Seq("Root", "Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Gus")
-
-  private def get(app: Application, viewer: Option[User], path: String): Future[Result] = {
-    val base = FakeRequest(GET, path)
-    route(app, viewer.fold(base)(u => base.withSession(Secured.UserName -> u.email)).withCSRFToken).get
-  }
-
-  private def page(app: Application, viewer: User, path: String): Document = {
-    val result = get(app, Some(viewer), path)
-    status(result) aka path must_== OK
-    Jsoup.parse(contentAsString(result))
-  }
-
-  /** The listed accounts' names, in order. */
-  private def names(doc: Document): Seq[String] =
-    doc.select("div.table-responsive > table.table-striped > tbody > tr").asScala.toSeq
-      .map(_.select("> td").get(1).text.trim)
-
-  private def listed(app: Application, f: Fixture, query: String): Seq[String] =
-    names(page(app, f.root, Page + query))
-
-  private def toggle(doc: Document, menu: String): String = doc.select(s"#$menu > button").text.trim
-
-  /** A menu's items: text (without its count) -> count, in order. */
-  private def items(doc: Document, menu: String): Seq[(String, Option[Int])] =
-    doc.select(s"#$menu .dropdown-item").asScala.toSeq.map { a =>
-      val count = Option(a.selectFirst(".wlx-menu-count")).map(_.text.trim.replaceAll("\\D", "").toInt)
-      val text = Option(a.selectFirst("span:not(.wlx-menu-count)")).fold(a.text)(_.text).trim
-      text -> count
-    }
-
-  private def href(doc: Document, menu: String, item: String): String =
-    doc.select(s"#$menu .dropdown-item").asScala.find { a =>
-      Option(a.selectFirst("span:not(.wlx-menu-count)")).fold(a.text)(_.text).trim == item
-    }.map(_.attr("href")).getOrElse(sys.error(s"no $item in $menu"))
-
-  private def active(doc: Document, menu: String): String =
-    Option(doc.selectFirst(s"#$menu .dropdown-item.active[aria-current=page]"))
-      .map(a => Option(a.selectFirst("span:not(.wlx-menu-count)")).fold(a.text)(_.text).trim).getOrElse("")
-
-  private val Menus = Seq("users-type-menu", "users-country-menu", "users-year-menu", "users-role-menu")
+class UsersFilterSpec extends AppDbSpec with UsersFilterPages {
 
   "root's all-users page [R-03]" should {
 
-    "render the default page: every account, all menus on All, each item with its count of accounts" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        val doc = page(app, f.root, Page)
-        names(doc) === Everyone
-        toggle(doc, "users-type-menu") === "Type: All"
-        toggle(doc, "users-country-menu") === "Country: All countries"
-        toggle(doc, "users-year-menu") === "Year: All years"
-        toggle(doc, "users-role-menu") === "Role: All"
-        active(doc, "users-year-menu") === "All years"
-        // the accounts each choice lists, not the contests (the contests page's menus count those)
-        items(doc, "users-type-menu") === Seq("All" -> Some(8), WLE -> Some(4), WLM -> Some(3))
-        items(doc, "users-country-menu") === Seq("All countries" -> Some(8), "International" -> Some(2),
-          "Armenia" -> Some(1), "Ukraine" -> Some(3), "Ukraine, Animals" -> Some(1))
-        items(doc, "users-year-menu") === Seq("All years" -> Some(8), "2025" -> Some(5), "2024" -> Some(1))
-        items(doc, "users-role-menu") ===
-          Seq("All" -> Some(8), "Admin" -> Some(2), "Organizer" -> Some(1), "Juror" -> Some(4))
-        // in the navbar's filter group; the contest grid gone, the duplicates report kept
-        doc.select(Menus.map(m => s"ul.wlx-nav-filters #$m").mkString(", ")).size === 4
-        doc.select("a[href^=/contests?]").size === 0
-        doc.select("a.duplicates-link").attr("href") must not(beEmpty)
-        doc.select("#users-filter-none").size === 0
-        // the defaults stay implicit; a link lists what its count says
-        href(doc, "users-year-menu", "All years") === Page
-        href(doc, "users-year-menu", "2024") === s"$Page?year=2024"
-        href(doc, "users-role-menu", "All") === Page
-        href(doc, "users-role-menu", "Organizer") === s"$Page?role=organizer"
-        names(page(app, f.root, href(doc, "users-type-menu", WLE))).size === 4
-      }
-    }
-
     "read the filter from the request's params, and link each item to the page with the others kept" in {
       testDbApp { implicit app =>
-        val f = fixture()
-        val doc = page(app, f.root, s"$Page?contestType=Wiki+Loves+Earth&year=2025&role=jury")
-        names(doc) === Seq("Ann", "Cat", "Dan") // Gus: a juror of WLM, an admin of WLE
-        toggle(doc, "users-type-menu") === "Type: Wiki Loves Earth"
+        val f = fixture(ownWord())
+        val (wle, wlm) = (f.param(f.wle), f.param(f.wlm))
+        val doc = page(app, f.root, s"$Page?contestType=$wle&year=2025&role=jury")
+        f.short(names(doc)) === Seq("Ann", "Cat", "Dan") // Gus: a juror of WLM, an admin of WLE
+        toggle(doc, "users-type-menu") === s"Type: ${f.wle}"
         toggle(doc, "users-country-menu") === "Country: All countries"
         toggle(doc, "users-year-menu") === "Year: 2025"
         toggle(doc, "users-role-menu") === "Role: Juror"
@@ -170,49 +42,49 @@ class UsersFilterSpec extends AppDbSpec with SerialGroup with CleanTablesEachExa
         // the role menu within the other choices: Organizer, at 0, left out
         items(doc, "users-role-menu") === Seq("All" -> Some(4), "Admin" -> Some(1), "Juror" -> Some(3))
         href(doc, "users-type-menu", "All") === s"$Page?year=2025&role=jury"
-        href(doc, "users-type-menu", WLM) === s"$Page?contestType=Wiki+Loves+Monuments&year=2025&role=jury"
+        href(doc, "users-type-menu", f.wlm) === s"$Page?contestType=$wlm&year=2025&role=jury"
         href(doc, "users-country-menu", "International") ===
-          s"$Page?contestType=Wiki+Loves+Earth&country=international&year=2025&role=jury"
+          s"$Page?contestType=$wle&country=international&year=2025&role=jury"
         href(doc, "users-country-menu", "Ukraine, Animals") ===
-          s"$Page?contestType=Wiki+Loves+Earth&country=Ukraine%2C+Animals&year=2025&role=jury"
-        href(doc, "users-year-menu", "All years") === s"$Page?contestType=Wiki+Loves+Earth&role=jury"
-        href(doc, "users-role-menu", "All") === s"$Page?contestType=Wiki+Loves+Earth&year=2025"
-        href(doc, "users-role-menu", "Admin") === s"$Page?contestType=Wiki+Loves+Earth&year=2025&role=admin"
+          s"$Page?contestType=$wle&country=Ukraine%2C+Animals&year=2025&role=jury"
+        href(doc, "users-year-menu", "All years") === s"$Page?contestType=$wle&role=jury"
+        href(doc, "users-role-menu", "All") === s"$Page?contestType=$wle&year=2025"
+        href(doc, "users-role-menu", "Admin") === s"$Page?contestType=$wle&year=2025&role=admin"
         // plain links: no script needed
         doc.select(Menus.map(m => s"#$m a.dropdown-item[onclick]").mkString(", ")).size === 0
         // the router's decoding: a percent-encoded text, the first of a repeated key
         val animals = page(app, f.root, s"$Page?country=ukraine,%C2%A0animals")
-        names(animals) === Seq("Dan")
+        f.own(names(animals)) === Seq("Dan")
         toggle(animals, "users-country-menu") === "Country: Ukraine, Animals"
         active(animals, "users-country-menu") === "Ukraine, Animals" // as the contests spell it
-        listed(app, f, "?role=admin&role=jury") === Seq("Ann", "Gus")
+        f.own(listed(app, f, "?role=admin&role=jury")) === Seq("Ann", "Gus")
       }
     }
 
     "name the countries and sort them in the page's language" in {
       testDbApp { implicit app =>
-        val f = fixture()
-        val wleSe2025 = TestData.insertContest(WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
-        val sven = TestData.createAccount(User("Sven", Unique.email("sven"), password = Some("hash")))
+        val f = fixture(ownWord())
+        val wleSe2025 = TestData.insertContest(f.wle, 2025, "Sweden") // Швеція: after Україна in Ukrainian
+        val sven = TestData.createAccount(User(f.named("Sven"), Unique.email("sven"), password = Some("hash")))
         TestData.addMembership(sven.getId, wleSe2025.getId, "jury")
         def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, path)
             .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
           .get))
         val uk = ukPage(Page)
-        // the Latin "Ukraine, Animals": its place among them left open
-        items(uk, "users-country-menu").map(_._1).drop(2).filterNot(_ == "Ukraine, Animals") ===
-          Seq("Вірменія", "Україна", "Швеція")
+        // the example's countries among every contest's, in Ukrainian order (in English: Armenia, Sweden, Ukraine)
+        val own = Set("Вірменія", "Україна", "Швеція")
+        items(uk, "users-country-menu").map(_._1).filter(own) === Seq("Вірменія", "Україна", "Швеція")
         toggle(ukPage(s"$Page?country=ua"), "users-country-menu") must endWith("Україна")
       }
     }
 
     "list no deleted account and count none, and match the memberships the database holds" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        val f = fixture(ownWord())
         def account(name: String, roles: Set[String], memberships: (ContestJury, String)*): User = {
-          val u =
-            TestData.createAccount(User(name, Unique.email(name.toLowerCase), roles = roles, password = Some("hash")))
+          val u = TestData.createAccount(
+            User(f.named(name), Unique.email(name.toLowerCase), roles = roles, password = Some("hash")))
           memberships.foreach { case (c, role) => TestData.addMembership(u.getId, c.getId, role) }
           u
         }
@@ -221,13 +93,13 @@ class UsersFilterSpec extends AppDbSpec with SerialGroup with CleanTablesEachExa
         sql"UPDATE users SET deleted_at = NOW() WHERE id = ${kim.getId}".update.apply()
 
         // by default every live account: Kim, deleted, isn't listed
-        listed(app, f, "") === Everyone :+ "Jo"
+        f.own(listed(app, f, "")) === Everyone :+ "Jo"
         // a root by its memberships; Fay's "no role" in WLM Ukraine 2025 never matches
-        listed(app, f, "?role=jury") === Seq("Ann", "Cat", "Dan", "Gus", "Jo")
-        listed(app, f, "?contestType=Wiki+Loves+Monuments&country=ua&year=2025") === Seq("Bob", "Gus")
+        f.own(listed(app, f, "?role=jury")) === Seq("Ann", "Cat", "Dan", "Gus", "Jo")
+        f.short(listed(app, f, s"?contestType=${f.param(f.wlm)}&country=ua&year=2025")) === Seq("Bob", "Gus")
         // a deleted account neither listed nor counted on a filtered page
-        val doc = page(app, f.root, s"$Page?country=international&role=jury")
-        names(doc) === Seq("Cat")
+        val doc = page(app, f.root, s"$Page?contestType=${f.param(f.wle)}&country=international&role=jury")
+        f.short(names(doc)) === Seq("Cat")
         items(doc, "users-role-menu") === Seq("All" -> Some(2), "Admin" -> Some(1), "Juror" -> Some(1))
         items(doc, "users-country-menu").find(_._1 == "International") must beSome("International" -> Some(1))
       }
@@ -235,100 +107,36 @@ class UsersFilterSpec extends AppDbSpec with SerialGroup with CleanTablesEachExa
 
     "keep the chosen item and All in a menu, also at 0, and leave out the other items of 0" in {
       testDbApp { implicit app =>
-        val f = fixture()
-        val doc = page(app, f.root, s"$Page?country=international&role=organizer")
+        val f = fixture(ownWord())
+        val doc = page(app, f.root, s"$Page?contestType=${f.param(f.wle)}&country=international&role=organizer")
         names(doc) === Nil
         items(doc, "users-role-menu") ===
           Seq("All" -> Some(2), "Admin" -> Some(1), "Organizer" -> Some(0), "Juror" -> Some(1))
         active(doc, "users-role-menu") === "Organizer"
         toggle(doc, "users-role-menu") === "Role: Organizer"
-        items(doc, "users-country-menu") === Seq("All countries" -> Some(1), "International" -> Some(0),
-          "Ukraine" -> Some(1))
+        items(doc, "users-country-menu") === Seq("All countries" -> Some(0), "International" -> Some(0))
         active(doc, "users-country-menu") === "International"
-        items(doc, "users-type-menu") === Seq("All" -> Some(0))
         items(doc, "users-year-menu") === Seq("All years" -> Some(0))
+        // the type menu counts every contest's organizers of International: of the example's types, the chosen one
+        // kept at 0, its other one (WLM, at 0) left out
+        items(doc, "users-type-menu").headOption.map(_._1) must beSome("All")
+        items(doc, "users-type-menu").filter(i => i._1 == f.wle || i._1 == f.wlm) === Seq(f.wle -> Some(0))
       }
     }
 
     "say when no account matches, with a link to all of them" in {
       testDbApp { implicit app =>
-        val f = fixture()
-        val none = page(app, f.root, s"$Page?contestType=Wiki+Loves+Folklore&country=de&year=2019&role=jury")
+        val f = fixture(ownWord())
+        val folklore = s"Wiki Loves Folklore ${f.word}" // a type no contest has
+        val none =
+          page(app, f.root, s"$Page?contestType=${f.param(folklore)}&country=de&year=2019&role=jury")
         names(none) must beEmpty
         // choices no contest has: each toggle names its own
-        toggle(none, "users-type-menu") === "Type: Wiki Loves Folklore"
+        toggle(none, "users-type-menu") === s"Type: $folklore"
         toggle(none, "users-country-menu") === "Country: Germany"
         toggle(none, "users-year-menu") === "Year: 2019"
         none.select("#users-filter-none").text must contain("No accounts match these choices.")
         none.select("#users-filter-reset").attr("href") === Page
-      }
-    }
-
-    "run as many statements for many accounts and contests as for a few, in a bounded time" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        def statements(path: String): (Seq[String], Long) = {
-          val seen = mutable.Buffer.empty[String]
-          val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener =
-            (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
-          try {
-            val start = System.nanoTime()
-            val result = get(app, Some(f.root), path)
-            status(result) === OK
-            contentAsString(result)
-            (seen.synchronized(seen.toList), (System.nanoTime() - start) / 1000000)
-          } finally GlobalSettings.queryCompletionListener = previous
-        }
-        val filtered = s"$Page?contestType=Wiki+Loves+Earth&country=ua&year=2020&role=jury"
-        statements(Page) // warm-up: templates, campaign configs
-        val (few, _) = statements(Page)
-        val (fewFiltered, _) = statements(filtered)
-
-        // production's size and more: 3,000 accounts, 630 contests, 9,000 memberships
-        val countries = Seq("Ukraine", "Armenia", "Germany", "France", "Poland", "Spain", "Italy", "Sweden",
-          "Estonia", "Ghana", "Nepal", "India", "Brazil", "Mexico", "International")
-        val more = for {
-          year <- 2012 to 2025
-          name <- Seq(WLM, WLE, "Wiki Loves Folklore")
-          country <- countries
-        } yield ContestJury(None, name, year, country, None)
-        TestData.insertContests(more)
-        // this example's own: p<tag>-<i>@example.org, read back by the tag
-        val people = s"p${Unique.tag()}"
-        DB.localTx { implicit s =>
-          (1 to 3000).grouped(500).foreach { batch =>
-            val rows = batch.map(i => sqls"(${s"Person $i"}, ${s"$people-$i@example.org"})")
-            sql"INSERT INTO users (fullname, email) VALUES ${sqls.csv(rows: _*)}".update.apply()
-          }
-          val contestIds = sql"SELECT id FROM contest_jury ORDER BY id".map(_.long(1)).list.apply().toVector
-          val userIds =
-            sql"SELECT id FROM users WHERE email LIKE ${s"$people-%@example.org"} ORDER BY id".map(_.long(1)).list.apply()
-          val roles = Seq("jury", "jury", "organizer", "admin", "no")
-          val memberships = userIds.zipWithIndex.flatMap { case (id, i) =>
-            (0 until 3).map(k => (id, contestIds((i * 7 + k * 101) % contestIds.size), roles((i + k) % roles.size)))
-          }.distinctBy(m => (m._1, m._2))
-          memberships.grouped(1000).foreach { batch =>
-            val rows = batch.map { case (u, c, r) => sqls"($u, $c, $r)" }
-            sql"INSERT INTO user_contest (user_id, contest_id, role) VALUES ${sqls.csv(rows: _*)}".update.apply()
-          }
-        }
-        statements(Page) // warm-up of the new campaigns
-        statements(filtered)
-        // the median of 5 requests each, all of them printed
-        val defaultRuns = (1 to 5).map(_ => statements(Page))
-        val filteredRuns = (1 to 5).map(_ => statements(filtered))
-        val many = defaultRuns.head._1
-        val manyFiltered = filteredRuns.head._1
-        def median(runs: Seq[(Seq[String], Long)]) = runs.map(_._2).sorted.apply(runs.size / 2)
-        val millis = median(defaultRuns)
-        println(s"[UsersFilterSpec] 3008 accounts, ${more.size + 5} contests: default median ${millis} ms " +
-          s"(${defaultRuns.map(_._2).mkString(", ")}), filtered median ${median(filteredRuns)} ms " +
-          s"(${filteredRuns.map(_._2).mkString(", ")}); ${many.size} statements (${few.size} for 8 accounts)")
-        many.size === few.size
-        manyFiltered.size === fewFiltered.size
-        names(Jsoup.parse(contentAsString(get(app, Some(f.root), Page)))).size === 3008
-        millis must be_<(10000L)
       }
     }
   }
@@ -337,15 +145,15 @@ class UsersFilterSpec extends AppDbSpec with SerialGroup with CleanTablesEachExa
 
     "show no menus" in {
       testDbApp { implicit app =>
-        val f = fixture()
-        val admin = TestData.createAccount(User("Admin", Unique.email("admin"), password = Some("hash")))
+        val f = fixture(ownWord())
+        val admin = TestData.createAccount(User(f.named("Admin"), Unique.email("admin"), password = Some("hash")))
         TestData.addMembership(admin.getId, f.wlmUa2025.getId, "admin")
         for (viewer <- Seq(f.root, admin)) {
           val plain = page(app, viewer, s"/admin/users?contestId=${f.wlmUa2025.getId}")
           val doc = page(app, viewer, s"/admin/users?contestId=${f.wlmUa2025.getId}&role=jury&year=2024&country=am")
           doc.select(Menus.map("#" + _).mkString(", ")).size aka viewer.fullname must_== 0
           // its own members, the filter's params ignored: the same list as without them
-          names(plain) must containAllOf(Seq("Bob", "Gus"))
+          f.short(names(plain)) must containAllOf(Seq("Bob", "Gus"))
           names(doc) aka viewer.fullname must_== names(plain)
         }
         ok
@@ -357,7 +165,7 @@ class UsersFilterSpec extends AppDbSpec with SerialGroup with CleanTablesEachExa
 
     "stay root's only, with the menus' params too" in {
       testDbApp { implicit app =>
-        val f = fixture()
+        val f = fixture(ownWord())
         def member(name: String, role: String) =
           TestData.createAccount(
             User(name, Unique.email(name.toLowerCase, "example.org"), None, Set(role), contestId = f.wlmUa2025.id))
