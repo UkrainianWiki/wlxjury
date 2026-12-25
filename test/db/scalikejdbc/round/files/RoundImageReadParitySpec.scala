@@ -151,33 +151,39 @@ class RoundImageReadParitySpec extends DbSpec {
     "give what the vote-based queries gave, over random data" in {
       forall(Seq(1, 2, 3)) { seed =>
         val (rounds, pages) = setUp(seed)
-        val members = authors.zipWithIndex.map { case (a, i) => a -> CoiMembers.Member(i.toLong + 1, a, "board") }.toMap
-        (forall(rounds)(r => RoundImageInvariants.violations(r) must beEmpty)) and
-          (ImageJdbc.imageCountByRounds(rounds) === Old.imageCountByRounds(rounds)) and
-          forall(rounds) { r =>
-            (ImageJdbc.byRound(r).map(_.pageId).toSet === Old.byRound(r)) and
-              (SelectionQuery(roundId = Some(r)).byRegionStat().keySet === Old.regions(r, sub = false)) and
-              (SelectionQuery(roundId = Some(r), subRegions = true).byRegionStat().keySet === Old.regions(r,
-                sub = true)) and
-              (CoiMembers.roundFiles(r, members).map(_._1) === Old.coiFiles(r, authors)) and
-              (ImageJdbc.roundDeletedFileCounts(r) === Old.deletedFileCounts(r)) and
-              (pages.filter(p => VoteJdbc.inRound(r, p, None)) === pages.filter(p => Old.inRound(r, p))) and
-              (RoundImageJdbc.countAll(r) === Old.imageCount(r))
-          } and
-          forall(Seq(rounds.take(1), rounds.take(2), rounds.drop(2))) { prev =>
-            val all = Old.previousPages(prev)
-            val votes = PrevVotes()
-            val windows = Iterator.iterate(DistributionSource.previousWindow(prev, votes, 0L, 7, Nil))(w =>
-              DistributionSource.previousWindow(prev, votes, w.last, 7, Nil)).takeWhile(_.size > 0).toSeq
-            (DistributionSource.previousCount(prev, votes, Nil) === all.size.toLong) and
-              (windows.map(_.size).sum === all.size) and
-              (windows.map(_.last) === all.grouped(7).map(_.last).toSeq)
-          } and
-          {
-            val open = DB.localTx(implicit s => ImageJdbc.lockOpenRoundsOf(pages))
-            val openRounds = rounds.filter(r => roundDao.findById(r).exists(_.active)).toSet
-            open === (Old.roundsOf(pages) intersect openRounds)
-          }
+        // its vote without a page id goes after the reads: a whole-table reader of another spec in this fork
+        // (SelectionSpec's findAll) can't read a vote without one
+        try {
+          val members = authors.zipWithIndex.map { case (a, i) =>
+            a -> CoiMembers.Member(i.toLong + 1, a, "board")
+          }.toMap
+          (forall(rounds)(r => RoundImageInvariants.violations(r) must beEmpty)) and
+            (ImageJdbc.imageCountByRounds(rounds) === Old.imageCountByRounds(rounds)) and
+            forall(rounds) { r =>
+              (ImageJdbc.byRound(r).map(_.pageId).toSet === Old.byRound(r)) and
+                (SelectionQuery(roundId = Some(r)).byRegionStat().keySet === Old.regions(r, sub = false)) and
+                (SelectionQuery(roundId = Some(r), subRegions = true).byRegionStat().keySet === Old.regions(r,
+                  sub = true)) and
+                (CoiMembers.roundFiles(r, members).map(_._1) === Old.coiFiles(r, authors)) and
+                (ImageJdbc.roundDeletedFileCounts(r) === Old.deletedFileCounts(r)) and
+                (pages.filter(p => VoteJdbc.inRound(r, p, None)) === pages.filter(p => Old.inRound(r, p))) and
+                (RoundImageJdbc.countAll(r) === Old.imageCount(r))
+            } and
+            forall(Seq(rounds.take(1), rounds.take(2), rounds.drop(2))) { prev =>
+              val all = Old.previousPages(prev)
+              val votes = PrevVotes()
+              val windows = Iterator.iterate(DistributionSource.previousWindow(prev, votes, 0L, 7, Nil))(w =>
+                DistributionSource.previousWindow(prev, votes, w.last, 7, Nil)).takeWhile(_.size > 0).toSeq
+              (DistributionSource.previousCount(prev, votes, Nil) === all.size.toLong) and
+                (windows.map(_.size).sum === all.size) and
+                (windows.map(_.last) === all.grouped(7).map(_.last).toSeq)
+            } and
+            {
+              val open = DB.localTx(implicit s => ImageJdbc.lockOpenRoundsOf(pages))
+              val openRounds = rounds.filter(r => roundDao.findById(r).exists(_.active)).toSet
+              open === (Old.roundsOf(pages) intersect openRounds)
+            }
+        } finally sql"DELETE FROM vote WHERE page_id IS NULL AND round_id IN ($rounds)".update()
       }
     }
   }
