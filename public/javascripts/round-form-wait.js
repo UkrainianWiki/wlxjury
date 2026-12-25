@@ -111,7 +111,7 @@
 
   if (typeof module !== 'undefined') {
     // Jest (javascript-test/round-form-wait.test.js): init on its own document
-    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, MAX_ERRORS: MAX_ERRORS, MIN_POLL_MS: MIN_POLL_MS, MAX_POLL_MS: MAX_POLL_MS, FIRST_POLL_MS: FIRST_POLL_MS, nextPoll: nextPoll };
+    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, MAX_ERRORS: MAX_ERRORS, MIN_POLL_MS: MIN_POLL_MS, MAX_POLL_MS: MAX_POLL_MS, nextPoll: nextPoll };
   } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

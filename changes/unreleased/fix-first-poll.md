@@ -1,3 +1,3 @@
 section: Fixes
 
-- Files page and round form: a running job's state shows sooner after the page loads (#614).
+- Files page, reuse report and round form: buttons held by a running job come back sooner after the page loads (#614).
