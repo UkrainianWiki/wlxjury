@@ -126,6 +126,27 @@ class RoundCountsSpec extends DbSpec with SerialGroup with CleanTablesEachExampl
     }
   }
 
+  "the recount of one round" should {
+    "do that round's work only, every other round's recount and marked files left as they were" in {
+      implicit val contest: ContestJury = newContest()
+      val (f, g) = (files(1), files(1))
+      val (r1, Seq(j1)) = round(Map(f(1) -> Seq(0)))
+      val (r2, Seq(j2)) = round(Map(g(1) -> Seq(0)))
+      // both new: a full recount due on each
+      val first = recompute.untilClean(r1)
+      val fullLeft = (RoundCounts.isClean(r1) must beTrue) and (first.roundsRecounted === 1) and
+        (RoundCounts.roundsToRecount() === Seq(r2))
+      recompute.runOnce(r2)
+      // both recounted: a juror's vote marks a file in each
+      TestData.rateVote(f(1), j1.getId, r1, 1)
+      TestData.rateVote(g(1), j2.getId, r2, 1)
+      recompute.untilClean(r2)
+      fullLeft and (RoundCounts.isClean(r2) must beTrue) and (entries(r2) must beEmpty) and
+        (counts(r2, g(1)) === Counts(1, 1, 1, 0, 1)) and (entries(r1) === Seq(f(1))) and
+        (RoundCounts.isClean(r1) must beFalse)
+    }
+  }
+
   "a bulk writer" should {
     "bump its round's generation in its own transaction, the round's created_at kept" in {
       implicit val contest: ContestJury = newContest()

@@ -45,14 +45,22 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
     * but rounds being distributed). Errors are logged with their class only and leave the round
     * for the next tick; a connection not at READ COMMITTED stops the tick (`refusedIsolation`).
     */
-  def runOnce(budget: Option[FiniteDuration] = Some(settings.budget)): Summary = synchronized {
+  def runOnce(budget: Option[FiniteDuration] = Some(settings.budget)): Summary = pass(budget, None)
+
+  /** `runOnce` for one round only: that round's marks and recount, every other round's left as they are (specs
+    * beside each other, each recounting its own round).
+    */
+  def runOnce(round: Long): Summary = pass(Some(settings.budget), Some(round))
+
+  private def pass(budget: Option[FiniteDuration], round: Option[Long]): Summary = synchronized {
+    def mine(roundId: Long) = round.forall(_ == roundId)
     val deadline = budget.map(_.fromNow)
     def timeLeft = deadline.forall(_.hasTimeLeft())
     var summary = Summary()
     try {
       // 1. files marked by votes: cheap, and what jurors' work changes (a read of its own, closed before the
       // pass's window transactions)
-      val marked = guarded(PoolTxRunner.read(implicit s => RoundCounts.roundsWithDirtyFiles()))(Nil)
+      val marked = guarded(PoolTxRunner.read(implicit s => RoundCounts.roundsWithDirtyFiles()))(Nil).filter(mine)
       marked.foreach { roundId =>
         var more = true
         while (more && timeLeft) guarded {
@@ -74,7 +82,7 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
       // 2. full recounts: those under way first, then open rounds, then the newest (read after the first pass's
       // transactions committed)
       val due = guarded(PoolTxRunner.read(implicit s => RoundCounts.roundsToRecount()))(Nil)
-      val order = recounts.keys.toSeq.filter(due.contains) ++ due.filterNot(recounts.contains)
+      val order = (recounts.keys.toSeq.filter(due.contains) ++ due.filterNot(recounts.contains)).filter(mine)
       recounts.keys.toSeq.filterNot(due.contains).foreach(recounts.remove) // finished elsewhere or gone
       order.foreach { roundId =>
         var more = true
@@ -125,6 +133,9 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
     * being distributed (scripts, specs, the Gatling fixture).
     */
   def untilClean(): Summary = runOnce(budget = None)
+
+  /** `untilClean` for one round only: that round's marks and recount, every other round's left as they are. */
+  def untilClean(round: Long): Summary = pass(None, Some(round))
 
   /** A window's transaction, refused before anything else unless its connection is at READ
     * COMMITTED ([[NotReadCommitted]]: nothing written, the marks kept).

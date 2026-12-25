@@ -4,146 +4,28 @@ package jurors
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate}
-import org.specs2.specification.AfterEach
-import play.api.Configuration
 import play.api.libs.json.Json
 import scalikejdbc._
+import services.TestRoundServices
 import services.jobs._
-import services.{GalleryService, RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
-import testkit.Unique
-import testkit.{AnotherRequest, SerialGroup}
 
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
-import java.util.concurrent.{CountDownLatch, TimeUnit}
+import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
-import scala.concurrent.duration._
-import scala.concurrent.{Await, ExecutionContext, Future}
-import scala.util.{Random, Try}
+import scala.util.Try
 
 /** Adding a juror to a running or a stopped round (`round_rebalance`, docs/plans/2026-11-16-round-editing.md
   * §5, PR 1a): a round where every file goes to every juror. The job's steps, the pause and its
-  * release in every path, the refusals in both directions, Retry after a failed step, Cancel,
-  * and votes cast while it runs. The hold's rules (a Start or Stop saved for the job's end, a
-  * takeover, the round's key refusing a juror's Start or Stop and a round reading it) are
+  * release in every path, the refusals in both directions, Retry after a failed step and Cancel. The examples with
+  * another transaction at once (votes cast while it runs, another request's write or read inside a step, a schema
+  * before V108) are [[RoundRebalanceJobLockSpec]]'s; each example here builds its own contest, round, jurors and files
+  * and reads them by their ids, so its examples run at once. The hold's rules (a Start or Stop saved for the job's
+  * end, a takeover, the round's key refusing a juror's Start or Stop and a round reading it) are
   * [[services.distribution.RoundHoldSpec]]'s.
   */
-class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
-  override protected def serialReason: String =
-    "runs DDL or locks tables, waits on another transaction's locks, seen as root, runs another request on a thread of its own, runs its work on threads of its own, starts or polls a job scheduler, which reads every job and empties the tables inside an example or a fixture"
-
-  private val schedulers = mutable.Buffer.empty[JobScheduler]
-  override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
-
-  /** A rebalance handler whose "give" steps can fail once, or run code in their transaction or
-    * after their commit.
-    */
-  private class TestRebalance(chunkRows: Int)
-      extends RoundRebalanceHandler(Configuration("jobs.roundRebalance.chunkRows" -> chunkRows)) {
-    val gives = new AtomicInteger()
-    @volatile var failAtGive: Option[Int] = None
-    @volatile var atGive: Option[(Int, () => Unit)] = None
-    @volatile var afterGive: Option[(Int, () => Unit)] = None
-    @volatile var sleepMs = 0L
-
-    override protected def beforeGive(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = {
-      val n = gives.incrementAndGet()
-      if (sleepMs > 0) Thread.sleep(sleepMs)
-      atGive.filter(_._1 == n).foreach(g => AnotherRequest(g._2()))
-      if (failAtGive.contains(n)) { failAtGive = None; throw new RuntimeException(s"simulated failure in give $n") }
-    }
-
-    /** Awaited before each step, without a lock (10 s at most): the voters' first votes. */
-    @volatile var gate = new CountDownLatch(0)
-
-    override def step(job: Job, ctx: StepContext): StepResult = {
-      gate.await(10, TimeUnit.SECONDS)
-      val before = gives.get
-      val result = super.step(job, ctx)
-      if (gives.get > before) afterGive.filter(_._1 == gives.get).foreach { case (_, f) =>
-        afterGive = None; ctx.afterCommit(f())
-      }
-      result
-    }
-  }
-
-  private def inline(h: RoundRebalanceHandler): (RoundRebalanceService, JobScheduler) = {
-    val s = TestRoundServices.inlineScheduler(h)
-    (new RoundRebalanceService(s), s)
-  }
-
-  private val roundService: RoundService = TestRoundServices.roundService()
-
-  // ── fixture ────────────────────────────────────────────────────────────────
-
-  /** A contest of `n` files in its category, `jurors` jurors in a round created and distributed
-    * with every file to every juror (open), one more contest juror (`y`) outside it, its admin, and file i's page id
-    * (from 1, ascending in i).
-    */
-  private def setUp(n: Int, jurors: Int = 3, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil)
-      : (ContestJury, Round, Seq[User], User, User, Int => Long) = {
-    implicit val contest: ContestJury = newContest()
-    val imgs = newFiles(n)(i => s"12-345-$i")
-    addToContestCategory(contest.getId, imgs)
-    val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
-    val y = createUsers("jury", 100).head
-    val admin = createUsers("admin", 200).head
-    val round = roundService.createNewRound(
-      Round(None, 0, Some("R"), contest.getId, distribution = 0, rates = rates, active = true, criterionIds = criteria),
-      js.map(_.getId))
-    (contest, Round.findById(round.getId).get, js, y, admin, i => imgs(i - 1).pageId)
-  }
-
-  private def rows(roundId: Long, jurorId: Long): Seq[(Long, Int)] =
-    sql"SELECT page_id, rate FROM vote WHERE round_id = $roundId AND jury_id = $jurorId ORDER BY page_id"
-      .map(rs => rs.long(1) -> rs.int(2)).list()
-
-  private def allVotes(roundId: Long): Seq[(Long, Long, Int)] =
-    sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $roundId ORDER BY page_id, jury_id"
-      .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list()
-
-  private def flags(roundId: Long): (Boolean, Int) =
-    sql"SELECT active, freeze_count FROM round WHERE id = $roundId".map(rs => rs.boolean(1) -> rs.int(2)).single().get
-
-  private def roundUser(roundId: Long, userId: Long): Option[Boolean] =
-    sql"SELECT active FROM round_user WHERE round_id = $roundId AND user_id = $userId".map(_.boolean(1)).single()
-
-  private def origins(roundId: Long): Seq[(Long, String, Option[Long])] =
-    sql"SELECT page_id, added_how, added_by_job_id FROM round_image WHERE round_id = $roundId ORDER BY page_id"
-      .map(rs => (rs.long(1), rs.string(2), rs.longOpt(3))).list()
-
-  private def signature(round: Round)(implicit s: RoundRebalanceService) = s.preview(round, 0L)(this.s).signature
-
-  private def queued(outcome: RoundRebalanceService.Outcome): Job = outcome match {
-    case RoundRebalanceService.Queued(job) => job
-    case other                             => throw new IllegalStateException(s"not queued: $other")
-  }
-
-  private def refusedKey(outcome: RoundRebalanceService.Outcome): Option[String] = outcome match {
-    case RoundRebalanceService.Refused(e) => Some(e.key)
-    case _                                => None
-  }
-
-  /** `f` with `round_user.active` nullable, as before V108 (production until it runs), then the column
-    * as it was: NULLs become FALSE (as V108 does) before NOT NULL comes back. DDL commits on its own.
-    */
-  private def withNullableActive[T](f: => T): T = {
-    val nullable = sql"""SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
-                         AND TABLE_NAME = 'round_user' AND COLUMN_NAME = 'active'""".map(_.string(1)).single()
-    if (nullable.contains("NO")) sql"ALTER TABLE round_user MODIFY active BOOLEAN NULL DEFAULT TRUE".execute()
-    try f
-    finally if (nullable.contains("NO")) {
-        sql"UPDATE round_user SET active = FALSE WHERE active IS NULL".update()
-        sql"ALTER TABLE round_user MODIFY active BOOLEAN NOT NULL DEFAULT TRUE".execute()
-      }
-  }
-
-  /** The rebalance jobs of the example's contest: other examples' jobs stay (testing practices §2.1a). */
-  private def rebalanceJobs(contestId: Long): Seq[Job] =
-    sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind} AND contest_id = $contestId".map(_.long(1)).list()
-      .flatMap(JobJdbc.findById(_))
+class RoundRebalanceJobSpec extends ScopedDbSpec with RoundRebalanceJobFixture {
 
   // ── the add ────────────────────────────────────────────────────────────────
 
@@ -183,13 +65,15 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
         (rows(r, y.getId) === (1 to 4).map(file(_) -> 0)) and (allVotes(r).filterNot(_._2 == y.getId) === before) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
-      SharedTestDb.truncateAll()
       val criteria = {
         val (_, round, js, y, admin, file) = setUp(3, rates = Round.ratesById(10), criteria = Seq(1L, 2L))
         val r = round.getId
         val vote = VoteJdbc.findBy(file(1), js.head.getId, r).get
         CriteriaRate.updateRate(vote.getId, 1L, 7) must beTrue
-        def rates() = sql"SELECT vote_id, criterion_id, rate FROM criteria_rate ORDER BY vote_id, criterion_id"
+        // the rates of the round's votes: the examples beside it rate votes of their own rounds
+        def rates() = sql"""SELECT cr.vote_id, cr.criterion_id, cr.rate FROM criteria_rate cr
+                              JOIN vote v ON v.id = cr.vote_id WHERE v.round_id = $r
+                              ORDER BY cr.vote_id, cr.criterion_id"""
           .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list()
         val ratesBefore = rates()
         implicit val (service, _) = inline(new TestRebalance(chunkRows = 2))
@@ -209,26 +93,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
       rows(r, y.getId).map(_._1) === Seq(1, 3, 4, 5).map(file)
     }
 
-    "pause the round for its jurors while it runs: in their menus, the paused page, no vote" in {
-      val (_, round, js, y, admin, _) = setUp(6)
-      val r = round.getId
-      val h = new TestRebalance(chunkRows = 2)
-      TestData.setRoundUserActive(r, js(2).getId, active = false)
-      val seen = mutable.Buffer.empty[(Boolean, Boolean, Boolean, Boolean)]
-      val juror = User.findInContest(js.head.getId, round.contestId).get
-      val stopped = User.findInContest(js(2).getId, round.contestId).get
-      h.atGive = Some(2 -> (() => {
-        // read on other connections: the pause committed with the "stop" step
-        val fresh = Round.findById(r).get
-        seen += ((Round.isPaused(r), Round.activeRounds(juror).exists(_.id.contains(r)),
-          new GalleryService().pausedFor(juror, fresh), Round.activeRounds(stopped).exists(_.id.contains(r))))
-      }))
-      implicit val (service, _) = inline(h)
-      queued(service.add(round, y.getId, admin, signature(round)))
-      (seen.toSeq === Seq((true, true, true, false))) and (flags(r) === (true -> 0)) and
-        (Round.activeRounds(juror).exists(_.id.contains(r)) must beTrue) and
-        (Round.activeRounds(stopped).exists(_.id.contains(r)) must beFalse)
-    }
   }
 
   "the job's failure, Retry and Cancel" should {
@@ -457,27 +321,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
         (juryAfter.candidates.map(_.getId) must not(contain(js(1).getId)))
     }
 
-    "take a NULL round_user.active (a schema before V108) as stopped on the page and in the add" in {
-      val (_, round, js, _, admin, _) = setUp(3)
-      val r = round.getId
-      val nullJuror = js.head
-      implicit val (service, _) = inline(new TestRebalance(chunkRows = 10))
-      withNullableActive {
-        sql"UPDATE round_user SET active = NULL WHERE round_id = $r AND user_id = ${nullJuror.getId}".update()
-        val jury = service.jury(round)
-        val preview = service.preview(round, nullJuror.getId)
-        val noRestart = refusedKey(service.add(round, nullJuror.getId, admin, signature(round)))
-        val jobsBefore = rebalanceJobs(round.contestId).size
-        val restarted = queued(service.add(round, nullJuror.getId, admin, signature(round), restart = true))
-        (jury.jurors.find(_.user.id == nullJuror.id).map(_.active) must beSome(false)) and
-          (jury.candidates.map(_.getId) must not(contain(nullJuror.getId))) and
-          (preview.restart must beTrue) and (preview.refusal must beNone) and
-          (noRestart must beSome(RoundRebalanceHandler.StoppedJurorKey)) and (jobsBefore === 0) and
-          (JobJdbc.findById(restarted.id).map(_.status) must beSome(JobStatus.Done)) and
-          (roundUser(r, nullJuror.getId) must beSome(true)) and (RoundImageInvariants.violations(r) must beEmpty)
-      }
-    }
-
     "show the page again if the jury changed since it was shown" in {
       val (_, round, js, y, admin, _) = setUp(3)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 10))
@@ -570,9 +413,10 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
         owner = None)(AutoSession)
       sql"UPDATE job SET status = 'failed' WHERE id = $failedId".update()
       val flagged = RoundFreezes.leftFrozen(Round.findByContest(contest.getId))
+      // every round left frozen: the examples beside it may leave theirs, so only this round's entry is read
       val all = RoundFreezes.allLeftFrozen()
       val released = RoundFreezes.release(r)
-      (flagged === Map(r -> 1)) and (all === Map(r -> 1)) and (released === 1) and (flags(r) === (true -> 0)) and
+      (flagged === Map(r -> 1)) and (all.get(r) must beSome(1)) and (released === 1) and (flags(r) === (true -> 0)) and
         ((JobJdbc.findById(failedId).get.state \ "frozen").as[Seq[Long]] must beEmpty) and
         (RoundFreezes.release(r) === 0) and (RoundFreezes.leftFrozen(Round.findByContest(contest.getId)) must beEmpty)
     }
@@ -588,49 +432,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
       sql"UPDATE job SET state = ${Json.stringify(Json.obj("frozen" -> Seq(r)))} WHERE id = ${job.id}".update()
       (RoundFreezes.leftFrozen(Round.findByContest(contest.getId)) must beEmpty) and (RoundFreezes.release(r) === 0) and
         (Round.isPaused(r) must beTrue)
-    }
-  }
-
-  "votes cast while the job runs" should {
-
-    "all be kept with their juror, none duplicated, no deadlock" in {
-      val (_, round, js, y, admin, file) = setUp(40)
-      val r = round.getId
-      val h = new TestRebalance(chunkRows = 4)
-      h.sleepMs = 30
-      h.gate = new CountDownLatch(js.size + 1) // each voter's first vote
-      val sch = new JobScheduler(Seq(h),
-        JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
-          heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += sch
-      sch.start()
-      val service = new RoundRebalanceService(sch)
-      val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature))
-      val cast = mutable.Map.empty[(Long, Long), Int]
-      // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
-      val finished = new AtomicBoolean(false)
-      val voters = (js :+ y).map { juror =>
-        new Thread(() => {
-          val rnd = new Random(juror.getId)
-          var first = true
-          while (first || !finished.get) {
-            val page = file(1 + rnd.nextInt(40))
-            val rate = rnd.nextInt(3) - 1
-            if (TestData.rateVote(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
-            if (first) { first = false; h.gate.countDown() }
-          }
-        })
-      }
-      voters.foreach(_.start())
-      val done = try sch.await(job.id, 60.seconds)
-      finally finished.set(true)
-      voters.foreach(_.join())
-      val stored = allVotes(r).map { case (p, j, rate) => (p, j) -> rate }
-      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and
-        (stored.map(_._1).distinct.size === stored.size) and
-        (stored.count(_._1._2 == y.getId) === 40) and
-        (cast.toSeq.forall { case (k, rate) => stored.toMap.get(k).contains(rate) } must beTrue) and
-        (flags(r) === (true -> 0)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
   }
 
@@ -654,38 +455,10 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
     }
   }
 
-  /** A round of `n` files, each to `perFile` of `jurors` jurors, created and distributed; file i's page id (from 1,
-    * ascending in i).
-    */
-  private def setUpN(n: Int, perFile: Int, jurors: Int, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil)
-      : (Round, Seq[User], User, User, Int => Long) = {
-    implicit val contest: ContestJury = newContest()
-    val imgs = newFiles(n)(i => s"12-345-$i")
-    addToContestCategory(contest.getId, imgs)
-    val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
-    val y = createUsers("jury", 100).head
-    val admin = createUsers("admin", 200).head
-    val round = roundService.createNewRound(
-      Round(None, 0, Some("R"), contest.getId, distribution = perFile, rates = rates, active = true,
-        criterionIds = criteria),
-      js.map(_.getId))
-    (Round.findById(round.getId).get, js, y, admin, i => imgs(i - 1).pageId)
-  }
-
-  private def unrated(r: Long, ids: Seq[Long]): Map[Long, Long] = RoundRebalanceHandler.unratedCounts(r, ids)
-
-  private def perPage(r: Long): Map[Long, Int] =
-    sql"SELECT page_id, COUNT(*) FROM vote WHERE round_id = $r GROUP BY page_id".map(rs =>
-      rs.long(1) -> rs.int(2)).list().toMap
-
-  private def pairsUnique(r: Long): Boolean =
-    sql"SELECT COUNT(*) = COUNT(DISTINCT page_id, jury_id) FROM vote WHERE round_id = $r".map(_.boolean(1)).single().get
-
   "adding a juror to a round of N jurors per file" should {
 
     "take the donors' unrated files to an even level, every file keeping its N rows, rated votes staying" in {
       Seq(1, 2, 3).map { perFile =>
-        SharedTestDb.truncateAll()
         val (round, js, y, admin, _) = setUpN(24, perFile, jurors = 4)
         val r = round.getId
         // some rated votes, which never move
@@ -735,7 +508,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
         (xs.forall { case (p, j) => VoteJdbc.findBy(p, j, r).exists(_.rate == -1) } must beTrue) and
           (rows(r, y.getId).map(_._1).toSet.intersect(xs.map(_._1).toSet) must beEmpty)
       }
-      SharedTestDb.truncateAll()
       val criteria = {
         val (round, js, y, admin, _) = setUpN(8, 1, jurors = 2, rates = Round.ratesById(10), criteria = Seq(1L, 2L))
         val r = round.getId
@@ -803,67 +575,9 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
         beSome(RoundRebalanceHandler.DonorKey)) and (rebalanceJobs(round.contestId) must beEmpty)
     }
 
-    "keep every vote cast while it moves: a donor's on a moved file is refused, none lost or duplicated" in {
-      val (round, js, y, admin, file) = setUpN(60, 2, jurors = 3)
-      val r = round.getId
-      val h = new TestRebalance(chunkRows = 3)
-      h.sleepMs = 0
-      h.gate = new CountDownLatch(js.size + 1) // each voter's first vote
-      val sch = new JobScheduler(Seq(h),
-        JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
-          heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += sch
-      sch.start()
-      val service = new RoundRebalanceService(sch)
-      val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature, js.map(_.getId)))
-      val cast = mutable.Map.empty[(Long, Long), Int]
-      // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
-      val finished = new AtomicBoolean(false)
-      val voters = (js :+ y).map { juror =>
-        new Thread(() => {
-          val rnd = new Random(juror.getId)
-          var first = true
-          while (first || !finished.get) {
-            val page = file(1 + rnd.nextInt(60))
-            val rate = rnd.nextInt(3) - 1
-            if (TestData.rateVote(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
-            if (first) { first = false; h.gate.countDown() }
-          }
-        })
-      }
-      voters.foreach(_.start())
-      val done = try sch.await(job.id, 60.seconds)
-      finally finished.set(true)
-      voters.foreach(_.join())
-      val stored = allVotes(r).map { case (p, j, rate) => (p, j) -> rate }.toMap
-      (done.status === JobStatus.Done) and (cast must not(beEmpty)) and pairsUnique(r) and
-        (perPage(r).values.forall(_ == 2) must beTrue) and
-        (cast.toSeq.filter(_._2 != 0).forall { case (k, rate) => stored.get(k).contains(rate) } must beTrue) and
-        (flags(r) === (true -> 0)) and (RoundImageInvariants.violations(r) must beEmpty)
-    }
   }
 
   // ── PR 1b, after review ───────────────────────────────────────────────────
-
-  /** A move handler that fails its `failAt`th move (before its rows move), or runs code before its
-    * locks or with its rows locked (once each).
-    */
-  private class MoveHooks(chunkRows: Int) extends TestRebalance(chunkRows) {
-    val moves = new AtomicInteger()
-    @volatile var failAt: Option[Int] = None
-    @volatile var preLock: Option[Seq[Long] => Unit] = None
-    @volatile var locked: Option[Seq[Long] => Unit] = None
-    override protected def beforeLock(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Unit =
-      preLock.foreach { f => preLock = None; AnotherRequest(f(voteIds)) }
-    override protected def beforeMove(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Unit = {
-      val n = moves.incrementAndGet()
-      locked.foreach { f => locked = None; AnotherRequest(f(voteIds)) }
-      if (failAt.contains(n)) { failAt = None; throw new RuntimeException(s"simulated failure in move $n") }
-    }
-  }
-
-  private def voteRow(id: Long): Option[(Long, Long, Int)] =
-    sql"SELECT page_id, jury_id, rate FROM vote WHERE id = $id".map(rs => (rs.long(1), rs.long(2), rs.int(3))).single()
 
   "adding a juror to a round of N jurors per file, after review" should {
 
@@ -879,7 +593,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
         (rows(r, y.getId).size === 2) and (roundUser(r, y.getId) must beSome(true)) and (flags(r) === (true -> 0)) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
-      SharedTestDb.truncateAll()
       val nothing = {
         val (round, js, y, admin, _) = setUpN(20, 1, jurors = 2)
         val r = round.getId
@@ -982,39 +695,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
       (retried.status === JobStatus.Done) and (flags(r) === (true -> 0))
     }
 
-    "skip a row rated just before its lock, and refuse a donor's vote waiting on a moved row" in {
-      val (round, js, y, admin, _) = setUpN(10, 1, jurors = 2)
-      val r = round.getId
-      val Seq(a, b) = js
-      val h = new MoveHooks(chunkRows = 100)
-      // before the locks: a's first candidate rated (committed, on its own connection)
-      var ratedId = 0L
-      h.preLock = Some(ids => {
-        val id = ids.head
-        val (page, juror, _) = voteRow(id).get
-        require(TestData.rateVote(page, juror, r, 1) == 1)
-        ratedId = id
-      })
-      // with the rows locked: b votes on one of them from another thread, waiting for the lock
-      var waiting: Option[(Long, Future[Int])] = None
-      var waited = ""
-      h.locked = Some(ids => {
-        val id = ids.reverse.find(i => voteRow(i).exists(_._2 == b.getId)).get
-        val (page, _, _) = voteRow(id).get
-        val vote = Future(TestData.rateVote(page, b.getId, r, 1))(ExecutionContext.global)
-        waiting = Some(page -> vote)
-        waited = LockWaits.lockWait(vote) // it is blocked on the row's lock
-      })
-      implicit val (service, _) = inline(h)
-      queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
-      val (page, vote) = waiting.get
-      val (ratedPage, ratedJuror, _) = voteRow(ratedId).get
-      (waited === "LOCK WAIT") and (Await.result(vote, 30.seconds) === 0) and
-        (VoteJdbc.findBy(page, y.getId, r).map(_.rate) must beSome(0)) and
-        (VoteJdbc.findBy(page, b.getId, r) must beNone) and
-        (voteRow(ratedId).map(_._3) must beSome(1)) and (ratedJuror === a.getId) and
-        (VoteJdbc.findBy(ratedPage, y.getId, r) must beNone) and (RoundImageInvariants.violations(r) must beEmpty)
-    }
   }
 
   // ── an add's share: the files waiting for a juror first (the maintainer's decision of 2026-11-17) ──
@@ -1036,7 +716,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
       // 4 jurors with 10 files each (one juror per file); w of a's files left with no juror. The share
       // is 7 for each w (b, c and d give 2, 2 and 3 without waiting files)
       Seq(3 -> "fewer", 7 -> "equal", 8 -> "more").map { case (w, label) =>
-        SharedTestDb.truncateAll()
         val (round, js, y, admin, _) = setUpN(40, 1, jurors = 4)
         val r = round.getId
         val a = js.head
@@ -1155,7 +834,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
 
     "with a share of 0, give the new juror every waiting file they may take, and nothing with none waiting" in {
       def run(waiting: Int): (RoundRebalanceService.Preview, RebalanceState, Seq[Long], Long, Long) = {
-        SharedTestDb.truncateAll()
         val (round, js, y, admin, _) = setUpN(40, 1, jurors = 4)
         val r = round.getId
         // every juror has rated all their files: no donor has more unrated files than the new juror
@@ -1189,18 +867,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
 
   // ── no juror gets their own file (quorum D2, extended by the workflow review's Q6) ──
 
-  /** The juror's wiki account set to a name of the example's own from `base` ([[Unique.wikiName]]: `Juror Y <n>`),
-    * typed with `_` for a space, and these files authored by it as the import stores an author (MediaWiki's form, with
-    * spaces): the name.
-    */
-  private def authoredBy(juror: User, base: String, pages: Seq[Long]): String = {
-    val name = Unique.wikiName(base)
-    sql"UPDATE users SET wiki_account = ${name.replace(' ', '_')} WHERE id = ${juror.getId}".update()
-    if (pages.nonEmpty)
-      sql"UPDATE images SET author = $name WHERE page_id IN ($pages)".update()
-    name
-  }
-
   "adding a juror, their own files (Q6)" should {
 
     "with every file to every juror, give the new juror every file but those they authored" in {
@@ -1214,28 +880,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
       val job = queued(service.add(round, y.getId, admin, signature(round), Nil))
       (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (preview.files === 4L) and
         (rows(r, y.getId).map(_._1) === Seq(1, 3, 4, 6).map(file)) and (flags(r) === (true -> 0)) and
-        (RoundImageInvariants.violations(r) must beEmpty)
-    }
-
-    "keep with its donor a file whose author became the new juror between the move's read and its locks" in {
-      val (round, js, y, admin, _) = setUpN(10, 1, jurors = 2)
-      val r = round.getId
-      val name = authoredBy(y, "Juror Y", Nil)
-      val h = new MoveHooks(chunkRows = 100)
-      // after the candidates' plain read, before the step's locks: the first candidate's file is now y's own
-      // (committed on its own connection)
-      var raced: Option[(Long, Long)] = None
-      h.preLock = Some(ids => {
-        val (page, donor, _) = voteRow(ids.head).get
-        sql"UPDATE images SET author = $name WHERE page_id = $page".update()
-        raced = Some(page -> donor)
-      })
-      implicit val (service, _) = inline(h)
-      val job = queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
-      val (page, donor) = raced.get
-      (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (rows(r, y.getId) must not(beEmpty)) and
-        (rows(r, y.getId).map(_._1) must not(contain(page))) and (rows(r, donor).map(_._1) must contain(page)) and
-        (perPage(r).values.forall(_ == 1) must beTrue) and pairsUnique(r) and (flags(r) === (true -> 0)) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
@@ -1288,69 +932,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
 
   // ── a stopped round (D3 revised 2026-11-25) ────────────────────────────────
 
-  /** The round's active flag, freeze count, saved flag and status. */
-  private def roundState(r: Long): (Boolean, Int, Option[Boolean], String) =
-    sql"SELECT active, freeze_count, active_before_freeze, status FROM round WHERE id = $r"
-      .map(rs => (rs.boolean(1), rs.int(2), rs.booleanOpt(3), rs.string(4))).single().get
-
-  /** Stopped, as its Stop leaves it, and as every path of the job must leave it. */
-  private val StoppedState = (false, 0, None, Round.Status.Paused)
-
-  /** Held by the add's own freeze while stopped. */
-  private val FrozenStopped = (false, 1, Some(false), Round.Status.Paused)
-
-  /** Stops the round as its Stop button does. */
-  private def stop(r: Long): Round = {
-    require(Round.setActiveGuarded(r, active = false))
-    Round.findById(r).get
-  }
-
-  /** The round as committed, and as its juror sees it, read on other connections. */
-  private def jurorsView(r: Long, juror: User) = AnotherRequest {
-    val fresh = Round.findById(r).get
-    (roundState(r), fresh.openToJurors, Round.isPaused(r), new GalleryService().pausedFor(juror, fresh),
-      Round.activeRounds(juror).exists(_.id.contains(r)))
-  }
-
   "adding a juror to a stopped round" should {
-
-    "move only unrated files fairly, keep the round stopped and its jurors on round_closed; started, every juror has a fair share" in {
-      val (round0, js, y, admin, _) = setUpN(24, 2, jurors = 4)
-      val r = round0.getId
-      // some rated votes, which never move
-      val rated =
-        js.flatMap(j =>
-          rows(r, j.getId).take(2).map { case (p, _) => TestData.rateVote(p, j.getId, r, 1); (p, j.getId) })
-      val round = stop(r)
-      val pagesBefore = perPage(r)
-      val juror = User.findInContest(js.head.getId, round.contestId).get
-      val seen = mutable.Buffer.empty[((Boolean, Int, Option[Boolean], String), Boolean, Boolean, Boolean, Boolean)]
-      val h = new TestRebalance(chunkRows = 3) {
-        // read on other connections while a step moves rows: the round frozen, still stopped
-        override protected def afterMove(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
-          if (seen.isEmpty) seen += jurorsView(r, juror)
-      }
-      implicit val (service, _) = inline(h)
-      val preview = service.preview(round, y.getId, Some(js.map(_.getId)))
-      val job = queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
-      val done = JobJdbc.findById(job.id).get
-      val ids = js.map(_.getId) :+ y.getId
-      def levels = { val u = unrated(r, ids); ids.map(u.getOrElse(_, 0L)) }
-      val stoppedLevels = levels
-      val stoppedAfter = roundState(r)
-      require(Round.setActiveGuarded(r, active = true))
-      (preview.refusal must beNone) and (preview.files must be_>(0L)) and
-        (done.status === JobStatus.Done) and (RoundRebalanceHandler.filesGiven(done) === preview.files) and
-        (seen.toSeq === Seq((FrozenStopped, false, false, false, false))) and
-        (stoppedAfter === StoppedState) and (roundUser(r, y.getId) must beSome(true)) and
-        (rows(r, y.getId).forall(_._2 == 0) must beTrue) and
-        (rated.forall { case (p, j) => VoteJdbc.findBy(p, j, r).exists(_.rate == 1) } must beTrue) and
-        (perPage(r) === pagesBefore) and pairsUnique(r) and
-        (stoppedLevels.max - stoppedLevels.min must be_<=(1L)) and
-        // started later: every juror has their fair share, the new one too
-        (roundState(r)._1 must beTrue) and (levels === stoppedLevels) and
-        (RoundImageInvariants.violations(r) must beEmpty)
-    }
 
     "give a round of every file to every juror's new juror every file, the round staying stopped" in {
       val (_, round0, _, y, admin, file) = setUp(6)
@@ -1365,7 +947,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach with SerialGroup {
 
     "release the round on a Cancel while it still holds it frozen: back stopped, or back open" in {
       Seq(true, false).map { stopped =>
-        SharedTestDb.truncateAll()
         val (_, round0, _, y, admin, _) = setUp(6)
         val r = round0.getId
         val round = if (stopped) stop(r) else round0
