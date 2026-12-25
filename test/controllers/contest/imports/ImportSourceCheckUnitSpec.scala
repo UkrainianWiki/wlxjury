@@ -1,7 +1,15 @@
 package controllers
 package contest.imports
 
-import controllers.ImageController.{BothExist, Checked, NoSuchName, SourceOutcome, UnknownChoice, Unreachable}
+import controllers.ImageController.{
+  BothExist,
+  Checked,
+  NoSuchName,
+  SourceOutcome,
+  UnknownAction,
+  UnknownChoice,
+  Unreachable
+}
 import org.specs2.mutable.Specification
 import services.imports.NameProbe
 
@@ -10,9 +18,9 @@ import scala.collection.mutable.Buffer
 import scala.util.{Failure, Success, Try}
 
 /** The files page's check of a source name ([[ImageController.sourceOutcome]], support diagnostics plan DG11),
-  * as a value: which sends ask Commons, what each answer imports or shows, and the form's choice of page or
-  * category. No app; Commons is a map of names. The request's wiring, its refusals and its log line:
-  * [[ImportSourceCheckSpec]].
+  * as a value: which sends ask Commons, what each answer imports or shows, the form's choice of page or
+  * category, and the actions it refuses. No app; Commons is a map of names. The request's wiring, its refusals
+  * and its log line: [[ImportSourceCheckSpec]].
   */
 class ImportSourceCheckUnitSpec extends Specification {
   sequential
@@ -64,9 +72,15 @@ class ImportSourceCheckUnitSpec extends Specification {
     "be taken as typed when an import has a pasted list, a name of nothing too" in {
       check("Wiki Loves Mistakes", list = "File:Nepal 1.jpg") === (Checked("Wiki Loves Mistakes") -> Nil)
     }
+  }
 
-    "be taken as typed for an action that is neither an import nor an update" in {
-      check("Wiki Loves Mistakes", action = "something.else") === (Checked("Wiki Loves Mistakes") -> Nil)
+  "an action that the form doesn't offer (neither of its buttons)" should {
+    "be refused, Commons not asked, for a name, a prefixed source and a pasted list alike" in {
+      forall(Seq("something.else", "", "Import.files", "update.monuments ")) { action =>
+        (check("Wiki Loves Mistakes", action = action) === (UnknownAction -> Nil)) and
+          (check("Category:Nepal", action = action) === (UnknownAction -> Nil)) and
+          (check("Wiki Loves Mistakes", list = "File:Nepal 1.jpg", action = action) === (UnknownAction -> Nil))
+      }
     }
   }
 
