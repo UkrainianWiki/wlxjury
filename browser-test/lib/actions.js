@@ -59,6 +59,14 @@ export async function openCollapse(toggle) {
 
 /** The juror's large view of a file in a round. */
 export const largePath = (round, juror, pageId) => `/large/round/${round}/user/${juror}/pageid/${pageId}`;
+/** Clicks a gallery tile's ✓ or ✗ (`button`) as a mouse does, pointing at its tile first (near its corner, away from
+  * the buttons and chips), which shows them: hidden ones take no clicks (main.css .wlx-tile-votes). */
+export async function clickOnTile(button) {
+  await button.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]')
+    .hover({ position: { x: 4, y: 4 } });
+  await button.click();
+}
+
 export const galleryPath = (round, juror, page = 1) => `/gallery/round/${round}/user/${juror}/page/${page}`;
 
 // A held page's next poll: the longest pollMs the scripts take (job-status.js's MAX_POLL_MS,

@@ -19,7 +19,7 @@
 // test reads the file's vote first and casts one that changes it, so a rerun votes again.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { galleryPath, largePath, one, openCollapse } from '../lib/actions.js';
+import { clickOnTile, galleryPath, largePath, one, openCollapse } from '../lib/actions.js';
 import { png } from '../lib/placeholder.js';
 import { SESSION_TOUCH_MINUTES } from '../lib/server.js';
 
@@ -29,12 +29,6 @@ const selectButton = (page) => page.getByRole('button', { name: /^Select image/ 
 const rejectButton = (page) => page.getByRole('button', { name: /^Reject image/ });
 /** A tile pointed at away from its buttons (around its middle) and chips (at its foot). */
 const TILE_CORNER = { position: { x: 4, y: 4 } };
-/** Clicks a tile's ✓ or ✗ as a mouse does, pointing at its tile first, which shows them: hidden ones take no clicks
-  * (main.css .wlx-tile-votes). */
-async function clickOnTile(button) {
-  await button.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]').hover(TILE_CORNER);
-  await button.click();
-}
 /** Bootstrap's border width (a btn's, the navigation buttons'), as computed: "1px". */
 const bootstrapBorder = (page) => page.evaluate(() => {
   const probe = document.createElement('span');
