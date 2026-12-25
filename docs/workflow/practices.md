@@ -538,7 +538,7 @@ flattens it all anyway. *Why:* reviewers' threads stay attached to the commits t
 
 **6.5 Stack only when a change needs an unmerged one.** The child PR targets the parent's
 branch; merge bottom-up. After the parent PR is squash-merged, find its squash commit
-(`Sp=$(git log origin/master --grep '(#620)' --format=%H -1)`, with the parent's PR number), and
+(`Sp=$(git log origin/master --grep '(#NNN)' --format=%H -1)`, with the parent's PR number), and
 in the child branch run `git merge "$Sp^"` (a normal merge of master just before the squash; on
 a conflict keep the child's side), then `git merge -s ours "$Sp"`, then check that
 `git diff origin/master...HEAD --stat` shows only the child's changes, and push. If the parent's
