@@ -148,16 +148,17 @@ trait RoundQuorumJobFixture extends TestDb { this: Specification =>
       (RoundImageInvariants.violations(r) must beEmpty)
   }
 
-  /** The recount of every round, as the background job's pass: a pass leaves a round another transaction holds (busy)
-    * for a later tick, and an example beside this one may hold this round in its own pass (or its job step another
-    * round), so a pass that met a busy round repeats, as the job's next ticks would, until the round is clean or for
-    * 10 s; one that met none must have cleaned it (as `RoundImageVotelessReadersSpec`'s).
+  /** The recount of the example's round only, as the background job's pass over it: no other round's marks or
+    * recounts touched, so a spec beside this one that reads a round it just made dirty sees it dirty. A pass leaves
+    * the round for a later tick while another transaction holds it (busy), so a pass that met it busy repeats, as the
+    * job's next ticks would, for 10 s at most; one that didn't must have cleaned it (as
+    * `RoundImageVotelessReadersSpec`'s).
     */
   private def recount(r: Long): Unit = {
     val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 50))
     val deadline = 10.seconds.fromNow
     @tailrec def pass(): Unit = {
-      val summary = recompute.untilClean()
+      val summary = recompute.untilClean(r)
       if (!RoundCounts.isClean(r)) {
         if (summary.busy == 0)
           throw new IllegalStateException(s"round $r not clean after a pass that met no busy round: $summary")

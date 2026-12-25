@@ -35,7 +35,8 @@ class RoundCountsTaskSpec extends DbSpec {
       TestData.insertVotes(jurors.map(j => Vote(pageId, j.getId, r, 1)))
       val dirtyBefore = RoundCounts.isClean(r)
       val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
-      val timer = new RoundCountsTimer(100.millis, () => { recompute.runOnce(); () }, name = "round-counts-spec")
+      val timer =
+        new RoundCountsTimer(100.millis, () => { recompute.runOnce(r); () }, name = "round-counts-spec")
       val clean = try eventually(15.seconds)(RoundCounts.isClean(r))
       finally timer.stop(1.second)
       (dirtyBefore must beFalse) and (clean must beTrue) and

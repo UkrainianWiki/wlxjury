@@ -1171,8 +1171,14 @@ in the group; each pair shares a fixture trait (`RoundReassignJobFixture`, `Roun
 handler runs it as another request (`AnotherRequest`) or behind a latch, so the guard finds neither in the converted
 spec. The truncations between a loop's cases were leftovers: each case builds its own contest. The reads of every row
 are the round's (`RoundImageInvariants.violations(r)`, not `all()`; the criteria rates of the round's votes; the round's
-entry of `RoundFreezes.allLeftFrozen()`), and the quorum's recount of every round repeats while a pass met a busy
-round, as `RoundImageVotelessReadersSpec`'s. `HandlerLocksSpec` stays whole: each of its examples waits on a lock.
+entry of `RoundFreezes.allLeftFrozen()`), and so is the quorum's recount. `HandlerLocksSpec` stays whole: each of its
+examples waits on a lock.
+
+**A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
+`runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
+voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,
+`RoundCountsTaskSpec`'s dirty round before its ticks). `GroupedListSpec`, `RoundImageVotelessReadersSpec` and
+`RoundCountsTaskSpec` recounted every round too, and moved to their own rounds in the same PR (`handler-split`).
 
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
 and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in
