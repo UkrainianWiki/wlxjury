@@ -666,10 +666,13 @@ class RoundCriteriaSpec extends AppDbSpec {
     def addedBy(users: Seq[User]): Seq[Long] =
       sql"SELECT id FROM criterion WHERE created_by IN (${users.map(_.getId)})".map(_.long(1)).list()
 
+    /** The fixture's account of this name; a name not in the cast fails (an empty list would find no criteria). */
+    def cast(name: String)(implicit f: Fixture): User =
+      User.findByEmail(f.email(name)).headOption.getOrElse(sys.error(s"no account '$name' in the fixture's cast"))
+
     /** Every account of the fixture's cast, and the juror who is contest B's admin. */
     def everyone(implicit f: Fixture): Seq[User] =
-      Seq("admin", "root", "juror1", "juror2", "organizer", "other-admin").flatMap(n =>
-        User.findByEmail(f.email(n)).headOption) :+ f.both
+      Seq("admin", "root", "juror1", "juror2", "organizer", "other-admin").map(n => cast(n)) :+ f.both
 
     "list the criteria to an admin and root, the shipped ones first by name in the viewer's language, then the added" in {
       testDbApp { app =>
@@ -717,7 +720,7 @@ class RoundCriteriaSpec extends AppDbSpec {
           status(add(app, f.email("admin"), a.getId, name)) === BAD_REQUEST
         }
         // nothing the admin added, the shipped ones as they were
-        addedBy(User.findByEmail(f.email("admin"))) must beEmpty
+        addedBy(Seq(cast("admin"))) must beEmpty
         catalogue.filter(_.id <= 9) === shipped
         contentAsString(add(app, f.email("admin"), a.getId, "Technical Quality")) must
           contain("A criterion of this name exists.")
