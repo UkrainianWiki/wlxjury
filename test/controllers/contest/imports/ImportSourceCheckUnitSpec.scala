@@ -19,8 +19,8 @@ import scala.util.{Failure, Success, Try}
 
 /** The files page's check of a source name ([[ImageController.sourceOutcome]], support diagnostics plan DG11),
   * as a value: which sends ask Commons, what each answer imports or shows, the form's choice of page or
-  * category, and the actions it refuses. No app; Commons is a map of names. The request's wiring, its refusals and its log line:
-  * [[ImportSourceCheckSpec]].
+  * category, and the actions it refuses. No app; Commons is a map of names. The request's wiring, its refusals
+  * and its log line: [[ImportSourceCheckSpec]].
   */
 class ImportSourceCheckUnitSpec extends Specification {
   sequential
