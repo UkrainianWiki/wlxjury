@@ -509,9 +509,10 @@ Found while writing the juror guide (2026-11-03, confirmed in its review); none 
   bound; only Fn+Delete (46) rejects, while the tooltip says "<Delete>".
 - **U8 (4.3), low–medium: no on-page list of the large view's keys;** only the buttons'
   tooltips name them.
-- **U9 (3.5), low bug: no failed-image mark in the rated grid and the thumbs bar.** The by-rate
-  grid (`galleryByRate`) loads no `large-view.js`, so a deleted file shows the browser's
-  broken-image icon, not the grey ⊘ box; the large view's "Next files" strip neither.
+- **U9 (3.5), low bug: no failed-image mark in the rated grid and the thumbs bar.** Fixed: the large
+  view's "Next files" strip by `large-view.js` (`div.thumb_small`), and the by-rate lists and the comments
+  report by `gallery-tiles.js` on the shared tile (2026-12-25, the own-gallery plan's G-1b): a thumbnail that
+  fails keeps its box, grey with the ⊘ mark.
 - **U10, question for the user: comments are visible to every juror, with names.** The large view
   loads all the file's comments in the contest (`CommentJdbc.findBySubjectAndContest`). Intended,
   or should jurors see only their own (judging bias)?

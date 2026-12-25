@@ -88,15 +88,15 @@ class CommentsFilterSpec extends AppDbSpec {
         juror2.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === f.ps(5, 7)
         NavMenus.button(juror2, "comments-menu") === Some("With comments 2")
         val all = ids(s"/byrate/round/${f.round.getId}/user/0/page/1?comments=1")
-        all.select("li.gallerybox").asScala.map(_.id.toLong).sorted === f.ps(1, 3, 5, 7)
+        all.select(".wlx-tile").asScala.map(_.attr("data-page-id").toLong).sorted === f.ps(1, 3, 5, 7)
         // the by-rate tiles' comment chips, links to each file's large view at its comments in this
         // list, their words for screen readers saying so
-        all.select("li.gallerybox a.wlx-chip-comments .visually-hidden").asScala.map(_.text).sorted ===
+        all.select(".wlx-tile a.wlx-chip-comments .visually-hidden").asScala.map(_.text).sorted ===
           Seq("1 comment: open the comments", "1 comment: open the comments", "1 comment: open the comments",
             "2 comments: open the comments")
-        forall(all.select("li.gallerybox a.wlx-chip-comments").asScala) { chip =>
+        forall(all.select(".wlx-tile a.wlx-chip-comments").asScala) { chip =>
           chip.attr("href") must beMatching(
-            s"/large/round/${f.round.getId}/user/0/pageid/${chip.closest("li").id}\\?.*comments=1.*#comments")
+            s"/large/round/${f.round.getId}/user/0/pageid/${chip.closest(".wlx-tile").attr("data-page-id")}\\?.*comments=1.*#comments")
         }
         // all the jurors' votes: no count on the button (D5 of the navigation proposal v3), the items have it
         NavMenus.button(all, "comments-menu") === Some("With comments")

@@ -82,7 +82,8 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll with SerialGroup {
     }.toList
 
   private def tiles(page: String): List[Long] =
-    """(?:data-pageId|class="gallerybox" id)="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+    """(?:data-pageId|class="wlx-tile [^"]*" data-page-id)="(\d+)"""".r.findAllMatchIn(page).map(
+      _.group(1).toLong).toList
 
   "a round's gallery [J-14]" should {
 

@@ -51,5 +51,14 @@ class CommentsReportThumbViewSpec extends AppSpec {
         (video.select(".wlx-video-mark[aria-hidden=true]").size must_== 1) and
         (image.select(".wlx-video-mark").size must_== 0)
     }
+
+    "load gallery-tiles.js, which greys a thumbnail that fails to load" in {
+      val files =
+        Seq(file(403L, "File:Image 403.jpg", "https://upload.wikimedia.org/wikipedia/commons/a/ab/Image_403.jpg"))
+      val doc = Jsoup.parse(contentAsString(views.html.commentsReport(juror,
+        RoundList(round, juror.getId, view = GalleryView.Comments), files, Pager(1, files.size), Nil, None,
+        new RateDistribution(Map.empty), Map.empty, Map.empty, commentTotal = 0)))
+      doc.select("head script[src*=gallery-tiles.js]").size must_== 1
+    }
   }
 }

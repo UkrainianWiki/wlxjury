@@ -44,7 +44,8 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
     }
 
     def tiles(page: String): List[Long] =
-      """(?:data-pageId|class="gallerybox" id)="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+      """(?:data-pageId|class="wlx-tile [^"]*" data-page-id)="(\d+)"""".r.findAllMatchIn(page).map(
+        _.group(1).toLong).toList
 
     /** The order menu's entries, and the one shown chosen; or the fixed text in its place. */
     def menu(html: String): (List[String], String) = {
@@ -137,7 +138,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val plain = getAs(path, f.juror)
         val ordered = getAs(path + "?sort=latest-vote", f.juror)
         (status(plain) must not(beEqualTo(OK))) and (status(ordered) === status(plain)) and
-          (contentAsString(ordered) must not(contain("gallerybox")))
+          (contentAsString(ordered) must not(contain("class=\"wlx-tile ")))
       }
     }
 
@@ -156,7 +157,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
           val path = s"/gallery/round/${f.round.getId}/user/$asUser/page/1"
           val plain = getAs(path, viewer)
           val ordered = getAs(path + "?sort=latest-vote", viewer)
-          (status(plain), status(ordered), contentAsString(ordered).contains("gallerybox"))
+          (status(plain), status(ordered), contentAsString(ordered).contains("class=\"wlx-tile "))
         }
         val (strangerPlain, strangerOrdered, strangerFiles) = both(stranger, f.juror.getId)
         val (outsiderPlain, outsiderOrdered, outsiderFiles) = both(organizer, outsider.getId)
@@ -213,7 +214,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         // mark alone (a rated round's says the time wasn't recorded)
         (times(byTime) === List(iso(1), iso(3), iso(5), iso(5))) and
           (byTime must not(contain("Time not recorded"))) and
-          (Jsoup.parse(byTime).select("li.gallerybox .wlx-tile-chips > .wlx-chip-vote").size === 6) and
+          (Jsoup.parse(byTime).select(".wlx-tile .wlx-tile-chips > .wlx-chip-vote").size === 6) and
           (times(html("?sort=rate")) must beEmpty) and (html("?sort=rate") must not(contain("Time not recorded")))
       }
     }
@@ -381,7 +382,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val oneJuror = contentAsString(getAs(gallery(f, "?sort=file"), organizer))
         val doc = Jsoup.parse(oneJuror)
         // a line of stars per file, static (no juror's own stars to click: wlx-byrate-stars)
-        (doc.select("li.gallerybox .rate-stars").size === 8) and
+        (doc.select(".wlx-tile .rate-stars").size === 8) and
           (doc.select(".wlx-byrate-stars").size === 0) and
           (galleryAttr(oneJuror, "data-view-votes") must beNone)
       }

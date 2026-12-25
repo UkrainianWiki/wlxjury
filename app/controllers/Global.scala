@@ -132,6 +132,36 @@ object Global {
   def heightSrcSet(image: Image, resizeToHeight: Int, sizes: ThumbSizes): String =
     s"${resizeTo(image, (resizeToHeight * 1.5).toInt, sizes)} 1.5x, ${resizeTo(image, resizeToHeight * 2, sizes)} 2x"
 
+  /** The widths of a file's gallery tile thumbnails in the `sizes` scheme (the own-gallery plan §3.4), each a
+    * `srcset` candidate ([[views.TileImage.tile]]): in the legacy scheme those of the tiles' height-only boxes,
+    * [[gallerySizeY]] high at each of [[sizeFactors]], as [[thumbnailWidths]] lists them; in the standard one its
+    * [[standardWidths]]. Only those narrower than the file ([[below]]).
+    */
+  def tileWidths(image: Image, sizes: ThumbSizes): Seq[Int] = below(image,
+    sizes match {
+      case ThumbSizes.Legacy   => sizeFactors.map(f => thumbnailPx(image.resizeTo((gallerySizeY * f).toInt)))
+      case ThumbSizes.Standard => standardWidths(image.width, image.height)
+    })
+
+  /** The widths of a file's thumbnails fitted into an `x` × `y` box in the `sizes` scheme ([[views.TileImage.box]]):
+    * in the legacy scheme the box at each of [[sizeFactors]], as [[thumbnailWidths]] lists them; in the standard one
+    * its [[standardWidths]]. Only those narrower than the file ([[below]]).
+    */
+  def boxWidths(image: Image, x: Int, y: Int, sizes: ThumbSizes): Seq[Int] = below(image,
+    sizes match {
+      case ThumbSizes.Legacy =>
+        sizeFactors.map(f => thumbnailPx(image.resizeTo((x * f).toInt, (y * f).toInt)))
+      case ThumbSizes.Standard => standardWidths(image.width, image.height)
+    })
+
+  /** Of `widths`, the distinct ones narrower than the file, narrowest first: a thumbnail as wide as the file, or
+    * wider, is the file itself ([[resizeTo]]), never a `srcset` candidate; all of them for a file only thumbnails
+    * show ([[Image.thumbnailOnly]]); none for a file of unknown width.
+    */
+  private def below(image: Image, widths: Seq[Int]): Seq[Int] =
+    if (image.width <= 0) Nil
+    else widths.filter(px => px > 0 && (px < image.width || image.thumbnailOnly)).distinct.sorted
+
   /** The file's page on Commons (with its deletion log, if it was deleted there). */
   def commonsPageUrl(image: Image): String =
     s"https://$COMMONS_WIKIMEDIA_ORG/wiki/${encodedTitle(image)}"

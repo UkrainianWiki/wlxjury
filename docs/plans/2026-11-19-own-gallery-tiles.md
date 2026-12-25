@@ -613,32 +613,29 @@ each candidate's width by `sizes` to get its density, but **the engines choose d
 
 - **Firefox** takes the candidate with the smallest density at least the screen's pixel ratio
   (DPR), or the widest there is.
-- **Chromium** does the same at DPR 1. Above it, it takes the next lower candidate when the DPR
-  is below the geometric mean of the two densities around it, √(lower × upper). That saves
-  bytes and accepts a slightly soft image.
-- **WebKit** is not known here; G-0 (e) measures all three, and the browser tests then assert
-  each engine's own choice.
-- **Measured (§9.5):** Chromium 156 chose as Firefox 157 did in every case, without the
-  geometric-mean step, so the soft DPR-2 tiles below did not occur. WebKit was not measured.
+- **Chromium** was expected, from its source, to take the next lower candidate above DPR 1 when the DPR is below
+  the geometric mean of the two densities around it. **Measured (§9.5): it doesn't.** Chromium 156 chose as
+  Firefox 157 did in all 56 cases, so the soft DPR-2 tiles once expected here (a 4:3 file's 500w, a 3:4 file's
+  330w) don't occur (Q12 moot, §9.8; corrected in G-1b). The browser tests assert this one rule in both
+  engines (`gallery-tiles.spec.js`).
+- **WebKit** was not measured (§9.8 item 6); its browser test asserts the same rule, and fails if WebKit
+  differs.
 
-**4:3 file, `sizes` = 329:**
+**4:3 file, `sizes` = 329** (both engines):
 
-| Screen | Current scheme (all engines) | Standard, Firefox | Standard, Chromium |
-|---|---|---|---|
-| DPR 1 (needs 329) | 333w (1.01x) | 330w (1.003x) | 330w (1.003x) |
-| DPR 1.5 (494) | 500w (1.52x) | 500w (1.52x) | 500w (1.52x) |
-| DPR 2 (658) | 666w (2.02x) | 960w (2.92x) | **500w (1.52x)**: 2 < √(1.52 × 2.92) = 2.11 |
-| Phone, DPR 3 (987) | 666w, the widest (2.02x) | 960w, the widest (2.92x) | 960w, the widest (2.92x) |
+| Screen | Current scheme | Standard scheme |
+|---|---|---|
+| DPR 1 (needs 329) | 333w (1.01x) | 330w (1.003x) |
+| DPR 1.5 (494) | 500w (1.52x) | 500w (1.52x) |
+| DPR 2 (658) | 666w (2.02x) | 960w (2.92x) |
+| Phone, DPR 3 (987) | 666w, the widest (2.02x) | 960w, the widest (2.92x) |
 
-**3:4 file, `sizes` = 185**, standard scheme at DPR 2: Firefox takes 500w (2.70x), Chromium
-**330w (1.78x)** (2 < √(1.78 × 2.70) = 2.19).
+**3:4 file, `sizes` = 185**, standard scheme at DPR 2: 500w (2.70x).
 
-**The trade-off (Q12, decided: accept).** In the standard scheme, Chromium (most users) shows
-DPR-2 tiles slightly soft (1.5–1.8x), because no standard width lies between 500 and 960. The
-maintainer accepts this; it is revisited after G-0 (e)'s measurements. The alternative, leaving
-500 out of the tiles' `srcset` so that DPR 1.5 and 2 take 960 in every engine (sharper, about
-twice the bytes), stays available. The current scheme has no such gap: its widths sit at 1x,
-1.5x and 2x.
+**The trade-off (Q12): moot.** It was that Chromium would show DPR-2 tiles in the standard scheme slightly soft,
+since no standard width lies between 500 and 960. The engines take the next wider one instead; what remains is
+the standard scheme's overshoot (below, and §9.5's bytes per screen). The current scheme's widths sit at 1x, 1.5x
+and 2x.
 
 **Clean densities in the current scheme.** Its widths come out just above 1x, 1.5x and 2x for
 every aspect ratio, because `trunc(a × 250) ≥ trunc(a × 247)`, and so on. A rounded-up `sizes`
@@ -1583,13 +1580,14 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
     the fragment does not scroll;
   - `scrollY` stays 0 on a plain load;
   - with JS disabled, the tiles and the "Next files" link work.
-- **Sharpness, per engine, for both schemes** (each engine's expectation fixed from G-0 (e)):
-  - **current scheme, every engine:** DPR 1 takes the `resizeTo(250)` width, DPR 1.5 the
-    `resizeTo(375)` width, DPR 2 the `resizeTo(500)` width (`currentSrc`);
-  - **standard scheme, Firefox:** the smallest density ≥ DPR (4:3 at DPR 2: 960w);
-  - **standard scheme, Chromium:** the geometric-mean rule (4:3 at DPR 2: 500w; 3:4: 330w);
-    or, if Q12 leaves 500 out, 960w;
-  - **WebKit:** what G-0 (e) recorded;
+- **Sharpness, per engine, for both schemes** (the expectation fixed from G-0 (e), §9.5: Chromium and Firefox
+  alike; corrected in G-1b):
+  - **every engine, either scheme:** the narrowest candidate whose width reaches `sizes` × DPR, else the widest
+    (`currentSrc`); in the current scheme DPR 1 takes the `resizeTo(250)` width, DPR 1.5 the `resizeTo(375)` width,
+    DPR 2 the `resizeTo(500)` width; in the standard scheme a 4:3 file at DPR 2 takes 960w;
+  - **WebKit:** not measured (§9.8 item 6); asserted to the same rule;
+  - **as built in G-1b** (`gallery-tiles.spec.js`): the rule at DPR 1 and 2 on the fixture's by-rate list, in the
+    current scheme (the fixture's); the standard scheme's candidates are checked as values (`TileImageSpec`);
   - a panorama (5:1) at DPR 1 takes a candidate at least as wide as it is shown (1280w);
   - a file less than 200 px high is shown at its own size;
   - only proxy URLs appear;
@@ -2053,6 +2051,30 @@ One list page of 15 files, warm (the browser's cache empty). "Lightbox" is the d
   the 2x width once.
 - The binary gallery at DPR 2 pays a similar amount of tile bytes (977 KB), but for blurry tiles
   (§9.2), plus the lightbox.
+
+**After G-1b (2026-12-25), the by-rate list.** A juror's own list of the rated round, one page of
+15 files (pages 30–35, one per engine and profile, so each cold visit meets files no earlier run
+cached), on the fixture server with live thumbnails and an empty thumbnail cache, measured on
+master just before G-1b and then on G-1b's branch (`measure/gallery.mjs pages --pages byrate
+--first-page 30`); one run each, proxy bytes, warm:
+
+| Engine | DPR 1 before → after | DPR 2 before → after | Phone DPR 3 before → after |
+|---|---|---|---|
+| Chromium | 220 → 274 KB | 777 → 1,012 KB | 878 → 873 KB |
+| Firefox | 192 → 269 KB | 966 → 1,502 KB | 549 → 832 KB |
+
+- The landscape tiles are larger: a row of whole images is 200–247 px high, so `sizes` is the
+  image's width at 247 px, 329 px for 4:3 where the old 300×250 box showed it 300 wide (about a
+  fifth more area); a 3:4 portrait's stays about the same (185 px against 187). At DPR 1 that is
+  a quarter to two fifths more bytes.
+- At DPR 2 both engines take the candidate of at least twice `sizes` (§9.5's rule), about 666 px
+  for a 4:3 file where the old list's widest was 600. Firefox asked for 30 thumbnails for the 15
+  files at DPR 2 before and after, and on the phone 20 before and 23 after (Chromium, warm: 15
+  and 15, 30 and 28); why it asks for more than one a file was not looked into here.
+- The time to all tiles, cold, fell from 14–28 s to 1–6 s in both engines. Part of it is lazy
+  loading (the first 8 tiles load at once, the rest as they come near the window); one run each,
+  so a trend, not a figure.
+- Firefox's 3 failed requests, before and after, are its 3 direct `upload.wikimedia.org` requests.
 
 ### 9.5 (e) Which candidate each engine takes, and bytes per screen
 

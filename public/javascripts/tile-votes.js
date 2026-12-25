@@ -79,7 +79,7 @@
   /** The tile's foot: a column at its bottom edge with the chips' row ([[chips]]) above a rated
     * round's stars (addStars, gallery tiles only), so that the two never overlap however the
     * stars wrap; the by-rate gallery's rank line under the thumbnail has one with its chips alone,
-    * which the server draws (galleryByRate.scala.html rankChips). It takes no clicks itself (main.css
+    * which the server draws (snippets/galleryTile.scala.html rankChips). It takes no clicks itself (main.css
     * .wlx-tile-foot). */
   function foot(tile) {
     for (var i = 0; i < tile.children.length; i++) {
@@ -410,9 +410,9 @@
    * The stars of the juror's own by-rate list (`list`: its data-stars-number / -half, and
    * -criterion in a round of one criterion, which they rate), in
    * place of each file's static ones (.wlx-byrate-stars, with its data-round-id / -page-id /
-   * -rate). A stored vote shows the new rate in the text after the stars (.wlx-rate-text: the
-   * juror's rate in stored units, as ImageWithRating.rateString) and leaves the file where it
-   * is, with its rank: the file marked changed (.wlx-rate-changed, titled with the list's
+   * -rate), each in its file's tile (.wlx-tile, snippets/galleryTile). A stored vote shows the new
+   * rate in the text after the stars (.wlx-rate-text: the juror's rate in stored units, as
+   * ImageWithRating.rateString) and leaves the file where it is, with its rank: the tile marked changed (.wlx-rate-changed, titled with the list's
    * data-changed-title) unless back at its rate at load, and the hint above the list
    * (.wlx-byrate-hint) shown from the first change on. In an order by vote time (the list's
    * data-vote-times), the file's vote time follows it in the vote chip in its rank line, as on
@@ -429,7 +429,7 @@
     var voteTimes = list.getAttribute('data-vote-times') === 'true';
     var criterion = list.getAttribute('data-stars-criterion') || '';
     Array.prototype.forEach.call(list.querySelectorAll('.wlx-byrate-stars'), function (holder) {
-      var box = holder.closest('.gallerybox') || holder;
+      var box = holder.closest('.wlx-tile') || holder;
       var text = box.querySelector('.wlx-rate-text');
       var item = {
         roundId: holder.getAttribute('data-round-id'),
@@ -444,7 +444,7 @@
         var changed = rate !== atLoad;
         if (voteTimes) listVoteTimeAfter(box, stored, rate);
         stored = rate;
-        // a worst mark as its icon, as galleryByRate.scala.html renders it
+        // a worst mark as its icon, as snippets/galleryTile.scala.html renders it
         if (text) {
           text.textContent = rate < 0 ? '' : String(rate);
           if (rate < 0) {
@@ -464,7 +464,7 @@
 
   /** After a stored vote from `before` to `rate` in the by-rate list (in an order by vote time),
     * the vote chip in the file's rank line under its thumbnail (`box`'s .rank-line, its chips as
-    * galleryByRate.scala.html rankChips draws them, after the rank and the stars, before the
+    * snippets/galleryTile.scala.html rankChips draws them, after the rank and the stars, before the
     * comments; the chip from the page's template, as a
     * gallery tile's: [[voteChip]]): a changed vote's time is now (the browser's clock, as
     * [[voteTimeAfter]]), the chip added if the file had none; a cleared vote has none; the same

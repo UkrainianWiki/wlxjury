@@ -110,14 +110,14 @@ test.describe('the cut control', () => {
 
       const [ratings] = await Promise.all([context.waitForEvent('page'), link.click()]);
       await ratings.waitForLoadState('load');
-      const divider = ratings.locator('li.wlx-cut-divider');
+      const divider = ratings.locator('div.wlx-cut-divider');
       await expect(divider).toHaveCount(1);
       await expect(divider).toHaveText(new RegExp(`^Cut: top ${n.toLocaleString('en-US')} · score ≥ \\d+(\\.\\d+)?$`));
       await expect(divider).toBeInViewport();
       // between file N and N + 1 of the page: after (N - 1) % 15 + 1 tiles
       const before = await divider.evaluate((d) => {
         let count = 0;
-        for (let e = d.previousElementSibling; e; e = e.previousElementSibling) if (e.matches('li.gallerybox')) count += 1;
+        for (let e = d.previousElementSibling; e; e = e.previousElementSibling) if (e.matches('.wlx-tile')) count += 1;
         return count;
       });
       expect(before).toBe(((n - 1) % 15) + 1);

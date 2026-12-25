@@ -347,9 +347,9 @@ class CommentsReportSpec extends AppDbSpec {
 
     /** The same of the by-rate view, the reference. */
     def byRateResults(doc: Document): Map[Long, (String, Seq[String])] =
-      doc.select("li.gallerybox").asScala.map { box =>
+      doc.select(".wlx-tile").asScala.map { box =>
         val stars = box.selectFirst(".rank-line .rate-stars")
-        box.id.toLong -> (stars.text, stars.select("i.wlx-star").asScala.map(_.className).toSeq)
+        box.attr("data-page-id").toLong -> (stars.text, stars.select("i.wlx-star").asScala.map(_.className).toSeq)
       }.toMap
 
     "be the by-rate view's in a rated and a criteria round, of one juror and of all the jurors" in {

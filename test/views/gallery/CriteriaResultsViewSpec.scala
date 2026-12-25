@@ -60,7 +60,7 @@ class CriteriaResultsViewSpec extends AppSpec {
     lazy val doc = Jsoup.parse(html)
 
     "draw the round's stars per criterion, which drew 20 stars for 2 criteria of 10 before" in {
-      val tile = doc.getElementById("301")
+      val tile = doc.selectFirst(".wlx-tile[data-page-id=301]")
       tile.select(".rate-stars i.wlx-star").size === 10
       // 14.5 per juror over 2 criteria: 7 full stars
       tile.select(".rate-stars i.bi-star-fill").size === 7
@@ -70,9 +70,9 @@ class CriteriaResultsViewSpec extends AppSpec {
     }
 
     "show each criterion's average, a dash where no juror rated every criterion" in {
-      doc.getElementById("301").select(".wlx-criteria-averages li").asScala.map(_.text) ===
+      doc.selectFirst(".wlx-tile[data-page-id=301]").select(".wlx-criteria-averages li").asScala.map(_.text) ===
         Seq("Quality: 7.00", s"$xss: 7.50")
-      doc.getElementById("302").select(".wlx-criteria-averages li").asScala.map(_.text) ===
+      doc.selectFirst(".wlx-tile[data-page-id=302]").select(".wlx-criteria-averages li").asScala.map(_.text) ===
         Seq("Quality: –", s"$xss: –")
     }
 
@@ -174,14 +174,14 @@ class CriteriaResultsViewSpec extends AppSpec {
     "fill the by-rate stars to the nearest half star of the average, the number in stars, the sum in units" in {
       val doc = Jsoup.parse(contentAsString(views.html.galleryByRate(juror, RoundList(half, 0, view = GalleryView.ByRate),
         Seq(file), Pager(1, 1), Nil, None, new RateDistribution(Map.empty), Seq("1"), results)))
-      val stars = doc.getElementById("301").select(".rate-stars")
+      val stars = doc.selectFirst(".wlx-tile[data-page-id=301]").select(".rate-stars")
       stars.select("i.wlx-star").size === 5
       // 6.5 units: 3 full and a half (truncated, 6 units, it drew 3)
       stars.select("i.bi-star-fill").size === 3
       stars.select("i.bi-star-half").size === 1
       stars.text() must contain("3.25 (Σ 13.00: 26 / 2 jurors)")
       // the averages in stored units, as the CSV has them
-      doc.getElementById("301").select(".wlx-criteria-averages li").asScala.map(_.text) ===
+      doc.selectFirst(".wlx-tile[data-page-id=301]").select(".wlx-criteria-averages li").asScala.map(_.text) ===
         Seq("Quality: 7.00", s"$xss: 7.50")
     }
 
@@ -213,7 +213,7 @@ class CriteriaResultsViewSpec extends AppSpec {
           view = GalleryView.ByRate),
         Seq(own), Pager(1, 1), Nil, None, new RateDistribution(Map.empty), Seq("1"),
         CriteriaResults(Seq(quality), Map(301L -> Map(1L -> BigDecimal(7)))))))
-      val tile = doc.getElementById("301")
+      val tile = doc.selectFirst(".wlx-tile[data-page-id=301]")
       tile.select(".rate-stars i.wlx-star").size === 10
       tile.select(".rate-stars i.bi-star-fill").size === 7
       tile.select(".rate-stars").text() must contain("7.00 (Σ 7)")

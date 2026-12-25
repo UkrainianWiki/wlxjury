@@ -1,0 +1,8 @@
+@import views.TileImage
+@(image: TileImage, alt: String, lazyLoad: Boolean)
+@* A thumbnail (views.TileImage: the shared tile's, the comments report's): this server's proxy URLs only, the
+   browser choosing among the srcset's widths by `sizes` and its pixel ratio; the box its width and height give it
+   before it loads, so nothing moves when it arrives; decoded off the main thread; lazy past the page's first rows.
+   A failed one is marked by gallery-tiles.js (wlx-thumb-failed), not by an inline handler *@
+<img@if(lazyLoad) { loading="lazy"} decoding="async" alt="@alt"@for((width, height) <- image.box) { width="@width" height="@height"}
+    src="@image.src"@if(image.candidates.nonEmpty) { srcset="@image.srcset"}@for(px <- image.sizes) { sizes="@{px}px"}>

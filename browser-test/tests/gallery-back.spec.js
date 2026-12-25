@@ -97,14 +97,14 @@ test('Back from a file several rows down in the by-rate gallery shows that file'
     const context = await contextAs('organizer', { viewport: { width: 1366, height: 500 } });
     const page = await context.newPage();
     await page.goto(`/byrate/round/${fixture.roundRatingId}/user/0/page/1`);
-    const tile = page.locator('li[data-file-anchor]').last();
+    const tile = page.locator('.wlx-tile[data-file-anchor]').last();
     await expect(tile).not.toBeInViewport();
     const pageId = await tile.getAttribute('data-file-anchor');
     const largeHref = await tile.locator('a[href*="/large/"]').first().getAttribute('href');
     await backFrom(page, largeHref, 'back');
     expect(new URL(page.url()).hash).toBe(`#file-${pageId}`);
     await settledScrollY(page);
-    const file = page.locator(`li[data-file-anchor="${pageId}"]`);
+    const file = page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`);
     expect(await wholeInWindow(file), 'the file in the window once the page has loaded').toBe(true);
     await expect(file).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
@@ -140,7 +140,7 @@ test('the cause: the old #<pageId> fragment jumps the first file to the top edge
     const page = await context.newPage();
     const list = `/byrate/round/${fixture.roundRatingId}/user/0/page/1`;
     await page.goto(list);
-    const pageId = await page.locator('li[data-file-anchor]').first().getAttribute('data-file-anchor');
+    const pageId = await page.locator('.wlx-tile[data-file-anchor]').first().getAttribute('data-file-anchor');
     await page.goto('about:blank');
     await page.goto(`${list}#${pageId}`);
     // the old fragment's jump: the by-rate gallery's bar is sticky now (the sticky top bar,
@@ -149,7 +149,7 @@ test('the cause: the old #<pageId> fragment jumps the first file to the top edge
     await settledScrollY(page);
     const nav = page.locator('nav.navbar').first();
     await expect(nav).toBeInViewport({ ratio: 1 });
-    const file = page.locator(`li[data-file-anchor="${pageId}"]`);
+    const file = page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`);
     const [n, f] = [await nav.boundingBox(), await file.boundingBox()];
     expect(f.y, "the old fragment's file below the bar").toBeGreaterThanOrEqual(n.y + n.height - 1);
     await page.goto('about:blank');
