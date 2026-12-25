@@ -186,10 +186,12 @@ async function commandPages() {
 }
 
 /** The proxy URLs of files on the contest files pages from `first`, as the page lists them (no image loaded), and
-  * their sizes: Unite's `#gallery img` gave the file's (`data-width`, `data-height`); the shared tile (G-2) gives none,
-  * so its image's box gives the ratio, and the width is the file's own where the tile lists the file itself as a
-  * candidate (`Global.ownCandidate`), else 4000 (`assumedWidth`: the fixture's photos are wider than any width the
-  * candidates take). */
+  * their sizes: Unite's `#gallery img` gave the file's (`data-width`, `data-height`); the shared tile (G-2) gives
+  * none, so its own lists are read instead of rebuilt from a rounded box: `current`, the thumbnail widths its
+  * `srcset` lists (the contest's scheme: the fixture's is the legacy one), and `sizes`; the box gives only the
+  * ratio, and the width is the file's own where the tile lists the file itself as a candidate
+  * (`Global.ownCandidate`), else 4000 (`assumedWidth`: the fixture's photos are wider than any width the
+  * candidates take), for the standard widths' cut. */
 async function thumbnailsOf(page, first, count) {
   const found = [];
   for (let n = first; found.length < count; n++) {
@@ -204,11 +206,15 @@ async function thumbnailsOf(page, first, count) {
       }
       return [...doc.querySelectorAll('.wlx-tile .wlx-tile-link img')].map((img) => {
         const ratio = Number(img.getAttribute('width')) / Number(img.getAttribute('height'));
+        const listed = (img.getAttribute('srcset') || '').split(',').map((c) => c.trim().split(/\s+/))
+          .filter(([u]) => u).map(([u, w]) => ({ thumb: u.includes('/thumb/'), w: parseInt(w, 10) }));
         // the file itself, not a thumbnail of it: no "/thumb/" in its path
-        const own = (img.getAttribute('srcset') || '').split(',').map((c) => c.trim().split(/\s+/))
-          .find(([u]) => u && !u.includes('/thumb/'));
-        const width = own ? parseInt(own[1], 10) : 4000;
-        return { src: img.getAttribute('src'), width, height: Math.round(width / ratio), assumedWidth: !own };
+        const own = listed.find((c) => !c.thumb);
+        const width = own ? own.w : 4000;
+        return {
+          src: img.getAttribute('src'), width, height: Math.round(width / ratio), assumedWidth: !own,
+          current: listed.filter((c) => c.thumb).map((c) => c.w), sizes: parseInt(img.getAttribute('sizes'), 10) || null,
+        };
       });
     }, `/contest/${SERVER.contestId}/files?page=${n}`);
     if (!urls.length) break;
@@ -299,6 +305,9 @@ async function commandBytes() {
   const files = await thumbnailsOf(page, Number(opt('page', '600')), Number(opt('files', '24')));
   for (const f of files) {
     const c = candidates(f.width, f.height);
+    // a shared tile's own widths and sizes, not rebuilt from its rounded box (thumbnailsOf)
+    if (f.current && f.current.length) c.current = f.current;
+    if (f.sizes) c.sizes = f.sizes;
     const proxy = async (px) => {
       const url = f.src.replace(/\/(\d+)px-([^/]*)$/, `/${px}px-$2`);
       return page.evaluate(async (u) => {
