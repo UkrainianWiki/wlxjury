@@ -1161,6 +1161,19 @@ compared), so it is reported when it goes back or passes `counts_gen`.
 (its printed count of a request's statements, never asserted, dropped: the explicit-sessions plan's `parallel-specs`,
 `upload-dates-count`); its examples' contests, rounds, accounts, Commons page ids and titles were its own already.
 
+**Converted** out of the serial group (`handler-split`, the test plan of 2026-12-23, §3): the jurors' job specs of
+`services.distribution.jurors`, `RoundReassignJobSpec`, `RoundRebalanceJobSpec` and `RoundQuorumJobSpec`, on
+`ScopedDbSpec`. Their examples with another transaction at once (another request's write or read inside a step, votes on
+threads of their own beside a started scheduler, a wait seen as root, `RoundRebalanceJobSpec`'s `ALTER TABLE
+round_user`) moved, unchanged, to `RoundReassignJobLockSpec`, `RoundRebalanceJobLockSpec` and `RoundQuorumJobLockSpec`,
+in the group; each pair shares a fixture trait (`RoundReassignJobFixture`, `RoundRebalanceJobFixture`,
+`RoundQuorumJobFixture`) whose handlers' hooks run their code on the step's thread, and the lock spec's subclass of a
+handler runs it as another request (`AnotherRequest`) or behind a latch, so the guard finds neither in the converted
+spec. The truncations between a loop's cases were leftovers: each case builds its own contest. The reads of every row
+are the round's (`RoundImageInvariants.violations(r)`, not `all()`; the criteria rates of the round's votes; the round's
+entry of `RoundFreezes.allLeftFrozen()`), and the quorum's recount of every round repeats while a pass met a busy
+round, as `RoundImageVotelessReadersSpec`'s. `HandlerLocksSpec` stays whole: each of its examples waits on a lock.
+
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
 and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in
 the body of it or of a test class it extends: a constructor, a trait's or an object's initialiser, or an acceptance

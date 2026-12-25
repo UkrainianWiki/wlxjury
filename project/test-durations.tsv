@@ -417,10 +417,13 @@
 2.8	services.distribution.jurors.HandlerLocksSpec
 1.2	services.distribution.jurors.JurorRecheckSpec
 1.6	services.distribution.jurors.RoundJuryChangesSpec
-2.6	services.distribution.jurors.RoundQuorumJobSpec
+0.5	services.distribution.jurors.RoundQuorumJobLockSpec
+2.1	services.distribution.jurors.RoundQuorumJobSpec
 0.0	services.distribution.jurors.RoundQuorumPlanSpec
-7.8	services.distribution.jurors.RoundReassignJobSpec
-6.0	services.distribution.jurors.RoundRebalanceJobSpec
+0.7	services.distribution.jurors.RoundReassignJobLockSpec
+7.1	services.distribution.jurors.RoundReassignJobSpec
+1.2	services.distribution.jurors.RoundRebalanceJobLockSpec
+4.8	services.distribution.jurors.RoundRebalanceJobSpec
 1.2	services.distribution.source.CategoryClauseSpec
 2.6	services.distribution.source.CoiRoundSpec
 1.8	services.distribution.source.CommonsCategoryIntakeSpec
