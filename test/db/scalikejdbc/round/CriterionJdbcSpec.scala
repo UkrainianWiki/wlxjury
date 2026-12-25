@@ -29,8 +29,9 @@ class CriterionJdbcSpec extends ScopedRollbackDbSpec {
   "the catalogue" should {
 
     "have the criteria V83 ships, under their ids, with their keys" in new AutoRollbackDb {
-      // the first rows: another spec's committed criterion (`CriteriaResultsPageSpec`, `LargeImageSpec`, not serial)
-      // stays until the fork's next cleanup, above the shipped ids
+      // the first rows: the criteria other specs commit (`RoundCriteriaSpec`, `RoundRulesPageSpec`,
+      // `CriteriaResultsPageSpec`, `LargeImageSpec`, not serial) stay until the fork's next cleanup, above the
+      // shipped ids
       CriterionJdbc.all().map(c => c.id -> c.messageKey).take(Criterion.Shipped.size) === Criterion.Shipped
       CriterionJdbc.findById(6).map(_.fallbackName) must beSome("Технічна якість")
       CriterionJdbc.existing(Seq(6L, 7L, 12345L)) === Set(6L, 7L)
@@ -54,15 +55,20 @@ class CriterionJdbcSpec extends ScopedRollbackDbSpec {
     }
 
     "refuse a criterion once it has its limit" in new AutoRollbackDb {
-      // a whole-table count, as `addIn`'s: other examples' rows roll back unseen; a committed one only from a spec in
-      // flight beside it that adds a criterion (`CriteriaResultsPageSpec`, `LargeImageSpec`), between the two counts
+      // the catalogue filled up to the limit: a spec in flight beside it may commit a criterion of its own
+      // (`RoundCriteriaSpec`, `RoundRulesPageSpec`, `CriteriaResultsPageSpec`, `LargeImageSpec`) at any time, so the
+      // table can only be past the limit, never short of it; what is asserted is the example's own rows. The other
+      // way, this example's rows are not committed: at READ COMMITTED `addIn`'s count beside it doesn't see them.
       val more = Criterion.MaxEntries - CriterionJdbc.all().size
       // the keys and names are unique: the example's own
       val tag = Unique.tag()
       sql"INSERT INTO criterion (message_key, fallback_name) VALUES (?, ?)"
         .batch((1 to more).map(i => Seq(s"criterion.test$tag.$i", s"Test$tag $i")): _*).apply()
-      CriterionJdbc.addIn("One more", None) must beLeft(CriterionJdbc.AddRefusal.Full: CriterionJdbc.AddRefusal)
-      CriterionJdbc.all().size === Criterion.MaxEntries
+      CriterionJdbc.all().size must be_>=(Criterion.MaxEntries)
+      val refused = Unique.name("One more")
+      CriterionJdbc.addIn(refused, None) must beLeft(CriterionJdbc.AddRefusal.Full: CriterionJdbc.AddRefusal)
+      // the refused add wrote no row
+      sql"SELECT COUNT(*) FROM criterion WHERE fallback_name = $refused".map(_.int(1)).single() === Some(0)
     }
   }
 

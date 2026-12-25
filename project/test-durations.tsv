@@ -32,7 +32,8 @@
 0.2	controllers.account.members.NewAccountProductionSchemaSpec
 0.0	controllers.account.members.UserControllerSpec
 0.1	controllers.account.members.UserOrderSpec
-1.6	controllers.account.members.UsersFilterSpec
+1.3	controllers.account.members.UsersFilterAllAccountsSpec
+0.5	controllers.account.members.UsersFilterSpec
 0.1	controllers.account.members.UsersFilterUnitSpec
 0.4	controllers.account.members.passwords.AdminSetPasswordSpec
 0.6	controllers.account.members.passwords.PasswordLinksListSpec

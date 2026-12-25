@@ -114,6 +114,10 @@ class ImageController @Inject() (
     * While a job holds what a button starts ([[ImageService.busy]]) the page shows that button
     * disabled with its reason; a send all the same (a second tab, a page left open) is refused
     * here as before, with what is running, and starts nothing.
+    *
+    * A send whose `action` is neither button's (`import.files`, `update.monuments`), or that has none, is
+    * refused with `import.action.unknown` before anything is checked or queued ([[ImageController.UnknownAction]]),
+    * the sent value never shown.
     */
   def importImages(contestId: Long): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
@@ -145,6 +149,9 @@ class ImageController @Inject() (
                     // a forged choice: refused by its key, the sent value never shown
                     case ImageController.UnknownChoice(_) =>
                       BadRequest(page(filled.withGlobalError("import.source.check.choice")))
+                    // a forged action: refused by its key, the sent value never shown
+                    case ImageController.UnknownAction =>
+                      BadRequest(page(filled.withGlobalError("import.action.unknown")))
                     // a question for the admin: which one, or send again (not a 503, which the
                     // proxy's maintenance page and monitoring read as the app's own outage)
                     case check: ImageController.SourceCheck => Ok(page(filled, Some(check)))
@@ -182,6 +189,7 @@ class ImageController @Inject() (
         (Seq(job), copy)
       } else if (action == "update.monuments")
         (imageService.updateMonuments(contest, source, user.id), ImageService.ListCopy.Own)
+      // another action never comes here: refused before ([[ImageController.UnknownAction]])
       else (Nil, ImageService.ListCopy.Own)
     // the source's identity warning (DG10) with the queued job: also for a send without the script
     val warning = Option.when(list.trim.isEmpty || action == "update.monuments")(source)
@@ -332,7 +340,8 @@ class ImageController @Inject() (
     tuple(
       "source" -> WikiTitle.mapping,
       "list" -> text,
-      "action" -> text
+      // none sent: refused as an action the form doesn't offer (UnknownAction), by its message
+      "action" -> default(text, "")
     )
   )
 
@@ -466,13 +475,16 @@ object ImageController {
     * stale one never picks something that isn't there, and never skips the check. A choice for the name that is
     * neither [[AsPage]] nor [[AsCategory]] (a forged send: the form offers only those) is refused before Commons
     * is asked ([[UnknownChoice]]), as it would otherwise skip counting the page's files and show the choice
-    * without them. A failed probe: Commons couldn't be reached ([[Unreachable]]).
+    * without them. A failed probe: Commons couldn't be reached ([[Unreachable]]). An `action` that is neither
+    * `import.files` nor `update.monuments` (a forged send: the form's buttons send only those) is refused
+    * first, Commons not asked ([[UnknownAction]]), as it would otherwise start nothing and say nothing.
     */
   def sourceOutcome(source: String, list: String, action: String, sourceAs: Option[String],
       sourceFor: Option[String])(probe: (String, Boolean) => Try[NameProbe]): SourceOutcome = {
     val name = source.trim
     val readsSource = action == "update.monuments" || (action == "import.files" && ImportSource.titles(list).isEmpty)
-    if (!readsSource || !SourceName.prefixless(name)) Checked(source)
+    if (action != "import.files" && action != "update.monuments") UnknownAction
+    else if (!readsSource || !SourceName.prefixless(name)) Checked(source)
     else {
       val chosen = sourceAs.filter(_ => sourceFor.map(_.trim).contains(name))
       if (chosen.exists(c => c != AsPage && c != AsCategory)) UnknownChoice(name)
@@ -503,6 +515,9 @@ object ImageController {
 
   /** A choice of page or category that the form doesn't offer, sent for the name: refused, Commons not asked. */
   final case class UnknownChoice(name: String) extends SourceOutcome
+
+  /** An action that the form doesn't offer (neither of its buttons, or none): refused, Commons not asked. */
+  case object UnknownAction extends SourceOutcome
 
   /** What the files page shows with the form for a name it couldn't take as it is. */
   sealed trait SourceCheck extends SourceOutcome {
