@@ -186,7 +186,7 @@ test.describe(() => {
 });
 
 // A round of one criterion is rated as a rated round (the maintainer's decisions of 2026-11-20):
-// its juror's gallery names the criterion once, above the files, and has stars under each file,
+// its juror's gallery names the criterion once, in the top bar, and has stars under each file,
 // which rate the criterion; the large view shows the stored rate on the criterion's stars. This
 // engine's juror of the fixture's round of its own (UiShotsServer oneCriterion): a vote of a
 // rate other than the file's current one, so a rerun on the same server changes it too.
@@ -198,7 +198,8 @@ test.describe('a round of one criterion', () => {
     const page = await context.newPage();
     await signIn(page, juror);
     await page.goto(`/byrate/round/${roundId}/user/${juror.id}/page/1`);
-    await expect(page.locator('.wlx-single-criterion')).toHaveText('Rate: Scientific value');
+    // named once, in the top bar beside the round's name (the own-gallery plan's §3.1)
+    await expect(page.locator('nav .wlx-round-criterion')).toHaveText('Rate: Scientific value');
     await expect(page.getByText('Scientific value')).toHaveCount(1);
     const first = page.locator('li.gallerybox').first();
     const stars = first.locator('.rank-line .wlx-tile-stars');

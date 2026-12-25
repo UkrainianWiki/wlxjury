@@ -423,6 +423,13 @@ only on its tiles. `TileStars.round` and the by-rate stars already accept a
 one-criterion round (`Round.singleCriterion`). G-1b keeps that in the tile, adds the criterion's
 name to the menu, and removes the name shown above the by-rate list today (`.wlx-single-criterion`,
 §1.1). The large view keeps its name above its stars (it does not change, non-goals).
+**As built (G-1b's second PR, `gallery-one-criterion`, 2026-12-25):** the name ("Rate: …",
+`criteria.single`) is the bar's item right after the round's menu, or after the round's name for a
+juror of one round, who has no round menu (`navbar` `roundCriterion`, `.wlx-round-criterion`), on
+every page whose bar shows the round; `NavbarFacts.criterion` reads it (`RoundCriterion.ofRound`,
+in the navbar's one read) for a round with criteria, whether the page read them or not. Not in
+the round menu's items, nor on its button: the button is the shared dropdown's, cut short for a
+long round name.
 
 Sketch of a tile (attribute order and class names are for the PR):
 

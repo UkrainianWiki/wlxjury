@@ -3,6 +3,7 @@ package site
 
 import controllers.{CommentScope, GalleryView, ListOrder, RateDistribution, RoundList, VoteFilter}
 import db.scalikejdbc.{Round, User}
+import org.intracer.wmua.Criterion
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.i18n.Messages
@@ -170,6 +171,37 @@ class NavbarMenusViewSpec extends AppSpec {
 
     "show nothing signed out" in {
       render(null, None, pager = Html("")).select("nav").size === 0
+    }
+  }
+
+  // a round of one criterion (the own-gallery plan's §3.1): the criterion named in the bar beside the round's name,
+  // its menu's or its text's, the next item of the bar; the fact is NavbarFacts.load's (NavbarFactsLoadSpec)
+  "the round's criterion" should {
+    val science = Criterion(1, "criterion.science", "Scientific value")
+    def beside(doc: Document, roundItem: String) =
+      Option(doc.selectFirst(roundItem)).map(_.nextElementSibling).map(_.select(".wlx-round-criterion").text)
+
+    "be named beside the round's menu, in the organisers' bar and in a juror's of several rounds" in {
+      val staff = render(organizer, Some(RoundList(rated, 0)), facts = staffFacts.copy(criterion = Some(science)))
+      val own = render(juror, Some(RoundList(rated, juror.getId)), facts = NavbarFacts(criterion = Some(science)))
+      (beside(staff, "#round-menu") must beSome("Rate: Scientific value")) and
+        (beside(own, "#round-menu") must beSome("Rate: Scientific value")) and
+        (staff.select(".wlx-round-criterion").size === 1) and (own.select(".wlx-round-criterion").size === 1)
+    }
+
+    "be named beside the round's name for a juror of one round, who has no round menu" in {
+      val doc = render(juror, Some(RoundList(rated, juror.getId)), pageRounds = Seq(rated),
+        facts = NavbarFacts(criterion = Some(science)))
+      (menus(doc) must not(contain("round-menu"))) and
+        (doc.select("li.nav-item > span.navbar-text").asScala.map(_.text).take(2).toSeq ===
+          Seq("Stars", "Rate: Scientific value"))
+    }
+
+    "not be named without it (a round of several criteria, or of none)" in {
+      forall(Seq(
+        render(organizer, Some(RoundList(rated, 0)), facts = staffFacts),
+        render(juror, Some(RoundList(rated, juror.getId)), pageRounds = Seq(rated))))(
+        _.select(".wlx-round-criterion").size === 0)
     }
   }
 

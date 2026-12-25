@@ -218,6 +218,8 @@ a.round-source-link[href] { text-decoration: underline; text-underline-offset: .
 /* --wlx-window-width: the window's layout width (menu-fit.js), not 100vw, which counts the scrollbar's room in some
    engines (a menu so capped ran past the layout and was clipped by its bar) */
 .dropdown-menu.wlx-round-menu { max-width: calc(var(--wlx-window-width, 100vw) - 1rem); overflow-x: hidden; }
+/* a round of one criterion: the criterion's name beside the round's (navbar roundCriterion), on one line */
+.wlx-round-criterion { white-space: nowrap; }
 /* the round menu grouped by track (dropDownSelection groups): each track's name a small header
    before its rounds, as the round tabs' labels */
 .dropdown-menu.wlx-round-menu .dropdown-header { font-size: .8125rem; padding-top: .375rem; padding-bottom: .125rem; }

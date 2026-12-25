@@ -55,6 +55,21 @@ class NavbarFactsLoadSpec extends DbSpec {
         (facts.jurorRounds === Set(f.closed.getId)) and (facts.lineage must beSome)
     }
 
+    "read the criterion of a round of one criterion, none of a round of two (the name beside the round's)" in {
+      val f = fixture()
+      def round(n: Long, criteria: Seq[Long]) = insertRound(Round(None, n, Some(s"Criteria $n"), f.contestId,
+        rates = Round.ratesById(10), active = true, criterionIds = criteria))
+      val one = round(3, Seq(1L))
+      val two = round(4, Seq(1L, 2L))
+      addJurors(one, f.juror)
+      addJurors(two, f.juror)
+      // a juror on their own list of the round, as its only round: the read this fact alone needs
+      def load(r: Round) = NavbarFacts.load(f.juror, f.juror.getId, Some(r), Seq(r), Some(RoundList(r, f.juror.getId)),
+        Some(f.contestId), None)
+      (load(one).criterion.map(x => (x.id, x.messageKey)) must beSome((1L, "criterion.science"))) and
+        (load(two).criterion must beNone)
+    }
+
     "read nothing for a juror on their own list of their one round, nor signed out" in {
       val f = fixture()
       (NavbarFacts.load(f.juror, f.juror.getId, Some(f.closed), Seq(f.closed),
