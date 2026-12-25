@@ -1834,7 +1834,7 @@ meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b
 - **Q9.** Obsolete, merged into Q8. Switching scales the standard sizes from cached images that
   are wide enough and downloads only the files without one (decided 2026-11-23); the button
   shows the counts (§3.5).
-- **Q10.** New contests are created with the current sizes until G-3 (§3.5).
+- **Q10.** New contests are created with the current sizes until G-3 (§3.5). **Built 2026-12-25 in #626, its own PR beside G-3's, merged only once the maintainer has tried a switch to the standard sizes and back:** `ContestService.createContest` (the add form, the API) sets a new contest's scheme to `standard` (`ContestService.NewContestThumbSizes`) in its transaction and drops a scheme cached for its id after the commit; the column's default (V127) stays `legacy`, so the test and fixture contests (`TestData.insertContest`, the DAO) and a contest an older binary adds stay `legacy`.
 - **Q11.** The 960 px files are stored on demand: prefetched, paced, for jurors whose coarse
   screen profile needs them, otherwise on a first miss (§3.5).
 - **Q12.** Accept Chromium's slightly soft DPR-2 tiles in the standard scheme; revisit after

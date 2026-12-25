@@ -167,9 +167,9 @@ again, tell the tool's administrators.
 <a id="a-thumb-switch"></a>
 ### Standard thumbnail sizes
 
-A contest's thumbnails are at the sizes the tool has always used, unless its admin switches it to
-Wikimedia's standard sizes: these look sharper on high-density screens (most phones and many
-laptops). Below **Download images locally**, the section says which sizes the contest uses.
+A newly added contest uses Wikimedia's standard thumbnail sizes from the start: these look sharper
+on high-density screens (most phones and many laptops). A contest added before the tool did so keeps
+the sizes the tool has always used, unless its admin switches it to the standard sizes. Below **Download images locally**, the section says which sizes the contest uses.
 
 **Switch to standard sizes…** opens a page that says first what the switch costs: how many of the
 contest's files need their standard sizes, how many of those it downloads from Commons and about

@@ -568,7 +568,8 @@ A release from before "Switch to standard sizes" (G-1a's fifth PR) has no handle
 `contest_thumb_switch` jobs: a queued or running one never runs there and can't be cancelled. Its
 contest isn't harmed (only the job's last step switches it), but the job stays in the database,
 not shown on the older release's files page. So, **on the new release, before restoring an older one**: let every "Switching the
-thumbnails to standard sizes" job finish, or cancel it. A contest that has switched stays at the
+thumbnails to standard sizes" job finish, or cancel it. A contest that has switched, and a contest
+added from the own-gallery plan's Q10 on (#626: a new contest starts at the standard sizes), stays at the
 standard sizes in a release from #594 on, so a contest that should be at the legacy sizes there is
 switched back first, on the new release ("Switch back to legacy sizes" on its files page, no job);
 a release from before #594 asks for the legacy sizes
