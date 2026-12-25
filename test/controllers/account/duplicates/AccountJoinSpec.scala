@@ -488,16 +488,19 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
 
     "move votes, votes set aside, criteria rates, assignments, comments and memberships over several rounds, then retire the other" in {
       testDbApp { implicit app =>
-        val ac = adminContest(contests = 2, alsoAdminOf = Seq(1), named = true)
+        // a mail domain of the example's own: a line with any of its addresses, whole or masked, names it
+        val domain = s"example${Unique.tag()}.org"
+        val ac = adminContest(contests = 2, alsoAdminOf = Seq(1), named = true,
+          adminEmail = Some(Unique.email("admin", domain)))
         val (admin, contestId, otherId) = (ac.admin, ac.contests(0).getId, ac.contests(1).getId)
         val t = Unique.tag()
         // the example's own wiki account: a "Shared Wiki" left here would show in WikiTakenPanelSpec's panels
         val k =
-          person("Kept", Unique.email("kept", "example.org"), Some(contestId), "jury", wiki = Some(s"Shared Wiki$t"))
-        val j = person("Joined", Unique.email("joined", "example.org"), Some(contestId), "organizer",
+          person("Kept", Unique.email("kept", domain), Some(contestId), "jury", wiki = Some(s"Shared Wiki$t"))
+        val j = person("Joined", Unique.email("joined", domain), Some(contestId), "organizer",
           wiki = Some(s"shared_wiki$t"))
         UserContestJdbc.createMembership(j.getId, otherId, "jury")
-        val other = person("Other", Unique.email("other", "example.org"), Some(contestId))
+        val other = person("Other", Unique.email("other", domain), Some(contestId))
         sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${j.getId}".update()
         UserIdentityJdbc.create(UserIdentity("wikimedia", s"w-j$t", j.getId, None, Some(s"Shared Wiki$t")))
         ApiTokenJdbc.create(k.getId, "k", s"hash-k$t", "pk", None)
@@ -574,8 +577,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
               WHERE first_account_id IN (${k.getId}, ${j.getId}) OR second_account_id IN (${k.getId}, ${j.getId})"""
           .map(_.string(1)).list() === Seq(AccountJoinRequestJdbc.Done)
         log.exists(l => l.startsWith(s"account_joined keptAccountId=${k.getId} joinedAccountId=${j.getId}")) must beTrue
-        // no line of any thread names an address of the example's accounts
-        named.naming(k.email, j.email, other.email, admin.email) must beEmpty
+        // no line of any thread names an address of the example's accounts, whole or masked
+        named.naming(s"@$domain") must beEmpty
         mail.sent must beEmpty
         // the duplicates report no longer pairs them
         DuplicateAccounts.report(User.withMemberships(Seq(admin)).head, Some(contestId)).groups must beEmpty

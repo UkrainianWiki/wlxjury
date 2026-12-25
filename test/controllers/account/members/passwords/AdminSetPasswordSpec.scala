@@ -60,14 +60,24 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
 
   private def roles(userId: Long): Seq[UserContest] = UserContestJdbc.findByUser(userId)
 
+  private def storedHash(user: User): String =
+    sql"SELECT password FROM users WHERE id = ${user.getId}".map(_.string(1)).single().get
+
+  /** The part of a bcrypt hash that names it: `$2b$`, the cost and the salt. A line with the whole
+    * hash, or with one cut off after the salt, contains it.
+    */
+  private def hashPrefix(hash: String): String = hash.take(29)
+
   "an admin or root setting another account's password [S-09]" should {
     "set it for an admin's juror: they sign in with it, their sessions end, the email is unverified, logged by id" in {
       testDbApp { implicit app =>
         val ac = adminContest()
         val (admin, contestId) = (ac.admin, ac.contest.getId)
         val jurorWiki = Unique.wikiName("Juror wiki")
+        // the example's own, so its hash (made once per JVM for a password, testkit.TestPasswords) is too
+        val oldPassword = s"old-password${Unique.tag()}"
         val juror =
-          account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true,
+          account(Unique.email("juror"), Some(contestId), "jury", password = Some(oldPassword), verified = true,
             wikiAccount = Some(jurorWiki))
         sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply()
         val apiToken = TestData.createApiToken(juror.getId, "tool", Some(30))
@@ -84,6 +94,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         page must contain("csrfToken")
 
         val newPassword = s"given-password${Unique.tag()}" // the example's own: no other spec's line can name it
+        val before = storedHash(juror)
         val (result, lines, named) = accountLogNaming(LogCapture.ids(accounts = Seq(juror.getId))) {
           val r = save(admin, Some(contestId), form(juror, Some(contestId), "jury", "password" -> newPassword): _*)
           status(r)
@@ -92,8 +103,9 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         status(result) === SEE_OTHER
         redirectLocation(result) === Some(routes.UserController.users(Some(contestId)).url)
         flash(result).get("users-added") must beSome(contain("Password set."))
+        val stored = storedHash(juror) // read before a sign-in, which may rehash it
         User.login(juror.email, newPassword).flatMap(_.id) === juror.id
-        User.login(juror.email, "old-password") must beNone
+        User.login(juror.email, oldPassword) must beNone
         Secured.sessionUser(juror.email, Some(contestId.toString), oldVersion, juror.id.map(_.toString)) must beNone
         ApiTokenService.authenticate(apiToken) must beNone
         UserIdentityJdbc.findByUser(juror.getId) must beEmpty
@@ -106,9 +118,10 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         lines must contain(beMatching(s"password_set_by_admin accountId=${juror.getId} byAccountId=${admin.getId} " +
           s"contestId=$contestId emailProven=false sessionsEnded=true apiTokensRevoked=1 identitiesUnlinked=1 linksRevoked=1 " +
           "memberships="))
-        // ids only: on no thread the example's addresses, the password or its hash
-        val stored = sql"SELECT password FROM users WHERE id = ${juror.getId}".map(_.string(1)).single().get
-        named.naming(juror.email, admin.email, newPassword, stored) must beEmpty
+        // ids only: on no thread the example's addresses, the password, or the hash before or after the
+        // save, whole or cut off (its first 29 characters: the algorithm, the cost and the salt)
+        named.naming(juror.email, admin.email, oldPassword, newPassword, hashPrefix(before),
+          hashPrefix(stored)) must beEmpty
       }
     }
 
