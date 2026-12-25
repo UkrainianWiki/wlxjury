@@ -520,6 +520,34 @@ object UiShotsServer {
       }
       round.getId
     }
+    // the contest files page's own marks (gallery-tiles.spec.js, the own-gallery plan's G-2): a contest of its own whose
+    // files of its own (new images, so no other contest's files, counts or tabs change) are a 4:3 photo, a narrow
+    // portrait (wlx-r-030) and a video, each deleted on Commons, and a photo by a board member with a wiki account (a
+    // conflict of interest), so that the tiles show the server's own badges, video mark and conflict line. Root opens
+    // it. Not in the guides' screenshot mode
+    val marksContest: Option[(Long, Seq[Long])] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, User}
+      val name = "UI contest files marks"
+      val category = TestData.findOrInsertCategory("Category:UI contest files marks")
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine", categoryId = Some(category)).getId)
+      val board = "Marks tour board"
+      if (User.findByEmail("marks-board@ui-shots.test").isEmpty)
+        TestData.createAccountIn(User("Marks Board", "marks-board@ui-shots.test", None, Set(User.BOARD_ROLE), None,
+          Some(contest), wikiAccount = Some(board)))
+      // page id, title, width, height, author, deleted on Commons
+      val files = Seq(
+        (990000101L, "File:Marks tour deleted photo.jpg", 4000, 3000, "Marks tour author", true),
+        (990000102L, "File:Marks tour deleted narrow portrait.jpg", 300, 1000, "Marks tour author", true),
+        (990000103L, "File:Marks tour deleted video.webm", 1920, 1080, "Marks tour author", true),
+        (990000104L, "File:Marks tour conflict.jpg", 4000, 3000, board, false))
+      files.foreach { case (p, title, w, h, author, deleted) =>
+        sql"""INSERT IGNORE INTO images (page_id, title, width, height, author, deleted_at)
+              VALUES ($p, $title, $w, $h, $author, ${Option.when(deleted)(Timestamp.from(Instant.now))})""".update()
+        sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES ($category, $p)".update()
+      }
+      (contest, files.map(_._1))
+    }
     // the comments report's Back checks (gallery-back.spec.js): a running yes/no round of one juror
     // with six files, in a contest of its own, so that the comments the spec writes on them (as
     // root, once per server) never reach another spec's files, lists or menus (comments are the
@@ -794,6 +822,9 @@ object UiShotsServer {
          |  "closedRoundJurors": [${closedRoundJurors.mkString(", ")}],
          |  "aloneRound": ${aloneRound.fold("null") { case (r, j) => s"""{"roundId": $r, "jurorId": $j}""" }},
          |  "conflictsRoundId": ${conflictsRound.getOrElse(0L)},
+         |  "marksContest": ${marksContest.fold("null") { case (c, files) =>
+          s"""{"contestId": $c, "pageIds": [${files.mkString(", ")}]}"""
+        }},
          |  "addJurorRoundId": ${addJurorRound.getOrElse(0L)},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
          |  "pauseJurors": [${pauseJurors.mkString(", ")}],

@@ -112,17 +112,45 @@ object TileImage {
       // a width without a height: its tile the unknown size's, its image fitted into the gallery box, whose widths
       // the server serves for such a file (LocalImageCacheService.servedWidths), not as wide as the file
       val (x, y) = (Global.gallerySizeX, Global.gallerySizeY)
-      val shown = image.resizeTo(x, y)
+      val shown = shownPx(image)
       of(image, Global.boxWidths(image, x, y, sizes), shown, Global.resizeTo(image, x, y, sizes),
         Global.ownCandidate(image, Global.boxSchemeWidths(image, x, y, sizes), shown))
         .copy(box = Some(box), ratio = UnknownRatio)
     } else {
-      val shown = if (small) w else image.resizeTo(MaxRowPx)
+      val shown = shownPx(image)
       of(image, Global.tileWidths(image, sizes), shown, Global.resizeTo(image, Global.gallerySizeY, sizes),
         Global.ownCandidate(image, Global.tileSchemeWidths(image, sizes), shown))
         .copy(box = Some(box), ratio = ratioOf(w, h), small = small)
     }
   }
+
+  /** A tile's image of a file deleted on Commons, whose thumbnails can't be fetched again (the own-gallery plan §3.4,
+    * Q5–Q7): its tile's ratio class, box and `sizes` as [[tile]] gives them, its candidates the widths on disk
+    * (`onDisk`, narrowest first: [[services.LocalImageCacheService.widthsOnDiskOfDeleted]], those narrower than the
+    * file), this server's proxy URLs, which serve a width on disk as it is; never the file itself nor a Wikimedia URL.
+    * Its `src` the narrowest of them at least as wide as the image is shown, else the widest, which the browser
+    * scales up ([[services.LocalImageCacheService.cachedPx]]). With none on disk, or of unknown width, the legacy
+    * thumbnail without a `srcset`, as before, which fails to load and shows its box.
+    */
+  def deleted(image: Image, onDisk: Seq[Int]): TileImage = {
+    val base = tile(image, ThumbSizes.Legacy)
+    val shown = shownPx(image)
+    if (onDisk.isEmpty || image.width <= 0 || shown <= 0)
+      base.copy(src = Global.resizeTo(image, Global.gallerySizeY), candidates = Nil, sizes = None)
+    else {
+      val candidates = onDisk.map(px => px -> Global.thumbUrl(image, px, 0))
+      base.copy(src = candidates.find(_._1 >= shown).getOrElse(candidates.last)._2, candidates = candidates,
+        sizes = Some(shown))
+    }
+  }
+
+  /** The widest a file's tile image is shown, CSS px, as [[tile]] has it: a file less than [[MaxRowPx]] high its own
+    * width, a file of a width without a height fitted into the gallery box, any other its width at [[MaxRowPx]] high.
+    */
+  private def shownPx(image: Image): Int =
+    if (image.width > 0 && image.height <= 0) image.resizeTo(Global.gallerySizeX, Global.gallerySizeY)
+    else if (image.height > 0 && image.height < MaxRowPx) image.width
+    else image.resizeTo(MaxRowPx)
 
   /** The comments report's thumbnail in the `sizes` scheme (commentsReport, main.css `.wlx-comments-thumb`): the
     * candidates of the 300 × 250 gallery box ([[Global.boxWidths]], narrower than the file), shown at most

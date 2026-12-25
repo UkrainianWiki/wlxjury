@@ -67,7 +67,7 @@ class DeletedFilePagesSpec extends AppDbSpec with SerialGroup with RoundPhaseFix
         image.foreach(i =>
           onDisk.foreach(FakeWikimedia.placeCached(app.injector.instanceOf[LocalImageCacheService], i, _)))
         // the file's own tile among the others'
-        val tile = s"""#gallery img[alt="${image.fold("")(_.title)}"]"""
+        val tile = s""".wlx-tiles img[alt="${image.fold("")(_.title)}"]"""
         val tiles = widths(app, c.admin, c.id, s"/contest/${c.id}/files?deleted=true", tile)
         val large = widths(app, c.admin, c.id, s"/contest/${c.id}/files/$pageId?deleted=true", "#large_image")
         // Matching files, where the file is still in the round, marked deleted; and its large view

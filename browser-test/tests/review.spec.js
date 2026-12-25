@@ -121,10 +121,9 @@ test.describe('an admin', () => {
 
       // 5. a comment in the review's large view: an ordinary round comment, shown there
       const note = `Review note ${browserName}`;
-      // a tile's large view, as the page serves its first tile's link (data-largeUrl, which the
-      // gallery script opens on a click)
+      // a tile's large view, as the page serves its first tile's link (the shared tile's link to it)
       const html = await (await page.request.get(reviewPath)).text();
-      const largeUrl = /data-largeUrl="([^"]+)"/.exec(html)?.[1]?.replace(/&amp;/g, '&');
+      const largeUrl = /class="wlx-tile-link" href="([^"]+)"/.exec(html)?.[1]?.replace(/&amp;/g, '&');
       expect(largeUrl).toContain(`/admin/rounds/${roundId}/files/file/`);
       await page.goto(largeUrl);
       await page.locator('#addComment textarea').fill(note);
@@ -290,11 +289,8 @@ test.describe('an admin', () => {
         await expect(page).toHaveURL((url) => url.searchParams.get('page') === '2' && carries(url.href));
       }
 
-      // a file's large view (a tile's link, data-largeUrl, which the gallery script opens) and back to the list: read
-      // from the page as served at the address the test is on (the gallery script rebuilds the tiles without the
-      // attribute: gallery-back.spec.js), as step 5 of the first test reads it
-      const served = await (await page.request.get(page.url())).text();
-      const largeUrl = /data-largeUrl="([^"]+)"/.exec(served)?.[1]?.replace(/&amp;/g, '&');
+      // a file's large view (a tile's link) and back to the list: the first tile's link as the page shows it
+      const largeUrl = await page.locator('.wlx-tile a.wlx-tile-link').first().getAttribute('href');
       expect(largeUrl).toContain(`/admin/rounds/${roundId}/files/file/`);
       expect(carries(largeUrl)).toBe(true);
       await page.goto(largeUrl);

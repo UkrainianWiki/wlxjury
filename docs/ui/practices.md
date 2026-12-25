@@ -459,7 +459,9 @@ its commits and its test are listed in [docs/vendor/unitegallery.md](../vendor/u
 The files stay outside Jest coverage (testing §9.1). **Decision (user, 2026-11-04):** our own
 tiles will replace the gallery later, planned with a UI developer with the other frontend
 changes after the API is prepared; the patched copy stays until then
-([investigation](../investigations/2026-11-04-gallery-keep-or-replace.md)).
+([investigation](../investigations/2026-11-04-gallery-keep-or-replace.md)). The own tiles replace it step by step
+([own-gallery plan](../plans/2026-11-19-own-gallery-tiles.md) §5): the by-rate lists since G-1b, the contest files
+and Matching files since G-2 (2026-12-25); only a binary round's galleries use it until G-3.
 
 ## 8. Guards
 

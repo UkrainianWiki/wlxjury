@@ -205,9 +205,11 @@ object Global {
   def commonsPageUrl(image: Image): String =
     s"https://$COMMONS_WIKIMEDIA_ORG/wiki/${encodedTitle(image)}"
 
-  /** Commons' page to undelete the file (for its admins; others see the deletion log). */
-  def commonsUndeleteUrl(image: Image): String =
-    s"https://$COMMONS_WIKIMEDIA_ORG/wiki/Special:Undelete/${encodedTitle(image)}"
+  /** Commons' page where anyone asks for a deleted file's undeletion, Commons:Undeletion requests (the own-gallery
+    * plan's C3, decided 2026-12-23: not `Special:Undelete`, which restores only for Commons' admins): a deleted file's
+    * tile and its large view link it. The same page for every file: its address holds nothing of the file.
+    */
+  val commonsUndeletionUrl: String = s"https://$COMMONS_WIKIMEDIA_ORG/wiki/Commons:Undeletion_requests"
 
   private def encodedTitle(image: Image): String =
     URLEncoder.encode(image.title.replace(" ", "_"), "UTF8")

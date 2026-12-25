@@ -2,7 +2,7 @@ package db.scalikejdbc
 package vote
 
 import org.intracer.wmua.Vote
-import scalikejdbc.DBSession
+import scalikejdbc.{DBSession, sqls}
 import testkit.RollbackDbSpec
 import testkit.TestData
 import testkit.Unique
@@ -10,8 +10,10 @@ import testkit.Unique
 import java.sql.SQLException
 import java.time.ZonedDateTime
 
-/** Votes through `selectionDao`. Its `findAll()` reads every vote, beside the other examples' votes: an example reads
-  * the votes of its own files ([[Unique.pageIds]]), in their order (on a fresh table: [[FindAllFreshTableSpec]]).
+/** Votes through `selectionDao`, beside the other examples' and specs' votes: an example reads the votes of its own
+  * files ([[Unique.pageIds]]), in `findAll()`'s order (its default ordering), by `findAllBy` its page ids, not `findAll()`
+  * filtered: another spec of the fork may have committed a vote `findAll()` can't read, without a page id
+  * (`RoundImageReadParitySpec`, `RoundListDbSpec`); `findAll()` itself on a fresh table: [[FindAllFreshTableSpec]].
   */
 class SelectionSpec extends RollbackDbSpec {
   private val time: ZonedDateTime = TestDb.now
@@ -24,7 +26,7 @@ class SelectionSpec extends RollbackDbSpec {
 
   /** Every vote of these files, in `findAll()`'s order. */
   private def votesOf(pages: Long*)(implicit session: DBSession): Seq[Vote] =
-    selectionDao.findAll().filter(v => pages.contains(v.pageId))
+    selectionDao.findAllBy(sqls.in(selectionDao.defaultAlias.pageId, pages))
 
   "votes" should {
     "insert selection" in new AutoRollbackDb {

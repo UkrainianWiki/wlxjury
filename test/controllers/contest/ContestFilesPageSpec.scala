@@ -18,6 +18,7 @@ import testkit.Unique
 import testkit.{AppDbSpec, SerialGroup}
 
 import java.nio.file.Files
+import scala.jdk.CollectionConverters._
 
 /** The contest's files, those deleted on Commons too, and a round's deleted ones; and the
   * round statistics' count of them.
@@ -76,9 +77,9 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
     (status(result), contentAsString(result))
   }
 
-  /** The ids of the files the page's tiles show, in order. */
+  /** The ids of the files the page's tiles show, in order (snippets/galleryTile). */
   private def tiles(page: String): List[Long] =
-    """data-pageId="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+    """class="wlx-tile [^"]*" data-page-id="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
 
   /** Makes the contest one of monuments, whose files pages have regions, as its galleries do. */
   private def byMonuments(contest: ContestJury): Unit =
@@ -133,13 +134,16 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         page must contain("Kept.jpg")
         page must contain("Gone.jpg")
         tiles(page) === List(f.p(1), f.p(2))
-        // the deleted file's mark (unitegallery.js shows it on its tile)
-        """data-deleted="Deleted on Commons \d{4}-\d{2}-\d{2}"""".r.findAllIn(page).size === 1
+        // the deleted file's mark on its tile, and on no other
+        val marked = Jsoup.parse(page).select(".wlx-tile:has(.wlx-deleted-label)").asScala.map(_.attr("data-page-id"))
+        marked.toList === List(f.p(2).toString)
+        Jsoup.parse(page).select(".wlx-deleted-label").text must beMatching(
+          """Deleted on Commons \d{4}-\d{2}-\d{2}\b.*""")
         page must contain("/wikipedia/commons/thumb/a/ab/Gone.jpg/") // its cached thumbnail
       }
     }
 
-    "be laid out as a round's gallery: dark, the pager in the navbar, justified tiles opening the large view" in {
+    "be laid out as a round's gallery: dark, the pager in the navbar, the shared tiles opening the large view" in {
       testDbApp { implicit app =>
         val f = fixture()
         addFiles(f.contest, (3 to 18).map(n => image(f.p(n), s"File$n")))
@@ -148,49 +152,55 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         // the sticky top bar (main.css wlx-topbar-sticky, topbar.js)
         page must contain("""<body class="gallery wlx-topbar-sticky">""")
         page must contain("javascripts/topbar.js")
-        page must contain(
-          """<div id="gallery" class="gallery mw-gallery-traditional" style="display:none;" data-jury="false" data-binary="false">""")
-        // the tiles, which gallery-init.js starts: no votes on them, and no tile-votes.js
-        page must contain("javascripts/unitegallery.js")
-        page must contain("javascripts/gallery-init.js")
+        // the shared tiles (no unitegallery, no gallery-init.js), gallery-tiles.js for a thumbnail that fails: no votes
+        // on them, and no tile-votes.js
+        val doc = Jsoup.parse(page)
+        doc.select("#contest-tiles.wlx-tiles > .wlx-tile").size === 15
+        page must contain("javascripts/gallery-tiles.js")
+        page must not contain "javascripts/unitegallery.js"
+        page must not contain "javascripts/gallery-init.js"
         page must not contain "javascripts/tile-votes.js"
+        page must not contain "id=\"gallery\""
         // the pager in the navbar, above the page's content
         page.indexOf("""id="pagenav"""") must be_>(page.indexOf("<nav class=\"navbar"))
         page.indexOf("""id="pagenav"""") must be_<(page.indexOf("id=\"contest-files-head\""))
-        page must contain(s"""data-largeUrl="/contest/${f.contest.getId}/files/${f.p(1)}"""")
-        page must not contain "data-rate=" // a tile opens its large view's url as it is
+        doc.selectFirst(s".wlx-tile[data-page-id=${f.p(1)}] > a.wlx-tile-link").attr("href") ===
+          s"/contest/${f.contest.getId}/files/${f.p(1)}"
+        // votes = none: no rate, no vote buttons, no stars, no caption
+        (doc.select("[data-rate], .wlx-tile button, .wlx-byrate-stars, .rank-line").size === 0)
       }
     }
 
-    "link a deleted file's page on Commons by its encoded title" in {
+    "link a deleted file's page on Commons by its encoded title, and the page to ask for its undeletion" in {
       testDbApp { implicit app =>
         val f = fixture()
         addFiles(f.contest, Seq(image(f.p(3), "Who is this?")))
         DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(f.p(3))) }
         val (_, page) = get(s"/contest/${f.contest.getId}/files", f.admin)
 
-        page must contain("""data-commonsUrl="https://commons.wikimedia.org/wiki/File%3AWho_is_this%3F.jpg"""")
-        page must contain("""data-commonsUrl="https://commons.wikimedia.org/wiki/File%3AGone.jpg"""")
-        """data-commonsUrl=""".r.findAllIn(page).size === 2 // a kept file's tile opens its large view only
+        val doc = Jsoup.parse(page)
+        def marks(n: Int) = doc.select(s".wlx-tile[data-page-id=${f.p(n)}] > .wlx-tile-marks a").asScala.toList
+          .map(a => a.attr("href") -> a.attr("target"))
+        val undelete = "https://commons.wikimedia.org/wiki/Commons:Undeletion_requests" -> "_blank"
+        (marks(3) === List("https://commons.wikimedia.org/wiki/File%3AWho_is_this%3F.jpg" -> "_blank", undelete)) and
+          (marks(2) === List("https://commons.wikimedia.org/wiki/File%3AGone.jpg" -> "_blank", undelete)) and
+          (marks(1) === Nil) // a kept file's tile opens its large view only
       }
     }
 
-    "give unitegallery a tile's title as html, so markup and quotes in it stay text" in {
+    "give a tile's image its title as text, so markup and quotes in it stay text" in {
       testDbApp { implicit app =>
         val f = fixture()
         addFiles(f.contest, Seq(image(f.p(3), "St Andrew's & <i>b</i>")))
         val (_, page) = get(s"/contest/${f.contest.getId}/files", f.admin)
 
-        // the alt as the browser decodes it is html (the text panels insert it with .html());
-        // its text, which the thumbnail's alt gets (unitegallery.js htmlToText), is the title
-        val alt = Jsoup.parse(page).select(s"#gallery img[data-pageId=${f.p(3)}]").attr("alt")
-        alt === "File:St Andrew&#x27;s &amp; &lt;i&gt;b&lt;/i&gt;.jpg"
-        Jsoup.parseBodyFragment(alt).body.text === "File:St Andrew's & <i>b</i>.jpg"
-        Jsoup.parseBodyFragment(alt).select("i").size === 0
+        // escaped once: the alt as the browser decodes it is the title itself
+        val tile = Jsoup.parse(page).selectFirst(s".wlx-tile[data-page-id=${f.p(3)}]")
+        (tile.selectFirst("img").attr("alt") === "File:St Andrew's & <i>b</i>.jpg") and (tile.select("i").size === 0)
       }
     }
 
-    "give unitegallery a tile's description as html, the title and conflict lines escaped once more" in {
+    "name a conflict of interest's person and role on its tile, as text, in its title and for screen readers" in {
       testDbApp { implicit app =>
         val f = fixture()
         addFiles(f.contest, Seq(image(f.p(3), "A & <i>b</i>")))
@@ -202,15 +212,12 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         sql"UPDATE images SET author = $account WHERE page_id = ${f.p(3)}".update()
         val (_, page) = get(s"/contest/${f.contest.getId}/files?coi=true", f.admin)
 
-        // the attribute as the browser decodes it is html: unitegallery's text panels insert it
-        // with .html() (docs/vendor/unitegallery.md §3; register N8)
-        val description = Jsoup.parse(page).select(s"#gallery img[data-pageId=${f.p(3)}]").attr("data-description")
-        description must startWith(
-          s"<b>File:A &amp; &lt;i&gt;b&lt;/i&gt;.jpg</b><br>Board &lt;i&gt;x&lt;/i&gt; &amp; y $n — ")
-        val shown = Jsoup.parseBodyFragment(description)
-        shown.select("i").size === 0
-        shown.select("b").text === "File:A & <i>b</i>.jpg"
-        shown.body.text must startWith(s"File:A & <i>b</i>.jpg Board <i>x</i> & y $n — ")
+        // the link's visually hidden text and the line under the image: the account and role as text, escaped once
+        val tile = Jsoup.parse(page).selectFirst(s".wlx-tile[data-page-id=${f.p(3)}]")
+        val link = tile.selectFirst("> a.wlx-tile-link")
+        (link.select(".visually-hidden").text === s", A conflict of interest: Board <i>x</i> & y $n — Board") and
+          (tile.select("> .wlx-tile-coi").text === s"Board <i>x</i> & y $n — Board") and
+          (tile.select("i").size === 0) and (link.selectFirst("img").attr("alt") === "File:A & <i>b</i>.jpg")
       }
     }
 
@@ -276,7 +283,7 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
 
         val (_, region) = get(s"$base?region=07", f.admin)
         tiles(region) === List(f.p(3), f.p(5), f.p(7))
-        region must contain(s"""data-largeUrl="/contest/${f.contest.getId}/files/${f.p(3)}?region=07"""")
+        region must contain(s"""class="wlx-tile-link" href="/contest/${f.contest.getId}/files/${f.p(3)}?region=07"""")
 
         val (_, deleted) = get(s"$base?deleted=true&region=14", f.admin)
         tiles(deleted) === List(f.p(6))
@@ -533,7 +540,7 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         page must contain("""id="large_image"""")
         page must contain("""href="https://commons.wikimedia.org/wiki/File%3AWho_is_this%3F.jpg" target="_blank"""")
         page must contain("Some Author")
-        page must not contain "Special:Undelete" // not deleted
+        page must not contain "Commons:Undeletion_requests" // not deleted
         // no rating: no votes, buttons or keys
         page must not contain "rate-image"
         page must not contain "/select/"
@@ -631,7 +638,10 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         """Deleted on Commons \d{4}-\d{2}-\d{2}""".r.findFirstIn(page) must beSome
         page must contain("""href="https://commons.wikimedia.org/wiki/File%3AGone.jpg" target="_blank"""")
         page must contain(
-          """href="https://commons.wikimedia.org/wiki/Special:Undelete/File%3AGone.jpg" target="_blank"""")
+          """href="https://commons.wikimedia.org/wiki/Commons:Undeletion_requests" target="_blank"""")
+        Jsoup.parse(page).select(
+          """#deleted-file a[href="https://commons.wikimedia.org/wiki/Commons:Undeletion_requests"]""")
+          .text must startWith("Request undeletion")
         // from the cache, not from Wikimedia, which no longer has it
         page must contain("""src="/wikipedia/commons/thumb/a/ab/Gone.jpg/""")
         page must not contain "upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Gone.jpg"

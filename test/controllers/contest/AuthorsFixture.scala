@@ -89,7 +89,8 @@ private[contest] object AuthorsFixture {
 
   /** The ids of the files the page's tiles show, in order. */
   def tiles(page: String): List[Long] =
-    """data-pageId="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+    """(?:data-pageId|class="wlx-tile [^"]*" data-page-id)="(\d+)"""".r.findAllMatchIn(page).map(
+      _.group(1).toLong).toList
 
   /** The authors' links of a page: (name, its files' URL, its Commons URL; "" without one). The
     * name's link: the round's list with the author in a round's pages (`author-round-files`), the

@@ -219,3 +219,126 @@ for (const dpr of [1, 2]) {
       });
   });
 }
+
+// The contest's files and a round's Matching files on the shared tile (the own-gallery plan's G-2): no votes, no tally,
+// no caption (votes = none), Unite Gallery gone from these pages; their marks (deleted, conflict) are below.
+test.describe('the contest files and Matching files', () => {
+  test.use({ role: 'admin', viewport: { width: 1440, height: 900 } });
+
+  const pages = [
+    ['the contest files', (f) => `/contest/${f.contestId}/files`],
+    ['Matching files', (f) => `/admin/rounds/${f.roundBinaryId}/files`],
+  ];
+  for (const [name, path] of pages) {
+    test(`${name}: the shared tiles in rows of one height, without Unite Gallery, the link opening the large view by Enter`,
+      { tag: ['@O-02'] }, async ({ page, fixture }) => {
+        await page.goto(path(fixture));
+        await settled(page);
+        await expect(page.locator('#gallery')).toHaveCount(0);
+        expect(await page.evaluate(() => Boolean(window.jQuery && window.jQuery.fn.unitegallery)), 'no unitegallery')
+          .toBe(false);
+        const tiles = await tilesOf(page);
+        expect(tiles.length).toBeGreaterThan(5);
+        for (const [n, row] of rowsOf(tiles).entries()) {
+          const heights = row.map((t) => t.img.height);
+          expect(Math.max(...heights) - Math.min(...heights), `row ${n}: one height`).toBeLessThanOrEqual(1.5);
+          expect(heights[0], `row ${n}: 200 to 247 px high`).toBeGreaterThanOrEqual(199);
+          expect(heights[0], `row ${n}: 200 to 247 px high`).toBeLessThanOrEqual(248);
+        }
+        // votes = none: no buttons, stars or caption
+        await expect(page.locator('.wlx-tile button, .wlx-tile .rank-line, .wlx-tile .wlx-byrate-stars')).toHaveCount(0);
+        const link = page.locator('.wlx-tile a.wlx-tile-link').first();
+        const href = await link.getAttribute('href');
+        await link.focus();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL((url) => url.pathname + url.search === href);
+        await expect(page.locator('#large_image')).toHaveCount(1);
+      });
+  }
+});
+
+// The server's own marks on the contest files page (snippets/galleryTile, main.css .wlx-tile-marks): a contest of the
+// fixture's own (UiShotsServer marksContest) whose 4:3 photo, narrow portrait (wlx-r-030) and video are deleted on
+// Commons and whose fourth file is a board member's, a conflict of interest. Root opens it.
+test.describe('the contest files page\'s marks', () => {
+  test.use({ role: 'root', viewport: { width: 1440, height: 900 } });
+
+  const box = (locator) => locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+  });
+
+  test('names a conflict of interest\'s person and role once to screen readers, and under the image to the eye',
+    { tag: ['@O-02'] }, async ({ page, fixture }) => {
+      test.skip(!fixture.marksContest, 'the fixture\'s marks contest (not in the guides\' screenshot mode)');
+      const { contestId, pageIds } = fixture.marksContest;
+      await page.goto(`/contest/${contestId}/files?coi=true`);
+      await settled(page);
+      const tile = page.locator(`.wlx-tile[data-page-id="${pageIds[3]}"]`);
+      const link = tile.locator('.wlx-tile-link');
+      const who = 'Marks tour board — Board';
+      // in the name, and not again as its description (no title)
+      await expect(link).toHaveAccessibleName(new RegExp(`, A conflict of interest: ${who}$`));
+      await expect(link).not.toHaveAttribute('title', /./);
+      await expect(link).toHaveAccessibleDescription('');
+      const seen = tile.locator('.wlx-tile-coi');
+      await expect(seen).toBeVisible();
+      await expect(seen).toHaveText(who);
+      // under the image, inside the tile, the image the row's height
+      const [t, l, c] = [await box(tile), await box(link), await box(seen)];
+      expect(c.top, 'under the image').toBeGreaterThanOrEqual(l.bottom - 0.5);
+      expect(c.bottom, 'inside the tile').toBeLessThanOrEqual(t.bottom + 0.5);
+      expect(l.height, 'the image the row\'s height').toBeGreaterThanOrEqual(199);
+    });
+
+  test('frames each file deleted on Commons, its two links inside its tile, never above it, over a video\'s mark, each tappable',
+    { tag: ['@O-02'] }, async ({ page, fixture }) => {
+      test.skip(!fixture.marksContest, 'the fixture\'s marks contest (not in the guides\' screenshot mode)');
+      const { contestId, pageIds } = fixture.marksContest;
+      await page.goto(`/contest/${contestId}/files`);
+      await settled(page);
+      const [photo, narrow, video] = pageIds.slice(0, 3).map((id) => page.locator(`.wlx-tile[data-page-id="${id}"]`));
+      await expect(narrow).toHaveClass(/\bwlx-r-030\b/);
+      await expect(video.locator('.wlx-video-mark')).toHaveCount(1);
+      for (const [name, tile] of [['the photo', photo], ['the narrow portrait', narrow], ['the video', video]]) {
+        const link = tile.locator('.wlx-tile-link');
+        const frame = await link.evaluate((el) => getComputedStyle(el, '::before').borderTopWidth);
+        expect(frame, `${name}: the red frame`).toBe('3px');
+        const [t, l] = [await box(tile), await box(link)];
+        expect(Math.abs(l.top - t.top), `${name}: the image at the tile's top`).toBeLessThanOrEqual(0.5);
+        const marks = tile.locator('.wlx-tile-marks > a');
+        await expect(marks).toHaveCount(2);
+        // the server's text, its last word and the external mark kept together
+        await expect(marks.nth(0)).toContainText('Deleted on Commons');
+        await expect(marks.nth(1)).toContainText('Request undeletion');
+        for (const mark of await marks.all()) {
+          await expect(mark.locator('.wlx-ext-nowrap .wlx-ext-mark')).toHaveCount(1);
+          const m = await box(mark);
+          expect(m.height, `${name}: tappable`).toBeGreaterThanOrEqual(24);
+          expect(m.top, `${name}: inside the tile, not in the row above`).toBeGreaterThanOrEqual(t.top - 0.5);
+          expect(m.bottom, `${name}: inside the tile`).toBeLessThanOrEqual(t.bottom + 0.5);
+          expect(m.left, `${name}: inside the tile`).toBeGreaterThanOrEqual(t.left - 0.5);
+          expect(m.right, `${name}: inside the tile`).toBeLessThanOrEqual(t.right + 0.5);
+          expect(await mark.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${name}: wrapped, not cut`)
+            .toBe(true);
+          expect(await mark.evaluate((el) => getComputedStyle(el).backgroundColor),
+            `${name}: on a background of its own, not the image`).not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+          // what a tap on its middle reaches: the mark, never the video mark or the image over it
+          expect(await mark.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          }), `${name}: on top where it lies`).toBe(true);
+        }
+      }
+      // a wide file's marks on its image's lower edge, inside the image
+      const [pl, pm] = [await box(photo.locator('.wlx-tile-link')), await box(photo.locator('.wlx-tile-marks'))];
+      expect(pm.bottom, 'the photo: on the image').toBeLessThanOrEqual(pl.bottom + 0.5);
+      expect(pm.top, 'the photo: on the image').toBeGreaterThanOrEqual(pl.top - 0.5);
+      // Tab: the tile's link, its badge, then the undeletion link
+      await photo.locator('.wlx-tile-link').focus();
+      await page.keyboard.press('Tab');
+      await expect(photo.locator('.wlx-deleted-label')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(photo.locator('.wlx-undelete-link')).toBeFocused();
+    });
+});

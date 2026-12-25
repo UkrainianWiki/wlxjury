@@ -104,7 +104,7 @@ class RoundFilesLinesSpec extends ScopedAppDbSpec with RoundPhaseFixtures with R
             Seq("round-review-tab-in", "round-review-tab-deleted", "round-review-tab-dq", "round-review-tab-lines")) and
           (d.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-lines")) and
           (d.select("#round-review-tab-lines").attr("href") === tab(r)) and
-          (d.select("#gallery, [data-regions-url]").size === 0) and
+          (d.select(".wlx-tiles, [data-regions-url]").size === 0) and
           // the header's buttons post the tab
           (d.select("#round-header form input[name=tab]").asScala.map(_.attr("value")).toSet === Set("lines")) and
           // one sub-tab: its lines only; an unknown one: all
@@ -449,7 +449,7 @@ class RoundFilesLinesSpec extends ScopedAppDbSpec with RoundPhaseFixtures with R
         val unread = roundIn(c, Phase.Ready)
         version(c, unread, Nil, mode = RoundSourceSnapshot.CommonsCategory)
         (d.select("#round-source-pending").text must contain("2")) and (rows(d).size === 3) and
-          (status(first) === OK) and (firstDoc.select("#gallery img[data-pageId]").size === 8) and
+          (status(first) === OK) and (firstDoc.select(".wlx-tile[data-page-id]").size === 8) and
           (answer(get(app, a.admin, tab(unread.getId))) === "404") and
           (status(get(app, a.admin, files(unread.getId))) === OK) and
           (doc(app, a.admin, files(unread.getId)).select("#round-review-tab-lines").size === 0)

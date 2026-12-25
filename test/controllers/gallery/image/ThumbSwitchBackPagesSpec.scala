@@ -69,7 +69,7 @@ class ThumbSwitchBackPagesSpec extends AppDbSpec with SerialGroup with RoundPhas
     ContestThumbSizes.invalidate(c.id)
     val image = withCommonsUrl(1000L * c.id + 1).get
     onDisk(image).foreach(FakeWikimedia.placeCached(app.injector.instanceOf[LocalImageCacheService], image, _))
-    val tile = s"""#gallery img[alt="${image.title}"]"""
+    val tile = s""".wlx-tiles img[alt="${image.title}"]"""
     val path = s"/contest/${c.id}/files"
     val before = urls(app, c.admin, c.id, path, tile)
     val back = route(app,

@@ -76,7 +76,7 @@ class ContestFilesMonumentSpec extends AppDbSpec {
     route(app, request(path, user).withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
 
   private def tiles(page: String): List[Long] =
-    """data-pageId="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+    """class="wlx-tile [^"]*" data-page-id="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
 
   /** The region menu's counts (region id -> files) of the page's list. */
   private def regionCounts(page: String, user: User)(implicit app: Application): (Map[String, Int], String) = {
@@ -105,7 +105,7 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         page must contain(
           s"""id="monument-filter-remove" class="link-light text-decoration-none ms-1" href="${f.base}"""")
         page must contain(s"""href="/monuments/id/07-101-0001?contest=${f.contest.getId}"""")
-        page must contain(s"""data-largeUrl="${f.base}/${f.p(1)}?monument=07-101-0001"""")
+        page must contain(s"""class="wlx-tile-link" href="${f.base}/${f.p(1)}?monument=07-101-0001"""")
 
         // exactly: not by case (images.monument_id is utf8mb4_general_ci) or by prefix
         tiles(get(s"${f.base}?monument=07-101-000A", f.organizer)._2) === List(f.p(4))
@@ -226,7 +226,7 @@ class ContestFilesMonumentSpec extends AppDbSpec {
           (code, tiles(page), page.contains("file-tabs"), page.contains("All files<span class=\"wlx-count\"> 6</span>"),
             page.contains("Deleted on Commons<span class=\"wlx-count\"> 1</span>"))
         } === Seq.fill(2)((OK, f.pages.toList, true, true, true))
-        get(s"${f.base}?deleted=true", f.organizer)._2 must contain("data-deleted")
+        get(s"${f.base}?deleted=true", f.organizer)._2 must contain("wlx-deleted-label")
       }
     }
   }

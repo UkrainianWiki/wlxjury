@@ -68,6 +68,9 @@ export function fixtureFor(browserName) {
     // writes its own comments for the comments report's Back checks; null in the guides'
     // screenshot mode
     anchorRound: s.anchorRound || null,
+    // a contest of its own whose files are deleted on Commons (a photo, a narrow portrait, a video) and one a conflict
+    // of interest, by a board member (gallery-tiles.spec.js); null in the guides' screenshot mode
+    marksContest: s.marksContest || null,
     // an account in no contest, this engine's, for the users page's search (users.spec.js)
     searchTarget: (s.searchTargets || [])[i],
     // this engine's pair for the Edit user form's "wiki account taken" panel (users.spec.js): a
