@@ -57,9 +57,11 @@ class ImageProxyController(
     LocalImageCacheService.imageTypeOf(file).fold[Result](NotFound)(
       Ok.sendFile(file, inline = true).as(_).withHeaders(CacheControl, NoSniff))
 
-  /** Image bytes scaled here or fetched, as the type their first bytes are ([[LocalImageCacheService.contentType]]). */
+  /** Image bytes scaled here or fetched, as the type their first bytes are ([[LocalImageCacheService.imageType]]); 404
+    * if they are of none the cache serves (the cache passes on no other, [[LocalImageCacheService.fetchAndCacheAll]]).
+    */
   private def imageResult(bytes: Array[Byte]): Result =
-    Ok(bytes).as(LocalImageCacheService.contentType(bytes)).withHeaders(CacheControl, NoSniff)
+    LocalImageCacheService.imageType(bytes).fold[Result](NotFound)(Ok(bytes).as(_).withHeaders(CacheControl, NoSniff))
 
   /** Whether each session user may see thumbnails ([[Secured.mayView]]), or the lookup
     * under way, and when it started.

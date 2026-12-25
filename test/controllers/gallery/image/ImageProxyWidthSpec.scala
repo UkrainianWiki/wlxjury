@@ -174,6 +174,24 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
         (status(asScript) === NOT_FOUND) and (wikimediaRequests.isEmpty must beTrue)
     }
 
+    "serve a file on disk as the type its first bytes are, not its name's: a JPEG under a PNG's name as a JPEG" in {
+      val name = titled("New_named")
+      val named = small(name).copy(title = s"File:${name.replace('_', ' ')}.png",
+        url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.png"))
+      val juror = store(named)
+      val (controller, cache) = proxy()
+      val jpeg = {
+        val out = new ByteArrayOutputStream()
+        ImageIO.write(new BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB), "jpg", out)
+        out.toByteArray
+      }
+      FakeWikimedia.placeFile(cache, named, 400, jpeg)
+
+      val result = controller.serve(s"a/ab/$name.png/400px-$name.png")(signedIn(juror))
+      (status(result) === OK) and (contentType(result) must beSome("image/jpeg")) and
+        (wikimediaRequests.isEmpty must beTrue)
+    }
+
     "never be fetched for a file only thumbnails show: a PDF at its width is its page's thumbnail, not cached" in {
       val name = titled("New_doc")
       val pdf = Image(Unique.pageIds(1).head, s"File:${name.replace('_', ' ')}.pdf",

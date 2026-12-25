@@ -300,7 +300,8 @@ its decoded image too. A miss decodes and scales its source, cached or downloade
 (`wlxjury.thumbs.decoders`, 4 threads, `thumb-decode-N`), off Play's threads; so does a file deleted on Commons scaled
 from its disk (`scaledFromDisk`). A source is decoded and scaled to all its sizes in one task (a downloaded one's sharers
 scale it in the task that decoded it), so the misses hold at most that many decoded sources at once, each up to about
-48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4 bytes a pixel): about 192 MB at the default 4 (2 were measured slower than master, plan §9.3 "Four decoders"). The exception is a sharer that joins
+48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4 bytes a pixel; a source whose header declares more is refused
+before it is decoded, `LocalImageCacheService.withinPixelLimit`): about 192 MB at the default 4 (2 were measured slower than master, plan §9.3 "Four decoders"). The exception is a sharer that joins
 a download already decoded, rare, whose task holds the image while it waits. The miss answers once its requested size is
 encoded; the other sizes are encoded and written as tasks of their own on the pool, each holding only its scaled image
 (a size that is the source itself is written after the answer, in the source's task, so the source never waits in the

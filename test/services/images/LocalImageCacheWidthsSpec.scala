@@ -11,8 +11,8 @@ import play.api.Configuration
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
 import java.nio.file.Files
-import java.util.Arrays
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.{Arrays, Base64}
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -153,6 +153,25 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
     // compared as arrays: a failed match of two long byte lists would print their difference, element by element
     def same(a: Array[Byte], b: Array[Byte]): Boolean = Arrays.equals(a, b)
 
+    /** A grey PNG 400 × 28,000, a few kilobytes: 11.2 million pixels, more than 3840 × 2880. */
+    def tallPng: Array[Byte] = {
+      val out = new ByteArrayOutputStream()
+      ImageIO.write(new BufferedImage(400, 28000, BufferedImage.TYPE_BYTE_GRAY), "PNG", out)
+      out.toByteArray
+    }
+
+    /** A GIF whose logical screen is 400 × 300 and whose first frame is 400 × 28,000: its frame is what a decode
+      * allocates.
+      */
+    def hugeFrameGif: Array[Byte] = {
+      val out = new ByteArrayOutputStream()
+      ImageIO.write(new BufferedImage(400, 28000, BufferedImage.TYPE_BYTE_BINARY), "gif", out)
+      val bytes = out.toByteArray
+      // the logical screen descriptor's width and height, little-endian, after "GIF89a"
+      Seq(6 -> 400, 8 -> 300).foreach { case (at, v) => bytes(at) = (v & 0xff).toByte; bytes(at + 1) = (v >> 8).toByte }
+      bytes
+    }
+
     def onDisk(svc: LocalImageCacheService, image: Image, px: Int): Option[Array[Byte]] =
       svc.fileIfCached(image, px).filter(_.isFile).map(f => Files.readAllBytes(f.toPath))
 
@@ -164,8 +183,14 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
         (LocalImageCacheService.ownWidth(commons("A", 300, 150)) must beSome(300)) and
         (LocalImageCacheService.ownWidth(commons("A", 1000, 750)) must beNone) and
         (LocalImageCacheService.ownWidth(commons("A", 4000, 3000)) must beNone) and
-        forall(Seq("svg", "pdf", "tif", "webm"))(ext =>
+        forall(Seq("svg", "pdf", "tif", "webm", "djvu", "xcf", "stl"))(ext =>
           LocalImageCacheService.ownWidth(commons("A", 400, 300, ext)) must beNone) and
+        forall(Seq("jpeg", "png", "gif", "webp"))(ext =>
+          LocalImageCacheService.ownWidth(commons("A", 400, 300, ext)) must beSome(400)) and
+        // the standard 960 reaches a tall file's width, but it has more pixels than the cache decodes; one of unknown
+        // height may have any number
+        (LocalImageCacheService.ownWidth(commons("A", 400, 28000)) must beNone) and
+        (LocalImageCacheService.ownWidth(commons("A", 400, 0)) must beNone) and
         (LocalImageCacheService.ownWidth(
           commons("A", 400, 300).copy(url = Some("https://example.org/wikipedia/commons/a/ab/A.jpg"))) must beNone) and
         (LocalImageCacheService.ownWidth(commons("A", 0, 0)) must beNone) and
@@ -194,7 +219,7 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
         val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
         val answer = Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds)
         Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds) // waits for the write
-        (LocalImageCacheService.contentType(answer) === "image/png") and
+        (LocalImageCacheService.imageType(answer) must beSome("image/png")) and
           (onDisk(svc, image, 400).exists(same(_, bytes)) must beTrue) and
           (svc.fileIfCached(image, 400).flatMap(LocalImageCacheService.imageTypeOf) must beSome("image/png"))
       }
@@ -239,6 +264,94 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
           (svc.fileIfCached(drawing, 400) must beNone) and
           (paths.asScala.toSeq.filter(_.contains("Drawing")) === Seq(
             "/wikipedia/commons/thumb/a/ab/Drawing.svg/500px-Drawing.svg.png"))
+      }
+    }
+
+    "refuse a download whose header declares more pixels than it decodes (a tall PNG), not decoded, and not asked for again" in {
+      val image = commons("Tall", 400, 300, "png")
+      val bytes = tallPng
+      withFile(bytes) { (port, paths) =>
+        val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+        // 250: scaled from Wikimedia's 330 (whose answer here is the tall PNG too), decoded here; 400: the file
+        // itself, kept as it came; each asked for twice
+        val results = Seq(250, 400, 250, 400).map(px => Try(Await.result(svc.fetchAndCacheAll(image, px), 30.seconds)))
+        (LocalImageCacheService.withinPixelLimit(new ByteArrayInputStream(bytes)) must beFalse) and
+          forall(results)(_ must beFailedTry) and (svc.decodeCount === 0) and
+          (svc.fileIfCached(image, 250) must beNone) and (svc.fileIfCached(image, 400) must beNone) and
+          (paths.asScala.toSeq === Seq("/wikipedia/commons/thumb/a/ab/Tall.png/330px-Tall.png",
+            "/wikipedia/commons/a/ab/Tall.png"))
+      }
+    }
+
+    "refuse it in a fill (\"Download images locally\", the switch) too, not decoded, and not ask for it again" in {
+      val image = commons("Tall_fill", 400, 300, "png")
+      withFile(tallPng) { (port, paths) =>
+        val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+        Seq(1, 2).foreach(_ => Await.result(svc.fill(Seq(image), _ => Seq(250), "spec").done, 60.seconds))
+        (svc.fileIfCached(image, 250) must beNone) and (paths.size === 1)
+      }
+    }
+
+    "never cache as it came a GIF whose first frame is larger than it decodes, though its logical screen is small" in {
+      val image = commons("Frame", 400, 300, "gif")
+      val bytes = hugeFrameGif
+      withFile(bytes) { (port, _) =>
+        val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+        val result = Try(Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds))
+        // under the byte cap (1 MiB): it would be kept as it came
+        (bytes.length must be_<(1024 * 1024)) and (LocalImageCacheService.imageType(bytes) must beSome("image/gif")) and
+          (LocalImageCacheService.withinPixelLimit(new ByteArrayInputStream(bytes)) must beFalse) and
+          (result must beFailedTry) and (svc.fileIfCached(image, 400) must beNone)
+      }
+    }
+
+    "not decode a file on disk whose header declares more pixels than it decodes (a file deleted on Commons)" in {
+      val image = commons("Deleted", 400, 300, "png")
+      val svc = mkService(mkTempDir(), maxAttempts = 1)
+      FakeWikimedia.placeFile(svc, image, 400, tallPng)
+      val scaled = Await.result(svc.scaledFromDisk(image, 250), 30.seconds)
+      (svc.widthsOnDisk(image) must contain(400)) and (scaled must beNone)
+    }
+
+    "cache a file exactly at the byte cap as it came" in {
+      val image = commons("Edge", 400, 300)
+      val jpeg = jpegBytes(400, 300)
+      // padded after its end marker to the cap, which a decoder ignores
+      val bytes = Arrays.copyOf(jpeg, 64 * 1024)
+      withFile(bytes) { (port, _) =>
+        val svc = withCap(mkTempDir(), port, "64 KiB")
+        Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds)
+        Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds) // waits for the write
+        (jpeg.length must be_<(64 * 1024)) and (onDisk(svc, image, 400).exists(same(_, bytes)) must beTrue)
+      }
+    }
+
+    "cache a GIF and a WebP as they came, each its type by its first bytes" in {
+      val gif = {
+        val out = new ByteArrayOutputStream()
+        ImageIO.write(new BufferedImage(400, 300, BufferedImage.TYPE_BYTE_INDEXED), "gif", out)
+        out.toByteArray
+      }
+      // a lossless WebP 1 × 1: nothing here decodes a WebP, so it is kept as it came, unscaled
+      val webp = Base64.getDecoder.decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
+      forall(Seq(("Anim", "gif", gif, "image/gif"), ("Pic", "webp", webp, "image/webp"))) {
+        case (name, ext, bytes, mime) =>
+          val image = commons(name, 400, 300, ext)
+          withFile(bytes) { (port, _) =>
+            val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+            val answer = Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds)
+            Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds) // waits for the write
+            (same(answer, bytes) must beTrue) and (onDisk(svc, image, 400).exists(same(_, bytes)) must beTrue) and
+              (svc.fileIfCached(image, 400).flatMap(LocalImageCacheService.imageTypeOf) must beSome(mime))
+          }
+      }
+    }
+
+    "not pass on as Wikimedia sent it a file of another type than the proxy serves (the large view's 1280)" in {
+      val image = commons("Page", 400, 300)
+      withFile("<html><script>alert(1)</script></html>".getBytes("UTF-8")) { (port, _) =>
+        val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+        Try(Await.result(svc.fetchAndCacheAll(image, 1280), 30.seconds)) must beFailedTry
       }
     }
   }
