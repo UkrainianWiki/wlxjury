@@ -87,7 +87,7 @@ class RoundFrameSpec extends ScopedAppDbSpec {
         // Matching files: the grey panel around the tiles on its In the round and Deleted tabs only
         def files(tab: String) = page(app, t.c.admin, s"/admin/rounds/$id/files?tab=$tab")
         val panels =
-          Seq("in", "deleted", "dq").map(tab => tab -> files(tab).select(".wlx-image-panel #gallery").size).toMap
+          Seq("in", "deleted", "dq").map(tab => tab -> files(tab).select(".wlx-image-panel #contest-tiles").size).toMap
         val contestFiles = page(app, t.c.admin, s"/contest/${t.c.id}/files")
         // a preview: the frame without the bar and the help line, its own name its h2
         val preview = page(app, t.c.admin, s"/admin/rounds/$id/source/preview/${previewJob(t.c, t.open)}")
