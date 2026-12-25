@@ -972,7 +972,9 @@ a:has(> .btn) { text-decoration: none; }
     justify-content: center;
     align-items: center;
     position: relative;
-    width: calc(100% - var(--wlx-caption-room));
+    /* the tile less the caption's room; where a narrow window shrinks the tile below the caption's least width (the
+       caption then wraps), at least the image's width at the base row, or the tile's, never nothing */
+    width: max(min(100%, var(--r) * 200px), calc(100% - var(--wlx-caption-room)));
     margin-inline: auto;
     aspect-ratio: var(--r);
     overflow: hidden;
