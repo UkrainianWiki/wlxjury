@@ -486,10 +486,11 @@ and their tests stay until G-6 removes them.
 
 ## 9. Where the code doesn't follow these yet (for triage)
 
-- **U1 (testing §6.1):** `ui_checks.py`'s `SIGNATURE_JS` reads the binary round's buttons by
-  `.btn-success[data-vote-url]` / `.btn-danger[data-vote-url]`, so a restyled button breaks the
+- **U1 (testing §6.1):** `ui_checks.py`'s `SIGNATURE_JS` reads the large view's binary round
+  buttons by `.btn-success[data-vote-url]` / `.btn-danger[data-vote-url]`, so a restyled button breaks the
   check; a `data-vote` value would not. Left as it is: the browser tests' copy of the check
-  (`voting.spec.js`) finds the buttons by role and name ("Select image", "Reject image"), and
+  (`voting.spec.js`) finds the large view's buttons by role and name ("Select image", "Reject image";
+  a gallery tile's ✓ and ✗ are named for the vote, "Selected" and "Rejected", the own-gallery plan §3.1), and
   `--checks` may be dropped once the browser tests have run in CI for a while.
 - **U2 (2.1):** `style-src 'unsafe-inline'` stays (secure-coding §5 exceptions, P3); inline `style`
   attributes remain in `contestFiles`, `pageLinks`, `round/edit/imageFiltering` and
@@ -524,8 +525,8 @@ Found while writing the juror guide (2026-11-03, confirmed in its review); none 
   the focus (`tile-votes.js`), but sit in the tile's overlay at opacity 0 until hovered, so the
   keyboard focus can't be seen (WCAG 2.4.7). Fixed (2026-12-25, the own-gallery plan's G-3): a
   binary round's tile's ✓ and ✗ are buttons after the tile's link, shown while the tile has the
-  focus within it (main.css `.wlx-tile-over:focus-within`) and always on a touch screen
-  (`voting.spec.js`, "take the focus after its link").
+  focus within it (main.css `.wlx-tile-over:focus-within`) and always on a device with a touch screen
+  (`voting.spec.js`, "take the focus after its link", and the touch tests beside it).
 - **U12 (1), low: "No round configured yet" wording.** `no.round.yet` also shows when the
   juror's rounds are stopped, paused for them or being distributed, not only before any round is
   configured.
@@ -543,12 +544,11 @@ Found while writing the juror guide (2026-11-03, confirmed in its review); none 
   contests only for directly choosable accounts; one that needs its password or a mailed link
   shows "No contests" even when it has some.
 
-Found by the browser tests (2026-11-04; testing §10). None of U3–U17 is checked by them yet:
+Found by the browser tests (2026-11-04; testing §10). None of U3–U17 but U11 is checked by them yet:
 they press Space, Delete and digits, not Page Up/Down or Home/End, and not on a Mac (U3, U5,
 U7); the fixture has no comments-only or half-star round and no deleted file (U4, U6, U9); axe
-doesn't check that the focus is visible, and `voting.spec.js` clicks the binary thumb without
-looking at its focus (U11: a check of the focused thumb's opacity would catch it); U12–U17 are
-texts, for view specs. Each can get a browser test with its fix.
+doesn't check that the focus is visible (U11's fix has its own test in `voting.spec.js`: a tile's
+✓ and ✗ shown with the focus); U12–U17 are texts, for view specs. Each can get a browser test with its fix.
 
 - **U18 (4.3, testing §10):** the large view's and the contest file's side sections can show
   their default states for a frame before the column's restore script runs: the browser tests'
