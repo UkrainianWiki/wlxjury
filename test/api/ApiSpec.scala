@@ -4,7 +4,7 @@ import controllers.Secured
 import controllers.Theme
 import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
+import org.intracer.wmua.{ContestJury, ThumbSizes}
 import play.api.Application
 import play.api.libs.json.{JsNull, JsObject}
 import play.api.libs.json.{JsValue, Json}
@@ -268,6 +268,8 @@ class ApiSpec extends AppDbSpec with JsonFormat with SerialGroup {
         createdId must not(beSome(w.ten.getId))
         ContestJuryJdbc.findById(w.ten.getId).map(_.name) === Some(w.ten.name)
         ContestJuryJdbc.findById(createdId.get).map(_.name) === Some(w.newContest.name)
+        // at Wikimedia's own thumbnail widths (the own-gallery plan's Q10, services.ContestService)
+        ContestJuryJdbc.storedThumbSizes(createdId.get) === ThumbSizes.Standard
 
         val updated = send(app,
           Req(PUT, "/api/contests", Some(Json.toJson(ContestJury(w.twenty.id, "renamed", 2026, "Ukraine", images = None)))),
