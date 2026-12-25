@@ -10,7 +10,7 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs.{Job, JobById, JobError, JobJdbc, JobScheduler, JobStatus}
 import services.{GalleryService, RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -25,7 +25,7 @@ import scala.util.Try
   * [[RoundDistributionJobLockSpec]]'s; a job in the background here is run by its id ([[JobById]]), so no example
   * polls every job.
   */
-class RoundDistributionJobSpec extends DbSpec with RoundDistributionJobFixture {
+class RoundDistributionJobSpec extends ScopedDbSpec with RoundDistributionJobFixture {
 
   /** A scheduler in the background mode that is never started: its jobs stay queued until the example runs them by
     * their ids ([[JobById]]), and it polls no job.

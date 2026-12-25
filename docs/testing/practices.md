@@ -1182,6 +1182,20 @@ are the round's (`RoundImageInvariants.violations(r)`, not `all()`; the criteria
 entry of `RoundFreezes.allLeftFrozen()`), and so is the quorum's recount. `HandlerLocksSpec` stays whole: each of its
 examples waits on a lock.
 
+**Converted** (package 4, `distribution-package`, the test plan of 2026-12-23, §2): the 14 `DbSpec` specs of
+`services.distribution` and `services.distribution.source`, on `ScopedDbSpec`: `RoundMembershipHandlerSpec`,
+`RoundDistributionJobSpec`, `RoundRedistributionFiltersSpec`, `RoundConflictsHandlerSpec`, `RoundReviewFlowSpec`,
+`SourcePreviewSpec`, `CoiRoundSpec`, `CommonsCategoryIntakeSpec`, `ExcludeRoundsSpec`, `RoundReviewJurorsReapplySpec`,
+`SourcePreviewListSpec`, `PreviousRoundsMergeSpec`, `CategoryClauseSpec`, `ListReasonsSpec`. Their rows were the
+example's own already, for the specs in flight beside them (database-assigned ids, `ExamplePages`' page ids, titles and
+wiki names; jobs, change log entries, votes and invariants read by the round or the contest), and their examples with
+another transaction at once were apart (`RoundMembershipHandlerLockSpec`, `RoundDistributionJobLockSpec`). What was left
+was the spec's own state, shared by its examples at once: `RoundReviewFlowSpec`'s counter of legacy round numbers (a
+`Unique.next()` each now) and `RoundConflictsHandlerSpec`'s list of the examples' schedulers, stopped after each example
+(inline schedulers, never started, whose `stop` does nothing: dropped, since one example's `after` would stop another's).
+`SourcePreviewSpec`'s handlers and scheduler stay the spec's: inline, they keep a job's state by its id, and the example
+that fakes a category's files builds handlers of its own (a handler caches a category's files by its name).
+
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
 voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,

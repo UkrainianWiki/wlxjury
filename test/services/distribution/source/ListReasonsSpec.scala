@@ -8,7 +8,7 @@ import scalikejdbc._
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -16,9 +16,10 @@ import testkit.Unique
 /** Why a listed file is not eligible (fix/file-list-reasons, V124): the list step records, beside the disposition
   * `ineligible`, the first rule the file fails in `FilterReason.Order` (a conflict of interest, a round left out, then
   * the round's filters), in a fill's version and in a source preview's proposed one; the files the fill takes are the
-  * eligible ones, as before. Jobs run inline; truncation, not AutoRollback.
+  * eligible ones, as before.
+  * Jobs run inline; committed, not rolled back, each example on rows of its own (its examples at once).
   */
-class ListReasonsSpec extends DbSpec {
+class ListReasonsSpec extends ScopedDbSpec {
 
   private val Large = (3000, 2000) // 6 Mpx
   private val Small = (1000, 800) // 0.8 Mpx

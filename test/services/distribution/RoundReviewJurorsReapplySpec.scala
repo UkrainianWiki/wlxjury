@@ -7,7 +7,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -20,9 +20,10 @@ import java.util.concurrent.atomic.AtomicInteger
   * "Re-apply filters": the round's `fill` files no longer passing deleted (D16, never with a vote),
   * new matches added, list and disqualified rows kept and never re-added, a top-N ranked again with
   * the disqualified skipped (D17), the round still in review, and a distribute after it giving the
-  * same votes as one pass with the final filters. Jobs run inline; truncation, not AutoRollback.
+  * same votes as one pass with the final filters.
+  * Jobs run inline; committed, not rolled back, each example on rows of its own (its examples at once).
   */
-class RoundReviewJurorsReapplySpec extends DbSpec {
+class RoundReviewJurorsReapplySpec extends ScopedDbSpec {
 
   /** Files i of `indexes`, of their own: files 1-4 small (0.8 Mpx), 5-8 large (6 Mpx); their page ids ascending in the
     * order given and above those of the files made before ([[Unique.pageIds]]).

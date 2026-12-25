@@ -7,12 +7,12 @@ import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.{BinaryOrder, ContestJury, Image}
 import services.TestRoundServices
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 
 /** Saved filters must choose the same files on creation, count and redistribution. */
-class RoundRedistributionFiltersSpec extends DbSpec {
+class RoundRedistributionFiltersSpec extends ScopedDbSpec {
 
   private def images(ids: Range.Inclusive)(implicit p: ExamplePages): Seq[Image] = ids.map { id =>
     Image(p(id.toLong), p.title(id.toLong), None, None,

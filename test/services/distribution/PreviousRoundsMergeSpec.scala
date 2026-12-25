@@ -6,7 +6,7 @@ import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{AverageRule, BinaryOrder, ContestJury, Image, RejectedMode}
 import scalikejdbc._
 import services.TestRoundServices
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -23,7 +23,7 @@ import testkit.Unique
   *     it should also qualify from two"); a top-N ranks it by its best round. Parallel juries
   *     (disjoint files, different juror counts and rules) are then each scored in their own round.
   */
-class PreviousRoundsMergeSpec extends DbSpec {
+class PreviousRoundsMergeSpec extends ScopedDbSpec {
 
   private val di = new DistributeImages(ImageJdbc)
 

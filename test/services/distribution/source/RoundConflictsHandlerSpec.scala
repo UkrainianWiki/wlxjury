@@ -5,15 +5,14 @@ package source
 import ch.qos.logback.classic.Level
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.specification.AfterEach
 import play.api.Configuration
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
 import testkit.LogCapture
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -31,13 +30,10 @@ import scala.collection.mutable
   * inline, on the example's thread, whose log lines a capture takes (`LogCapture.onThread`); each example's contest,
   * round and files are its own.
   */
-class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
+class RoundConflictsHandlerSpec extends ScopedDbSpec {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
-
-  private val schedulers = mutable.Buffer.empty[JobScheduler]
-  override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
 
   import RoundConflictsHandler.Action
 
@@ -85,7 +81,6 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     val distribution: RoundDistributionHandler = TestRoundServices.handler()
     val handler = new TestConflicts(Configuration("jobs.roundConflicts.chunkFiles" -> window))
     val scheduler: JobScheduler = TestRoundServices.inlineScheduler(distribution, handler)
-    schedulers += scheduler
     val rounds = new RoundService(Round, scheduler, distribution, PoolTxRunner)
 
     implicit val contest: ContestJury = newContest()
