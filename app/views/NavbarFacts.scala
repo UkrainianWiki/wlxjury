@@ -1,7 +1,8 @@
 package views
 
 import controllers.RoundList
-import db.scalikejdbc.{MonumentJdbc, PoolTxRunner, Round, User}
+import db.scalikejdbc.{MonumentJdbc, PoolTxRunner, Round, RoundCriterion, User}
+import org.intracer.wmua.Criterion
 import services.GalleryService
 import services.RoundLineage.Lineage
 
@@ -27,6 +28,9 @@ import services.RoundLineage.Lineage
   *   whether the contest has a round, for the Pages menu's Statistics where the page's rounds have none of it
   * @param monumentListed
   *   whether a monument list has a row of the list's monument filter, which the monument chip links
+  * @param criterion
+  *   the criterion of the page's round where it has one alone (a round of one criterion, rated as a rated round:
+  *   [[db.scalikejdbc.Round.singleCriterion]]), named beside the round's name (the own-gallery plan's §3.1)
   */
 final case class NavbarFacts(
     othersVotesVisible: Boolean = false,
@@ -35,7 +39,8 @@ final case class NavbarFacts(
     ownVotesOnlyRounds: Set[Long] = Set.empty,
     roundJurors: Seq[User] = Nil,
     contestHasRound: Boolean = false,
-    monumentListed: Boolean = false)
+    monumentListed: Boolean = false,
+    criterion: Option[Criterion] = None)
 
 object NavbarFacts {
 
@@ -79,11 +84,18 @@ object NavbarFacts {
       // the contest of the Pages menu's Statistics, where the page's rounds have none of it
       val statsContest = contestId.filter(c =>
         !statOfRound && user.canViewContestStats(c) && !rounds.exists(_.contestId == c))
+      // a round with criteria, not two or more as the page read them (Round.criterionIds, read only by the galleries
+      // and the large view: elsewhere empty), whose criterion the bar may name: beside the round's name (navbar's
+      // filterGroup: for one who neither sees its organiser info nor has another round), or beside the round menu
+      // (the juror's bar's, or the organisers' bar's once its others' votes are read below)
+      val criteriaRound = selectedRound.filter(r => r.hasCriteria && r.criterionIds.sizeIs <= 1)
+      val roundNamed = criteriaRound.exists(r => !(user.canViewOrgInfo(r) || rounds.size > 1))
+      val criterionMay = roundNamed || jurorMenu || staffMay.isDefined
       // the navbar's reads in one read, after the page's own, and only where a fact shown needs the database
       val needsRead = staffMay.isDefined || (jurorMenu && !user.id.contains(shownViewer)) || monumentId.isDefined ||
-        lineageMay || statsContest.isDefined
-      val (others, jurorRounds, ownVotesOnlyRounds, roundJurors, monumentListed, lineage, contestHasRound) =
-        if (!needsRead) (false, Set.empty[Long], Set.empty[Long], Seq.empty[User], false, None, false)
+        lineageMay || statsContest.isDefined || (criteriaRound.isDefined && criterionMay)
+      val (others, jurorRounds, ownVotesOnlyRounds, roundJurors, monumentListed, lineage, contestHasRound, criterion) =
+        if (!needsRead) (false, Set.empty[Long], Set.empty[Long], Seq.empty[User], false, None, false, None)
         else PoolTxRunner.read { implicit s =>
           val others = staffMay.exists(GalleryService.othersVotesVisible(user, _))
           val roundMenu = others || jurorMenu
@@ -96,7 +108,12 @@ object NavbarFacts {
             if (others) selectedRound.toSeq.flatMap(r => User.findRoundJurorsToView(r.getId)) else Seq.empty[User],
             monumentId.exists(id => MonumentJdbc.find(id).isDefined),
             if (roundMenu && lineageMay) TrackChip.menuLineage(user, selectedRound, rounds) else None,
-            statsContest.exists(Round.countByContest(_) > 0))
+            statsContest.exists(Round.countByContest(_) > 0),
+            criteriaRound.filter(_ => roundNamed || roundMenu).flatMap(r =>
+              RoundCriterion.ofRound(r.getId) match {
+                case Seq(only) => Some(only)
+                case _         => None
+              }))
         }
       NavbarFacts(
         othersVotesVisible = others,
@@ -105,7 +122,8 @@ object NavbarFacts {
         ownVotesOnlyRounds = ownVotesOnlyRounds,
         roundJurors = roundJurors,
         contestHasRound = contestHasRound,
-        monumentListed = monumentListed
+        monumentListed = monumentListed,
+        criterion = criterion
       )
     }
 }

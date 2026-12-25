@@ -186,7 +186,7 @@ test.describe(() => {
 });
 
 // A round of one criterion is rated as a rated round (the maintainer's decisions of 2026-11-20):
-// its juror's gallery names the criterion once, above the files, and has stars under each file,
+// its juror's gallery names the criterion once, in the top bar, and has stars under each file,
 // which rate the criterion; the large view shows the stored rate on the criterion's stars. This
 // engine's juror of the fixture's round of its own (UiShotsServer oneCriterion): a vote of a
 // rate other than the file's current one, so a rerun on the same server changes it too.
@@ -198,7 +198,8 @@ test.describe('a round of one criterion', () => {
     const page = await context.newPage();
     await signIn(page, juror);
     await page.goto(`/byrate/round/${roundId}/user/${juror.id}/page/1`);
-    await expect(page.locator('.wlx-single-criterion')).toHaveText('Rate: Scientific value');
+    // named once, in the top bar beside the round's name (the own-gallery plan's §3.1)
+    await expect(page.locator('nav .wlx-round-criterion')).toHaveText('Rate: Scientific value');
     await expect(page.getByText('Scientific value')).toHaveCount(1);
     const first = page.locator('.wlx-tile').first();
     const stars = first.locator('.rank-line .wlx-tile-stars');
@@ -220,6 +221,38 @@ test.describe('a round of one criterion', () => {
     await page.goto(`/large/round/${roundId}/user/${juror.id}/pageid/${pageId}`);
     await expect(page.locator('.wlx-criterion-name')).toHaveText('Scientific value');
     await expect(page.locator('#rate-number1')).toHaveText(String(rate));
+    await context.close(); // also closed by the fixture
+  });
+
+  // A catalogue name may be 255 characters long (CriterionJdbc): on a phone it is cut with an
+  // ellipsis, whole in its title, and stays within the bar, clear of the account menus. The
+  // fixture's name is short, so the page gets a long one in place of it.
+  test('a long criterion name is cut on a phone, whole in its title, clear of the account menus', { tag: '@J-23' }, async ({ contextAs, fixture }) => {
+    test.skip(!fixture.oneCriterion, 'no round of one criterion in the guides\' screenshot mode');
+    const { roundId, juror } = fixture.oneCriterion;
+    const context = await contextAs(null, { viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await signIn(page, juror);
+    await page.goto(`/byrate/round/${roundId}/user/${juror.id}/page/1`);
+    const named = page.locator('nav .wlx-round-criterion');
+    await expect(named).toHaveAttribute('title', 'Rate: Scientific value');
+    const long = "Rate: Історична та архітектурна цінність пам'ятки";
+    await named.evaluate((el, text) => {
+      el.title = text;
+      (el.querySelector('.wlx-truncate') ?? el).textContent = text;
+    }, long);
+    await expect(named).toHaveAttribute('title', long);
+    // within the window and clear of the account menus
+    const box = await named.boundingBox();
+    const width = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(box.x + box.width, 'within the window').toBeLessThanOrEqual(width);
+    const account = await page.locator('nav .container-fluid > .navbar-nav').last().boundingBox();
+    const apart = box.x + box.width <= account.x || box.y + box.height <= account.y || account.y + account.height <= box.y;
+    expect(apart, `the name ${JSON.stringify(box)} clear of the account menus ${JSON.stringify(account)}`).toBe(true);
+    // cut with an ellipsis
+    const text = named.locator('.wlx-truncate');
+    const cut = await text.evaluate((el) => ({ overflow: el.scrollWidth > el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+    expect(cut).toEqual({ overflow: true, ellipsis: 'ellipsis' });
     await context.close(); // also closed by the fixture
   });
 });

@@ -106,9 +106,9 @@ number. Click the stars of each criterion.
 The view stays on the file while you rate its criteria. Go to the next file yourself with the
 buttons or the Down key.
 
-A round with one criterion is rated like any rated round. The gallery names the criterion at its
-top ("Rate: …") and has stars under each file. The large view shows the criterion's name above its
-stars, the digit keys rate it, and a vote moves on to the next file.
+A round with one criterion is rated like any rated round. The top bar names the criterion beside
+the round's name ("Rate: …"), and the gallery has stars under each file. The large view shows the
+criterion's name above its stars, the digit keys rate it, and a vote moves on to the next file.
 
 <a id="j-keyboard"></a>
 ## Keyboard shortcuts in the large view

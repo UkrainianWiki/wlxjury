@@ -41,7 +41,7 @@
         }
         @rankChips(file)
     </div>
-    @* a round of one criterion names it once, above the list, never on a file *@
+    @* a round of one criterion names it once, in the bar beside the round's name (navbar roundCriterion), never on a file *@
     @if(criteria.nonEmpty && !list.round.singleCriterion) {
         @criteriaAverages(criteria.of(file.pageId))
     }

@@ -89,6 +89,20 @@
     }
     }
     }
+    @roundCriterion
+}
+
+@* A round of one criterion (Round.singleCriterion: rated as a rated round, its stars that criterion's): the
+   criterion named beside the round's name, its menu or its text, never on a tile nor above the tiles (the own-gallery
+   plan's §3.1, decided 2026-11-20); the large view names it above its stars *@
+@roundCriterion = {
+    @* a long name (the catalogue's, up to 255 characters) cut with an ellipsis, whole in the title, as the round
+       menu's current round (wlx-truncate, main.css) *@
+    @for(c <- facts.criterion) {
+    @defining(Messages("criteria.single", c.name)) { text =>
+    <li class="nav-item"><span class="navbar-text ms-2 wlx-round-criterion" title="@text"><span class="wlx-truncate">@text</span></span></li>
+    }
+    }
 }
 
 @* A comments-only round: no Votes menu (its "All" always equals "Unrated", and nothing is
@@ -530,6 +544,7 @@
     @defining(shownList(round)) { l =>
         @if(!(user.canViewOrgInfo(round) || rounds.size > 1)) {
             <li class="nav-item"><span class="navbar-text ms-2">@Messages(round.description)</span></li>
+            @roundCriterion
         }
 
         @if(jurorBar(round)) {
