@@ -3,7 +3,7 @@ package gallery.image
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.specification.{AfterAll, BeforeEach}
+import org.specs2.specification.AfterAll
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
@@ -23,11 +23,11 @@ import scala.concurrent.duration._
   * ([[CommonsFileCheck]]) whether the file was renamed or deleted. Wikimedia is a local
   * server ([[FakeWikimedia]]); Commons is a fake.
   */
-class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll with BeforeEach {
+class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
   // the example's file names (`Gone_<n>`): the proxy finds a stored file by its title, and by a title it had
   // before a rename, among every file, so each example's are its own beside other examples and specs
   @volatile private var tag = 0L
-  override protected def before: Any = tag = Unique.next()
+  override protected def before: Any = { super.before; tag = Unique.next() }
 
   /** The example's file `name` (underscores, as a url has it): `<name>_<n>`. FakeWikimedia answers by its prefix. */
   private def n(name: String): String = s"${name}_$tag"
