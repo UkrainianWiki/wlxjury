@@ -1852,7 +1852,7 @@ meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b
   windowing library with our own windowing (§3.6).
 - **Q17.** Instead of a whole-tile zoom or magnifier, G-3's mock-ups try bigger Yes/No vote
   areas on tiles (the maintainer's idea; not decided beyond the mock-ups) (§3.1). **Mock-ups made
-  2026-12-25 in #NNN** (`browser-test/mockups/vote-areas.mjs`, stylesheets laid over G-3's tile by the script only,
+  2026-12-25 in #627** (`browser-test/mockups/vote-areas.mjs`, stylesheets laid over G-3's tile by the script only,
   nothing shipped): G-3 as built (the large view's buttons, a quarter of the way down), the same at 44 px, the image's
   lower half in two, a bar along its lower edge, and its left and right quarters, each on a 1280 px desktop (pointed
   at) and a 390 px touch screen, in the docs photos. For the maintainer to choose; until then G-3's stays.
