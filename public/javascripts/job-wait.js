@@ -33,6 +33,10 @@
   var MIN_POLL_MS = 250;
   var MAX_POLL_MS = 60000;
 
+  // the first poll, soon after the page's load: at the floor of pollMs, as no answer has given the server's
+  // interval yet (the job may have ended since the page was rendered); from the first answer on, its pollMs
+  var FIRST_POLL_MS = MIN_POLL_MS;
+
   function active(status) {
     return status === 'queued' || status === 'running';
   }
@@ -121,7 +125,7 @@
           });
       }
 
-      setTimeout(update, INTERVAL);
+      setTimeout(update, FIRST_POLL_MS);
     }
 
     apply();
@@ -134,7 +138,7 @@
 
   if (typeof module !== 'undefined') {
     // Jest (javascript-test/job-wait.test.js): init on its own document
-    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, UNSURE_AFTER: UNSURE_AFTER, MIN_POLL_MS: MIN_POLL_MS, MAX_POLL_MS: MAX_POLL_MS, nextPoll: nextPoll };
+    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, UNSURE_AFTER: UNSURE_AFTER, MIN_POLL_MS: MIN_POLL_MS, MAX_POLL_MS: MAX_POLL_MS, FIRST_POLL_MS: FIRST_POLL_MS, nextPoll: nextPoll };
   } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

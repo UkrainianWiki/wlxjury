@@ -61,8 +61,9 @@ a form marked `data-submit-once` is sent once (`submit-once.js`) (secure-coding 
 queued or running job holds what the button starts (read by the job's dedupe key,
 `JobJdbc.activeByDedupeKey`, not from "the latest job" of the page), the page renders the button
 `disabled` with `aria-describedby` naming the reason beside it (`snippets.jobWait`), and
-`job-wait.js` polls that job (as `job-status.js` and `round-form-wait.js` do: again after the `pollMs` of each
-answer, `jobs.statusPollInterval`, 3 s; a `pollMs` below 250 ms or above 60 s, which `setTimeout` could
+`job-wait.js` polls that job (as `job-status.js` and `round-form-wait.js` do: first soon after the page's load,
+`job-status.js` at once and the two others at 250 ms, the floor of `pollMs`, never after a script's own 3 s; then
+again after the `pollMs` of each answer, `jobs.statusPollInterval`, 3 s; a `pollMs` below 250 ms or above 60 s, which `setTimeout` could
 overflow, leaves a script at its own 3 s, and the app refuses to start with such a setting) and gives the button back when it has ended in any way (done, failed,
 cancelled), without a reload. What was typed is kept after a failed or cancelled job; after a job
 that ends done the files page is loaded again by `job-status.js`, to show the import's counts, and
