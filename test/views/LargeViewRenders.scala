@@ -34,7 +34,11 @@ object LargeViewRenders {
 
   /** Rated 1..10 in half stars: five stars, a rate of 7 drawn as 3.5. */
   val halfStarRound: Round = ratedRound.copy(rates = Round.ratesById(10), halfStar = true)
-  val criteriaRound: Round = ratedRound.copy(hasCriteria = true)
+
+  /** A round of two criteria ([[roundCriteria]]), their ids read as the galleries and the large view read them, so the
+    * navbar reads nothing for it (`NavbarFacts.load` reads the criterion of a round of at most one): no database.
+    */
+  val criteriaRound: Round = ratedRound.copy(hasCriteria = true, criterionIds = Seq(1L, 2L))
 
   /** [[criteriaRound]]'s criteria: keys without a message, so shown by their fallback names. */
   val roundCriteria: Seq[Criterion] = Seq(

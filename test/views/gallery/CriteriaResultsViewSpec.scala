@@ -22,9 +22,9 @@ class CriteriaResultsViewSpec extends AppSpec {
 
   private val juror = LargeViewRenders.juror
 
-  /** 2 criteria of 10 stars. */
+  /** 2 criteria of 10 stars, their ids read as the galleries read them (no navbar read: no database). */
   private val round: Round = LargeViewRenders.ratedRound.copy(rates = Round.ratesById(10), hasCriteria = true,
-    criteriaCount = 2)
+    criteriaCount = 2, criterionIds = Seq(1L, 2L))
   private val xss = "<script>alert(1)</script><img src=x onerror=alert(2)>"
   private val quality = Criterion(1, "criterion.test.quality", "Quality")
   private val hostile = Criterion(2, "criterion.custom.2", xss)
