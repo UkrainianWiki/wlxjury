@@ -163,6 +163,20 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
       }
     }
 
+    "refuse a choice the form doesn't offer by its message, the value not shown, queueing nothing" in {
+      val commons = new FakeCommonsSource(Seq(file), names = names)
+      withCommons(commons) { implicit app =>
+        val (contest, admin) = fixture()
+        val name = "Wiki Loves Monuments 2026 in Nepal"
+        val refused = send(app, contest, admin, "source" -> name, "sourceAs" -> "forged-choice", "sourceFor" -> name)
+        status(refused) === BAD_REQUEST
+        val page = contentAsString(refused)
+        page must contain("The choice sent was neither the category nor the page, so nothing was started.")
+        page must not(contain("forged-choice"))
+        jobs(contest) === 0
+      }
+    }
+
     "refuse a name Commons has neither as a page nor as a category, queueing nothing" in {
       val commons = new FakeCommonsSource(Seq(file), names = names)
       withCommons(commons) { implicit app =>

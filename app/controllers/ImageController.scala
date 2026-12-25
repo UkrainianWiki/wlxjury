@@ -142,6 +142,9 @@ class ImageController @Inject() (
                     case ImageController.Checked(checked) => startImport(contest, checked, list, action, user)
                     case ImageController.NoSuchName(name) =>
                       BadRequest(page(filled.withGlobalError("import.source.check.neither", name)))
+                    // a forged choice: refused by its key, the sent value never shown
+                    case ImageController.UnknownChoice(_) =>
+                      BadRequest(page(filled.withGlobalError("import.source.check.choice")))
                     // a question for the admin: which one, or send again (not a 503, which the
                     // proxy's maintenance page and monitoring read as the app's own outage)
                     case check: ImageController.SourceCheck => Ok(page(filled, Some(check)))
@@ -460,8 +463,10 @@ object ImageController {
     * without a pasted list), which `probe` asks Commons about (the trimmed name, and whether to count the
     * page's files: not once a choice is made, as the counts aren't shown again) on every send. The form's
     * choice (`sourceAs` for `sourceFor`, the same name) counts only when Commons still has both: a forged or
-    * stale one never picks something that isn't there, and never skips the check. A failed probe: Commons
-    * couldn't be reached ([[Unreachable]]).
+    * stale one never picks something that isn't there, and never skips the check. A choice for the name that is
+    * neither [[AsPage]] nor [[AsCategory]] (a forged send: the form offers only those) is refused before Commons
+    * is asked ([[UnknownChoice]]), as it would otherwise skip counting the page's files and show the choice
+    * without them. A failed probe: Commons couldn't be reached ([[Unreachable]]).
     */
   def sourceOutcome(source: String, list: String, action: String, sourceAs: Option[String],
       sourceFor: Option[String])(probe: (String, Boolean) => Try[NameProbe]): SourceOutcome = {
@@ -470,7 +475,8 @@ object ImageController {
     if (!readsSource || !SourceName.prefixless(name)) Checked(source)
     else {
       val chosen = sourceAs.filter(_ => sourceFor.map(_.trim).contains(name))
-      probe(name, chosen.isEmpty) match {
+      if (chosen.exists(c => c != AsPage && c != AsCategory)) UnknownChoice(name)
+      else probe(name, chosen.isEmpty) match {
         case Failure(_)     => Unreachable(name)
         case Success(found) =>
           (found.page, found.category) match {
@@ -494,6 +500,9 @@ object ImageController {
 
   /** Neither a page nor a category of that name on Commons: refused. */
   final case class NoSuchName(name: String) extends SourceOutcome
+
+  /** A choice of page or category that the form doesn't offer, sent for the name: refused, Commons not asked. */
+  final case class UnknownChoice(name: String) extends SourceOutcome
 
   /** What the files page shows with the form for a name it couldn't take as it is. */
   sealed trait SourceCheck extends SourceOutcome {

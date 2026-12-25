@@ -1,7 +1,7 @@
 package controllers
 package contest.imports
 
-import controllers.ImageController.{BothExist, Checked, NoSuchName, SourceOutcome, Unreachable}
+import controllers.ImageController.{BothExist, Checked, NoSuchName, SourceOutcome, UnknownChoice, Unreachable}
 import org.specs2.mutable.Specification
 import services.imports.NameProbe
 
@@ -140,6 +140,12 @@ class ImportSourceCheckUnitSpec extends Specification {
           Checked("Only a page")) and
         (check("Wiki Loves Mistakes", sourceAs = Some("page"), sourceFor = Some("Wiki Loves Mistakes"))._1 ===
           NoSuchName("Wiki Loves Mistakes"))
+    }
+
+    "be refused, Commons not asked, when it is neither the page nor the category" in {
+      (check("Both", sourceAs = Some("both"), sourceFor = Some("Both")) === (UnknownChoice("Both") -> Nil)) and
+        (check(" Only a page ", sourceAs = Some("Page"), sourceFor = Some("Only a page")) ===
+          (UnknownChoice("Only a page") -> Nil))
     }
 
     "never skip the check" in {
