@@ -29,7 +29,8 @@ For every change with tests, and every change that should have them. Each line p
   for the maintainer's decision (§1.6).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
   app commits (§2.1), beside the rows of the examples before it: it reads and asserts on its own rows
-  (its contest, rounds, accounts, page ids), a negative scoped by every value the request carried;
+  (its contest, rounds, accounts, page ids), read by them in the statement (`findAllBy`, a `WHERE`), never
+  every row of a shared table mapped and filtered after, a negative scoped by every value the request carried;
   a spec whose point is the whole table mixes in `CleanTablesEachExample` with its reason (§2.1a). A value
   with a unique key (a token hash, a title, a root's wiki account) is the example's own (`Unique`), and the
   affected specs passed once reversed and once shuffled (`-Dwlxjury.test.order`, §8.5).

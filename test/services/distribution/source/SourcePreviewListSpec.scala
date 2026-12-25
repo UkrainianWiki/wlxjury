@@ -11,7 +11,7 @@ import services.imports.CommonsSource
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -23,9 +23,10 @@ import java.util.concurrent.atomic.AtomicInteger
   * §3 "List version, V120" and §8's list part): the preview writes a proposed version that is never the round's
   * source, looks it up with the fill's own code and classifies the round's rows as a re-apply of that list would
   * change them (the oracle: a twin round in review); retention of three applied versions and one proposed; Cancel,
-  * failure and Retry. Jobs run inline; truncation, not AutoRollback.
+  * failure and Retry.
+  * Jobs run inline; committed, not rolled back, each example on rows of its own (its examples at once).
   */
-class SourcePreviewListSpec extends DbSpec {
+class SourcePreviewListSpec extends ScopedDbSpec {
 
   import SourcePreview.Category
 

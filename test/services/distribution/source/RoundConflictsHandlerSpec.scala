@@ -5,15 +5,15 @@ package source
 import ch.qos.logback.classic.Level
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
-import org.specs2.specification.AfterEach
+import org.specs2.matcher.MatchResult
 import play.api.Configuration
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
 import testkit.LogCapture
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -31,13 +31,10 @@ import scala.collection.mutable
   * inline, on the example's thread, whose log lines a capture takes (`LogCapture.onThread`); each example's contest,
   * round and files are its own.
   */
-class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
+class RoundConflictsHandlerSpec extends ScopedDbSpec {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
-
-  private val schedulers = mutable.Buffer.empty[JobScheduler]
-  override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
 
   import RoundConflictsHandler.Action
 
@@ -85,7 +82,6 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     val distribution: RoundDistributionHandler = TestRoundServices.handler()
     val handler = new TestConflicts(Configuration("jobs.roundConflicts.chunkFiles" -> window))
     val scheduler: JobScheduler = TestRoundServices.inlineScheduler(distribution, handler)
-    schedulers += scheduler
     val rounds = new RoundService(Round, scheduler, distribution, PoolTxRunner)
 
     implicit val contest: ContestJury = newContest()
@@ -172,6 +168,23 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
 
   private def details(f: Fixture, job: Job): JsObject = f.handler.details(JobJdbc.findById(job.id).get)
 
+  /** The elements a failed [[sameAs]] shows at most, each way. */
+  private val Shown = 5
+
+  /** `actual` is `expected` (two sequences in the same order; a set in any), told on failure by the sizes, the first
+    * few elements each lacks and the first position out of order, never the whole of either: specs2's diff of two
+    * failed sequences of 1,200 files builds an edit matrix of their elements, which ran a test fork's 384m heap out
+    * with three examples at once, and a failed comparison of 2,400 votes prints every one.
+    */
+  private def sameAs[A](actual: Iterable[A], expected: Iterable[A]): MatchResult[Any] = {
+    val (a, e) = (actual.toSeq, expected.toSeq)
+    val inOrder = !(actual.isInstanceOf[Set[_]] || expected.isInstanceOf[Set[_]])
+    val outOfOrder = Option.when(inOrder)(a.zip(e).indexWhere { case (x, y) => x != y }).filter(_ >= 0)
+    (a.size aka "the size" must_=== e.size) and (e.diff(a).take(Shown) aka "missing" must beEmpty) and
+      (a.diff(e).take(Shown) aka "not expected" must beEmpty) and
+      (outOfOrder aka "the first position out of order" must beNone)
+  }
+
   // ── the scenarios ──────────────────────────────────────────────────────────
 
   "a round_conflicts job" should {
@@ -187,11 +200,11 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
         // held by the job in every window: frozen, inactive; stopped after
         (f.handler.during.toSeq === Seq.fill(3)((false, 1))) and (roundState(r) === Stopped) and
-        (withStatus(r, "dq") === f.conflictIds.toSet) and (withStatus(r, "in") === f.otherIds.toSet) and
-        (votes(sqls"vote_aside", r) === before.filter(v => f.isConflict(v._2))) and
-        (votes(sqls"vote", r) === before.filterNot(v => f.isConflict(v._2))) and (criteriaRates(r) === rates) and
+        sameAs(withStatus(r, "dq"), f.conflictIds.toSet) and (withStatus(r, "in") === f.otherIds.toSet) and
+        sameAs(votes(sqls"vote_aside", r), before.filter(v => f.isConflict(v._2))) and
+        sameAs(votes(sqls"vote", r), before.filterNot(v => f.isConflict(v._2))) and sameAs(criteriaRates(r), rates) and
         // one event per file, by the admin who asked
-        (events(r).map(_._2).sorted === f.conflictIds) and (events(r).map(_._1).toSet === Set("disqualify")) and
+        sameAs(events(r).map(_._2).sorted, f.conflictIds) and (events(r).map(_._1).toSet === Set("disqualify")) and
         (RoundImageJdbc.disqualified(r).map(_.by).toSet === Set(f.admin.id)) and
         (st.done === 1200L) and (st.already === 0L) and (st.skipped === 0L) and (st.votesAside === 2400L) and
         (st.frozen must beEmpty) and (st.phase === RoundConflictsHandler.Phase.Done) and
@@ -230,8 +243,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val st = RoundConflictsHandler.stateOf(job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
         (f.handler.during.toSeq === Seq.fill(3)((false, 1))) and (roundState(r) === Stopped) and
-        (votes(sqls"vote", r) === before) and (votes(sqls"vote_aside", r) must beEmpty) and
-        (criteriaRates(r) === rates) and (RoundImageJdbc.byRound(r) === rows) and
+        sameAs(votes(sqls"vote", r), before) and (votes(sqls"vote_aside", r) must beEmpty) and
+        sameAs(criteriaRates(r), rates) and sameAs(RoundImageJdbc.byRound(r), rows) and
         (events(r).count(_._1 == "requalify") === 1200) and
         (events(r).filter(_._1 == "requalify").map(_._2).distinct.size === 1200) and
         (st.done === 1200L) and
@@ -252,14 +265,15 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         LogCapture.onThread.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       // after the crash: the first window's files aside, the others' votes as they were
       val firstFiles = f.conflictIds.take(500).toSet
-      val atCrash = (votes(sqls"vote", r) === votesBefore.filterNot(v => firstFiles(v._2))) and
-        (votes(sqls"vote_aside", r) === votesBefore.filter(v => firstFiles(v._2))) and (criteriaRates(r) === ratesBefore)
+      val atCrash = sameAs(votes(sqls"vote", r), votesBefore.filterNot(v => firstFiles(v._2))) and
+        sameAs(votes(sqls"vote_aside", r), votesBefore.filter(v => firstFiles(v._2))) and
+        sameAs(criteriaRates(r), ratesBefore)
       val st = RoundConflictsHandler.stateOf(failed)
       val firstWindow = f.conflictIds.take(500)
       // the first window's writes and cursor committed, the second's rolled back; the round released, stopped
       val afterCrash =
-        (failed.status, failed.failure.map(_.key), st.cursor, st.done, withStatus(r, "dq"), events(r).size,
-          roundState(r), st.frozen)
+        (failed.status, failed.failure.map(_.key), st.cursor, st.done, events(r).size, roundState(r), st.frozen)
+      val dqAfterCrash = withStatus(r, "dq")
       // released: the round started, a juror votes on a file of the third window, the round stopped again
       val voted = f.conflictIds(1100)
       require(Round.setActiveGuarded(r, active = true))
@@ -269,19 +283,20 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val done = JobJdbc.findById(failed.id).get
       val votedRow = votesBefore.find(v => v._2 == voted && v._3 == f.jurors(1).getId).get
       atCrash and
-        (afterCrash === ((JobStatus.Failed, Some(JobError.CrashedKey), firstWindow.last, 500L, firstWindow.toSet, 500,
-          Stopped, Nil))) and
+        (afterCrash === ((JobStatus.Failed, Some(JobError.CrashedKey), firstWindow.last, 500L, 500, Stopped, Nil))) and
+        sameAs(dqAfterCrash, firstWindow.toSet) and
         // after the Retry: every vote aside with its id, the one cast while released with its new rate; no criteria rate lost
-        (votes(sqls"vote", r) === votesBefore.filterNot(v => f.isConflict(v._2))) and
-        (votes(sqls"vote_aside", r) === (votesBefore.filter(v => f.isConflict(v._2)) - votedRow + votedRow.copy(
-          _4 = 1))) and
-        (criteriaRates(r) === ratesBefore) and
+        sameAs(votes(sqls"vote", r), votesBefore.filterNot(v => f.isConflict(v._2))) and
+        sameAs(votes(sqls"vote_aside", r),
+          votesBefore.filter(v => f.isConflict(v._2)) - votedRow + votedRow.copy(
+            _4 = 1)) and
+        sameAs(criteriaRates(r), ratesBefore) and
         (failLog.map(_.takeWhile(_ != ' ')) === Seq("coi_matched", "coi_job_failed")) and
         (failLog.filterNot(_.startsWith("coi_matched")).forall(IdsAndCounts.matches) must beTrue) and
         (vote must beRight(1)) and (retried must beRight) and (done.status === JobStatus.Done) and
-        (withStatus(r, "dq") === f.conflictIds.toSet) and
+        sameAs(withStatus(r, "dq"), f.conflictIds.toSet) and
         // one event per file: the rolled-back window's none, its files' once, after the Retry
-        (events(r).map(_._2).sorted === f.conflictIds) and
+        sameAs(events(r).map(_._2).sorted, f.conflictIds) and
         // the vote cast while released, moved aside with its file
         (votes(sqls"vote_aside", r).find(v => v._2 == voted && v._3 == f.jurors(1).getId).map(_._4) must beSome(1)) and
         (RoundConflictsHandler.stateOf(done).done === 1200L) and (roundState(r) === Stopped) and
@@ -312,8 +327,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val job = JobJdbc.findById(queued.id).get
       val firstWindow = f.conflictIds.take(500)
       (job.status === JobStatus.Cancelled) and (f.handler.windows.get === 1) and (roundState(r) === Stopped) and
-        (withStatus(r, "dq") === firstWindow.toSet) and
-        (votes(sqls"vote", r) === before.filterNot(v => firstWindow.contains(v._2))) and
+        sameAs(withStatus(r, "dq"), firstWindow.toSet) and
+        sameAs(votes(sqls"vote", r), before.filterNot(v => firstWindow.contains(v._2))) and
         (f.handler.cancelledNote(job) must beSome(
           JobError(RoundConflictsHandler.CancelledDisqualifyKey, Seq("500", "1200")))) and
         (changes(r).map(_._1).filter(_.startsWith("coi")) === Seq(RoundChanges.Path.CoiDisqualify,

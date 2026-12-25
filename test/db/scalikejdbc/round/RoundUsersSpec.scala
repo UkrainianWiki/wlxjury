@@ -2,6 +2,7 @@ package db.scalikejdbc
 package round
 
 import org.intracer.wmua.ContestJury
+import scalikejdbc.sqls
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
@@ -39,8 +40,10 @@ class RoundUsersSpec extends ScopedDbSpec {
       TestData.addRoundUsers(round1, roundUsers)
 
       none and eventually {
-        // the example's rounds' rows: other examples' rows stay (testing practices §2.1a)
-        (RoundUser.findAll().filter(ru => Set(round1.getId, round2.getId).contains(ru.roundId)) === roundUsers) and
+        // the example's rounds' rows, read by them: other examples' rows stay (testing practices §2.1a); in no order
+        // (the join table's mapper reads them by the index the filter takes)
+        (RoundUser.findAllBy(sqls.in(RoundUser.defaultAlias.roundId, Seq(round1.getId, round2.getId))) must
+          containTheSameElementsAs(roundUsers)) and
           // the round's assigned accounts, active or not, read explicitly (the Round mapper joins nothing)
           (User.findRoundJurorsToView(round1.getId).map(_.fullname) ===
             Seq(jurorActive, jurorNonActive, organiser).map(_.fullname))

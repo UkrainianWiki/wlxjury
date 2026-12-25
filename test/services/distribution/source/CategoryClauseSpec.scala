@@ -6,7 +6,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
 import services.TestRoundServices
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 
@@ -21,7 +21,7 @@ import testkit.TestData.addContestFiles
   * category, without a clause), so that a place reading the round's columns instead of the rule's
   * operands fails; and the scenarios after them.
   */
-class CategoryClauseSpec extends DbSpec {
+class CategoryClauseSpec extends ScopedDbSpec {
 
   private val categoryA = Some("Category:A")
   private val categoryB = Some("Category:B")

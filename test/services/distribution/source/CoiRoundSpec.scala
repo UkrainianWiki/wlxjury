@@ -10,8 +10,8 @@ import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
 import services.jobs.NewJob
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
 import testkit.LogCapture
+import testkit.ScopedDbSpec
 import testkit.Statements
 import testkit.TestData
 import testkit.TestData.addContestFiles
@@ -23,7 +23,7 @@ import testkit.Unique
   * [[services.TestConflicts]]) takes them out of a round that has them, keeping their votes aside, until they are
   * requalified.
   */
-class CoiRoundSpec extends DbSpec {
+class CoiRoundSpec extends ScopedDbSpec {
 
   /** The example's wiki accounts ([[ExamplePages.wikiName]]): the board member's (stored as MediaWiki writes it in a
     * link, [[boardLink]]), the juror's, the root user's, the staff member's, and file 8's author's.

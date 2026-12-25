@@ -33,9 +33,11 @@ class FileAuthorSpec extends DbSpec {
     def file(n: Int, text: String, uploaders: String*): FakeFile =
       FakeFile(image(n), text = Some(text), uploaders = uploaders)
 
-    /** The files' stored authors, by their numbers. */
+    /** The files' stored authors, by their numbers: read by their page ids, as another spec's file may have no width,
+      * which the mapper can't read (testing practices §2.1a).
+      */
     def authors: Map[Long, Option[String]] =
-      ImageJdbc.findAll().collect { case i if numbers.contains(i.pageId) => numbers(i.pageId) -> i.author }.toMap
+      ImageJdbc.findAllBy(sqls.in(ImageJdbc.defaultAlias.pageId, ids)).map(i => numbers(i.pageId) -> i.author).toMap
 
     /** The files' authors stored as wikitext, as an older import left them. */
     def storeAsWikitext(): Unit =

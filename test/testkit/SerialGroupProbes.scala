@@ -1,8 +1,8 @@
 package testkit
 
-import db.scalikejdbc.{AutoRollbackMunitDb, PlayTestDb, SharedTestDb}
+import db.scalikejdbc.{AutoRollbackMunitDb, PlayTestDb, Round, ScreenProfileJdbc, SeriesJdbc, SharedTestDb}
 import munit.FunSuite
-import scalikejdbc.{DBSession, SQL}
+import scalikejdbc.{DBSession, SQL, sqls}
 import services.LocalImageCacheService
 
 import java.sql.DriverManager
@@ -120,5 +120,27 @@ object SerialGroupProbes {
 
   class ReasonEmpty extends SerialGroup {
     override protected def serialReason: String = " "
+  }
+
+  /** A CRUD mapper's `findAll`, every round of the table mapped. */
+  class ReadsWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = Round.findAll() }
+  }
+
+  /** The app's other `findAll()` of a list: every series. */
+  class ReadsListOfWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = SeriesJdbc.findAll() }
+  }
+
+  /** A page of the whole table: its rows mapped as `findAll`'s are. */
+  class ReadsPageOfWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = Round.findAllWithLimitOffset(10, 0) }
+  }
+
+  /** Rows read by their keys: a mapper's `findAllBy`, and a `findAll` of given accounts (a map). */
+  class ReadsOwnRows {
+    def run()(implicit session: DBSession): Unit = {
+      val _ = (Round.findAllBy(sqls.eq(Round.r.contestId, 1L)), ScreenProfileJdbc.findAll(Seq(1L)))
+    }
   }
 }

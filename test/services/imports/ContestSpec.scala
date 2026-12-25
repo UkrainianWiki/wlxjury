@@ -6,6 +6,7 @@ import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.dto.{Namespace, Page}
 import org.scalawiki.query.SinglePageQuery
 import org.specs2.mock.Mockito
+import scalikejdbc.sqls
 import testkit.DbSpec
 
 import scala.concurrent.Future
@@ -23,8 +24,9 @@ class ContestSpec extends DbSpec with Mockito with JuryTestHelpers {
       val contestService = new ContestService(bot, tx = PoolTxRunner)
       contestService.importContests("Category:Wiki Loves Earth 2013 in Ukraine")
 
-      // the contests of its category (no other spec imports it): other examples' rows stay (testing practices §2.1a)
-      val contests = contestDao.findAll().filter(_.images.contains(imagesCategory.title))
+      // the contests of its category (no other spec imports it), read by it: other examples' rows stay (testing
+      // practices §2.1a)
+      val contests = contestDao.findAllBy(sqls.eq(contestDao.defaultAlias.images, imagesCategory.title))
       contests.size === 1
       val c = contests.head
       c.id must beSome

@@ -10,7 +10,7 @@ import play.api.libs.json.Json
 import scalikejdbc.{DB, DBSession}
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, NewJob, Progress}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 
@@ -26,7 +26,7 @@ import scala.jdk.CollectionConverters._
   * without a previous round), "Count new files", "Distribute new files", a resubmit after a failure,
   * and the in-memory reference.
   */
-class ExcludeRoundsSpec extends DbSpec {
+class ExcludeRoundsSpec extends ScopedDbSpec {
 
   /** The round form's regions for a Ukrainian contest, all selected (its "select all"). */
   private val allRegions: Seq[String] = {
