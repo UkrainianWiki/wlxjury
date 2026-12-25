@@ -11,9 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.DeletedFiles
-import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token, withCsrfApp}
-import testkit.SerialGroup
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, member}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
@@ -29,14 +27,12 @@ import scala.jdk.CollectionConverters._
   * takes for which vote type is `services.round.RatingEditSpec`'s; here a yes/no round's are refused once, those of a
   * legacy criteria round of V83. The catalogue: listed and added to by root and the admins of the session's contest.
   * Refusals: a juror, an organizer, another contest's admin (403, nothing written), no CSRF token.
+  *
+  * The catalogue is the database's one, beside other examples' criteria: an example reads the shipped ones (the first
+  * rows, by id), its own by their names ([[Unique.name]]: a criterion's name is unique), the criteria rates of its own
+  * rounds and the criteria its accounts added (testing practices §2.1a).
   */
-class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "the criteria catalogue is the database's one: its page lists every criterion (the shipped ones exactly), " +
-      "its names are unique (Composition), and the spec counts every criteria rate"
+class RoundCriteriaSpec extends AppDbSpec {
 
   /** What [[fixture]] made: contests A and B, A's jurors, the cast and the juror of A who is B's admin. */
   private final case class Fixture(a: ContestJury, b: ContestJury, jurors: Seq[User], cast: AuthzCast, both: User) {
@@ -109,7 +105,14 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
 
   private def criteriaOf(round: Long): Seq[Long] = RoundCriterion.idsOf(round)
   private def hasCriteria(round: Long): Option[Boolean] = roundDao.findById(round).map(_.hasCriteria)
-  private def ratesCount: Long = sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single().get
+
+  /** The criteria rates of the round's votes. */
+  private def ratesOf(round: Long): Long =
+    sql"""SELECT COUNT(*) FROM criteria_rate cr JOIN vote v ON v.id = cr.vote_id
+         WHERE v.round_id = $round""".map(_.long(1)).single().get
+
+  /** A criterion name of the example's own: the catalogue's names are unique. */
+  private def own(name: String): String = Unique.name(name)
 
   /** A criteria round of the jurors over the contest's files, as the form creates it (held in
     * review) and its jurors form distributes it.
@@ -160,7 +163,7 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
         criteriaOf(round.getId) === Seq(8L, 6L, 7L)
         hasCriteria(round.getId) must beSome(true)
         VoteJdbc.byRound(round.getId).size === 8
-        ratesCount === 0L
+        ratesOf(round.getId) === 0L
       }
     }
 
@@ -180,7 +183,7 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
         val (a, _, jurors) = f.parts
         val one = created(app, a, jurors, Seq(6L))
         (criteriaOf(one.getId), hasCriteria(one.getId)) === ((Seq(6L), Some(true)))
-        val custom = CriterionJdbc.add("Composition", None).toOption.get.id
+        val custom = CriterionJdbc.add(own("Composition"), None).toOption.get.id
         val ten = (1L to 9L) :+ custom
         val tenRound = created(app, a, jurors, ten)
         criteriaOf(tenRound.getId) === ten
@@ -191,7 +194,7 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
       testDbApp { app =>
         implicit val f: Fixture = fixture()
         val (a, _, jurors) = f.parts
-        val custom = Seq("Composition", "Lighting").map(n => CriterionJdbc.add(n, None).toOption.get.id)
+        val custom = Seq("Composition", "Lighting").map(n => CriterionJdbc.add(own(n), None).toOption.get.id)
         val refusals = Seq(
           roundForm(a.getId, jurors, Seq(6L, 7L), rates = 1) -> "Criteria are for rated rounds only.",
           roundForm(a.getId, jurors, Seq(6L), rates = 1) -> "Criteria are for rated rounds only.",
@@ -216,7 +219,7 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
         implicit val f: Fixture = fixture()
         val (a, _, jurors) = f.parts
         val first = created(app, a, jurors, Seq(9L, 6L))
-        val custom = CriterionJdbc.add("Composition", None).toOption.get
+        val custom = CriterionJdbc.add(own("Composition"), None).toOption.get
         val html = contentAsString(page(app, f.email("admin"), a.getId, s"/admin/rounds/new?contestId=${a.getId}"))
         val newForm = Jsoup.parse(html)
         newForm.select("input[name^=criteria][name!=criteriaShown]").asScala.map(_.attr("value")).toSeq === Seq("9", "6")
@@ -397,7 +400,7 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
       testDbApp { app =>
         implicit val f: Fixture = fixture()
         val (a, _, jurors) = f.parts
-        val custom = Seq("Composition", "Lighting").map(n => CriterionJdbc.add(n, None).toOption.get.id)
+        val custom = Seq("Composition", "Lighting").map(n => CriterionJdbc.add(own(n), None).toOption.get.id)
         val round = TestData.insertRound(Round(None, 1, Some("Legacy"), a.getId, rates = Round.ratesById(10),
           criterionIds = (1L to 9L) ++ custom))
         keptOnSave(app, a, jurors, round)
@@ -596,7 +599,7 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
         val rows = VoteJdbc.byRound(round.getId)
         rows must not(beEmpty)
         rows.map(_.rate).distinct === Seq(0)
-        ratesCount === 0L
+        ratesOf(round.getId) === 0L
         RoundCriterion.started(round.getId, criteriaRates = true) must beFalse
         val doc = editPage(app, a, round)
         selected(doc.outerHtml).take(3) === Seq("6", "7", "")
@@ -656,16 +659,36 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
 
     def catalogue: Seq[Criterion] = CriterionJdbc.all()
 
-    "list the criteria to an admin and root, the shipped ones by name in the viewer's language" in {
+    /** The catalogue's criteria of these names (the example's own: [[own]]). */
+    def named(names: String*): Seq[Criterion] = catalogue.filter(c => names.contains(c.fallbackName))
+
+    /** The criteria the accounts added (`criterion.created_by`). */
+    def addedBy(users: Seq[User]): Seq[Long] =
+      sql"SELECT id FROM criterion WHERE created_by IN (${users.map(_.getId)})".map(_.long(1)).list()
+
+    /** The fixture's account of this name; a name not in the cast fails (an empty list would find no criteria). */
+    def cast(name: String)(implicit f: Fixture): User =
+      User.findByEmail(f.email(name)).headOption.getOrElse(sys.error(s"no account '$name' in the fixture's cast"))
+
+    /** Every account of the fixture's cast, and the juror who is contest B's admin. */
+    def everyone(implicit f: Fixture): Seq[User] =
+      Seq("admin", "root", "juror1", "juror2", "organizer", "other-admin").map(n => cast(n)) :+ f.both
+
+    "list the criteria to an admin and root, the shipped ones first by name in the viewer's language, then the added" in {
       testDbApp { app =>
         implicit val f: Fixture = fixture()
         val (a, _, _) = f.parts
+        val custom = CriterionJdbc.add(own("Composition"), None).toOption.get
         forall(Seq(f.email("admin"), f.email("root"))) { email =>
           val result = page(app, email, a.getId, s"/admin/criteria?contestId=${a.getId}")
           status(result) === OK
-          val rows = Jsoup.parse(contentAsString(result)).select("#criteria-catalogue tbody tr").asScala
-          rows.map(_.attr("data-criterion-id")).toSeq === (1 to 9).map(_.toString)
-          rows.map(_.child(0).text).toSeq must contain("Technical quality")
+          val rows = Jsoup.parse(contentAsString(result)).select("#criteria-catalogue tbody tr").asScala.toSeq
+          // the shipped ones first, by id (the others' added ones after them, the example's own among them)
+          rows.take(9).map(_.attr("data-criterion-id")) === (1 to 9).map(_.toString)
+          rows.drop(9).map(_.attr("data-criterion-id").toLong).forall(_ > 9) must beTrue
+          rows.map(_.child(0).text) must contain("Technical quality")
+          rows.find(_.attr("data-criterion-id") == custom.id.toString).map(_.child(1).text) must
+            beSome(custom.fallbackName)
         }
       }
     }
@@ -674,16 +697,17 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
       testDbApp { app =>
         implicit val f: Fixture = fixture()
         val (a, _, _) = f.parts
-        val result = add(app, f.email("admin"), a.getId, "  Composition  ")
+        val (composition, lighting) = (own("Composition"), own("Lighting"))
+        val result = add(app, f.email("admin"), a.getId, s"  $composition  ")
         status(result) === SEE_OTHER
         redirectLocation(result) must beSome("/admin/criteria")
-        val added = catalogue.last
-        (added.fallbackName, added.messageKey) === ("Composition" -> Criterion.customKey(added.id))
+        val Seq(added) = named(composition)
+        added.messageKey === Criterion.customKey(added.id)
         sql"SELECT created_by FROM criterion WHERE id = ${added.id}".map(_.longOpt(1)).single()
           .flatten === User.findByEmail(f.email("admin")).headOption.flatMap(_.id)
         // root too
-        status(add(app, f.email("root"), a.getId, "Lighting")) === SEE_OTHER
-        catalogue.map(_.fallbackName) must contain("Lighting")
+        status(add(app, f.email("root"), a.getId, lighting)) === SEE_OTHER
+        named(lighting).map(_.fallbackName) === Seq(lighting)
       }
     }
 
@@ -691,11 +715,13 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
       testDbApp { app =>
         implicit val f: Fixture = fixture()
         val (a, _, _) = f.parts
-        val before = catalogue
+        val shipped = catalogue.filter(_.id <= 9)
         forall(Seq("технічна ЯКІСТЬ", "technical quality", "", "   ", "x" * 256)) { name =>
           status(add(app, f.email("admin"), a.getId, name)) === BAD_REQUEST
         }
-        catalogue === before
+        // nothing the admin added, the shipped ones as they were
+        addedBy(Seq(cast("admin"))) must beEmpty
+        catalogue.filter(_.id <= 9) === shipped
         contentAsString(add(app, f.email("admin"), a.getId, "Technical Quality")) must
           contain("A criterion of this name exists.")
       }
@@ -705,20 +731,20 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
       testDbApp { app =>
         implicit val f: Fixture = fixture()
         val (a, b, _) = f.parts
-        val before = catalogue
+        val (composition, signedOutName) = (own("Composition"), own("X"))
         forall(Seq(f.email("juror1"), f.email("organizer"), f.both.email)) { email =>
-          (status(add(app, email, a.getId, "Composition")) === FORBIDDEN) and
+          (status(add(app, email, a.getId, composition)) === FORBIDDEN) and
             (status(page(app, email, a.getId, "/admin/criteria")) === FORBIDDEN)
         }
         // a contest named: the user's roles there
         status(page(app, f.email("admin"), a.getId, s"/admin/criteria?contestId=${b.getId}")) === FORBIDDEN
-        catalogue === before
+        (named(composition) must beEmpty) and (addedBy(everyone) must beEmpty)
         val signedOut = route(app,
-          FakeRequest(POST, "/admin/criteria").withFormUrlEncodedBody("name" -> "X")
+          FakeRequest(POST, "/admin/criteria").withFormUrlEncodedBody("name" -> signedOutName)
             .withHeaders(ACCEPT -> "text/html").withCSRFToken)
           .get
         status(signedOut) === SEE_OTHER
-        catalogue === before
+        named(composition, signedOutName) must beEmpty
       }
     }
 
@@ -727,6 +753,7 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
         implicit val f: Fixture = fixture()
         val (a, _, _) = f.parts
         val sessionToken = token(app)
+        val composition = own("Composition")
         def post(body: (String, String)*) =
           route(app,
             FakeRequest(POST, "/admin/criteria")
@@ -735,11 +762,11 @@ class RoundCriteriaSpec extends AppDbSpec with SerialGroup with CleanTablesEachE
                 "csrfToken" -> sessionToken)
               .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*))
             .get
-        status(post("name" -> "Composition")) === FORBIDDEN
-        status(post("name" -> "Composition", "csrfToken" -> "forged")) === FORBIDDEN
-        catalogue.map(_.fallbackName) must not(contain("Composition"))
-        status(post("name" -> "Composition", "csrfToken" -> sessionToken)) === SEE_OTHER
-        catalogue.map(_.fallbackName) must contain("Composition")
+        status(post("name" -> composition)) === FORBIDDEN
+        status(post("name" -> composition, "csrfToken" -> "forged")) === FORBIDDEN
+        named(composition) must beEmpty
+        status(post("name" -> composition, "csrfToken" -> sessionToken)) === SEE_OTHER
+        named(composition).map(_.fallbackName) === Seq(composition)
       }
     }
   }

@@ -8,10 +8,10 @@ import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobError, JobJdbc, JobStatus}
+import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
-import testkit.{DbSpec, SerialGroup}
 
 import java.io.IOException
 
@@ -21,9 +21,7 @@ import java.io.IOException
   * the score range of a rated round, yes/no levels by the round's order, filters (size, region, the
   * rounds left out, a re-apply's disqualified files) applied before ranking; the job's backstop.
   */
-class CutPickerRankingSpec extends DbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
+class CutPickerRankingSpec extends DbSpec {
 
   /** An example's page ids ([[Unique.pageIds]]), ascending: file `n` (from 1) has `p(n)`. */
   private final class Pages(count: Int) {
@@ -371,7 +369,6 @@ class CutPickerRankingSpec extends DbSpec with SerialGroup {
 
     "show the picker's cuts between the same files under each average rule" in {
       forall(AverageRule.all) { rule =>
-        SharedTestDb.truncateAll()
         val (contest, jurors, p) = setUp(8, 4)
         val prev = prevRound(contest, p, Round.ratesById(10), jurors, rule)(ruleVotes: _*)
         sameCuts(next(contest, prev), prev)
@@ -380,7 +377,6 @@ class CutPickerRankingSpec extends DbSpec with SerialGroup {
 
     "show them for a criteria round (a vote's rate its criteria's sum)" in {
       forall(AverageRule.all) { rule =>
-        SharedTestDb.truncateAll()
         val (contest, jurors, p) = setUp(8, 4)
         val prev = prevRound(contest, p, Round.ratesById(10), jurors, rule)(
           ruleVotes.map { case (p, j, r) => (p, j, if (r > 0) r * 3 - (p % 2).toInt else r) }: _*)
@@ -395,7 +391,6 @@ class CutPickerRankingSpec extends DbSpec with SerialGroup {
         (3L, 1, 1),
         (3L, 2, -1), (4L, 0, 1), (4L, 1, 1), (5L, 0, 1), (5L, 1, -1), (5L, 2, -1), (6L, 0, -1), (6L, 1, 0), (7L, 0, 0))
       forall(BinaryOrder.all) { order =>
-        SharedTestDb.truncateAll()
         val (contest, jurors, p) = setUp(7, 3)
         val prev = prevRound(contest, p, Round.binaryRound, jurors)(binaryVotes: _*)
         sameCuts(next(contest, prev, _.copy(topBinaryOrder = Some(order))), prev)

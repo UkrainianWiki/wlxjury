@@ -14,9 +14,9 @@ import services.RoundService
 import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
-import testkit.{SerialGroup, TestData}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -28,9 +28,7 @@ import scala.jdk.CollectionConverters._
   * filters" to its admins, whose POST re-applies them and the review page shows the result; an
   * organizer, a juror and another contest's admin are refused, and the CSRF token is needed.
   */
-class RoundReviewJurorsReapplyPageSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
+class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
 
   /** The example's contests and files: the cast on the contests the database assigns, and the eight files' page ids
     * (`file(1)`: file 1).
@@ -278,7 +276,6 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec with SerialGroup {
         forall(Seq(Seq("voteType" -> "comments") -> 0, Seq("voteType" -> "binary", "maxRate" -> "9") -> 1,
           Seq("voteType" -> "rated", "maxRate" -> "3") -> 3, Seq("voteType" -> "rated", "maxRate" -> "20") -> 20)) {
           case (fields, rates) =>
-            SharedTestDb.truncateAll()
             implicit val ctx: Ctx = newCtx()
             val (round, jurors) = setUp()
             val result = post(app, ctx.cast.email("admin"), distribute(round.getId),
@@ -313,7 +310,6 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec with SerialGroup {
       testDbApp { app =>
         forall(Seq(Some(Round.ratesById(10)) -> "10", Some(Round.ratesById(3)) -> "5", Some(Round.binaryRound) -> "5",
           None -> "5")) { case (previous, expected) =>
-          SharedTestDb.truncateAll()
           implicit val ctx: Ctx = newCtx()
           val (round, _) = setUp()
           for (rates <- previous) {
@@ -384,7 +380,6 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec with SerialGroup {
         val criteriaKept = RoundCriterion.idsOf(round.getId)
         // in review with a vote row of rate 0 (a distribution that didn't finish): no vote, the rating free, its
         // criteria with it
-        SharedTestDb.truncateAll()
         val givenCtx = newCtx()
         val (given, givenJurors) = setUp()(givenCtx)
         TestData.addRoundUsers(given, Seq(RoundUser(given.getId, givenJurors.head.getId, "jury", active = true)))

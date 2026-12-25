@@ -952,14 +952,17 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   past its 10 s wait. (`JobFollowUpSpec`, whose follow-ups read
   every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
   scoped instead (§2.1a; a search that reads every account searches for a word of the example's own, in its
-  accounts' names: `AccountSearchSpec`); a spec whose can't cleans before each example and joins the group by that
-  facility.
+  accounts' names: `AccountSearchSpec`; a page that lists every account reads the example's own names among them, and
+  counts by its menus on a contest type of the example's own, which only its accounts have: `UsersFilterSpec`; a
+  catalogue of every criterion is read as its shipped rows first and the example's own by their `Unique` names, its
+  rates by the example's round: `RoundCriteriaSpec`); a spec whose can't cleans before each example and joins the
+  group by that facility.
 
 A spec is serial as a whole, so a long spec with one lock example keeps all its examples out of the others'
 way: such an example moves to a spec of its own (`<Name>LockSpec`, as `RoundDistributionJobLockSpec`, `RoundMembershipHandlerLockSpec`; a count of a request's statements,
 `<Name>StatementsSpec`, §2.6a; an example on a Play app of its own, `<Name>OwnAppSpec` (`RoundEditPageOwnAppSpec`, `RoundListCsvOwnAppSpec`); one with the jobs in
 the background, whose scheduler polls every job, `<Name>JobSpec`; examples whose page reads every row of a
-table, a spec named for them, `SeriesAssignSpec`), as a spec whose examples only read moves them to a
+table, a spec named for them, `SeriesAssignSpec`, `UsersFilterAllAccountsSpec`), as a spec whose examples only read moves them to a
 `<Name>ReadSpec` (§2.1b). The helpers both use go to a trait of the package (`RoundRulesRequests`; a fixture's, `RoundMembershipHandlerFixture`).
 
 **How the build runs it.** `Test / serialSpecs` (`build.sbt`) finds the specs that extend the marker in the
