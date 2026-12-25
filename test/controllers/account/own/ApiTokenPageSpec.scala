@@ -9,7 +9,6 @@ import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.LogCapture
-import testkit.SerialGroup
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -21,10 +20,7 @@ import scala.concurrent.Future
   * apiTokens.scala.html): a signed-in session creates one with the CSRF token and sees it in
   * that response only; a user revokes only their own; a token signs nothing in here.
   */
-class ApiTokenPageSpec extends AppDbSpec with SerialGroup {
-
-  override protected def serialReason: String =
-    "asserts that no line ApiTokenService logs on the app's threads names an account or a token, with or without an id"
+class ApiTokenPageSpec extends AppDbSpec {
 
   /** An example's contest and the emails of its people: Tina (`email`), Omar (`otherEmail`), and a root and an admin
     * of the contest (Adam) where an example creates them; emails no other example has.
@@ -404,8 +400,10 @@ class ApiTokenPageSpec extends AppDbSpec with SerialGroup {
         implicit val people: People = setUpWithRoot()
         import people._
         val omar = userId(otherEmail)
-        val plain = TestData.createApiToken(omar, "omar-cli", Some(90))
-        val kept = TestData.createApiToken(omar, "omar-ci", Some(90))
+        // the example's own token names: no other spec's line can name them
+        val (cliName, ciName) = (s"omar-cli${Unique.tag()}", s"omar-ci${Unique.tag()}")
+        val plain = TestData.createApiToken(omar, cliName, Some(90))
+        val kept = TestData.createApiToken(omar, ciName, Some(90))
         val id = ApiTokenJdbc.findByHash(ApiTokenService.hash(plain)).get.id
 
         val edit = route(app, FakeRequest(GET, s"/users/edit/$omar").withSession(Secured.UserName -> rootEmail)).get
@@ -420,11 +418,13 @@ class ApiTokenPageSpec extends AppDbSpec with SerialGroup {
         column.substring(0, link).split("<div").length must be_>=(column.substring(0, link).split("</div>").length)
         val listed = page(app, omar, rootEmail)
         status(listed) === OK
-        contentAsString(listed) must contain("omar-cli")
+        contentAsString(listed) must contain(cliName)
         contentAsString(listed) must contain(routes.ApiTokenAdminController.revoke(omar, id).url)
 
-        val (result, lines) = LogCapture.everyThread.lines("services.ApiTokenService") {
-          val r = post(app, s"/admin/users/$omar/tokens/$id/revoke", token(app), as = Some(rootEmail)); status(r); r
+        val ((result, named), lines) = LogCapture.ids(accounts = Seq(omar)).lines("services.ApiTokenService") {
+          LogCapture.byValues.lines("services.ApiTokenService") {
+            val r = post(app, s"/admin/users/$omar/tokens/$id/revoke", token(app), as = Some(rootEmail)); status(r); r
+          }
         }
         status(result) === SEE_OTHER
         redirectLocation(result) === Some(routes.ApiTokenAdminController.tokens(omar).url)
@@ -433,9 +433,8 @@ class ApiTokenPageSpec extends AppDbSpec with SerialGroup {
         val line = lines.find(_.startsWith("api_token_revoked")).getOrElse("")
         line must contain(s"userId=$omar")
         line must contain(s"tokenIds=$id")
-        // no line the service logs meanwhile, not only the revoke's, names an account or a token
-        Seq(rootEmail, otherEmail, "omar-cli", "omar-ci", plain.take(11), kept.take(11))
-          .filter(v => lines.exists(_.contains(v))) must beEmpty
+        // no line the service logs meanwhile on any thread, not only the revoke's, names an account or a token
+        named.naming(rootEmail, otherEmail, cliName, ciName, plain.take(11), kept.take(11)) must beEmpty
       }
     }
 

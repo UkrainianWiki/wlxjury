@@ -15,7 +15,6 @@ import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
-import testkit.SerialGroup
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, OfflineWikiAccounts, RecordingMail, Unique}
@@ -27,10 +26,7 @@ import scala.concurrent.Future
   * once, for the admin to pass on personally; the same kind of link as a mailed one, which it
   * replaces. Root for any account; a contest admin only for an account that is theirs alone.
   */
-class ShareLinkSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
-
-  override protected def serialReason: String =
-    "asserts that no security.account line of the app's threads names the shared token or an email"
+class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
   private val LinkInPage = """/invitation/([A-Za-z0-9_-]{43})""".r
 
@@ -125,7 +121,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         before must contain(routes.UserController.shareInvitation(invitee.getId, contestId).url)
         before must contain("csrfToken")
 
-        val (shared, lines) = accountLog(LogCapture.everyThread) {
+        val (shared, lines, named) = accountLogNaming(LogCapture.ids(accounts = Seq(invitee.getId))) {
           val r = shareInvitation(mail, admin, invitee.getId, contestId)
           status(r)
           r
@@ -143,7 +139,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         // never in the session, the flash, a log line or the database
         session(shared).data.values.mkString must not(contain(token))
         flash(shared).data must beEmpty
-        lines.filter(l => l.contains(token) || l.contains("@")) must beEmpty
+        named.naming(token, newEmail, admin.email) must beEmpty
         lines must contain(
           beMatching(s"account_link_shared purpose=invitation tokenId=\\d+ accountId=${invitee.getId} " +
             s"byAccountId=${admin.getId} contestId=$contestId linksRevoked=1"))

@@ -6,10 +6,10 @@ import org.intracer.wmua.cmd.DistributeImages
 import scalikejdbc._
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
+import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
-import testkit.{AnotherRequest, SerialGroup}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.util.Try
@@ -27,9 +27,7 @@ import scala.util.Try
   * (`db.stress.WritePathStress`: its `distribute_new` and `distribute_list` failures on the round of `set_round`
   * and `remove_unrated`).
   */
-class DistributeEndCheckSpec extends DbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "runs another request on a thread of its own"
+class DistributeEndCheckSpec extends DbSpec {
 
   /** A handler whose end checks can be preceded by another writer's transaction. */
   private class Between extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(4),

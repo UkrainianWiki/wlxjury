@@ -4,8 +4,9 @@
 0.0	ErrorHandlerSpec
 0.0	SupportErrorLogLinesSpec
 0.0	api.ApiEndpointScopeSpec
+0.3	api.ApiRefusedTokenLogSpec
 1.6	api.ApiRouterGuardSpec
-2.8	api.ApiSpec
+2.5	api.ApiSpec
 0.2	api.ApiTokenRetiringSpec
 0.2	api.ApiTokenScopeSpec
 0.3	api.DiagnosticsApiSpec

@@ -4,9 +4,9 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.Page
 import scalikejdbc._
+import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
-import testkit.{DbSpec, SerialGroup}
 
 import java.time.ZonedDateTime
 import java.util.concurrent.CountDownLatch
@@ -17,20 +17,26 @@ import scala.concurrent.{Await, Future}
 /** [[CommonsFileCheck]] against the test database and a fake Commons. It writes in its own
   * transactions, so the tests commit their data, each on its own rows (testing practices §2.1a).
   */
-class CommonsFileCheckSpec extends DbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "runs its work on threads of its own"
+class CommonsFileCheckSpec extends DbSpec {
 
-  /** A file `name` of a page id of its own ([[Unique.pageIds]]). */
+  /** A file of a page id of its own ([[Unique.pageIds]]), named `<name>_<page id>` ([[nameOf]]): the titles are
+    * keys (a file is found by its name), the example's own beside other specs.
+    */
   private def stored(name: String): Image = {
     val id = Unique.pageIds(1).head
-    Image(id, s"File:$name.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.jpg"), None,
+    val file = nameOf(name, id)
+    Image(id, s"File:$file.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$file.jpg"), None,
       800, 600, Some(s"07-101-000$id"), Some(s"Description $id"), Some(s"Author $id"), Some(1000), Some("image/jpeg"),
       Some("BITMAP"))
   }
 
+  /** The name of the example's file `name` of page id `id`. */
+  private def nameOf(name: String, id: Long): String = s"${name}_$id"
+
+  /** The image renamed to `name`, the example's own ([[nameOf]] of its page id). */
   private def renamedTo(image: Image, name: String) =
-    image.copy(title = s"File:$name.jpg", url = Some(s"https://upload.wikimedia.org/wikipedia/commons/c/cd/$name.jpg"),
+    image.copy(title = s"File:${nameOf(name, image.pageId)}.jpg",
+      url = Some(s"https://upload.wikimedia.org/wikipedia/commons/c/cd/${nameOf(name, image.pageId)}.jpg"),
       monumentId = None, description = None, author = None)
 
   /** The images, each voted on by two jurors in two rounds. Returns the round ids. */
@@ -155,14 +161,15 @@ class CommonsFileCheckSpec extends DbSpec with SerialGroup {
       val result = await(check.check(old))
       check.stop()
 
-      result must beLike { case FileCheck.Renamed(image) => image.title === "File:New_name.jpg" }
+      val (oldName, newName) = (s"Old_name_${old.pageId}", s"New_name_${old.pageId}")
+      result must beLike { case FileCheck.Renamed(image) => image.title === s"File:$newName.jpg" }
       val now = ImageJdbc.findById(old.pageId).get
-      (now.title, now.url) === ("File:New_name.jpg",
-        Some("https://upload.wikimedia.org/wikipedia/commons/c/cd/New_name.jpg"))
+      (now.title, now.url) === (s"File:$newName.jpg",
+        Some(s"https://upload.wikimedia.org/wikipedia/commons/c/cd/$newName.jpg"))
       (now.monumentId, now.description, now.author) === (old.monumentId, old.description, old.author)
-      ImageJdbc.findByFilename("Old_name.jpg") must beNone
-      ImageJdbc.findByFilename("New_name.jpg").map(_.pageId) must beSome(old.pageId)
-      ImageJdbc.findRenamed("Old_name.jpg").map(_.title) must beSome("File:New_name.jpg")
+      ImageJdbc.findByFilename(s"$oldName.jpg") must beNone
+      ImageJdbc.findByFilename(s"$newName.jpg").map(_.pageId) must beSome(old.pageId)
+      ImageJdbc.findRenamed(s"$oldName.jpg").map(_.title) must beSome(s"File:$newName.jpg")
       selectionRows("vote", old.pageId) === 4
     }
 
@@ -180,7 +187,7 @@ class CommonsFileCheckSpec extends DbSpec with SerialGroup {
       selectionRows("vote_aside", gone.pageId) === 4
       deletedAt(kept.pageId) must beNone
       selectionRows("vote", kept.pageId) === 4
-      ImageJdbc.findByFilename("Deleted.jpg") must beNone
+      ImageJdbc.findByFilename(s"Deleted_${gone.pageId}.jpg") must beNone
       ImageJdbc.imageCountByRounds(rounds) === rounds.map(_ -> 1).toMap
     }
 
@@ -207,7 +214,7 @@ class CommonsFileCheckSpec extends DbSpec with SerialGroup {
       await(check.check(same)) === FileCheck.Unchanged
       check.stop()
 
-      ImageJdbc.findById(same.pageId).map(_.title) must beSome("File:Same.jpg")
+      ImageJdbc.findById(same.pageId).map(_.title) must beSome(s"File:Same_${same.pageId}.jpg")
       deletedAt(same.pageId) must beNone
       selectionRows("vote", same.pageId) === 4
     }

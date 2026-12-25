@@ -94,6 +94,17 @@ trait AccountTestSupport {
       wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(ZonedDateTime.now) else None,
       wikiAccountVerifiedAt = if (wikiVerified) Some(ZonedDateTime.now) else None))
 
+  /** Every thread's lines a `security.account` logger wrote while `f` ran, read by the values of the example's own
+    * they name ([[LogCapture.byValues]]): for a check that no line names its emails, names or tokens.
+    */
+  def accountLines[T](f: => T): (T, LogCapture.NamingLines) = LogCapture.byValues.lines("security.account")(f)
+
+  /** [[accountLog]] by `whose` (the example's ids) and [[accountLines]] of one run of `f`. */
+  def accountLogNaming[T](whose: LogCapture.Capture)(f: => T): (T, Seq[String], LogCapture.NamingLines) = {
+    val ((result, named), lines) = accountLog(whose)(accountLines(f))
+    (result, lines, named)
+  }
+
   /** The lines a `security.account` logger wrote while `f` ran, kept by `whose` ([[LogCapture]]: the example's ids,
     * or every thread's in a serial spec).
     */
