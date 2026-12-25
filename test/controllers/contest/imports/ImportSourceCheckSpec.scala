@@ -182,6 +182,27 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
       }
     }
 
+    "refuse an action the form doesn't offer by its message, the value not shown, queueing nothing" in {
+      val commons = new FakeCommonsSource(Seq(file), names = names)
+      withCommons(commons) { implicit app =>
+        val (contest, admin) = fixture()
+        val refused = send(app, contest, admin, "source" -> "Only a category", "action" -> "forged-action")
+        status(refused) === BAD_REQUEST
+        val page = contentAsString(refused)
+        val doc = Jsoup.parse(page)
+        doc.text() must contain(
+          "The action sent is not one this form offers, so nothing was started. Press one of the form's buttons again.")
+        page must not(contain("forged-action"))
+        // the form kept: the name in its field, the token for the next send
+        val form = doc.select("form#import-images")
+        form.select("input[name=source]").attr("value") === "Only a category"
+        form.select("input[name=csrfToken]").attr("value") must not(beEmpty)
+        probed(commons) must beEmpty
+        jobs(contest) === 0
+        contestDao.findById(contest.getId).flatMap(_.images) must beNone
+      }
+    }
+
     "refuse a name Commons has neither as a page nor as a category, queueing nothing" in {
       val commons = new FakeCommonsSource(Seq(file), names = names)
       withCommons(commons) { implicit app =>
