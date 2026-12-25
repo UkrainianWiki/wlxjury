@@ -4,7 +4,7 @@ package round
 import db.scalikejdbc.round.RoundSpec.round
 import org.intracer.wmua.ContestJury
 import org.intracer.wmua.{AverageRule, RejectedMode}
-import scalikejdbc.{DBSession, SQL, scalikejdbcSQLInterpolationImplicitDef}
+import scalikejdbc.{DBSession, SQL, scalikejdbcSQLInterpolationImplicitDef, sqls}
 import testkit.RollbackDbSpec
 import testkit.TestData
 
@@ -23,9 +23,9 @@ class RoundSpec extends RollbackDbSpec {
       val id = created.id
       created === template.copy(id = id, status = Some(Round.Status.Active)) // from its flags (V105)
       roundDao.findById(id.get) === Some(created)
-      // among the other examples' rounds: the example's contest's, exactly the one inserted (on a fresh table:
-      // FindAllFreshTableSpec)
-      roundDao.findAll().filter(_.contestId == template.contestId) === Seq(created)
+      // the example's contest's, exactly the one inserted, read by it: another spec's round may have no contest,
+      // which the mapper can't read (testing practices §2.1a); on a fresh table: FindAllFreshTableSpec
+      roundDao.findAllBy(sqls.eq(roundDao.defaultAlias.contestId, template.contestId)) === Seq(created)
     }
 
     "persist and reload the category exclusion filter" in new AutoRollbackDb {

@@ -20,6 +20,10 @@ import java.time.ZonedDateTime
   * The first two examples catch a returning join (an association registered, a finder's statement with a
   * join). The third only shows that the single-table finders make no on-disk temporary table: on this spec's
   * few rows MariaDB plans even the joined `ORDER BY` without one, so it would not catch the join.
+  *
+  * `findAll()` is not among the finders: it maps every round of the fork, and another spec's round may have no
+  * contest, which the mapper can't read (testing practices §2.1a). Its statement is `findAllBy`'s without the
+  * `WHERE` (the same `defaultSelectQuery`), and the first example checks there is no association for either.
   */
 class RoundSelectSpec extends ScopedDbSpec {
 
@@ -63,7 +67,6 @@ class RoundSelectSpec extends ScopedDbSpec {
       val (found, ran) = statements {
         Seq(
           Round.findById(ids.head).toSeq,
-          Round.findAll().filter(_.contestId == contestId),
           Round.findByContest(contestId),
           Round.findByContestIn(contestId)(AutoSession),
           Round.findByIds(contestId, ids),
@@ -72,7 +75,7 @@ class RoundSelectSpec extends ScopedDbSpec {
         )
       }
       val onRound = ran.filter(_.toLowerCase.contains(" from round r"))
-      (onRound must haveSize(7)) and
+      (onRound must haveSize(6)) and
         (onRound.filter(_.toLowerCase.contains("join")) must beEmpty) and
         (found.head === created.take(1)) and
         (found.tail.filterNot(_ == created) must beEmpty) and
@@ -86,7 +89,6 @@ class RoundSelectSpec extends ScopedDbSpec {
       DB.readOnly { implicit s =>
         val before = diskTables
         Round.findById(created.head.getId)
-        Round.findAll()
         Round.findByContestIn(contestId)
         Round.findAllBy(sqls.eq(Round.r.contestId, contestId))
         diskTables - before === 0L
