@@ -13,8 +13,8 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FileTitlePa
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.jobs.{JobError, StepContext}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
 import testkit.LogCapture
+import testkit.ScopedDbSpec
 import testkit.TestData.addContestFiles
 
 import java.time.{Instant, LocalDate, ZoneId}
@@ -27,9 +27,10 @@ import java.util.concurrent.atomic.AtomicInteger
   * Commons as the version's lines and looks them up with the list's resolve; the same evaluator decides each file
   * (filters, marked deleted, the upload-date rule); a file outside the contest stays the round's unless "Also add
   * these files to the contest's files" is ticked; "Distribute new files" reads the category again; at most
-  * [[RoundSourceSnapshot.MaxLines]] files. Jobs run inline; truncation, not AutoRollback.
+  * [[RoundSourceSnapshot.MaxLines]] files.
+  * Jobs run inline; committed, not rolled back, each example on rows of its own (its examples at once).
   */
-class CommonsCategoryIntakeSpec extends DbSpec {
+class CommonsCategoryIntakeSpec extends ScopedDbSpec {
 
   private val Intake = "Category:Intake"
   private val InMay = Instant.parse("2026-05-10T12:00:00Z")

@@ -11,7 +11,7 @@ import services.imports.DeletedFiles
 import services.jobs.JobScheduler
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -26,10 +26,10 @@ import scala.util.Try
   * review's Distribute (the same vote rows as one pass, the round opened); "Distribute as soon as
   * ready" (D4) and a job without a mode run both in one pass; "Distribute new files" on a round in
   * review only fills; Distribute refused unless the round is in review with no job; a file deleted
-  * on Commons during the review is never distributed. Jobs run inline; truncation, not
-  * AutoRollback (the service's own transactions).
+  * on Commons during the review is never distributed. Jobs run inline; committed, not rolled back (the service's
+  * own transactions), each example on rows of its own (its examples at once).
   */
-class RoundReviewFlowSpec extends DbSpec {
+class RoundReviewFlowSpec extends ScopedDbSpec {
 
   /** Files i of `indexes`, of their own: `File:Image<page id>.jpg` of monument `14-101-<i>`, their page ids ascending
     * in the order given and above those of the files made before ([[Unique.pageIds]]).
@@ -387,14 +387,12 @@ class RoundReviewFlowSpec extends DbSpec {
 
   "fill and then distribute" should {
 
-    var legacyNumber = 100
-
     /** A creation queued before P3 (no mode: one pass), with the same settings. */
     def legacy(h: RoundDistributionHandler, scheduler: JobScheduler, round: Round, jurors: Seq[User],
         titles: Seq[String] = Nil): Long = {
-      legacyNumber += 1
+      // a number of its own, above the rounds the example creates (a shared counter would be the examples' at once)
       val created = TestData.insertRound(round.withExplicitTopOrder(round.previousIds.nonEmpty)
-        .copy(number = legacyNumber, active = false, distributing = true))
+        .copy(number = 100 + Unique.next(), active = false, distributing = true))
       TestData.addRoundUsers(created, jurors.map(u => RoundUser(created.getId, u.getId, "jury", active = true)))
       val queued = DB.localTx { implicit s =>
         Round.lock(Seq(created.getId))
@@ -584,7 +582,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val shown = RoundRebalanceService.signature(rebalance.jury(r).jurors)
       val outcome = rebalance.add(r, added.getId, User("Admin", Unique.email("admin"), id = Some(1L)), shown)
       val jobsAfter =
-        sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.int(1)).single()
+        sql"SELECT COUNT(*) FROM job WHERE subject_type = 'round' AND subject_id = ${r.getId}".map(_.int(1)).single()
       service.distributeReviewed(r.getId, None)
       (outcome === RoundRebalanceService.AddedToReview) and (jobsAfter === Some(1)) and
         (RoundUser.activeJurors(r.getId).map(_.userId).toSet === jurors.map(_.getId).toSet) and
@@ -599,7 +597,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler(TestRoundServices.handler()))
       val shown = RoundRebalanceService.signature(rebalance.jury(r).jurors)
       def jobs() =
-        sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.int(1)).single()
+        sql"SELECT COUNT(*) FROM job WHERE subject_type = 'round' AND subject_id = ${r.getId}".map(_.int(1)).single()
       val jobsBefore = jobs()
       val outcome = rebalance.add(r, jurors.head.getId, User("Admin", Unique.email("admin"), id = Some(1L)), shown)
       (outcome must beLike { case RoundRebalanceService.Refused(e) =>

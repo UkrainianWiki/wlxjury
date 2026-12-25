@@ -1111,9 +1111,13 @@ pool's 30 s timeout.
 `RoundImageVotelessReadersSpec`, `RoundImageEventSpec`, `VoteTableSpec`, `VoteCastSpec`,
 `FindByRoundSelectionSpec`, `VoteVotedAtSpec`, `AccountTokenJdbcSpec`, `CoiMembersSpec`, `ApiTokenJdbcSpec`,
 `CategoryFindOrInsertSpec`, `CategoryMembersSpec`, `ImageMonumentIdSyncSpec`. Kept: `RoundImageCountsDbSpec`, in the
-serial group (§2.7: the JVM's cache it checks). A converted spec without `ThrownExpectations` checks only an
-example's last expression, so its checks are joined with `and`, or the spec mixes the trait in (`ApiTokenJdbcSpec`,
-`VoteVotedAtSpec`).
+serial group (§2.7: the JVM's cache it checks). Every line of an example is checked, joined with `and` or not: a
+specs2 `mutable.Specification`, which every base here is (`DbSpecBase`, `RollbackDbSpecBase`, Play's
+`PlaySpecification`), throws a failed `must` or `===` where it is (specs2 4.20's
+`specification.mutable.SpecificationFeatures` mixes in `MustThrownMatchers` and `ShouldThrownMatchers`). Checked
+2026-12-25 (#622): a line before the last of `CoiRoundSpec`'s first example, made to fail, failed the example. Only an
+acceptance spec (`org.specs2.Specification`) or a check that builds a `Result` without a matcher needs `and`.
+`ApiTokenJdbcSpec` and `VoteVotedAtSpec` mix `ThrownExpectations` in, which changes nothing there.
 
 **Converted** (package 2): the `RollbackDbSpec` specs of the same packages and `authors`, 16 specs, on
 `ScopedRollbackDbSpec`: `AuthorStatsSpec`, `FirstUploadJdbcSpec`, `ContestFilesDbSpec`, `ImageColumnsSpec`,
@@ -1181,6 +1185,25 @@ spec. The truncations between a loop's cases were leftovers: each case builds it
 are the round's (`RoundImageInvariants.violations(r)`, not `all()`; the criteria rates of the round's votes; the round's
 entry of `RoundFreezes.allLeftFrozen()`), and so is the quorum's recount. `HandlerLocksSpec` stays whole: each of its
 examples waits on a lock.
+
+**Converted** (package 4, `distribution-package`, the test plan of 2026-12-23, §2): the 14 `DbSpec` specs of
+`services.distribution` and `services.distribution.source`, on `ScopedDbSpec`: `RoundMembershipHandlerSpec`,
+`RoundDistributionJobSpec`, `RoundRedistributionFiltersSpec`, `RoundConflictsHandlerSpec`, `RoundReviewFlowSpec`,
+`SourcePreviewSpec`, `CoiRoundSpec`, `CommonsCategoryIntakeSpec`, `ExcludeRoundsSpec`, `RoundReviewJurorsReapplySpec`,
+`SourcePreviewListSpec`, `PreviousRoundsMergeSpec`, `CategoryClauseSpec`, `ListReasonsSpec`. Their rows were the
+example's own already, for the specs in flight beside them (database-assigned ids, `ExamplePages`' page ids, titles and
+wiki names; jobs read by the round as a subject (`subject_type` and `subject_id`, or a round job's `kind`) or by the
+contest, change log entries, votes and invariants by the round), and their examples with another transaction at once
+were apart (`RoundMembershipHandlerLockSpec`, `RoundDistributionJobLockSpec`). What was left was the spec's own state,
+shared by its examples at once: `RoundReviewFlowSpec`'s counter of legacy round numbers (a `Unique.next()` each now) and
+`RoundConflictsHandlerSpec`'s list of the examples' schedulers, stopped after each example (inline schedulers, never
+started, whose `stop` does nothing: dropped, since one example's `after` would stop another's). Three counts of a
+round's jobs by `subject_id` alone (`RoundReviewFlowSpec`'s two, `RoundReviewJurorsReapplySpec`'s), which a contest's or
+an account's job of the same id would join, name the subject type now. `RoundConflictsHandlerSpec` compares its 1,200
+files and 2,400 votes with `sameAs` (the sizes, a few elements missing or not expected, the first position out of
+order): specs2's diff of two failed sequences that long ran a fork's 384m heap out with three examples at once.
+`SourcePreviewSpec`'s handlers and scheduler stay the spec's: inline, they keep a job's state by its id, and the example
+that fakes a category's files builds handlers of its own (a handler caches a category's files by its name).
 
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
