@@ -117,11 +117,16 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
         h)
 
     /** A local server in Wikimedia's place that answers every request with `bytes`; the paths asked for. */
-    def withFile[T](bytes: Array[Byte])(body: (Int, ConcurrentLinkedQueue[String]) => T): T = {
+    def withFile[T](bytes: Array[Byte])(body: (Int, ConcurrentLinkedQueue[String]) => T): T =
+      withAnswers(Seq(bytes))(body)
+
+    /** [[withFile]], answering the n-th request with the n-th of `answers`, every later one with the last. */
+    def withAnswers[T](answers: Seq[Array[Byte]])(body: (Int, ConcurrentLinkedQueue[String]) => T): T = {
       val paths = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
           paths.add(req.uri.path.toString)
+          val bytes = answers(math.min(paths.size, answers.size) - 1)
           asWikimedia(req)(HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, ByteString(bytes))))
         },
         5.seconds
@@ -289,6 +294,19 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
         val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
         Seq(1, 2).foreach(_ => Await.result(svc.fill(Seq(image), _ => Seq(250), "spec").done, 60.seconds))
         (svc.fileIfCached(image, 250) must beNone) and (paths.size === 1)
+      }
+    }
+
+    "refuse an answer whose header can't be read, but ask again: only a header that declares too many pixels is remembered" in {
+      val image = commons("Broken", 400, 300)
+      val broken = Array(0xff, 0xd8, 0xff, 0xe0).map(_.toByte) // a JPEG's start, whose size can't be read
+      val good = jpegBytes(400, 300)
+      withAnswers(Seq(broken, good)) { (port, paths) =>
+        val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+        val first = Try(Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds))
+        val second = Try(Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds))
+        (LocalImageCacheService.declaredSize(new ByteArrayInputStream(broken)) must beFailedTry) and
+          (first must beFailedTry) and (second.toOption.exists(same(_, good)) must beTrue) and (paths.size === 2)
       }
     }
 

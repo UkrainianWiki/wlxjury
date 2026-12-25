@@ -222,13 +222,18 @@ class LocalImageCacheService(
   private val refusedUrls = ConcurrentHashMap.newKeySet[String]()
 
   /** Throws [[TooManyPixels]], `url` remembered ([[refusedUrls]]), if `bytes`' header declares more pixels than the
-    * cache decodes ([[LocalImageCacheService.withinPixelLimit]]); before they are decoded or cached as they came.
+    * cache decodes ([[LocalImageCacheService.declaredSize]], [[LocalImageCacheService.withinDecodeLimit]]); throws,
+    * not remembering it, if their header can't be read (a broken answer, perhaps not the next one); before they are
+    * decoded or cached as they came.
     */
   private def refuseIfTooLarge(url: String, bytes: Array[Byte]): Unit =
-    if (!withinPixelLimit(new ByteArrayInputStream(bytes))) {
-      refusedUrls.add(url)
-      logger.warn(s"image_refused_pixels host=${Try(Uri(url).authority.host.address()).getOrElse("?")}")
-      throw new TooManyPixels(url)
+    declaredSize(new ByteArrayInputStream(bytes)) match {
+      case Success(Some((w, h))) if !withinDecodeLimit(w, h) =>
+        refusedUrls.add(url)
+        logger.warn(s"image_refused_pixels host=${Try(Uri(url).authority.host.address()).getOrElse("?")}")
+        throw new TooManyPixels(url)
+      case Failure(ex) => throw new IOException(s"Unreadable image header from $url", ex)
+      case Success(_)  => ()
     }
 
   /** A download from Wikimedia that the concurrent callers for its url share ([[inFlight]]), and
@@ -815,21 +820,7 @@ class LocalImageCacheService(
   }
 
   /** The width and height in an image file's header, without decoding the image. */
-  private def imageSize(path: Path): Option[(Int, Int)] =
-    Try {
-      val in = ImageIO.createImageInputStream(path.toFile)
-      try {
-        val readers = ImageIO.getImageReaders(in)
-        if (!readers.hasNext) None
-        else {
-          val reader = readers.next()
-          try {
-            reader.setInput(in, true, true)
-            Some((reader.getWidth(0), reader.getHeight(0)))
-          } finally reader.dispose()
-        }
-      } finally in.close()
-    }.toOption.flatten
+  private def imageSize(path: Path): Option[(Int, Int)] = declaredSize(path.toFile).toOption.flatten
 
   def progress(contestId: Long): CacheProgress =
     Option(progressMap.get(contestId)).getOrElse(CacheProgress(0, 0, 0, running = false))
@@ -1811,29 +1802,32 @@ object LocalImageCacheService {
     width > 0 && height > 0 && width <= MaxDecodeSide && height <= MaxDecodeSide &&
       width.toLong * height <= MaxDecodePixels
 
-  /** Whether the image in `input` (a `File` or an `InputStream`) is one the cache may decode, by its header alone:
-    * the width and height of its first image, the one `ImageIO.read` decodes (a GIF's first frame's, which may be
-    * larger than its logical screen), as the first reader for it reads them, within [[withinDecodeLimit]]. False if
-    * the header can't be read; true if no reader here can decode it (a WebP: nothing here decodes it, so nothing to
-    * bound).
+  /** The width and height of the first image in `input` (a `File` or an `InputStream`), by its header alone, as the
+    * first reader for it reads them: the image `ImageIO.read` decodes (a GIF's first frame, which may be larger than
+    * its logical screen). None if no reader here can decode it (a WebP); a failure if its header can't be read.
+    */
+  def declaredSize(input: AnyRef): Try[Option[(Int, Int)]] =
+    Try {
+      val in = Option(ImageIO.createImageInputStream(input)).getOrElse(throw new IOException("No image stream"))
+      try {
+        val readers = ImageIO.getImageReaders(in)
+        if (!readers.hasNext) None
+        else {
+          val reader = readers.next()
+          try {
+            reader.setInput(in, true, true)
+            Some((reader.getWidth(0), reader.getHeight(0)))
+          } finally reader.dispose()
+        }
+      } finally in.close()
+    }
+
+  /** Whether the image in `input` is one the cache may decode, by its header alone ([[declaredSize]]): within
+    * [[withinDecodeLimit]]. False if the header can't be read; true if no reader here can decode it (a WebP: nothing
+    * here decodes it, so nothing to bound).
     */
   def withinPixelLimit(input: AnyRef): Boolean =
-    Try {
-      val in = ImageIO.createImageInputStream(input)
-      if (in == null) false
-      else
-        try {
-          val readers = ImageIO.getImageReaders(in)
-          if (!readers.hasNext) true
-          else {
-            val reader = readers.next()
-            try {
-              reader.setInput(in, true, true)
-              withinDecodeLimit(reader.getWidth(0), reader.getHeight(0))
-            } finally reader.dispose()
-          }
-        } finally in.close()
-    }.getOrElse(false)
+    declaredSize(input).toOption.exists(_.forall { case (w, h) => withinDecodeLimit(w, h) })
 
   /** Of `widths`, the nearest to `px`; of two as near, the wider. None if there are none. */
   def nearestWidth(widths: Seq[Int], px: Int): Option[Int] =

@@ -193,7 +193,7 @@ async function commandPages() {
   * (`Global.ownCandidate`), else 4000 (`assumedWidth`: the fixture's photos are wider than any width the
   * candidates take), for the standard widths' cut. The file itself is a proxy URL at its own width since
   * own-file-cache: in the legacy scheme, the widest candidate when it is narrower than the file's 500 px high
-  * width, which a thumbnail there always is (within the box's rounding). */
+  * width capped at 3840, which a thumbnail there always is (within the box's rounding). */
 async function thumbnailsOf(page, first, count) {
   const found = [];
   for (let n = first; found.length < count; n++) {
@@ -210,9 +210,10 @@ async function thumbnailsOf(page, first, count) {
         const ratio = Number(img.getAttribute('width')) / Number(img.getAttribute('height'));
         const listed = (img.getAttribute('srcset') || '').split(',').map((c) => c.trim().split(/\s+/))
           .filter(([u]) => u).map(([u, w]) => ({ thumb: true, w: parseInt(w, 10) }));
-        // the file itself, not a thumbnail of it: the widest, narrower than the legacy 500 px high width
+        // the file itself, not a thumbnail of it: the widest, narrower than the legacy 500 px high width, capped at
+        // the widest thumbnail (3840) as a panorama's is
         const last = listed[listed.length - 1];
-        if (listed.length > 1 && last.w < Math.floor(500 * ratio) - 2) last.thumb = false;
+        if (listed.length > 1 && last.w < Math.min(Math.floor(500 * ratio), 3840) - 2) last.thumb = false;
         const own = listed.find((c) => !c.thumb);
         const width = own ? own.w : 4000;
         return {
