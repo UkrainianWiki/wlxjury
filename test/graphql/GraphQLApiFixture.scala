@@ -140,6 +140,11 @@ private[graphql] object GraphQLApiFixture extends TestDb {
     (result, events.map(LogCapture.leveled))
   }
 
+  /** `f`'s result and every thread's `security.authz` lines logged meanwhile, read by the values of the example's own
+    * they name (a denial's `ref=`, [[LogCapture.byValues]]): beside other specs.
+    */
+  def withAuthzLines[T](f: => T): (T, LogCapture.NamingLines) = LogCapture.byValues.lines("security.authz")(f)
+
   def ids(values: JsValue): Seq[Long] = values.as[Seq[JsObject]].map(o => (o \ "id").as[String].toLong)
 
   def contestIds(result: Future[Result]): Seq[Long] = ids((json(result) \ "data" \ "contests" \ "items").get)

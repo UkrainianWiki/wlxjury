@@ -953,7 +953,12 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   flight beside 80 others, twice, 2026-12-23; its scratch tables are named as the app's, so the tests' URL says
   `nullDatabaseMeansCurrent=true`, db §5.6a). Nor `TimestampDefaultsMigrationSpec`, beside it the same way with
   two of them (DDL and root connections on its scratch databases `v86_explicit` / `v86_implicit`; on the shared
-  database it only reads three columns' definitions in `information_schema`; 2026-12-23);
+  database it only reads three columns' definitions in `information_schema`; 2026-12-23). Nor `VoteGalleryIndexSpec`,
+  with the same two (its scratch database `v85_rerun<tag>`, its tables copied by `CREATE TABLE ... LIKE`, which waits
+  on no transaction open on the shared tables, checked on MariaDB 10.6 and 10.11; on the shared database it reads
+  `information_schema` and writes and reads votes of its own juror and round numbers), nor `TxRunnerSpec`, beside it
+  with a connection outside the pools alone (its consistent reads of the example's own titles take no lock and
+  wait on none; 2026-12-26, `ddl-split`);
 - **a Commons fake with a `maxIdsPerRequest` of its own whose requests the spec counts:** the shared app batches by
   the smallest limit of the fakes registered at the time (§2.6), so another example's fake beside it changes the
   count;
@@ -1015,7 +1020,9 @@ A spec is serial as a whole, so a long spec with one lock example keeps all its 
 way: such an example moves to a spec of its own (`<Name>LockSpec`, as `RoundDistributionJobLockSpec`, `RoundMembershipHandlerLockSpec`; a count of a request's statements,
 `<Name>StatementsSpec`, §2.6a; an example on a Play app of its own, `<Name>OwnAppSpec` (`RoundEditPageOwnAppSpec`, `RoundListCsvOwnAppSpec`); one with the jobs in
 the background, whose scheduler polls every job, `<Name>JobSpec`; examples whose page reads every row of a
-table, a spec named for them, `SeriesAssignSpec`, `UsersFilterAllAccountsSpec`), as a spec whose examples only read moves them to a
+table, a spec named for them, `SeriesAssignSpec`, `UsersFilterAllAccountsSpec`; examples that run DDL, move a
+row every spec reads or capture every thread's lines, a spec named for what they do, `LegacyPasswordRetirementSpec`,
+`SessionUpgradeWindowSpec`, `ApiTokenUnknownScopeSpec`, `TxRunnerQuietLogSpec`), as a spec whose examples only read moves them to a
 `<Name>ReadSpec` (§2.1b). The helpers both use go to a trait of the package (`RoundRulesRequests`; a fixture's, `RoundMembershipHandlerFixture`).
 
 **How the build runs it.** `Test / serialSpecs` (`build.sbt`) finds the specs that extend the marker in the

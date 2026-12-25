@@ -1,0 +1,201 @@
+package controllers
+package account.signin
+
+import db.scalikejdbc.User
+import db.scalikejdbc.{AccountTokenJdbc, UserIdentity, UserIdentityJdbc}
+import org.apache.pekko.stream.Materializer
+import org.specs2.mock.Mockito
+import play.api.test.CSRFTokenHelper._
+import play.api.test._
+import services.AccountTokenService
+import services.PasswordHasher
+import testkit.{AppDbSpec, SerialGroup, TestData, Unique}
+
+import java.util.concurrent.{CountDownLatch, TimeUnit}
+import scala.concurrent.Future
+
+/** A sign-in, an invitation's acceptance and the edit form while every turn of the password hasher is taken, or
+  * too many sign-ins are in flight: a 503 that changes nothing, and the work that hashes nothing not held up. The
+  * turns are the JVM's ([[services.PasswordHasher.default]]).
+  */
+class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorageRequests with SerialGroup {
+  override protected def serialReason: String =
+    "takes every turn of the JVM's password hasher on threads of its own: another spec's sign-in beside it would be refused"
+
+  "signing in" should {
+    "ask to try again when no turn to check the password comes in time" in {
+      testDbApp { implicit app =>
+        val user = root()
+        withEveryTurnTaken {
+          // a deadline already past: as a sign-in that waited its whole maxWait
+          val request = FakeRequest(POST, "/auth")
+            .withFormUrlEncodedBody("login" -> user.email, "password" -> "strong").withCSRFToken
+          val result = Future.successful(loginController.signInResult(System.nanoTime() - 1)(request))
+          status(result) === SERVICE_UNAVAILABLE
+          contentAsString(result) must contain("Too many sign-ins at once")
+          signedIn(result) must beFalse
+        }
+        signedIn(signIn(user.email, "strong")) must beTrue
+      }
+    }
+  }
+
+  /** `body` while a thread holds each of the hasher's turns. */
+  private def withEveryTurnTaken[A](body: => A): A = {
+    val hasher = PasswordHasher.default
+    val permits = hasher.settings.maxConcurrent
+    val holding = new CountDownLatch(permits)
+    val release = new CountDownLatch(1)
+    val holders = (1 to permits).map { _ =>
+      val t = new Thread(() => hasher.withPermit(hasher.deadline())({ holding.countDown(); release.await() }))
+      t.start(); t
+    }
+    try {
+      require(holding.await(10, TimeUnit.SECONDS), "not every turn was taken")
+      body
+    } finally {
+      release.countDown()
+      holders.foreach(_.join())
+    }
+  }
+
+  "with no turn to hash a password, or too many sign-ins in flight" should {
+    "an invitation's acceptance get 503 and change nothing" in {
+      testDbApp { implicit app =>
+        val invitee = TestData.createAccount(User("Late", Unique.email("late")))
+        val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation,
+          invitee.email)
+        withEveryTurnTaken {
+          val request = FakeRequest(POST, "/invitation").withFormUrlEncodedBody(
+            "token" -> token, "password" -> "late-password", "repeat.password" -> "late-password"
+          ).withCSRFToken
+          val result = Future.successful(loginController.acceptInvitationResult(System.nanoTime() - 1)(request))
+          status(result) === SERVICE_UNAVAILABLE
+          contentAsString(result) must contain("Too many sign-ins at once")
+          signedIn(result) must beFalse
+        }
+        stored(invitee.getId) must beNone
+        AccountTokenService.check(token, AccountTokenJdbc.SetsPassword) must beRight
+      }
+    }
+
+    "a sign-in past the in-flight limit get 503 at once" in {
+      testDbApp { implicit app =>
+        val user = root()
+        val hasher = PasswordHasher.default
+        val limit = hasher.settings.maxQueued
+        (1 to limit).map(_ => hasher.admit()).forall(identity) must beTrue
+        try {
+          val started = System.nanoTime()
+          val refused = signIn(user.email, "strong")
+          status(refused) === SERVICE_UNAVAILABLE
+          header(RETRY_AFTER, refused) === Some("5")
+          contentAsString(refused) must contain("Too many sign-ins at once")
+          (System.nanoTime() - started) must be_<(1000000000L) // no wait for a turn
+        } finally (1 to limit).foreach(_ => hasher.leave())
+        signedIn(signIn(user.email, "strong")) must beTrue
+      }
+    }
+
+    "the edit form change nothing and say so" in {
+      testDbApp { implicit app =>
+        val user = root()
+        val before = stored(user.getId)
+        val result = withEveryTurnTaken {
+          implicit val mat: Materializer = app.materializer
+          val r = call(userController.saveUser(),
+            as(user)(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(
+              "id" -> user.getId.toString, "fullname" -> "Renamed", "email" -> user.email, "password" -> "new-password",
+              "currentPassword" -> "strong"
+            ).withCSRFToken)
+          status(r) // completes while the turns are taken
+          r
+        }
+        status(result) === SERVICE_UNAVAILABLE
+        contentAsString(result) must contain("The server is busy checking passwords")
+        User.findById(user.getId).map(_.fullname) === Some("Root")
+        stored(user.getId) === before
+      }
+    }
+
+    "one's own profile come back as the profile, with its cards, and Retry-After" in {
+      testDbApp { implicit app =>
+        val user = root()
+        UserIdentityJdbc.create(UserIdentity("google", s"busy-subject${Unique.tag()}", user.getId))
+        val before = stored(user.getId)
+        val result = withEveryTurnTaken {
+          val r = saveProfile(user, "new-password")
+          status(r) // completes while the turns are taken
+          r
+        }
+        status(result) === SERVICE_UNAVAILABLE
+        header(RETRY_AFTER, result) === Some("5")
+        val page = contentAsString(result)
+        page must contain("The server is busy checking passwords")
+        page must contain("""id="api-tokens"""")
+        page must contain("""id="linked-accounts"""")
+        session(result).get(ApiTokensCard.NonceKey) must beSome
+        session(result).get(OAuthController.LinkNonceKey) must beSome
+        page must contain("""name="csrfToken"""")
+        stored(user.getId) === before
+      }
+    }
+
+    "another account's password set by root get the edit form, without the own profile's cards" in {
+      testDbApp { implicit app =>
+        val contest = newContest()
+        val admin = root()
+        val juror = TestData.createAccount(User("Juror", Unique.email("juror"), roles = Set("jury"),
+          password = Some(PasswordHasher.default.hash("juror-password")), contestId = contest.id))
+        val before = stored(juror.getId)
+        val result = withEveryTurnTaken {
+          implicit val mat: Materializer = app.materializer
+          val r = call(userController.saveUser(),
+            as(admin, contest.id)(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(
+              "id" -> juror.getId.toString, "fullname" -> "Juror", "email" -> juror.email, "roles" -> "jury",
+              "contest" -> contest.getId.toString, "password" -> "set-by-root"
+            ).withCSRFToken)
+          status(r)
+          r
+        }
+        status(result) === SERVICE_UNAVAILABLE
+        header(RETRY_AFTER, result) === Some("5")
+        val page = contentAsString(result)
+        page must contain("The server is busy checking passwords")
+        page must not(contain("""id="api-tokens""""))
+        page must not(contain("""id="linked-accounts""""))
+        stored(juror.getId) === before
+      }
+    }
+
+    "not hold up an import or root's reset, which hash nothing (S2: invitations and links)" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val contest = newContest()
+        val admin = root()
+        val juror = TestData.createAccount(User("Juror", Unique.email("juror"), roles = Set("jury"),
+          password = Some(PasswordHasher.default.hash("juror-password")), contestId = contest.id))
+        val before = stored(juror.getId)
+        val emails = Seq.fill(3)(Unique.email("a"))
+        val (imported, reset) = withEveryTurnTaken {
+          val i = call(userController.importUsers(contest.id),
+            as(admin, contest.id)(FakeRequest(POST, s"/admin/importusers?contestId=${contest.getId}"))
+              .withFormUrlEncodedBody("userstoimport" -> emails.mkString("\n"),
+                "role" -> "jury")
+              .withCSRFToken)
+          status(i)
+          val r = call(userController.resetPassword(juror.getId),
+            as(admin)(FakeRequest(POST, s"/users/resetpasswd/${juror.getId}")).withCSRFToken)
+          status(r)
+          (i, r)
+        }
+        status(imported) === SEE_OTHER
+        flash(imported).get("users-added") must beSome(contain("New accounts: 3."))
+        emails.flatMap(User.findByEmail).map(_.password) ===
+          Seq(None, None, None)
+        status(reset) === SEE_OTHER
+        stored(juror.getId) === before
+      }
+    }
+  }
+}
