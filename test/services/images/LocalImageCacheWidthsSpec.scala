@@ -448,7 +448,11 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
       withFile(jpegBytes(400, 300)) { (port, paths) =>
         val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
         val result = Try(Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds))
-        (result.failed.toOption must beSome(beAnInstanceOf[TooManyBytes])) and (paths.isEmpty must beTrue)
+        val askedFirst = paths.size
+        // not remembered: a version of it the database now says is small is asked for
+        val replaced = Try(Await.result(svc.fetchAndCacheAll(image.copy(size = Some(64 * 1024)), 400), 30.seconds))
+        (result.failed.toOption must beSome(beAnInstanceOf[TooManyBytes])) and (askedFirst === 0) and
+          (replaced must beSuccessfulTry) and (paths.size === 1)
       }
     }
 

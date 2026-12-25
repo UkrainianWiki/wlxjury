@@ -229,7 +229,7 @@ class LocalImageCacheService(
   private val inFlight = new ConcurrentHashMap[String, Flight]()
 
   /** The urls the cache refused ([[RefusedImage]]): a download that declared more pixels than the cache decodes
-    * ([[refuseIfTooLarge]]) or was larger than `download-max-bytes` ([[downloadWithRetry]], [[knownTooLarge]]). Not
+    * ([[refuseIfTooLarge]]) or whose body was longer than `download-max-bytes` ([[downloadWithRetry]]). Not
     * downloaded again until the image is evicted ([[evict]]) or the server restarts. One a file of the database, so a
     * few.
     */
@@ -1204,12 +1204,20 @@ class LocalImageCacheService(
     // decoded and scaled in one task on the decode pool, as a miss's source: every decode within its threads' budget
     // (`wlxjury.thumbs.decoders`, [[LocalImageCacheService.decodeTaskBytes]] each)
     Future(localSource(image, widths).map { case (localPx, localImg) =>
-      saveResized(image, localImg, localPx, evictionsAtRead = Some(evictionsAtRead), widths = Some(widths),
-        writeOn = decodeEc).written
+      writtenInTask(saveResized(image, localImg, localPx, evictionsAtRead = Some(evictionsAtRead),
+        widths = Some(widths), writeOn = decodeEc, heldSource = Some(localImg)))
     })(decodeEc).flatMap {
       case Some(written) => written
       case None          => downloadFromWikimedia(image, widths, evictionsAtRead, stopped)
     }(ExecutionContext.parasitic)
+  }
+
+  /** `resized`'s writes, the one of the source's own size ([[saveResized]]'s `heldSource`) run now, in the task that
+    * holds the source: never queued on the pool with it.
+    */
+  private def writtenInTask(resized: Resized): Future[Unit] = {
+    resized.writeHeld()
+    resized.written
   }
 
   private def downloadFromWikimedia(image: Image, widths: Seq[Int], evictionsAtRead: Long,
@@ -1232,8 +1240,8 @@ class LocalImageCacheService(
               refuseIfTooLarge(url, bytes)
               val sourceImg =
                 Option(decodeBytes(bytes)).getOrElse(throw new Exception(s"Could not decode image from $url"))
-              saveResized(image, sourceImg, sourcePx, evictionsAtRead = Some(evictionsAtRead), widths = Some(widths),
-                writeOn = decodeEc).written
+              writtenInTask(saveResized(image, sourceImg, sourcePx, evictionsAtRead = Some(evictionsAtRead),
+                widths = Some(widths), writeOn = decodeEc, heldSource = Some(sourceImg)))
             }(decodeEc).flatten
         }(ExecutionContext.parasitic)
     }
@@ -1319,14 +1327,11 @@ class LocalImageCacheService(
     }(ExecutionContext.parasitic)
 
   /** Whether the download of `url`, the file itself (`original`), is known to be larger than
-    * `wlxjury.thumbs.download-max-bytes` by the file's size in the database: then it is not asked for, and `url` is
-    * remembered as refused ([[refusedUrls]]).
+    * `wlxjury.thumbs.download-max-bytes` by the file's size in the database: then it is not asked for. Not remembered
+    * ([[refusedUrls]]): the size is the caller's, which may be of a version since replaced, and every call checks it.
     */
-  private def knownTooLarge(image: Image, url: String, original: Boolean): Boolean = {
-    val tooLarge = original && image.size.exists(_ > downloadMaxBytes)
-    if (tooLarge) refusedUrls.add(url)
-    tooLarge
-  }
+  private def knownTooLarge(image: Image, url: String, original: Boolean): Boolean =
+    original && image.size.exists(_ > downloadMaxBytes)
 
   /** Whether `url` is on [[wikiBaseUrl]]'s host (scheme, host and port the same), where every
     * thumbnail and original is fetched from: `https://upload.wikimedia.org` (P9). A url stored
