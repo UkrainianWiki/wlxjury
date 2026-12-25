@@ -63,7 +63,7 @@ class AppModule(environment: Environment, configuration: Configuration)
     JobScheduler.Settings.from(configuration)
 
     // an invalid wlxjury.thumbs.* setting of the download gate, the decode pool or the downloads (fetches, miss-wait,
-    // miss-queue, decoders, rate-per-second, max-attempts) fails the start, not the first thumbnail (the cache reads
+    // miss-queue, decoders, rate-per-second, max-attempts, own-file-max-bytes) fails the start, not the first thumbnail (the cache reads
     // the same settings again)
     LocalImageCacheService.Limits.from(configuration)
 

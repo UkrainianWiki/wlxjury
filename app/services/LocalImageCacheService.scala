@@ -1,5 +1,6 @@
 package services
 
+import com.typesafe.config.ConfigMemorySize
 import controllers.Global
 import controllers.Secured.{logValue => q}
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, PoolTxRunner}
@@ -110,6 +111,7 @@ class LocalImageCacheService(
   private val limits = Limits.from(config)
   private val ratePerSec = limits.ratePerSecond
   private val maxAttempts = limits.maxAttempts
+  private val ownFileMaxBytes = limits.ownFileMaxBytes
 
   /** The one limit on the downloads from Wikimedia ([[DownloadGate]]): at most `wlxjury.thumbs.fetches` at once, at most
     * [[ratePerSec]] a second, the gallery's misses first, newest first, each miss given up `wlxjury.thumbs.miss-wait`
@@ -319,15 +321,17 @@ class LocalImageCacheService(
   }
 
   /** Whether the image's thumbnail `px` wide is cached, or scaled from a cached size: no
-    * wider than all the sizes a miss on it fills ([[missWidths]]). A wider one (the large view's) is not.
+    * wider than all the sizes a miss on it fills ([[missWidths]]), or the file itself at its own width
+    * ([[ownWidth]]). A wider one (the large view's) is not.
     */
-  def cacheable(image: Image, px: Int): Boolean = missWidths(image, px).exists(_ >= px)
+  def cacheable(image: Image, px: Int): Boolean = missWidths(image, px).exists(_ >= px) || ownWidth(image).contains(px)
 
   /** The image `requestedPx` wide, caching the sizes of its scheme on the way ([[missWidths]]: the legacy set if it
     * is one of its widths, else the standard one): scaled from a cached size of either scheme if one is wide enough
     * ([[localSource]]), else from Wikimedia. A size wider than all of them (the large view's, [[cacheable]]) is
     * fetched on its own and not cached: as Wikimedia sends it, if it is one of its sizes or the file itself, else
-    * scaled.
+    * scaled. The file's own width, where the pages link the file itself, is the file itself, cached ([[ownWidth]],
+    * [[fetchOwn]]).
     *
     * Concurrent callers for the same Wikimedia url (a page asks for several widths of a file at
     * once) share one download and, those that scale it, one decoded image ([[Flight]]): the
@@ -339,7 +343,12 @@ class LocalImageCacheService(
     * file whose writes are still under way waits for them first ([[writesSettled]]), so it finds their files and asks
     * Wikimedia nothing. Fails if the requested size can't be written as a JPEG ([[NoJpegWriter]]).
     */
-  def fetchAndCacheAll(image: Image, requestedPx: Int): Future[Array[Byte]] = {
+  def fetchAndCacheAll(image: Image, requestedPx: Int): Future[Array[Byte]] =
+    if (ownWidth(image).contains(requestedPx)) fetchOwn(image, requestedPx)
+    else fetchThumbnail(image, requestedPx)
+
+  /** [[fetchAndCacheAll]] of a thumbnail: any width but the file's own ([[ownWidth]]). */
+  private def fetchThumbnail(image: Image, requestedPx: Int): Future[Array[Byte]] = {
     val evictionsAtRead = evictionCount(image) // before a cached source is read
     val widths = missWidths(image, requestedPx)
     val cacheable = widths.exists(_ >= requestedPx)
@@ -376,38 +385,97 @@ class LocalImageCacheService(
           case None =>
             Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
           case Some(url) =>
-            // Deduplicate concurrent downloads of the same URL: only one HTTP request fires;
-            // all concurrent callers share the resulting flight, and its decoded image. Its deadline is a fresh one,
-            // from when it is asked for: one from before the wait for writes could have passed, and fail the flight,
-            // and every sharer's download with it, at once.
-            val flight: Flight =
-              inFlight.computeIfAbsent(url,
-                (_: String) =>
-                  new Flight(url, evictionCount(image),
-                    downloadWithRetry(url, attempt = 1, priority = downloadGate.miss())
-                      .flatMap {
-                        case None    => Future.failed(new Exception(s"Failed to download $url"))
-                        case Some(b) => Future.successful(b)
-                      }(ExecutionContext.parasitic)
-                      // on Play's context, not inside computeIfAbsent: a download failed at once (a url not
-                      // fetchable) would remove its flight from within its own insertion
-                      .andThen { case _ => inFlight.remove(url) }(ec))
-              )
+            val flight = sharedFlight(url, image)
             if (passOn) flight.download
-            else {
-              // answered from within the sharer's task, which then goes on to write the size that is the source
-              val answer = Promise[Array[Byte]]()
-              flight.scaled { img =>
-                failing(answer) {
-                  sourceTaken()
-                  try scaleAndAnswer(image, img, sourcePx, requestedPx, flight.evictionsAtStart, fill)(answer.trySuccess)
-                  finally sourceLetGo()
-                }
-              }.failed.foreach(answer.tryFailure)(ExecutionContext.parasitic)
-              answer.future
-            }
+            else scaledFrom(flight, image, sourcePx, requestedPx, fill)
         }
     }(ExecutionContext.parasitic)
+  }
+
+  /** The download of `url` that the concurrent misses on it share ([[inFlight]]): only one HTTP request fires, and
+    * its image is decoded once ([[Flight]]). Its deadline is a fresh one, from when it is asked for: one from before
+    * the wait for writes could have passed, and fail the flight, and every sharer's download with it, at once.
+    */
+  private def sharedFlight(url: String, image: Image): Flight =
+    inFlight.computeIfAbsent(url,
+      (_: String) =>
+        new Flight(url, evictionCount(image),
+          downloadWithRetry(url, attempt = 1, priority = downloadGate.miss())
+            .flatMap {
+              case None    => Future.failed(new Exception(s"Failed to download $url"))
+              case Some(b) => Future.successful(b)
+            }(ExecutionContext.parasitic)
+            // on Play's context, not inside computeIfAbsent: a download failed at once (a url not
+            // fetchable) would remove its flight from within its own insertion
+            .andThen { case _ => inFlight.remove(url) }(ec))
+    )
+
+  /** `requestedPx` of the flight's source `sourcePx` wide, scaled on the decode pool and the sizes of `fill` cached
+    * on the way ([[scaleAndAnswer]]): answered from within the sharer's task, which then goes on to write the size
+    * that is the source.
+    */
+  private def scaledFrom(flight: Flight, image: Image, sourcePx: Int, requestedPx: Int,
+      fill: Option[Seq[Int]]): Future[Array[Byte]] = {
+    val answer = Promise[Array[Byte]]()
+    flight.scaled { img =>
+      failing(answer) {
+        sourceTaken()
+        try scaleAndAnswer(image, img, sourcePx, requestedPx, flight.evictionsAtStart, fill)(answer.trySuccess)
+        finally sourceLetGo()
+      }
+    }.failed.foreach(answer.tryFailure)(ExecutionContext.parasitic)
+    answer.future
+  }
+
+  /** The file itself at its own width `px` ([[ownWidth]], the own-gallery plan's Q3: what a tile shows is cached
+    * here): from the cache, else downloaded once from Wikimedia as a miss, through the [[downloadGate]] (its limits,
+    * its deadline and its retries), and cached beside its thumbnails. As it came if it is a JPEG, PNG, GIF or WebP by
+    * its first bytes ([[imageType]]) of at most `wlxjury.thumbs.own-file-max-bytes`; else (larger: an animated GIF or
+    * a PNG can be megabytes at a small size; or of another type) decoded on the decode pool and cached as a JPEG at
+    * its own width, as a thumbnail is ([[scaleAndAnswer]]), or failed if it can't be decoded, which the proxy answers
+    * as any failed fetch. The misses on the file's thumbnails that take the file as their source share the download
+    * ([[sharedFlight]]). A miss whose writes are under way waits for them first, as a thumbnail's
+    * ([[writesSettled]]).
+    */
+  private def fetchOwn(image: Image, px: Int): Future[Array[Byte]] = {
+    val settled = writesSettled(image, Seq(px))
+    val looked =
+      if (settled.isCompleted) Future.unit
+      else downloadGate.untilDeadline(downloadGate.miss(), settled)
+    looked.flatMap { _ =>
+      fileIfCached(image, px).filter(_.exists()) match {
+        // as written here: of a type the cache serves, else (a file put there by hand) not served
+        case Some(file) =>
+          Future(blocking(Files.readAllBytes(file.toPath))).filter(imageType(_).isDefined)(ExecutionContext.parasitic)
+        case None =>
+          source(image, px) match {
+            case WikimediaSource(_, Some(url), true) =>
+              val flight = sharedFlight(url, image)
+              flight.download.flatMap { bytes =>
+                if (bytes.length <= ownFileMaxBytes && imageType(bytes).isDefined) {
+                  storeOwn(image, px, bytes, flight.evictionsAtStart)
+                  Future.successful(bytes)
+                } else scaledFrom(flight, image, px, px, Some(Seq(px)))
+              }
+            case _ => Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
+          }
+      }
+    }(ExecutionContext.parasitic)
+  }
+
+  /** Caches the file itself `px` wide as it came ([[fetchOwn]]): written on the decode pool, off Play's threads, as
+    * a thumbnail is ([[saveResized]]'s claim, temp file and move), unless another write has claimed it; a failed
+    * write is logged.
+    */
+  private def storeOwn(image: Image, px: Int, bytes: Array[Byte], startedUnder: Long): Unit = {
+    val file = localFile(image, px)
+    claim(file).foreach { own =>
+      task(decodeEc) {
+        file.getParentFile.mkdirs()
+        writeFile(file, own, startedUnder)(tmp => Files.write(tmp.toPath, bytes): Unit)
+      }.failed.foreach(ex => logger.warn(s"Failed to write ${q(file.getName)}: ${q(String.valueOf(ex.getMessage))}"))(
+        ExecutionContext.parasitic)
+    }
   }
 
   /** `requestedPx` of `sourceImg` given to `answer` as soon as it is scaled and encoded, the sizes of `fill` (if a
@@ -1311,12 +1379,16 @@ class LocalImageCacheService(
     * `startedUnder`: then drops it.
     */
   private def write(img: BufferedImage, file: File, own: Claim, startedUnder: Long): Unit =
+    writeFile(file, own, startedUnder)(writeJpeg(img, _))
+
+  /** [[write]] of what `content` writes to the temp file. */
+  private def writeFile(file: File, own: Claim, startedUnder: Long)(content: File => Unit): Unit =
     try {
       writing(file)
       val dir = file.getParentFile
       val tmp = File.createTempFile(".tmp-", ".jpg", dir)
       try {
-        writeJpeg(img, tmp)
+        content(tmp)
         dirLock(dir).synchronized {
           if (evictionCount(dir) == startedUnder) {
             Files.move(tmp.toPath, file.toPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -1535,9 +1607,20 @@ object LocalImageCacheService {
     * start by `modules.AppModule`, so a bad one fails the start.
     */
   final case class Limits(fetches: Int, missWait: FiniteDuration, missQueue: Int, decoders: Int,
-      ratePerSecond: Int = 10, maxAttempts: Int = 3)
+      ratePerSecond: Int = 10, maxAttempts: Int = 3, ownFileMaxBytes: Long = Limits.OwnFileMaxBytes)
 
   object Limits {
+
+    /** The largest file itself cached as it came ([[LocalImageCacheService.fetchOwn]]), by default: a larger one is
+      * cached as a JPEG.
+      */
+    val OwnFileMaxBytes: Long = 1024L * 1024
+
+    /** The range of `wlxjury.thumbs.own-file-max-bytes`: a larger file itself is cached as a JPEG, so the cap need not
+      * reach the most a download reads (`pekko.http.parsing.max-to-strict-bytes`, 50 MB).
+      */
+    val OwnFileBytesRange: (Long, Long) = (64L * 1024, 16L * 1024 * 1024)
+
     def from(config: Configuration): Limits = {
       val limits = Limits(
         fetches = config.getOptional[Int]("wlxjury.thumbs.fetches").getOrElse(3),
@@ -1545,7 +1628,9 @@ object LocalImageCacheService {
         missQueue = config.getOptional[Int]("wlxjury.thumbs.miss-queue").getOrElse(100),
         decoders = config.getOptional[Int]("wlxjury.thumbs.decoders").getOrElse(4),
         ratePerSecond = config.getOptional[Int]("wlxjury.thumbs.rate-per-second").getOrElse(10),
-        maxAttempts = config.getOptional[Int]("wlxjury.thumbs.max-attempts").getOrElse(3)
+        maxAttempts = config.getOptional[Int]("wlxjury.thumbs.max-attempts").getOrElse(3),
+        ownFileMaxBytes = config.getOptional[ConfigMemorySize]("wlxjury.thumbs.own-file-max-bytes")
+          .fold(OwnFileMaxBytes)(_.toBytes)
       )
       require(limits.fetches >= 1 && limits.fetches <= 16,
         s"wlxjury.thumbs.fetches must be from 1 to 16, not ${limits.fetches}")
@@ -1559,6 +1644,8 @@ object LocalImageCacheService {
         s"wlxjury.thumbs.rate-per-second must be from 1 to 100, not ${limits.ratePerSecond}")
       require(limits.maxAttempts >= 1 && limits.maxAttempts <= 10,
         s"wlxjury.thumbs.max-attempts must be from 1 to 10, not ${limits.maxAttempts}")
+      require(limits.ownFileMaxBytes >= OwnFileBytesRange._1 && limits.ownFileMaxBytes <= OwnFileBytesRange._2,
+        s"wlxjury.thumbs.own-file-max-bytes must be from 64 KiB to 16 MiB, not ${limits.ownFileMaxBytes} bytes")
       limits
     }
   }
@@ -1639,7 +1726,23 @@ object LocalImageCacheService {
     if (image.width <= 0) Nil
     else
       (Global.thumbnailWidths(image.width, image.height).filter(_ > 0) ++
-        Global.standardWidths(image.width, image.height) :+ Global.largeFallbackPx(image)).distinct.sorted
+        Global.standardWidths(image.width, image.height) ++ ownWidth(image) :+ Global.largeFallbackPx(image))
+        .distinct.sorted
+
+  /** The width the image proxy serves and caches the file itself at, its own (the own-gallery plan's Q3: what a tile
+    * shows is cached here), where the pages link the file itself: a width a legacy box reaches the file's at
+    * ([[Global.thumbnailWidths]], capped at it), or one the standard scheme has at least that wide
+    * ([[Global.standardWidths]]), as [[Global.resizeTo]] and [[Global.ownCandidate]] link it. None for a file only
+    * thumbnails show ([[Image.thumbnailOnly]]: an SVG, a PDF, a TIFF or a video, which Wikimedia renders), one not on
+    * Commons, of unknown width, wider than [[Global.maxThumbnailPx]] or that no page links at its own width (a file
+    * wider than every thumbnail): no request makes the cache fetch or store the file itself at another width.
+    */
+  def ownWidth(image: Image): Option[Int] = {
+    val (w, h) = (image.width, image.height)
+    def linked = Global.thumbnailWidths(w, h).contains(w) || Global.standardWidths(w, h).exists(_ >= w)
+    val served = w > 0 && w <= Global.maxThumbnailPx && !image.thumbnailOnly && CommonsFileCheck.isCommonsFile(image)
+    Option.when(served && linked)(w)
+  }
 
   /** Of `widths`, the nearest to `px`; of two as near, the wider. None if there are none. */
   def nearestWidth(widths: Seq[Int], px: Int): Option[Int] =
@@ -1649,12 +1752,34 @@ object LocalImageCacheService {
     * WebP file's thumbnails as PNG, GIF or WebP, a JPEG otherwise.
     */
   def contentType(bytes: Array[Byte]): String = {
-    def startsWith(offset: Int, magic: String) =
-      bytes.length >= offset + magic.length &&
-        magic.indices.forall(i => bytes(offset + i) == magic.charAt(i).toByte)
+    def startsWith(offset: Int, magic: String) = starts(bytes, offset, magic)
     if (startsWith(0, "\u0089PNG")) "image/png"
     else if (startsWith(0, "GIF8")) "image/gif"
     else if (startsWith(0, "RIFF") && startsWith(8, "WEBP")) "image/webp"
     else "image/jpeg"
   }
+
+  /** Whether `bytes` hold `magic`'s characters, each a byte, from `offset`. */
+  private def starts(bytes: Array[Byte], offset: Int, magic: String): Boolean =
+    bytes.length >= offset + magic.length && magic.indices.forall(i => bytes(offset + i) == magic.charAt(i).toByte)
+
+  /** The type of image `bytes` are by their whole signature, of those the cache serves: JPEG, PNG, GIF or WebP. None
+    * for any other (an SVG, which can carry script, or HTML): never stored or served as it came.
+    */
+  def imageType(bytes: Array[Byte]): Option[String] = {
+    def startsWith(offset: Int, magic: String) = starts(bytes, offset, magic)
+    if (startsWith(0, "\u00ff\u00d8\u00ff")) Some("image/jpeg")
+    else if (startsWith(0, "\u0089PNG\r\n\u001a\n")) Some("image/png")
+    else if (startsWith(0, "GIF87a") || startsWith(0, "GIF89a")) Some("image/gif")
+    else if (startsWith(0, "RIFF") && startsWith(8, "WEBP")) Some("image/webp")
+    else None
+  }
+
+  /** [[imageType]] of a cached file, by its first bytes; None if it is of none of them or can't be read. */
+  def imageTypeOf(file: File): Option[String] =
+    Try {
+      val in = Files.newInputStream(file.toPath)
+      try imageType(in.readNBytes(12))
+      finally in.close()
+    }.toOption.flatten
 }

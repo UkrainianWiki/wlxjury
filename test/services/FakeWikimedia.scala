@@ -133,6 +133,17 @@ object FakeWikimedia {
     Await.result(cache.initRegistry(), 10.seconds)
   }
 
+  /** Puts `bytes` in `cache` as the image's file `px` wide, as if cached before (the file itself as it came), and has
+    * the cache's registry read the disk again, as [[placeCached]].
+    */
+  def placeFile(cache: LocalImageCacheService, image: Image, px: Int, bytes: Array[Byte]): Unit = {
+    Await.result(cache.unusedSizesCleanedUp, 10.seconds)
+    val file = cache.localFile(image, px)
+    file.getParentFile.mkdirs()
+    Files.write(file.toPath, bytes)
+    Await.result(cache.initRegistry(), 10.seconds)
+  }
+
   /** The width of the thumbnail `url` (a path or a full url), if it is one; None for an original. */
   def thumbnailWidth(url: String): Option[Int] =
     Option.when(url.contains("/thumb/"))(url.substring(url.lastIndexOf('/') + 1)).flatMap(

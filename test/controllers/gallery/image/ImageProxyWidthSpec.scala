@@ -2,7 +2,7 @@ package controllers
 package gallery.image
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
+import org.intracer.wmua.{ContestJury, Image, ThumbSizes}
 import org.specs2.specification.AfterAll
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
@@ -10,9 +10,10 @@ import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.Unique
+import views.TileImage
 
 import java.awt.image.BufferedImage
-import java.io.{ByteArrayInputStream, File}
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
 import javax.imageio.ImageIO
 
 /** The image proxy serves a stored file only at the widths the pages of either size scheme ask for
@@ -55,11 +56,13 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
   }
 
   // an 800 × 600 file: shown at 150, 225, 300, 333, 450, 500, 600 and 666 in the legacy scheme (cached), at 250,
-  // 330 and 500 (cached) and 960 in the standard one, and at its large view's fallback, 960
-  private val ShownAt = Seq(150, 225, 250, 300, 330, 333, 450, 500, 600, 666, 960)
+  // 330 and 500 (cached) and 960 in the standard one, at its own width, 800, as the file itself (cached), where a
+  // standard tile at a pixel ratio of 2 would otherwise take the 960 wider than the file, and at its large view's
+  // fallback, 960
+  private val ShownAt = Seq(150, 225, 250, 300, 330, 333, 450, 500, 600, 666, 800, 960)
 
   "the widths served" should {
-    "be both schemes' thumbnails and the large view's fallback, no other of Wikimedia's sizes" in {
+    "be both schemes' thumbnails, the file itself at its own width and the large view's fallback, no other of Wikimedia's sizes" in {
       LocalImageCacheService.servedWidths(commonsImage(1L, "New_file")) === ShownAt
     }
 
@@ -94,6 +97,111 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
         val widths = urls.flatMap(proxied)
         widths must not(beEmpty)
         LocalImageCacheService.servedWidths(file) must containAllOf(widths.distinct)
+      }
+    }
+  }
+
+  "the file itself" should {
+
+    /** A 400 × 300 file, which a tile shows at its own width: no thumbnail is as wide as twice its tile. */
+    def small(name: String) = file(name).copy(width = 400, height = 300)
+
+    "be served at its own width, downloaded from Wikimedia's original once and cached, then from disk: as the type its first bytes are, never sniffed, privately cached" in {
+      // 800 × 600: only the standard scheme's 960 reaches its width, which a standard tile at a pixel ratio of 2 takes
+      val name = titled("New_file")
+      val image = file(name)
+      val juror = store(image)
+      val (controller, cache) = proxy()
+
+      val first = controller.serve(s"a/ab/$name.jpg/800px-$name.jpg")(signedIn(juror))
+      val firstType = contentType(first)
+      val second = controller.serve(s"a/ab/$name.jpg/800px-$name.jpg")(signedIn(juror))
+      (status(first) === OK) and (firstType must beSome("image/jpeg")) and
+        (header(X_CONTENT_TYPE_OPTIONS, first) must beSome("nosniff")) and
+        (header(CACHE_CONTROL, first) must beSome("private, max-age=2592000")) and
+        (status(second) === OK) and (contentType(second) must beSome("image/jpeg")) and
+        (header(X_CONTENT_TYPE_OPTIONS, second) must beSome("nosniff")) and
+        (cache.fileIfCached(image, 800).exists(_.isFile) must beTrue) and
+        (wikimediaRequests.toArray.toSeq === Seq(s"/wikipedia/commons/a/ab/$name.jpg"))
+    }
+
+    "redirect a width beside its own that the pages don't ask for to the nearest they do, nothing fetched or cached" in {
+      val name = titled("New_small")
+      val image = small(name)
+      val juror = store(image)
+      val (controller, cache) = proxy()
+
+      val result = controller.serve(s"a/ab/$name.jpg/401px-$name.jpg")(signedIn(juror))
+      (status(result) === FOUND) and
+        (redirectLocation(result) must beSome(s"/wikipedia/commons/thumb/a/ab/$name.jpg/400px-$name.jpg")) and
+        (cache.fileIfCached(image, 401) must beNone) and (cache.fileIfCached(image, 400) must beNone) and
+        (wikimediaRequests.isEmpty must beTrue)
+    }
+
+    "never be fetched at its own width for a file wider than every thumbnail: redirected to the nearest width served" in {
+      // 1000 × 750: the legacy scheme's widest, 666, and the standard 960 are narrower: no page links it at 1000
+      val name = titled("New_wide")
+      val image = file(name).copy(width = 1000, height = 750)
+      val juror = store(image)
+      val (controller, cache) = proxy()
+
+      val result = controller.serve(s"a/ab/$name.jpg/1000px-$name.jpg")(signedIn(juror))
+      (status(result) === FOUND) and
+        (redirectLocation(result) must beSome(s"/wikipedia/commons/thumb/a/ab/$name.jpg/960px-$name.jpg")) and
+        (cache.fileIfCached(image, 1000) must beNone) and (wikimediaRequests.isEmpty must beTrue)
+    }
+
+    "serve a PNG cached as it came as a PNG, and refuse a file on disk of another type (an SVG's script), Wikimedia asked nothing" in {
+      val drawing = titled("New_drawing")
+      val script = titled("New_script")
+      val png = small(drawing).copy(title = s"File:${drawing.replace('_', ' ')}.png",
+        url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$drawing.png"))
+      val jpg = small(script)
+      val juror = store(png, jpg)
+      val (controller, cache) = proxy()
+      val pngBytes = {
+        val out = new ByteArrayOutputStream()
+        ImageIO.write(new BufferedImage(400, 300, BufferedImage.TYPE_INT_ARGB), "PNG", out)
+        out.toByteArray
+      }
+      FakeWikimedia.placeFile(cache, png, 400, pngBytes)
+      FakeWikimedia.placeFile(cache, jpg, 400, "<svg><script>alert(1)</script></svg>".getBytes("UTF-8"))
+
+      val asPng = controller.serve(s"a/ab/$drawing.png/400px-$drawing.png")(signedIn(juror))
+      val asScript = controller.serve(s"a/ab/$script.jpg/400px-$script.jpg")(signedIn(juror))
+      (status(asPng) === OK) and (contentType(asPng) must beSome("image/png")) and
+        (header(X_CONTENT_TYPE_OPTIONS, asPng) must beSome("nosniff")) and
+        (status(asScript) === NOT_FOUND) and (wikimediaRequests.isEmpty must beTrue)
+    }
+
+    "never be fetched for a file only thumbnails show: a PDF at its width is its page's thumbnail, not cached" in {
+      val name = titled("New_doc")
+      val pdf = Image(Unique.pageIds(1).head, s"File:${name.replace('_', ' ')}.pdf",
+        Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name.pdf"), None, 400, 300, Some("07-101-0002"))
+      val juror = store(pdf)
+      val (controller, cache) = proxy()
+
+      val result = controller.serve(s"a/ab/$name.pdf/page1-400px-$name.pdf.jpg")(signedIn(juror))
+      (status(result) === OK) and (cache.fileIfCached(pdf, 400) must beNone) and
+        (wikimediaRequests.toArray.toSeq === Seq(s"/wikipedia/commons/thumb/a/ab/$name.pdf/page1-500px-$name.pdf.jpg"))
+    }
+  }
+
+  "the tiles' images" should {
+    "be this server's proxy URLs only, at widths it serves, the file itself at its own width among them, in either scheme" in {
+      val files = for {
+        (w, h) <- Seq((800, 600), (400, 300), (300, 150), (320, 250), (700, 525), (1000, 750), (4000, 3000),
+          (6000, 1000), (3000, 4000), (200, 150), (800, 0))
+        name <- Seq("Photo.jpg", "Doc.pdf")
+      } yield Image(1L, s"File:$name", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"), None, w, h)
+      def proxied(url: String) = LocalImageCacheService.thumbnailPx(url.substring(url.lastIndexOf('/') + 1))
+      forall(files) { file =>
+        val urls = Seq(ThumbSizes.Legacy, ThumbSizes.Standard).flatMap { sizes =>
+          Seq(TileImage.tile(file, sizes), TileImage.commentsThumb(file, sizes)).flatMap(t =>
+            t.src +: t.candidates.map(_._2))
+        }
+        forall(urls)(_ must startWith("/wikipedia/commons/thumb/")) and
+          (LocalImageCacheService.servedWidths(file) must containAllOf(urls.flatMap(proxied).distinct))
       }
     }
   }

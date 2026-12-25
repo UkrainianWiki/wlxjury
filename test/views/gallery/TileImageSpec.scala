@@ -100,16 +100,19 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
       (t.small must beTrue) and (t.box must beSome((300, 150)))
     }
 
-    "keep the file itself as its src, without a srcset, where no width is narrower than it" in {
+    "keep the file itself as its src, through the proxy at its own width, without a srcset, where no width is narrower than it" in {
       val t = TileImage.tile(file, ThumbSizes.Legacy)
-      (t.candidates must beEmpty) and (t.sizes must beNone) and
-        (t.src === "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg")
+      (t.candidates must beEmpty) and (t.sizes must beNone) and (t.src === thumb(300))
     }
 
     "keep the file itself in the standard scheme too: its one narrower width, 250, is less than it is shown" in {
       val t = TileImage.tile(file, ThumbSizes.Standard)
-      (t.candidates must beEmpty) and (t.sizes must beNone) and
-        (t.src === "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg")
+      (t.candidates must beEmpty) and (t.sizes must beNone) and (t.src === thumb(300))
+    }
+
+    "keep its url as before where it is not on Commons, which the proxy doesn't cache" in {
+      val elsewhere = file.copy(url = Some("https://example.org/files/A.jpg"))
+      TileImage.tile(elsewhere, ThumbSizes.Legacy).src === "https://example.org/files/A.jpg"
     }
 
     "be shown at its own size between the base row's 200 px and the tallest row's 247, where a row would enlarge it" in {
@@ -129,7 +132,7 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
       // 320 x 250: shown 316 wide at 247 px high; of the standard widths only 250 is narrower than the file
       val t = TileImage.tile(image(320, 250), ThumbSizes.Standard)
       (t.small must beFalse) and (t.candidates must beEmpty) and (t.sizes must beNone) and
-        (t.src === "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg") and (t.box must beSome((256, 200)))
+        (t.src === thumb(320)) and (t.box must beSome((256, 200)))
     }
   }
 
@@ -154,9 +157,10 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
   }
 
   "a file between the thumbnails a pixel ratio of 2 takes" should {
-    val own = "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg"
+    // the file itself through the proxy at its own width, cached there
+    val own = thumb(400)
 
-    "list the file itself as its widest candidate, at its own width: no thumbnail is as wide as twice the tile" in {
+    "list the file itself as its widest candidate, through the proxy at its own width: no thumbnail is as wide as twice the tile" in {
       // 400 x 300: shown 329 wide; the legacy 500 and 666 and the standard 500 and 960 are wider than the file
       val legacy = TileImage.tile(image(400, 300), ThumbSizes.Legacy)
       val standard = TileImage.tile(image(400, 300), ThumbSizes.Standard)
@@ -171,10 +175,20 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
     }
 
     "not list the file itself once a thumbnail is twice as wide as the tile, nor a file only thumbnails show" in {
-      (TileImage.tile(image(4000, 3000), ThumbSizes.Standard).candidates.map(_._2) must not(contain(own))) and
+      (widths(TileImage.tile(image(4000, 3000), ThumbSizes.Standard)) must not(contain(4000))) and
         (widths(TileImage.tile(image(6000, 1000), ThumbSizes.Standard)) === Seq(250, 330, 500, 960, 1280)) and
         forall(TileImage.tile(image(400, 300, "V.webm"), ThumbSizes.Standard).candidates)(
           _._2 must startWith("/wikipedia/commons/thumb/"))
+    }
+  }
+
+  "a tile" should {
+    "never list a Wikimedia URL, nor have one as its src, in either scheme" in {
+      val files = Seq(image(4000, 3000), image(400, 300), image(300, 150), image(320, 250), image(700, 525),
+        image(6000, 1000), image(800, 0), image(400, 300, "V.webm"), image(400, 300, "D.svg"))
+      forall(for (f <- files; sizes <- Seq(ThumbSizes.Legacy, ThumbSizes.Standard)) yield TileImage.tile(f, sizes)) {
+        t => (t.src must startWith("/wikipedia/commons/thumb/")) and forall(t.candidates)(_._2 must startWith("/"))
+      }
     }
   }
 

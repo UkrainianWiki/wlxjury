@@ -2,6 +2,7 @@ package controllers
 
 import org.intracer.wmua._
 import org.scalawiki.MwBot
+import services.LocalImageCacheService
 import services.imports.{AnonymousBots, CommonsFileCheck}
 
 import java.net.URLEncoder
@@ -107,16 +108,23 @@ object Global {
   }
 
   /** The thumbnail of the image shown `shownPx` wide, at [[schemePx]] of that; the file itself if it is no wider
-    * (unless only thumbnails show it).
+    * (unless only thumbnails show it), through the image proxy ([[fileItself]]).
     */
   private def resizeToPx(info: Image, resizeToHeight: Int, shownPx: Int, sizes: ThumbSizes = ThumbSizes.Legacy) = {
     val px = schemePx(info, shownPx, sizes)
     if (px < info.width || info.thumbnailOnly) {
       thumbUrl(info, px, resizeToHeight)
     } else {
-      info.url.getOrElse("")
+      fileItself(info)
     }
   }
+
+  /** The file itself as the pages link it: through the image proxy at its own width, which caches it
+    * ([[LocalImageCacheService.ownWidth]], the own-gallery plan's Q3), never `upload.wikimedia.org`; a file the proxy
+    * doesn't serve so (not on Commons) at its url, as before. Empty without a url.
+    */
+  def fileItself(image: Image): String =
+    LocalImageCacheService.ownWidth(image).fold(image.url.getOrElse(""))(thumbUrl(image, _, image.height))
 
   def srcSet(image: Image, resizeToWidth: Int, resizeToHeight: Int): String =
     srcSet(image, resizeToWidth, resizeToHeight, ThumbSizes.Legacy)
@@ -184,11 +192,12 @@ object Global {
     * where the file is narrower than the scheme's narrowest width at least twice that (`schemeWidths`, not cut at the
     * file's width), a screen of pixel ratio 2 would otherwise take a thumbnail narrower than the image is shown there
     * and enlarge it (a 400 × 300 file: 333 px, or 330, for a 329 px tile), where the file is as sharp as it gets.
-    * Never a file only thumbnails show, nor one without a URL or of unknown width; a wider file has a thumbnail as
-    * wide.
+    * Through the image proxy, which caches it ([[fileItself]]): only a file it serves at its own width
+    * ([[LocalImageCacheService.ownWidth]]), never one only thumbnails show, one not on Commons or of unknown width; a
+    * wider file has a thumbnail as wide.
     */
   def ownCandidate(image: Image, schemeWidths: Seq[Int], shownPx: Int): Boolean =
-    !image.thumbnailOnly && image.url.exists(_.nonEmpty) && image.width > 0 && shownPx > 0 &&
+    LocalImageCacheService.ownWidth(image).isDefined && shownPx > 0 &&
       schemeWidths.filter(_ >= 2 * shownPx).minOption.exists(image.width < _)
 
   /** The width of the file fitted `y` high, and into `x` wide where given, as [[ImageUtil.resizeTo]] has it but not

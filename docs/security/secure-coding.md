@@ -776,7 +776,12 @@ a deployment (`scripts/deployment/test_release_script.py`, the tag tests).
 account or globally; a new unauthenticated or expensive endpoint gets a limit. The image proxy
 serves a stored file only at the widths the pages of either size scheme ask for
 (`LocalImageCacheService.servedWidths`), or at one already on disk, which costs no scaling;
-another is a 302 to the nearest (P5).
+another is a 302 to the nearest (P5). Among them is the file itself at its own width, where a tile
+links it (`ownWidth`): downloaded once and cached, never at another width. It is kept and served as
+it came only if its first bytes are a JPEG, PNG, GIF or WebP (`LocalImageCacheService.imageType`) and
+it is no larger than `wlxjury.thumbs.own-file-max-bytes`; otherwise it is re-encoded as a JPEG. Every
+image the proxy serves has the type its first bytes are and `nosniff`. A file that can carry script (an
+SVG) is never served from this origin: only Wikimedia's PNG thumbnail of it (`Image.thumbnailOnly`).
 
 **Example.** `PasswordHasher` (at most `bcrypt.maxConcurrent` hash computations at once; a
 sign-in waits up to `maxWait`, then 503 `signin.busy`; more than `maxQueued` sign-ins and
@@ -830,7 +835,7 @@ joined (about 10^12 steps for a quote before a million short lines). No line cou
 valid multi-line cells (a description) may hold many more lines than rows.
 
 **Guards.** `PasswordHasherSpec`, `ApiTokenPageSpec`, `AccountReviewFixesSpec` (L5),
-`ImageProxyWidthSpec` (P5). Planned: fail2ban on sign-in failures (S4, infra plan).
+`ImageProxyWidthSpec` (P5), `LocalImageCacheWidthsSpec` (the file itself). Planned: fail2ban on sign-in failures (S4, infra plan).
 
 **Exceptions.** No per-address sign-in throttling in the app (P1; fail2ban, infra plan); no
 per-user count of image proxy misses (P5's rate limit: not done). The

@@ -256,6 +256,16 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
         (limits("max-attempts" -> 11) must throwAn[IllegalArgumentException](message = "max-attempts"))
     }
 
+    "cache the file itself as it came up to 1 MiB by default, a size from 64 KiB to 16 MiB given with its unit" in {
+      (limits().ownFileMaxBytes === 1024L * 1024) and
+        (limits("own-file-max-bytes" -> "2 MiB").ownFileMaxBytes === 2L * 1024 * 1024) and
+        (limits("own-file-max-bytes" -> "64 KiB").ownFileMaxBytes === 64L * 1024) and
+        (limits("own-file-max-bytes" -> "16 MiB").ownFileMaxBytes === 16L * 1024 * 1024) and
+        (limits("own-file-max-bytes" -> "63 KiB") must throwAn[IllegalArgumentException](
+          message = "own-file-max-bytes")) and
+        (limits("own-file-max-bytes" -> "17 MiB") must throwAn[IllegalArgumentException](message = "own-file-max-bytes"))
+    }
+
     "be checked at the app's start, in AppModule" in {
       // AppModule's bindings as Guice records them, without an injector: an error is a message
       def errors(missWait: String) = {
