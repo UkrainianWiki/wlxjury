@@ -20,6 +20,7 @@ import testkit.TestData.{addContestFiles, member}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** Conflicts of interest and access: the board, auditors and staff (roles without access)
   * get nothing, on any page; the files page's conflicts are for the contest's organizers
@@ -165,7 +166,11 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           html must contain(w.title(1))
           html must contain(w.title(2))
           html must not(contain(w.title(3)))
-          html must contain(s"title=\"A conflict of interest: ${w.boardAccount} — Board\"")
+          val doc = Jsoup.parse(html)
+          // the person and role on their file's tile: seen under its image, and in its link's name
+          doc.select(".wlx-tile-coi").eachText().asScala must contain(s"${w.boardAccount} — Board")
+          doc.select("a.wlx-tile-link .visually-hidden").eachText().asScala must
+            contain(s", A conflict of interest: ${w.boardAccount} — Board")
           true
         } must beTrue
       }

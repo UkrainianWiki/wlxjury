@@ -185,16 +185,31 @@ async function commandPages() {
   }
 }
 
-/** The proxy URLs of files on the contest files pages from `first`, as the page lists them (no image loaded). */
+/** The proxy URLs of files on the contest files pages from `first`, as the page lists them (no image loaded), and
+  * their sizes: Unite's `#gallery img` gave the file's (`data-width`, `data-height`); the shared tile (G-2) gives none,
+  * so its image's box gives the ratio, and the width is the file's own where the tile lists the file itself as a
+  * candidate (`Global.ownCandidate`), else 4000 (`assumedWidth`: the fixture's photos are wider than any width the
+  * candidates take). */
 async function thumbnailsOf(page, first, count) {
   const found = [];
   for (let n = first; found.length < count; n++) {
     const urls = await page.evaluate(async (url) => {
       const html = await (await fetch(url)).text();
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      return [...doc.querySelectorAll('#gallery img')].map((img) => ({
-        src: img.getAttribute('src'), width: Number(img.dataset.width), height: Number(img.dataset.height),
-      }));
+      const ug = [...doc.querySelectorAll('#gallery img')];
+      if (ug.length) {
+        return ug.map((img) => ({
+          src: img.getAttribute('src'), width: Number(img.dataset.width), height: Number(img.dataset.height),
+        }));
+      }
+      return [...doc.querySelectorAll('.wlx-tile .wlx-tile-link img')].map((img) => {
+        const ratio = Number(img.getAttribute('width')) / Number(img.getAttribute('height'));
+        // the file itself, not a thumbnail of it: no "/thumb/" in its path
+        const own = (img.getAttribute('srcset') || '').split(',').map((c) => c.trim().split(/\s+/))
+          .find(([u]) => u && !u.includes('/thumb/'));
+        const width = own ? parseInt(own[1], 10) : 4000;
+        return { src: img.getAttribute('src'), width, height: Math.round(width / ratio), assumedWidth: !own };
+      });
     }, `/contest/${SERVER.contestId}/files?page=${n}`);
     if (!urls.length) break;
     found.push(...urls.filter((u) => THUMB.test(u.src)));
@@ -303,7 +318,8 @@ async function commandBytes() {
     for (const px of c.current) current[px] = await proxy(px);
     const standard = {};
     for (const px of c.standard) standard[px] = await wikimedia(px);
-    out({ measure: 'bytes', width: f.width, height: f.height, sizes: c.sizes, current, standard });
+    out({ measure: 'bytes', width: f.width, height: f.height, assumedWidth: Boolean(f.assumedWidth), sizes: c.sizes,
+      current, standard });
   }
   await browser.close();
 }

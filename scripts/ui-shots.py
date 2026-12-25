@@ -78,13 +78,36 @@ MAX_HEIGHT = 4000
 
 
 # A shot's script that marks two gallery tiles or thumbnails as deleted on Commons and makes
-# two fail to load, as unitegallery.js and the large view do (the fixture has neither), so that
-# the marks' colours show in each mode.
+# two fail to load, as the server and gallery-tiles.js (the contest files' shared tiles,
+# snippets/galleryTile), unitegallery.js (a binary round's gallery) and the large view do (the
+# fixture's main contest has neither), so that the marks' colours show in each mode. A shared
+# tile's marks are the server's markup (snippets/galleryTile, views.ExternalLinks.marked,
+# snippets/externalMark): its two badges with their last character and Commons' mark kept
+# together; the browser tests check the server's own on the fixture's marks contest
+# (gallery-tiles.spec.js).
 MARKS_JS = """
 (() => {
-  const tiles = [...document.querySelectorAll('.ug-thumb-wrapper.ug-tile')];
-  tiles.slice(1, 3).forEach(t => t.classList.add('wlx-deleted'));
-  tiles.slice(4, 6).forEach(t => t.classList.add('wlx-thumb-failed'));
+  const ug = [...document.querySelectorAll('.ug-thumb-wrapper.ug-tile')];
+  ug.slice(1, 3).forEach(t => t.classList.add('wlx-deleted'));
+  ug.slice(4, 6).forEach(t => t.classList.add('wlx-thumb-failed'));
+  const mark = (text) => text.slice(0, -1) + '<span class="wlx-ext-nowrap">' + text.slice(-1) +
+    '<span class="wlx-ext-tail">&nbsp;<span class="wlx-ext-mark" data-site="commons" aria-hidden="true">' +
+    '<svg class="wlx-ext-logo" viewBox="0 0 20 20" focusable="false"><use href="#wlx-logo-commons"></use></svg>' +
+    '</span><span class="visually-hidden"> (opens in a new tab)</span></span></span>';
+  const tiles = [...document.querySelectorAll('.wlx-tile')];
+  tiles.slice(1, 3).forEach(t => {
+    t.classList.add('wlx-tile-deleted');
+    const marks = document.createElement('div');
+    marks.className = 'wlx-tile-marks';
+    marks.innerHTML =
+      '<a class="badge text-bg-danger wlx-deleted-label" href="https://commons.wikimedia.org/wiki/File%3AX.jpg" ' +
+      'target="_blank" rel="noopener">' + mark('Deleted on Commons 2026-11-01') + '</a>' +
+      '<a class="badge text-bg-secondary wlx-undelete-link" ' +
+      'href="https://commons.wikimedia.org/wiki/Commons:Undeletion_requests" target="_blank" rel="noopener">' +
+      mark('Request undeletion') + '</a>';
+    t.append(marks);
+  });
+  tiles.slice(4, 6).forEach(t => t.querySelector('.wlx-tile-link').classList.add('wlx-thumb-failed'));
   const thumbs = [...document.querySelectorAll('div.thumb_small')];
   thumbs.slice(0, 1).forEach(t => t.classList.add('wlx-deleted'));
   thumbs.slice(2, 3).forEach(t => t.classList.add('wlx-thumb-failed'));

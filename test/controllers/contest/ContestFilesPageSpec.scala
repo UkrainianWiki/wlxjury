@@ -212,11 +212,12 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         sql"UPDATE images SET author = $account WHERE page_id = ${f.p(3)}".update()
         val (_, page) = get(s"/contest/${f.contest.getId}/files?coi=true", f.admin)
 
-        // the link's title and its visually hidden text: the account and role as text, escaped once
-        val link = Jsoup.parse(page).selectFirst(s".wlx-tile[data-page-id=${f.p(3)}] > a.wlx-tile-link")
-        (link.attr("title") === s"A conflict of interest: Board <i>x</i> & y $n — Board") and
-          (link.select(".visually-hidden").text === s", A conflict of interest: Board <i>x</i> & y $n — Board") and
-          (link.select("i").size === 0) and (link.selectFirst("img").attr("alt") === "File:A & <i>b</i>.jpg")
+        // the link's visually hidden text and the line under the image: the account and role as text, escaped once
+        val tile = Jsoup.parse(page).selectFirst(s".wlx-tile[data-page-id=${f.p(3)}]")
+        val link = tile.selectFirst("> a.wlx-tile-link")
+        (link.select(".visually-hidden").text === s", A conflict of interest: Board <i>x</i> & y $n — Board") and
+          (tile.select("> .wlx-tile-coi").text === s"Board <i>x</i> & y $n — Board") and
+          (tile.select("i").size === 0) and (link.selectFirst("img").attr("alt") === "File:A & <i>b</i>.jpg")
       }
     }
 

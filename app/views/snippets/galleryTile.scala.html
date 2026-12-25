@@ -6,22 +6,25 @@
    (a round's list: snippets/tileRankLine, around it snippets/galleryTiles), beside the link, never in it. Every gallery
    draws its tiles here: a round's lists by rate (TileFile.ofRound) and the contest's files and a round's Matching files
    (TileFile.ofContest), whose tiles show no votes and no caption (votes = none, contestFiles).
-   A file of a conflict of interest (the contest's conflicts, for those who may see authors): the person and role as
-   the link's title and, for screen readers, in the link's text (a title alone reaches neither the keyboard nor a touch
-   screen; the page lists the people in full above the tiles, #coi-people). A file deleted on Commons: a red frame
+   A file of a conflict of interest (the contest's conflicts, for those who may see authors): the person and role in
+   the link's text for screen readers, hidden, so its name says it, and under the image the same, seen, for everyone
+   else and hidden from screen readers, which have it in the name (no title: as the name's description it was said
+   twice; the page lists the people in full above the tiles, #coi-people). A file deleted on Commons: a red frame
    around its image (main.css .wlx-tile-deleted) and, on the image's lower edge, beside the link, its badge, a link to
    the file's page on Commons, where its deletion log says why, and "Request undeletion", a link to
-   Commons:Undeletion requests (the plan's Q7 and C3), each opening in a new tab with the external mark.
+   Commons:Undeletion requests (the plan's Q7 and C3), each opening in a new tab with the external mark; where they
+   are taller than the image (a narrow file), the tile grows below it (main.css .wlx-tile-marks).
    data-page-id, not an id equal to the page id; data-file-anchor: where a list's link to the file (byRateAt,
    #file-<pageId>, RoundList.fileFragment) scrolls by file-anchor.js, if the file is out of view *@
 <div class="wlx-tile @file.thumb.ratioClass@if(file.thumb.small) { wlx-tile-small}@for(c <- file.captionClass) { @c}@if(file.deletedOn.isDefined) { wlx-tile-deleted}" data-page-id="@file.pageId" data-file-anchor="@file.pageId">
-    <a class="wlx-tile-link" href="@file.largeUrl"@for(coi <- file.coi) { title="@Messages("coi.match.now.is", coi)"}>
+    <a class="wlx-tile-link" href="@file.largeUrl">
         @* an image's or a video's thumbnail; a video's with its mark *@
         @snippets.tileImage(file.thumb, (if (file.image.isVideo) Messages("video") + ": " else "") + file.image.title, index >= TileImage.EagerCount)
         @if(file.image.isVideo) {@snippets.videoMark()}
         @for(coi <- file.coi) {<span class="visually-hidden">, @Messages("coi.match.now.is", coi)</span>}
     </a>
     @caption
+    @for(coi <- file.coi) {<div class="wlx-tile-coi" aria-hidden="true">@coi</div>}
     @for(on <- file.deletedOn) {
     <div class="wlx-tile-marks">
         <a class="badge text-bg-danger wlx-deleted-label" href="@file.commonsUrl" target="_blank" rel="noopener">@views.ExternalLinks.marked(Messages("deleted.on.commons", on), file.commonsUrl)</a>

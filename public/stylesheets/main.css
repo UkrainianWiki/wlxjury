@@ -1002,7 +1002,15 @@ a:has(> .btn) { text-decoration: none; }
    red frame inside its image's box, over the photo (decorative: the badge says it), and on the image's lower edge, at
    its start, its badge (the file's page on Commons) and "Request undeletion" (Commons:Undeletion requests), siblings of
    the tile's link, never in it, one above the other, each wrapping in the tile's width rather than cut (its whole text
-   then on a touch screen too), each at least 24 px high to tap. */
+   then on a touch screen too), each at least 24 px high to tap. The link and the marks share the tile's one grid cell,
+   the marks at its end: where they are taller than the image (a narrow file, whose badges wrap to a few words a line)
+   the cell, and so the tile, grows below the image, never above it into the row before, the image keeping its size at
+   the cell's start; above the video mark (z-index 5), which they may cover on a narrow video, never it them. */
+/* not stretched to its row's height (a taller tile beside it, a narrow file's): the cell is its own image's, or its
+   marks', so the marks stay on the image's lower edge */
+.wlx-tile-deleted { display: grid; align-self: flex-start; }
+.wlx-tile-deleted > .wlx-tile-link, .wlx-tile-deleted > .wlx-tile-marks { grid-area: 1 / 1; }
+.wlx-tile-deleted > .wlx-tile-link { align-self: start; }
 .wlx-tile-deleted .wlx-tile-link::before {
     content: "";
     position: absolute;
@@ -1012,21 +1020,31 @@ a:has(> .btn) { text-decoration: none; }
     pointer-events: none;
 }
 .wlx-tile-marks {
-    position: absolute;
-    inset-inline-start: 6px;
-    inset-block-end: 6px;
+    position: relative;
+    align-self: end;
+    justify-self: start;
+    margin: 6px;
     max-width: calc(100% - 12px);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;
-    z-index: 2;
+    z-index: 6;
 }
 .wlx-tile-marks > .badge {
     max-width: 100%;
     line-height: 16px;
     white-space: normal;
     text-align: start;
+    overflow-wrap: anywhere;
+}
+/* a conflict of interest's person and role under the image (snippets/galleryTile), for the sighted: screen readers
+   have it in the link's name; wrapping in the tile's width */
+.wlx-tile-coi {
+    padding: 2px 4px 0;
+    font-size: .8125rem;
+    line-height: 1.25;
+    color: var(--bs-secondary-color);
     overflow-wrap: anywhere;
 }
 /* the caption's least width: the rank, the stars (1rem each, static or the juror's own with their cancel and worst

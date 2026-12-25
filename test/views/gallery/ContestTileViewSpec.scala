@@ -112,17 +112,21 @@ class ContestTileViewSpec extends Specification with ExamplesAtOnce {
     val member = CoiMembers.Member(7L, """Board <i>x</i> & "y" 'z'""", User.BOARD_ROLE)
     val coi = view.copy(coiFiles = Some(Map(403L -> member)))
 
-    "name its person and role in the link's title and, hidden, in its text, as text" in {
-      val link = render(ImageJdbc.StoredFile(image(403), None), coi).selectFirst("> a.wlx-tile-link")
-      val said = s"""A conflict of interest: Board <i>x</i> & "y" 'z' — ${messages("role." + User.BOARD_ROLE)}"""
-      (link.attr("title") === said) and (link.select("> .visually-hidden").text === s", $said") and
-        (link.select("i").size === 0)
+    "name its person and role, as text: hidden in the link's name, and seen under the image, hidden from screen readers" in {
+      val tile = render(ImageJdbc.StoredFile(image(403), None), coi)
+      val link = tile.selectFirst("> a.wlx-tile-link")
+      val who = s"""Board <i>x</i> & "y" 'z' — ${messages("role." + User.BOARD_ROLE)}"""
+      val seen = tile.select("> .wlx-tile-coi")
+      // said once: in the name, with no title to say it again as the link's description
+      (link.select("> .visually-hidden").text === s", A conflict of interest: $who") and (link.hasAttr("title") must
+        beFalse) and (seen.text === who) and (seen.attr("aria-hidden") === "true") and (tile.select("i").size === 0)
     }
 
     "not be named on another file's tile, nor where the view has no conflicts" in {
-      (render(ImageJdbc.StoredFile(image(404), None), coi).selectFirst("a.wlx-tile-link").hasAttr("title") must
-        beFalse) and
-        (render(ImageJdbc.StoredFile(image(403), None)).select(".visually-hidden").size === 0)
+      val other = render(ImageJdbc.StoredFile(image(404), None), coi)
+      val without = render(ImageJdbc.StoredFile(image(403), None))
+      (other.select(".visually-hidden, .wlx-tile-coi").size === 0) and
+        (without.select(".visually-hidden, .wlx-tile-coi").size === 0)
     }
   }
 
