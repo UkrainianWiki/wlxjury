@@ -25,7 +25,9 @@ import scala.concurrent.duration._
   */
 class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
   // the example's file names (`Gone_<n>`): the proxy finds a stored file by its title, and by a title it had
-  // before a rename, among every file, so each example's are its own beside other examples and specs
+  // before a rename, among every file, so each example's are its own beside other examples and specs.
+  // One field for the spec's examples: safe while they run one at a time, as a DbSpec's do; a spec whose
+  // examples run at once (ScopedDbSpec) needs the tag per example instead (a value of the example's own)
   @volatile private var tag = 0L
   override protected def before: Any = { super.before; tag = Unique.next() }
 

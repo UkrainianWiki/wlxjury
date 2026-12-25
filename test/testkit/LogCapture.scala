@@ -178,15 +178,20 @@ object LogCapture {
     }
   }
 
+  /** The shortest value [[NamingLines.naming]] takes. */
+  val MinValueLength = 8
+
   /** What a [[NamingCapture]] took, read by the values a line names. */
   final class NamingLines private[LogCapture] (events: Seq[ILoggingEvent]) {
 
     /** The lines that contain one of `values`, each as [[withException]] (its exception's text too), led by its level
       * (`WARN …`, as [[leveled]]). Each value is the example's own (reviewers check): a `Unique` email or name, a
-      * token, a password or a reference it was given, in every form the code could log it.
+      * token, a password or a reference it was given, in every form the code could log it. A value is
+      * [[MinValueLength]] characters at least: a short one (`@`, `Same`) is in other specs' lines as well.
       */
     def naming(values: String*): Seq[String] = {
-      require(values.nonEmpty && values.forall(_.trim.nonEmpty), "a line is named by values of the example's own")
+      require(values.nonEmpty && values.forall(_.trim.length >= MinValueLength),
+        s"a line is named by values of the example's own, $MinValueLength characters at least")
       events.map(e => s"${e.getLevel} ${withException(e)}").filter(line => values.exists(line.contains))
     }
   }

@@ -851,7 +851,9 @@ neither read each other's lines nor undo each other's levels:
   (`lines.naming(values: _*)`, each line led by its level, with its exception's text): for a check that no line of
   any thread names a value of the example's own, a `Unique` email or name, a password or a token name made with
   `Unique.tag()`, a token or a reference the example was given, in each form the code could write it (a wiki account
-  with spaces and with underscores). Another spec's line can't contain it, so the check holds beside the specs in
+  with spaces, underscores and a form's or a URL's encoding; a hash by its first 29 characters, so a cut-off one
+  counts; an address by a mail domain of the example's own, `@example<tag>.org`, so a masked one counts). A value
+  is 8 characters at least (`naming` refuses a shorter one). Another spec's line can't contain it, so the check holds beside the specs in
   flight, and the guard (§2.7) doesn't count it (the maintainer's `absent-lines`, 2026-12-25). A check that a line
   is there names the example's ids instead (`LogCapture.ids`, nested around it: `AccountTestSupport.accountLogNaming`),
   or a value of its own (a request's `ref=`). A value any spec may log (`@`, a fixed name such as `Same`) is no value

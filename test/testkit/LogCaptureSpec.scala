@@ -113,6 +113,14 @@ class LogCaptureSpec extends Specification with SerialGroup {
       val (_, lines) = LogCapture.byValues.lines(Name)(log.info("a line"))
       (lines.naming() must throwA[IllegalArgumentException]) and (lines.naming("") must throwA[IllegalArgumentException])
     }
+
+    "refuse a value too short to be the example's own, and take one of the shortest length" in {
+      val (_, lines) = LogCapture.byValues.lines(Name)(log.info("a line names value-8 and @ and Same"))
+      (lines.naming("@") must throwA[IllegalArgumentException]) and
+        (lines.naming("Same") must throwA[IllegalArgumentException]) and
+        (lines.naming("value-8", "  value-8  ") must throwA[IllegalArgumentException]) and
+        (lines.naming("s value-8") === Seq("INFO a line names value-8 and @ and Same"))
+    }
   }
 
   "the levels of captures" should {
