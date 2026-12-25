@@ -2,28 +2,16 @@ package db.scalikejdbc
 package image
 
 import org.intracer.wmua.Image
-import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
-import testkit.SerialGroup
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
 
-class ImageSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "imageDao.findAll() is under test: the fresh table empty, then exactly the image inserted"
-
+class ImageSpec extends RollbackDbSpec {
   private def image(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
-  "fresh database" should {
-
-    "be empty" in new AutoRollbackDb {
-      imageDao.findAll() === Nil
-    }
+  "files" should {
 
     "insert image" in new AutoRollbackDb {
       val id = Unique.pageIds(1).head
@@ -35,7 +23,8 @@ class ImageSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExam
       addToContestCategory(contestId, Seq(image))
 
       imageDao.findById(id) === Some(image)
-      imageDao.findAll() === Seq(image)
+      // among the other examples' files: the example's page id once, as inserted (on a fresh table: FindAllFreshTableSpec)
+      imageDao.findAll().filter(_.pageId == id) === Seq(image)
     }
 
     "find by contest " in new AutoRollbackDb {

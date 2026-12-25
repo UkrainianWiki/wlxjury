@@ -452,12 +452,16 @@ rows (its contest, rounds, accounts, page ids), never on a whole table. A whole-
 scoped to the example's rows where that keeps what it tests: `findAll()` or a count filtered by the
 example's contest, round, accounts or page ids; "exactly N rows" as N of the example's; a `DELETE` or
 `UPDATE` with the example's scope. A negative ("none written") is scoped by every value the request
-carried, so that it still fails when the code writes a row for the example. Before each example
+carried, so that it still fails when the code writes a row for the example. A scoped read is proved by
+mutation; in a rolled-back example no other example's rows are beside it, so dropping the filter alone
+proves nothing there: the mutation adds a foreign row (another contest's round, another page's vote), which
+the scoped read must pass and the unscoped one fail. Before each example
 `SharedTestDb.beforeExample()` resets only the id-keyed caches (`RoundImageCounts`,
 `RegionCountCache`; the shared app's Wikimedia is keyed by example, §2.6) (`DbSpec`'s `before`, `AutoRollbackDb`,
 `dbTest`, `testDbApp` and its variants, `OwnDbApp`'s and `ProductionFilters`' apps), and refuses to
 go on beside a lock spec's stuck operation (`HeldRoundLock`).
-- **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, a root-wide
+- **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, the DAOs' in
+  one spec, `FindAllFreshTableSpec`, a root-wide
   view or job that takes every row, a key of the whole table such as a category's title or a
   monument's id, a check that nothing at all was written, a lock spec whose locks depend on where its
   entries fall in an index's pages, `VoteMovesLockSpec`, db §7.6), the spec mixes in
@@ -990,7 +994,8 @@ group takes it shared, not only the bases on the database: what a serial spec ch
 pool, logging, an app's start and stop), not the database's alone. One spec at a time (the default) neither is
 ever contended. The munit suites (`ContestSpec`, the `dbTest` suites) run as a block of their own, after the specs2
 specs (sbt's forked runner runs one framework's specs, then the next's), so they never run beside a specs2 spec;
-among themselves they take the gate as the specs2 specs do (`ContestSpec`, of the group, alone).
+among themselves they take the gate as the specs2 specs do (one of the group, a suite with a
+`cleanTablesReason` of its own, alone; none is now, and `SerialGroupSpec`'s probes keep the scan's munit case).
 A serial spec's own examples stay one at a time as well: it says `sequential` (through its base, or itself) like
 the others (§2.7a).
 *Why not a fork of its own:* one fork for the group would run the serial specs one at a time across the whole

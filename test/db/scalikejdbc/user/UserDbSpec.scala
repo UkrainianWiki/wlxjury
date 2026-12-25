@@ -2,24 +2,12 @@ package db.scalikejdbc
 package user
 
 import controllers.Theme
-import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
-import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
-class UserDbSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "userDao.findAll() is under test: the fresh table empty"
-
-  "fresh database" should {
-    "be empty" in new AutoRollbackDb {
-      userDao.findAll() must beEmpty
-    }
-
+class UserDbSpec extends RollbackDbSpec {
+  "accounts" should {
     "create and reload user without contest" in new AutoRollbackDb {
       val email = Unique.email("email")
       val user = User(
