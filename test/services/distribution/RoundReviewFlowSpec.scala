@@ -582,7 +582,7 @@ class RoundReviewFlowSpec extends ScopedDbSpec {
       val shown = RoundRebalanceService.signature(rebalance.jury(r).jurors)
       val outcome = rebalance.add(r, added.getId, User("Admin", Unique.email("admin"), id = Some(1L)), shown)
       val jobsAfter =
-        sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.int(1)).single()
+        sql"SELECT COUNT(*) FROM job WHERE subject_type = 'round' AND subject_id = ${r.getId}".map(_.int(1)).single()
       service.distributeReviewed(r.getId, None)
       (outcome === RoundRebalanceService.AddedToReview) and (jobsAfter === Some(1)) and
         (RoundUser.activeJurors(r.getId).map(_.userId).toSet === jurors.map(_.getId).toSet) and
@@ -597,7 +597,7 @@ class RoundReviewFlowSpec extends ScopedDbSpec {
       val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler(TestRoundServices.handler()))
       val shown = RoundRebalanceService.signature(rebalance.jury(r).jurors)
       def jobs() =
-        sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.int(1)).single()
+        sql"SELECT COUNT(*) FROM job WHERE subject_type = 'round' AND subject_id = ${r.getId}".map(_.int(1)).single()
       val jobsBefore = jobs()
       val outcome = rebalance.add(r, jurors.head.getId, User("Admin", Unique.email("admin"), id = Some(1L)), shown)
       (outcome must beLike { case RoundRebalanceService.Refused(e) =>

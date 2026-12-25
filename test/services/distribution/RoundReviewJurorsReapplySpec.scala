@@ -51,7 +51,7 @@ class RoundReviewJurorsReapplySpec extends ScopedDbSpec {
     JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(
       roundId).get
   private def jobCount(roundId: Long): Int =
-    sql"SELECT COUNT(*) FROM job WHERE subject_id = $roundId".map(_.int(1)).single().get
+    sql"SELECT COUNT(*) FROM job WHERE subject_type = 'round' AND subject_id = $roundId".map(_.int(1)).single().get
   private def rows(roundId: Long): Seq[(Long, String, String)] =
     RoundImageJdbc.byRound(roundId).map(r => (r.pageId, r.status, r.addedHow))
   private def roundUsers(roundId: Long): Seq[Long] = RoundUser.byRoundId(roundId).map(_.userId).sorted

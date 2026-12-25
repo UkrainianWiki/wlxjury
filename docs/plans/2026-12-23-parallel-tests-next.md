@@ -163,8 +163,9 @@ by examples at once); Commons titles, categories and wiki names each example's o
 another running example holds); reads scoped to the example's rows (no whole-table counts, `findAll()` or whole-database
 recounts asserted); no app call while the example's thread holds a connection (`HeldConnectionCallSpec`); requests
 awaited before what they wrote is read; the caches reset at each example's start (`RoundImageCounts`' generation since
-#571); joined expectations (`and`, or `ThrownExpectations`) so that no earlier line is unchecked. Each PR measures its
-package in one fork, `-- sequential` against at once, alternately, and runs it at 4 in flight.
+#571); no joining of expectations: a mutable spec throws a failed `must` or `===` where it is, so every line is
+checked (testing §2.7a, checked in #622); only an acceptance spec or a `Result` built without a matcher needs `and`.
+Each PR measures its package in one fork, `-- sequential` against at once, alternately, and runs it at 4 in flight.
 
 **Order by time saved per effort.** A package's examples at once save about 40 % of its examples' time in one fork,
 and with specs in flight they shorten a fork's tail most where a long spec ends it. So: `parity-package`
@@ -273,7 +274,7 @@ account: filtered by a word of the example's own, the unfiltered totals to a sma
 | 6 | `LocalImageCacheServiceSpec` split | `image-cache-split` | — | S–M | up to about 23 s out of the group |
 | 7 | the handler specs split | `handler-split` | — | M | up to 17.9 s out of the group |
 | 8 | scoped cleanups | `clean-scope` | — | S–M | up to 19.7 s out of the group |
-| 9 | the distribution package. **Done 2026-12-25 in #622:** the 14 specs of `services.distribution` and `.source` on `ScopedDbSpec` (314 examples at once); their rows, reads and lock specs were the example's own already (#596, #605, #613), so only the spec's shared state changed: `RoundReviewFlowSpec`'s counter of legacy round numbers (`Unique.next()`), `RoundConflictsHandlerSpec`'s list of never-started schedulers stopped after each example (dropped); one fork 92–113 s `-- sequential` → 37–50 s at once; at 4 in flight twice (once shuffled), 593 examples passing; three app mutations, each failing its scoped read | `distribution-package` | — | M | about 40 % of 49.9 s in one fork |
+| 9 | the distribution package. **Done 2026-12-25 in #622:** the 14 specs of `services.distribution` and `.source` on `ScopedDbSpec` (314 examples at once); their rows, reads and lock specs were the example's own already (#596, #605, #613), so what changed is the spec's shared state (`RoundReviewFlowSpec`'s counter of legacy round numbers, now `Unique.next()`; `RoundConflictsHandlerSpec`'s list of never-started schedulers stopped after each example, dropped), three job counts by `subject_id` alone given the subject type, and `RoundConflictsHandlerSpec`'s comparisons of 1,200 files by `sameAs` (a failed one ran the 384m heap out); one fork 92–113 s `-- sequential` → 37–50 s at once; at 4 in flight twice (once shuffled), 593 examples passing; three app mutations, each failing its scoped read | `distribution-package` | — | M | about 40 % of 49.9 s in one fork |
 | 10 | the round edit, source and jurors packages | `edit-package`, `source-package`, `jurors-package` | — | M each | about 40 % of 47.4, 30.2 and 27.1 s |
 | 11 | guard allowances | `threads-allow`, `absent-lines` | decisions | S | 16.2 s out of the group |
 | 12 | the DDL examples apart | `ddl-split` | — | S | about 10 s out of the group |
