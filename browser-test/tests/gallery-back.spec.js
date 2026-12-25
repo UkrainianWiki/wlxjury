@@ -126,7 +126,8 @@ for (const view of VIEWS) {
       await page.goto(list);
       await page.waitForLoadState('load');
       const last = page.locator(`${view.file}[data-file-anchor]`).last();
-      await expect(last).not.toBeInViewport();
+      // not wholly in the window (a binary gallery's last row may show its top edge), so Back scrolls to it
+      expect(await wholeInWindow(last), 'the last file not wholly in the window').toBe(false);
       const pageId = await last.getAttribute('data-file-anchor');
       const largeHref = await last.locator(view.large).first().getAttribute('href');
       await backFrom(page, largeHref, 'back');
