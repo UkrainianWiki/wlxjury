@@ -252,6 +252,21 @@ describe("job-wait", () => {
 });
 
 describe("job-wait's poll interval", () => {
+    test("asks first 250 ms after the page's load, not after its own 3 s, then at the answer's pollMs", async () => {
+        page({ files: "running" });
+        respond({ status: "running", pollMs: 500 }, { status: "done" });
+        init();
+        await tick(249);
+        expect(global.fetch).not.toHaveBeenCalled();
+        await tick(1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await tick(499);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await tick(1);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(el("import-btn").disabled).toBe(false);
+    });
+
     test("polls again after the server's pollMs of at least 250 ms, else after its own interval", async () => {
         page({ files: "running" });
         respond({ status: "running", pollMs: 500 }, { status: "running", pollMs: 10 }, { status: "done" });
