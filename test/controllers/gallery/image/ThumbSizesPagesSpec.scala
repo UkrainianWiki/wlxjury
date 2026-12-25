@@ -57,7 +57,7 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val (c, round) = standardContest()
         val juror = c.jurors.head
         standardOnly(
-          widths(app, juror, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", "#gallery img"))
+          widths(app, juror, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", "#gallery-tiles img"))
       }
     }
 
@@ -111,7 +111,7 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val lists = s"round/${round.getId}/user/0"
         def seen(path: String, selector: String) = widths(app, c.admin, c.id, path, selector)
         val pages = Map(
-          "gallery" -> seen(s"/gallery/$lists/page/1", s"""#gallery img[alt*="$title"]"""),
+          "gallery" -> seen(s"/gallery/$lists/page/1", s"""#gallery-tiles .wlx-tile[data-page-id="$pageId"] img"""),
           "by rate" -> seen(s"/byrate/$lists/page/1", s""".wlx-tile[data-page-id="$pageId"] img"""),
           "comments" -> seen(s"/comments/$lists/page/1", s"""article[id="$pageId"] img"""),
           "strip" -> seen(s"/large/$lists/pageid/$first", s"""ul.gallery a[href*="/$pageId"] img""")

@@ -99,7 +99,9 @@ const SHOWN = `(() => {
     return r.bottom > 0 && r.top < innerHeight && r.width > 0;
   }
   function tick() {
-    // unitegallery: a tile is shown once its wrapper is opaque and its image loaded; by rate: the image loaded
+    // a build before G-3, where a binary round's gallery was unitegallery's (kept so one copy of this tool measures
+    // before and after): a tile is shown once its wrapper is opaque and its image loaded; the shared tile's (every
+    // gallery from G-3 on): the image loaded
     const ug = [...document.querySelectorAll('.ug-thumb-wrapper.ug-tile')];
     const boxes = ug.length ? ug : [...document.querySelectorAll('li.gallerybox, .wlx-tile')];
     const inView = boxes.filter(visible);
@@ -186,8 +188,9 @@ async function commandPages() {
 }
 
 /** The proxy URLs of files on the contest files pages from `first`, as the page lists them (no image loaded), and
-  * their sizes: Unite's `#gallery img` gave the file's (`data-width`, `data-height`); the shared tile (G-2) gives
-  * none, so its own lists are read instead of rebuilt from a rounded box: `current`, the thumbnail widths its
+  * their sizes: Unite's `#gallery img` (a binary round's gallery before G-3) gave the file's (`data-width`,
+  * `data-height`); the shared tile (the contest files from G-2, every gallery from G-3) gives none, so its own
+  * lists are read instead of rebuilt from a rounded box: `current`, the thumbnail widths its
   * `srcset` lists (the contest's scheme: the fixture's is the legacy one), and `sizes`; the box gives only the
   * ratio, and the width is the file's own where the tile lists the file itself as a candidate
   * (`Global.ownCandidate`), else 4000 (`assumedWidth`: the fixture's photos are wider than any width the

@@ -124,13 +124,13 @@ test.describe('the guides\' screenshots', () => {
     * that no crop cuts through a photo. */
   const belowRows = async (page, n) => {
     const height = await measureRows(page, n);
-    expect(height, 'the page shows gallery tiles (.ug-tile or .wlx-tile)').not.toBeNull();
+    expect(height, 'the page shows gallery tiles (.wlx-tile)').not.toBeNull();
     return height;
   };
   const measureRows = (page, n) => page.evaluate((rows) => {
-    // the gallery's tiles (.ug-tile) or the results' (.wlx-tile), in rows: tiles in a row are
+    // the shared tiles (.wlx-tile: every gallery's and the results'), in rows: tiles in a row are
     // centred on each other, so a tile starts a new row when it begins below the row's bottom
-    const boxes = [...document.querySelectorAll('.ug-tile, .wlx-tile')]
+    const boxes = [...document.querySelectorAll('.wlx-tile')]
       .map((tile) => tile.getBoundingClientRect())
       .filter((r) => r.height > 0)
       .map((r) => ({ top: r.top + window.scrollY, bottom: r.bottom + window.scrollY }))
@@ -269,11 +269,11 @@ test.describe('the guides\' screenshots', () => {
     await shot(contextAs, null, '/auth', 'juror-sign-in', { crop: 'fieldset.col-md-6' });
     // two tiles, the first hovered so its select and reject buttons show (juror-gallery.md)
     const twoTiles = async (page) => {
-      await page.locator('.ug-tile').first().hover();
+      await page.locator('.wlx-tile').first().hover();
     };
     await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-gallery-yes-no',
-      { crop: ['.ug-tile >> nth=0', '.ug-tile >> nth=1'], prepare: twoTiles, margin: 4 }); // not into the next row or tile
-    // the rated gallery's tiles are ours (.wlx-tile), not the yes/no gallery's
+      { crop: ['.wlx-tile >> nth=0', '.wlx-tile >> nth=1'], prepare: twoTiles, margin: 4 }); // not into the next row or tile
+    // the rated gallery's tiles, the same shared tile with stars
     await shot(contextAs, 'juror', galleryPath(fixture.roundRatingId, juror.id), 'juror-gallery-rated',
       { crop: ['.wlx-tile >> nth=0', '.wlx-tile >> nth=1'], margin: 4 });
     await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-gallery-top-bar', { height: 56 });

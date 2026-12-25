@@ -107,7 +107,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
   private def rows(doc: Document): Seq[Long] = doc.select("article.wlx-comments-row").asScala.map(_.id.toLong).toSeq
 
   private def galleryFiles(doc: Document): Seq[Long] =
-    doc.select("#gallery img[data-pageId]").asScala.map(_.attr("data-pageId").toLong).toSeq
+    doc.select("#gallery-tiles > .wlx-tile").asScala.map(_.attr("data-page-id").toLong).toSeq
 
   private def report(f: Fixture, asUserId: Long, query: String = "") =
     s"/comments/round/${f.round.getId}/user/$asUserId/page/1$query"

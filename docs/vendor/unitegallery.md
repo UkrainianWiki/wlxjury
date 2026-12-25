@@ -1,10 +1,12 @@
 # The vendored gallery: Unite Gallery 1.7.28, patched
 
-The juror and organizer galleries of a binary round (`gallery.scala.html`) lay their tiles out with Unite Gallery's
-tiles theme (`snippets/galleryScripts.scala.html`, started by `gallery-init.js`). The contest files page and a round's
-Matching files (`contestFiles.scala.html`) left it for the shared tile in the own-gallery plan's G-2 (2026-12-25), so
-the deleted-file mark (P7–P9's `data-deleted` and `data-commonsUrl`) is no longer reached; it goes with the gallery in
-G-6. The files are copied into
+**No page uses Unite Gallery since the own-gallery plan's G-3 (2026-12-25).** The juror and organizer galleries of a
+binary round (`gallery.scala.html`) laid their tiles out with its tiles theme (`snippets/galleryScripts.scala.html`,
+started by `gallery-init.js`) until G-3, which put them on the shared tile (`snippets/galleryTile`,
+`snippets/tileOverlay`; their votes by `tile-votes.js`'s one delegated listener). The contest files page and a round's
+Matching files (`contestFiles.scala.html`) left it in G-2 (2026-12-25). The files, their tests and this doc stay until
+G-6 removes them (to `docs/history/`); until then nothing loads them, so the patches below and §3's sinks are reached
+by no page, only by their Jest tests. The files are copied into
 the tree and patched for wlxjury. This doc lists every patch, how the copy was compared with
 upstream, the tests, and what is still unescaped. **Decision (user, 2026-11-04):** our own tiles
 will replace the gallery later, planned with a UI developer with the other frontend changes
@@ -126,7 +128,7 @@ could reach:
 
 | Sink | What reaches it | State |
 |---|---|---|
-| The lightbox and text panel's title and description, `UGTextPanel.setTextPlain` (and `UniteGalleryMain.setTextContainers`), `.html()` | The tile's `alt` and `data-description` | Safe only because the templates escape the text once more (`gallery.scala.html`, `contestFiles.scala.html`; register N8; `GalleryDescriptionViewSpec`, `ContestFilesPageSpec`). Jest: "the lightbox's title (upstream, not patched)". |
+| The lightbox and text panel's title and description, `UGTextPanel.setTextPlain` (and `UniteGalleryMain.setTextContainers`), `.html()` | The tile's `alt` and `data-description` | Safe only because the templates escaped the text once more (`gallery.scala.html` until G-3, `contestFiles.scala.html` until G-2; register N8; `ContestFilesPageSpec`; no page reaches it since G-3). Jest: "the lightbox's title (upstream, not patched)". |
 | The link icon's `href` in `setHtmlThumb` | `objItem.link`, the `href` of an `<a>` that wraps a tile's `<img>` | Unescaped and not reachable: `tile_show_link_icon` and `tile_as_link` are off, and no template wraps a tile in a link. Register N15 (Info). Escape it before turning either option on. |
 | The thumbnail wrapper's `<a href='objItem.link'>` in `UGThumbsGeneral` | The same `objItem.link` | Unescaped and not reachable: `thumb_wrapper_as_link` is off, and `tile_as_link` (which turns it on) is off too. Part of N15. Jest asserts that gallery-init.js leaves all three options at their defaults, which are off. |
 | The video players' HTML and urls (YouTube, Vimeo, HTML5, SoundCloud, Wistia) | `data-videoid` and the other video fields | Not reachable: an item is a video only by `data-type`, and no template sets it. |

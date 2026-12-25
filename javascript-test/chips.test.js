@@ -1,21 +1,20 @@
 "use strict";
 
-// The tiles' chips (tile-votes.js addVoteMark, addVoteTime, addTally, addComments) are the
-// server's (snippets.voteChip, binaryTally's chip, snippets.commentChip): cloned from the gallery
-// page's templates (snippets.chipTemplates) and filled in, each built here for the same values as
-// one the server rendered (fixtures/chips.html, views.gallery.ChipFixturesSpec) has the same elements,
-// classes, attributes and words, so the same accessible name.
+// A voted tile's chip (tile-votes.js voteChip) is the server's (snippets.voteChip): cloned from the page's template
+// (snippets.chipTemplates) and filled in, each built here for the same values as one the server rendered
+// (fixtures/chips.html, views.gallery.ChipFixturesSpec) has the same elements, classes, attributes and words, so the
+// same accessible name. The other chips (the tally, the comments) only the server draws (snippets.tileChips).
 const fs = require("fs");
 const path = require("path");
 
 const FIXTURE = fs.readFileSync(path.join(__dirname, "fixtures", "chips.html"), "utf8");
 
 require("jquery");
-const { addVoteMark, addVoteTime, addTally, addComments } = require("../public/javascripts/tile-votes.js");
+const { voteChip } = require("../public/javascripts/tile-votes.js");
 
 beforeEach(() => { document.body.innerHTML = FIXTURE; });
 
-const tile = () => document.querySelector("#holder .ug-tile");
+const tile = () => document.querySelector("#holder .wlx-tile");
 const server = id => document.querySelector("#server-" + id).firstElementChild;
 
 /** An element as a tree of its tag, attributes (sorted) and children: elements, and text without
@@ -45,38 +44,25 @@ function same(built, rendered) {
     expect(built.getAttribute("title")).toBe(rendered.getAttribute("title"));
 }
 
-describe("a tile's chip and the server's", () => {
-    test("the comments' link", () => {
-        same(addComments(tile(), { comments: "3", commentsLabel: "3 comments",
-            largeUrl: "/large/round/2/user/7/pageid/101?sort=rate" }), server("comments-link"));
-        expect(server("comments-link").getAttribute("title")).toBe("3 comments: open the comments");
-    });
-
-    test("the comments without a link", () => {
-        same(addComments(tile(), { comments: "1", commentsLabel: "1 comment" }), server("comments"));
-    });
-
-    test("all the jurors' tally", () => {
-        same(addTally(tile(), { approvals: "12", rejections: "3", tally: server("tally").getAttribute("title") }),
-            server("tally"));
-    });
-
+describe("a tile's vote chip and the server's", () => {
     test("one juror's vote, its mark alone", () => {
-        same(addVoteMark(tile(), { rate: "1" }, { binary: true }), server("vote-selected"));
+        same(voteChip(tile(), 1, null), server("vote-selected"));
     });
 
     test("one juror's vote and its time (without the formatter: the UTC value)", () => {
-        const item = { rate: "-1", votedAt: "2026-11-12T14:05:00Z" };
-        addVoteTime(tile(), item);
-        same(addVoteMark(tile(), item, { binary: true }), server("vote-rejected-time"));
+        same(voteChip(tile(), -1, { iso: "2026-11-12T14:05:00Z" }), server("vote-rejected-time"));
     });
 
     test("a rated round's vote without a recorded time", () => {
-        same(addVoteTime(tile(), { rate: "3", votedAt: "", votedNone: "Time not recorded" }), server("vote-time-none"));
+        same(voteChip(tile(), 0, { none: "Time not recorded" }), server("vote-time-none"));
+    });
+
+    test("a binary vote without a recorded time: its mark alone", () => {
+        same(voteChip(tile(), 1, { none: "Time not recorded" }), server("vote-selected"));
     });
 });
 
-// The server's vote chip on a page (the by-rate gallery's thumbnails, galleryByRate thumbChips):
+// The server's vote chip on a page (a tile's, snippets.tileChips):
 // vote-time.js formats the time in its words as in its shown part, so screen readers never read
 // the raw UTC value, and gives it the tiles' title, the words with the time's year.
 describe("the server's vote chip on a page", () => {

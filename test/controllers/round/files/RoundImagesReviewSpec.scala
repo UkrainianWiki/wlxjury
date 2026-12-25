@@ -270,7 +270,7 @@ class RoundImagesReviewSpec extends ScopedAppDbSpec {
         // its juror gets the round's state page, without its files (DG7 of the support diagnostics plan)
         (status(gallery) === OK) and
           (contentAsString(gallery) must contain("data-reason=\"round_distributing\"")) and
-          (contentAsString(gallery) must not(contain(s"data-pageId=\"${fx.p(1)}\""))) and
+          (contentAsString(gallery) must not(contain(s"data-page-id=\"${fx.p(1)}\""))) and
           (status(large) === OK) and (contentAsString(large) must contain("data-reason=\"round_distributing\"")) and
           (status(vote) must beOneOf(CONFLICT, FORBIDDEN)) and
           (status(largeVote) must beOneOf(CONFLICT, FORBIDDEN, SEE_OTHER)) and

@@ -17,8 +17,8 @@ import scala.jdk.CollectionConverters._
 /** Image loading (the Modern Web Guidance guide optimize-image-priority): the thumbnails of the
   * by-rate gallery (after its first rows) and the large view's strip load lazily and decode off the main thread, each
   * with its displayed size as width and height; the large view's main photo loads first
-  * (fetchpriority) and never lazily. The tiles of the juror gallery and the contest files are
-  * made by Unite Gallery's script, so they have none of these in the markup. No database.
+  * (fetchpriority) and never lazily. The shared tiles of every gallery have them too
+  * (views.gallery.GalleryTileViewSpec). No database.
   */
 class ImageLoadingAttributesSpec extends AppSpec {
 
