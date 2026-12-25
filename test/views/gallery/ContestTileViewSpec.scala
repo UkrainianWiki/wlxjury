@@ -66,11 +66,16 @@ class ContestTileViewSpec extends Specification with ExamplesAtOnce {
   "a file deleted on Commons" should {
     val gone = ImageJdbc.StoredFile(image(402, "Gone & back? #1 \"x\".jpg"), deletedAt)
 
-    "be framed, its badge and the undeletion link beside the image's link, never in it" in {
+    "be framed, its badge and the undeletion link beside the image's link, never in it, each on a background of its own" in {
       val tile = render(gone)
       val marks = tile.select("> .wlx-tile-marks > a").asScala.toSeq
+      // each mark lies on the image: a Bootstrap background and its text colour (text-bg-*), whatever the image's
+      def background(a: Element) = a.classNames.asScala.filter(_.startsWith("text-bg-")).toSeq
       (tile.hasClass("wlx-tile-deleted") must beTrue) and (tile.select(".wlx-tile-link a").size === 0) and
-        (marks.map(_.className) === Seq("badge text-bg-danger wlx-deleted-label", "badge wlx-undelete-link"))
+        (marks.map(a => a.hasClass("badge")) === Seq(true, true)) and
+        (marks.map(a => a.hasClass("wlx-deleted-label") -> a.hasClass("wlx-undelete-link")) ===
+          Seq(true -> false, false -> true)) and
+        (marks.map(background) === Seq(Seq("text-bg-danger"), Seq("text-bg-secondary")))
     }
 
     "link its page on Commons by its encoded title, and Commons:Undeletion requests, in a new tab" in {

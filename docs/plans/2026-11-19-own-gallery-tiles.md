@@ -1816,7 +1816,8 @@ meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b
 - **Q1.** Our own tiles, not lightGallery 3.
 - **Q2.** No lightbox.
 - **Q3.** Tiles are never enlarged beyond their thumbnail, short rows stay short, and only
-  cached sizes are used (no direct Wikimedia URLs in the tiles for now).
+  cached sizes are used (no direct Wikimedia URLs in the tiles for now; as built in G-1b, a small
+  file's tile lists the file itself as its widest candidate, §3.5, `Global.ownCandidate`).
 - **Q4.** Two size schemes, chosen per contest: standard Wikimedia widths for the caches of new
   or re-downloaded contests; the current layout keeps serving existing caches (§3.5).
 - **Q5.** Deleted files' thumbnails: show whatever is on disk (§3.4).
@@ -2125,9 +2126,10 @@ files --first-page 40`); one run each, warm, proxy bytes + the lightbox's direct
 | Chromium | 218 + 1,106 → 218 + 0 KB | 248 + 686 → 964 + 0 KB | 280 + 1,187 → 1,146 + 0 KB |
 | Firefox | 247 + 1,098 → 247 + 0 KB | 228 + 1,095 → 872 + 0 KB | 253 + 713 → 511 + 0 KB |
 
-- The lightbox is gone, and with it every direct request to Wikimedia (3 a page before, in both
-  engines): at DPR 1 the page's bytes fall from about 1.3 MB to a fifth or a sixth of it, the tiles' the same
-  widths as before.
+- The lightbox is gone, and on the measured pages every direct request to Wikimedia with it (3 a
+  page before, in both engines; a small file's tile may still ask for the file itself, its widest
+  candidate since G-1b, §3.5): at DPR 1 the page's bytes fall from about 1.3 MB to a fifth or a
+  sixth of it, the tiles' the same widths as before.
 - At DPR 2 and on the phone the tiles are sharp: `srcset` takes the candidate of at least twice the
   shown width (§9.5), about 666 px for a 4:3 file where Unite's tile had one `src` at the legacy width for DPR 1, so the
   tiles' bytes rise two- to fourfold; with the lightbox gone the page's total stays within a few

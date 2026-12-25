@@ -296,7 +296,7 @@ test.describe('the contest files and Matching files', () => {
         for (const [cls, href, text] of [
           ['badge text-bg-danger wlx-deleted-label', 'https://commons.wikimedia.org/wiki/File%3AGone.jpg',
             'Deleted on Commons 2026-11-01'],
-          ['badge wlx-undelete-link', 'https://commons.wikimedia.org/wiki/Commons:Undeletion_requests',
+          ['badge text-bg-secondary wlx-undelete-link', 'https://commons.wikimedia.org/wiki/Commons:Undeletion_requests',
             'Request undeletion'],
         ]) {
           const a = document.createElement('a');
@@ -321,6 +321,8 @@ test.describe('the contest files and Matching files', () => {
         expect(box.x + box.width, 'inside the image').toBeLessThanOrEqual(link.x + link.width + 0.5);
         expect(box.y + box.height, 'inside the image').toBeLessThanOrEqual(link.y + link.height + 0.5);
         expect(await mark.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'wrapped, not cut').toBe(true);
+        expect(await mark.evaluate((el) => getComputedStyle(el).backgroundColor), 'on a background of its own, not the image')
+          .not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
       }
       // Tab: the tile's link, its badge, then the undeletion link
       await tile.locator('.wlx-tile-link').focus();

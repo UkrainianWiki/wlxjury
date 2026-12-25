@@ -25,7 +25,7 @@
     @for(on <- file.deletedOn) {
     <div class="wlx-tile-marks">
         <a class="badge text-bg-danger wlx-deleted-label" href="@file.commonsUrl" target="_blank" rel="noopener">@views.ExternalLinks.marked(Messages("deleted.on.commons", on), file.commonsUrl)</a>
-        <a class="badge wlx-undelete-link" href="@Global.commonsUndeletionUrl" target="_blank" rel="noopener">@views.ExternalLinks.marked(Messages("files.undelete.request"), Global.commonsUndeletionUrl)</a>
+        <a class="badge text-bg-secondary wlx-undelete-link" href="@Global.commonsUndeletionUrl" target="_blank" rel="noopener">@views.ExternalLinks.marked(Messages("files.undelete.request"), Global.commonsUndeletionUrl)</a>
     </div>
     }
 </div>
