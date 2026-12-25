@@ -512,8 +512,8 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val idle = draft("Idle")
         val busy = page(app, c.admin.email, s"/admin/rounds/${searching.getId}/files")
         val quiet = page(app, c.admin.email, s"/admin/rounds/${idle.getId}/files")
-        (busy.select("#round-review-searching[role=status]").size === 1) and (busy.select("#gallery").size === 0) and
-          (quiet.select("#round-review-searching").size === 0) and (quiet.select("#gallery").size === 1) and
+        (busy.select("#round-review-searching[role=status]").size === 1) and (busy.select(".wlx-tiles").size === 0) and
+          (quiet.select("#round-review-searching").size === 0) and (quiet.select(".wlx-tiles").size === 1) and
           // nor the files' CSV, which would hold its header only; nor for a round with no files yet
           (busy.select("#round-review-entries").size === 0) and (quiet.select("#round-review-entries").size === 0) and
           // and the export itself, asked for by its URL (an old link), refused until the search ends

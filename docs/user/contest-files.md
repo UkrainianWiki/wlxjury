@@ -18,6 +18,13 @@ interest** count shows only to those who may see authors):
   person whose file it is (see [What a conflict of interest is](conflicts.md#o-conflicts)).
   Above them are the people whose files they are, each with their role and number of files.
 
+The files are in rows of whole photos, as in a round's gallery; a photo opens the file's large view, also with
+the keyboard (Tab to it, then Enter). A file deleted on Commons has a red frame and, on its photo's lower edge, two
+links that open in a new tab: **Deleted on Commons** with the date it was found deleted, to the file's page on
+Commons, where its deletion log says why, and **Request undeletion**, to Commons' page where anyone can ask for a
+file to be undeleted. Its photo is the copy the tool kept; with none kept, a grey box. On the **Conflicts of
+interest** tab, pointing at a photo shows whose file it is and their role, which screen readers also say.
+
 The **Import and cache** button next to the contest's name is only for admins, who import the
 files with it (see [Importing the contest's files](#a-import-files)).
 

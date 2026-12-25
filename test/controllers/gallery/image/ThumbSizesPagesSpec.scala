@@ -93,7 +93,7 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     "ask for the contest's files at the standard widths" in {
       testDbApp { app =>
         val (c, _) = standardContest()
-        standardOnly(widths(app, c.admin, c.id, s"/contest/${c.id}/files", "#gallery img"))
+        standardOnly(widths(app, c.admin, c.id, s"/contest/${c.id}/files", ".wlx-tiles img"))
       }
     }
 
@@ -133,7 +133,7 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     "ask for Matching files' thumbnails at the standard widths" in {
       testDbApp { app =>
         val (c, round) = standardContest()
-        standardOnly(widths(app, c.admin, c.id, s"/admin/rounds/${round.getId}/files", "#gallery img"))
+        standardOnly(widths(app, c.admin, c.id, s"/admin/rounds/${round.getId}/files", ".wlx-tiles img"))
       }
     }
 

@@ -528,6 +528,7 @@
 0.1	views.gallery.AuthorsViewSpec
 0.0	views.gallery.ChipFixturesSpec
 0.0	views.gallery.CommentsReportThumbViewSpec
+0.2	views.gallery.ContestTileViewSpec
 0.1	views.gallery.CriteriaResultsViewSpec
 0.0	views.gallery.FileListViewSpec
 0.1	views.gallery.GalleryByRateViewSpec

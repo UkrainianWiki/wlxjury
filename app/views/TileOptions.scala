@@ -3,9 +3,11 @@ package views
 import controllers.RoundList
 import db.scalikejdbc.{Round, User}
 
-/** What a page's tiles show besides their image (snippets/galleryTile, the own-gallery plan §3.1): one value per
-  * page, from what its controller already knows. Today the by-rate lists' (rated galleries and every by-rate list);
-  * G-2 adds the tile without a caption (contest files), G-3 a binary round's ✓ and ✗ and its chips on the image.
+/** What a round's list's tiles show besides their image, in their caption (snippets/tileRankLine, the own-gallery plan
+  * §3.1): one value per page, from what its controller already knows. Today the by-rate lists' (rated galleries and
+  * every by-rate list); G-3 adds a binary round's ✓ and ✗ and its chips on the image. The contest's files and a
+  * round's Matching files show no votes, no tally and no caption (`votes = none`): their tiles take no options, only
+  * each file's facts ([[TileFile.ofContest]]).
   *
   * @param stars the round whose stars the viewer rates the files with in the caption ([[TileStars.round]]: their own
   *   list of an active rated round, a round of one criterion included); None where the stars are read-only

@@ -1,8 +1,10 @@
 # The vendored gallery: Unite Gallery 1.7.28, patched
 
-The juror and organizer galleries (`gallery.scala.html`) and the contest files page
-(`contestFiles.scala.html`) lay their tiles out with Unite Gallery's tiles theme
-(`snippets/galleryScripts.scala.html`, started by `gallery-init.js`). The files are copied into
+The juror and organizer galleries of a binary round (`gallery.scala.html`) lay their tiles out with Unite Gallery's
+tiles theme (`snippets/galleryScripts.scala.html`, started by `gallery-init.js`). The contest files page and a round's
+Matching files (`contestFiles.scala.html`) left it for the shared tile in the own-gallery plan's G-2 (2026-12-25), so
+the deleted-file mark (P7–P9's `data-deleted` and `data-commonsUrl`) is no longer reached; it goes with the gallery in
+G-6. The files are copied into
 the tree and patched for wlxjury. This doc lists every patch, how the copy was compared with
 upstream, the tests, and what is still unescaped. **Decision (user, 2026-11-04):** our own tiles
 will replace the gallery later, planned with a UI developer with the other frontend changes

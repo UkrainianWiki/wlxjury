@@ -217,6 +217,33 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
     }
   }
 
+  "a deleted file's tile" should {
+    "list its widths on disk only, the narrowest at least as wide as it is shown its src, in the row's box" in {
+      // a 4:3 file shown at most 329 px wide (247 high), 267 x 200 at the base row
+      val t = TileImage.deleted(image(4000, 3000), Seq(120, 330, 500))
+      (widths(t) === Seq(120, 330, 500)) and (t.src === thumb(330)) and (t.sizes must beSome(329)) and
+        (t.box must beSome((267, 200))) and (t.ratioClass === "wlx-r-130") and
+        (t.candidates.map(_._2) === Seq(thumb(120), thumb(330), thumb(500)))
+    }
+
+    "take its widest on disk where none is as wide as it is shown, never the file itself" in {
+      val t = TileImage.deleted(image(4000, 3000), Seq(120, 250))
+      (t.src === thumb(250)) and (t.candidates.map(_._2) must not(contain(beMatching(".*upload\\.wikimedia.*"))))
+    }
+
+    "be shown at its own size at most when it is less than 247 px high" in {
+      val t = TileImage.deleted(image(400, 200), Seq(250, 333))
+      (t.small must beTrue) and (t.sizes must beSome(400)) and (t.box must beSome((400, 200))) and
+        (t.src === thumb(333))
+    }
+
+    "have no srcset with none on disk, its box kept, as before" in {
+      val t = TileImage.deleted(image(4000, 3000), Nil)
+      (t.candidates must beEmpty) and (t.sizesAttribute must beNone) and (t.box must beSome((267, 200))) and
+        (t.src === thumb(333))
+    }
+  }
+
   "a tile's sizes attribute" should {
     "be its one width, with no phone's" in {
       TileImage.tile(image(4000, 3000), ThumbSizes.Legacy).sizesAttribute must beSome("329px")

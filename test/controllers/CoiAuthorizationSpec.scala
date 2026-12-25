@@ -165,7 +165,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           html must contain(w.title(1))
           html must contain(w.title(2))
           html must not(contain(w.title(3)))
-          html must contain(s"data-coi=\"${w.boardAccount} — Board\"")
+          html must contain(s"title=\"A conflict of interest: ${w.boardAccount} — Board\"")
           true
         } must beTrue
       }

@@ -100,7 +100,8 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
       readApp { app =>
         val f = fixture
         val (_, page) = get(app, f.organizer, filesUrl(f, Some("Ivan")))
-        val largeUrl = """data-largeUrl="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
+        val largeUrl =
+          """class="wlx-tile-link" href="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
         val (_, large) = get(app, f.organizer, largeUrl)
         val next = """href="([^"]*)" title="Next""".r.findFirstMatchIn(large).map(_.group(1).replace("&amp;", "&"))
         (largeUrl === routes.GalleryController.contestFileLarge(f.contest.getId, f.p(1), author = Some("Ivan")).url) and

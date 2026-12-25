@@ -127,7 +127,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           (addresses(contentAsString(res)).count(ofRound(_, r, Set.empty)) must beGreaterThan(3)) and
           (doc.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-in")) and
           // its files are the In tab's
-          (doc.select("#gallery img[data-pageId]").size === 8) and
+          (doc.select(".wlx-tile[data-page-id]").size === 8) and
           // the Rounds page's Status of the page carried to the header's tabs, a value it has
           (Jsoup.parse(contentAsString(get(app, a.admin, s"${files(r)}?status=active&tab=deleted")))
             .select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-deleted"))
@@ -146,7 +146,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val tabs = doc.select("#round-review-tabs a").asScala.map(e => e.id -> e.attr("href")).toSeq
         (tabs === RoundReviewController.Tabs.map(t =>
           s"round-review-tab-$t" -> (if (t == "in") files(r) else s"${files(r)}?tab=$t"))) and
-          (page must contain(s"""data-largeUrl="${files(r)}/file/${c.id * 1000 + 1}"""")) and
+          (page must contain(s"""class="wlx-tile-link" href="${files(r)}/file/${c.id * 1000 + 1}"""")) and
           (page must contain(s"${files(r)}/regions")) and
           (page must not(contain(s"/admin/rounds/$r/review"))) and
           // the large view's way back to the list, at the tab it was opened from
@@ -257,7 +257,6 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     }
     doc.select("a[href]").asScala.map(_.attr("href")).toSeq ++
       doc.select("form[action]").asScala.map(withFields) ++
-      doc.select("[data-largeUrl]").asScala.map(_.attr("data-largeUrl")) ++
       doc.select("[data-regions-url]").asScala.map(_.attr("data-regions-url")) ++
       doc.select("[data-done-url]").asScala.map(_.attr("data-done-url"))
   }
@@ -327,7 +326,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         }
         val lines = contentAsString(get(app, a.admin, s"${files(r)}?tab=lines&version=$list&show=notfound&page=2&$q"))
         val doc = Jsoup.parse(page1)
-        val large = doc.select("[data-largeUrl]").first.attr("data-largeUrl")
+        val large = doc.select("a.wlx-tile-link").first.attr("href")
         val largePage = contentAsString(get(app, a.admin, large))
         val regionsUrl = doc.select("[data-regions-url]").attr("data-regions-url")
         val json = contentAsJson(script(app, a.admin, regionsUrl))
@@ -384,7 +383,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val r = roundIn(c, Phase.Open).getId
         val q = query(FilterQuery)
         val page = contentAsString(get(app, a.admin, s"${files(r)}?$q"))
-        val large = Jsoup.parse(page).select("[data-largeUrl]").first.attr("data-largeUrl")
+        val large = Jsoup.parse(page).select("a.wlx-tile-link").first.attr("href")
         val view = contentAsString(get(app, a.admin, large))
         val form = Jsoup.parse(view).select("form#addComment").attr("action")
         // the header's buttons (Stop for its admin): POSTs to the Rounds page's routes, the filter in hidden fields
@@ -410,7 +409,7 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val r = roundIn(c, Phase.Ready).getId
         val q = query(FilterQuery)
         val large = Jsoup.parse(contentAsString(get(app, a.admin, s"${files(r)}?tab=in&$q"))).select(
-          "[data-largeUrl]").first.attr("data-largeUrl")
+          "a.wlx-tile-link").first.attr("href")
         val form = Jsoup.parse(contentAsString(get(app, a.admin, large))).select("form#addComment").attr("action")
         val sent = route(app,
           FakeRequest(POST, form).withSession(Secured.UserName -> c.admin.email,

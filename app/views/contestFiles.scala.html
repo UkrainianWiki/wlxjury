@@ -1,4 +1,4 @@
-@import controllers.{ContestFilesView, Global, RoundReview}
+@import controllers.{ContestFilesView, RoundReview}
 @import db.scalikejdbc.{ImageJdbc, RoundImageJdbc, User}
 @(user: User,
         files: Seq[ImageJdbc.StoredFile],
@@ -6,10 +6,9 @@
         view: ContestFilesView,
         review: Option[RoundReview] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
-@* The contest's files, or a round's deleted on Commons, laid out as a round's gallery
-   (gallery.scala.html): the country and region menus and the pager in the navbar, justified tiles. A tile
-   opens the file's large view; a deleted file's mark (unitegallery.js, data-deleted) links
-   its page on Commons. *@
+@* The contest's files, or a round's deleted on Commons, laid out as a round's gallery: the country and region menus
+   and the pager in the navbar, the shared tiles in justified rows (snippets/galleryTile). A tile opens the file's
+   large view; a deleted file's badge links its page on Commons, beside a link to ask for its undeletion. *@
 @* a tab's link: the page's own marked active *@
 @tab(active: Boolean) = @{ if (active) Html(""" class="nav-link active" aria-current="page"""") else Html(""" class="nav-link"""") }
 @* a round's files being searched (a fill or a re-apply running, RoundStartBlock.Selecting): the files of before
@@ -41,34 +40,14 @@
    page's own colour, the galleries' grey only behind the tiles (.wlx-image-panel); the contest's files page keeps the
    grey page (body.gallery). Its place menu and pager are in the frame's tools row under its tabs (round/tools) *@
 @frame = @{ review.flatMap(_.frame) }
-@* the files' tiles (unitegallery, gallery-scripts) *@
+@* the files' tiles (snippets/galleryTile, the own-gallery plan's G-2): no votes, no tally, no caption (votes = none);
+   a file deleted on Commons marked, with its page there and a link to ask for its undeletion; a conflict of interest's
+   person and role (coiFiles: built only for those who may see authors, GalleryController.contestFilesView) *@
 @tiles = {
-    <div class="row" >
-        <div id="gallery" class="gallery mw-gallery-traditional" style="display:none;" @views.GalleryTiles.attributes(user, user.getId, None)>
-        @for(file <- files) {
-            @* a deleted file's thumbnail from the cache, at a width on disk (ContestFilesView.gallerySrc) *@
-            @* unitegallery reads alt as html (the tiles' text panels insert it with .html()): the
-               title escaped once more, as gallery.scala.html's caption *@
-            <img alt="@play.twirl.api.HtmlFormat.escape(file.image.title).body"
-                src="@view.gallerySrc(file)"
-                data-image="@Global.largeImage(file.image).src"
-                data-width="@file.image.width"
-                data-height="@file.image.height"
-                data-description="<b>@play.twirl.api.HtmlFormat.escape(file.image.title).body</b>@for(m <- view.coiFiles.flatMap(_.get(file.image.pageId))) {<br>@play.twirl.api.HtmlFormat.escape(m.label).body}"
-                @* the people of the conflicts of interest: coiFiles is only built for those who may
-                   see authors (GalleryController.contestFilesView, User.canViewAuthors) *@
-                @for(m <- view.coiFiles.flatMap(_.get(file.image.pageId))) {
-                    data-coi="@m.label"
-                }
-                data-pageId="@file.image.pageId"
-                data-largeUrl="@view.largeUrl(file.image.pageId)"
-                @for(at <- file.deletedAt) {
-                    data-deleted="@Messages("deleted.on.commons", at.toLocalDate)"
-                    data-commonsUrl="@Global.commonsPageUrl(file.image)"
-                }
-            >
-        }
-        </div>
+    <div class="wlx-tiles" id="contest-tiles">
+    @for((file, index) <- files.view.zipWithIndex) {
+        @snippets.galleryTile(views.TileFile.ofContest(file, view), index)(play.twirl.api.HtmlFormat.empty)
+    }
     </div>
 }
 @* the page's tools: its place menu (not on the Disqualified and List lines tabs) and its pager (the List lines tab's
@@ -78,7 +57,7 @@
 @pages = @{ linesTab.fold(if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl))(t => pagerNav(t.pager, t.pageUrl)) }
 @main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = review.isEmpty,
     pager = if (frame.isDefined) Html("") else pages, contestId = view.contest.id,
-    filters = if (frame.isDefined) Html("") else places, head = if (noGallery) Html("") else snippets.galleryScripts(),
+    filters = if (frame.isDefined) Html("") else places, head = if (noGallery) Html("") else snippets.tileScripts(),
     roundFilter = frame.flatMap(_.bar), stickyBar = true) {
 @views.html.round.framed(frame, views.html.round.tools(places, pages)) {
 

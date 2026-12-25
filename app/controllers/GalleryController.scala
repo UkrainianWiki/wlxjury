@@ -964,10 +964,6 @@ final case class ContestFilesView(
     else LocalImageCacheService.cachedPx(shownPx, onDisk.getOrElse(file.image.pageId, Nil))
       .fold(scheme(ThumbSizes.Legacy))(Global.resizeToPx(file.image, _))
 
-  /** The file's tile in the gallery, [[Global.gallerySizeY]] high ([[src]]). */
-  def gallerySrc(file: ImageJdbc.StoredFile): String =
-    src(file, file.image.resizeTo(Global.gallerySizeY))(Global.resizeTo(file.image, Global.gallerySizeY, _))
-
   /** The file's thumbnail in the large view's strip ([[src]]). */
   def stripSrc(file: ImageJdbc.StoredFile): String =
     src(file, file.image.resizeTo(Global.thumbSizeX, Global.thumbSizeY))(

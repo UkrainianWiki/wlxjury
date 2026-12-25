@@ -659,9 +659,9 @@ a.wlx-large-failed {
 a.wlx-large-failed img {
     display: none;
 }
-/* A file deleted on Commons, in the contest files' gallery (unitegallery.js marks its tile,
-   data-deleted) and in its large view's thumbnails: a red frame. The tile's mark links the
-   file's page on Commons, above the tile, which opens the large view. */
+/* A file deleted on Commons, in its large view's thumbnails: a red frame; and on unitegallery's tiles (unitegallery.js
+   marks one with data-deleted, which no page sets since the contest's files moved to the shared tile, the own-gallery
+   plan's G-2: its rules go with the gallery in G-6), the tile's mark linking the file's page on Commons. */
 .ug-thumb-wrapper.ug-tile.wlx-deleted::before, div.thumb_small.wlx-deleted::before {
     content: "";
     position: absolute;
@@ -997,6 +997,37 @@ a:has(> .btn) { text-decoration: none; }
     outline: var(--bs-focus-ring-width) solid var(--bs-focus-ring-color);
     outline-offset: 2px;
     box-shadow: none;
+}
+/* A file deleted on Commons on the shared tile (the contest's files, a round's Matching files; snippets/galleryTile): a
+   red frame inside its image's box, over the photo (decorative: the badge says it), and on the image's lower edge, at
+   its start, its badge (the file's page on Commons) and "Request undeletion" (Commons:Undeletion requests), siblings of
+   the tile's link, never in it, one above the other, each wrapping in the tile's width rather than cut (its whole text
+   then on a touch screen too), each at least 24 px high to tap. */
+.wlx-tile-deleted .wlx-tile-link::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--wlx-deleted);
+    z-index: 1;
+    pointer-events: none;
+}
+.wlx-tile-marks {
+    position: absolute;
+    inset-inline-start: 6px;
+    inset-block-end: 6px;
+    max-width: calc(100% - 12px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    z-index: 2;
+}
+.wlx-tile-marks > .badge {
+    max-width: 100%;
+    line-height: 16px;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
 }
 /* the caption's least width: the rank, the stars (1rem each, static or the juror's own with their cancel and worst
    mark) and their margins on one line, the rate text wrapping after them; a binary round's (wlx-cap-0): the rank and
