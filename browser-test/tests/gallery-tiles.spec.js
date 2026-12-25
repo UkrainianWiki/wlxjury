@@ -136,29 +136,32 @@ test.describe('the organizer\'s by-rate list of all the jurors\' votes', () => {
       await page.goto(byRate(fixture.roundRatingId, 0));
       await settled(page);
       // a small file's tile (views.TileImage.tile: less than 247 px high), as the server draws it, at the head of
-      // the first row, which is full: its image a thumbnail of the page without srcset, so its own size is the
-      // thumbnail's
-      const own = await page.evaluate(() => {
+      // the first row: its image the narrowest thumbnail of the page's first file, without srcset, so its own size
+      // is that thumbnail's, and a wide ratio (4.00), so that its box, as high as the row, is wider than that
+      await page.evaluate(() => {
         const first = document.querySelector('.wlx-tile');
-        const img = first.querySelector('img');
         const tile = first.cloneNode(true);
-        tile.className = 'wlx-tile wlx-r-200 wlx-tile-small wlx-cap-0';
+        tile.className = 'wlx-tile wlx-r-400 wlx-tile-small wlx-cap-0';
         tile.dataset.pageId = 'small';
         const copy = tile.querySelector('img');
+        const narrowest = copy.getAttribute('srcset').split(',')[0].trim().split(/\s+/)[0];
         copy.removeAttribute('srcset');
         copy.removeAttribute('sizes');
         copy.removeAttribute('loading');
-        copy.src = img.currentSrc;
+        copy.src = narrowest;
         first.before(tile);
-        return { width: img.naturalWidth, height: img.naturalHeight };
       });
       const small = page.locator('.wlx-tile[data-page-id="small"]');
       await expect.poll(() => small.locator('img').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+      const own = { width: await small.locator('img').evaluate((i) => i.naturalWidth) };
       const [link, img] = [await small.locator('.wlx-tile-link').boundingBox(), await small.locator('img').boundingBox()];
-      expect(img.width, 'not wider than the file').toBeLessThanOrEqual(own.width + 0.5);
-      expect(img.height, 'not higher than the file').toBeLessThanOrEqual(own.height + 0.5);
-      expect(img.height, 'inside its box').toBeLessThanOrEqual(link.height + 0.5);
-      expect(img.width, 'inside its box').toBeLessThanOrEqual(link.width + 0.5);
+      // the image's box is its link's, wider than the file here (a full row), so the picture in it is enlarged
+      // unless it is only scaled down (object-fit: scale-down, its size min(1, box / file) of the file's)
+      expect(link.width, 'a box wider than the file: the case').toBeGreaterThan(own.width);
+      expect(img.width, 'the box').toBeLessThanOrEqual(link.width + 0.5);
+      expect(img.height, 'the box').toBeLessThanOrEqual(link.height + 0.5);
+      const fit = await small.locator('img').evaluate((i) => getComputedStyle(i).objectFit);
+      expect(fit, 'scaled down only, never up').toBe('scale-down');
     });
 });
 

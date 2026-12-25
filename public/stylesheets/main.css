@@ -987,8 +987,10 @@ a:has(> .btn) { text-decoration: none; }
 }
 /* narrower than 0.30: shown whole, the grey beside it */
 .wlx-r-030 .wlx-tile-link img { object-fit: contain; }
-/* its own size at most (its sizes, the file's width), smaller in a lower row */
-.wlx-tile-small .wlx-tile-link img { width: auto; height: auto; max-width: 100%; max-height: 100%; aspect-ratio: auto; }
+/* its own size at most (its sizes, the file's width), smaller in a lower row: the image's box is the link's, the
+   picture in it scaled down only, centred, the grey around it (scale-down; WebKit resolves no max-height: 100%
+   against the link's aspect-ratio height) */
+.wlx-tile-small .wlx-tile-link img { object-fit: scale-down; }
 .wlx-tile-link:focus-visible {
     outline: var(--bs-focus-ring-width) solid var(--bs-focus-ring-color);
     outline-offset: 2px;
