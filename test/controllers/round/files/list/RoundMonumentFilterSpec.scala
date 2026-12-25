@@ -81,7 +81,7 @@ class RoundMonumentFilterSpec extends ScopedAppDbSpec {
 
   /** The files a gallery shows, by number. */
   private def tiles(page: String)(implicit f: Fixture): List[Long] =
-    """data-pageId="(\d+)"""".r.findAllMatchIn(page).map(m => f.n(m.group(1).toLong)).toList.distinct
+    """data-page-id="(\d+)"""".r.findAllMatchIn(page).map(m => f.n(m.group(1).toLong)).toList.distinct
 
   private def href(page: String, id: String): Option[String] =
     s"""id="$id"[^>]*href="([^"]*)"""".r.findFirstMatchIn(page).map(_.group(1).replace("&amp;", "&"))

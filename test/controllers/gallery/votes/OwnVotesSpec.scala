@@ -361,7 +361,7 @@ class OwnVotesSpec extends AppDbSpec {
 
     /** The app's links to galleries and large views in the page, unescaped. */
     def links(page: String): Seq[String] =
-      """(?:href|data-largeUrl)="(/(?:gallery|byrate|filelist|large|query)[^"#]*)"""".r
+      """href="(/(?:gallery|byrate|filelist|large|query)[^"#]*)"""".r
         .findAllMatchIn(page).map(_.group(1).replace("&amp;", "&")).toSeq.distinct
 
     "land on their gallery and follow its and its large view's links without a denial" in {

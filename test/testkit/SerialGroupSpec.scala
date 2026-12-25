@@ -31,8 +31,7 @@ class SerialGroupSpec extends Specification {
   "the serial group" should {
 
     "hold every spec that reaches a facility only a serial spec may use, but those listed beside it" in {
-      val unmarked = specs.filterNot(scan.marked)
-        .map(s => s -> (scan.facilities(s) -- Beside.get(s).map(_._1).getOrElse(Set.empty[String])))
+      val unmarked = specs.filterNot(scan.marked).map(s => s -> unlisted(s, scan.facilities(s), OwnRowThreads))
         .filter(_._2.nonEmpty).toMap
       show(unmarked.map { case (s, f) => s -> f.toSeq.map { case (label, path) => s"$label ($path)" } }) must beEmpty
     }
@@ -54,6 +53,31 @@ class SerialGroupSpec extends Specification {
         !specs.contains(s) || scan.marked(s) || allowed.isEmpty || !allowed.subsetOf(scan.facilities(s).keySet)
       }.map(_._1)
       stale.sorted must beEmpty
+    }
+
+    "list with threads on its own rows only specs outside it whose threads the scan finds, each with its reason" in {
+      val stale = OwnRowThreads.toSeq.filter { case (s, why) =>
+        !specs.contains(s) || scan.marked(s) || why.trim.isEmpty ||
+          (scan.facilities(s).keySet & Facility.OwnThreads).isEmpty
+      }.map(_._1)
+      stale.sorted must beEmpty
+    }
+
+    "let a listed spec's threads beside it, and only its threads: a probe each way" in {
+      def left(probe: Class[_], listed: Boolean) = {
+        val name = probe.getName
+        val allowed = if (listed) Map(name -> "its threads touch only its example's rows") else Map.empty[String, String]
+        unlisted(name, scan.facilitiesFrom(name.replace('.', '/')), allowed).keySet
+      }
+      (left(classOf[SerialGroupProbes.ThreadsOnSharedBase], listed = true) must beEmpty) and
+        (left(classOf[SerialGroupProbes.ThreadsOnSharedBase], listed = false) === Set(Facility.Threads.label)) and
+        (left(classOf[SerialGroupProbes.AnotherRequestOnDatabase], listed = true) must beEmpty) and
+        (left(classOf[SerialGroupProbes.AnotherRequestOnDatabase], listed = false) ===
+          Set(Facility.AnotherThread.label)) and
+        // listed, its other facilities still put it in the group
+        (left(classOf[SerialGroupProbes.ThreadsAndCleanup], listed = true) === Set(Facility.Truncates.label)) and
+        (left(classOf[SerialGroupProbes.ThreadsAndCleanup], listed = false) ===
+          Set(Facility.Threads.label, Facility.Truncates.label))
     }
 
     "give each marked spec its reason in one line, a string literal" in {
@@ -84,6 +108,7 @@ class SerialGroupSpec extends Specification {
         (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
         (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must
           contain(Facility.CleansEachExample.label)) and
+        (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must contain(Facility.WholeTable.label)) and
         (scan.facilities("controllers.account.signin.SessionsSpec").keySet must contain(
           Facility.EveryThreadLog.label)) and
         (scan.facilities("controllers.round.list.RoundsRowSpec").keySet must contain(
@@ -122,7 +147,14 @@ class SerialGroupSpec extends Specification {
         // a munit suite's own reason (no munit suite of the group has one now), and the mixin's forwarder to the
         // trait's default, which is none
         (found(classOf[SerialGroupProbes.MunitCleansEachTest]) must_== Set(Facility.CleansEachExample.label)) and
-        (found(classOf[SerialGroupProbes.MunitWithoutReason]) must beEmpty)
+        (found(classOf[SerialGroupProbes.MunitWithoutReason]) must beEmpty) and
+        // the capture by values, read only by the example's own values, is not every thread's
+        (found(classOf[SerialGroupProbes.NamesOwnValues]) must beEmpty) and
+        (found(classOf[SerialGroupProbes.ReadsEveryThread]) must_== Set(Facility.EveryThreadLog.label)) and
+        (found(classOf[SerialGroupProbes.ReadsWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsListOfWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsPageOfWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsOwnRows]) must beEmpty)
     }
   }
 }
@@ -178,6 +210,51 @@ object SerialGroupSpec {
         "the app's, as FlywayUpgradeSpec's are"
     )
   )
+
+  /** The specs on the database outside the group though threads of their own are a facility (threads, executors,
+    * futures or latches; another request on a thread, `AnotherRequest`): each with what its threads do and why they
+    * wait on no other spec's rows (the maintainer's `threads-allow`, 2026-12-25). A thread that waits on a row
+    * another spec may lock, or whose statements read or write beyond the example's rows (its contests, rounds,
+    * accounts, page ids), keeps the spec in the group. Only the threads are allowed: any other facility, and the
+    * guard puts it back. The reviewers check the reason against the code.
+    */
+  private val OwnRowThreads: Map[String, String] = Map(
+    "controllers.gallery.votes.RoundCountsVoteSpec" ->
+      ("a thread holds the example's own round FOR UPDATE (RoundWrites.lock of its id) while two votes wait out the " +
+        "vote gate on that row; no other spec locks or reads the round, and its recounts are of that round alone " +
+        "(untilClean(round))"),
+    "controllers.gallery.image.ImageProxyFileCheckSpec" ->
+      ("its latch holds a stubbed user lookup, no database; the file check's batch threads write the example's own " +
+        "files by page id (a rename, a deletion, its votes moved aside in its rounds), found by names of its own " +
+        "(<name>_<n>)"),
+    "controllers.account.duplicates.AccountJoinSpec" ->
+      ("another request, inside a join's step, votes or changes a membership of the example's own accounts in its " +
+        "own rounds and contests, which the step holds and no other spec reads"),
+    "services.distribution.source.RoundFileListSpec" ->
+      ("HeldRoundLock holds a round of the example's other contest FOR UPDATE while its list adds files to its own " +
+        "round, on its own page ids (ExamplePages); the check is that the add waits on no round of those files"),
+    "services.imports.CommonsFileCheckSpec" ->
+      ("the check's batch threads and the example's futures ask a fake Commons and write the example's own files " +
+        "by page id, named <name>_<page id>, in its own rounds"),
+    "services.round.RoundCreationResubmitSpec" ->
+      ("concurrent submits of one form token, and a resubmit beside Distribute new files, create and fill a round " +
+        "of the example's own contest from its own files; the token, the round and its job's key are its own"),
+    "services.distribution.DistributeEndCheckSpec" ->
+      ("another request, between two steps of the example's distribution, takes the example's own round's lock and " +
+        "deletes or moves votes of its own files there, committed before the step takes that lock"),
+    "services.imports.PageImportSpec" ->
+      ("HeldRoundLock holds a round of another contest of the example's own FOR UPDATE while an import records the " +
+        "first upload of its own file in that round; the check is that the import waits on no round"),
+    "controllers.site.http.ReadinessControllerSpec" ->
+      ("its executors run the start-up Commons check against a mocked bot and a promise; readiness's own checks " +
+        "are stubs: its threads touch no row")
+  )
+
+  /** The facilities a spec found in `found` reaches that neither [[Beside]] nor `ownThreads` allows it. */
+  private def unlisted(spec: String, found: Map[String, String], ownThreads: Map[String, String])
+      : Map[String, String] =
+    found -- Beside.get(spec).map(_._1).getOrElse(Set.empty[String]) --
+      (if (ownThreads.contains(spec)) Facility.OwnThreads else Set.empty[String])
 
   /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a
     * field, a class made or named, a string constant), described.
@@ -323,14 +400,36 @@ object SerialGroupSpec {
       case Call("controllers/FormFileParser", "inFlight", _) => true
     }
 
+    /** A mapper's read of its whole table, every row mapped: a CRUD mapper's `findAll` (`Round`, `ImageJdbc`, …) and
+      * its pages of the whole table (`findAllWithLimitOffset`, `findAllWithPagination`), and the app's other
+      * `findAll()`s of a list (`SeriesJdbc`, `CommentJdbc`). Another spec's rows are in it, and one its mapper can't
+      * read (a vote without a page id, an image without a width, a round without a contest) fails it: a spec beside
+      * others reads its own rows by their ids (`findAllBy`), and an example on the whole table is in a small serial
+      * spec (`FindAllFreshTableSpec`; testing practices §2.1a). A `findAll` of given keys (`ScreenProfileJdbc`'s, a
+      * map) is not a hit; nor are the app's other whole-table readers under other names, or a reader's call from app
+      * code (testing practices §2.7: the reviewers').
+      */
+    val WholeTable = refs("reads a whole table, every row mapped (a mapper's findAll()): read the example's rows") {
+      case Call(o, name, desc) if o.startsWith("db/scalikejdbc/") || o.startsWith("org/intracer/wmua/") =>
+        (name == "findAll" &&
+          Seq("()", "(Lscalikejdbc/DBSession;)", "(Lscala/collection/immutable/Seq;Lscalikejdbc/DBSession;)")
+            .exists(desc.startsWith) &&
+          Seq(")Lscala/collection/immutable/List;", ")Lscala/collection/immutable/Seq;").exists(desc.endsWith)) ||
+          ((name.startsWith("findAllWithLimitOffset") || name == "findAllWithPagination") && !name.contains("$"))
+    }
+
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging, ParserPermits)
+        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging, ParserPermits,
+        WholeTable)
 
     /** What a spec does only on the database: in a spec that never reaches it, DDL text is a parser's input, and
       * threads of its own wait on nothing another spec holds (its files, ports and executors are its own).
       */
     val OnDatabaseOnly: Set[Facility] = Set(Ddl, Threads)
+
+    /** The threads a spec starts, its own or another request's: what [[OwnRowThreads]] allows. */
+    val OwnThreads: Set[String] = Set(Threads.label, AnotherThread.label)
   }
 
   private def describe(r: Ref): String = r match {

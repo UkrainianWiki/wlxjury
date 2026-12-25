@@ -15,7 +15,9 @@ import java.time.LocalDate
   * @param image the file
   * @param thumb its image in the tile ([[TileImage.tile]], or [[TileImage.deleted]] for a file deleted on Commons)
   * @param largeUrl the file's large view in the page's list, which the tile's link opens
-  * @param captionClass the class of the caption's least width ([[TileOptions.captionClass]]); none without a caption
+  * @param captionClass the classes of what the tile shows besides its image and of their least width: a caption's
+  *   ([[TileOptions.captionClass]]), or what lies on a binary round's tile's image ([[TileOptions.overlayClass]]);
+  *   none without either
   * @param deletedOn the day the file was found deleted on Commons, where the page marks it: its badge links the
   *   file's page on Commons, beside a link to ask for its undeletion there
   * @param coi the conflict of interest's person and role ("account — role"), where the page shows it (the contest's
@@ -44,6 +46,12 @@ object TileFile {
   def ofRound(file: ImageWithRating, list: RoundList): TileFile =
     TileFile(file.image, TileImage.tile(file.image, list.thumbSizesOf(file.pageId)), list.largeUrl(file.pageId),
       TileOptions.captionClass(list.round))
+
+  /** A file's tile in a binary round's gallery, its vote's ✓ and ✗ or its chips on its image (snippets/tileOverlay):
+    * as [[ofRound]], with the overlay's classes ([[TileOptions.overlayClass]], from the file's `comments`).
+    */
+  def ofBinary(file: ImageWithRating, list: RoundList, options: TileOptions, comments: Int): TileFile =
+    ofRound(file, list).copy(captionClass = Some(TileOptions.overlayClass(file, list, options, comments)))
 
   /** A file's tile on the contest files page or a round's Matching files: its thumbnail at the contest's scheme, a
     * file deleted on Commons at its widths on disk ([[ContestFilesView.onDisk]]) and marked; the file's conflict of

@@ -1,5 +1,5 @@
 /**
- * What a juror is told when a vote on a gallery tile (ug-theme-tiles.js) fails, in the
+ * What a juror is told when a vote on a gallery tile (tile-votes.js) fails, in the
  * page's language: the texts are rendered into the page as data-vote-* attributes of the
  * element with data-csrf-token (app/views/gallery.scala.html).
  *

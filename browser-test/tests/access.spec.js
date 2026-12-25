@@ -29,7 +29,7 @@ test.describe('a juror', () => {
         await expectAccessDenied(page, response);
         // none of the other juror's votes on the page
         await expect(page.getByRole('button', { name: 'Selected' })).toHaveCount(0);
-        await expect(page.locator('#gallery')).toHaveCount(0);
+        await expect(page.locator('#gallery-tiles, .wlx-tile, .wlx-tile-votes')).toHaveCount(0);
       });
     }
   });

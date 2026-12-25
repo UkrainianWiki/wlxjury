@@ -19,7 +19,7 @@
 // test reads the file's vote first and casts one that changes it, so a rerun votes again.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { galleryPath, largePath, one, openCollapse } from '../lib/actions.js';
+import { clickOnTile, galleryPath, largePath, one, openCollapse } from '../lib/actions.js';
 import { png } from '../lib/placeholder.js';
 import { SESSION_TOUCH_MINUTES } from '../lib/server.js';
 
@@ -418,7 +418,7 @@ test.describe('a juror votes', () => {
     await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
     const select = page.getByRole('button', { name: 'Selected' }).first();
     await expect(select).toBeVisible();
-    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " ug-tile ")][1]');
+    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]');
     const reject = tile.getByRole('button', { name: 'Rejected' });
     const style = (locator) => locator.evaluate((el) => {
       const c = getComputedStyle(el);
@@ -448,6 +448,118 @@ test.describe('a juror votes', () => {
     }
   });
 
+  // A tile's ✓ and ✗ by keyboard (snippets/tileOverlay, tile-votes.js): after the tile's link in the tab order,
+  // shown with the focus (hidden until pointed at elsewhere), named by what they do and described by the file's
+  // title; Space votes and a second Space undoes it, the page staying where it is
+  test('a tile\'s ✓ and ✗ take the focus after its link, show with it and vote by Space', { tag: '@J-16' },
+    async ({ page, fixture }) => {
+      const { juror } = fixture.accounts;
+      await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+      const tile = page.locator('#gallery-tiles > .wlx-tile').nth(1);
+      const select = tile.getByRole('button', { name: 'Selected' });
+      const votes = tile.locator('.wlx-tile-votes');
+      await page.mouse.move(1, 1);
+      await expect(votes).toHaveCSS('opacity', '0');
+      await tile.locator('a.wlx-tile-link').focus();
+      await page.keyboard.press('Tab');
+      await expect(select).toBeFocused();
+      await expect(votes).toHaveCSS('opacity', '1');
+      const title = await tile.locator('[id^="tile-title-"]').textContent();
+      await expect(select).toHaveAccessibleDescription(title.trim());
+      const url = page.url();
+      const rate = await votes.getAttribute('data-rate');
+      const before = await select.getAttribute('aria-pressed');
+      for (const pressed of [before === 'true' ? 'false' : 'true', before]) {
+        const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
+        await page.keyboard.press('Space');
+        expect((await response).status()).toBe(200);
+        await expect(select).toHaveAttribute('aria-pressed', pressed);
+        await expect(select).toBeFocused();
+      }
+      expect(page.url(), 'no navigation').toBe(url);
+      await page.keyboard.press('Tab');
+      const reject = tile.getByRole('button', { name: 'Rejected' });
+      await expect(reject).toBeFocused();
+      if (rate === '-1') {
+        // rejected before: rejected again, as the other tests found it
+        const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
+        await page.keyboard.press('Space');
+        expect((await response).status()).toBe(200);
+      }
+      await expect(votes).toHaveAttribute('data-rate', rate);
+    });
+
+  // A tile's hidden ✓ and ✗ take no clicks (main.css .wlx-tile-votes): with a mouse away from the tile, what lies
+  // under the ✓'s box is the image's link, not the button, in both engines
+  test('a tile\'s hidden ✓ and ✗ take no clicks', { tag: '@J-16' }, async ({ page, fixture }) => {
+    const { juror } = fixture.accounts;
+    await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+    const tile = page.locator('#gallery-tiles > .wlx-tile').nth(3);
+    const votes = tile.locator('.wlx-tile-votes');
+    await page.mouse.move(1, 1);
+    await expect(votes).toHaveCSS('opacity', '0');
+    for (const name of ['Selected', 'Rejected']) {
+      const hit = await tile.getByRole('button', { name }).evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const el = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return { button: !!(el && el.closest('.wlx-vote-btn')), link: !!(el && el.closest('a.wlx-tile-link')) };
+      });
+      expect(hit, `${name}: under its box the image's link`).toEqual({ button: false, link: true });
+    }
+  });
+
+  // A device with a touch screen beside its mouse or trackpad (a touch laptop, a tablet with a trackpad), whose
+  // browser reports only the fine pointer, so that its tiles' ✓ and ✗ are hidden at rest: Chromium's context without
+  // touch emulation (pointer and hover: a mouse's) given a tap through the DevTools protocol. The tap's emulated hover
+  // shows the buttons before its click lands; the click there votes nothing (tile-votes.js: its finger came down on
+  // the image), and the file opens or nothing happens. Firefox: Playwright gives it touch input only in a touch-only
+  // context, where the buttons show at rest (the next test)
+  test('a tap where a tile\'s hidden ✓ sits votes nothing, on a touch screen beside a mouse', { tag: '@J-16' },
+    async ({ page, context, fixture, browserName }) => {
+      test.skip(browserName !== 'chromium', 'touch input without touch emulation is the DevTools protocol\'s');
+      const { juror } = fixture.accounts;
+      await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+      expect(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches), 'no touch reported').toBe(false);
+      const tile = page.locator('#gallery-tiles > .wlx-tile').nth(3);
+      const votes = tile.locator('.wlx-tile-votes');
+      const rate = await votes.getAttribute('data-rate');
+      await page.mouse.move(1, 1);
+      await expect(votes).toHaveCSS('opacity', '0');
+      const box = await tile.getByRole('button', { name: rate === '1' ? 'Rejected' : 'Selected' }).boundingBox();
+      const sent = [];
+      page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rate/round/')) sent.push(r.url()); });
+      const cdp = await context.newCDPSession(page);
+      const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(1500);
+      expect(sent, 'no vote sent').toEqual([]);
+      if (/\/gallery\//.test(page.url())) await expect(votes).toHaveAttribute('data-rate', rate);
+    });
+
+  // A touch screen (Playwright's touch emulation, both engines): the ✓ and ✗ show at rest, and a tap on one votes;
+  // a second tap undoes it (the pressed one first for a file with a vote, which the second tap gives back)
+  test('on a touch screen a tile\'s ✓ and ✗ show at rest and a tap votes', { tag: '@J-16' },
+    async ({ contextAs, fixture }) => {
+      const page = await (await contextAs('juror', { hasTouch: true })).newPage();
+      const { juror } = fixture.accounts;
+      await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+      const tile = page.locator('#gallery-tiles > .wlx-tile').nth(3);
+      const votes = tile.locator('.wlx-tile-votes');
+      await expect(votes).toHaveCSS('opacity', '1');
+      const rate = await votes.getAttribute('data-rate');
+      const button = tile.getByRole('button', { name: rate === '-1' ? 'Rejected' : 'Selected' });
+      const before = await button.getAttribute('aria-pressed');
+      for (const pressed of [before === 'true' ? 'false' : 'true', before]) {
+        const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
+        await button.tap();
+        expect((await response).status()).toBe(200);
+        await expect(button).toHaveAttribute('aria-pressed', pressed);
+      }
+      await expect(votes).toHaveAttribute('data-rate', rate);
+      expect(page.url(), 'no navigation').toContain('/gallery/');
+    });
+
   // The large view undoes a vote as a tile does (the maintainer's notes of 2026-11-16): a file
   // selected on its tile shows its ✓ pressed in the large view; a click on it posts rate 0 and the
   // view moves on to the next file, as after any vote (the maintainer's decision); back at the file
@@ -460,11 +572,11 @@ test.describe('a juror votes', () => {
     if ((await tileSelect().getAttribute('aria-pressed')) === 'true') {
       // selected already: unselect it on its tile first, so that the selection below is this test's
       const undone = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
-      await tileSelect().click();
+      await clickOnTile(tileSelect());
       expect((await undone).status()).toBe(200);
     }
     const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
-    await tileSelect().click();
+    await clickOnTile(tileSelect());
     const voted = await response;
     expect(voted.status()).toBe(200);
     const pageId = new URL(voted.url()).pathname.match(/\/pageid\/(\d+)\/select\/1$/)[1];
@@ -507,12 +619,11 @@ test.describe('a juror votes', () => {
     expect(seen).toEqual(['✓ ✗', '✓* ✗', '✓ ✗*']);
   });
 
-  // A tile's zoom above its ✓ and ✗, centred over them, the ✓ and ✗ side by side at one height,
-  // their glyphs level (the maintainer's note of 2026-11-16: the ✓ sat 8 px above the ✗;
-  // unitegallery.js placed them so), each button the size of the large view's vote buttons (the
-  // maintainer's notes and decision on 26.11.11: one button size everywhere, 24 × 24 px or more,
-  // the zoom above), pointed at and not, in both colour modes; the ✓ to the left of the ✗
-  test('a tile\'s ✓ and ✗ buttons are level under its zoom, the large view\'s size', { tag: '@J-16' }, async ({ page, fixture }) => {
+  // A tile's ✓ and ✗ side by side at one height, their glyphs level (the maintainer's note of 2026-11-16: the ✓ sat
+  // 8 px above the ✗), centred across the image, each button the size of the large view's vote buttons (the
+  // maintainer's notes and decision on 26.11.11: one button size everywhere, 24 × 24 px or more), pointed at, in both
+  // colour modes; the ✓ to the left of the ✗; at rest hidden, shown while pointed at (the own-gallery plan §3.8)
+  test('a tile\'s ✓ and ✗ are level, side by side, the large view\'s size', { tag: '@J-16' }, async ({ page, fixture }) => {
     const { juror } = fixture.accounts;
     await page.goto(largePath(fixture.roundBinaryId, juror.id, juror.pageId));
     const large = await page.locator('.large-nav a[data-vote-url]').first().boundingBox();
@@ -520,43 +631,45 @@ test.describe('a juror votes', () => {
     expect(large.height, 'the large view\'s vote button at least 24 px high').toBeGreaterThanOrEqual(24);
     await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
     const select = page.getByRole('button', { name: 'Selected' }).first();
-    await expect(select).toBeVisible();
-    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " ug-tile ")][1]');
+    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]');
     const reject = tile.getByRole('button', { name: 'Rejected' });
-    const zoom = tile.locator('.ug-icon-zoom');
+    const image = tile.locator('.wlx-tile-link');
+    await page.mouse.move(1, 1);
+    await expect(select.locator('xpath=..'), 'hidden at rest, on a pointer screen').toHaveCSS('opacity', '0');
     const boxes = async () => ({
-      zoom: await zoom.boundingBox(), select: await select.boundingBox(), reject: await reject.boundingBox(),
+      select: await select.boundingBox(), reject: await reject.boundingBox(), image: await image.boundingBox(),
       check: await select.locator('i.bi-check-lg').boundingBox(), cross: await reject.locator('i.bi-x-lg').boundingBox(),
     });
     const centreY = (b) => b.y + b.height / 2;
+    const centreX = (b) => b.x + b.width / 2;
     for (const mode of ['dark', 'light']) {
       await page.evaluate((m) => document.documentElement.setAttribute('data-bs-theme', m), mode);
-      for (const state of ['at rest', 'pointed at']) {
-        if (state === 'pointed at') await tile.hover(TILE_CORNER); else await page.mouse.move(1, 1);
-        await page.waitForTimeout(300);
-        const b = await boxes();
-        const where = `${mode} mode, ${state}`;
-        for (const name of ['zoom', 'select', 'reject']) {
-          expect(Math.abs(b[name].width - large.width), `${where}: the ${name} button as wide as the large view's`).toBeLessThanOrEqual(1);
-          expect(Math.abs(b[name].height - large.height), `${where}: the ${name} button as high as the large view's`).toBeLessThanOrEqual(1);
-        }
-        expect(Math.abs(b.select.y - b.reject.y), `${where}: the ✓'s and ✗'s tops`).toBeLessThanOrEqual(1);
-        expect(Math.abs(centreY(b.check) - centreY(b.cross)), `${where}: the glyphs' centres`).toBeLessThanOrEqual(1);
-        expect(Math.abs(b.check.height - b.cross.height), `${where}: the glyphs' heights`).toBeLessThanOrEqual(1);
-        expect(b.select.x + b.select.width, `${where}: the ✓ left of the ✗`).toBeLessThan(b.reject.x);
-        expect(b.zoom.y + b.zoom.height, `${where}: the zoom above the ✓ and ✗`).toBeLessThan(b.select.y);
-        const centreX = (box) => box.x + box.width / 2;
-        expect(Math.abs(centreX(b.zoom) - (centreX(b.select) + centreX(b.reject)) / 2), `${where}: the zoom centred over them`)
-          .toBeLessThanOrEqual(1);
+      await tile.hover(TILE_CORNER);
+      await expect(select, `${mode} mode: shown while the tile is pointed at`).toBeVisible();
+      await expect(select.locator('xpath=..')).toHaveCSS('opacity', '1');
+      const b = await boxes();
+      const where = `${mode} mode`;
+      for (const name of ['select', 'reject']) {
+        expect(Math.abs(b[name].width - large.width), `${where}: the ${name} button as wide as the large view's`).toBeLessThanOrEqual(1);
+        expect(Math.abs(b[name].height - large.height), `${where}: the ${name} button as high as the large view's`).toBeLessThanOrEqual(1);
       }
+      expect(Math.abs(b.select.y - b.reject.y), `${where}: the ✓'s and ✗'s tops`).toBeLessThanOrEqual(1);
+      expect(Math.abs(centreY(b.check) - centreY(b.cross)), `${where}: the glyphs' centres`).toBeLessThanOrEqual(1);
+      expect(Math.abs(b.check.height - b.cross.height), `${where}: the glyphs' heights`).toBeLessThanOrEqual(1);
+      expect(b.select.x + b.select.width, `${where}: the ✓ left of the ✗`).toBeLessThan(b.reject.x);
+      expect(Math.abs((centreX(b.select) + centreX(b.reject)) / 2 - centreX(b.image)), `${where}: centred across the image`)
+        .toBeLessThanOrEqual(1);
+      expect(b.select.y + b.select.height, `${where}: in the image's upper half, clear of a video's ▶`)
+        .toBeLessThan(b.image.y + b.image.height / 2 - 20);
+      expect(b.select.y, `${where}: on the image`).toBeGreaterThan(b.image.y);
     }
   });
 
   // Each ✓ and ✗ glyph at the centre of its own button, both axes (the maintainer's report on
   // 26.11.11: the marks sat off centre, the ✗ most; the level test above compares the two buttons
-  // with each other only), and the tile's zoom's: on a tile and in the large view, at rest and
-  // pointed at, in both colour modes; the glyph as drawn (glyphOffset), within 1 px
-  test('each ✓, ✗ and zoom glyph is centred in its button', { tag: ['@J-16', '@J-20'] }, async ({ page, fixture }) => {
+  // with each other only): on a tile and in the large view, at rest and pointed at, in both colour
+  // modes; the glyph as drawn (glyphOffset), within 1 px
+  test('each ✓ and ✗ glyph is centred in its button', { tag: ['@J-16', '@J-20'] }, async ({ page, fixture }) => {
     const { juror } = fixture.accounts;
     const centred = async (button, where) => {
       const { dx, dy } = await glyphOffset(page, button);
@@ -566,11 +679,11 @@ test.describe('a juror votes', () => {
     await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
     const select = page.getByRole('button', { name: 'Selected' }).first();
     await expect(select).toBeVisible();
-    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " ug-tile ")][1]');
+    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]');
     const reject = tile.getByRole('button', { name: 'Rejected' });
     for (const mode of ['dark', 'light']) {
       await page.evaluate((m) => document.documentElement.setAttribute('data-bs-theme', m), mode);
-      for (const [name, button] of [['✓', select], ['✗', reject], ['zoom', tile.locator('.ug-icon-zoom')]]) {
+      for (const [name, button] of [['✓', select], ['✗', reject]]) {
         await tile.hover(TILE_CORNER);
         await page.waitForTimeout(300);
         await centred(button, `${mode} mode, the tile's ${name} at rest`);
@@ -596,11 +709,10 @@ test.describe('a juror votes', () => {
   });
 
   // A tile's buttons read on a light photo (the maintainer's notes on 26.11.11: the zoom, a white
-  // sprite, was hard to see on a light, uniform one): on a white photo, under the tile's darkening
-  // while it is pointed at, each of the zoom, ✓ and ✗ has its outer ring, its border or its
-  // backing 3:1 or more against the photo beside it (edgeContrast: the pixels as drawn), and its
-  // glyph centred, in both colour modes
-  test('a tile\'s zoom, ✓ and ✗ stand out on a white photo', { tag: '@J-16' }, async ({ page, fixture }) => {
+  // sprite, was hard to see on a light, uniform one): on a white photo, while the tile is pointed
+  // at, each of the ✓ and ✗ has its outer ring, its border or its backing 3:1 or more against the
+  // photo beside it (edgeContrast: the pixels as drawn), and its glyph centred, in both colour modes
+  test('a tile\'s ✓ and ✗ stand out on a white photo', { tag: '@J-16' }, async ({ page, fixture }) => {
     const { juror } = fixture.accounts;
     const WHITE = png(640, 480, [255, 255, 255]);
     await page.route((u) => u.pathname.startsWith('/wikipedia/commons/thumb/') || u.hostname === 'upload.wikimedia.org',
@@ -608,10 +720,11 @@ test.describe('a juror votes', () => {
     await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
     const select = page.getByRole('button', { name: 'Selected' }).first();
     await expect(select).toBeVisible();
-    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " ug-tile ")][1]');
-    await expect.poll(() => tile.locator('img.ug-thumb-image').evaluate((img) => img.complete && img.naturalWidth),
-      { message: 'the white photo loaded' }).toBe(640);
-    const buttons = [['zoom', tile.locator('.ug-icon-zoom')], ['✓', select], ['✗', tile.getByRole('button', { name: 'Rejected' })]];
+    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]');
+    // every thumbnail is the white photo; its natural width is the srcset candidate's density's, not 640
+    await expect.poll(() => tile.locator('.wlx-tile-link img').evaluate((img) => img.complete && img.naturalWidth > 0),
+      { message: 'the white photo loaded' }).toBe(true);
+    const buttons = [['✓', select], ['✗', tile.getByRole('button', { name: 'Rejected' })]];
     for (const mode of ['dark', 'light']) {
       await page.evaluate((m) => document.documentElement.setAttribute('data-bs-theme', m), mode);
       await tile.hover(TILE_CORNER);
@@ -637,7 +750,7 @@ test.describe('a juror votes', () => {
     await expect(select).toBeVisible();
     const wasPressed = (await select.getAttribute('aria-pressed')) === 'true';
     const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
-    await select.click();
+    await clickOnTile(select);
     const voted = await response;
     expect(voted.status()).toBe(200);
     expect(voted.request().headers()['csrf-token'], 'the vote sends the CSRF token').toBeTruthy();
@@ -645,7 +758,7 @@ test.describe('a juror votes', () => {
     // the tile shows the vote as a ✓ chip in its lower-left corner (where the organisers' tally
     // is), none unrated, and has no coloured frame (the maintainer's decisions of 2026-11-15):
     // one chip (the fixture has no comments), named once for screen readers
-    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " ug-tile ")][1]');
+    const tile = select.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]');
     const mark = tile.locator('.wlx-chip-vote');
     await expect(mark).toHaveCount(wasPressed ? 0 : 1);
     if (!wasPressed) {
@@ -658,13 +771,13 @@ test.describe('a juror votes', () => {
       expect(t.y + t.height - (m.y + m.height), 'the chip at the foot').toBeLessThan(12);
       // the chips under the ✓ and ✗ buttons: the point at the ✗'s centre is the ✗'s
       await tile.hover();
-      const reject = tile.locator('.ug-icon-reject');
+      const reject = tile.getByRole('button', { name: 'Rejected' });
       await expect(reject).toBeVisible();
       const r = await reject.boundingBox();
-      expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.ug-icon-reject'),
+      expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('button[data-vote="-1"]'),
         [r.x + r.width / 2, r.y + r.height / 2]), 'the ✗ button not covered').toBe(true);
-      expect(await tile.locator('.wlx-tile-chips').evaluate((el) => Number(getComputedStyle(el).zIndex)))
-        .toBeLessThan(await reject.evaluate((el) => Number(getComputedStyle(el).zIndex)));
+      expect(await tile.locator('.wlx-tile-foot').evaluate((el) => Number(getComputedStyle(el).zIndex)))
+        .toBeLessThan(await tile.locator('.wlx-tile-votes').evaluate((el) => Number(getComputedStyle(el).zIndex)));
     }
     expect(await tile.evaluate((el) => getComputedStyle(el, '::before').borderTopWidth)).toBe('0px');
     // the stored vote, in the file's large view
@@ -679,7 +792,7 @@ test.describe('a juror votes', () => {
       // the time muted, one name for both ("Selected, 15 Nov, 14:32"); no second chip for the time
       const latest = await context.newPage();
       await latest.goto(`${galleryPath(fixture.roundBinaryId, juror.id)}?sort=latest-vote`);
-      const first = latest.locator('.ug-tile').first();
+      const first = latest.locator('#gallery-tiles > .wlx-tile').first();
       const chip = first.locator('.wlx-chip-vote');
       await expect(chip.locator('i.bi-check-lg')).toBeVisible();
       await expect(chip.locator('.wlx-chip-time time')).toBeVisible();
@@ -696,8 +809,8 @@ test.describe('a juror votes', () => {
   test('in the rated round\'s gallery by a tile\'s star', { tag: '@J-17' }, async ({ page, context, fixture }) => {
     const { juror } = fixture.accounts;
     await page.goto(galleryPath(fixture.roundRatingId, juror.id));
-    // the first tile's stars: raty's <i data-alt="n">, as in the large view (tile-votes.js adds
-    // them to unitegallery's tiles, outside #gallery); its rate first, then another one
+    // the first file's stars (a rated round's gallery is its by-rate list): raty's <i data-alt="n">, as in the large
+    // view (tile-votes.js addListStars); its rate first, then another one
     const stars = page.locator('[data-alt="1"]').first().locator('..');
     await expect(stars).toBeVisible();
     const current = await stars.evaluate((el) => Number(window.jQuery(el).raty('score')) || 0);
@@ -775,7 +888,7 @@ test.describe('the large view\'s comments link', () => {
     // the gallery page with the file (the large view's Gallery button): its tile's comments chip,
     // the one chip that is a link, opens the file's large view at the comments
     await page.goto(await page.locator('[data-nav=gallery]').getAttribute('href'));
-    const chip = page.locator(`.ug-tile a.wlx-chip-comments[href*="/pageid/${other.pageId}"]`);
+    const chip = page.locator(`#gallery-tiles .wlx-tile a.wlx-chip-comments[href*="/pageid/${other.pageId}"]`);
     await expect(chip).toBeVisible();
     // its name says its shown number (another engine sharing the server may have commented since)
     await expect(chip).toHaveAccessibleName(/^\d+ comments?: open the comments$/);

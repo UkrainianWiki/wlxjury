@@ -10,7 +10,7 @@ import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -20,9 +20,10 @@ import java.time.{Instant, LocalDate, ZoneId}
 /** The source preview of a round (R2b, docs/plans/2026-11-30-round-source-preview.md §8): parity with a
   * re-apply as the oracle (its three stated differences each asserted), legacy rows judged by today's
   * rules (decision 1), the round untouched by a preview, the fingerprint (matches and the stale
-  * signals), the gate and the Retry. Jobs run inline; truncation, not AutoRollback.
+  * signals), the gate and the Retry.
+  * Jobs run inline; committed, not rolled back, each example on rows of its own (its examples at once).
   */
-class SourcePreviewSpec extends DbSpec {
+class SourcePreviewSpec extends ScopedDbSpec {
 
   import SourcePreview.Category
 

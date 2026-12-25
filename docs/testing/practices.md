@@ -448,18 +448,36 @@ rollback transaction is invisible to it (`Secured.userFromRequest`, `GalleryServ
 first use of its database (`SharedTestDb.init()`), not before each example: an example's committed
 rows stay beside those of the examples before it, to the fork's end. It is isolated by the ids the
 database assigns and the unique values of `testkit.Unique` (§1.9a): it reads and asserts on its own
-rows (its contest, rounds, accounts, page ids), never on a whole table. A whole-table statement is
-scoped to the example's rows where that keeps what it tests: `findAll()` or a count filtered by the
-example's contest, round, accounts or page ids; "exactly N rows" as N of the example's; a `DELETE` or
-`UPDATE` with the example's scope. A negative ("none written") is scoped by every value the request
-carried, so that it still fails when the code writes a row for the example. A scoped read is proved by
-mutation; in a rolled-back example no other example's rows are beside it, so dropping the filter alone
-proves nothing there: the mutation adds a foreign row (another contest's round, another page's vote), which
-the scoped read must pass and the unscoped one fail. Before each example
+rows (its contest, rounds, accounts, page ids), never on a whole table. A whole-table statement is scoped to the
+example's rows where that keeps what it tests: a read by the example's contest, round, accounts or page ids in
+the statement (a mapper's `findAllBy`, a `WHERE`), not every row read and filtered after (below); "exactly N
+rows" as N of the example's; a `DELETE` or `UPDATE` with the example's scope; a "latest N" read
+(`ContestChangeJdbc.recentBatches`, `SeriesAdminJdbc.recentBySeriesAdmins`) with a limit above every row the
+fork holds, the example's found by its id, as other specs in flight may write after it; its order is checked
+among the example's own rows (two of them, the newer first) and its limit by a small one (`recentBatches(1)` at
+most one row). A negative ("none written") is scoped by every value the request carried, so that it still fails
+when the code writes a row for the example. A scoped read is proved by mutation; in a rolled-back example no
+other example's rows are beside it, so dropping the filter alone proves nothing there: the mutation adds a
+foreign row (another contest's round, another page's vote, a row the mapper can't read), which the scoped read
+must pass and the unscoped one fail. Before each example
 `SharedTestDb.beforeExample()` resets only the id-keyed caches (`RoundImageCounts`,
 `RegionCountCache`; the shared app's Wikimedia is keyed by example, §2.6) (`DbSpec`'s `before`, `AutoRollbackDb`,
 `dbTest`, `testDbApp` and its variants, `OwnDbApp`'s and `ProductionFilters`' apps), and refuses to
 go on beside a lock spec's stuck operation (`HeldRoundLock`).
+- **A reader beside others never maps every row of a shared table.** A mapper reads some nullable columns as
+  numbers (`ImageJdbc`'s width and height, `Round`'s contest, rates and distribution, `VoteJdbc`'s page and round,
+  `Comment`'s round): another spec's legal row with one of them NULL fails a read of every row (a
+  `ResultSetExtractorException`), whatever the filter after it. `SelectionSpec` failed so beside a vote without a
+  page id (#620). The rows of this kind that specs outside the serial group commit, each the point of its example,
+  are: a vote without a page id (`RoundListDbSpec`, `RoundImageReadParitySpec`); an `account_change` without a
+  contest (`LogTablesSpec`'s accepted fields); jobs without a contest or a subject (`RemoveMemberSpec`'s queued
+  account join and a distribution left `running`, `AddFromContestSpec`'s failed join of account 999999). The guard
+  puts a spec whose code reaches a mapper's `findAll()` in the serial group (§2.7); a read of a whole table by SQL
+  of the spec's own (`COUNT(*)`, a high-water `MAX(id)`) is the reviewers' to see: a bound or a mark that others'
+  rows can't break may stay (`DuplicateAccountsDbSpec`'s plan bound, `RoundActionsParitySpec`'s last ids), and the
+  criteria catalogue is read as its shipped rows first (`CriterionJdbc.all().take(n)`), and its negatives look for
+  names of the example's own (`Unique`) in the whole catalogue (`CriteriaOffSpec`'s two, `RoundCriteriaSpec`'s
+  `named`): the criterion mapper reads no nullable column as a number.
 - **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, the DAOs' in
   one spec, `FindAllFreshTableSpec`, a root-wide
   view or job that takes every row, a key of the whole table such as a category's title or a
@@ -842,10 +860,23 @@ neither read each other's lines nor undo each other's levels:
   carries one of them (a denial's `accountId=`, a round's `roundId=`), shown by mutation when it is converted (the line
   logged with the example's id fails the example; the plan's `parallel-specs` row). An assertion about a line that may
   carry none (a signed-out request's, an unknown token's `api_token_refused`), or about
-  every line ("no line names an email or a token") is made on `LogCapture.everyThread`, in the serial group (§2.7): an
-  id filter would let it pass without reading the line.
+  every line naming a value any spec may log ("no line names `@`") is made on `LogCapture.everyThread`, in the serial
+  group (§2.7): an id filter would let it pass without reading the line. One about every line naming a value of the
+  example's own ("no line names its email or its token") is made on `LogCapture.byValues`, beside the others (below).
 - **By thread:** `LogCapture.onThread` keeps the block's own thread's lines alone: for work that stays on it (a
   service's or a DAO's call, a job run inline; not a request to an app, whose actions run on its dispatchers).
+- **By values:** `LogCapture.byValues` takes every thread's lines and gives them only by the values they name
+  (`lines.naming(values: _*)`, each line led by its level, with its exception's text): for a check that no line of
+  any thread names a value of the example's own, a `Unique` email or name, a password or a token name made with
+  `Unique.tag()`, a token or a reference the example was given, in each form the code could write it (a wiki account
+  with spaces, underscores and a form's or a URL's encoding; a hash by its first 29 characters, so a cut-off one
+  counts; an address by a mail domain of the example's own, `@example<tag>.org`, so a masked one counts). A value
+  is 8 characters at least (`naming` refuses a shorter one). Another spec's line can't contain it, so the check holds beside the specs in
+  flight, and the guard (§2.7) doesn't count it (the maintainer's `absent-lines`, 2026-12-25). A check that a line
+  is there names the example's ids instead (`LogCapture.ids`, nested around it: `AccountTestSupport.accountLogNaming`),
+  or a value of its own (a request's `ref=`). A value any spec may log (`@`, a fixed name such as `Same`) is no value
+  of the example's: such a check is made on `everyThread`, or on the example's own values in its place (each spec's
+  mutation shows the check fails when the line names one: `ShareLinkSpec`, `WikiConfirmSpec`, `ApiSpec`, …).
 - **Every thread:** `LogCapture.everyThread`, for a spec of the serial group only; §2.7's guard holds it. It alone has
   `sql`, ScalikeJDBC's statement lines, which turns on the JVM's statement log for the block (`GlobalSettings`, every
   spec in flight): a scoped capture has no `sql` (it does not compile; `LogCaptureSpec` holds it).
@@ -868,7 +899,9 @@ neither read each other's lines nor undo each other's levels:
 ids' lines from a third thread; a line with no id kept on the block's thread and dropped on another; the thread's
 own capture and every thread's; nested captures' levels, overlapping ones on two threads (the logger passes DEBUG
 while the second is open after the first ended, and by its own level after, never set), a throwing block; `all`'s
-levels; a capture kept through a reset of logback; the ids a line names and the numbers it doesn't.
+levels; a capture kept through a reset of logback; the ids a line names and the numbers it doesn't; the capture by
+values, which gives every thread's lines that name a value (an exception's text too) and no other, and refuses no
+value or an empty one.
 `testkit.StatementsSpec` holds the count: two blocks on two threads each with its own statements, nested blocks, a
 listener set ahead of ours or one that replaced it. *Why:* at 4 specs in flight, after the Wikimedia fakes were
 keyed (§2.6), the JVM-wide capture and listener were most of the failures left: another example's lines in a
@@ -885,7 +918,14 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   on the database (it extends a shared base, or its code or the app code it calls reaches the database, see the
   guard below): a spec off the database whose threads, ports, files and fakes are its own (`ProvidersSpec`,
   `CommonsLoginSpec`, `FakesRegistrySpec`) waits on nothing another spec holds, and runs beside the others. A spec
-  off the database calls no app service that reaches it (reviewers check what the guard can't follow);
+  on the database whose threads (its own or another request's) touch only its example's rows (its contests, rounds,
+  accounts, page ids, and keys of its own: names, tokens) runs beside the others too: `SerialGroupSpec.OwnRowThreads`
+  lists it with what its threads do and why they wait on no other spec's rows, and allows it those two facilities
+  only (the maintainer's `threads-allow`, 2026-12-25; the reviewers check the reason against the code). A thread
+  that waits on a row another spec may lock, or reads past the example's rows, keeps it in the group: so
+  `RoundCountsVoteSpec` recounts its own round (`untilClean(round)`) and `CommonsFileCheckSpec` and
+  `ImageProxyFileCheckSpec` name their files `<name>_<n>`, the example's own, where a file is found by its title. A
+  spec off the database calls no app service that reaches it (reviewers check what the guard can't follow);
   `LocalImageCacheServiceSpec` stays in the group: its service reads the database (each example that reaches a
   read overrides it, which the scan can't see), and it holds up to about 110 MB after a collection in a fork's
   384 MB heap. Its retries after a 429 are in `LocalImageCacheRetrySpec`, out of the group, at a millisecond for each
@@ -937,6 +977,15 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   another spec's large upload holds one while it is read, and a permit a spec takes is the others' too. The examples
   that take or count them are on an app of their own (`RoundListCsvOwnAppSpec`). The scan sees this parser's
   semaphore only; another singleton's JVM-wide state that a spec takes or counts is the reviewers' to see;
+- **a mapper's read of a whole table, every row mapped** (a CRUD mapper's `findAll`, as `Round.findAll()`, and its
+  pages of the whole table, `findAllWithLimitOffset` and `findAllWithPagination`; the app's other `findAll()` of a
+  list, `SeriesJdbc`'s and `Comment`'s; not a `findAll` of given keys, `ScreenProfileJdbc`'s): another spec's rows
+  are in it, and one its mapper can't read fails it (§2.1a). A spec beside others reads its own rows by their ids
+  (`findAllBy`); an example on the whole table is in a small serial spec (`FindAllFreshTableSpec`). The scan
+  sees these names in the specs' code and their helpers' only: the app's whole-table readers under other names
+  (`User.findAllLive()`, `CriterionJdbc.all()`, `RoundImageInvariants.all()`), a reader called from app code the
+  spec runs (a service, a page that lists every row) and a spec's own SQL over a whole table are the reviewers' to
+  see;
 - **a root-wide job under its one global dedupe key** (the author normalisation, the first-upload backfill, the
   round-images check of every round, the reuse scan), by its handler's members (`RoundImageCheckHandler.allJob` /
   `AllDedupeKey`, `AuthorNormalizeHandler.newJob` / `DedupeKey`, `FirstUploadBackfillHandler.newJob`,
@@ -1008,9 +1057,12 @@ classes, companion and the test classes it extends, through the calls into the o
 body where it is made; a class made, its constructor and overrides; an object's static initializer), as far
 as the bases and shared fixtures, whose use of the facilities is the cleanup between examples and the shared
 app's (`SerialGroupSpec.Shared`), and the facilities' own helpers and the captures (`LogCapture`, `Statements`,
-whose JVM-wide hooks keep each block's own: only `LogCapture.everyThread` is a hit). It fails:
+whose JVM-wide hooks keep each block's own: only `LogCapture.everyThread` is a hit, not `LogCapture.byValues`). It
+fails:
 - on a spec that reaches a facility above without the marker, with the path to it
-  (`RoundSpec.ofNewContest -> db.scalikejdbc.SharedTestDb$.truncateAll`);
+  (`RoundSpec.ofNewContest -> db.scalikejdbc.SharedTestDb$.truncateAll`), but the facilities `Beside` allows it and
+  the threads `OwnRowThreads` allows it;
+- on a `Beside` or `OwnRowThreads` entry that isn't a spec outside the group the scan finds those facilities in;
 - on a marked spec that reaches none and isn't in `Unseen`, and on an `Unseen` entry the scan sees or that
   isn't marked: the group shrinks only by intent, when a change removes what put a spec in it;
 - on a reason that isn't a one-line string literal.
@@ -1029,7 +1081,9 @@ a reset of logback, the form parser's permits, and specs on the scoped captures 
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
 an object or a class made, the shared app and DDL text without a database not flagged, threads without a
 database not flagged, and flagged on a database base, beside a call into a shared fixture and beside an app
-service whose code reaches the database two calls in, and the reason's checks.
+service whose code reaches the database two calls in, the capture by values not flagged and every thread's
+flagged, and the reason's checks; and `OwnRowThreads` a probe each way: a probe's threads or another request on a
+database base allowed when it is listed and flagged when it isn't, and a listed probe's cleanup still flagged.
 *Its cost* (`serial-guard-cost`, 2026-12-24): a read keeps one copy of each name and reference (`ClassRefs.Pool`;
 a call of `List.apply` is one object however many methods make it) and each class's methods and each method's
 references in arrays; each method's next steps and its hits are found once for all the specs, so the walk from each
@@ -1111,9 +1165,13 @@ pool's 30 s timeout.
 `RoundImageVotelessReadersSpec`, `RoundImageEventSpec`, `VoteTableSpec`, `VoteCastSpec`,
 `FindByRoundSelectionSpec`, `VoteVotedAtSpec`, `AccountTokenJdbcSpec`, `CoiMembersSpec`, `ApiTokenJdbcSpec`,
 `CategoryFindOrInsertSpec`, `CategoryMembersSpec`, `ImageMonumentIdSyncSpec`. Kept: `RoundImageCountsDbSpec`, in the
-serial group (§2.7: the JVM's cache it checks). A converted spec without `ThrownExpectations` checks only an
-example's last expression, so its checks are joined with `and`, or the spec mixes the trait in (`ApiTokenJdbcSpec`,
-`VoteVotedAtSpec`).
+serial group (§2.7: the JVM's cache it checks). Every line of an example is checked, joined with `and` or not: a
+specs2 `mutable.Specification`, which every base here is (`DbSpecBase`, `RollbackDbSpecBase`, Play's
+`PlaySpecification`), throws a failed `must` or `===` where it is (specs2 4.20's
+`specification.mutable.SpecificationFeatures` mixes in `MustThrownMatchers` and `ShouldThrownMatchers`). Checked
+2026-12-25 (#622): a line before the last of `CoiRoundSpec`'s first example, made to fail, failed the example. Only an
+acceptance spec (`org.specs2.Specification`) or a check that builds a `Result` without a matcher needs `and`.
+`ApiTokenJdbcSpec` and `VoteVotedAtSpec` mix `ThrownExpectations` in, which changes nothing there.
 
 **Converted** (package 2): the `RollbackDbSpec` specs of the same packages and `authors`, 16 specs, on
 `ScopedRollbackDbSpec`: `AuthorStatsSpec`, `FirstUploadJdbcSpec`, `ContestFilesDbSpec`, `ImageColumnsSpec`,
@@ -1181,6 +1239,25 @@ spec. The truncations between a loop's cases were leftovers: each case builds it
 are the round's (`RoundImageInvariants.violations(r)`, not `all()`; the criteria rates of the round's votes; the round's
 entry of `RoundFreezes.allLeftFrozen()`), and so is the quorum's recount. `HandlerLocksSpec` stays whole: each of its
 examples waits on a lock.
+
+**Converted** (package 4, `distribution-package`, the test plan of 2026-12-23, §2): the 14 `DbSpec` specs of
+`services.distribution` and `services.distribution.source`, on `ScopedDbSpec`: `RoundMembershipHandlerSpec`,
+`RoundDistributionJobSpec`, `RoundRedistributionFiltersSpec`, `RoundConflictsHandlerSpec`, `RoundReviewFlowSpec`,
+`SourcePreviewSpec`, `CoiRoundSpec`, `CommonsCategoryIntakeSpec`, `ExcludeRoundsSpec`, `RoundReviewJurorsReapplySpec`,
+`SourcePreviewListSpec`, `PreviousRoundsMergeSpec`, `CategoryClauseSpec`, `ListReasonsSpec`. Their rows were the
+example's own already, for the specs in flight beside them (database-assigned ids, `ExamplePages`' page ids, titles and
+wiki names; jobs read by the round as a subject (`subject_type` and `subject_id`, or a round job's `kind`) or by the
+contest, change log entries, votes and invariants by the round), and their examples with another transaction at once
+were apart (`RoundMembershipHandlerLockSpec`, `RoundDistributionJobLockSpec`). What was left was the spec's own state,
+shared by its examples at once: `RoundReviewFlowSpec`'s counter of legacy round numbers (a `Unique.next()` each now) and
+`RoundConflictsHandlerSpec`'s list of the examples' schedulers, stopped after each example (inline schedulers, never
+started, whose `stop` does nothing: dropped, since one example's `after` would stop another's). Three counts of a
+round's jobs by `subject_id` alone (`RoundReviewFlowSpec`'s two, `RoundReviewJurorsReapplySpec`'s), which a contest's or
+an account's job of the same id would join, name the subject type now. `RoundConflictsHandlerSpec` compares its 1,200
+files and 2,400 votes with `sameAs` (the sizes, a few elements missing or not expected, the first position out of
+order): specs2's diff of two failed sequences that long ran a fork's 384m heap out with three examples at once.
+`SourcePreviewSpec`'s handlers and scheduler stay the spec's: inline, they keep a job's state by its id, and the example
+that fakes a category's files builds handlers of its own (a handler caches a category's files by its name).
 
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just

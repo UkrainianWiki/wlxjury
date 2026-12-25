@@ -46,8 +46,8 @@ const TEXTS = 'data-csrf-token="token-1" data-vote-closed="Closed." data-vote-wo
 
 /** A tile's stars with the worst mark, for a file stored with `rate`. */
 function tileStars(rate, worst = true) {
-    document.body.innerHTML = `<div ${TEXTS}><div class="ug-tile" data-rate="${rate}"></div></div>`;
-    const tile = document.querySelector(".ug-tile");
+    document.body.innerHTML = `<div ${TEXTS}><div class="wlx-tile" data-rate="${rate}"></div></div>`;
+    const tile = document.querySelector(".wlx-tile");
     const item = { roundId: "2", pageId: "101", rate: String(rate) };
     const el = addStars(tile, item, { number: 5, half: false, worst });
     return { el, item, tile };

@@ -155,11 +155,13 @@ class ViewMenuSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val doc = page(s"/gallery/round/${f.binary.getId}/user/0/page/1?sort=file", f.organizer)
-        val tiles = doc.select("#gallery img[data-pageid]").asScala.toList
+        val tiles = doc.select("#gallery-tiles > .wlx-tile").asScala.toList
+        val tallies = tiles.map(_.selectFirst(".wlx-tile-chips > .wlx-chip-tally"))
         // juror 1 approves the even files, juror 2 the odd ones: one approval, one rejection each
-        (tiles.map(_.attr("data-pageid")) === f.pageIds.map(_.toString).toList) and
-          (tiles.map(t => (t.attr("data-approvals"), t.attr("data-rejections"))) === List.fill(3)(("1", "1"))) and
-          (tiles.map(_.attr("data-tally")) === List.fill(3)("1 approval, 1 rejection"))
+        (tiles.map(_.attr("data-page-id")) === f.pageIds.map(_.toString).toList) and
+          (tallies.map(t => (t.select(".wlx-tally-approvals").text, t.select(".wlx-tally-rejections").text)) ===
+            List.fill(3)(("1", "1"))) and
+          (tallies.map(_.attr("title")) === List.fill(3)("1 approval, 1 rejection"))
       }
     }
 

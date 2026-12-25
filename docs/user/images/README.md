@@ -111,7 +111,11 @@ or two, clock times, tokens, references, the fixture's seeded counts) and were n
 2026-12-10, for the contest themes' Appearance menu and colour sets (#394): the new `juror-appearance-menu` (the menu
 open, Brightness and Colours), `juror-profile-theme` (the profile's Appearance, Colours stacked under Brightness), and
 every other shot whose pixels changed: the fixture contest is WLM, so its signed-in pages show the Autumn colours and
-the 3 px band along the top bar; the six that show the same pixels were not copied. Text rendering
+the 3 px band along the top bar; the six that show the same pixels were not copied. Five on
+2026-12-25, for the yes/no gallery on the shared tile (#625): `juror-gallery-yes-no` (whole photos, the ✓
+and ✗ over the hovered tile, no magnifier) and the four menus open over that gallery whose photos
+beside them changed (`juror-votes-menu`, `juror-round-menu`, `juror-comments-menu`,
+`juror-appearance-menu`); the others of that run were not copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Review pictures** are not guide images: the spec writes them to `docs/user/images/review/`
@@ -125,9 +129,9 @@ and `frame-files-help-tooltip-1366.png` with the help line's tooltip shown); Fil
 (`rules-admin-setup-<width>.png`, `rules-admin-given-out-<width>.png`, `rules-admin-held-<width>.png`,
 `rules-organizer-given-out-<width>.png`) and Add round (`add-round-<width>.png`), each at 1366 and 390.
 
-**Size:** 74 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
+**Size:** 75 images, about 4.7 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two
-galleries' two tiles each (about 290 and 200 KiB) and a file list's lines (about 180 KiB); the other
+galleries' two tiles each (about 330 and 290 KiB) and a file list's lines (about 180 KiB); the other
 large views are cropped to the controls column, and the rest are crops of a control or a few rows,
 most under 100 KiB. Photos make 2x PNGs large, so
 `browser-test/docs-optimize-png.py` reduces each image to a 256-colour palette after the spec

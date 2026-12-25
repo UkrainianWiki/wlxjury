@@ -51,7 +51,7 @@ class GalleryOrderSpec extends AppDbSpec with SerialGroup {
   }
 
   private def tiles(page: String): List[Long] =
-    """(?:data-pageId|class="wlx-tile [^"]*" data-page-id)="(\d+)"""".r.findAllMatchIn(page).map(
+    """class="wlx-tile [^"]*" data-page-id="(\d+)"""".r.findAllMatchIn(page).map(
       _.group(1).toLong).toList
 
   /** A Votes menu item's link and count, by its name (the icons before it aside). */

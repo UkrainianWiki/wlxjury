@@ -14,6 +14,7 @@
 // Read-only: the organizer's list of all the jurors' votes and the juror's own list, no vote cast. The fixture's
 // thumbnails are the guard's placeholder, so `currentSrc` says what was chosen, not what a photo looks like.
 import { test, expect } from '../lib/fixtures.js';
+import { galleryPath } from '../lib/actions.js';
 
 const byRate = (round, user, page = 1) => `/byrate/round/${round}/user/${user}/page/${page}`;
 
@@ -252,6 +253,67 @@ test.describe('the contest files and Matching files', () => {
         await page.keyboard.press('Enter');
         await expect(page).toHaveURL((url) => url.pathname + url.search === href);
         await expect(page.locator('#large_image')).toHaveCount(1);
+      });
+  }
+});
+
+// A binary round's gallery on the shared tile (snippets/tileOverlay, main.css .wlx-tile-over; the own-gallery plan's
+// G-3): the juror's own ✓ and ✗ and the chips lie on the image, the chips on one line in the tile's width (the least
+// width views.TileOptions.overlayClass gives a tile), whatever the order (a vote's time is the widest chip) and
+// whoever views (the organizer: all the jurors' tally).
+test.describe('a binary round\'s gallery', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  /** Each tile's image, its chips and its ✓ and ✗ (shown or not), as boxes. */
+  const overlaysOf = (page) => page.evaluate(() => [...document.querySelectorAll('#gallery-tiles > .wlx-tile')].map((tile) => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+    return {
+      pageId: tile.dataset.pageId,
+      tile: box(tile),
+      img: box(tile.querySelector('.wlx-tile-link img')),
+      chips: [...tile.querySelectorAll('.wlx-tile-chips > .wlx-chip')].map(box),
+      buttons: [...tile.querySelectorAll('.wlx-tile-votes > button')].map(box),
+    };
+  }));
+
+  const views = [
+    ['the juror\'s own, by file', 'juror', (f, juror) => galleryPath(f.roundBinaryId, juror)],
+    ['the juror\'s own, by the latest vote', 'juror', (f, juror) => `${galleryPath(f.roundBinaryId, juror)}?sort=latest-vote`],
+    ['all the jurors\' tally, the organizer\'s', 'organizer', (f) => galleryPath(f.roundBinaryId, 0)],
+  ];
+  for (const [name, role, path] of views) {
+    test(`${name}: rows of one height without Unite Gallery, the chips on one line on the image, the ✓ and ✗ on it`,
+      { tag: ['@J-16', '@O-02'] }, async ({ contextAs, fixture }) => {
+        const context = await contextAs(role);
+        const page = await context.newPage();
+        await page.goto(path(fixture, fixture.accounts.juror.id));
+        await settled(page);
+        await expect(page.locator('#gallery')).toHaveCount(0);
+        expect(await page.evaluate(() => Boolean(window.jQuery && window.jQuery.fn.unitegallery)), 'no unitegallery')
+          .toBe(false);
+        for (const [n, row] of rowsOf(await tilesOf(page)).entries()) {
+          const heights = row.map((t) => t.img.height);
+          expect(Math.max(...heights) - Math.min(...heights), `row ${n}: one height`).toBeLessThanOrEqual(1.5);
+        }
+        const tiles = await overlaysOf(page);
+        expect(tiles.length).toBeGreaterThan(5);
+        if (role === 'organizer') expect(tiles.every((t) => t.chips.length > 0), 'a tally on every tile').toBe(true);
+        else expect(tiles.every((t) => t.buttons.length === 2), 'the ✓ and ✗ on every tile').toBe(true);
+        for (const t of tiles) {
+          if (t.chips.length) {
+            const tops = t.chips.map((c) => c.top);
+            expect(Math.max(...tops) - Math.min(...tops), `${t.pageId}: its chips on one line`).toBeLessThanOrEqual(1);
+            expect(Math.max(...t.chips.map((c) => c.right)), `${t.pageId}: the chips in the tile`)
+              .toBeLessThanOrEqual(t.tile.right + 0.5);
+            expect(Math.max(...t.chips.map((c) => c.bottom)), `${t.pageId}: the chips on the image`)
+              .toBeLessThanOrEqual(t.img.bottom + 0.5);
+          }
+          for (const b of t.buttons) {
+            expect(b.left >= t.tile.left - 0.5 && b.right <= t.tile.right + 0.5 && b.top >= t.img.top &&
+              b.bottom <= t.img.bottom, `${t.pageId}: the ✓ and ✗ in the tile, on the image`).toBe(true);
+          }
+        }
+        await context.close();
       });
   }
 });

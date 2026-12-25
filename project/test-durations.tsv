@@ -4,8 +4,9 @@
 0.0	ErrorHandlerSpec
 0.0	SupportErrorLogLinesSpec
 0.0	api.ApiEndpointScopeSpec
+0.3	api.ApiRefusedTokenLogSpec
 1.6	api.ApiRouterGuardSpec
-2.8	api.ApiSpec
+2.5	api.ApiSpec
 0.2	api.ApiTokenRetiringSpec
 0.2	api.ApiTokenScopeSpec
 0.3	api.DiagnosticsApiSpec
@@ -532,14 +533,13 @@
 0.2	views.bs.CollapsibleIndicatorViewSpec
 0.0	views.bs.TimezonesSpec
 0.1	views.gallery.AuthorsViewSpec
+0.2	views.gallery.BinaryTileViewSpec
 0.0	views.gallery.ChipFixturesSpec
 0.0	views.gallery.CommentsReportThumbViewSpec
 0.2	views.gallery.ContestTileViewSpec
 0.1	views.gallery.CriteriaResultsViewSpec
 0.0	views.gallery.FileListViewSpec
 0.1	views.gallery.GalleryByRateViewSpec
-0.0	views.gallery.GalleryDescriptionViewSpec
-0.1	views.gallery.GalleryTileStarsViewSpec
 0.1	views.gallery.GalleryTileViewSpec
 0.0	views.gallery.PagerNavViewSpec
 0.1	views.gallery.TileImageSpec

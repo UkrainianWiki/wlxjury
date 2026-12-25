@@ -7,14 +7,14 @@
 @* a file's rank among the list's files by rate (a range for files that tie: RoundList.ranks)
    and a rated round's stars and rate, the juror's own to click (tile-votes.js, which puts its
    stars in place of the static ones and keeps the rate text after them), then the file's
-   chips (rankChips: a binary round's result, its time, the comments), one line that wraps
+   chips (snippets.tileChips: a binary round's result, its time, the comments), one line that wraps
    (main.css .rank-line). A criteria round's stars are its criteria's average (the rate, a
    sum, over their number, to the nearest half star), its number that average with the sum
    and its jurors beside it, its file's average of each criterion under them (C3). A round
    without rates (comments only) has the line for its chips alone *@
 @showRateGalery(file: ImageWithRating) = {
 @defining(list.round) { round =>
-    @if(round.rates.id > 0 || hasChips(file)) {
+    @if(round.rates.id > 0 || options.hasChips(file, list, comments)) {
     <div class="rank-line wlx-byrate-line">@if(round.rates.id > 0) {<b>@rank.filter(_.nonEmpty).map(_ + ".")</b>}
         @if(!round.isBinary) {
         <span class="rate-stars">
@@ -34,35 +34,13 @@
             }
         </span>
         }
-        @rankChips(file)
+        @snippets.tileChips(file, list, options, comments)
     </div>
     @* a round of one criterion names it once, in the bar beside the round's name (navbar roundCriterion), never on a file *@
     @if(criteria.nonEmpty && !list.round.singleCriterion) {
         @criteriaAverages(criteria.of(file.pageId))
     }
     }
-}
-}
-
-@* The file's chips, as the gallery's tiles have them (tile-votes.js chips; the maintainer's
-   decisions of 2026-11-15, the report of 2026-11-16 that a click on the plain comment chip here
-   opened the large view at its top, and his note of 2026-11-16 to put them with the ranking
-   under the thumbnail, not on it): one row in the rank's line, after the rank and a rated
-   round's stars, first all the jurors' tally of a binary round (binaryTally's chip) or one
-   juror's vote (snippets.voteChip: a binary round's mark; in an order by vote time the vote's
-   time, or in a rated round that none was recorded), then the comments
-   (snippets.commentChip), a link to the file's large view in this list at its comments, apart
-   from the thumbnail's link. A juror's own vote in a rated round moves its time here
-   (tile-votes.js listVoteTimeAfter, from the page's chipTemplates, into the rank line's foot).
-   Nothing without a chip *@
-@voteMark(file: ImageWithRating) = @{ if (list.round.isBinary && !options.tally) file.rate else 0 }
-@* a yes/no vote without a recorded time: its mark alone, as on the tiles (tile-votes.js voteChip) *@
-@voteTimeOf(file: ImageWithRating) = @{ Option.when(list.showsVoteTimes && file.rate != 0)(file.votes.headOption.flatMap(_.votedAt))
-    .filter(at => at.nonEmpty || !list.round.isBinary) }
-@hasChips(file: ImageWithRating) = @{ options.tally || voteMark(file) != 0 || voteTimeOf(file).nonEmpty || comments > 0 }
-@rankChips(file: ImageWithRating) = {
-@if(hasChips(file)) {
-<div class="wlx-tile-foot"><div class="wlx-tile-chips">@if(options.tally) {@binaryTally(file.approvals, file.rejections, chip = true)} else {@snippets.voteChip(voteMark(file), voteTimeOf(file))}@snippets.commentChip(comments, Some(list.largeUrl(file.pageId) + "#comments"))</div></div>
 }
 }
 

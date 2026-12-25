@@ -67,7 +67,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         // each count is what its choice opens
         forall(NavMenus.votes(doc)) { item =>
           page(app, f.juror, item.href.get).select(
-            "#gallery img[data-pageId]").size aka item.name must_== item.count.get
+            "#gallery-tiles > .wlx-tile").size aka item.name must_== item.count.get
         }
       }
     }
@@ -81,7 +81,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         // each count is what its choice opens
         forall(NavMenus.votes(doc)) { item =>
           page(app, f.juror, item.href.get).select(
-            "#gallery img[data-pageId]").size aka item.name must_== item.count.get
+            "#gallery-tiles > .wlx-tile").size aka item.name must_== item.count.get
         }
         // in all of them: all the juror's files
         counts(page(app, f.juror, gallery(f.viaRegia, f.juror.getId))) ===
@@ -172,7 +172,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         forall(NavMenus.votes(doc)) { item =>
           (item.href.get must contain("/region/14/")) and
             (page(app, f.organizer, item.href.get).select(
-              "#gallery img[data-pageId]").size aka item.name must_== item.count.get)
+              "#gallery-tiles > .wlx-tile").size aka item.name must_== item.count.get)
         }
       }
     }
@@ -182,7 +182,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         val f = fixture.base
         val own = page(app, f.orgJuror, gallery(f.round, f.orgJuror.getId))
         (own.select("#juror-menu").size === 0) and (own.select("#menu-my-votes").size === 0) and
-          (own.select("#gallery img[data-pageId]").size === 2)
+          (own.select("#gallery-tiles > .wlx-tile").size === 2)
       }
     }
 

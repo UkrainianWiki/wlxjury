@@ -7,8 +7,8 @@ import org.specs2.mutable.Specification
   * `HtmlFormat.raw` skips escaping; in `public/javascripts/` `.innerHTML`, `.html(`,
   * `insertAdjacentHTML` and `document.write` parse markup. Each file that has one is listed
   * with what it inserts. The vendored libraries (unitegallery, jquery.raty, jquery.hotkeys)
-  * are excluded by name: what the app gives them is escaped for their `.html()` sinks
-  * (`gallery.scala.html`'s caption and description, GalleryDescriptionViewSpec).
+  * are excluded by name: no page loads unitegallery since the own-gallery plan's G-3 (it goes in G-6), and
+  * raty and hotkeys are given no markup from data.
   */
 class RawHtmlSinksSpec extends Specification {
   sequential
@@ -17,7 +17,6 @@ class RawHtmlSinksSpec extends Specification {
 
   private val Allowed: Map[String, String] = Map(
     "app/views/bs/FieldView.scala" -> "attributes: names matched by AttrName, values HtmlFormat.escape'd",
-    "app/views/GalleryTiles.scala" -> "data-* attributes: booleans and HtmlFormat.escape'd JSON of numbers",
     "app/views/ExternalLinks.scala" -> "a link's text (escaped, or a reviewed caller's Html) with the escaped mark snippet",
     "app/views/HelpLinks.scala" -> "a help link's text and its hidden words (Messages, HtmlFormat.escape'd) with the escaped mark snippet",
     "app/views/JsTexts.scala" -> "a JSON data block of message texts, '<' escaped",

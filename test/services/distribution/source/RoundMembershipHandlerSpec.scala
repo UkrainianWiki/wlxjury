@@ -19,7 +19,7 @@ import services.imports.{
   ImportSource
 }
 import services.jobs._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -37,7 +37,7 @@ import scala.collection.mutable
   * another transaction at once (a vote in progress at the pause, a vote racing a window's lock, a request during a
   * remove window) and the statements of a remove window counted are [[RoundMembershipHandlerLockSpec]]'s.
   */
-class RoundMembershipHandlerSpec extends DbSpec with RoundMembershipHandlerFixture {
+class RoundMembershipHandlerSpec extends ScopedDbSpec with RoundMembershipHandlerFixture {
 
   import SourcePreview.Category
 

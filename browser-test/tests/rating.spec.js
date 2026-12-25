@@ -10,7 +10,7 @@
 // no other test) and to one juror no test signs in as, so no other test's rounds or votes change. Its files are
 // found and given out by background jobs: a page is reloaded until its state says they are done.
 import { test, expect } from '../lib/fixtures.js';
-import { galleryPath, signIn } from '../lib/actions.js';
+import { clickOnTile, galleryPath, signIn } from '../lib/actions.js';
 import { readServer } from '../lib/server.js';
 
 // one monument of the fixture's contest (data/wlm-UA-images-2025.csv)
@@ -97,7 +97,7 @@ test.describe('an admin', () => {
       const dialogs = [];
       jurorPage.on('dialog', (dialog) => { dialogs.push(dialog.message()); dialog.accept(); });
       const refused = jurorPage.waitForResponse((r) => r.request().method() === 'POST' && /\/select\/1\?rates=1$/.test(r.url()));
-      await staleSelect.click();
+      await clickOnTile(staleSelect);
       expect((await refused).status()).toBe(409);
       await expect.poll(() => dialogs.length).toBe(1);
       expect(dialogs[0]).toContain('rating has changed');

@@ -27,7 +27,7 @@ each sets the theme cookie in the browser (with none, the app shows dark, its de
     target/ui-venv/Scripts/python scripts/ui-shots.py shoot --label phase3 --mode auto --scheme light --start-server
 
 Each mode's folder also gets `requests.json`: the scripts and stylesheets each page loaded
-from this host, by page name (which pages load unitegallery or Tom Select, say).
+from this host, by page name (which pages load Tom Select, say).
 
 `--checks` runs, after the shots (it votes, so the shots come first), the browser checks
 in `ui_checks.py`: a vote in the large view, then Back, shows the stored rate; and the large
@@ -78,18 +78,15 @@ MAX_HEIGHT = 4000
 
 
 # A shot's script that marks two gallery tiles or thumbnails as deleted on Commons and makes
-# two fail to load, as the server and gallery-tiles.js (the contest files' shared tiles,
-# snippets/galleryTile), unitegallery.js (a binary round's gallery) and the large view do (the
-# fixture's main contest has neither), so that the marks' colours show in each mode. A shared
+# two fail to load, as the server and gallery-tiles.js (every gallery's shared tiles,
+# snippets/galleryTile) and the large view do (the fixture's main contest has neither), so that
+# the marks' colours show in each mode. A shared
 # tile's marks are the server's markup (snippets/galleryTile, views.ExternalLinks.marked,
 # snippets/externalMark): its two badges with their last character and Commons' mark kept
 # together; the browser tests check the server's own on the fixture's marks contest
 # (gallery-tiles.spec.js).
 MARKS_JS = """
 (() => {
-  const ug = [...document.querySelectorAll('.ug-thumb-wrapper.ug-tile')];
-  ug.slice(1, 3).forEach(t => t.classList.add('wlx-deleted'));
-  ug.slice(4, 6).forEach(t => t.classList.add('wlx-thumb-failed'));
   const mark = (text) => text.slice(0, -1) + '<span class="wlx-ext-nowrap">' + text.slice(-1) +
     '<span class="wlx-ext-tail">&nbsp;<span class="wlx-ext-mark" data-site="commons" aria-hidden="true">' +
     '<svg class="wlx-ext-logo" viewBox="0 0 20 20" focusable="false"><use href="#wlx-logo-commons"></use></svg>' +

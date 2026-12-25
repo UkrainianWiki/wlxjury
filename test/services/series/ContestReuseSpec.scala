@@ -1,6 +1,5 @@
 package services.series
 
-import db.scalikejdbc.SeriesJdbc
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
@@ -67,8 +66,10 @@ class ContestReuseSpec extends DbSpec {
       found.collect { case ContestReuse.RoundFiles(r, named, n, of) => (r, named.country, n, of) }.toSet ===
         Set((armenia.getId, Some("Armenia"), 10L, 10L), (bhutan.getId, Some("Bhutan"), 10L, 10L))
       found.collect { case ContestReuse.RoundCountries(cs) => cs } === Seq(Seq("AM", "BT", "NP"))
-      // and the proposals leave it out
-      val result = SeriesProposals.of(Seq(ContestJuryJdbc.findById(c.getId).get), SeriesJdbc.findAll(),
+      // and the proposals leave it out, beside no series: `SeriesProposals.of` sets a reused contest aside before it
+      // looks at any series, so the series can't change the result; the example has none of its own, and reads no
+      // other spec's (testing practices §2.1a)
+      val result = SeriesProposals.of(Seq(ContestJuryJdbc.findById(c.getId).get), Nil,
         ContestReuse.checkAll(Seq(c)))
       result.proposals must beEmpty
       result.left.map(l => l.contest.getId -> l.reason) === Seq(c.getId -> "reuse")

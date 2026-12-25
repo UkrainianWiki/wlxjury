@@ -1,8 +1,8 @@
 package testkit
 
-import db.scalikejdbc.{AutoRollbackMunitDb, PlayTestDb, SharedTestDb}
+import db.scalikejdbc.{AutoRollbackMunitDb, PlayTestDb, Round, ScreenProfileJdbc, SeriesJdbc, SharedTestDb}
 import munit.FunSuite
-import scalikejdbc.{DBSession, SQL}
+import scalikejdbc.{DBSession, SQL, sqls}
 import services.LocalImageCacheService
 
 import java.sql.DriverManager
@@ -56,6 +56,26 @@ object SerialGroupProbes {
     def run(): Unit = { val _ = new Worker }
   }
 
+  /** Another request on a thread of its own ([[AnotherRequest]]), on a shared base on the database. */
+  abstract class AnotherRequestOnDatabase extends DbSpec {
+    def run(): Unit = AnotherRequest(())
+  }
+
+  /** Threads of its own and a cleanup inside an example, on a shared base on the database. */
+  abstract class ThreadsAndCleanup extends DbSpec {
+    def run(): Unit = { val _ = new Worker; Cleanup.reset() }
+  }
+
+  /** A check that no line of any thread names a value of the example's own ([[LogCapture.byValues]]). */
+  class NamesOwnValues {
+    def run(): Seq[String] = LogCapture.byValues.lines("probe")(())._2.naming("probe-value")
+  }
+
+  /** A check on every thread's lines ([[LogCapture.everyThread]]). */
+  class ReadsEveryThread {
+    def run(): Seq[String] = LogCapture.everyThread.lines("probe")(())._2
+  }
+
   class RunsDdl {
     def run()(implicit session: DBSession): Unit = {
       val _ = SQL("ALTER TABLE probe ADD COLUMN probe_column INT").execute.apply()
@@ -100,5 +120,27 @@ object SerialGroupProbes {
 
   class ReasonEmpty extends SerialGroup {
     override protected def serialReason: String = " "
+  }
+
+  /** A CRUD mapper's `findAll`, every round of the table mapped. */
+  class ReadsWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = Round.findAll() }
+  }
+
+  /** The app's other `findAll()` of a list: every series. */
+  class ReadsListOfWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = SeriesJdbc.findAll() }
+  }
+
+  /** A page of the whole table: its rows mapped as `findAll`'s are. */
+  class ReadsPageOfWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = Round.findAllWithLimitOffset(10, 0) }
+  }
+
+  /** Rows read by their keys: a mapper's `findAllBy`, and a `findAll` of given accounts (a map). */
+  class ReadsOwnRows {
+    def run()(implicit session: DBSession): Unit = {
+      val _ = (Round.findAllBy(sqls.eq(Round.r.contestId, 1L)), ScreenProfileJdbc.findAll(Seq(1L)))
+    }
   }
 }

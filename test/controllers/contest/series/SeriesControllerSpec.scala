@@ -5,6 +5,7 @@ import db.scalikejdbc.{ContestJuryJdbc, Series, SeriesJdbc, UserContest}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.test._
+import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.series.ContestSeries
 import testkit.TestData.createRoot
 import testkit.{AppDbSpec, TestData, Unique}
@@ -54,8 +55,9 @@ class SeriesControllerSpec extends AppDbSpec with SeriesRequests {
           gets.map(p => status(send(GET, p, Some(user)))).distinct === Seq(FORBIDDEN)
           posts.map { case (p, f) => status(send(POST, p, Some(user), f: _*)) }.distinct === Seq(FORBIDDEN)
         }
-        // nothing written: no series of the posted name, and the example's own as it was
-        SeriesJdbc.findAll().map(_.name) must not(contain(sneaky))
+        // nothing written: no series of the posted name (read by it, not every series: testing practices §2.1a), and
+        // the example's own as it was
+        sql"SELECT COUNT(*) FROM series WHERE name = $sneaky".map(_.int(1)).single() must beSome(0)
         SeriesJdbc.findById(seriesId).map(_.name) must beSome(seriesName)
         SeriesJdbc.findById(seriesId).exists(_.retired) must beFalse
         ContestJuryJdbc.findById(contest.getId).map(c => (c.seriesId, c.retired)) must beSome((None, false))

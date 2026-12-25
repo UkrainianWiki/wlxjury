@@ -22,7 +22,7 @@ import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.TestData.addToContestCategory
-import testkit.{AccountTestSupport, AnotherRequest, AppDbSpec, RecordingMail, SerialGroup}
+import testkit.{AccountTestSupport, AnotherRequest, AppDbSpec, RecordingMail}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -38,10 +38,7 @@ import scala.jdk.CollectionConverters._
   * links revoked), Cancel only before the first round step, Retry, and the races: a vote of the
   * retiring account, adding either account to a round, two joins of one account.
   */
-class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
-  override protected def serialReason: String =
-    "runs another request on a thread of its own"
-
+class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
   private def stored(u: User): User = User.findById(u.getId).get
 
   private def image(): Image = {
@@ -491,16 +488,19 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
 
     "move votes, votes set aside, criteria rates, assignments, comments and memberships over several rounds, then retire the other" in {
       testDbApp { implicit app =>
-        val ac = adminContest(contests = 2, alsoAdminOf = Seq(1), named = true)
+        // a mail domain of the example's own: a line with any of its addresses, whole or masked, names it
+        val domain = s"example${Unique.tag()}.org"
+        val ac = adminContest(contests = 2, alsoAdminOf = Seq(1), named = true,
+          adminEmail = Some(Unique.email("admin", domain)))
         val (admin, contestId, otherId) = (ac.admin, ac.contests(0).getId, ac.contests(1).getId)
         val t = Unique.tag()
         // the example's own wiki account: a "Shared Wiki" left here would show in WikiTakenPanelSpec's panels
         val k =
-          person("Kept", Unique.email("kept", "example.org"), Some(contestId), "jury", wiki = Some(s"Shared Wiki$t"))
-        val j = person("Joined", Unique.email("joined", "example.org"), Some(contestId), "organizer",
+          person("Kept", Unique.email("kept", domain), Some(contestId), "jury", wiki = Some(s"Shared Wiki$t"))
+        val j = person("Joined", Unique.email("joined", domain), Some(contestId), "organizer",
           wiki = Some(s"shared_wiki$t"))
         UserContestJdbc.createMembership(j.getId, otherId, "jury")
-        val other = person("Other", Unique.email("other", "example.org"), Some(contestId))
+        val other = person("Other", Unique.email("other", domain), Some(contestId))
         sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${j.getId}".update()
         UserIdentityJdbc.create(UserIdentity("wikimedia", s"w-j$t", j.getId, None, Some(s"Shared Wiki$t")))
         ApiTokenJdbc.create(k.getId, "k", s"hash-k$t", "pk", None)
@@ -531,7 +531,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
 
         val mail = new RecordingMail
         val h = new TestJoin(mail)
-        val (outcome, log) = accountLog(LogCapture.everyThread)(serviceStart(h, admin, Some(contestId), k, j)._1)
+        val (outcome, log, named) = accountLogNaming(LogCapture.ids(accounts = Seq(k.getId, j.getId)))(
+          serviceStart(h, admin, Some(contestId), k, j)._1)
         val job = startedJob(outcome)
         job.status === JobStatus.Done
         val st = AccountJoinHandler.stateOf(job)
@@ -576,7 +577,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
               WHERE first_account_id IN (${k.getId}, ${j.getId}) OR second_account_id IN (${k.getId}, ${j.getId})"""
           .map(_.string(1)).list() === Seq(AccountJoinRequestJdbc.Done)
         log.exists(l => l.startsWith(s"account_joined keptAccountId=${k.getId} joinedAccountId=${j.getId}")) must beTrue
-        log.mkString must not(contain("@example.org"))
+        // no line of any thread names an address of the example's accounts, whole or masked
+        named.naming(s"@$domain") must beEmpty
         mail.sent must beEmpty
         // the duplicates report no longer pairs them
         DuplicateAccounts.report(User.withMemberships(Seq(admin)).head, Some(contestId)).groups must beEmpty
@@ -807,7 +809,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
           FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
             .withSession(sessionFor(admin, Some(contestId)): _*))
           .get) === FORBIDDEN
-        val (abandoned, log) = accountLog(LogCapture.everyThread) {
+        val (abandoned, log) = accountLog(LogCapture.ids(accounts = Seq(k.getId, j.getId))) {
           val r = route(app,
             FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
               .withSession(sessionFor(root, None): _*))
@@ -884,7 +886,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
           TestData.createAccountIn(User("P", Unique.email("p", "example.org"), None, Set("jury"), None, Some(contestId)))
         AccountTokenService.create(placeholder.getId, AccountTokenJdbc.Invitation, placeholder.email, Some(otherId),
           Some("jury"), admin.id)
-        val (_, providerLog) = accountLog(LogCapture.everyThread) {
+        val (_, providerLog) = accountLog(LogCapture.ids(accounts = Seq(placeholder.getId))) {
           val other = heldJoinFor(root, placeholder, contestId)
           AccountTokenService.acceptByProvider[String](placeholder.getId, placeholder.email)((_, _) =>
             Right(())) ===
@@ -952,7 +954,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport with SerialGroup
         stuck.failure.map(_.key) === Some(AccountJoinHandler.PerformerKey)
         stored(j).deletedAt must beNone
         // Admin B retries through the job's page: finished for B
-        val (retried, log) = accountLog(LogCapture.everyThread) {
+        val (retried, log) = accountLog(LogCapture.ids(accounts = Seq(adminB.getId))) {
           val r = route(app,
             FakeRequest(POST, s"/admin/jobs/${held.id}/retry")
               .withSession(sessionFor(adminB, Some(contestId)): _*))

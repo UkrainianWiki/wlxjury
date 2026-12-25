@@ -2,6 +2,7 @@ package db.scalikejdbc
 package image
 
 import org.intracer.wmua.Image
+import scalikejdbc.sqls
 import testkit.RollbackDbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
@@ -23,8 +24,9 @@ class ImageSpec extends RollbackDbSpec {
       addToContestCategory(contestId, Seq(image))
 
       imageDao.findById(id) === Some(image)
-      // among the other examples' files: the example's page id once, as inserted (on a fresh table: FindAllFreshTableSpec)
-      imageDao.findAll().filter(_.pageId == id) === Seq(image)
+      // the example's page id once, as inserted, read by it: another spec's file may have no width, which the mapper
+      // can't read (testing practices §2.1a); on a fresh table: FindAllFreshTableSpec
+      imageDao.findAllBy(sqls.eq(imageDao.defaultAlias.pageId, id)) === Seq(image)
     }
 
     "find by contest " in new AutoRollbackDb {

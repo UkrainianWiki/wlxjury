@@ -1,0 +1,14 @@
+@import org.intracer.wmua.ImageWithRating
+@import views.TileOptions
+@(file: ImageWithRating, list: RoundList, options: TileOptions, comments: Int)(implicit messages: Messages)
+@* A file's chips on its tile, one row, each chip drawn by its one snippet (the maintainer's decisions of 2026-11-15):
+   first all the jurors' tally of a binary round (binaryTally's chip) or one juror's vote (snippets.voteChip: a binary
+   round's mark, the juror's own or as the organisers view it; in an order by vote time the vote's time, or in a rated
+   round that none was recorded: TileOptions.voteMark, voteTime), then the comments (snippets.commentChip), a link to
+   the file's large view in this list at its comments, apart from the thumbnail's link. Where: a by-rate list's under
+   the thumbnail in the rank's line (snippets/tileRankLine; the maintainer's note of 2026-11-16: with the ranking, not
+   on the thumbnail), a binary round's gallery's at the image's lower left (snippets/tileOverlay). A juror's own vote
+   moves its chip by script (tile-votes.js voteChip, from the page's chipTemplates). Nothing without a chip *@
+@if(options.hasChips(file, list, comments)) {
+<div class="wlx-tile-foot"><div class="wlx-tile-chips">@if(options.tally) {@binaryTally(file.approvals, file.rejections, chip = true)} else {@snippets.voteChip(options.voteMark(file, list), options.voteTime(file, list))}@snippets.commentChip(comments, Some(list.largeUrl(file.pageId) + "#comments"))</div></div>
+}
