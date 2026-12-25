@@ -283,7 +283,7 @@ test('the large view has no sticky top bar', async ({ contextAs, fixture }) => {
   const page = await context.newPage();
   const juror = fixture.accounts.juror.id;
   const html = await (await page.request.get(galleryPath(fixture.roundBinaryId, juror))).text();
-  const m = html.match(/data-largeUrl="([^"]*\/large\/[^"]*)"/);
+  const m = html.match(/href="([^"]*\/large\/[^"]*)"/);
   expect(m, 'the gallery lists a file').not.toBeNull();
   await page.goto(m[1].replace(/&amp;/g, '&'));
   await expect(page.locator('a[data-nav="gallery"]')).toBeVisible();

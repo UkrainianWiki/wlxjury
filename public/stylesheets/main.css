@@ -1047,6 +1047,56 @@ a:has(> .btn) { text-decoration: none; }
     color: var(--bs-secondary-color);
     overflow-wrap: anywhere;
 }
+/* A binary round's gallery on the shared tile (snippets/tileOverlay; the own-gallery plan's G-3): the image, the
+   juror's own ✓ and ✗ and the chips share the tile's one grid cell, so what lies on the image stays on it whatever the
+   row's height; not stretched to the row's height (a taller tile beside it), so the chips stay on the image's lower
+   edge. A tile at its least width (wlx-over-<n>, what lies on the image kept on one line: views.TileOptions) is wider
+   than a narrow portrait's image, which stays centred at its own width, the chips at the tile's start. */
+.wlx-tile-over { display: grid; align-self: flex-start; }
+.wlx-tile-over > .wlx-tile-link, .wlx-tile-over > .wlx-tile-votes, .wlx-tile-over > .wlx-tile-foot { grid-area: 1 / 1; }
+.wlx-tile-over > .wlx-tile-link { align-self: start; }
+.wlx-over-5 { --wlx-caption-min: 5rem; } .wlx-over-8 { --wlx-caption-min: 8rem; } .wlx-over-11 { --wlx-caption-min: 11rem; }
+/* the ✓ and ✗ side by side, centred across, a quarter of the way down (above a video's ▶ at the middle), the large
+   view's buttons (.wlx-vote-btn) on a backing of the page's colour over the photo with a 1 px ring of the text colour
+   around their border, one of the two 3:1 or more against any photo in both modes (the maintainer's notes on
+   26.11.11); shown while the tile is pointed at or has the focus within it, always on a touch screen, where nothing
+   is pointed at (the own-gallery plan §3.8). Hidden ones are transparent, not removed, so the focus still reaches
+   them and shows them. Above the chips, which take no clicks but the comments' link. */
+.wlx-tile-votes {
+    align-self: stretch;
+    justify-self: stretch;
+    display: grid;
+    grid-template-rows: 1fr auto 3fr;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    gap: 0 4px;
+    z-index: 6;
+    opacity: 0;
+    pointer-events: none;
+}
+.wlx-tile-votes > .wlx-vote-btn {
+    grid-row: 2;
+    pointer-events: auto;
+    --wlx-btn-bg: rgba(var(--bs-body-bg-rgb), .85);
+    --wlx-btn-halo: 0 0 0 1px var(--bs-body-color);
+}
+.wlx-tile-over:hover > .wlx-tile-votes, .wlx-tile-over:focus-within > .wlx-tile-votes { opacity: 1; }
+@media (hover: none) {
+    .wlx-tile-votes { opacity: 1; }
+}
+/* the chips at the image's lower left, one row that wraps in the tile's width rather than be cut, above the photo
+   on the page's colour; they take no clicks (a click on them is the image's, which opens the large view) but the
+   comments' link */
+.wlx-tile-over > .wlx-tile-foot { align-self: end; justify-self: start; max-width: 100%; z-index: 5; pointer-events: none; }
+.wlx-tile-over .wlx-tile-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    margin: 0 6px 6px;
+}
+.wlx-tile-over .wlx-tile-chips > .wlx-chip { background-color: rgba(var(--bs-body-bg-rgb), .85); }
+.wlx-tile-over .wlx-tile-chips > a.wlx-chip { pointer-events: auto; }
 /* the caption's least width: the rank, the stars (1rem each, static or the juror's own with their cancel and worst
    mark) and their margins on one line, the rate text wrapping after them; a binary round's (wlx-cap-0): the rank and
    the tally's chip on one line (6rem wrapped the chip under the rank on the fixture's narrowest portraits) */

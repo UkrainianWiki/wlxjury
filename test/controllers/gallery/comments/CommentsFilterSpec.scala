@@ -33,16 +33,18 @@ class CommentsFilterSpec extends AppDbSpec {
         val page =
           contentAsString(get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?comments=1"))
         val doc = Jsoup.parse(page)
-        doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === f.ps(1, 3, 5)
+        doc.select("#gallery-tiles > .wlx-tile").asScala.map(_.attr("data-page-id").toLong) === f.ps(1, 3, 5)
         // the menu on, its number the page's (its rendering: views.site.NavbarMenusViewSpec); "All files" drops the filter
         NavMenus.button(doc, "comments-menu") === Some("With comments 3")
         val on = NavMenus.current(doc, "comments-menu").get
         on.name === "Only with comments"
         on.count === Some(3)
         NavMenus.comments(doc).find(_.name == "All files").flatMap(_.href).get must not(contain("comments="))
-        doc.select("#gallery img").asScala.map(i => i.attr("data-pageId") -> i.attr("data-comments")) ===
+        // each tile's comments' chip: the number shown, the words for screen readers
+        doc.select("#gallery-tiles > .wlx-tile").asScala.map(t =>
+          t.attr("data-page-id") -> t.select("a.wlx-chip-comments .wlx-chip-shown").text) ===
           Seq(f.p(1).toString -> "2", f.p(3).toString -> "1", f.p(5).toString -> "1")
-        doc.selectFirst("#gallery img").attr("data-comments-label") === "2 comments"
+        doc.selectFirst("#gallery-tiles a.wlx-chip-comments .visually-hidden").text === "2 comments: open the comments"
         // the Votes choices keep the filter, counting what they open: the choice's files with
         // comments (decision 2 = A of the round filters proposal v4; all the juror's files before)
         val selected = NavMenus.votes(doc).find(_.href.exists(_.contains("filter=selected"))).get
@@ -60,7 +62,7 @@ class CommentsFilterSpec extends AppDbSpec {
         val f = fixture()
         val doc = Jsoup.parse(contentAsString(
           get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?filter=selected")))
-        doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === f.ps(1, 2)
+        doc.select("#gallery-tiles > .wlx-tile").asScala.map(_.attr("data-page-id").toLong) === f.ps(1, 2)
         NavMenus.button(doc, "comments-menu") === Some("Comments 1")
         NavMenus.current(doc, "comments-menu").map(_.name) === Some("All files")
         val on = NavMenus.comments(doc).find(_.name == "Only with comments").get
@@ -85,7 +87,7 @@ class CommentsFilterSpec extends AppDbSpec {
         val f = fixture()
         def ids(path: String) = Jsoup.parse(contentAsString(get(app, f.organizer, path)))
         val juror2 = ids(s"/gallery/round/${f.round.getId}/user/${f.juror2.getId}/page/1?comments=1")
-        juror2.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === f.ps(5, 7)
+        juror2.select("#gallery-tiles > .wlx-tile").asScala.map(_.attr("data-page-id").toLong) === f.ps(5, 7)
         NavMenus.button(juror2, "comments-menu") === Some("With comments 2")
         val all = ids(s"/byrate/round/${f.round.getId}/user/0/page/1?comments=1")
         all.select(".wlx-tile").asScala.map(_.attr("data-page-id").toLong).sorted === f.ps(1, 3, 5, 7)

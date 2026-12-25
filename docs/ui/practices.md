@@ -459,9 +459,10 @@ its commits and its test are listed in [docs/vendor/unitegallery.md](../vendor/u
 The files stay outside Jest coverage (testing §9.1). **Decision (user, 2026-11-04):** our own
 tiles will replace the gallery later, planned with a UI developer with the other frontend
 changes after the API is prepared; the patched copy stays until then
-([investigation](../investigations/2026-11-04-gallery-keep-or-replace.md)). The own tiles replace it step by step
-([own-gallery plan](../plans/2026-11-19-own-gallery-tiles.md) §5): the by-rate lists since G-1b, the contest files
-and Matching files since G-2 (2026-12-25); only a binary round's galleries use it until G-3.
+([investigation](../investigations/2026-11-04-gallery-keep-or-replace.md)). The own tiles replaced it step by step
+([own-gallery plan](../plans/2026-11-19-own-gallery-tiles.md) §5): the by-rate lists in G-1b, the contest files and
+Matching files in G-2, a binary round's galleries in G-3 (all 2026-12-25). **No page loads it since G-3**; the files
+and their tests stay until G-6 removes them.
 
 ## 8. Guards
 
@@ -491,7 +492,7 @@ and Matching files since G-2 (2026-12-25); only a binary round's galleries use i
   (`voting.spec.js`) finds the buttons by role and name ("Select image", "Reject image"), and
   `--checks` may be dropped once the browser tests have run in CI for a while.
 - **U2 (2.1):** `style-src 'unsafe-inline'` stays (secure-coding §5 exceptions, P3); inline `style`
-  attributes remain in `contestFiles`, `gallery`, `pageLinks`, `round/edit/imageFiltering` and
+  attributes remain in `contestFiles`, `pageLinks`, `round/edit/imageFiltering` and
   `snippets/jobStatus` (theme-modes Phase 4, gradual).
 
 Found while writing the juror guide (2026-11-03, confirmed in its review); none fixed yet:
@@ -521,7 +522,10 @@ Found while writing the juror guide (2026-11-03, confirmed in its review); none 
   or should jurors see only their own (judging bias)?
 - **U11 (4.1), medium accessibility bug: a focused binary thumb is invisible.** The thumbs take
   the focus (`tile-votes.js`), but sit in the tile's overlay at opacity 0 until hovered, so the
-  keyboard focus can't be seen (WCAG 2.4.7).
+  keyboard focus can't be seen (WCAG 2.4.7). Fixed (2026-12-25, the own-gallery plan's G-3): a
+  binary round's tile's ✓ and ✗ are buttons after the tile's link, shown while the tile has the
+  focus within it (main.css `.wlx-tile-over:focus-within`) and always on a touch screen
+  (`voting.spec.js`, "take the focus after its link").
 - **U12 (1), low: "No round configured yet" wording.** `no.round.yet` also shows when the
   juror's rounds are stopped, paused for them or being distributed, not only before any round is
   configured.

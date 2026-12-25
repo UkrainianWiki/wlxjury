@@ -1,0 +1,22 @@
+@import org.intracer.wmua.ImageWithRating
+@import views.TileOptions
+@(file: ImageWithRating, list: RoundList, options: TileOptions, comments: Int)(implicit messages: Messages)
+@* What lies on a binary round's tile's image (snippets/galleryTile, the own-gallery plan §3.1: `votes = thumbs`,
+   `chips = overlay`), beside the tile's link, never in it, in the image's one cell (main.css .wlx-tile-over).
+   The juror's own ✓ and ✗ where they vote (TileOptions.thumbs: their own list of an active round), toggle buttons
+   pressed for the file's vote (a click on the pressed one undoes it), as the large view's (main.css .wlx-vote-btn),
+   named "Selected" and "Rejected" as before (the plan §3.1: the browser tests and UI checks find them by these
+   names) and described by the file's title (hidden, so it is not read a second time after the link's name), shown while the
+   tile is pointed at or has the focus, always on a touch screen; their votes sent
+   by tile-votes.js (one listener for the page's tiles), the round, file and stored vote on their group. Then the
+   chips at the image's lower left (snippets.tileChips, the maintainer's decision of 2026-11-15): the vote, read-only
+   where the viewer doesn't vote (one juror's as the organisers view it, the juror's own in a round not active), or
+   all the jurors' tally; the comments *@
+@if(options.thumbs) {
+<span id="tile-title-@file.pageId" hidden>@file.title</span>
+<div class="wlx-tile-votes" data-round-id="@list.roundId" data-page-id="@file.pageId" data-rate="@file.rate">
+    <button type="button" class="btn btn-sm wlx-vote-btn wlx-vote-btn-select" data-vote="1" aria-pressed="@{file.rate == 1}" aria-label="@Messages("selected")" aria-describedby="tile-title-@file.pageId"><i class="bi bi-check-lg" aria-hidden="true"></i></button>
+    <button type="button" class="btn btn-sm wlx-vote-btn wlx-vote-btn-reject" data-vote="-1" aria-pressed="@{file.rate == -1}" aria-label="@Messages("rejected")" aria-describedby="tile-title-@file.pageId"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+</div>
+}
+@snippets.tileChips(file, list, options, comments)

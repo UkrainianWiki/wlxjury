@@ -637,7 +637,7 @@ class RoundCriteriaSpec extends AppDbSpec {
           val html = contentAsString(page(app, juror.email, a.getId,
             s"/gallery/round/${round.getId}/user/${juror.getId}/page/1?filter=$filter"))
           // the gallery's tiles (GalleryOrderSpec's way of reading them)
-          """(?:data-pageId|class="wlx-tile [^"]*" data-page-id)="(\d+)"""".r.findAllMatchIn(html).map(_.group(1).toLong)
+          """class="wlx-tile [^"]*" data-page-id="(\d+)"""".r.findAllMatchIn(html).map(_.group(1).toLong)
             .contains(vote.pageId)
         }
         listed("unrated") must beTrue

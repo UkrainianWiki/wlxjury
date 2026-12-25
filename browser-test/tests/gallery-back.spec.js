@@ -45,12 +45,11 @@ async function backFrom(page, largeHref, how) {
   }
 }
 
-/** The first file's large view in the list's HTML as the server sends it (the tiles' links are
-  * data-largeUrl attributes, which Unite Gallery's tiles don't keep in the page). */
-async function firstLargeHref(page, list, attribute) {
+/** The first file's large view in the list's HTML as the server sends it: its tile's or line's link. */
+async function firstLargeHref(page, list) {
   // the by-rate page of all the jurors takes several seconds under a parallel run
   const html = await (await page.request.get(list, { timeout: 60_000 })).text();
-  const m = html.match(new RegExp(`${attribute}="([^"]*/large/[^"]*)"`));
+  const m = html.match(/href="([^"]*\/large\/[^"]*)"/);
   expect(m, `${list} lists a file`).not.toBeNull();
   return m[1].replace(/&amp;/g, '&');
 }
@@ -72,19 +71,19 @@ async function commentsList(page, fixture) {
 }
 
 const VIEWS = [
-  ['the by-rate gallery', 'organizer', async (page, f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`, 'href'],
-  ['the comments report', 'root', commentsList, 'href'],
-  ['the tiles', 'organizer', async (page, f) => `/gallery/round/${f.roundBinaryId}/user/0/page/1`, 'data-largeUrl'],
+  ['the by-rate gallery', 'organizer', async (page, f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`],
+  ['the comments report', 'root', commentsList],
+  ['the tiles', 'organizer', async (page, f) => `/gallery/round/${f.roundBinaryId}/user/0/page/1`],
 ];
 
-for (const [name, role, listOf, attribute] of VIEWS) {
+for (const [name, role, listOf] of VIEWS) {
   for (const how of ['back', 'esc']) {
     test(`${how === 'esc' ? 'Esc' : 'Back'} from the first file of ${name} keeps the navbar in view`, { tag: '@O-02' },
       async ({ contextAs, fixture }) => {
         const context = await contextAs(role);
         const page = await context.newPage();
         const list = await listOf(page, fixture);
-        await backFrom(page, await firstLargeHref(page, list, attribute), how);
+        await backFrom(page, await firstLargeHref(page, list), how);
         expect(await settledScrollY(page), 'the page at its top').toBe(0);
         await expect(page.locator('nav.navbar').first()).toBeInViewport({ ratio: 1 });
         await context.close();

@@ -15,15 +15,15 @@
         ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None,
         screenProfile: Option[views.ScreenProfileReport] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
-@import java.net.URLEncoder
+@* a binary round's gallery on the shared tile (the own-gallery plan's G-3): the juror's own ✓ and ✗ where they vote,
+   one juror's vote read-only, or all the jurors' tally, and the comments, on each tile's image *@
+@options = @{ views.TileOptions.binary(user, list) }
 
     @main("gallery", user, list.asUserId, Some(list.round), rounds, gallery = true, Some(list),
         pagerNav(pager, list.pageUrl), rates = rates, filters = views.html.regionMenu(regionMenu), commented = commented,
-        head = play.twirl.api.HtmlFormat.fill(List(snippets.galleryScripts(),
-            snippets.tileVoteScripts(views.TileStars.round(user, list.asUserId, Some(list.round)).nonEmpty))), stickyBar = true,
+        head = play.twirl.api.HtmlFormat.fill(List(snippets.tileScripts()) ++
+            Option.when(options.thumbs)(snippets.tileVoteScripts(stars = false))), stickyBar = true,
         directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {
-
-        @defining(list.roundId) { roundId =>
 
             @* the page's title, for screen readers: the navbar shows where it is *@
             <h1 class="visually-hidden">@Messages("gallery")</h1>
@@ -34,59 +34,22 @@
                behind the navbar's Directions button; here only for a browser without scripts *@
             @snippets.roundDirectionsNoScript(list.round, showNote = user.canViewOrgInfo(list.round))
 
-        @* a vote on a tile (ug-theme-tiles.js) sends the session's CSRF token; a failed one shows
-           why (voteTexts) *@
-        <div class="row" @voteTexts(list.round.rates.id)>
-            @* the tiles' chips, which tile-votes.js clones *@
+        @* a vote on a tile (tile-votes.js) sends the session's CSRF token; a failed one shows why (voteTexts). In an
+           order by vote time (data-vote-times) a vote's time follows it at once in its chip, drawn from the page's
+           template (chipTemplates). Not a Bootstrap .row, whose margins went past the window (#165) *@
+        <div class="wlx-gallery"@if(options.thumbs) { @voteTexts(list.round.rates.id)}>
+            @if(options.thumbs) {
             @snippets.chipTemplates()
-
-            <div id="gallery" class="gallery mw-gallery-traditional" style="display:none;" @views.GalleryTiles.attributes(user, list.asUserId, Some(list.round))>
-
-                    @for((file, index) <- pageFiles.view.zipWithIndex) {
-                        @* unitegallery shows `alt` (the caption) and `data-description` with jQuery's
-                           `.html()`, after the browser decodes the attribute: the title in them is
-                           escaped once more, so `.html()` shows it as text. The thumbnail's own
-                           alt is the caption's text (unitegallery.js htmlToText, patched) *@
-
-                        <img alt="<a href='https://commons.wikimedia.org/wiki/@URLEncoder.encode(file.title.replace(" ", "_"), "UTF8")' target='_blank' rel='noopener'>@play.twirl.api.HtmlFormat.escape(file.title).body</a>"
-                        src="@controllers.Global.resizeTo(file.image, controllers.Global.gallerySizeY, list.thumbSizesOf(file.pageId))"
-                        srcset="@controllers.Global.heightSrcSet(file.image, controllers.Global.gallerySizeY, list.thumbSizesOf(file.pageId))"
-                        data-image="@controllers.Global.largeImage(file.image).src"
-                        data-width="@file.image.width"
-                        data-height="@file.image.height"
-                        data-description="<b>@play.twirl.api.HtmlFormat.escape(file.title).body</b>"
-                        data-pageId="@file.pageId"
-                        data-roundId="@roundId"
-                        data-rate="@file.rate"
-                        data-largeUrl="@list.largeUrl(file.pageId)"
-                        @* in an order by vote time, every tile's: the time of the juror's vote, ISO 8601 in
-                           UTC; "" for an unrated file, or a vote with none recorded (its text with it);
-                           kept up to date by an in-page vote (tile-votes.js addVoteTime, vote-time.js) *@
-                        @if(list.showsVoteTimes) {
-                        @file.votes.headOption.flatMap(_.votedAt).filter(_ => file.rate != 0) match {
-                            case Some(at) => {data-voted-at="@at.toInstant.toString"}
-                            case None => {data-voted-at=""@if(file.rate != 0) { data-voted-none="@Messages("vote.time.none")"}}
-                        }
-                        }
-                        @* all the jurors' votes on a binary round's file, on its tile (tile-votes.js addTally):
-                           approvals, rejections and what a screen reader reads, as binaryTally has them *@
-                        @if(list.aggregateBinary) {
-                        data-approvals="@file.approvals"
-                        data-rejections="@file.rejections"
-                        data-tally="@Messages("binary.tally", file.approvals, file.rejections)"
-                        }
-                        @* the file's comments in the contest, as its large view shows them (tile-votes.js
-                           addComments): their number and what a screen reader reads *@
-                        @for(n <- commentCounts.get(file.pageId).filter(_ > 0)) {
-                        data-comments="@n"
-                        data-comments-label="@views.CommentCount.label(n)"
-                        }
-                        >
-                    }
+            }
+            <div class="wlx-tiles" id="gallery-tiles"@if(options.thumbs && list.showsVoteTimes) { data-vote-times="true"}>
+            @for((file, index) <- pageFiles.view.zipWithIndex) {
+                @defining(commentCounts.getOrElse(file.pageId, 0)) { comments =>
+                @snippets.galleryTile(views.TileFile.ofBinary(file, list, options, comments), index)(snippets.tileOverlay(file, list, options, comments))
+                }
+            }
             </div>
         </div>
         @* last on the page: the scripts that read the first [data-csrf-token] (tile-votes.js, vote-errors.js) take the
            votes' element, with its texts *@
         @snippets.screenProfile(screenProfile)
-        }
     }

@@ -253,17 +253,18 @@ of it. Every patch and the sinks left as upstream wrote them (the lightbox title
 description, `.html()` of the template-escaped `alt` and `data-description`; the link icon's
 `href`, unreachable, N15) are listed in [the vendor doc](../vendor/unitegallery.md) §2–§3.
 `RawHtmlSinksSpec` exempts `unitegallery.js`, `jquery.raty.js` and `jquery.hotkeys.js` by name,
-so unitegallery's sinks are guarded by the Jest patch tests instead. It does scan
+so unitegallery's sinks are guarded by the Jest patch tests instead (no page loads it since the own-gallery plan's
+G-3; G-6 removes it). It does scan
 `ug-theme-tiles.js`. **G5 gap (register N16, Info):** its `DomRaw` pattern doesn't match
 jQuery's `.append`, `.prepend`, `.before`, `.after` or `jQuery("<…")`, so it wouldn't flag
 data inserted through them in any script. The spec isn't changed yet.
 
 **Guards.** `security.output.RawHtmlSinksSpec` (G5), `views.texts.WikiLinksSpec`,
-`views.gallery.GalleryDescriptionViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-alt.test.js` and
+`views.gallery.BinaryTileViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-alt.test.js` and
 `unitegallery-patches.test.js` (hostile titles, urls and marks through the running gallery).
 
 **Exceptions** (`RawHtmlSinksSpec.Allowed`, each with what it inserts): `bs/FieldView`,
-`GalleryTiles`, `JsTexts`, `WikiLinks`, `contestFiles`, `large/contestFile`,
+`JsTexts`, `WikiLinks`, `contestFiles`, `large/contestFile`,
 `large/fullSizeUrl`, `large/navigationButtons`, `large/fileKeyboardNav`, `main`, `mainAdmin`,
 `navbar`, `pageLinks`, `cache-status.js`; the vendored files by name.
 
