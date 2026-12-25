@@ -198,11 +198,13 @@ class SeriesAdminsSpec extends DbSpec {
     "add at any depth, notify root of each addition by a series admin, and remove the whole branch from the top" in {
       val (r, sid, a, b, c) = chain()
       // root's notices hold every series' grants, the newest first: the example's series, under a limit above every
-      // grant the fork holds, as other specs in flight may grant after it (testing practices §2.1a)
+      // grant the fork holds, as other specs in flight may grant after it, in their order (two grants in one
+      // millisecond: the later id first) (testing practices §2.1a)
       val notices = SeriesAdminJdbc.recentBySeriesAdmins(30, 100000).filter(_.seriesId == sid)
         .map(g => g.grantedBy -> g.userId)
+      val limited = SeriesAdminJdbc.recentBySeriesAdmins(30, 1)
       val revoked = SeriesAdmins.revoke(r, grantId(a, sid), chain = true)
-      (notices must containTheSameElementsAs(Seq(a.getId -> b.getId, b.getId -> c.getId))) and
+      (notices === Seq(b.getId -> c.getId, a.getId -> b.getId)) and (limited.size must be_<=(1)) and
         (revoked.map(_.map(_.userId).toSet) === Right(Set(a.getId, b.getId, c.getId))) and
         (SeriesAdminJdbc.liveBySeries(sid) must beEmpty) and
         (SeriesAdminJdbc.findBySeries(sid).forall(_.revokedByRoot) must beTrue)

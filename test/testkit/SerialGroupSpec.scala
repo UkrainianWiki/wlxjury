@@ -126,6 +126,7 @@ class SerialGroupSpec extends Specification {
         (found(classOf[SerialGroupProbes.MunitWithoutReason]) must beEmpty) and
         (found(classOf[SerialGroupProbes.ReadsWholeTable]) must_== Set(Facility.WholeTable.label)) and
         (found(classOf[SerialGroupProbes.ReadsListOfWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsPageOfWholeTable]) must_== Set(Facility.WholeTable.label)) and
         (found(classOf[SerialGroupProbes.ReadsOwnRows]) must beEmpty)
     }
   }
@@ -328,18 +329,21 @@ object SerialGroupSpec {
     }
 
     /** A mapper's read of its whole table, every row mapped: a CRUD mapper's `findAll` (`Round`, `ImageJdbc`, …) and
-      * the app's other `findAll()`s of a list (`SeriesJdbc`, `CommentJdbc`). Another spec's rows are in it, and one
-      * its mapper can't read (a vote without a page id, an image without a width, a round without a contest) fails
-      * it: a spec beside others reads its own rows by their ids (`findAllBy`), and an example on the whole table is in
-      * a small serial spec (`FindAllFreshTableSpec`; testing practices §2.1a). A `findAll` of given keys
-      * (`ScreenProfileJdbc`'s, a map) is not a hit.
+      * its pages of the whole table (`findAllWithLimitOffset`, `findAllWithPagination`), and the app's other
+      * `findAll()`s of a list (`SeriesJdbc`, `CommentJdbc`). Another spec's rows are in it, and one its mapper can't
+      * read (a vote without a page id, an image without a width, a round without a contest) fails it: a spec beside
+      * others reads its own rows by their ids (`findAllBy`), and an example on the whole table is in a small serial
+      * spec (`FindAllFreshTableSpec`; testing practices §2.1a). A `findAll` of given keys (`ScreenProfileJdbc`'s, a
+      * map) is not a hit; nor are the app's other whole-table readers under other names, or a reader's call from app
+      * code (testing practices §2.7: the reviewers').
       */
     val WholeTable = refs("reads a whole table, every row mapped (a mapper's findAll()): read the example's rows") {
-      case Call(o, "findAll", desc) =>
-        (o.startsWith("db/scalikejdbc/") || o.startsWith("org/intracer/wmua/")) &&
+      case Call(o, name, desc) if o.startsWith("db/scalikejdbc/") || o.startsWith("org/intracer/wmua/") =>
+        (name == "findAll" &&
           Seq("()", "(Lscalikejdbc/DBSession;)", "(Lscala/collection/immutable/Seq;Lscalikejdbc/DBSession;)")
             .exists(desc.startsWith) &&
-          Seq(")Lscala/collection/immutable/List;", ")Lscala/collection/immutable/Seq;").exists(desc.endsWith)
+          Seq(")Lscala/collection/immutable/List;", ")Lscala/collection/immutable/Seq;").exists(desc.endsWith)) ||
+          ((name.startsWith("findAllWithLimitOffset") || name == "findAllWithPagination") && !name.contains("$"))
     }
 
     val all: Seq[Facility] =

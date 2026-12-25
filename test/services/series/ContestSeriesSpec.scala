@@ -255,6 +255,18 @@ class ContestSeriesSpec extends DbSpec {
       ContestSeries.undoBatch(id, actor.getId) === Left("series.batch.undone.already")
     }
 
+    "list the recent batches the newest first, at most the limit" in {
+      implicit val actor: User = root
+      def confirmed(country: String): Long = ContestSeries.confirm(
+        Seq(ContestSeries.Choice(None, Unique.name(s"Wiki Loves Monuments in $country"), Some("wlm"), Some(country),
+          None, Seq(contest("Wiki Loves Monuments", 2025, country).getId))),
+        actor.getId).toOption.get
+      val (first, second) = (confirmed("Armenia"), confirmed("Nepal"))
+      // the order among the example's own two batches, whatever other specs in flight add (testing practices §2.1a)
+      (ContestChangeJdbc.recentBatches(AllBatches).map(_.id).filter(Set(first, second)) === Seq(second, first)) and
+        (ContestChangeJdbc.recentBatches(1).size must be_<=(1))
+    }
+
     "refuse the whole batch if one contest can't be assigned" in {
       implicit val actor: User = root
       val sid = series(Unique.name("Wiki Loves Monuments in Nepal"))

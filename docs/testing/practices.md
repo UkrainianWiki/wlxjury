@@ -448,17 +448,18 @@ rollback transaction is invisible to it (`Secured.userFromRequest`, `GalleryServ
 first use of its database (`SharedTestDb.init()`), not before each example: an example's committed
 rows stay beside those of the examples before it, to the fork's end. It is isolated by the ids the
 database assigns and the unique values of `testkit.Unique` (§1.9a): it reads and asserts on its own
-rows (its contest, rounds, accounts, page ids), never on a whole table. A whole-table statement is scoped to
-the example's rows where that keeps what it tests: a read by the example's contest, round, accounts or page
-ids in the statement (a mapper's `findAllBy`, a `WHERE`), not every row read and filtered after (below);
-"exactly N rows" as N of the example's; a `DELETE` or `UPDATE` with the example's scope; a "latest N" read
+rows (its contest, rounds, accounts, page ids), never on a whole table. A whole-table statement is scoped to the
+example's rows where that keeps what it tests: a read by the example's contest, round, accounts or page ids in
+the statement (a mapper's `findAllBy`, a `WHERE`), not every row read and filtered after (below); "exactly N
+rows" as N of the example's; a `DELETE` or `UPDATE` with the example's scope; a "latest N" read
 (`ContestChangeJdbc.recentBatches`, `SeriesAdminJdbc.recentBySeriesAdmins`) with a limit above every row the
-fork holds, the example's found by its id, as other specs in flight may write after it. A negative ("none
-written") is scoped by every value the request carried, so that it still fails when the code writes a row for
-the example. A scoped read is proved by mutation; in a rolled-back example no other example's rows are beside
-it, so dropping the filter alone proves nothing there: the mutation adds a foreign row (another contest's
-round, another page's vote, a row the mapper can't read), which the scoped read must pass and the unscoped one
-fail. Before each example
+fork holds, the example's found by its id, as other specs in flight may write after it; its order is checked
+among the example's own rows (two of them, the newer first) and its limit by a small one (`recentBatches(1)` at
+most one row). A negative ("none written") is scoped by every value the request carried, so that it still fails
+when the code writes a row for the example. A scoped read is proved by mutation; in a rolled-back example no
+other example's rows are beside it, so dropping the filter alone proves nothing there: the mutation adds a
+foreign row (another contest's round, another page's vote, a row the mapper can't read), which the scoped read
+must pass and the unscoped one fail. Before each example
 `SharedTestDb.beforeExample()` resets only the id-keyed caches (`RoundImageCounts`,
 `RegionCountCache`; the shared app's Wikimedia is keyed by example, §2.6) (`DbSpec`'s `before`, `AutoRollbackDb`,
 `dbTest`, `testDbApp` and its variants, `OwnDbApp`'s and `ProductionFilters`' apps), and refuses to
@@ -474,7 +475,9 @@ go on beside a lock spec's stuck operation (`HeldRoundLock`).
   puts a spec whose code reaches a mapper's `findAll()` in the serial group (§2.7); a read of a whole table by SQL
   of the spec's own (`COUNT(*)`, a high-water `MAX(id)`) is the reviewers' to see: a bound or a mark that others'
   rows can't break may stay (`DuplicateAccountsDbSpec`'s plan bound, `RoundActionsParitySpec`'s last ids), and the
-  criteria catalogue is read as its shipped rows first (`CriterionJdbc.all().take(n)`).
+  criteria catalogue is read as its shipped rows first (`CriterionJdbc.all().take(n)`), and its negatives look for
+  names of the example's own (`Unique`) in the whole catalogue (`CriteriaOffSpec`'s two, `RoundCriteriaSpec`'s
+  `named`): the criterion mapper reads no nullable column as a number.
 - **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, the DAOs' in
   one spec, `FindAllFreshTableSpec`, a root-wide
   view or job that takes every row, a key of the whole table such as a category's title or a
@@ -952,11 +955,15 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   another spec's large upload holds one while it is read, and a permit a spec takes is the others' too. The examples
   that take or count them are on an app of their own (`RoundListCsvOwnAppSpec`). The scan sees this parser's
   semaphore only; another singleton's JVM-wide state that a spec takes or counts is the reviewers' to see;
-- **a mapper's read of a whole table, every row mapped** (a CRUD mapper's `findAll`, as `Round.findAll()`, and the
-  app's other `findAll()` of a list, `SeriesJdbc`'s and `Comment`'s; not a `findAll` of given keys,
-  `ScreenProfileJdbc`'s): another spec's rows are in it, and one its mapper can't read fails it (§2.1a). A spec
-  beside others reads its own rows by their ids (`findAllBy`); an example on the whole table is in a small serial
-  spec (`FindAllFreshTableSpec`);
+- **a mapper's read of a whole table, every row mapped** (a CRUD mapper's `findAll`, as `Round.findAll()`, and its
+  pages of the whole table, `findAllWithLimitOffset` and `findAllWithPagination`; the app's other `findAll()` of a
+  list, `SeriesJdbc`'s and `Comment`'s; not a `findAll` of given keys, `ScreenProfileJdbc`'s): another spec's rows
+  are in it, and one its mapper can't read fails it (§2.1a). A spec beside others reads its own rows by their ids
+  (`findAllBy`); an example on the whole table is in a small serial spec (`FindAllFreshTableSpec`). The scan
+  sees these names in the specs' code and their helpers' only: the app's whole-table readers under other names
+  (`User.findAllLive()`, `CriterionJdbc.all()`, `RoundImageInvariants.all()`), a reader called from app code the
+  spec runs (a service, a page that lists every row) and a spec's own SQL over a whole table are the reviewers' to
+  see;
 - **a root-wide job under its one global dedupe key** (the author normalisation, the first-upload backfill, the
   round-images check of every round, the reuse scan), by its handler's members (`RoundImageCheckHandler.allJob` /
   `AllDedupeKey`, `AuthorNormalizeHandler.newJob` / `DedupeKey`, `FirstUploadBackfillHandler.newJob`,

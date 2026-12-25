@@ -112,6 +112,11 @@ object SerialGroupProbes {
     def run()(implicit session: DBSession): Unit = { val _ = SeriesJdbc.findAll() }
   }
 
+  /** A page of the whole table: its rows mapped as `findAll`'s are. */
+  class ReadsPageOfWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = Round.findAllWithLimitOffset(10, 0) }
+  }
+
   /** Rows read by their keys: a mapper's `findAllBy`, and a `findAll` of given accounts (a map). */
   class ReadsOwnRows {
     def run()(implicit session: DBSession): Unit = {
