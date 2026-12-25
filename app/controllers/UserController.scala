@@ -1312,6 +1312,18 @@ class UserController @Inject() (cc: ControllerComponents,
     Redirect(Secured.safeLocalPath(returnTo).getOrElse(routes.LoginController.index.url))
   }
 
+  /** How the user's tile galleries load their files (docs/plans/2026-11-19-own-gallery-tiles.md §3.6, Q20): a POST with
+    * the CSRF token from a gallery's view menu that stores `pages` or `continuous` in the signed-in user's own row, then
+    * goes back to `returnTo`, a local path ([[Secured.safeLocalPath]]), else the start page. Any signed-in user, root or
+    * without a contest too; the session's contest stays as it is. Another value, or none, changes nothing; no field
+    * names the account, so a request can change no other account's.
+    */
+  def setTileLoading(): EssentialAction = withAuth(_ => true) { user => implicit request =>
+    val (loading, returnTo) = UserController.tileLoadingForm.bindFromRequest().fold(_ => (None, None), identity)
+    loading.foreach(l => tx.autoCommit(implicit s => User.updateTileLoading(user.getId, l)))
+    Redirect(Secured.safeLocalPath(returnTo).getOrElse(routes.LoginController.index.url))
+  }
+
   /** Runs `f` on `contestIdParam`, else the user's current contest; without either (a root
     * user, who needs no contest), shows the contests to pick one from.
     */
@@ -1978,6 +1990,17 @@ object UserController {
     tuple(
       "style" -> optional(text).transform[Option[Option[Style]]](
         _.flatMap(Style.choice), _.map(_.fold(Style.AsContest)(_.value))),
+      "returnTo" -> optional(text)
+    )
+  )
+
+  /** POST /tile-loading's fields ([[UserController.setTileLoading]]): the choice, one of [[TileLoading.All]]'s values,
+    * `None` for any other value or none (nothing changes); and the page to go back to, checked by the action
+    * ([[Secured.safeLocalPath]]).
+    */
+  val tileLoadingForm: Form[(Option[TileLoading], Option[String])] = Form(
+    tuple(
+      "loading" -> optional(text).transform[Option[TileLoading]](_.flatMap(TileLoading.find), _.map(_.value)),
       "returnTo" -> optional(text)
     )
   )

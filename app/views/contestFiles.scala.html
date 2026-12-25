@@ -55,11 +55,15 @@
    (round/tools, task A3), the contest's files page's in the top bar *@
 @places = @{ regionMenu(if (noGallery) None else view.placeMenu) }
 @pages = @{ linesTab.fold(if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl))(t => pagerNav(t.pager, t.pageUrl)) }
+@* Pages or Continuous (snippets/tileLoadingMenu, the own-gallery plan §3.6, Q22): wherever the page shows tiles, in
+   the pager's group before the pager, as a round's gallery has it *@
+@loading = @{ if (noGallery || searching) Html("") else snippets.tileLoadingMenu(user) }
+@paging = @{ play.twirl.api.HtmlFormat.fill(List(loading, pages)) }
 @main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = review.isEmpty,
-    pager = if (frame.isDefined) Html("") else pages, contestId = view.contest.id,
+    pager = if (frame.isDefined) Html("") else paging, contestId = view.contest.id,
     filters = if (frame.isDefined) Html("") else places, head = if (noGallery) Html("") else snippets.tileScripts(),
     roundFilter = frame.flatMap(_.bar), stickyBar = true) {
-@views.html.round.framed(frame, views.html.round.tools(places, pages)) {
+@views.html.round.framed(frame, views.html.round.tools(places, paging)) {
 
     <div class="contest-files-head" id="contest-files-head">
         @review match {

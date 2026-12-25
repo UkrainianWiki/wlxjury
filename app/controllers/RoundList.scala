@@ -173,6 +173,11 @@ sealed abstract class GalleryView(val name: String) {
     * (all the contest's comments, as their large view shows them; GalleryController).
     */
   def comments: Boolean = false
+
+  /** A tile gallery ([[GalleryView.Gallery]], [[GalleryView.ByRate]]): its page offers the Pages / Continuous choice
+    * ([[TileLoading]], the own-gallery plan §3.6); the file list, the CSVs and the comments report don't.
+    */
+  def tiled: Boolean = this == GalleryView.Gallery || this == GalleryView.ByRate
 }
 
 object GalleryView {

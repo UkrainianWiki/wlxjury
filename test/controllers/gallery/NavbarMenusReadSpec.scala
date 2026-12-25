@@ -190,18 +190,18 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
       readApp { app =>
         val f = fixture.base
         val staff = page(app, f.organizer, gallery(f.round, f.juror.getId))
-        // and the guide's results link (HelpLinks) last
-        groups(staff) === Seq("wlx-nav-links", "wlx-nav-filters", "wlx-nav-order", "wlx-nav-help")
+        // the pager's group (one page: the Loading files menu alone), and the guide's results link (HelpLinks) last
+        groups(staff) === Seq("wlx-nav-links", "wlx-nav-filters", "wlx-nav-order", "wlx-nav-pager", "wlx-nav-help")
         staff.select(".wlx-nav-filters").hasClass("border-start") must beTrue
         staff.select(".wlx-nav-order").hasClass("border-start") must beTrue
         staff.select(".wlx-nav-filters > li").asScala.map(li =>
           Option(li.id).filter(_.nonEmpty).getOrElse(li.className)).toList must
           containTheSameElementsAs(List("round-menu", "juror-menu", "votes-menu", "comments-menu"))
         val juror = page(app, f.juror, gallery(f.round, f.juror.getId))
-        // the jurors' Help last (HelpLinks)
-        groups(juror) === Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-help")
+        // the pager's group (the Loading files menu), the jurors' Help last (HelpLinks)
+        groups(juror) === Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-pager", "wlx-nav-help")
         juror.select(".wlx-nav-groups > ul").asScala.map(_.attr("aria-label")).toList === List("Filters",
-          "Sorting and view", "Help")
+          "Sorting and view", "Pages", "Help")
         // the account menus on the bar's right, which main passes the navbar (logged)
         juror.select("nav #navbar-account").size === 1
       }

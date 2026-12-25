@@ -1,6 +1,6 @@
 package db.scalikejdbc
 
-import controllers.{Style, Theme}
+import controllers.{Style, Theme, TileLoading}
 import org.intracer.wmua.{HasId, LoginText}
 import play.api.Logger
 import play.api.data.validation.{Constraints, Invalid, Valid}
@@ -43,6 +43,10 @@ case class User(
       * takes nothing else.
       */
     style: Option[String] = None,
+    /** users.tile_loading (V129): how the account's tile galleries load their files, pages or continuous; read through
+      * [[controllers.TileLoading.of]], which takes nothing else (None, a user not read from its row: pages).
+      */
+    tileLoading: Option[String] = None,
     /** users.email_verified_at (V77): when the email was proven (an accepted invitation or
       * password link, a confirmed email change); None: unverified.
       */
@@ -523,6 +527,7 @@ object User extends CRUDMapper[User] {
       lang = rs.stringOpt(c.lang),
       theme = rs.stringOpt(c.theme),
       style = rs.stringOpt(c.style),
+      tileLoading = rs.stringOpt(c.tileLoading),
       wikiAccount = rs.stringOpt(c.wikiAccount),
       createdAt = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
       deletedAt = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
@@ -996,6 +1001,14 @@ object User extends CRUDMapper[User] {
   def updateStyle(id: Long, style: Option[Style])(implicit session: DBSession): Unit = {
     withSQL {
       update(User).set(column.style -> style.map(_.value)).where.eq(column.id, id)
+    }.update.apply()
+    ()
+  }
+
+  /** How the user's tile galleries load their files ([[controllers.TileLoading]]): one of its values only. */
+  def updateTileLoading(id: Long, loading: TileLoading)(implicit session: DBSession): Unit = {
+    withSQL {
+      update(User).set(column.tileLoading -> loading.value).where.eq(column.id, id)
     }.update.apply()
     ()
   }

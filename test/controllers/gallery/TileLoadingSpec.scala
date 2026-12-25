@@ -1,0 +1,200 @@
+package controllers
+package gallery
+
+import db.scalikejdbc._
+import flow.Phase
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import play.api.Application
+import play.api.mvc.Result
+import play.api.test.FakeRequest
+import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.SignIn._
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+
+import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
+
+/** How the account's tile galleries load their files ([[TileLoading]], the own-gallery plan §3.6, Q20): POST
+  * `/tile-loading` stores the signed-in account's own choice, `pages` or `continuous`, with the CSRF token, and nothing
+  * else (another value, signed out, no or a forged token, another account named in the form); every tile gallery's
+  * Loading files menu (`snippets/tileLoadingMenu`, before the pager) shows the stored choice, Pages until one is made, and posts to it; the file
+  * list has none. The column and its check: `FlywayUpgradeSpec` (V129).
+  */
+class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
+
+  /** POST `/tile-loading` with `fields` as a form does: as `user` (None: signed out), with the session's CSRF token in
+    * the form unless `csrf` gives another (or None, no token).
+    */
+  private def choose(app: Application, user: Option[User], contestId: Long, fields: Seq[(String, String)],
+      csrf: Option[String] => Option[String] = identity): Future[Result] = {
+    val sessionToken = token(app)
+    val request = FakeRequest(POST, "/tile-loading")
+      .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
+      .withFormUrlEncodedBody(fields ++ csrf(Some(sessionToken)).map("csrfToken" -> _): _*)
+    // signed out, the session holds the CSRF token alone, as a signed-out browser's does
+    route(app,
+      request.withSession(user.fold(Seq.empty[(String, String)])(sessionFor(_, Some(contestId))) :+
+        ("csrfToken" -> sessionToken): _*))
+      .get
+  }
+
+  private def stored(user: User): Option[String] = User.findById(user.getId).flatMap(_.tileLoading)
+
+  private def page(app: Application, user: User, contestId: Long, path: String): Document = {
+    val result = route(app, FakeRequest(GET, path).signedInAs(user, Some(contestId))).get
+    status(result) aka path must_=== OK
+    Jsoup.parse(contentAsString(result))
+  }
+
+  /** The page's tile loading menu: the choice marked current (aria-current), the form's action, its choices' values
+    * and the page it comes back to; None without the menu.
+    */
+  private def menu(doc: Document): Option[(Seq[String], String, Seq[String], Option[String])] =
+    Option(doc.getElementById("tile-loading-switch")).map { form =>
+      val buttons = form.select("button[name=loading]").asScala.toSeq
+      (buttons.filter(_.attr("aria-current") == "true").map(_.attr("value")), form.attr("action"),
+        buttons.map(_.attr("value")), Option(form.selectFirst("input[name=returnTo]")).map(_.attr("value")))
+    }
+
+  "POST /tile-loading" should {
+
+    "store the signed-in account's own choice, and change it back, whatever account the form names" in {
+      withCsrfApp { app =>
+        val c = phaseContest()
+        val (juror, other) = (c.jurors.head, c.jurors(1))
+        val back = "/gallery/round/1/user/2/page/3"
+        val first = choose(app, Some(juror), c.id,
+          Seq("loading" -> "continuous", "returnTo" -> back, "userId" -> other.getId.toString,
+            "id" -> other.getId.toString))
+        val firstStatus = status(first) // the answer first, then what it stored
+        val firstStored = stored(juror)
+        val second = status(choose(app, Some(juror), c.id, Seq("loading" -> "pages")))
+        (firstStatus === SEE_OTHER) and (redirectLocation(first) === Some(back)) and
+          (firstStored === Some("continuous")) and (stored(other) === Some("pages")) and
+          (second === SEE_OTHER) and (stored(juror) === Some("pages"))
+      }
+    }
+
+    "store any signed-in account's: an organizer's, an admin's, root's" in {
+      withCsrfApp { app =>
+        val c = phaseContest()
+        forall(Seq(c.organizer, c.admin, c.root)) { user =>
+          (status(choose(app, Some(user), c.id, Seq("loading" -> "continuous"))) === SEE_OTHER) and
+            (stored(user) === Some("continuous"))
+        }
+      }
+    }
+
+    "change nothing for another value or none, and go back only to a local page" in {
+      withCsrfApp { app =>
+        val c = phaseContest()
+        val juror = c.jurors.head
+        val results = Seq(
+          Seq("loading" -> "Continuous"),
+          Seq("loading" -> "continuous "),
+          Seq("loading" -> "window"),
+          Seq("loading" -> ""),
+          Seq("loading" -> "pages'; --"),
+          Seq.empty
+        ).map(fields => status(choose(app, Some(juror), c.id, fields)))
+        val external = choose(app, Some(juror), c.id,
+          Seq("loading" -> "continuous", "returnTo" -> "https://example.org/gallery"))
+        val externalBack = redirectLocation(external)
+        (results === results.map(_ => SEE_OTHER)) and (externalBack === Some("/")) and
+          (stored(juror) === Some("continuous")) and (stored(c.jurors(1)) === Some("pages"))
+      }
+    }
+
+    "refuse a request without the CSRF token, or with a forged one, changing nothing" in {
+      withCsrfApp { app =>
+        val c = phaseContest()
+        val juror = c.jurors.head
+        val fields = Seq("loading" -> "continuous")
+        val missing = status(choose(app, Some(juror), c.id, fields, csrf = _ => None))
+        val forged = status(choose(app, Some(juror), c.id, fields, csrf = _ => Some("forged")))
+        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (stored(juror) === Some("pages"))
+      }
+    }
+
+    "refuse a signed-out request, changing nothing" in {
+      withCsrfApp { app =>
+        val c = phaseContest()
+        val result = choose(app, None, c.id, Seq("loading" -> "continuous"))
+        // the page builder's answer to a signed-out form: to the sign-in page
+        (status(result) === SEE_OTHER) and (redirectLocation(result).exists(_.startsWith("/auth")) must beTrue) and
+          forall(c.jurors :+ c.admin)(u => stored(u) === Some("pages"))
+      }
+    }
+
+    "be no GET: a link can't change it" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val juror = c.jurors.head
+        val result = status(
+          route(app, FakeRequest(GET, "/tile-loading?loading=continuous").signedInAs(juror, Some(c.id))).get
+        )
+        (result === NOT_FOUND) and (stored(juror) === Some("pages"))
+      }
+    }
+  }
+
+  "a tile gallery's Loading files menu" should {
+
+    "show Pages until the account chooses, then its choice, on the gallery and by-rate lists, posting back here" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val paths = Seq(s"/gallery/round/${round.getId}/user/${juror.getId}/page/1",
+          s"/byrate/round/${round.getId}/user/${juror.getId}/page/1")
+        val before = paths.map(p => menu(page(app, juror, c.id, p)))
+        User.updateTileLoading(juror.getId, TileLoading.Continuous)
+        val after = paths.map(p => menu(page(app, juror, c.id, p)).map(_._1))
+        (before === paths.map(p => Some((Seq("pages"), "/tile-loading", Seq("pages", "continuous"), Some(p))))) and
+          (after === paths.map(_ => Some(Seq("continuous"))))
+      }
+    }
+
+    "show it to the organisers on a juror's and all the jurors' galleries, the contest's files and Matching files" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        User.updateTileLoading(c.admin.getId, TileLoading.Continuous)
+        val paths = Seq(s"/gallery/round/${round.getId}/user/0/page/1",
+          s"/byrate/round/${round.getId}/user/${c.jurors.head.getId}/page/1", s"/contest/${c.id}/files",
+          s"/contest/${c.id}/files?deleted=true", s"/admin/rounds/${round.getId}/files",
+          s"/admin/rounds/${round.getId}/files?tab=deleted")
+        paths.map(p => menu(page(app, c.admin, c.id, p)).map(_._1)) === paths.map(_ => Some(Seq("continuous")))
+      }
+    }
+
+    "be on no page without tiles: the file list, the comments report, Matching files' Disqualified tab" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val paths = Seq(s"/filelist/round/${round.getId}/user/${juror.getId}/page/1",
+          s"/comments/round/${round.getId}/user/${juror.getId}/page/1")
+        (paths.map(p => menu(page(app, juror, c.id, p))) === paths.map(_ => None)) and
+          (menu(page(app, c.admin, c.id, s"/admin/rounds/${round.getId}/files?tab=dq")) must beNone)
+      }
+    }
+  }
+
+  "TileLoading.of" should {
+
+    "take the stored value exactly, and Pages for none or any other" in {
+      val user = User("A", "a@example.com")
+      forall(Seq(
+        None -> TileLoading.Pages,
+        Some("pages") -> TileLoading.Pages,
+        Some("continuous") -> TileLoading.Continuous,
+        Some("Continuous") -> TileLoading.Pages,
+        Some("window") -> TileLoading.Pages,
+        Some("") -> TileLoading.Pages
+      )) { case (value, loading) => TileLoading.of(user.copy(tileLoading = value)) === loading } and
+        (TileLoading.of(null) === TileLoading.Pages)
+    }
+  }
+}

@@ -945,4 +945,50 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V129's rollback SQL after reopen (the script's last comment): the check and the column dropped. */
+  private val v129Rollback = Seq(
+    "ALTER TABLE users DROP CONSTRAINT IF EXISTS users_tile_loading_chk, DROP COLUMN IF EXISTS tile_loading",
+    "DELETE FROM flyway_schema_history WHERE version = '129'")
+
+  "V129's tile loading of a user" should {
+    "leave every user on pages, take the two choices and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "129").last
+      val previous = startAt(before, "fw_v129")
+      Using.resource(connect("fw_v129"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')")))
+      flyway("fw_v129", production.copy(target = Some("129"))).migrate().success must beTrue
+      val once = schema("fw_v129")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("129"))
+      def loadings = Using.resource(connect("fw_v129"))(c =>
+        rows(c, "SELECT id, tile_loading FROM users ORDER BY id")(rs => (rs.getLong(1), rs.getString(2))))
+      val existing = loadings
+      def set(value: String) = Try(Using.resource(connect("fw_v129"))(c =>
+        run(c,
+          Seq(
+            s"UPDATE users SET tile_loading = $value WHERE id = 1"))))
+      // the last one 'pages', so that the rerun below checks the rows as the migration left them
+      val taken = Seq("'continuous'", "'pages'").map(v => set(v).isSuccess)
+      (walked === tablesOnly(once)) and (history("fw_v129").map(_.split(" \\| ")(1)) === upTo("129")) and
+        (existing === List((1L, "pages"), (2L, "pages"))) and
+        (taken === Seq(true, true)) and
+        (set("'Continuous'") must beFailedTry) and (set("'window'") must beFailedTry) and
+        (set("''") must beFailedTry) and (set("NULL") must beFailedTry) and
+        (loadings === List((1L, "pages"), (2L, "pages"))) and
+        {
+          Using.resource(connect("fw_v129"))(c => run(c, statements("V129__User_tile_loading.sql")))
+          tablesOnly(schema("fw_v129")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v129"))(c => run(c, v129Rollback))
+          (history("fw_v129").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v129")) === tablesOnly(previous)) and
+            (flyway("fw_v129", production.copy(target = Some("129"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v129")) === tablesOnly(once))
+        }
+    }
+  }
+
 }

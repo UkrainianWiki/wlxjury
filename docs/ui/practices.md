@@ -206,6 +206,16 @@ phone) is capped by the room under its own top where that room is at least 12rem
 open and gone once the row sticks (`menu-fit.js`). *Why:* the bar's menus and a tab's tools
 within reach on long pages (`topbar.test.js`, `topbar.spec.js`).
 
+**3.6a Pages or Continuous (2026-12-26).** Every tile gallery (a round's gallery and by-rate lists, the contest's files,
+Matching files' In and Deleted tabs) has the **Loading files** menu (`snippets/tileLoadingMenu`, `#tile-loading-menu`)
+in the pager's group, before the pager: in the top bar, and on Matching files in its tools row. Not on the file list,
+the comments report or a tab without tiles. It is the Appearance menu's pattern: a Bootstrap dropdown holding one form,
+a CSRF POST to `/tile-loading` with a submit button per choice (`pages`, the default, or `continuous`), the current one
+`aria-current`, coming back to the page's own GET address (`returnTo`, a local path only). The choice is the account's
+(`users.tile_loading`, V129; `controllers.TileLoading`), so it follows the person to another browser; no browser
+storage. *Why:* one control in one place on every gallery, and the choice not lost on a new device (the own-gallery
+plan §3.6, Q20).
+
 **3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in
 which state of the round, where it leads and what it carries, is written down in
 `flow/src/main/scala/flow/models/AsBuilt.scala`. A change of a round page's links, buttons or their targets changes

@@ -1,7 +1,7 @@
 package views
 package texts
 
-import controllers.{ListOrder, LoginController, Theme}
+import controllers.{ListOrder, LoginController, Theme, TileLoading}
 import controllers.{RoundEditState, RoundFrame, RoundHeader, RoundOrigin, RoundReviewController, RoundRulesPage, Style}
 import db.scalikejdbc.{
   AccountChangeJdbc,
@@ -137,6 +137,7 @@ class MessagesCompletenessSpec extends Specification {
     "role." -> (User.FORM_ROLES.filterNot(_ == User.NO_ROLE) :+ User.ROOT_ROLE), // accessDenied
     "theme." -> Theme.All.map(_.value),
     "style." -> Style.All.map(_.value), // logged.scala.html's Appearance menu, Style.label
+    "tile.loading." -> TileLoading.All.map(_.value), // snippets/tileLoadingMenu.scala.html
     "coi.requalify.reason." -> RoundConflicts.RequalifyReason.All, // round/files/disqualified.scala.html
     "coi.code." -> RoundImageJdbc.DqCode.All, // round/files/disqualified.scala.html
     "coi.event." -> RoundImageEventJdbc.Action.All, // round/files/disqualified.scala.html

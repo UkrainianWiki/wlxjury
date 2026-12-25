@@ -100,7 +100,8 @@ class RoundMonumentFilterSpec extends ScopedAppDbSpec {
         doc.select(".wlx-nav-filters #monument-filter .wlx-chip-text").text === s"Monument: ${f.m}"
         doc.select(".wlx-nav-groups > ul").eachAttr("class").toArray.toSeq.map(
           _.toString.split(" ").find(_.startsWith("wlx-nav-")).get) ===
-          Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-help") // the jurors' Help last (HelpLinks)
+          // the pager's group (one page: the Loading files menu), the jurors' Help last (HelpLinks)
+          Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-pager", "wlx-nav-help")
         doc.select(".wlx-nav-order").hasClass("border-start") must beTrue
         doc.select("#monument-page-link").attr("aria-label") === "The monument's page"
         doc.select("#monument-filter-remove").attr("aria-label") === "Show the files of all monuments"

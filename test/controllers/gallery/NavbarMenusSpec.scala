@@ -98,7 +98,9 @@ class NavbarMenusSpec extends AppDbSpec {
           {
             val empty = TestData.insertContest("WLE", 2026, "Ukraine")
             val files = page(app, f.root, s"/contest/${empty.getId}/files")
-            (files.select(".wlx-nav-filters, .wlx-nav-order, .wlx-nav-pager").size === 0) and
+            // its pager's group holds the Loading files menu alone (snippets/tileLoadingMenu)
+            (files.select(".wlx-nav-filters, .wlx-nav-order").size === 0) and
+              (files.select(".wlx-nav-pager > li").asScala.map(_.id).toList === List("tile-loading-menu")) and
               (files.select(".wlx-nav-pages-inline, .wlx-page-link").size === 0) and
               (files.select("#pages-menu").size === 1)
           } and

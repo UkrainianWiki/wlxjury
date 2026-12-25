@@ -156,6 +156,8 @@ POST        /users/notices/dismiss                                              
 POST        /theme                                                                  @controllers.UserController.setTheme()
 # the user's colour set (codex, spring, autumn, or contest: as the contest): the user's row only
 POST        /style                                                                  @controllers.UserController.setStyle()
+# how the user's tile galleries load their files (the galleries' view menu, snippets/tileLoadingMenu): the user's own row only
+POST        /tile-loading                                                           @controllers.UserController.setTileLoading()
 # a juror's gallery's coarse screen profile (screen-profile.js): the user's own row only
 POST        /screen-profile                                                         @controllers.ScreenProfileController.report()
 

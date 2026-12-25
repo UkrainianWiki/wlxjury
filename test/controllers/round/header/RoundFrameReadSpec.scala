@@ -59,12 +59,13 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
   /** The frame's markup above the tab's content, as its elements in document order (tag, id and classes), without
     * what tells the tabs apart: the current tab's mark (text on its own page, a link on the others; its classes and
     * `aria-current`, which are attributes) and the hidden fields of the header's forms (Matching files' buttons post
-    * the tab of files they are pressed on), which render nothing.
+    * the tab of files they are pressed on), which render nothing; and a tab's own tools row (task A3: Matching files'
+    * place menu, Loading files menu and pager, `round/tools`), which only a tab with tools has.
     */
   private def frameShape(d: Document): Seq[String] = {
     val frame = d.getElementById("round-frame")
     def inContent(e: Element) =
-      e.hasClass("wlx-round-content") || e.parents.asScala.exists(_.hasClass("wlx-round-content"))
+      (e +: e.parents.asScala.toSeq).exists(p => p.hasClass("wlx-round-content") || p.id == "round-tools")
     frame.select("*").asScala.toSeq.filterNot(inContent).filterNot(e =>
       e.tagName == "input" && e.attr("type") == "hidden").map { e =>
       val tab = e.id.startsWith("round-header-tab-")

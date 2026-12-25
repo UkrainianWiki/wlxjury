@@ -100,6 +100,7 @@
 0.0	controllers.gallery.PagerSpec
 0.5	controllers.gallery.RegionMenuSpec
 2.6	controllers.gallery.ScreenProfileSpec
+9.7	controllers.gallery.TileLoadingSpec
 1.0	controllers.gallery.ViewMenuSpec
 0.2	controllers.gallery.comments.CommentAuthorizationSpec
 0.2	controllers.gallery.comments.CommentsByPersonDbSpec

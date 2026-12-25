@@ -173,6 +173,18 @@ and **Last page**.
 
 To jump to a page, click its number in the middle, or type the number in the box and press **Go**.
 
+<a id="j-tile-loading"></a>
+### Pages or continuous loading
+
+Before the pager is the **Loading files** menu. Its icon shows your choice: a stack of pages for **Pages**, the
+default, or an infinity sign for **Continuous**.
+
+- **Pages** shows one page of files at a time, and the pager moves between them.
+- **Continuous** loads the next files as you scroll down, so you don't need the pager's buttons.
+
+The tool remembers your choice for your account, also on other computers after you sign in. The same menu is on
+every gallery: a yes/no round's gallery, the by-rate lists, the contest's files and a round's Matching files.
+
 <a id="j-vote-gallery"></a>
 ## Voting in a yes/no round's gallery
 
