@@ -171,8 +171,13 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
         val refused = send(app, contest, admin, "source" -> name, "sourceAs" -> "forged-choice", "sourceFor" -> name)
         status(refused) === BAD_REQUEST
         val page = contentAsString(refused)
-        page must contain("The choice sent was neither the category nor the page, so nothing was started.")
+        page must contain("The choice sent is not valid, so nothing was started. Press the button again.")
         page must not(contain("forged-choice"))
+        // the form kept: the name in its field, the token for the next send
+        val form = Jsoup.parse(page).select("form#import-images")
+        form.select("input[name=source]").attr("value") === name
+        form.select("input[name=csrfToken]").attr("value") must not(beEmpty)
+        probed(commons) must beEmpty
         jobs(contest) === 0
       }
     }
