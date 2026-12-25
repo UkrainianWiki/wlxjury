@@ -298,10 +298,20 @@ panorama shown wider in the binary gallery gets the 3840 px thumbnail, which the
 Callers that share a download (`fetchAndCacheAll`, a page asking several widths of a file at once) share
 its decoded image too. A miss decodes and scales its source, cached or downloaded, on a pool of its own
 (`wlxjury.thumbs.decoders`, 4 threads, `thumb-decode-N`), off Play's threads; so does a file deleted on Commons scaled
-from its disk (`scaledFromDisk`). A source is decoded and scaled to all its sizes in one task (a downloaded one's sharers
-scale it in the task that decoded it), so the misses hold at most that many decoded sources at once, each up to about
-48 MB (Wikimedia's widest thumbnail, 3840 × 2880, at 4 bytes a pixel; a source whose header declares more is refused
-before it is decoded, `LocalImageCacheService.withinPixelLimit`): about 192 MB at the default 4 (2 were measured slower than master, plan §9.3 "Four decoders"). The exception is a sharer that joins
+from its disk (`scaledFromDisk`), and, since #623, a fill's or a "Download images locally" run's source, so the pool is
+the one budget of every decode's memory. A source is decoded and scaled to all its sizes in one task (a downloaded one's
+sharers scale it in the task that decoded it), so at most that many decoded sources are held at once. Each is bounded by
+its header before it is decoded (`LocalImageCacheService.declaredSize`, `withinPixelLimit`): at most 3840 × 2880
+pixels, a side of at most 65,500, and at most about 44 MB decoded (`MaxDecodeBytes`, 3840 × 2880 at 4 bytes a pixel, by
+its reader's types: a 16-bit RGBA PNG takes 8 bytes a pixel, so it may have about 5.5 million pixels). With its scaling
+a task holds at most about 133 MB (`decodeTaskBytes`: the source, its first scaled copy, an RGB image as large as the
+source where the requested width is the source's own, and a 4-byte temporary Java2D may make for a source of an uncommon
+type): at most about 530 MB at the default 4, in practice far less, since a gallery's widths are scaled from Wikimedia's
+1280 or 1920 px thumbnails of a few megapixels (2 were measured slower than master, plan §9.3 "Four decoders"). Native
+memory comes on top: a progressive JPEG's decoder holds its coefficients, about 6 bytes a pixel, about 66 MB at the
+limit, so about 265 MB at 4. A download's body is read to at most `wlxjury.thumbs.download-max-bytes` (16 MiB; Pekko's
+own `max-to-strict-bytes`, 50 MB, bounded it before), held twice while it is copied out, so at most about 100 MB over
+the 3 fetches. The exception is a sharer that joins
 a download already decoded, rare, whose task holds the image while it waits. The miss answers once its requested size is
 encoded; the other sizes are encoded and written as tasks of their own on the pool, each holding only its scaled image
 (a size that is the source itself is written after the answer, in the source's task, so the source never waits in the

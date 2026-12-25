@@ -17,7 +17,7 @@ import services.imports.{CommonsFileCheck, FileCheck}
 import services.jobs.JobError
 
 import java.awt.RenderingHints
-import java.awt.image.BufferedImage
+import java.awt.image.{BufferedImage, DataBuffer}
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File, IOException}
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -67,10 +67,20 @@ final class ThumbnailNotFound(val url: String) extends Exception(s"Not found: $u
   */
 final class NoJpegWriter(imageType: Int) extends IOException(s"No JPEG writer for image type $imageType")
 
-/** A download whose header declares more pixels than the cache decodes ([[LocalImageCacheService.withinPixelLimit]]):
-  * refused without decoding it, and not asked for again ([[LocalImageCacheService.refusedUrls]]).
+/** A download the cache refused, and does not ask for again ([[LocalImageCacheService.refusedUrls]]): too large
+  * ([[TooManyBytes]]), or its header declares more than the cache decodes ([[TooManyPixels]]).
   */
-final class TooManyPixels(url: String) extends IOException(s"Too many pixels declared by $url")
+class RefusedImage(message: String) extends IOException(message)
+
+/** A download whose header declares more pixels than the cache decodes ([[LocalImageCacheService.withinPixelLimit]]):
+  * refused without decoding it.
+  */
+final class TooManyPixels(url: String) extends RefusedImage(s"Too many pixels declared by $url")
+
+/** A download larger than `wlxjury.thumbs.download-max-bytes`, by its body or by the file's size in the database:
+  * refused before it is read in full, or asked for.
+  */
+final class TooManyBytes(url: String) extends RefusedImage(s"Too many bytes for $url")
 
 object CacheProgress {
   implicit val writes: Writes[CacheProgress] = Json.writes[CacheProgress]
@@ -117,6 +127,7 @@ class LocalImageCacheService(
   private val ratePerSec = limits.ratePerSecond
   private val maxAttempts = limits.maxAttempts
   private val ownFileMaxBytes = limits.ownFileMaxBytes
+  private val downloadMaxBytes = limits.downloadMaxBytes
 
   /** The one limit on the downloads from Wikimedia ([[DownloadGate]]): at most `wlxjury.thumbs.fetches` at once, at most
     * [[ratePerSec]] a second, the gallery's misses first, newest first, each miss given up `wlxjury.thumbs.miss-wait`
@@ -132,16 +143,18 @@ class LocalImageCacheService(
     schedule = (delay, run) => { actorSystem.scheduler.scheduleOnce(delay)(run()); () }
   )
 
-  /** Where a miss decodes, scales and encodes its source, and writes its sizes, off Play's threads
-    * ([[fetchAndCacheAll]], [[scaledFromDisk]]): `wlxjury.thumbs.decoders` threads (4 by default). A source is decoded
-    * and scaled in one task, which answers and then writes the size that is the source itself (a downloaded one: its
-    * sharers scale it in the task that decoded it, and that size is written once all of them have answered); the other
-    * sizes are encoded and written as tasks of their own, each holding only its scaled image ([[scaleAndAnswer]]). So at
-    * most that many sources are held by running tasks, each up to about 44 MB (at most
-    * [[LocalImageCacheService.MaxDecodePixels]], 3840 × 2880, at 4 bytes a pixel, by its header: a larger one is
-    * refused before it is decoded, [[LocalImageCacheService.withinPixelLimit]]). Its queue holds closures, scaled images and, rarely, the decoded source of a
-    * sharer that joined a download already decoded ([[Flight.scaled]]): bounded by the requests in flight, which Play
-    * bounds. Idle threads end after a minute.
+  /** Where a miss and a fill decode, scale and encode their source, and write its sizes, off Play's threads
+    * ([[fetchAndCacheAll]], [[scaledFromDisk]], [[downloadAndResize]]): `wlxjury.thumbs.decoders` threads (4 by
+    * default), the one budget of every decode's memory. A source is decoded and scaled in one task, which answers and
+    * then writes the size that is the source itself (a downloaded one: its sharers scale it in the task that decoded
+    * it, and that size is written once all of them have answered); the other sizes are encoded and written as tasks of
+    * their own, each holding only its scaled image ([[scaleAndAnswer]]). So at most that many sources are held by
+    * running tasks, each at most [[LocalImageCacheService.MaxDecodeBytes]] decoded (about 44 MB, by its header: a
+    * larger one is refused before it is decoded, [[LocalImageCacheService.withinPixelLimit]]), a task with its scaling
+    * at most [[LocalImageCacheService.decodeTaskBytes]] (about 133 MB; at 4, about 530 MB at most, a source of a
+    * gallery's widths far less). Its queue holds closures, scaled images and, rarely, the decoded source of a sharer
+    * that joined a download already decoded ([[Flight.scaled]]): bounded by the requests in flight, which Play bounds.
+    * Idle threads end after a minute.
     */
   private val decodeEc: ExecutionContext = {
     val threads = limits.decoders
@@ -215,9 +228,10 @@ class LocalImageCacheService(
 
   private val inFlight = new ConcurrentHashMap[String, Flight]()
 
-  /** The urls whose download declared more pixels than the cache decodes ([[refuseIfTooLarge]]): not downloaded again
-    * ([[downloadWithRetry]]) until the image is evicted ([[evict]]) or the server restarts. One a file of the database
-    * whose header lies about its size, so a few.
+  /** The urls the cache refused ([[RefusedImage]]): a download that declared more pixels than the cache decodes
+    * ([[refuseIfTooLarge]]) or was larger than `download-max-bytes` ([[downloadWithRetry]], [[knownTooLarge]]). Not
+    * downloaded again until the image is evicted ([[evict]]) or the server restarts. One a file of the database, so a
+    * few.
     */
   private val refusedUrls = ConcurrentHashMap.newKeySet[String]()
 
@@ -228,7 +242,7 @@ class LocalImageCacheService(
     */
   private def refuseIfTooLarge(url: String, bytes: Array[Byte]): Unit =
     declaredSize(new ByteArrayInputStream(bytes)) match {
-      case Success(Some((w, h))) if !withinDecodeLimit(w, h) =>
+      case Success(Some(declared)) if !declared.decodable =>
         refusedUrls.add(url)
         logger.warn(s"image_refused_pixels host=${Try(Uri(url).authority.host.address()).getOrElse("?")}")
         throw new TooManyPixels(url)
@@ -259,7 +273,7 @@ class LocalImageCacheService(
               failing(image) {
                 refuseIfTooLarge(url, bytes)
                 decodes.incrementAndGet()
-                val img = Option(ImageIO.read(new ByteArrayInputStream(bytes)))
+                val img = Option(decodeBytes(bytes))
                   .getOrElse(throw new Exception(s"Could not decode image from $url"))
                 image.success(img): Unit // the sharers registered by now answer in here, inline, holding their writes back
               }
@@ -412,7 +426,8 @@ class LocalImageCacheService(
         urlOpt match {
           case None =>
             Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
-          case Some(url) =>
+          case Some(url) if knownTooLarge(image, url, original) => Future.failed(new TooManyBytes(url))
+          case Some(url)                                        =>
             val flight = sharedFlight(url, image)
             // as Wikimedia sent it only if of a type the proxy serves ([[imageType]])
             if (passOn) flight.download.filter(imageType(_).isDefined)(ExecutionContext.parasitic)
@@ -478,6 +493,8 @@ class LocalImageCacheService(
           Future(blocking(Files.readAllBytes(file.toPath))).filter(imageType(_).isDefined)(ExecutionContext.parasitic)
         case None =>
           source(image, px) match {
+            case WikimediaSource(_, Some(url), true) if knownTooLarge(image, url, original = true) =>
+              Future.failed(new TooManyBytes(url))
             case WikimediaSource(_, Some(url), true) =>
               val flight = sharedFlight(url, image)
               flight.download.flatMap { bytes =>
@@ -594,6 +611,11 @@ class LocalImageCacheService(
     */
   private[services] def readImage(file: File): BufferedImage =
     if (withinPixelLimit(file)) ImageIO.read(file) else null
+
+  /** A download, decoded (`ImageIO.read`), its header checked before ([[refuseIfTooLarge]]); null if it can't be. A
+    * spec sees where it runs: on the decode pool, a miss's and a fill's alike.
+    */
+  private[services] def decodeBytes(bytes: Array[Byte]): BufferedImage = ImageIO.read(new ByteArrayInputStream(bytes))
 
   /** Deletes the image's cached sizes, as of a version of the file that Commons has
     * replaced ([[FileCheck.Changed]]): under the same url, they would be served instead of
@@ -820,7 +842,8 @@ class LocalImageCacheService(
   }
 
   /** The width and height in an image file's header, without decoding the image. */
-  private def imageSize(path: Path): Option[(Int, Int)] = declaredSize(path.toFile).toOption.flatten
+  private def imageSize(path: Path): Option[(Int, Int)] =
+    declaredSize(path.toFile).toOption.flatten.map(d => (d.width, d.height))
 
   def progress(contestId: Long): CacheProgress =
     Option(progressMap.get(contestId)).getOrElse(CacheProgress(0, 0, 0, running = false))
@@ -1178,37 +1201,41 @@ class LocalImageCacheService(
   /** Caches the image's `widths` (narrowest first), as [[downloadAndResize]] its scheme's filled widths. */
   private def downloadAndResizeTo(image: Image, widths: Seq[Int], stopped: () => Boolean): Future[Unit] = {
     val evictionsAtRead = evictionCount(image) // before the source is read
-    Future(localSource(image, widths)).flatMap {
-      case Some((localPx, localImg)) =>
-        saveResized(image, localImg, localPx, evictionsAtRead = Some(evictionsAtRead), widths = Some(widths)).written
-      case None =>
-        downloadFromWikimedia(image, widths, evictionsAtRead, stopped)
-    }
+    // decoded and scaled in one task on the decode pool, as a miss's source: every decode within its threads' budget
+    // (`wlxjury.thumbs.decoders`, [[LocalImageCacheService.decodeTaskBytes]] each)
+    Future(localSource(image, widths).map { case (localPx, localImg) =>
+      saveResized(image, localImg, localPx, evictionsAtRead = Some(evictionsAtRead), widths = Some(widths),
+        writeOn = decodeEc).written
+    })(decodeEc).flatMap {
+      case Some(written) => written
+      case None          => downloadFromWikimedia(image, widths, evictionsAtRead, stopped)
+    }(ExecutionContext.parasitic)
   }
 
   private def downloadFromWikimedia(image: Image, widths: Seq[Int], evictionsAtRead: Long,
       stopped: () => Boolean): Future[Unit] = {
     val widest = widths.lastOption.getOrElse(image.width)
-    val WikimediaSource(sourcePx, urlOpt, _) = source(image, widest)
+    val WikimediaSource(sourcePx, urlOpt, original) = source(image, widest)
 
     urlOpt match {
       case None =>
         logger.warn(s"No cacheable URL for ${q(image.title)} (url=${q(image.url.getOrElse(""))})")
         Future.failed(new Exception(s"No cacheable URL for ${image.title}"))
-      case Some(url) =>
+      case Some(url) if knownTooLarge(image, url, original) => Future.failed(new TooManyBytes(url))
+      case Some(url)                                        =>
         downloadWithRetry(url, attempt = 1, stopped).flatMap {
           case None =>
             Future.failed(new Exception(s"Download failed for $url"))
           case Some(bytes) =>
-            refuseIfTooLarge(url, bytes) // thrown inside flatMap: the future fails
-            val sourceImg = ImageIO.read(new ByteArrayInputStream(bytes))
-            if (sourceImg != null) {
-              saveResized(image, sourceImg, sourcePx, evictionsAtRead = Some(evictionsAtRead),
-                widths = Some(widths)).written
-            } else {
-              Future.failed(new Exception(s"Could not decode image from $url"))
-            }
-        }
+            // decoded and scaled in one task on the decode pool, as a miss's download ([[Flight.decoded]])
+            Future {
+              refuseIfTooLarge(url, bytes)
+              val sourceImg =
+                Option(decodeBytes(bytes)).getOrElse(throw new Exception(s"Could not decode image from $url"))
+              saveResized(image, sourceImg, sourcePx, evictionsAtRead = Some(evictionsAtRead), widths = Some(widths),
+                writeOn = decodeEc).written
+            }(decodeEc).flatten
+        }(ExecutionContext.parasitic)
     }
   }
 
@@ -1230,7 +1257,7 @@ class LocalImageCacheService(
       // P9: only from Wikimedia's upload host (wikiBaseUrl); the url is not logged, only its host
       logger.warn(s"image_fetch_refused host=${Try(Uri(url).authority.host.address()).getOrElse("?")}")
       Future.failed(new IllegalArgumentException("Not a Wikimedia upload url"))
-    } else if (refusedUrls.contains(url)) Future.failed(new TooManyPixels(url)) // asked nothing: as before
+    } else if (refusedUrls.contains(url)) Future.failed(new RefusedImage(s"Refused before: $url")) // asked nothing
     else
       downloadGate(priority)(
         if (stopped()) Future.failed(new StoppedWhileWaiting)
@@ -1238,7 +1265,13 @@ class LocalImageCacheService(
         else Http()
           // a redirect is not followed (singleRequest never does): another host's answer is a failure
           .singleRequest(HttpRequest(uri = url, headers = List(userAgent)))
-          .flatMap(readInFull))
+          .flatMap(readInFull)
+          .recoverWith { case _: EntityStreamSizeException =>
+            // more than `download-max-bytes`: the stream stopped there, the body never held in full
+            refusedUrls.add(url)
+            logger.warn(s"image_refused_bytes host=${Try(Uri(url).authority.host.address()).getOrElse("?")}")
+            Future.failed(new TooManyBytes(url))
+          }(ExecutionContext.parasitic))
         .flatMap {
           case HttpResponse(StatusCodes.OK, _, entity, _) =>
             entity.toStrict(60.seconds).map(e => Some(e.data.toArray))
@@ -1275,13 +1308,25 @@ class LocalImageCacheService(
             Future.successful(None)
         }
 
-  /** `response` with its body read in full; another status than 200 keeps its meaning (a 404's [[ThumbnailNotFound]],
-    * a 429's `Retry-After`) if its body can't be read, without the body.
+  /** `response` with its body read in full, at most `wlxjury.thumbs.download-max-bytes` of it: a longer one fails
+    * with an `EntityStreamSizeException` once that many bytes have come (at once if its `Content-Length` says so), not
+    * read further; another status than 200 keeps its meaning (a 404's [[ThumbnailNotFound]], a 429's `Retry-After`) if
+    * its body can't be read, without the body.
     */
   private[services] def readInFull(response: HttpResponse): Future[HttpResponse] =
-    response.toStrict(60.seconds).recover {
+    response.withEntity(response.entity.withSizeLimit(downloadMaxBytes)).toStrict(60.seconds).recover {
       case NonFatal(_) if response.status != StatusCodes.OK => response.withEntity(HttpEntity.Empty)
     }(ExecutionContext.parasitic)
+
+  /** Whether the download of `url`, the file itself (`original`), is known to be larger than
+    * `wlxjury.thumbs.download-max-bytes` by the file's size in the database: then it is not asked for, and `url` is
+    * remembered as refused ([[refusedUrls]]).
+    */
+  private def knownTooLarge(image: Image, url: String, original: Boolean): Boolean = {
+    val tooLarge = original && image.size.exists(_ > downloadMaxBytes)
+    if (tooLarge) refusedUrls.add(url)
+    tooLarge
+  }
 
   /** Whether `url` is on [[wikiBaseUrl]]'s host (scheme, host and port the same), where every
     * thumbnail and original is fetched from: `https://upload.wikimedia.org` (P9). A url stored
@@ -1638,7 +1683,8 @@ object LocalImageCacheService {
     * start by `modules.AppModule`, so a bad one fails the start.
     */
   final case class Limits(fetches: Int, missWait: FiniteDuration, missQueue: Int, decoders: Int,
-      ratePerSecond: Int = 10, maxAttempts: Int = 3, ownFileMaxBytes: Long = Limits.OwnFileMaxBytes)
+      ratePerSecond: Int = 10, maxAttempts: Int = 3, ownFileMaxBytes: Long = Limits.OwnFileMaxBytes,
+      downloadMaxBytes: Long = Limits.DownloadMaxBytes)
 
   object Limits {
 
@@ -1652,6 +1698,16 @@ object LocalImageCacheService {
       */
     val OwnFileBytesRange: (Long, Long) = (64L * 1024, 16L * 1024 * 1024)
 
+    /** The largest body a download from Wikimedia reads, by default ([[LocalImageCacheService.readInFull]]): a
+      * thumbnail is far smaller, and so is the file itself of a width a tile links (at most a few megabytes).
+      */
+    val DownloadMaxBytes: Long = 16L * 1024 * 1024
+
+    /** The range of `wlxjury.thumbs.download-max-bytes`: up to `pekko.http.parsing.max-to-strict-bytes` (50 MB), and
+      * no smaller than `own-file-max-bytes`.
+      */
+    val DownloadBytesRange: (Long, Long) = (1024L * 1024, 50L * 1024 * 1024)
+
     def from(config: Configuration): Limits = {
       val limits = Limits(
         fetches = config.getOptional[Int]("wlxjury.thumbs.fetches").getOrElse(3),
@@ -1661,7 +1717,9 @@ object LocalImageCacheService {
         ratePerSecond = config.getOptional[Int]("wlxjury.thumbs.rate-per-second").getOrElse(10),
         maxAttempts = config.getOptional[Int]("wlxjury.thumbs.max-attempts").getOrElse(3),
         ownFileMaxBytes = config.getOptional[ConfigMemorySize]("wlxjury.thumbs.own-file-max-bytes")
-          .fold(OwnFileMaxBytes)(_.toBytes)
+          .fold(OwnFileMaxBytes)(_.toBytes),
+        downloadMaxBytes = config.getOptional[ConfigMemorySize]("wlxjury.thumbs.download-max-bytes")
+          .fold(DownloadMaxBytes)(_.toBytes)
       )
       require(limits.fetches >= 1 && limits.fetches <= 16,
         s"wlxjury.thumbs.fetches must be from 1 to 16, not ${limits.fetches}")
@@ -1677,6 +1735,11 @@ object LocalImageCacheService {
         s"wlxjury.thumbs.max-attempts must be from 1 to 10, not ${limits.maxAttempts}")
       require(limits.ownFileMaxBytes >= OwnFileBytesRange._1 && limits.ownFileMaxBytes <= OwnFileBytesRange._2,
         s"wlxjury.thumbs.own-file-max-bytes must be from 64 KiB to 16 MiB, not ${limits.ownFileMaxBytes} bytes")
+      require(limits.downloadMaxBytes >= DownloadBytesRange._1 && limits.downloadMaxBytes <= DownloadBytesRange._2,
+        s"wlxjury.thumbs.download-max-bytes must be from 1 MiB to 50 MiB, not ${limits.downloadMaxBytes} bytes")
+      require(limits.downloadMaxBytes >= limits.ownFileMaxBytes,
+        s"wlxjury.thumbs.download-max-bytes (${limits.downloadMaxBytes} bytes) must be no smaller than " +
+          s"own-file-max-bytes (${limits.ownFileMaxBytes} bytes)")
       limits
     }
   }
@@ -1786,14 +1849,29 @@ object LocalImageCacheService {
   val OwnFileExtensions: Seq[String] = Seq(".jpg", ".jpeg", ".png", ".gif", ".webp")
 
   /** The most pixels an image the cache decodes may have (a download, a cached file): Wikimedia's widest thumbnail of
-    * a 4:3 file, 3840 × 2880, about 44 MB decoded at 4 bytes a pixel. A larger one, by its header
-    * ([[withinPixelLimit]]), is refused before it is decoded: a file uploaded to Commons as 480 × 600,000 would take
-    * more than a gigabyte.
+    * a 4:3 file, 3840 × 2880. A larger one, by its header ([[withinPixelLimit]]), is refused before it is decoded: a
+    * file uploaded to Commons as 480 × 600,000 would take more than a gigabyte. With [[MaxDecodeBytes]], a decode and
+    * its scaling hold at most about 133 MB ([[decodeTaskBytes]]).
     */
   val MaxDecodePixels: Long = 3840L * 2880
 
+  /** The most bytes an image the cache decodes may take decoded, by its header's type ([[Declared.bytes]]): 3840 ×
+    * 2880 at 4 bytes a pixel, about 44 MB. A 16-bit image takes 6 or 8 bytes a pixel, so it may have fewer pixels: a
+    * 16-bit RGBA PNG at most about 5.5 million.
+    */
+  val MaxDecodeBytes: Long = MaxDecodePixels * 4
+
   /** The widest and highest image the cache decodes: the most a JPEG can have, so that what it decodes can be cached. */
   val MaxDecodeSide: Int = 65500
+
+  /** The most a decode and its scaling hold at once, by the limits: the decoded source ([[MaxDecodeBytes]]); its
+    * first scaled copy, an RGB image at 4 bytes a pixel, as large as the source where the requested width is the
+    * source's own (the file itself re-encoded); and a temporary of the source as 4-byte ARGB that Java2D may make while
+    * it scales a source of an uncommon type (16-bit, grey, indexed). About 133 MB; a source of a common 8-bit type
+    * scaled to a gallery's width holds little more than itself. Native memory comes on top: a progressive JPEG's
+    * coefficients, about 6 bytes a pixel, about 66 MB at the limit.
+    */
+  val decodeTaskBytes: Long = MaxDecodeBytes + 2 * MaxDecodePixels * 4
 
   /** Whether an image `width` × `height` is one the cache decodes: both known, at most [[MaxDecodeSide]], and at most
     * [[MaxDecodePixels]] in all.
@@ -1802,11 +1880,34 @@ object LocalImageCacheService {
     width > 0 && height > 0 && width <= MaxDecodeSide && height <= MaxDecodeSide &&
       width.toLong * height <= MaxDecodePixels
 
-  /** The width and height of the first image in `input` (a `File` or an `InputStream`), by its header alone, as the
-    * first reader for it reads them: the image `ImageIO.read` decodes (a GIF's first frame, which may be larger than
-    * its logical screen). None if no reader here can decode it (a WebP); a failure if its header can't be read.
+  /** An image's header, as its reader reads it ([[declaredSize]]): its width, its height and the bytes a pixel takes
+    * decoded.
     */
-  def declaredSize(input: AnyRef): Try[Option[(Int, Int)]] =
+  final case class Declared(width: Int, height: Int, bytesPerPixel: Int) {
+
+    /** The bytes it takes decoded. */
+    def bytes: Long = width.toLong * height * bytesPerPixel
+
+    /** Whether the cache decodes it: [[withinDecodeLimit]] and at most [[MaxDecodeBytes]] decoded. */
+    def decodable: Boolean = withinDecodeLimit(width, height) && bytes <= MaxDecodeBytes
+  }
+
+  /** The bytes a pixel of `spec`'s type takes: its data elements' bits, rounded up to bytes (a packed type's one
+    * element, an `int` of 4; a 16-bit RGBA one's four of 2); at least 1.
+    */
+  private def bytesPerPixel(spec: ImageTypeSpecifier): Int = {
+    val model = spec.getSampleModel(1, 1)
+    math.max(1, (DataBuffer.getDataTypeSize(model.getDataType) * model.getNumDataElements + 7) / 8)
+  }
+
+  /** The first image in `input` (a `File` or an `InputStream`), by its header alone, as the first reader for it reads
+    * it: the image `ImageIO.read` decodes (a GIF's first frame, which may be larger than its logical screen), its width
+    * and height, and the bytes a pixel takes decoded: the more of its raw type's and of the first type its reader
+    * decodes into, which `ImageIO.read` takes; 8, the most, if it names neither. None if no reader here can decode it
+    * (none of the types the cache keeps as they came: JPEG, PNG, GIF and WebP all have one); a failure if its header
+    * can't be read.
+    */
+  def declaredSize(input: AnyRef): Try[Option[Declared]] =
     Try {
       val in = Option(ImageIO.createImageInputStream(input)).getOrElse(throw new IOException("No image stream"))
       try {
@@ -1816,18 +1917,20 @@ object LocalImageCacheService {
           val reader = readers.next()
           try {
             reader.setInput(in, true, true)
-            Some((reader.getWidth(0), reader.getHeight(0)))
+            val types = Option(reader.getRawImageType(0)).toSeq ++ reader.getImageTypes(0).asScala.take(1)
+            Some(Declared(reader.getWidth(0), reader.getHeight(0),
+              if (types.isEmpty) 8 else types.map(bytesPerPixel).max))
           } finally reader.dispose()
         }
       } finally in.close()
     }
 
-  /** Whether the image in `input` is one the cache may decode, by its header alone ([[declaredSize]]): within
-    * [[withinDecodeLimit]]. False if the header can't be read; true if no reader here can decode it (a WebP: nothing
-    * here decodes it, so nothing to bound).
+  /** Whether the image in `input` is one the cache may decode, by its header alone ([[declaredSize]],
+    * [[Declared.decodable]]). False if the header can't be read; true if no reader here can decode it (none of the
+    * types the cache keeps as they came: there is nothing to bound).
     */
   def withinPixelLimit(input: AnyRef): Boolean =
-    declaredSize(input).toOption.exists(_.forall { case (w, h) => withinDecodeLimit(w, h) })
+    declaredSize(input).toOption.exists(_.forall(_.decodable))
 
   /** Of `widths`, the nearest to `px`; of two as near, the wider. None if there are none. */
   def nearestWidth(widths: Seq[Int], px: Int): Option[Int] =

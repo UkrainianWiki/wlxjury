@@ -3,6 +3,7 @@ package images
 
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse}
+import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
@@ -11,7 +12,10 @@ import play.api.Configuration
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
 import java.nio.file.Files
+import java.nio.{ByteBuffer, ByteOrder}
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.{CRC32, Deflater}
 import java.util.{Arrays, Base64}
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
@@ -136,12 +140,65 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
     }
 
     /** A cache whose file itself is cached as it came up to `maxBytes`. */
-    def withCap(dir: File, port: Int, maxBytes: String): LocalImageCacheService = {
-      val config = Configuration("wlxjury.thumbs.own-file-max-bytes" -> maxBytes)
+    def withCap(dir: File, port: Int, maxBytes: String): LocalImageCacheService =
+      withSettings(dir, port, "own-file-max-bytes" -> maxBytes)
+
+    /** A cache with these `wlxjury.thumbs.*` settings. */
+    def withSettings(dir: File, port: Int, settings: (String, String)*): LocalImageCacheService = {
+      val config = Configuration(settings.map { case (k, v) => s"wlxjury.thumbs.$k" -> v }: _*)
         .withFallback(mkConfig(dir, maxAttempts = 1, serverPort = Some(port)))
       val svc = new LocalImageCacheService(config, system)
       Await.result(svc.unusedSizesCleanedUp, 30.seconds)
       svc
+    }
+
+    /** A local server in Wikimedia's place whose every answer is a body that never ends, 64 KiB every 10 ms; the bytes
+      * it has sent.
+      */
+    def withEndlessBody[T](body: (Int, AtomicLong, ConcurrentLinkedQueue[String]) => T): T = {
+      val (sent, paths) = (new AtomicLong, new ConcurrentLinkedQueue[String]())
+      val chunk = ByteString(new Array[Byte](64 * 1024))
+      val binding = Await.result(
+        Http().newServerAt("127.0.0.1", 0).bindSync { req =>
+          paths.add(req.uri.path.toString)
+          HttpResponse(entity = HttpEntity.Chunked.fromData(ContentTypes.`application/octet-stream`,
+            // 6.4 MB a second: what the server has sent is what the client read, and the little its socket took
+            Source.repeat(chunk).throttle(1, 10.millis).map { c => sent.addAndGet(c.size.toLong); c }))
+        },
+        5.seconds
+      )
+      try body(binding.localAddress.getPort, sent, paths)
+      finally Await.result(binding.unbind(), 5.seconds)
+    }
+
+    /** A PNG's signature, header (IHDR) and a little data: `w` × `h`, `bitDepth` bits a sample, of `colorType` (6:
+      * RGBA). Its header is what the cache reads before it decodes.
+      */
+    def pngHeader(w: Int, h: Int, bitDepth: Int, colorType: Int): Array[Byte] = {
+      def chunk(kind: String, data: Array[Byte]): Array[Byte] = {
+        val typed = kind.getBytes("ISO-8859-1") ++ data
+        val crc = new CRC32()
+        crc.update(typed)
+        ByteBuffer.allocate(4 + typed.length + 4).putInt(data.length).put(typed).putInt(crc.getValue.toInt).array()
+      }
+      val ihdr = ByteBuffer.allocate(13).putInt(w).putInt(h).put(bitDepth.toByte).put(colorType.toByte)
+        .put(Array[Byte](0, 0, 0)).array()
+      val deflater = new Deflater()
+      deflater.setInput(new Array[Byte](1024))
+      deflater.finish()
+      val idat = new Array[Byte](64)
+      val idatBytes = idat.take(deflater.deflate(idat))
+      Array(0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a).map(_.toByte) ++ chunk("IHDR", ihdr) ++
+        chunk("IDAT", idatBytes) ++ chunk("IEND", Array.emptyByteArray)
+    }
+
+    /** A lossless WebP (VP8L) whose header declares 16,384 × 16,384, the most it can. */
+    def hugeWebp: Array[Byte] = {
+      def le(n: Int) = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(n).array()
+      // its signature, then 14 bits of width - 1 and 14 of height - 1, all ones; then a little data
+      val vp8l = Array(0x2f.toByte) ++ le(0x0fffffff) ++ new Array[Byte](15)
+      val chunk = "VP8L".getBytes("ISO-8859-1") ++ le(vp8l.length) ++ vp8l
+      "RIFF".getBytes("ISO-8859-1") ++ le(4 + chunk.length) ++ "WEBP".getBytes("ISO-8859-1") ++ chunk
     }
 
     def png(w: Int, h: Int, noise: Boolean = false): Array[Byte] = {
@@ -350,7 +407,7 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
         ImageIO.write(new BufferedImage(400, 300, BufferedImage.TYPE_BYTE_INDEXED), "gif", out)
         out.toByteArray
       }
-      // a lossless WebP 1 × 1: nothing here decodes a WebP, so it is kept as it came, unscaled
+      // a lossless WebP 1 × 1: its header read by TwelveMonkeys' reader, small, so it is kept as it came
       val webp = Base64.getDecoder.decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
       forall(Seq(("Anim", "gif", gif, "image/gif"), ("Pic", "webp", webp, "image/webp"))) {
         case (name, ext, bytes, mime) =>
@@ -370,6 +427,82 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
       withFile("<html><script>alert(1)</script></html>".getBytes("UTF-8")) { (port, _) =>
         val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
         Try(Await.result(svc.fetchAndCacheAll(image, 1280), 30.seconds)) must beFailedTry
+      }
+    }
+
+    "stop reading a download's body at download-max-bytes, not read in full, and not ask for it again" in {
+      val image = commons("Endless", 400, 300)
+      withEndlessBody { (port, sent, paths) =>
+        val svc = withSettings(mkTempDir(), port, "download-max-bytes" -> "1 MiB")
+        val results = Seq(400, 400).map(px => Try(Await.result(svc.fetchAndCacheAll(image, px), 30.seconds)))
+        // the client stops reading at 1 MiB (Pekko's own bound, `max-to-strict-bytes`, is 8 MiB here, 50 MiB in
+        // production)
+        forall(results)(_ must beFailedTry) and (results.head.failed.toOption must beSome(
+          beAnInstanceOf[TooManyBytes])) and
+          (sent.get must be_<(3L * 1024 * 1024)) and (paths.size === 1) and (svc.fileIfCached(image, 400) must beNone)
+      }
+    }
+
+    "not ask for the file itself where the database's size of it is larger than download-max-bytes" in {
+      val image = commons("Large", 400, 300).copy(size = Some(17 * 1024 * 1024))
+      withFile(jpegBytes(400, 300)) { (port, paths) =>
+        val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+        val result = Try(Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds))
+        (result.failed.toOption must beSome(beAnInstanceOf[TooManyBytes])) and (paths.isEmpty must beTrue)
+      }
+    }
+
+    "refuse by its decoded bytes, not its pixels alone, a 16-bit RGBA PNG just above 44 MB decoded, not decoded" in {
+      val image = commons("Deep", 400, 300, "png")
+      // 2400 × 2400 at 8 bytes a pixel: 46 MB; 2300 × 2300: 42 MB; both far under 3840 × 2880 pixels
+      val above = pngHeader(2400, 2400, bitDepth = 16, colorType = 6)
+      val below = pngHeader(2300, 2300, bitDepth = 16, colorType = 6)
+      withFile(above) { (port, _) =>
+        val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+        // 250: scaled from Wikimedia's 330, decoded here
+        val result = Try(Await.result(svc.fetchAndCacheAll(image, 250), 30.seconds))
+        (LocalImageCacheService.declaredSize(new ByteArrayInputStream(above)).toOption.flatten
+          .map(_.bytesPerPixel) must beSome(8)) and
+          (LocalImageCacheService.withinPixelLimit(new ByteArrayInputStream(above)) must beFalse) and
+          (LocalImageCacheService.withinPixelLimit(new ByteArrayInputStream(below)) must beTrue) and
+          (result.failed.toOption must beSome(beAnInstanceOf[TooManyPixels])) and (svc.decodeCount === 0)
+      }
+    }
+
+    "read a WebP's header too, and refuse one that declares more pixels than it decodes" in {
+      val image = commons("Huge", 400, 300, "webp")
+      val bytes = hugeWebp
+      withFile(bytes) { (port, _) =>
+        val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(port))
+        val result = Try(Await.result(svc.fetchAndCacheAll(image, 400), 30.seconds))
+        (LocalImageCacheService.declaredSize(new ByteArrayInputStream(bytes)).toOption.flatten
+          .map(d => (d.width, d.height)) must beSome((16384, 16384))) and
+          (result.failed.toOption must beSome(beAnInstanceOf[TooManyPixels])) and
+          (svc.fileIfCached(image, 400) must beNone)
+      }
+    }
+
+    "decode a fill's sources on the decode pool, a download's and a cached file's: one budget for every decode" in {
+      val image = commons("Pooled", 800, 600)
+      withFile(jpegBytes(800, 600)) { (port, _) =>
+        val threads = new ConcurrentLinkedQueue[String]()
+        val svc = new LocalImageCacheService(mkConfig(mkTempDir(), maxAttempts = 1, serverPort = Some(port)), system) {
+          override private[services] def decodeBytes(bytes: Array[Byte]): BufferedImage = {
+            threads.add(s"download ${Thread.currentThread().getName}")
+            super.decodeBytes(bytes)
+          }
+          override private[services] def readImage(file: File): BufferedImage = {
+            threads.add(s"cached ${Thread.currentThread().getName}")
+            super.readImage(file)
+          }
+        }
+        Await.result(svc.unusedSizesCleanedUp, 30.seconds)
+        // first downloaded (nothing cached), then 250 scaled from the cached 500
+        Await.result(svc.fill(Seq(image), _ => Seq(330, 500), "spec").done, 60.seconds)
+        Await.result(svc.fill(Seq(image), _ => Seq(250), "spec").done, 60.seconds)
+        val seen = threads.asScala.toSeq
+        (seen.map(_.takeWhile(_ != ' ')).distinct must containTheSameElementsAs(Seq("download", "cached"))) and
+          forall(seen)(_.dropWhile(_ != ' ').trim must startWith(LocalImageCacheService.DecodeThreadPrefix))
       }
     }
   }

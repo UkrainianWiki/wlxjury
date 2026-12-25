@@ -784,12 +784,17 @@ than `wlxjury.thumbs.own-file-max-bytes`; otherwise it is re-encoded as a JPEG. 
 proxy serves has the type its first bytes are and `nosniff`; bytes of another type are a 404 (a
 file on disk) or not passed on (a download). A file that can carry script (an SVG) is never served
 from this origin: only Wikimedia's PNG thumbnail of it (`Image.thumbnailOnly`). Nothing is decoded
-whose header declares more than `LocalImageCacheService.MaxDecodePixels` (3840 × 2880) or a side
-over 65,500 (`withinPixelLimit`: the first image's size as its reader reads it, a GIF's first frame,
-not its logical screen): a download, a cached file and the file itself before it is kept as it
-came, since a file deleted on Commons is decoded from the disk. A refused download is not asked for
-again until the file is evicted or the server restarts; the proxy then redirects to Wikimedia, as
-after any failed fetch.
+whose header declares more than `LocalImageCacheService.MaxDecodePixels` (3840 × 2880), a side over
+65,500 or more than `MaxDecodeBytes` decoded (about 44 MB, by its reader's types: a 16-bit image takes
+more a pixel) (`withinPixelLimit`: the first image as its reader reads it, a GIF's first frame, not
+its logical screen; a WebP's too): a download, a cached file and the file itself before it is kept
+as it came, since a file deleted on Commons is decoded from the disk. Every decode runs on the decode
+pool, a fill's too, so `wlxjury.thumbs.decoders` bounds them together. A download's body is read to at
+most `wlxjury.thumbs.download-max-bytes` (`readInFull`'s `withSizeLimit`), and the file itself is not
+asked for where the database's size of it is larger. A refused download is not asked for again until
+the file is evicted or the server restarts; the proxy then redirects to Wikimedia, as after any failed
+fetch. Native memory is not bounded by the heap: a progressive JPEG's coefficients, about 66 MB a
+decode at the limit.
 
 **Example.** `PasswordHasher` (at most `bcrypt.maxConcurrent` hash computations at once; a
 sign-in waits up to `maxWait`, then 503 `signin.busy`; more than `maxQueued` sign-ins and
