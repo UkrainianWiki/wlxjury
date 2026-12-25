@@ -114,6 +114,10 @@ class ImageController @Inject() (
     * While a job holds what a button starts ([[ImageService.busy]]) the page shows that button
     * disabled with its reason; a send all the same (a second tab, a page left open) is refused
     * here as before, with what is running, and starts nothing.
+    *
+    * A send whose `action` is neither button's (`import.files`, `update.monuments`), or that has none, is
+    * refused with `import.action.unknown` before anything is checked or queued ([[ImageController.UnknownAction]]),
+    * the sent value never shown.
     */
   def importImages(contestId: Long): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
@@ -336,7 +340,8 @@ class ImageController @Inject() (
     tuple(
       "source" -> WikiTitle.mapping,
       "list" -> text,
-      "action" -> text
+      // none sent: refused as an action the form doesn't offer (UnknownAction), by its message
+      "action" -> default(text, "")
     )
   )
 
@@ -511,7 +516,7 @@ object ImageController {
   /** A choice of page or category that the form doesn't offer, sent for the name: refused, Commons not asked. */
   final case class UnknownChoice(name: String) extends SourceOutcome
 
-  /** An action that the form doesn't offer (neither of its buttons): refused, Commons not asked. */
+  /** An action that the form doesn't offer (neither of its buttons, or none): refused, Commons not asked. */
   case object UnknownAction extends SourceOutcome
 
   /** What the files page shows with the form for a name it couldn't take as it is. */
