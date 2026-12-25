@@ -137,8 +137,9 @@ class RoundImageReadParitySpec extends DbSpec {
     TestVoteWrites.removeUnrated(rounds(2))
     // the reference queries read the votes, where a file with no votes left is in no round; since
     // P3-1 its row stays (a file filled and not distributed yet), which RoundImageVotelessReadersSpec
-    // checks reader by reader: left out here, so the two models compare
-    sql"""DELETE ri FROM round_image ri WHERE ri.status <> 'dq'
+    // checks reader by reader: left out here, so the two models compare (the example's rounds only: that spec's
+    // rows are committed beside it)
+    sql"""DELETE ri FROM round_image ri WHERE ri.round_id IN ($rounds) AND ri.status <> 'dq'
              AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.round_id = ri.round_id AND v.page_id = ri.page_id)
              AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.round_id = ri.round_id AND d.page_id = ri.page_id)"""
       .update()

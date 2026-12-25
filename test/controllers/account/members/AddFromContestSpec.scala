@@ -946,10 +946,12 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val (admin, target, contest, source) = setUp()
         val service = userService(new RecordingMail)
         // in a join: held while its job has failed
-        sql"""INSERT INTO job (kind, status, subject_id, params, state)
-          VALUES ('account_join', 'failed', 999999, JSON_OBJECT('joinedId', ${target.getId}), '{}')""".update.apply()
+        val join = sql"""INSERT INTO job (kind, status, subject_id, params, state)
+          VALUES ('account_join', 'failed', 999999, JSON_OBJECT('joinedId', ${target.getId}), '{}')"""
+          .updateAndReturnGeneratedKey.apply()
         addAs(service, admin, target, contest, source) must beAnInstanceOf[UserService.InJoin]
-        sql"DELETE FROM job".update.apply()
+        // the example's own job: other specs' jobs run beside it
+        sql"DELETE FROM job WHERE id = $join".update.apply()
         // a series admin: root's only, for an admin no such account
         val seriesAdmin = person("Series", seriesEmail, Some(source.getId), "admin", verified = false)
         DB.localTx { implicit s =>

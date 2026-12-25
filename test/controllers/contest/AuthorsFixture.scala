@@ -32,7 +32,8 @@ private[contest] object AuthorsFixture {
     * the organizer's wiki account `петро_Грушко_<n>`, normalized: a conflict of interest), 6 by nobody, 7 by
     * "O'Brien". Its yes/no
     * round, one juror's: 1 and 4 yes, 2 and 7 no, 3 and 6 a vote yet to come. Contest B has an
-    * organizer and a round of its own. On empty tables.
+    * organizer and a round of its own. Beside other examples' rows: every row is the fixture's own (its
+    * contests' ids, its accounts, unique page ids).
     */
   def build(): Fixture = {
     val a = TestData.insertContest("WLM", 2026, "Ukraine")

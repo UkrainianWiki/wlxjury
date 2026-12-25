@@ -19,9 +19,11 @@ class ContestTemplateSpec extends AppDbSpec with ContestTemplateRequests {
     "show an admin's own template as it is" in {
       testDbApp { implicit app =>
         val user = root()
-        // a type of the example's own: root's contests page of it lists only its contest
+        // a type of the example's own: root's contests page of it lists only its contest; a name no contest type
+        // has, so the campaign is named (its config has a template, the note the page must not show)
         val kind = Unique.name("Wiki Loves Monuments")
-        TestData.insertContest(kind, 2025, "Ukraine", monumentIdTemplate = Some("Custom template"))
+        TestData.insertContest(kind, 2025, "Ukraine", monumentIdTemplate = Some("Custom template"),
+          campaign = Some("wlm-ua"))
         val page = get(s"/contests?contestType=${kind.replace(' ', '+')}&year=2025", user)
         page must contain("Custom template")
         // the row's note, not the add form's help, which says the same in other words
