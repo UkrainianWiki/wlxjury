@@ -61,8 +61,9 @@ a form marked `data-submit-once` is sent once (`submit-once.js`) (secure-coding 
 queued or running job holds what the button starts (read by the job's dedupe key,
 `JobJdbc.activeByDedupeKey`, not from "the latest job" of the page), the page renders the button
 `disabled` with `aria-describedby` naming the reason beside it (`snippets.jobWait`), and
-`job-wait.js` polls that job (as `job-status.js` and `round-form-wait.js` do: again after the `pollMs` of each
-answer, `jobs.statusPollInterval`, 3 s; a `pollMs` below 250 ms or above 60 s, which `setTimeout` could
+`job-wait.js` polls that job (as `job-status.js` and `round-form-wait.js` do: first soon after the page's load,
+`job-status.js` at once and the two others at 250 ms, the floor of `pollMs`, never after a script's own 3 s; then
+again after the `pollMs` of each answer, `jobs.statusPollInterval`, 3 s; a `pollMs` below 250 ms or above 60 s, which `setTimeout` could
 overflow, leaves a script at its own 3 s, and the app refuses to start with such a setting) and gives the button back when it has ended in any way (done, failed,
 cancelled), without a reload. What was typed is kept after a failed or cancelled job; after a job
 that ends done the files page is loaded again by `job-status.js`, to show the import's counts, and
@@ -509,9 +510,10 @@ Found while writing the juror guide (2026-11-03, confirmed in its review); none 
   bound; only Fn+Delete (46) rejects, while the tooltip says "<Delete>".
 - **U8 (4.3), low–medium: no on-page list of the large view's keys;** only the buttons'
   tooltips name them.
-- **U9 (3.5), low bug: no failed-image mark in the rated grid and the thumbs bar.** The by-rate
-  grid (`galleryByRate`) loads no `large-view.js`, so a deleted file shows the browser's
-  broken-image icon, not the grey ⊘ box; the large view's "Next files" strip neither.
+- **U9 (3.5), low bug: no failed-image mark in the rated grid and the thumbs bar.** Fixed: the large
+  view's "Next files" strip by `large-view.js` (`div.thumb_small`), and the by-rate lists and the comments
+  report by `gallery-tiles.js` on the shared tile (2026-12-25, the own-gallery plan's G-1b): a thumbnail that
+  fails keeps its box, grey with the ⊘ mark.
 - **U10, question for the user: comments are visible to every juror, with names.** The large view
   loads all the file's comments in the contest (`CommentJdbc.findBySubjectAndContest`). Intended,
   or should jurors see only their own (judging bias)?

@@ -150,7 +150,7 @@
 @defining(list.round) { round =>
 @main("comments", user, list.asUserId, Some(round), rounds, gallery = false, Some(list), pagerNav(pager, list.pageUrl), rates,
     filters = views.html.regionMenu(regionMenu), commented = commented, commentsBy = commentsBySection, commentsByName = filteredName,
-    stickyBar = true) {
+    stickyBar = true, head = snippets.tileScripts()) {
 
     <div class="wlx-comments-report">
         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
@@ -190,10 +190,10 @@
                RoundList.fileFragment) scrolls by file-anchor.js, if the file is out of view *@
             <article class="wlx-comments-row" id="@file.pageId" data-file-anchor="@file.pageId" aria-labelledby="file-title-@file.pageId">
                 <a class="wlx-comments-thumb" href="@list.largeUrl(file.pageId)" tabindex="-1" aria-hidden="true">
-                    @* width and height: the file's, so that the box (main.css: 200 px wide) is kept
-                       before the lazy image loads, and file-anchor.js measures the rows as they end up *@
-                    <img alt="" loading="lazy"@if(file.image.width > 0 && file.image.height > 0) { width="@file.image.width" height="@file.image.height"} src="@Global.resizeTo(file.image, Global.gallerySizeX, Global.gallerySizeY, list.thumbSizesOf(file.pageId))"
-                    srcset="@Global.srcSet(file.image, Global.gallerySizeX, Global.gallerySizeY, list.thumbSizesOf(file.pageId))">
+                    @* the shared tile's image (snippets/tileImage) fitted into the 300 x 250 box, at the contest's
+                       scheme: width and height in the file's proportions, so that the box (main.css: 200 px wide) is
+                       kept before the lazy image loads, and file-anchor.js measures the rows as they end up *@
+                    @snippets.tileImage(views.TileImage.commentsThumb(file.image, list.thumbSizesOf(file.pageId)), "", lazyLoad = true)
                     @if(file.image.isVideo) {@snippets.videoMark()}
                 </a>
                 <div class="wlx-comments-main">

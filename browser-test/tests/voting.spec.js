@@ -814,7 +814,7 @@ test.describe('the large view\'s comments link', () => {
     // 2026-11-16), to its large view in this list at the comments
     await page.setViewportSize({ width: 1366, height: 400 });
     await page.goto(`/byrate/round/${fixture.roundBinaryId}/user/0/page/1?comments=1&sort=approvals`);
-    const byRateBox = page.locator(`li.gallerybox[id="${other.pageId}"]`);
+    const byRateBox = page.locator(`.wlx-tile[data-page-id="${other.pageId}"]`);
     const byRateChip = byRateBox.locator('.rank-line > .wlx-tile-foot > .wlx-tile-chips > a.wlx-chip-comments');
     await expect(byRateChip).toBeVisible();
     await expect(byRateChip).toHaveAccessibleName(/^\d+ comments?: open the comments$/);
@@ -832,14 +832,14 @@ test.describe('the large view\'s comments link', () => {
     await page.goBack();
     await Promise.all([
       page.waitForURL((url) => url.pathname.endsWith(`/pageid/${other.pageId}`) && url.hash === ''),
-      byRateBox.locator('.thumb > a img').click()
+      byRateBox.locator('.wlx-tile-link img').click()
     ]);
 
     // one juror's by-rate list by vote time: the vote chips as the tiles' (rankChips), their
     // words read with the time formatted as shown (vote-time.js), never the raw UTC value, and
     // their title the same with the year
     await page.goto(`/byrate/round/${fixture.roundBinaryId}/user/${other.id}/page/1?sort=latest-vote`);
-    const voteChip = page.locator('li.gallerybox .wlx-tile-chips > .wlx-chip-vote').first();
+    const voteChip = page.locator('.wlx-tile .wlx-tile-chips > .wlx-chip-vote').first();
     // the words screen readers read (the span has no role, so its accessible name would fall
     // back to its title)
     const words = voteChip.locator('.visually-hidden');
@@ -995,12 +995,12 @@ test.describe('the by-rate chips', () => {
   test('are on the rank\'s line under the thumbnail', { tag: ['@O-02', '@J-17'] }, async ({ contextAs, fixture }) => {
     const admin = await (await contextAs('admin')).newPage();
     await admin.goto(`/byrate/round/${fixture.roundBinaryId}/user/0/page/1`);
-    const box = admin.locator('li.gallerybox').first();
+    const box = admin.locator('.wlx-tile').first();
     const line = box.locator('.rank-line');
     const tally = line.locator('.wlx-tile-foot > .wlx-tile-chips > .wlx-chip-tally');
     await expect(tally).toBeVisible();
-    await expect(box.locator('.thumb .wlx-chip')).toHaveCount(0);
-    const [thumb, rank, chip, row] = await Promise.all([box.locator('.thumb'), line.locator('b'), tally, line]
+    await expect(box.locator('.wlx-tile-link .wlx-chip')).toHaveCount(0);
+    const [thumb, rank, chip, row] = await Promise.all([box.locator('.wlx-tile-link'), line.locator('b'), tally, line]
       .map((l) => l.boundingBox()));
     const centreY = (b) => b.y + b.height / 2;
     expect(chip.y, 'under the thumbnail').toBeGreaterThanOrEqual(thumb.y + thumb.height);
@@ -1010,7 +1010,7 @@ test.describe('the by-rate chips', () => {
 
     const juror = await (await contextAs('juror')).newPage();
     await juror.goto(`/byrate/round/${fixture.roundRatingId}/user/${fixture.accounts.juror.id}/page/1?sort=latest-vote`);
-    const first = juror.locator('li.gallerybox').first();
+    const first = juror.locator('.wlx-tile').first();
     const stars = first.locator('.rank-line .wlx-tile-stars');
     await expect(stars).toBeVisible();
     const current = await stars.evaluate((el) => Number(window.jQuery(el).raty('score')) || 0);
@@ -1019,8 +1019,8 @@ test.describe('the by-rate chips', () => {
     expect((await response).status()).toBe(200);
     const vote = first.locator('.rank-line > .wlx-tile-foot > .wlx-tile-chips > .wlx-chip-vote');
     await expect(vote.locator('time.wlx-vote-time').first()).toBeVisible();
-    await expect(first.locator('.thumb .wlx-chip')).toHaveCount(0);
-    const [t, v] = [await first.locator('.thumb').boundingBox(), await vote.boundingBox()];
+    await expect(first.locator('.wlx-tile-link .wlx-chip')).toHaveCount(0);
+    const [t, v] = [await first.locator('.wlx-tile-link').boundingBox(), await vote.boundingBox()];
     expect(v.y, 'under the thumbnail').toBeGreaterThanOrEqual(t.y + t.height);
   });
 });

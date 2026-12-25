@@ -132,6 +132,75 @@ object Global {
   def heightSrcSet(image: Image, resizeToHeight: Int, sizes: ThumbSizes): String =
     s"${resizeTo(image, (resizeToHeight * 1.5).toInt, sizes)} 1.5x, ${resizeTo(image, resizeToHeight * 2, sizes)} 2x"
 
+  /** The widths of a file's gallery tile thumbnails in the `sizes` scheme (the own-gallery plan §3.4), each a
+    * `srcset` candidate ([[views.TileImage.tile]]): in the legacy scheme those of the tiles' height-only boxes,
+    * [[gallerySizeY]] high at each of [[sizeFactors]], as [[thumbnailWidths]] lists them; in the standard one its
+    * [[standardWidths]]. Only those narrower than the file ([[below]]).
+    */
+  def tileWidths(image: Image, sizes: ThumbSizes): Seq[Int] = below(image,
+    sizes match {
+      case ThumbSizes.Legacy   => sizeFactors.map(f => thumbnailPx(image.resizeTo((gallerySizeY * f).toInt)))
+      case ThumbSizes.Standard => standardWidths(image.width, image.height)
+    })
+
+  /** The widths of a file's thumbnails fitted into an `x` × `y` box in the `sizes` scheme ([[views.TileImage.box]]):
+    * in the legacy scheme the box at each of [[sizeFactors]], as [[thumbnailWidths]] lists them; in the standard one
+    * its [[standardWidths]]. Only those narrower than the file ([[below]]).
+    */
+  def boxWidths(image: Image, x: Int, y: Int, sizes: ThumbSizes): Seq[Int] = below(image,
+    sizes match {
+      case ThumbSizes.Legacy =>
+        sizeFactors.map(f => thumbnailPx(image.resizeTo((x * f).toInt, (y * f).toInt)))
+      case ThumbSizes.Standard => standardWidths(image.width, image.height)
+    })
+
+  /** Of `widths`, the distinct ones narrower than the file, narrowest first: a thumbnail as wide as the file, or
+    * wider, is the file itself ([[resizeTo]]), never a thumbnail candidate (the file itself may be one, at its own
+    * width: [[ownCandidate]]); all of them for a file only thumbnails show ([[Image.thumbnailOnly]]); none for a file
+    * of unknown width.
+    */
+  private def below(image: Image, widths: Seq[Int]): Seq[Int] =
+    if (image.width <= 0) Nil
+    else widths.filter(px => px > 0 && (px < image.width || image.thumbnailOnly)).distinct.sorted
+
+  /** The widths of [[tileWidths]] as the scheme has them for the file's proportions, not cut at its width: where a
+    * screen of pixel ratio 2 would find a thumbnail ([[ownCandidate]]).
+    */
+  def tileSchemeWidths(image: Image, sizes: ThumbSizes): Seq[Int] = sizes match {
+    case ThumbSizes.Legacy   => sizeFactors.map(f => thumbnailPx(uncutPx(image, None, (gallerySizeY * f).toInt)))
+    case ThumbSizes.Standard => standardWidths(image.width, image.height)
+  }
+
+  /** The widths of [[boxWidths]] as the scheme has them for the file's proportions, not cut at its width
+    * ([[ownCandidate]]).
+    */
+  def boxSchemeWidths(image: Image, x: Int, y: Int, sizes: ThumbSizes): Seq[Int] = sizes match {
+    case ThumbSizes.Legacy =>
+      sizeFactors.map(f => thumbnailPx(uncutPx(image, Some((x * f).toInt), (y * f).toInt)))
+    case ThumbSizes.Standard => standardWidths(image.width, image.height)
+  }
+
+  /** Whether the file itself is the widest `srcset` candidate of an image shown `shownPx` wide ([[views.TileImage]]):
+    * where the file is narrower than the scheme's narrowest width at least twice that (`schemeWidths`, not cut at the
+    * file's width), a screen of pixel ratio 2 would otherwise take a thumbnail narrower than the image is shown there
+    * and enlarge it (a 400 × 300 file: 333 px, or 330, for a 329 px tile), where the file is as sharp as it gets.
+    * Never a file only thumbnails show, nor one without a URL or of unknown width; a wider file has a thumbnail as
+    * wide.
+    */
+  def ownCandidate(image: Image, schemeWidths: Seq[Int], shownPx: Int): Boolean =
+    !image.thumbnailOnly && image.url.exists(_.nonEmpty) && image.width > 0 && shownPx > 0 &&
+      schemeWidths.filter(_ >= 2 * shownPx).minOption.exists(image.width < _)
+
+  /** The width of the file fitted `y` high, and into `x` wide where given, as [[ImageUtil.resizeTo]] has it but not
+    * cut at the file's width; `x` (else as wide as an Int goes) for a file of unknown height.
+    */
+  private def uncutPx(image: Image, x: Option[Int], y: Int): Int = {
+    val byHeight =
+      if (image.height > 0) (image.width / (image.height.toDouble / y)).min(Int.MaxValue.toDouble).toInt
+      else Int.MaxValue
+    x.fold(byHeight)(_.min(byHeight))
+  }
+
   /** The file's page on Commons (with its deletion log, if it was deleted there). */
   def commonsPageUrl(image: Image): String =
     s"https://$COMMONS_WIKIMEDIA_ORG/wiki/${encodedTitle(image)}"

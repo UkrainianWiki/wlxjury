@@ -175,7 +175,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
       route(app, request(GET, email, s"/byrate/round/${round.getId}/user/0/page/$page$query", Nil)).get
 
     def divider(page: Document): Option[(String, Int)] =
-      Option(page.selectFirst("li.wlx-cut-divider")).map(d =>
+      Option(page.selectFirst(".wlx-cut-divider")).map(d =>
         d.text -> d.parent.children.asScala.indexWhere(_ == d))
 
     "show the divider after file N, named as the control names it, only at a cut" in {
@@ -185,7 +185,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         val inTie = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=3"))
         val text = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=zz%3Cscript%3E"))
         (divider(at4) === Some("Cut: top 4 · score ≥ 8.0" -> 4)) and
-          (at4.select("li.wlx-cut-divider[data-file-anchor=cut]").size === 1) and
+          (at4.select(".wlx-cut-divider[data-file-anchor=cut]").size === 1) and
           (divider(inTie) must beNone) and (divider(text) must beNone) and
           (contentAsString(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=zz%3Cscript%3E")) must not(
             contain("zz<script>")))
@@ -222,7 +222,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
             (email -> status(byRate(app, email, prev, "?sort=rate&cut=4"))) ===
               (email -> status(byRate(app, email, prev, "?sort=rate")))
         } and (doc(byRate(app, fixture.cut.juror1, prev, "?sort=rate&cut=4")).select(
-          "li.wlx-cut-divider, li.gallerybox").size === 0)
+          ".wlx-cut-divider, .wlx-tile").size === 0)
       }
     }
   }

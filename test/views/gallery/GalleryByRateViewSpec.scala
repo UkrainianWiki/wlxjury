@@ -16,7 +16,7 @@ import testkit.AppSpec
 import scala.jdk.CollectionConverters._
 
 /** The by-rate gallery of a rated round: each file's rank and rate in its own block inside its
-  * tile, every tile inside the gallery list, and no stray markup text (a mangled tag once left
+  * tile, every tile inside the tiles' container, and no stray markup text (a mangled tag once left
   * `">` before each rank and closed the list after the first tile); of a binary round, its
   * approvals or a juror's votes, never stars. The juror's own list of an active rated round
   * without criteria gets stars to click (tile-votes.js) where any other has static ones.
@@ -48,11 +48,10 @@ class GalleryByRateViewSpec extends AppSpec {
 
   private def checkTiles(html: String, count: Int) = {
     val doc = Jsoup.parse(html)
-    val boxes = doc.select("li.gallerybox").asScala
+    val boxes = doc.select(".wlx-tile").asScala
     boxes must haveSize(count)
     forall(boxes) { box =>
-      box.parent().tagName() === "ul"
-      box.parent().hasClass("gallery") must beTrue
+      box.parent().hasClass("wlx-tiles") must beTrue
       box.select("div.rank-line").size() === 1
       box.select("div.rank-line b").text() must not(beEmpty)
     }
@@ -64,10 +63,16 @@ class GalleryByRateViewSpec extends AppSpec {
   }
 
   "the by-rate gallery" should {
-    "keep each tile, with its rank, inside the gallery list" in {
+    "keep each tile, with its rank, inside the tiles' container" in {
       val html = contentAsString(views.html.galleryByRate(
         juror, list, files, Pager(1, files.size), Nil, None, new RateDistribution(Map.empty), ranks))
       checkTiles(html, files.size)
+    }
+
+    "load gallery-tiles.js, which greys a thumbnail that fails to load" in {
+      val doc = Jsoup.parse(contentAsString(views.html.galleryByRate(
+        juror, list, files, Pager(1, files.size), Nil, None, new RateDistribution(Map.empty), ranks)))
+      doc.select("head script[src*=gallery-tiles.js]").size === 1
     }
 
     "show no rank without ranks (a rated round's gallery in file order)" in {
@@ -84,8 +89,8 @@ class GalleryByRateViewSpec extends AppSpec {
         votes = Seq(Vote(205L, juror.getId, round.getId, 5)))
       val doc = Jsoup.parse(contentAsString(views.html.galleryByRate(
         juror, list, files.take(1) :+ video, Pager(1, 2), Nil, None, new RateDistribution(Map.empty))))
-      val Seq(image, tile) = doc.select("li.gallerybox div.thumb > a").asScala.toSeq
-      val img = tile.selectFirst("img.cropped")
+      val Seq(image, tile) = doc.select(".wlx-tile > a.wlx-tile-link").asScala.toSeq
+      val img = tile.selectFirst("img")
       (doc.select("video").size must_== 0) and
         (image.attr("href") must_== list.largeUrl(201L)) and
         (tile.attr("href") must_== list.largeUrl(205L)) and
@@ -108,8 +113,8 @@ class GalleryByRateViewSpec extends AppSpec {
       val html = contentAsString(views.html.galleryByRate(juror, RoundList(binary, asUserId, view = GalleryView.ByRate),
         Seq(file), Pager(1, 1), Nil, None, new RateDistribution(Map.empty)))
       val doc = Jsoup.parse(html)
-      doc.select("li.gallerybox .rank-line .rate-stars").size === 0
-      Option(doc.selectFirst("li.gallerybox div.rank-line > .wlx-tile-foot > .wlx-tile-chips"))
+      doc.select(".wlx-tile .rank-line .rate-stars").size === 0
+      Option(doc.selectFirst(".wlx-tile div.rank-line > .wlx-tile-foot > .wlx-tile-chips"))
         .getOrElse(new Element("div"))
     }
 
@@ -186,7 +191,7 @@ class GalleryByRateViewSpec extends AppSpec {
         new RateDistribution(Map.empty), commentCounts = counts)(Flash(), en, request)))
 
     def row(doc: Document, pageId: Long) =
-      Option(doc.selectFirst(s"li.gallerybox[id=$pageId] div.rank-line > .wlx-tile-foot > .wlx-tile-chips"))
+      Option(doc.selectFirst(s".wlx-tile[data-page-id=$pageId] div.rank-line > .wlx-tile-foot > .wlx-tile-chips"))
 
     def chipsOf(doc: Document, pageId: Long) =
       row(doc, pageId).map(_.children.asScala.map(_.outerHtml).toSeq)
@@ -196,7 +201,7 @@ class GalleryByRateViewSpec extends AppSpec {
 
     "link a file's comment chip to its large view at the comments, keeping the list's filter and order" in {
       val doc = page(allList, Seq(grouped(301L, 2, 1), grouped(302L, 0, 1)), Map(301L -> 3))
-      val links = doc.select("li.gallerybox a.wlx-chip-comments").asScala.toSeq
+      val links = doc.select(".wlx-tile a.wlx-chip-comments").asScala.toSeq
       val href = links.map(_.attr("href"))
       (href === Seq(allList.largeUrl(301L) + "#comments")) and
         (href.head must contain("/large/round/")) and (href.head must contain("/user/0/pageid/301")) and
@@ -206,7 +211,7 @@ class GalleryByRateViewSpec extends AppSpec {
         (links.head.select(".visually-hidden").text === "3 comments: open the comments") and
         (links.head.outerHtml === views.html.snippets.commentChip(3, Some(allList.largeUrl(301L) + "#comments"))(
           en).body.trim) and
-        (doc.select("li.gallerybox[id=302] .wlx-chip-comments").size === 0)
+        (doc.select(".wlx-tile[data-page-id=302] .wlx-chip-comments").size === 0)
     }
 
     "show all the jurors' tally first, then the comments, in the thumbnail's chips" in {
@@ -216,11 +221,11 @@ class GalleryByRateViewSpec extends AppSpec {
         (chipsOf(doc, 302L) === Some(Seq(views.html.binaryTally(0, 1, chip = true)(en).body.trim))) and
         // under the thumbnail with the ranking (the maintainer's note of 2026-11-16), after the
         // rank, never on the thumbnail nor in its link
-        (doc.select("li.gallerybox .thumb .wlx-chip").size === 0) and
-        (doc.select("li.gallerybox[id=301] .rank-line").asScala.map(
+        (doc.select(".wlx-tile-link .wlx-chip").size === 0) and
+        (doc.select(".wlx-tile[data-page-id=301] .rank-line").asScala.map(
           _.children.asScala.map(c => c.tagName + "." + c.className).toSeq) ===
           Seq(Seq("b.", "div.wlx-tile-foot"))) and
-        (doc.select("li.gallerybox[id=301] .rank-line .wlx-chip").asScala.filter(
+        (doc.select(".wlx-tile[data-page-id=301] .rank-line .wlx-chip").asScala.filter(
           _.parents.asScala.exists(_.tagName == "a")) must beEmpty)
     }
 
@@ -250,9 +255,10 @@ class GalleryByRateViewSpec extends AppSpec {
         (chipsOf(byTime, 202L) === Some(Seq(chip(views.html.snippets.voteChip(0, Some(None))(en))))) and
         (byTime.select(".wlx-vote-time-line").size === 0) and
         // after the rank and the stars, in their line (the maintainer's note of 2026-11-16)
-        (byTime.select("li.gallerybox[id=201] .rank-line").asScala.map(_.children.asScala.map(_.tagName).toSeq) ===
+        (byTime.select(".wlx-tile[data-page-id=201] .rank-line").asScala.map(
+          _.children.asScala.map(_.tagName).toSeq) ===
           Seq(Seq("b", "span", "div"))) and
-        (byTime.select("li.gallerybox[id=201] .rank-line > span.rate-stars + div.wlx-tile-foot").size === 1) and
+        (byTime.select(".wlx-tile[data-page-id=201] .rank-line > span.rate-stars + div.wlx-tile-foot").size === 1) and
         // the template the juror's stars draw a vote's new time from (tile-votes.js voteChip)
         (byTime.select("template#wlx-chip-vote-template").size === 1) and
         (voted(ListOrder.ByRate).select(".wlx-tile-chips").size === 0) and
@@ -362,8 +368,8 @@ class GalleryByRateViewSpec extends AppSpec {
 
     "keep the static stars and rate in another juror's list of a rated round" in {
       val doc = page(round, asUserId = LargeViewRenders.otherJurorId)
-      doc.select("li.gallerybox .rate-stars i.wlx-star").size === files.size * 5
-      doc.select("li.gallerybox .rate-stars").asScala.map(_.text) === Seq("1", "2", "3", "4")
+      doc.select(".wlx-tile .rate-stars i.wlx-star").size === files.size * 5
+      doc.select(".wlx-tile .rate-stars").asScala.map(_.text) === Seq("1", "2", "3", "4")
     }
   }
 }

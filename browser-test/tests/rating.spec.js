@@ -108,7 +108,7 @@ test.describe('an admin', () => {
       await expect(notice).toHaveAttribute('role', 'status');
       await expect(notice).toContainText('1-5 rating');
       await expect(notice).toContainText('Yes/No');
-      const stars = jurorPage.locator('li.gallerybox').first().locator('.wlx-tile-stars');
+      const stars = jurorPage.locator('.wlx-tile').first().locator('.wlx-tile-stars');
       await expect(stars).toBeVisible();
       await expect(jurorPage.getByRole('button', { name: 'Selected' })).toHaveCount(0);
 
@@ -117,7 +117,7 @@ test.describe('an admin', () => {
       await stars.locator('i.wlx-star').nth(2).click();
       expect((await stored).status()).toBe(200);
       await jurorPage.goto(galleryPath(roundId, juror.id));
-      await expect(jurorPage.locator('li.gallerybox').first().locator('.wlx-tile-stars')).toBeVisible();
+      await expect(jurorPage.locator('.wlx-tile').first().locator('.wlx-tile-stars')).toBeVisible();
       await expect(jurorPage.locator('#rating-changed-notice')).toHaveCount(0);
       expect(dialogs).toHaveLength(1);
     });

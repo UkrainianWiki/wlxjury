@@ -559,7 +559,7 @@ test.describe('the colour sets', { tag: '@J-30' }, () => {
           holder.innerHTML = '<button class="btn btn-primary">Save</button>'
             + '<input class="form-check-input" type="checkbox" checked>'
             + '<ul class="nav nav-pills"><li class="nav-item"><a class="nav-link active" href="#">All</a></li></ul>'
-            + '<ul><li class="wlx-cut-divider">cut</li></ul>';
+            + '<div class="wlx-tiles"><div class="wlx-cut-divider">cut</div></div>';
           document.querySelector('nav.navbar').after(holder);
           const s = (sel) => getComputedStyle(holder.querySelector(sel));
           const out = {

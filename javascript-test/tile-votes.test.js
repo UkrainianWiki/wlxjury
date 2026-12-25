@@ -323,12 +323,13 @@ function byRateList(rates, options = { number: 5, half: false }, times = null, c
             '\n</div></div>' : "";
     };
     const files = rates.map((rate, i) =>
-        '<li class="gallerybox" id="' + (201 + i) + '"><div class="thumb"><a href="/large/round/2/user/1/pageid/' + (201 + i) +
-        '"><img class="cropped" alt="File:Image ' + (201 + i) + '.jpg"></a></div>' +
+        '<div class="wlx-tile wlx-r-130 wlx-cap-5" data-page-id="' + (201 + i) + '" data-file-anchor="' + (201 + i) + '">' +
+        '<a class="wlx-tile-link" href="/large/round/2/user/1/pageid/' + (201 + i) +
+        '"><img alt="File:Image ' + (201 + i) + '.jpg"></a>' +
         '<div class="rank-line wlx-byrate-line"><b>' + (i + 1) + '.</b>' +
         '<span class="rate-stars"><span class="wlx-byrate-stars" data-round-id="2" data-page-id="' + (201 + i) +
         '" data-rate="' + rate + '"><i class="bi bi-star wlx-star"></i></span>' +
-        '<span class="wlx-rate-text">' + rate + '</span></span>' + chips(rate, i) + '</div></li>').join("");
+        '<span class="wlx-rate-text">' + rate + '</span></span>' + chips(rate, i) + '</div></div>').join("");
     document.body.innerHTML =
         (times ? TEMPLATES : '') +
         '<p class="wlx-byrate-hint" hidden>Changed rates are re-sorted when the page is reloaded</p>' +
@@ -336,16 +337,16 @@ function byRateList(rates, options = { number: 5, half: false }, times = null, c
         '" data-stars-half="' + options.half + '" data-changed-title="Rate changed"' +
         (options.criterion ? ' data-stars-criterion="' + options.criterion + '"' : '') +
         (times ? ' data-vote-times="true"' : '') + '>' +
-        '<ul class="gallery">' + files + '</ul></div>';
+        '<div class="wlx-tiles">' + files + '</div></div>';
     addListStars(document.querySelector("[data-stars-number]"));
-    return Array.from(document.querySelectorAll("li.gallerybox"));
+    return Array.from(document.querySelectorAll(".wlx-tile"));
 }
 
 const hint = () => document.querySelector(".wlx-byrate-hint");
 const listStars = box => box.querySelector(".wlx-tile-stars");
 const rateText = box => box.querySelector(".wlx-rate-text").textContent;
-const order = () => Array.from(document.querySelectorAll("li.gallerybox"))
-    .map(b => b.id + ":" + b.querySelector(".rank-line b").textContent);
+const order = () => Array.from(document.querySelectorAll(".wlx-tile"))
+    .map(b => b.dataset.pageId + ":" + b.querySelector(".rank-line b").textContent);
 
 describe("the juror's by-rate list", () => {
 

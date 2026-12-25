@@ -81,7 +81,7 @@ class HeadingsViewSpec extends AppSpec {
       (h1s(byRate) must_== Seq("visually-hidden" -> "byrate")) and
         (h1s(gallery) must_== Seq("visually-hidden" -> "gallery")) and
         // where byRateAt's #pageId scrolls: the tile itself
-        (doc.select("li.gallerybox").asScala.map(_.id) must_== files.map(_.pageId.toString))
+        (doc.select(".wlx-tile").asScala.map(_.attr("data-page-id")) must_== files.map(_.pageId.toString))
     }
 
     "have a hidden h1 in the large views" in {
