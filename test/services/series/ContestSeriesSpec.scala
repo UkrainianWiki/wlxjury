@@ -21,6 +21,9 @@ import scala.util.Try
   */
 class ContestSeriesSpec extends DbSpec {
 
+  /** A limit of [[ContestChangeJdbc.recentBatches]] above every batch a fork holds. */
+  private val AllBatches = 100000
+
   private def root: User = TestData.createRoot()
 
   private def contest(name: String, year: Int, country: String): ContestJury =
@@ -231,13 +234,15 @@ class ContestSeriesSpec extends DbSpec {
         actor.getId)
       batch must beRight
       val id = batch.toOption.get
-      val armenia = SeriesJdbc.findAll().find(_.name == armeniaName).get
+      // the batch's new series, by its name (its own: Unique), not every series (testing practices §2.1a)
+      val armenia = SeriesJdbc.liveByName(armeniaName).get
       armenia.campaign must beSome("wlm-am")
       reload(m25).seriesId must beSome(armenia.id)
       reload(e25).seriesId must beSome(existing)
       ContestChangeJdbc.findByBatch(id).count(_.kind == ContestChangeJdbc.SeriesAssigned) === 3
-      // the newest batch: other examples' batches are older (testing practices §2.1a)
-      ContestChangeJdbc.recentBatches(5).filter(_.id == id).map(b => (b.id, b.contests, b.undoneBy)) ===
+      // the example's batch among the recent ones, which other specs in flight may add after it: a limit above every
+      // batch the fork holds, the example's read by its id (testing practices §2.1a)
+      ContestChangeJdbc.recentBatches(AllBatches).filter(_.id == id).map(b => (b.id, b.contests, b.undoneBy)) ===
         Seq((id, 3, None))
 
       // m24 moved since: the undo leaves it
@@ -246,7 +251,7 @@ class ContestSeriesSpec extends DbSpec {
       undone.map { case (u, l) => (u.sorted, l) } === Right((Seq(e25.getId, m25.getId).sorted, Seq(m24.getId)))
       reload(e25).seriesId must beNone
       reload(m25).seriesId must beNone
-      ContestChangeJdbc.recentBatches(5).find(_.id == id).flatMap(_.undoneBy) must beSome
+      ContestChangeJdbc.recentBatches(AllBatches).find(_.id == id).flatMap(_.undoneBy) must beSome
       ContestSeries.undoBatch(id, actor.getId) === Left("series.batch.undone.already")
     }
 
@@ -267,8 +272,8 @@ class ContestSeriesSpec extends DbSpec {
         ),
         actor.getId) === Left(("series.year.taken", Some(b.getId)))
       reload(a).seriesId must beNone
-      // the batch's new series rolled back with it
-      SeriesJdbc.findAll().map(_.name) must not(contain(newName))
+      // the batch's new series rolled back with it: none of its name, live or retired
+      sql"SELECT COUNT(*) FROM series WHERE name = $newName".map(_.int(1)).single() must beSome(0)
     }
   }
 

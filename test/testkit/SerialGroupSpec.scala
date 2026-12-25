@@ -84,6 +84,7 @@ class SerialGroupSpec extends Specification {
         (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
         (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must
           contain(Facility.CleansEachExample.label)) and
+        (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must contain(Facility.WholeTable.label)) and
         (scan.facilities("controllers.account.signin.SessionsSpec").keySet must contain(
           Facility.EveryThreadLog.label)) and
         (scan.facilities("controllers.round.list.RoundsRowSpec").keySet must contain(
@@ -122,7 +123,10 @@ class SerialGroupSpec extends Specification {
         // a munit suite's own reason (no munit suite of the group has one now), and the mixin's forwarder to the
         // trait's default, which is none
         (found(classOf[SerialGroupProbes.MunitCleansEachTest]) must_== Set(Facility.CleansEachExample.label)) and
-        (found(classOf[SerialGroupProbes.MunitWithoutReason]) must beEmpty)
+        (found(classOf[SerialGroupProbes.MunitWithoutReason]) must beEmpty) and
+        (found(classOf[SerialGroupProbes.ReadsWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsListOfWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsOwnRows]) must beEmpty)
     }
   }
 }
@@ -323,9 +327,25 @@ object SerialGroupSpec {
       case Call("controllers/FormFileParser", "inFlight", _) => true
     }
 
+    /** A mapper's read of its whole table, every row mapped: a CRUD mapper's `findAll` (`Round`, `ImageJdbc`, …) and
+      * the app's other `findAll()`s of a list (`SeriesJdbc`, `CommentJdbc`). Another spec's rows are in it, and one
+      * its mapper can't read (a vote without a page id, an image without a width, a round without a contest) fails
+      * it: a spec beside others reads its own rows by their ids (`findAllBy`), and an example on the whole table is in
+      * a small serial spec (`FindAllFreshTableSpec`; testing practices §2.1a). A `findAll` of given keys
+      * (`ScreenProfileJdbc`'s, a map) is not a hit.
+      */
+    val WholeTable = refs("reads a whole table, every row mapped (a mapper's findAll()): read the example's rows") {
+      case Call(o, "findAll", desc) =>
+        (o.startsWith("db/scalikejdbc/") || o.startsWith("org/intracer/wmua/")) &&
+          Seq("()", "(Lscalikejdbc/DBSession;)", "(Lscala/collection/immutable/Seq;Lscalikejdbc/DBSession;)")
+            .exists(desc.startsWith) &&
+          Seq(")Lscala/collection/immutable/List;", ")Lscala/collection/immutable/Seq;").exists(desc.endsWith)
+    }
+
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging, ParserPermits)
+        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging, ParserPermits,
+        WholeTable)
 
     /** What a spec does only on the database: in a spec that never reaches it, DDL text is a parser's input, and
       * threads of its own wait on nothing another spec holds (its files, ports and executors are its own).

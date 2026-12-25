@@ -9,8 +9,9 @@ import scalikejdbc._
 import testkit.TestData
 import testkit.Unique
 
-/** Contests through `contestDao`. Its `findAll()` reads every contest, beside the other tests' contests: a test reads
-  * its own (by its id, or the names of its own), in their order (on a fresh table: [[FindAllFreshTableSpec]]).
+/** Contests through `contestDao`, beside the other tests' contests: a test reads its own, by its id or the names of
+  * its own (`findAllBy`, in `findAll()`'s order), never every contest filtered after (testing practices §2.1a);
+  * `findAll()` itself on a fresh table: [[FindAllFreshTableSpec]].
   */
 class ContestSpec extends FunSuite with AutoRollbackMunitDb {
 
@@ -33,7 +34,7 @@ class ContestSpec extends FunSuite with AutoRollbackMunitDb {
 
     assertEquals(contestDao.findById(contest.getId), Some(contest))
 
-    assertEquals(contestDao.findAll().filter(_.id == contest.id), List(contest))
+    assertEquals(contestDao.findAllBy(sqls.eq(contestDao.defaultAlias.id, contest.getId)), List(contest))
   }
 
   dbTest("a contest's JSON and writes carry no current round (the contest's open rounds are the Round queries')") {
@@ -88,6 +89,7 @@ class ContestSpec extends FunSuite with AutoRollbackMunitDb {
     )
     TestData.insertContests(contests)
 
-    assertEquals(contestDao.findAll().filter(c => Set(wle, wlm)(c.name)).map(_.copy(id = None)), contests)
+    assertEquals(contestDao.findAllBy(sqls.in(contestDao.defaultAlias.name, Seq(wle, wlm))).map(_.copy(id = None)),
+      contests)
   }
 }
