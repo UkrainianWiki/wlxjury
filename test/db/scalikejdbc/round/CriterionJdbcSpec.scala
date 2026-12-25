@@ -30,7 +30,8 @@ class CriterionJdbcSpec extends ScopedRollbackDbSpec {
 
     "have the criteria V83 ships, under their ids, with their keys" in new AutoRollbackDb {
       // the first rows: the criteria other specs commit (`RoundCriteriaSpec`, `RoundRulesPageSpec`,
-      // `CriteriaResultsPageSpec`, `LargeImageSpec`, not serial) stay until the fork's next cleanup, above the shipped ids
+      // `CriteriaResultsPageSpec`, `LargeImageSpec`, not serial) stay until the fork's next cleanup, above the
+      // shipped ids
       CriterionJdbc.all().map(c => c.id -> c.messageKey).take(Criterion.Shipped.size) === Criterion.Shipped
       CriterionJdbc.findById(6).map(_.fallbackName) must beSome("Технічна якість")
       CriterionJdbc.existing(Seq(6L, 7L, 12345L)) === Set(6L, 7L)
