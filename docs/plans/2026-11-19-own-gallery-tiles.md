@@ -471,7 +471,8 @@ Sketch of a tile (attribute order and class names are for the PR):
   `snippets.commentChip`, `binaryTally(…, chip = true)`). `tile-votes.js` only updates them
   after a vote.
 - **`width`/`height`** are the displayed size at the base row height (200 px × aspect ratio),
-  or the file's own size for a file less than 200 px high (`wlx-tile-small`, §3.2). A file with
+  or the file's own size for a file less than 247 px high (`wlx-tile-small`, §3.2; 200 before
+  G-1b's review). A file with
   no stored size gets 4:3, as P6 does.
 - **The ratio class** `wlx-r-NNN` (§3.2) is computed by the server from the stored size.
 - **No `id` equal to the page id** on any element (`tile-title-<id>` is prefixed). The tile
@@ -518,9 +519,12 @@ in steps of 0.05, from 0.30 to 4.00 (75 classes, written once in `main.css`, for
 - **Never enlarged:**
   - `sizes` (§3.4) is the widest the image can be shown, the file's exact aspect × 247. Since
     the class rounds the ratio down, the tile is never wider than that.
-  - **A file smaller than the row** (less than 200 px high) gets `wlx-tile-small`. Its `width`
-    and `height` attributes are the file's own size, and the image is shown at that size,
-    centred in its tile with grey around it, never larger than the file itself.
+  - **A file smaller than the row** (less than 247 px high, the tallest row, as built in G-1b:
+    #615's review found a 400 × 200 file enlarged to 494 × 247 in a full row when only files
+    under 200 px were small) gets `wlx-tile-small`. Its `width` and `height` attributes are the
+    file's own size, and the image is shown at that size at most, smaller in a lower row,
+    centred in its box (the tile's link, `aspect-ratio: var(--r)`) with grey around it, never
+    larger than the file itself.
   - **A panorama wider than the page** shrinks to the page width, smaller, never larger.
 - **Why 247:**
   - The common 4:3 file is then at most 329 px wide, so at 1x it lands on Wikimedia's 330 px
@@ -603,9 +607,21 @@ exception is the proxy's redirect above.
 - **In both schemes:**
   - Only widths below the file's own are listed.
   - A file narrower than the smallest candidate keeps today's `src` (the file itself) and no
-    `srcset`.
+    `srcset`; so does one where no listed width reaches `sizes` (as built in G-1b, from #615's
+    review: a 300 × 150 file in the standard scheme listed only 250w, which the browser enlarged
+    to 300).
   - A file of unknown width (0) gets `src` only, with no `srcset` or `sizes`, as
     `Global.resizeTo` gives it now.
+  - **The file itself as the widest candidate** (as built in G-1b, from #615's review), at its own
+    width: where the file is narrower than the scheme's narrowest width of at least twice `sizes`,
+    a DPR-2 screen would otherwise take a thumbnail narrower than it needs and enlarge it (a 400 ×
+    300 file: 333w, or 250w and 330w, for a 329 px tile), where the old 1.5x/2x `srcset` took the
+    file. Never for a file only thumbnails show (`thumbnailOnly`), and never wider than that width
+    (`Global.ownCandidate`). Nothing above forbade it: the rule "below the file's own" is about the
+    thumbnails, and a file narrower than the smallest candidate has the file as its `src` already.
+  - A file with a width but no height (`LocalImageCacheService.servedWidths` lists such files) has
+    the unknown size's 4:3 tile and fits its image into the 300 × 250 gallery box, whose widths the
+    server serves for it, instead of asking for its full width (from #615's review).
 
 **`sizes` = exactly `ImageUtil.resizeTo(width, height, 247)` px**, the widest the image can be
 shown (§3.2). For a `wlx-tile-small` file, `sizes` is the file's own width. The browser divides
@@ -613,32 +629,29 @@ each candidate's width by `sizes` to get its density, but **the engines choose d
 
 - **Firefox** takes the candidate with the smallest density at least the screen's pixel ratio
   (DPR), or the widest there is.
-- **Chromium** does the same at DPR 1. Above it, it takes the next lower candidate when the DPR
-  is below the geometric mean of the two densities around it, √(lower × upper). That saves
-  bytes and accepts a slightly soft image.
-- **WebKit** is not known here; G-0 (e) measures all three, and the browser tests then assert
-  each engine's own choice.
-- **Measured (§9.5):** Chromium 156 chose as Firefox 157 did in every case, without the
-  geometric-mean step, so the soft DPR-2 tiles below did not occur. WebKit was not measured.
+- **Chromium** was expected, from its source, to take the next lower candidate above DPR 1 when the DPR is below
+  the geometric mean of the two densities around it. **Measured (§9.5): it doesn't.** Chromium 156 chose as
+  Firefox 157 did in all 56 cases, so the soft DPR-2 tiles once expected here (a 4:3 file's 500w, a 3:4 file's
+  330w) don't occur (Q12 moot, §9.8; corrected in G-1b). The browser tests assert this one rule in both
+  engines (`gallery-tiles.spec.js`).
+- **WebKit** was not measured (§9.8 item 6); its browser test asserts the same rule, and fails if WebKit
+  differs.
 
-**4:3 file, `sizes` = 329:**
+**4:3 file, `sizes` = 329** (both engines):
 
-| Screen | Current scheme (all engines) | Standard, Firefox | Standard, Chromium |
-|---|---|---|---|
-| DPR 1 (needs 329) | 333w (1.01x) | 330w (1.003x) | 330w (1.003x) |
-| DPR 1.5 (494) | 500w (1.52x) | 500w (1.52x) | 500w (1.52x) |
-| DPR 2 (658) | 666w (2.02x) | 960w (2.92x) | **500w (1.52x)**: 2 < √(1.52 × 2.92) = 2.11 |
-| Phone, DPR 3 (987) | 666w, the widest (2.02x) | 960w, the widest (2.92x) | 960w, the widest (2.92x) |
+| Screen | Current scheme | Standard scheme |
+|---|---|---|
+| DPR 1 (needs 329) | 333w (1.01x) | 330w (1.003x) |
+| DPR 1.5 (494) | 500w (1.52x) | 500w (1.52x) |
+| DPR 2 (658) | 666w (2.02x) | 960w (2.92x) |
+| Phone, DPR 3 (987) | 666w, the widest (2.02x) | 960w, the widest (2.92x) |
 
-**3:4 file, `sizes` = 185**, standard scheme at DPR 2: Firefox takes 500w (2.70x), Chromium
-**330w (1.78x)** (2 < √(1.78 × 2.70) = 2.19).
+**3:4 file, `sizes` = 185**, standard scheme at DPR 2: 500w (2.70x).
 
-**The trade-off (Q12, decided: accept).** In the standard scheme, Chromium (most users) shows
-DPR-2 tiles slightly soft (1.5–1.8x), because no standard width lies between 500 and 960. The
-maintainer accepts this; it is revisited after G-0 (e)'s measurements. The alternative, leaving
-500 out of the tiles' `srcset` so that DPR 1.5 and 2 take 960 in every engine (sharper, about
-twice the bytes), stays available. The current scheme has no such gap: its widths sit at 1x,
-1.5x and 2x.
+**The trade-off (Q12): moot.** It was that Chromium would show DPR-2 tiles in the standard scheme slightly soft,
+since no standard width lies between 500 and 960. The engines take the next wider one instead; what remains is
+the standard scheme's overshoot (below, and §9.5's bytes per screen). The current scheme's widths sit at 1x, 1.5x
+and 2x.
 
 **Clean densities in the current scheme.** Its widths come out just above 1x, 1.5x and 2x for
 every aspect ratio, because `trunc(a × 250) ≥ trunc(a × 247)`, and so on. A rounded-up `sizes`
@@ -669,8 +682,10 @@ never fetched from Wikimedia (Q7).
 - **The deleted mark** links to the file's Commons page, to see why it was deleted, and a second
   link, "Request undeletion", leads to Commons:Undeletion requests (Q7).
 
-**The comments report's thumbnails** (§3.11) use the same image partial with their 300 × 250 box,
-`sizes` = `ImageUtil.resizeTo(width, height, 300, 250)`:
+**The comments report's thumbnails** (§3.11) use the same image partial with their 300 × 250 box's
+widths; `sizes` follows main.css: at most 200 × 200 px beside the text, and on a phone (below 576 px)
+the column's width at most 240 px high, `(max-width: 575.98px) 320px, 200px` for a 4:3 file (`100vw`
+for one as wide as a phone's window; as built in G-1b, from #615's review: it was 300 px):
 
 - **current scheme:** the box's cached widths at 1x, 1.5x and 2x;
 - **standard scheme:** 250/330/500/960.
@@ -1313,7 +1328,7 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 |---|---|---|
 | **G-0** | **Measure first, no product code.** On the fixture server (38k-file Gatling fixture DB), with Playwright's network log and traces, in Chromium, Firefox and WebKit, for the binary gallery, a by-rate list and contest files, at DPR 1, 2 and a phone viewport at DPR 3: <br>(a) does the hidden lightbox fetch large images; <br>(b) are both the hidden `srcset` image and the tile's `src` fetched (the binary gallery only: the contest files' `<img>` has no `srcset`); <br>(c) time to first tile and to all tiles, cold and warm cache, and a **cold, fast scroll** (proxy misses, 429s, stalled tiles); <br>(d) bytes per page; <br>(e) which candidate each engine takes at 100 %, 150 % and 200 % zoom, and bytes per chunk of about one screen (24 tiles), in the current and the standard widths (the latter fetched through the proxy at those widths); <br>(f) disk and download count for the standard set (250/330/500, and 960 as it is requested) against the current set, and the switch's number of files without a wide-enough source on the fixture; <br>(g) the Continuous cap: 100, 250, 500, 1,000 and 2,000 tiles, memory, scroll smoothness and vote response, in Chromium and Firefox, with a modest-laptop and a phone profile. <br>Results go into this plan as a "Measured" section. **Done 2026-12-23: §9** (WebKit not measured). | S (2 days) |
 | **G-1a** | **Built as six PRs (2026-12-24), merged in this order:** (1) `gallery-sizes-serve`, done in #591: the standard widths served beside the legacy ones, any width on disk served first, the miss rule, `localSourceFile` from either scheme, the scheme filled when asked for; (2) `gallery-sizes-schemes`, done in #594: the migration, `ContestJuryJdbc.thumbSizes` and its cache, the pages' thumbnails and the large views' strips per scheme (all but the round-source preview's 120-high thumbnails, an admin's page, which stay legacy), "Download images locally" at the contest's scheme; (3) `gallery-sizes-cleanup`, done in #593: cleanup v2 and its walk timed; (4) `gallery-sizes-deleted`, done in #597: deleted files' widths and `largestCached*` from their directory, **and the round lists' deleted files** (from #594's review, a must-fix before (5)): the binary gallery, by-rate lists, the comments report and the large view's strip (`gallery.scala.html`, `galleryByRate`, `commentsReport`, `large/thumbsBar`) give a file deleted on Commons the contest's scheme; they take the legacy scheme; the image proxy serves a deleted file from its disk alone (`serveDeleted`): a width on disk as it is, else scaled from the narrowest wider width on disk of either scheme, else redirected to the widest on disk, never asking Wikimedia (from #597's review: a file cached only at the standard widths, all narrower than a legacy width asked for, was 404) (contest files and Matching files, which list deleted files, ask for the widths on disk narrower than the file); (5) `gallery-sizes-switch`, done in #601: "Switch back to legacy sizes" (C4: no job; refused while a switch runs), and the switch job (`contest_thumb_switch`, `ThumbSwitchHandler`, 50 files a step by page id, flipping after its last) and its page with the counts (`ThumbSwitchService.cost`, from the registry: files to fill, downloads, bytes at 0.25 B/px), its flip the first caller of `setThumbSizes` outside the tests, which drops the cached scheme after its commit (`ctx.afterCommit(ContestThumbSizes.invalidate)`, db practices §3.4), after (3) and (4), so that no cleanup deletes a switched contest's files and a deleted file cached only in the standard scheme still shows; (6) the screen profile and the paced prefetch, as two PRs: (6a) `gallery-sizes-profile`, **done in #604**: the profile table (V128), its POST, the account's own row only, and `screen-profile.js` on a juror's own gallery and by-rate list (the density class 1 up to a pixel ratio of 1.5, 2 up to 2, 3 above; the width bucket, which doesn't turn with the screen: phone when its narrower side is under 768 CSS px, else laptop when its wider side is under 1600, else large), posted only when it differs from the stored one; a retirement, and so an account join for the joined account, deletes the account's row; (6b) `gallery-sizes-prefetch`, **done in #607**: the paced prefetch as `job` rows (`thumb_prefetch`, `ThumbPrefetchHandler`, one per round at a time, under the round's key, a request while it runs marking it to cover the round again at its end; 50 of the round's files a step by `round_image`'s key, those given to its jurors who can vote there now and not deleted on Commons, a round no longer open skipped, at the widths their density classes need: the standard set at 1x, with 960 from a pixel ratio above 1.5, and 1280 for a panorama at any ratio; density 2 and 3 alike; the width bucket changes nothing), queued by the jobs that give jurors files as they end (`round_distribution`'s end, which a `round_membership` apply's distribution reaches too; `round_rebalance`'s add, also after a Retry that gave again from the start, reassign and raise of the jurors per file), when one of them has a profile, in a contest at the standard sizes, by a juror's first profile or one of other widths (their open rounds there), and by a switch to the standard sizes as its flip's follow-up (the contest's open rounds, under the contest's key); a requalify, `DeletedFiles.restoreVotes` and an account join are not hooked (§3.5: a miss fills them); #601's fill generalised (`LocalImageCacheService.fill`) and one fill lane for the switch's and the prefetch's fills, so they download at most `rate-per-second` together, a step's wait for the lane not counted in its 10 minutes, six such waits in a row failing the job (§3.5, with the re-review's accepted limits); the rate limit's older gaps (`runDownload` and gallery misses off the lane, 429 retries and re-downloads past the throttle) go to the Q24 queue's PR (§9.8), **Done 2026-12-24 in #611** (one gate for every download, §9.8 item 2). Follow-up for a later G-1a PR (from #591's review): `fetchAndCacheAll` decodes a cached source (`ImageIO.read`) on the caller's thread, Play's default execution context, as before but now more often (either scheme's source); the decode moves into the future. **Done 2026-12-24 in #611** (the Q24 queue's PR): a miss decodes and scales its source, cached or downloaded, on a pool of its own (`wlxjury.thumbs.decoders`, 4 threads), a source decoded and scaled in one task, so the misses hold at most four decoded sources at once (about 192 MB; a sharer that joins a download already decoded is the rare exception); it answers once its requested size is encoded, its other sizes encoded and written as tasks of their own on the pool, each holding only its scaled image; a miss with nothing cached goes straight to the gate; `scaledFromDisk` runs on the pool too. <br>**Two size schemes, server side** (§3.5): migration (the next free number at merge, reserved in the roadmap) and `ContestJuryJdbc.thumbSizes` with its per-contest cache (no change to the `ContestJury` case class); `servedWidths` union, and any width on disk served first; a miss fills the file's current set first, else the standard set; `localSourceFile` from any cached width ≥ the target; "Download images locally" (contest or round) never switches: it fills missing files at the contest's current sizes (Q8); the separate admin button "Switch to standard sizes" scales from cached images and downloads only the files without a wide-enough source, requests the standard set explicitly and flips the contest on completion, with the counts on the button (Q8, Q9); 960 and 1280 px files stored on demand, with the screen profile table and the distribution job's paced prefetch (Q11, §3.5); new contests still `legacy` (Q10); cleanup v2 (marker, deleted files first or nothing, aspect-only rule, the widest file kept); deleted files' widths and `largestCached*` from their directory, moved to `LocalImageCacheService`; the large view's thumbnail bar per scheme (`/thumb_urls` was removed in #303). The tile pages keep their markup; their `src` follows the scheme. | L (7–8 days) |
-| **G-1b** | **The shared tile, first on by-rate** (the rated galleries and every by-rate list, already server-rendered): `snippets/galleryTile` and `galleryTiles` with `TileOptions`; the ratio classes and `wlx-tile-small`; the caption (rank line) moved in unchanged; the `rows` layout with the caption minimum width; `gallery-tiles.js` (failed box) and the shared CSS; `srcset`/`sizes` per scheme; lazy loading; `addListStars` on `.wlx-tile`; the one-criterion round's stars kept in the tile, the round menu's criterion name and the name above the list removed (§3.1); the cut divider kept (§1.6); the script's screen-profile report. The comments report gets the shared image partial. Unite Gallery is untouched. | M–L (3–4 days) |
+| **G-1b** | **Built as two PRs (2026-12-25):** (1) `gallery-shared-tile`, **done 2026-12-25 in #615**: the tile (`snippets/galleryTile`, `galleryTiles`, `views.TileOptions`, `views.TileImage`), its rows and caption widths (`wlx-cap-0` 8.5rem, measured), `gallery-tiles.js`, `srcset`/`sizes` per scheme, the first 8 tiles eager, the cut divider, the comments report's image partial; bytes after it in §9.4; (2) `gallery-one-criterion`: the criterion's name in the round menu, the name above the list removed (§3.1). <br>**The shared tile, first on by-rate** (the rated galleries and every by-rate list, already server-rendered): `snippets/galleryTile` and `galleryTiles` with `TileOptions`; the ratio classes and `wlx-tile-small`; the caption (rank line) moved in unchanged; the `rows` layout with the caption minimum width; `gallery-tiles.js` (failed box) and the shared CSS; `srcset`/`sizes` per scheme; lazy loading; `addListStars` on `.wlx-tile`; the one-criterion round's stars kept in the tile, the round menu's criterion name and the name above the list removed (§3.1); the cut divider kept (§1.6); the script's screen-profile report. The comments report gets the shared image partial. Unite Gallery is untouched. | M–L (3–4 days) |
 | **G-2** | **Contest files and round review (Matching files' In and Deleted tabs) on the shared tile** (`votes = none`): deleted badge with the "Request undeletion" link, COI text. Unite Gallery leaves these pages. | M (2 days) |
 | **G-3** | **Binary galleries on the shared tile** (`thumbs`, tally, chips overlay, read-only vote mark): `tile-votes.js` from items to elements with a delegated listener; `voting.spec.js` reworked; screenshots redone; mock-ups of bigger Yes/No vote areas on tiles (Q17; not decided beyond the mock-ups). Unite Gallery is no longer used. **New contests are created as `standard` from here on** (Q10). | M–L (3–4 days, mock-ups included) |
 | **G-4** | **Last-viewed mark added to `file-anchor.js`** (Q26), one shared script for every tile gallery and the comments report (Q19): the script also scrolls on `back_forward` where the page set `scrollRestoration = 'manual'`, never on reload (§3.7); its header comment is updated (it now says lists without such elements, the tiles, open at the top); tiles keep `data-file-anchor`, and the script scrolls only once the target tile is rendered, which matters in Continuous; the comments report's `id="@pageId"` becomes `data-page-id`. No jump button. | S (1 day) |
@@ -1376,7 +1391,7 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 - **New `GalleryTileViewSpec`** (the partial, for each set of options):
   - The link's `href` is `largeUrl`; `alt` is the title escaped once ("Video:" for a video).
   - The `img` has `width`/`height`, `loading`, `decoding` and `sizes` =
-    `ImageUtil.resizeTo(w, h, 247)`. A file less than 200 px high has `wlx-tile-small`, its
+    `ImageUtil.resizeTo(w, h, 247)`. A file less than 247 px high has `wlx-tile-small`, its
     own `width`/`height`, and `sizes` = its width.
   - **The ratio class** is the file's ratio rounded **down** to 0.05, clamped to 0.30–4.00. So
     the tile is never proportionally wider than the file, and `sizes` ≥ the tile's widest.
@@ -1583,15 +1598,16 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
     the fragment does not scroll;
   - `scrollY` stays 0 on a plain load;
   - with JS disabled, the tiles and the "Next files" link work.
-- **Sharpness, per engine, for both schemes** (each engine's expectation fixed from G-0 (e)):
-  - **current scheme, every engine:** DPR 1 takes the `resizeTo(250)` width, DPR 1.5 the
-    `resizeTo(375)` width, DPR 2 the `resizeTo(500)` width (`currentSrc`);
-  - **standard scheme, Firefox:** the smallest density ≥ DPR (4:3 at DPR 2: 960w);
-  - **standard scheme, Chromium:** the geometric-mean rule (4:3 at DPR 2: 500w; 3:4: 330w);
-    or, if Q12 leaves 500 out, 960w;
-  - **WebKit:** what G-0 (e) recorded;
+- **Sharpness, per engine, for both schemes** (the expectation fixed from G-0 (e), §9.5: Chromium and Firefox
+  alike; corrected in G-1b):
+  - **every engine, either scheme:** the narrowest candidate whose width reaches `sizes` × DPR, else the widest
+    (`currentSrc`); in the current scheme DPR 1 takes the `resizeTo(250)` width, DPR 1.5 the `resizeTo(375)` width,
+    DPR 2 the `resizeTo(500)` width; in the standard scheme a 4:3 file at DPR 2 takes 960w;
+  - **WebKit:** not measured (§9.8 item 6); asserted to the same rule;
+  - **as built in G-1b** (`gallery-tiles.spec.js`): the rule at DPR 1 and 2 on the fixture's by-rate list, in the
+    current scheme (the fixture's); the standard scheme's candidates are checked as values (`TileImageSpec`);
   - a panorama (5:1) at DPR 1 takes a candidate at least as wide as it is shown (1280w);
-  - a file less than 200 px high is shown at its own size;
+  - a file less than 247 px high is shown at most at its own size;
   - only proxy URLs appear;
   - with three files, the row is 200 px high, not stretched;
   - at DPR 1, no image is shown wider than its `currentSrc`'s natural width. At DPR 2 that
@@ -2053,6 +2069,30 @@ One list page of 15 files, warm (the browser's cache empty). "Lightbox" is the d
   the 2x width once.
 - The binary gallery at DPR 2 pays a similar amount of tile bytes (977 KB), but for blurry tiles
   (§9.2), plus the lightbox.
+
+**After G-1b (2026-12-25), the by-rate list.** A juror's own list of the rated round, one page of
+15 files (pages 30–35, one per engine and profile, so each cold visit meets files no earlier run
+cached), on the fixture server with live thumbnails and an empty thumbnail cache, measured on
+master just before G-1b and then on G-1b's branch (`measure/gallery.mjs pages --pages byrate
+--first-page 30`); one run each, proxy bytes, warm:
+
+| Engine | DPR 1 before → after | DPR 2 before → after | Phone DPR 3 before → after |
+|---|---|---|---|
+| Chromium | 220 → 274 KB | 777 → 1,012 KB | 878 → 873 KB |
+| Firefox | 192 → 269 KB | 966 → 1,502 KB | 549 → 832 KB |
+
+- The landscape tiles are larger: a row of whole images is 200–247 px high, so `sizes` is the
+  image's width at 247 px, 329 px for 4:3 where the old 300×250 box showed it 300 wide (about a
+  fifth more area); a 3:4 portrait's stays about the same (185 px against 187). At DPR 1 that is
+  a quarter to two fifths more bytes.
+- At DPR 2 both engines take the candidate of at least twice `sizes` (§9.5's rule), about 666 px
+  for a 4:3 file where the old list's widest was 600. Firefox asked for 30 thumbnails for the 15
+  files at DPR 2 before and after, and on the phone 20 before and 23 after (Chromium, warm: 15
+  and 15, 30 and 28); why it asks for more than one a file was not looked into here.
+- The time until every tile in the window had loaded (`allTilesMs`: all 15 on a desktop, 2 or 3
+  on the phone; the script doesn't scroll), cold, fell from 14–28 s to 1–6 s in both engines. One
+  run each, against Wikimedia's answers of the moment, so not a figure; not looked into here.
+- Firefox's 3 failed requests, before and after, are its 3 direct `upload.wikimedia.org` requests.
 
 ### 9.5 (e) Which candidate each engine takes, and bytes per screen
 

@@ -5,8 +5,9 @@
 //   - from the first file, in the by-rate gallery, the comments report and the tiles: the page at
 //     its top, the navbar in view;
 //   - from a file several rows down in the by-rate gallery: that file in view;
-//   - the cause, kept as a check: the old #<pageId> fragment jumps the by-rate gallery's first file
-//     to the top edge (its tile's id), the new one doesn't.
+//   - the cause, kept as a check: the old #<pageId> fragment, which jumped the by-rate gallery's first
+//     file to the top edge (its tile's id), has no target since the shared tile (G-1b), so it opens the
+//     list at its top, as the new one does.
 //   - the same in the comments report, a row further down, its title in view;
 // As an organizer, all the jurors' votes (user 0), read-only; the comments report as root, in
 // lib/server.js anchorRound, a round of one juror in a contest of its own, whose files get this
@@ -97,14 +98,14 @@ test('Back from a file several rows down in the by-rate gallery shows that file'
     const context = await contextAs('organizer', { viewport: { width: 1366, height: 500 } });
     const page = await context.newPage();
     await page.goto(`/byrate/round/${fixture.roundRatingId}/user/0/page/1`);
-    const tile = page.locator('li[data-file-anchor]').last();
+    const tile = page.locator('.wlx-tile[data-file-anchor]').last();
     await expect(tile).not.toBeInViewport();
     const pageId = await tile.getAttribute('data-file-anchor');
     const largeHref = await tile.locator('a[href*="/large/"]').first().getAttribute('href');
     await backFrom(page, largeHref, 'back');
     expect(new URL(page.url()).hash).toBe(`#file-${pageId}`);
     await settledScrollY(page);
-    const file = page.locator(`li[data-file-anchor="${pageId}"]`);
+    const file = page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`);
     expect(await wholeInWindow(file), 'the file in the window once the page has loaded').toBe(true);
     await expect(file).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
@@ -134,27 +135,21 @@ test('Back from a row further down in the comments report shows that row, its ti
     await context.close();
   });
 
-test('the cause: the old #<pageId> fragment jumps the first file to the top edge, #file-<pageId> does not',
+test('an old #<pageId> fragment has no target (no tile has a page id as its id): the list opens at its top, as #file-<pageId> of its first file does',
   { tag: '@O-02' }, async ({ contextAs, fixture }) => {
+    // the old fragment jumped the file to the top edge, under the bar (#file-<pageId> replaced it); since the
+    // shared tile (G-1b) no element has the page id as its id, so a bookmark of it opens the list at its top
     const context = await contextAs('organizer');
     const page = await context.newPage();
     const list = `/byrate/round/${fixture.roundRatingId}/user/0/page/1`;
     await page.goto(list);
-    const pageId = await page.locator('li[data-file-anchor]').first().getAttribute('data-file-anchor');
-    await page.goto('about:blank');
-    await page.goto(`${list}#${pageId}`);
-    // the old fragment's jump: the by-rate gallery's bar is sticky now (the sticky top bar,
-    // topbar.spec.js) and the root's scroll-padding-top its height, so the browser puts the file
-    // below the bar, never under it
-    await settledScrollY(page);
-    const nav = page.locator('nav.navbar').first();
-    await expect(nav).toBeInViewport({ ratio: 1 });
-    const file = page.locator(`li[data-file-anchor="${pageId}"]`);
-    const [n, f] = [await nav.boundingBox(), await file.boundingBox()];
-    expect(f.y, "the old fragment's file below the bar").toBeGreaterThanOrEqual(n.y + n.height - 1);
-    await page.goto('about:blank');
-    await page.goto(`${list}#file-${pageId}`);
-    expect(await settledScrollY(page)).toBe(0);
-    await expect(page.locator('nav.navbar').first()).toBeInViewport({ ratio: 1 });
+    const pageId = await page.locator('.wlx-tile[data-file-anchor]').first().getAttribute('data-file-anchor');
+    await expect(page.locator(`[id="${pageId}"]`)).toHaveCount(0);
+    for (const fragment of [`#${pageId}`, `#file-${pageId}`]) {
+      await page.goto('about:blank');
+      await page.goto(`${list}${fragment}`);
+      expect(await settledScrollY(page), `${fragment}: at the top`).toBe(0);
+      await expect(page.locator('nav.navbar').first()).toBeInViewport({ ratio: 1 });
+    }
     await context.close();
   });

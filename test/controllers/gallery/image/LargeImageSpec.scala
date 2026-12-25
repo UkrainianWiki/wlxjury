@@ -530,7 +530,7 @@ class LargeImageSpec extends AppDbSpec {
             .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString))
           .get
         status(page) === OK
-        val tile = Jsoup.parse(contentAsString(page)).getElementById(mine.pageId.toString)
+        val tile = Jsoup.parse(contentAsString(page)).selectFirst(s".wlx-tile[data-page-id=${mine.pageId}]")
         tile.select(".rate-stars i.wlx-star").size === 10
         // the rate, 7, over the two criteria: 3.5, rounded to 4 full stars (no half stars here),
         // and said beside them with the sum

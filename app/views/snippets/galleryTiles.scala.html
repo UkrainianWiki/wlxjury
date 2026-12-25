@@ -1,0 +1,16 @@
+@import org.intracer.wmua.{CriteriaResults, ImageWithRating}
+@import views.TileOptions
+@(files: Seq[ImageWithRating], list: RoundList, options: TileOptions, ranks: Seq[String],
+        criteria: CriteriaResults, commentCounts: Map[Long, Int], cut: Option[(Int, String)])(implicit messages: Messages)
+@* A page's tiles (the own-gallery plan §3.2): justified rows in CSS alone (main.css .wlx-tiles: flex-wrap, each
+   tile's ratio class), a short last row kept short; a failed thumbnail's box kept grey (gallery-tiles.js). The cut
+   the round form's control links to (`?cut=N`, RoundList.cutAt) after file N, on a line of its own across the rows,
+   scrolled to by file-anchor.js (#cut) *@
+<div class="wlx-tiles">
+@for((file, index) <- files.view.zipWithIndex) {
+    @snippets.galleryTile(file, index, list, options, ranks.lift(index), criteria, commentCounts.getOrElse(file.pageId, 0))
+    @for((after, text) <- cut if after == index) {
+    <div class="wlx-cut-divider" id="cut-divider" data-file-anchor="cut">@Messages("top.n.cut.divider", text)</div>
+    }
+}
+</div>

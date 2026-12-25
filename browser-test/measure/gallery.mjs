@@ -5,7 +5,7 @@
 // with live thumbnails (no -Dui.images) and a writable cache (-Dwlxjury.thumbs.local-path), so that a page's
 // thumbnails go through the image proxy to Wikimedia as in production. docs/performance/practices.md §1.8.
 //
-//   node measure/gallery.mjs pages     [--engines chromium,firefox] [--first-page N]   (a)-(d)
+//   node measure/gallery.mjs pages     [--engines chromium,firefox] [--first-page N] [--pages binary,byrate,files]   (a)-(d)
 //   node measure/gallery.mjs burst     [--sizes 24,80] [--first-page N]                (c), a cold fast scroll
 //   node measure/gallery.mjs srcset    [--engines chromium,firefox]                    (e), each engine's choice
 //   node measure/gallery.mjs bytes     [--files 24] [--page N]                         (e), bytes per width
@@ -101,7 +101,7 @@ const SHOWN = `(() => {
   function tick() {
     // unitegallery: a tile is shown once its wrapper is opaque and its image loaded; by rate: the image loaded
     const ug = [...document.querySelectorAll('.ug-thumb-wrapper.ug-tile')];
-    const boxes = ug.length ? ug : [...document.querySelectorAll('li.gallerybox')];
+    const boxes = ug.length ? ug : [...document.querySelectorAll('li.gallerybox, .wlx-tile')];
     const inView = boxes.filter(visible);
     const shown = inView.filter((b) => {
       const img = b.querySelector('img');
@@ -133,7 +133,7 @@ async function measurePage(browser, engine, profile, name, target, state) {
   const shown = await page.evaluate(() => window.__shown);
   const facts = await page.evaluate(() => {
     const gallery = document.getElementById('gallery');
-    const imgs = [...document.querySelectorAll(gallery ? '#gallery img, .ug-thumb-wrapper img' : 'li.gallerybox img')];
+    const imgs = [...document.querySelectorAll(gallery ? '#gallery img, .ug-thumb-wrapper img' : 'li.gallerybox img, .wlx-tile img')];
     return { files: gallery ? document.querySelectorAll('.ug-thumb-wrapper.ug-tile').length : imgs.length };
   });
   await ctx.close();
@@ -169,12 +169,13 @@ async function measurePage(browser, engine, profile, name, target, state) {
 async function commandPages() {
   const engines = list('engines', 'chromium,firefox');
   const profiles = list('profiles', 'desktop-1x,desktop-2x,phone-3x');
+  const only = list('pages', 'binary,byrate,files');
   let n = Number(opt('first-page', '20'));
   for (const engine of engines) {
     const browser = await ENGINES[engine].launch();
     for (const profile of profiles) {
       // a page of each list no run has opened: cold for the proxy's cache, then warm in a new context
-      for (const [name, target] of Object.entries(pages(n))) {
+      for (const [name, target] of Object.entries(pages(n)).filter(([name]) => only.includes(name))) {
         await measurePage(browser, engine, profile, name, target, 'cold');
         await measurePage(browser, engine, profile, name, target, 'warm');
       }

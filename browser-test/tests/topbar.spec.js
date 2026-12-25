@@ -82,7 +82,7 @@ test.describe('the sticky top bar on a desktop', () => {
       await page.goto(byRate(fixture));
       await page.waitForLoadState('load');
       const nav = page.locator(NAV);
-      const links = page.locator('li[data-file-anchor] a[href*="/large/"]');
+      const links = page.locator('.wlx-tile a[href*="/large/"]');
       // Bootstrap's smooth root scroll applies unless motion is reduced: the focus scroll would animate
       await page.emulateMedia({ reducedMotion: 'reduce' });
       // from the page's end, Shift+Tab onto files above the window until the page scrolls up
@@ -164,14 +164,14 @@ test.describe('the sticky top bar on a desktop', () => {
       const context = await contextAs('organizer', { viewport: { width: 1366, height: 500 } });
       const page = await context.newPage();
       await page.goto(byRate(fixture));
-      const tile = page.locator('li[data-file-anchor]').last();
+      const tile = page.locator('.wlx-tile[data-file-anchor]').last();
       await expect(tile).not.toBeInViewport();
       const pageId = await tile.getAttribute('data-file-anchor');
       const largeHref = await tile.locator('a[href*="/large/"]').first().getAttribute('href');
       await page.goto(largeHref);
       await Promise.all([page.waitForURL(/#file-\d+$/), page.locator('a[data-nav="gallery"]').click()]);
       await page.waitForLoadState('load');
-      const back = page.locator(`li[data-file-anchor="${pageId}"]`);
+      const back = page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`);
       await expect(back).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
       const nav = page.locator(NAV);
@@ -342,7 +342,7 @@ test('on a phone: the bar scrolls away with the page, its menus inside the windo
 });
 
 // The by-rate lists don't scroll sideways (#165): their list of files was a Bootstrap .row's
-// child, as wide as the row, and ul.gallery's 2 px margin put its right edge 2 px past the
+// child, as wide as the row, and the list's 2 px margin put its right edge 2 px past the
 // window (scrollWidth 1451 for a clientWidth of 1448 at 175 %). The all jurors' list, a juror's
 // own (its stars' wrapper, data-stars-number) and a yes/no round's, at two widths, and in
 // Chromium at a device pixel ratio of 1.75 too.
@@ -367,7 +367,7 @@ test.describe('the by-rate lists do not scroll sideways', () => {
         const page = await context.newPage();
         await page.goto(url);
         await page.waitForLoadState('load');
-        await expect(page.locator('li.gallerybox').first(), `${url}: files listed`).toBeVisible();
+        await expect(page.locator('.wlx-tile').first(), `${url}: files listed`).toBeVisible();
         if (role === 'juror') await expect(page.locator('[data-stars-number]'), `${url}: the stars' wrapper`).toHaveCount(1);
         const { scrollWidth, clientWidth } = await page.evaluate(() => ({
           scrollWidth: document.documentElement.scrollWidth,

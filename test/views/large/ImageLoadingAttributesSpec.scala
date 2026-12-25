@@ -15,7 +15,7 @@ import testkit.AppSpec
 import scala.jdk.CollectionConverters._
 
 /** Image loading (the Modern Web Guidance guide optimize-image-priority): the thumbnails of the
-  * by-rate gallery (after its first row) and the large view's strip load lazily and decode off the main thread, each
+  * by-rate gallery (after its first rows) and the large view's strip load lazily and decode off the main thread, each
   * with its displayed size as width and height; the large view's main photo loads first
   * (fetchpriority) and never lazily. The tiles of the juror gallery and the contest files are
   * made by Unite Gallery's script, so they have none of these in the markup. No database.
@@ -62,12 +62,12 @@ class ImageLoadingAttributesSpec extends AppSpec {
   }
 
   "the by-rate gallery" should {
-    "load its thumbnails lazily at their displayed size" in {
+    "load its thumbnails lazily after the first rows, at their size in the row" in {
       implicit val request: RequestHeader = FakeRequest("GET", "/byrate/round/1/user/1/page/1").withCSRFToken
       implicit val flash: Flash = Flash()
       implicit val messages: Messages =
         LargeViewRenders.messages(request.asInstanceOf[Request[_]])
-      val files = (0 until 6).map { i =>
+      val files = (0 until 10).map { i =>
         ImageWithRating(
           Image(pageId = 201L + i, title = s"File:Image $i.jpg",
             url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image_$i.jpg"), width = 4000, height = 3000),
@@ -76,14 +76,15 @@ class ImageLoadingAttributesSpec extends AppSpec {
       val html =
         contentAsString(views.html.galleryByRate(juror, RoundList(ratedRound, juror.getId, view = GalleryView.ByRate),
           files, Pager(1, files.size), Nil, None, new RateDistribution(Map.empty)))
-      // a 4:3 file in the 300 x 250 box is 300 x 225
-      // the first row (4) is the likely largest paint: eager, but sized and decoded off the main thread
-      val imgs = Jsoup.parse(html).select("div.thumb img.cropped").asScala.toSeq
-      (imgs.take(4).map(_.hasAttr("loading")) must_== Seq.fill(4)(false)) and
-        forall(imgs.take(4))(i =>
-          (i.attr("decoding") must_== "async") and (i.attr("width") must_== "300") and
-            (i.attr("height") must_== "225")) and
-        lazyAndSized(imgs.drop(4), 300, 225)
+      // a 4:3 file in a row 200 px high is 267 x 200, shown at most 329 wide (247 px high)
+      // the first rows (8) are the likely largest paint: eager, but sized and decoded off the main thread
+      val imgs = Jsoup.parse(html).select(".wlx-tile a.wlx-tile-link img").asScala.toSeq
+      (imgs.size must_== 10) and (imgs.take(8).map(_.hasAttr("loading")) must_== Seq.fill(8)(false)) and
+        forall(imgs)(i => i.attr("sizes") must_== "329px") and
+        forall(imgs.take(8))(i =>
+          (i.attr("decoding") must_== "async") and (i.attr("width") must_== "267") and
+            (i.attr("height") must_== "200")) and
+        lazyAndSized(imgs.drop(8), 267, 200)
     }
   }
 

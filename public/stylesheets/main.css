@@ -780,7 +780,14 @@ div.thumb_small.wlx-thumb-failed {
 div.thumb_small.wlx-thumb-failed img {
     visibility: hidden;
 }
-.ug-thumb-wrapper.wlx-thumb-failed::after, a.wlx-large-failed::after, div.thumb_small.wlx-thumb-failed::after {
+/* the shared tile's and the comments report's thumbnail that failed (gallery-tiles.js): its box, kept by its width,
+   height and ratio, grey with the failure's mark; the image transparent, not hidden, so that its alt still names the
+   tile's link for screen readers */
+.wlx-tile-link.wlx-thumb-failed, .wlx-comments-thumb.wlx-thumb-failed { background-color: var(--wlx-thumb-failed-bg); }
+.wlx-tile-link.wlx-thumb-failed img, .wlx-comments-thumb.wlx-thumb-failed img { opacity: 0; }
+.wlx-thumb-failed .wlx-video-mark { display: none; }
+.ug-thumb-wrapper.wlx-thumb-failed::after, a.wlx-large-failed::after, div.thumb_small.wlx-thumb-failed::after,
+.wlx-tile-link.wlx-thumb-failed::after, .wlx-comments-thumb.wlx-thumb-failed::after {
     content: "\2298";
     position: absolute;
     top: 50%;
@@ -790,6 +797,9 @@ div.thumb_small.wlx-thumb-failed img {
     color: var(--wlx-thumb-failed-mark);
     pointer-events: none;
 }
+/* the failure's mark above, decorative: no alternative text, so the tile's link keeps the image's alt as its whole
+   name (Chromium reads ::after's content into it); an engine without the alt syntax keeps the plain mark above */
+.wlx-tile-link.wlx-thumb-failed::after, .wlx-comments-thumb.wlx-thumb-failed::after { content: "\2298" / ""; }
 
 /* the mark after a link that leaves the tool (snippets/externalMark: Commons, Wikipedia, Wikidata
    or another site), in the link's colour (currentColor), after a no-break space; never underlined
@@ -926,18 +936,100 @@ a:has(> .btn) { text-decoration: none; }
 /* a file's rank and rate above its thumbnail (galleryByRate, galleryByRateRegions, showRate),
    in the page's text colour */
 .rank-line { margin-bottom: 10px; }
-/* the by-rate gallery's line under a thumbnail (galleryByRate.scala.html): the rank, a rated
-   round's stars and rate, then the file's chips (the tally or the vote and its time, the comments;
-   the maintainer's note of 2026-11-16: with the ranking, not on the thumbnail), in the text's flow
-   as before, so the rank and the stars stay on one line and the rate's words wrap as words; the
-   chips one inline row that goes on the same line where it fits and wraps as a whole, its chips
-   wrapping only on a line of their own; never wider than the thumbnail (the box would widen and
-   the grid with it) */
+/* the by-rate line under a tile's thumbnail (snippets/galleryTile.scala.html, the tile's caption): the rank, a rated
+   round's stars and rate, then the file's chips (the tally or the vote and its time, the comments; the maintainer's
+   note of 2026-11-16: with the ranking, not on the thumbnail), in the text's flow as before, so the rank and the stars
+   stay on one line and the rate's words wrap as words; the chips one inline row that goes on the same line where it
+   fits and wraps as a whole, its chips wrapping only on a line of their own; as wide as the tile, which its least
+   width (--wlx-caption-min) keeps wide enough, a word longer than that wrapped, never widening the row */
 .wlx-byrate-line {
-    max-width: 305px;
-    margin-left: auto;
-    margin-right: auto;
+    margin-top: 4px;
+    overflow-wrap: anywhere;
 }
+
+/* The shared gallery tile (snippets/galleryTile, galleryTiles; the own-gallery plan §3.2): justified rows in CSS
+   alone, laid out before any script runs. Each tile's width over its height is its ratio class (--r, below: the
+   file's, rounded down to 0.05, so the image fills it, a sliver at most cropped at its sides), its basis that ratio at
+   the row's height of 200 px, and it grows in proportion to it, so the tiles of a row keep one height and a full row
+   fills the width; at most to 247 px high (max-width), a row that would need more ending a little short of the edge.
+   The last row, or the only one, keeps its 200 px and is not stretched (::after takes its room). A caption wider than
+   the image (a narrow or portrait file's stars and rate, --wlx-caption-min, a class per number of stars) widens the
+   tile, not the image: its link (the image's box) keeps the width it would have had, centred, so the images of a
+   row keep one height and nothing of the caption is clipped. A file less than 247 px high (wlx-tile-small), which a
+   full row would enlarge, is shown at most at its own size, centred in its box with grey around it; a panorama wider
+   than the page shrinks to it. */
+.wlx-tiles { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px; }
+.wlx-tiles::after { content: ""; flex-grow: 1000000; }
+.wlx-tile {
+    --wlx-caption-room: max(0px, var(--wlx-caption-min, 0px) - var(--r) * 200px);
+    flex: var(--r) 1 max(calc(var(--r) * 200px), var(--wlx-caption-min, 0px));
+    max-width: calc(var(--r) * 247px + var(--wlx-caption-room));
+    min-width: 0;
+    position: relative;
+}
+.wlx-tile-link {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    /* the tile less the caption's room; where a narrow window shrinks the tile below the caption's least width (the
+       caption then wraps), at least the image's width at the base row, or the tile's, never nothing */
+    width: max(min(100%, var(--r) * 200px), calc(100% - var(--wlx-caption-room)));
+    margin-inline: auto;
+    aspect-ratio: var(--r);
+    overflow: hidden;
+    background-color: var(--bs-tertiary-bg);
+}
+.wlx-tile-link img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--r);
+    object-fit: cover;
+}
+/* narrower than 0.30: shown whole, the grey beside it */
+.wlx-r-030 .wlx-tile-link img { object-fit: contain; }
+/* its own size at most (its sizes, the file's width), smaller in a lower row: the image's box is the link's, the
+   picture in it scaled down only, centred, the grey around it (scale-down; WebKit resolves no max-height: 100%
+   against the link's aspect-ratio height) */
+.wlx-tile-small .wlx-tile-link img { object-fit: scale-down; }
+.wlx-tile-link:focus-visible {
+    outline: var(--bs-focus-ring-width) solid var(--bs-focus-ring-color);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+/* the caption's least width: the rank, the stars (1rem each, static or the juror's own with their cancel and worst
+   mark) and their margins on one line, the rate text wrapping after them; a binary round's (wlx-cap-0): the rank and
+   the tally's chip on one line (6rem wrapped the chip under the rank on the fixture's narrowest portraits) */
+.wlx-cap-0 { --wlx-caption-min: 8.5rem; }
+.wlx-cap-1 { --wlx-caption-min: 4.8rem; } .wlx-cap-2 { --wlx-caption-min: 6.1rem; } .wlx-cap-3 { --wlx-caption-min: 7.4rem; }
+.wlx-cap-4 { --wlx-caption-min: 8.7rem; } .wlx-cap-5 { --wlx-caption-min: 10rem; } .wlx-cap-6 { --wlx-caption-min: 11.3rem; }
+.wlx-cap-7 { --wlx-caption-min: 12.6rem; } .wlx-cap-8 { --wlx-caption-min: 13.9rem; } .wlx-cap-9 { --wlx-caption-min: 15.2rem; }
+.wlx-cap-10 { --wlx-caption-min: 16.5rem; } .wlx-cap-11 { --wlx-caption-min: 17.8rem; } .wlx-cap-12 { --wlx-caption-min: 19.1rem; }
+.wlx-cap-13 { --wlx-caption-min: 20.4rem; } .wlx-cap-14 { --wlx-caption-min: 21.7rem; } .wlx-cap-15 { --wlx-caption-min: 23rem; }
+.wlx-cap-16 { --wlx-caption-min: 24.3rem; } .wlx-cap-17 { --wlx-caption-min: 25.6rem; } .wlx-cap-18 { --wlx-caption-min: 26.9rem; }
+.wlx-cap-19 { --wlx-caption-min: 28.2rem; } .wlx-cap-20 { --wlx-caption-min: 29.5rem; }
+
+/* the ratio classes, from 0.30 to 4.00 by 0.05 (views.TileImage.ratioOf) */
+.wlx-r-030 { --r: 0.30; } .wlx-r-035 { --r: 0.35; } .wlx-r-040 { --r: 0.40; } .wlx-r-045 { --r: 0.45; }
+.wlx-r-050 { --r: 0.50; } .wlx-r-055 { --r: 0.55; } .wlx-r-060 { --r: 0.60; } .wlx-r-065 { --r: 0.65; }
+.wlx-r-070 { --r: 0.70; } .wlx-r-075 { --r: 0.75; } .wlx-r-080 { --r: 0.80; } .wlx-r-085 { --r: 0.85; }
+.wlx-r-090 { --r: 0.90; } .wlx-r-095 { --r: 0.95; } .wlx-r-100 { --r: 1.00; } .wlx-r-105 { --r: 1.05; }
+.wlx-r-110 { --r: 1.10; } .wlx-r-115 { --r: 1.15; } .wlx-r-120 { --r: 1.20; } .wlx-r-125 { --r: 1.25; }
+.wlx-r-130 { --r: 1.30; } .wlx-r-135 { --r: 1.35; } .wlx-r-140 { --r: 1.40; } .wlx-r-145 { --r: 1.45; }
+.wlx-r-150 { --r: 1.50; } .wlx-r-155 { --r: 1.55; } .wlx-r-160 { --r: 1.60; } .wlx-r-165 { --r: 1.65; }
+.wlx-r-170 { --r: 1.70; } .wlx-r-175 { --r: 1.75; } .wlx-r-180 { --r: 1.80; } .wlx-r-185 { --r: 1.85; }
+.wlx-r-190 { --r: 1.90; } .wlx-r-195 { --r: 1.95; } .wlx-r-200 { --r: 2.00; } .wlx-r-205 { --r: 2.05; }
+.wlx-r-210 { --r: 2.10; } .wlx-r-215 { --r: 2.15; } .wlx-r-220 { --r: 2.20; } .wlx-r-225 { --r: 2.25; }
+.wlx-r-230 { --r: 2.30; } .wlx-r-235 { --r: 2.35; } .wlx-r-240 { --r: 2.40; } .wlx-r-245 { --r: 2.45; }
+.wlx-r-250 { --r: 2.50; } .wlx-r-255 { --r: 2.55; } .wlx-r-260 { --r: 2.60; } .wlx-r-265 { --r: 2.65; }
+.wlx-r-270 { --r: 2.70; } .wlx-r-275 { --r: 2.75; } .wlx-r-280 { --r: 2.80; } .wlx-r-285 { --r: 2.85; }
+.wlx-r-290 { --r: 2.90; } .wlx-r-295 { --r: 2.95; } .wlx-r-300 { --r: 3.00; } .wlx-r-305 { --r: 3.05; }
+.wlx-r-310 { --r: 3.10; } .wlx-r-315 { --r: 3.15; } .wlx-r-320 { --r: 3.20; } .wlx-r-325 { --r: 3.25; }
+.wlx-r-330 { --r: 3.30; } .wlx-r-335 { --r: 3.35; } .wlx-r-340 { --r: 3.40; } .wlx-r-345 { --r: 3.45; }
+.wlx-r-350 { --r: 3.50; } .wlx-r-355 { --r: 3.55; } .wlx-r-360 { --r: 3.60; } .wlx-r-365 { --r: 3.65; }
+.wlx-r-370 { --r: 3.70; } .wlx-r-375 { --r: 3.75; } .wlx-r-380 { --r: 3.80; } .wlx-r-385 { --r: 3.85; }
+.wlx-r-390 { --r: 3.90; } .wlx-r-395 { --r: 3.95; } .wlx-r-400 { --r: 4.00; }
 .wlx-byrate-line > .wlx-tile-foot, .wlx-byrate-line .wlx-tile-chips {
     display: inline-flex;
     flex-wrap: wrap;
@@ -1110,7 +1202,7 @@ summary.wlx-disclosure::-webkit-details-marker { display: none; }
 /* the same stars in the juror's own by-rate list (galleryByRate.scala.html), in the line of
    the rank and the rate text, at the static stars' size; a file whose rate changed keeps its
    place until a reload, its rank greyed and dotted (its title says why) */
-.wlx-byrate-stars .wlx-tile-stars { display: inline-flex; vertical-align: text-bottom; }
+.wlx-byrate-stars .wlx-tile-stars { display: inline-flex; flex-wrap: wrap; vertical-align: text-bottom; }
 .wlx-byrate-stars .wlx-tile-stars .wlx-star,
 .wlx-byrate-stars .wlx-tile-stars .raty-cancel { font-size: 1rem; }
 .wlx-rate-changed .rank-line b {
@@ -1218,17 +1310,22 @@ li.gallerybox .thumb_small .wlx-tile-chips {
     overflow: hidden;
     pointer-events: none;
 }
-.ug-thumb-wrapper.ug-tile .wlx-tile-chips > .wlx-chip, li.gallerybox .wlx-tile-chips > .wlx-chip { flex: none; }
+/* each chip at its own width, on a photo and under it (the shared tile's by-rate line, .wlx-tile): the row
+   wraps or clips, a chip never shrinks */
+.ug-thumb-wrapper.ug-tile .wlx-tile-chips > .wlx-chip, li.gallerybox .wlx-tile-chips > .wlx-chip,
+.wlx-tile .wlx-tile-chips > .wlx-chip { flex: none; }
 /* under the thumbnail (the by-rate line): a vote chip that shows its time may wrap its parts */
 .wlx-byrate-line .wlx-tile-chips > .wlx-chip { max-width: 100%; }
 /* the comments' chip, the one that is a link (to the large view at its comments): it takes the
-   clicks and the focus, the row around it none; the focus ring inside the row, which clips outside */
+   clicks and the focus, the row around it none; the focus ring inside the row, which clips outside,
+   and the same inset ring under the shared tile's image (.wlx-tile), clear of the chip beside it */
 .ug-thumb-wrapper.ug-tile .wlx-tile-chips > a.wlx-chip, li.gallerybox .wlx-tile-chips > a.wlx-chip {
     pointer-events: auto;
     cursor: pointer;
 }
 .ug-thumb-wrapper.ug-tile .wlx-tile-chips > a.wlx-chip:focus-visible,
-li.gallerybox .wlx-tile-chips > a.wlx-chip:focus-visible { outline-offset: -2px; }
+li.gallerybox .wlx-tile-chips > a.wlx-chip:focus-visible,
+.wlx-tile .wlx-tile-chips > a.wlx-chip:focus-visible { outline-offset: -2px; }
 .ug-thumb-wrapper.ug-tile .wlx-tile-chips.wlx-chips-tight .wlx-chip-time { display: none; }
 
 /* a video's still thumbnail in a list or strip (snippets.videoMark): a ▶ at its centre, white on
@@ -1503,15 +1600,13 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
     }
 }
 
-/* The cut shown in a round's rating view (galleryByRate.scala.html, `?cut=N` from the round form's cut
-   control): a line across the tiles between file N and N + 1, labelled, the tiles' inline-block row
-   broken by its full width. The Codex tokens' colours, so that it follows the colour set (theme.css): its text the
+/* The cut shown in a round's rating view (snippets/galleryTiles.scala.html, `?cut=N` from the round form's cut
+   control): a line across the tiles between file N and N + 1, labelled, on a row of its own (its whole width its
+   flex basis). The Codex tokens' colours, so that it follows the colour set (theme.css): its text the
    progressive active tone (9:1 or more on the image grey in every set and mode), its line the progressive border (3:1 or
    more there; the button fill is 2.7:1 on the dark grey in Spring and Autumn); scrolled to by file-anchor.js (#cut). */
-li.wlx-cut-divider {
-    display: block;
-    width: 100%;
-    list-style: none;
+.wlx-cut-divider {
+    flex: 1 0 100%;
     margin: .5rem 0;
     padding: .25rem .5rem 0;
     border-top: 2px dashed var(--border-color-progressive);

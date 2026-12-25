@@ -533,7 +533,9 @@
 0.1	views.gallery.GalleryByRateViewSpec
 0.0	views.gallery.GalleryDescriptionViewSpec
 0.1	views.gallery.GalleryTileStarsViewSpec
+0.1	views.gallery.GalleryTileViewSpec
 0.0	views.gallery.PagerNavViewSpec
+0.1	views.gallery.TileImageSpec
 0.0	views.large.ImageLoadingAttributesSpec
 0.1	views.large.LargeViewControllerSpec
 0.0	views.large.LargeViewFixturesSpec

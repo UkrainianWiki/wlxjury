@@ -151,12 +151,12 @@ describe("the juror's by-rate list with the worst mark", () => {
     function list(rate) {
         document.body.innerHTML =
             `<div class="row" ${TEXTS} data-stars-number="5" data-stars-half="false" data-stars-worst="true" ` +
-            'data-changed-title="Rate changed"><ul class="gallery"><li class="gallerybox" id="201">' +
+            'data-changed-title="Rate changed"><div class="wlx-tiles"><div class="wlx-tile" data-page-id="201">' +
             '<div class="rank-line"><b>1.</b><span class="rate-stars"><span class="wlx-byrate-stars" ' +
             `data-round-id="2" data-page-id="201" data-rate="${rate}"></span>` +
-            `<span class="wlx-rate-text">${rate}</span></span></div></li></ul></div>`;
+            `<span class="wlx-rate-text">${rate}</span></span></div></div></div></div>`;
         addListStars(document.querySelector("[data-stars-number]"));
-        return document.querySelector("li.gallerybox");
+        return document.querySelector(".wlx-tile");
     }
 
     test("gives the file's stars a worst-mark button, and writes a stored one as its icon", () => {

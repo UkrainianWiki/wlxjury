@@ -141,7 +141,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val result = get(app, f.admin, byRate(f, 0))
         status(result) === OK
         val html = contentAsString(result)
-        val tile = Jsoup.parse(html).getElementById(f.images.head.pageId.toString)
+        val tile = Jsoup.parse(html).selectFirst(s".wlx-tile[data-page-id=${f.images.head.pageId}]")
         tile.select(".wlx-criteria-averages li").asScala.map(_.text) ===
           Seq("Scientific value: 7.00", s"${f.custom.fallbackName}: 7.50")
         // the gallery's grouped row, by the round's rule as every view (V90; was over the 3
@@ -236,7 +236,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val page = Jsoup.parse(contentAsString(get(app, f.admin, byRate(f, 0))))
         page.select("[data-stars-number]").size === 0
         page.select(".wlx-single-criterion").asScala.map(_.text) === Seq("Rate: Scientific value")
-        val tile = page.getElementById(f.images.head.pageId.toString)
+        val tile = page.selectFirst(s".wlx-tile[data-page-id=${f.images.head.pageId}]")
         tile.select(".rate-stars i.wlx-star").size === 10
         tile.select(".rate-stars i.bi-star-fill").size === 5
         tile.select(".rate-stars").text() must contain("5.33 (16 / 3 jurors)")

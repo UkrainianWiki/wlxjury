@@ -200,11 +200,11 @@ test.describe('a round of one criterion', () => {
     await page.goto(`/byrate/round/${roundId}/user/${juror.id}/page/1`);
     await expect(page.locator('.wlx-single-criterion')).toHaveText('Rate: Scientific value');
     await expect(page.getByText('Scientific value')).toHaveCount(1);
-    const first = page.locator('li.gallerybox').first();
+    const first = page.locator('.wlx-tile').first();
     const stars = first.locator('.rank-line .wlx-tile-stars');
     await expect(stars).toBeVisible();
-    await expect(page.locator('li.gallerybox .wlx-tile-stars')).toHaveCount(3);
-    const pageId = await first.getAttribute('id');
+    await expect(page.locator('.wlx-tile .wlx-tile-stars')).toHaveCount(3);
+    const pageId = await first.getAttribute('data-page-id');
     const current = await stars.evaluate((el) => Number(window.jQuery(el).raty('score')) || 0);
     const rate = current === 7 ? 6 : 7;
     const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
@@ -216,7 +216,7 @@ test.describe('a round of one criterion', () => {
 
     // stored: the vote's rate in the gallery after a reload, the criterion's in the large view
     await page.reload();
-    await expect(page.locator(`li.gallerybox[id="${pageId}"] .wlx-rate-text`)).toHaveText(String(rate));
+    await expect(page.locator(`.wlx-tile[data-page-id="${pageId}"] .wlx-rate-text`)).toHaveText(String(rate));
     await page.goto(`/large/round/${roundId}/user/${juror.id}/pageid/${pageId}`);
     await expect(page.locator('.wlx-criterion-name')).toHaveText('Scientific value');
     await expect(page.locator('#rate-number1')).toHaveText(String(rate));
