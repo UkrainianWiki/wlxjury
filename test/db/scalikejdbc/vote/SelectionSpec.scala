@@ -2,22 +2,18 @@ package db.scalikejdbc
 package vote
 
 import org.intracer.wmua.Vote
-import testkit.CleanTablesEachExample
+import scalikejdbc.DBSession
 import testkit.RollbackDbSpec
-import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
 import java.sql.SQLException
 import java.time.ZonedDateTime
 
-class SelectionSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "selectionDao.findAll() is under test: the fresh table empty, then exactly the votes inserted, in their order"
-
+/** Votes through `selectionDao`. Its `findAll()` reads every vote, beside the other examples' votes: an example reads
+  * the votes of its own files ([[Unique.pageIds]]), in their order (on a fresh table: [[FindAllFreshTableSpec]]).
+  */
+class SelectionSpec extends RollbackDbSpec {
   private val time: ZonedDateTime = TestDb.now
 
   private def sameTime(s: Seq[Vote]): Seq[Vote] = s.map(_.copy(createdAt = Some(time)))
@@ -26,11 +22,11 @@ class SelectionSpec extends RollbackDbSpec with SerialGroup with CleanTablesEach
   private def untimed(s: Seq[Vote]): Seq[Vote] = s.map(_.copy(votedAt = None))
   private def timed(s: Seq[Vote]): Seq[Boolean] = s.map(_.votedAt.isDefined)
 
-  "fresh database" should {
-    "be empty" in new AutoRollbackDb {
-      selectionDao.findAll() === Nil
-    }
+  /** Every vote of these files, in `findAll()`'s order. */
+  private def votesOf(pages: Long*)(implicit session: DBSession): Seq[Vote] =
+    selectionDao.findAll().filter(v => pages.contains(v.pageId))
 
+  "votes" should {
     "insert selection" in new AutoRollbackDb {
       val s = Vote(pageId = Unique.pageIds(1).head, juryId = 20, roundId = 0, rate = 30, id = Some(40))
 
@@ -41,7 +37,7 @@ class SelectionSpec extends RollbackDbSpec with SerialGroup with CleanTablesEach
       // read back, the rated vote has the time it was inserted at (create returns none)
       selectionDao.findById(id).map(_.copy(votedAt = None)) === Some(created)
       selectionDao.findById(id).flatMap(_.votedAt) must beSome
-      untimed(selectionDao.findAll()) === Seq(created)
+      untimed(votesOf(s.pageId)) === Seq(created)
     }
 
     "batch insert selections" in new AutoRollbackDb {
@@ -55,7 +51,7 @@ class SelectionSpec extends RollbackDbSpec with SerialGroup with CleanTablesEach
       insertImagesFor(s.map(_.pageId): _*)
       TestData.insertVotes(s)
 
-      val selections = sameTime(selectionDao.findAll())
+      val selections = sameTime(votesOf(p1, p2, p3))
       val ids = selections.flatMap(_.id)
       ids.size === 3
       ids === ids.min.to(ids.min + 2).toList
@@ -92,15 +88,15 @@ class SelectionSpec extends RollbackDbSpec with SerialGroup with CleanTablesEach
 
       TestData.rateVote(pageId = p1, juryId = 10, roundId = 20, rate = 1)
 
-      untimed(noIds(sameTime(selectionDao.findAll()))) === s.head.copy(rate = 1) +: s.tail
-      timed(selectionDao.findAll()) === Seq(true, false, false, false, false)
+      untimed(noIds(sameTime(votesOf(p1, p2)))) === s.head.copy(rate = 1) +: s.tail
+      timed(votesOf(p1, p2)) === Seq(true, false, false, false, false)
 
       TestData.rateVote(pageId = p1, juryId = 10, roundId = 20, rate = -1)
-      untimed(noIds(sameTime(selectionDao.findAll()))) === s.head.copy(rate = -1) +: s.tail
+      untimed(noIds(sameTime(votesOf(p1, p2)))) === s.head.copy(rate = -1) +: s.tail
 
       TestData.rateVote(pageId = p1, juryId = 10, roundId = 20, rate = 0)
       // cleared: no time again
-      noIds(sameTime(selectionDao.findAll())) === s
+      noIds(sameTime(votesOf(p1, p2))) === s
     }
 
     "persist and read back monumentId via create" in new AutoRollbackDb {
@@ -135,7 +131,7 @@ class SelectionSpec extends RollbackDbSpec with SerialGroup with CleanTablesEach
       )
       insertImagesFor(selections.map(_.pageId): _*)
       TestData.insertVotes(selections)
-      val all = selectionDao.findAll().sortBy(_.pageId)
+      val all = votesOf(p1, p2, p3).sortBy(_.pageId)
       all.map(_.monumentId) === Seq(Some("13-001"), Some("07-101"), None)
     }
   }

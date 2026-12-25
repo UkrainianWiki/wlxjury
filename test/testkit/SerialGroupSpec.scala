@@ -66,7 +66,7 @@ class SerialGroupSpec extends Specification {
       def ownReason(owner: String) = testClasses.get(owner)
         .flatMap(_.method("cleanTablesReason", "()Ljava/lang/String;")).filterNot(_.isAbstract)
       (Shared.toSeq.sorted.filter(ownReason(_).nonEmpty) must beEmpty) and
-        (ownReason("db/scalikejdbc/image/ImageSpec") must beSome)
+        (ownReason("db/scalikejdbc/FindAllFreshTableSpec") must beSome)
     }
 
     "find the facilities in the real specs and fixtures (it is not vacuous)" in {
@@ -78,12 +78,12 @@ class SerialGroupSpec extends Specification {
         (scan.facilities("api.ApiTokenScopeSpec").keySet must contain(Facility.Ddl.label)) and
         // through its base, ReadOnlyFixtureSpec's write check
         (scan.facilities("graphql.GraphQLApiReadSpec").keySet must contain(Facility.RootState.label)) and
-        // through a fixture's object: RoundJurorChangesFixture's own cleanup
-        (scan.facilities("controllers.round.jurors.RoundJurorChangesSpec").keySet must
+        // through an object of its file: SharedTestDbAccess's cleanup
+        (scan.facilities("controllers.account.members.AccountReviewFixesSpec").keySet must
           contain(Facility.Truncates.label)) and
         (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
-        (scan.facilities("db.scalikejdbc.image.ImageSpec").keySet must contain(Facility.CleansEachExample.label)) and
-        (scan.facilities("db.scalikejdbc.user.ContestSpec").keySet must contain(Facility.CleansEachExample.label)) and
+        (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must
+          contain(Facility.CleansEachExample.label)) and
         (scan.facilities("controllers.account.signin.SessionsSpec").keySet must contain(
           Facility.EveryThreadLog.label)) and
         (scan.facilities("controllers.round.list.RoundsRowSpec").keySet must contain(
@@ -118,7 +118,11 @@ class SerialGroupSpec extends Specification {
         (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.OwnApp.label)) and
         (found(classOf[SerialGroupProbes.SharedApp]) must beEmpty) and
         (found(classOf[SerialGroupProbes.SaysDropInText]) must beEmpty) and
-        (found(classOf[SerialGroupProbes.ParsesDdl]) must beEmpty)
+        (found(classOf[SerialGroupProbes.ParsesDdl]) must beEmpty) and
+        // a munit suite's own reason (no munit suite of the group has one now), and the mixin's forwarder to the
+        // trait's default, which is none
+        (found(classOf[SerialGroupProbes.MunitCleansEachTest]) must_== Set(Facility.CleansEachExample.label)) and
+        (found(classOf[SerialGroupProbes.MunitWithoutReason]) must beEmpty)
     }
   }
 }

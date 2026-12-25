@@ -5,36 +5,27 @@ import db.scalikejdbc.round.RoundSpec.round
 import org.intracer.wmua.ContestJury
 import org.intracer.wmua.{AverageRule, RejectedMode}
 import scalikejdbc.{DBSession, SQL, scalikejdbcSQLInterpolationImplicitDef}
-import testkit.CleanTablesEachExample
 import testkit.RollbackDbSpec
-import testkit.SerialGroup
 import testkit.TestData
 
 import java.time.LocalDate
 import scala.util.Try
 
-class RoundSpec extends RollbackDbSpec with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "roundDao.findAll() is under test: the fresh table empty, then exactly the round inserted"
+class RoundSpec extends RollbackDbSpec {
 
   /** The round in a contest of its own ([[TestDb.newContest]]). */
   private def ofNewContest(r: Round)(implicit session: DBSession): Round = r.copy(contestId = newContest().getId)
 
   "rounds" should {
-    "be empty" in new AutoRollbackDb {
-      roundDao.findAll().size === 0
-    }
-
     "insert round" in new AutoRollbackDb {
       val template = ofNewContest(round)
       val created = TestData.insertRound(template)
       val id = created.id
       created === template.copy(id = id, status = Some(Round.Status.Active)) // from its flags (V105)
       roundDao.findById(id.get) === Some(created)
-      roundDao.findAll() === Seq(created)
+      // among the other examples' rounds: the example's contest's, exactly the one inserted (on a fresh table:
+      // FindAllFreshTableSpec)
+      roundDao.findAll().filter(_.contestId == template.contestId) === Seq(created)
     }
 
     "persist and reload the category exclusion filter" in new AutoRollbackDb {

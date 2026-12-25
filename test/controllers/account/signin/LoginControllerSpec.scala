@@ -17,31 +17,16 @@ import scalikejdbc.SQL
 import services.PasswordHasher
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
-import testkit.CleanTablesEachExample
-import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
 import java.net.URLEncoder
 import scala.concurrent.Future
 
-class LoginControllerSpec extends AppDbSpec with Results with Mockito with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "the login page's text for an installation without accounts is shown only on a database without any"
-
-  private def userService(implicit app: Application) =
-    new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)
-  private def signIn(implicit app: Application) = app.injector.instanceOf[SignInExecutionContext]
-
-  private def login(implicit app: Application) =
-    new LoginController(userService, Helpers.stubControllerComponents(), signIn, tx = PoolTxRunner)
-
-  /** With the app's messages, for the pages' text. */
-  private def appLogin(implicit app: Application) =
-    new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn, tx = PoolTxRunner)
+/** The login controller through the app. The login page of an installation without accounts:
+  * [[LoginEmptyDatabaseSpec]].
+  */
+class LoginControllerSpec extends AppDbSpec with Results with Mockito with LoginControllers {
 
   /** The start page in the session a sign-in made: a sign-in always redirects (303) to it, or to
     * its returnTo, never answering its POST with a page (a reload posted it again).
@@ -310,19 +295,6 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito with Seria
         val result = route(app, FakeRequest(GET, "/").withSession(Secured.UserName -> juror.email)).get
         status(result) === OK
         contentAsString(result) must contain("No round configured yet.")
-      }
-    }
-  }
-
-  "the login page [J-02]" should {
-    "show the sign-in form on an empty database, never a sign-up (S2, P20)" in {
-      testDbApp { implicit app =>
-        val page = appLogin.login().apply(FakeRequest(GET, "/auth").withCSRFToken)
-        status(page) === OK
-        val html = contentAsString(page)
-        html must contain("""action="/auth"""")
-        html must not(contain("/signup"))
-        html must contain("This installation has no accounts yet.")
       }
     }
   }

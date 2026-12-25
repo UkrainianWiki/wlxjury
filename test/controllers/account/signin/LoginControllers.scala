@@ -1,0 +1,28 @@
+package controllers
+package account.signin
+
+import db.scalikejdbc.PoolTxRunner
+import modules.SignInExecutionContext
+import org.specs2.mock.Mockito
+import play.api.Application
+import play.api.mvc.ControllerComponents
+import play.api.test.Helpers
+import services.{SMTPOrWikiMail, UserService}
+import testkit.AppDbSpec
+
+/** The login controllers of [[LoginControllerSpec]] and [[LoginEmptyDatabaseSpec]]: on stubbed components, or with
+  * the app's messages for the pages' text; the user service's mailer a mock.
+  */
+trait LoginControllers { this: AppDbSpec with Mockito =>
+
+  protected def userService(implicit app: Application) =
+    new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)
+  protected def signIn(implicit app: Application) = app.injector.instanceOf[SignInExecutionContext]
+
+  protected def login(implicit app: Application) =
+    new LoginController(userService, Helpers.stubControllerComponents(), signIn, tx = PoolTxRunner)
+
+  /** With the app's messages, for the pages' text. */
+  protected def appLogin(implicit app: Application) =
+    new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn, tx = PoolTxRunner)
+}
