@@ -685,7 +685,7 @@ a.wlx-large-failed img {
     cursor: pointer;
 }
 /* A binary round's vote buttons, ✓ (select, bi-check-lg) and ✗ (reject, bi-x-lg), one design on
-   the juror's own gallery tiles (unitegallery.js P11, tile-votes.js) and in their large view
+   the juror's own gallery tiles (snippets/tileOverlay, tile-votes.js) and in their large view
    (large/navigationButtons buttonSelect), the maintainer's notes of 2026-11-16: a border in the
    vote's colour, filled with it pointed at (the glyph in the page's background colour). The button
    of the file's vote is pressed (aria-pressed="true"; a click on it undoes the vote): filled, with
@@ -694,8 +694,9 @@ a.wlx-large-failed img {
    3:1 or more) everywhere: those of the large view's navigation buttons (btn btn-sm, Bootstrap's
    border width; the maintainer's notes on 26.11.11: the 3 px border made them much heavier than
    the buttons beside them, and the tiles' were larger); each button its own complete border in
-   every state (never a group's shared one). A tile's zoom (or play) button is drawn the same way
-   in a neutral tone, the text colour (.wlx-tile-btn-neutral). Through Bootstrap's button
+   every state (never a group's shared one). Unite Gallery's tile buttons (.wlx-tile-btn: its zoom or
+   play in a neutral tone, the text colour, .wlx-tile-btn-neutral), on no page since the own-gallery
+   plan's G-3 and removed with Unite in G-6, are drawn the same way. Through Bootstrap's button
    variables, which .btn reads in each of its states. The vote colours are --wlx-vote-* (3:1 or
    more for icons on the page and on its background colour). */
 .wlx-vote-btn, .wlx-tile-btn {
@@ -752,7 +753,8 @@ a.wlx-large-failed img {
     line-height: 1;
     vertical-align: 0;
 }
-/* on a tile: the same button (unitegallery.js gives it btn btn-sm and places it), above the
+/* on a Unite Gallery tile (no page since the own-gallery plan's G-3; removed with Unite in G-6; the
+   shared tile's are .wlx-tile-votes below): the same button (unitegallery.js gives it btn btn-sm and places it), above the
    tile's chips, its size the button's (not unite-gallery's 38 px icon box), on a backing of the
    page's colour over the photo and with a 1 px ring of the text colour around its border: one of
    the two 3:1 or more against any photo, however dark or bright (also under the tile's darkening
@@ -1059,9 +1061,14 @@ a:has(> .btn) { text-decoration: none; }
 /* the ✓ and ✗ side by side, centred across, a quarter of the way down (above a video's ▶ at the middle), the large
    view's buttons (.wlx-vote-btn) on a backing of the page's colour over the photo with a 1 px ring of the text colour
    around their border, one of the two 3:1 or more against any photo in both modes (the maintainer's notes on
-   26.11.11); shown while the tile is pointed at or has the focus within it, always on a touch screen, where nothing
-   is pointed at (the own-gallery plan §3.8). Hidden ones are transparent, not removed, so the focus still reaches
-   them and shows them. Above the chips, which take no clicks but the comments' link. */
+   26.11.11); shown while the tile is pointed at or has the focus within it, always on a device with a touch screen,
+   where a tap points at nothing first (the own-gallery plan §3.8): one whose only pointer is touch (hover: none) and
+   one that has touch beside a mouse or trackpad (any-hover: none, any-pointer: coarse; a touch laptop, a tablet with
+   a trackpad). Hidden ones are transparent, not removed, so the focus still reaches them and shows them; they take
+   no clicks until shown, so a tap meant for the image never lands on an unseen ✓ or ✗ (tile-votes.js also refuses a
+   click whose pointer came down elsewhere). Above the chips, which take no clicks but the comments' link. While a
+   vote is pending (aria-busy, the buttons aria-disabled: tile-votes.js) they stay shown, dimmed with the progress
+   pointer, and a click on them is ignored. */
 .wlx-tile-votes {
     align-self: stretch;
     justify-self: stretch;
@@ -1076,14 +1083,19 @@ a:has(> .btn) { text-decoration: none; }
 }
 .wlx-tile-votes > .wlx-vote-btn {
     grid-row: 2;
-    pointer-events: auto;
+    pointer-events: none;
     --wlx-btn-bg: rgba(var(--bs-body-bg-rgb), .85);
     --wlx-btn-halo: 0 0 0 1px var(--bs-body-color);
 }
 .wlx-tile-over:hover > .wlx-tile-votes, .wlx-tile-over:focus-within > .wlx-tile-votes { opacity: 1; }
-@media (hover: none) {
+.wlx-tile-over:hover > .wlx-tile-votes > .wlx-vote-btn,
+.wlx-tile-over:focus-within > .wlx-tile-votes > .wlx-vote-btn { pointer-events: auto; }
+@media (hover: none), (any-hover: none), (any-pointer: coarse) {
     .wlx-tile-votes { opacity: 1; }
+    .wlx-tile-votes > .wlx-vote-btn { pointer-events: auto; }
 }
+.wlx-tile-over > .wlx-tile-votes[aria-busy=true] { opacity: 1; }
+.wlx-tile-over > .wlx-tile-votes[aria-busy=true] > .wlx-vote-btn { opacity: .55; cursor: progress; }
 /* the chips at the image's lower left, one row that wraps in the tile's width rather than be cut, above the photo
    on the page's colour; they take no clicks (a click on them is the image's, which opens the large view) but the
    comments' link */

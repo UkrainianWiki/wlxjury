@@ -267,6 +267,38 @@ describe("a binary round's tiles", () => {
         expect(requests[1].options.url).toBe("/rate/round/1/pageid/102/select/-1?rates=5");
     });
 
+    test("show a pending vote: the group busy, its ✓ and ✗ disabled until it is stored or fails", () => {
+        const { unrated, selected } = binaryGallery();
+        const disabled = t => [button(t, 1), button(t, -1)].map(b => b.getAttribute("aria-disabled"));
+        expect(disabled(unrated)).toEqual([null, null]);
+        click(button(unrated, 1));
+        expect(unrated.querySelector(".wlx-tile-votes").getAttribute("aria-busy")).toBe("true");
+        expect(disabled(unrated)).toEqual(["true", "true"]);
+        expect(disabled(selected)).toEqual([null, null]); // the other tiles' not
+        requests[0].answer.resolve("success");
+        expect(disabled(unrated)).toEqual([null, null]);
+        click(button(selected, -1));
+        expect(disabled(selected)).toEqual(["true", "true"]);
+        requests[1].answer.reject({ status: 409, responseJSON: { error: "round_closed" } });
+        expect(disabled(selected)).toEqual([null, null]);
+    });
+
+    test("vote by a pointer only if it came down on the button: a tap on the image under a hidden ✓ is none", () => {
+        const { unrated } = binaryGallery();
+        const down = el => el.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+        const pointerClick = el => el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+        down(unrated.querySelector(".wlx-tile-link img")); // the finger on the image
+        pointerClick(button(unrated, 1)); // its click on the ✓ that its hover showed
+        expect(requests).toHaveLength(0);
+        click(button(unrated, 1)); // the keyboard's (detail 0) votes
+        expect(requests).toHaveLength(1);
+        requests[0].answer.resolve("success");
+        down(button(unrated, -1).querySelector("i")); // down on the ✗'s glyph
+        pointerClick(button(unrated, -1));
+        expect(requests).toHaveLength(2);
+        expect(requests[1].options.url).toBe("/rate/round/1/pageid/102/select/-1?rates=5");
+    });
+
     test("keep the stored vote shown if a vote fails, and say why", () => {
         const { selected } = binaryGallery();
         click(button(selected, 1));

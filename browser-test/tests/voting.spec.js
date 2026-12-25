@@ -29,6 +29,12 @@ const selectButton = (page) => page.getByRole('button', { name: /^Select image/ 
 const rejectButton = (page) => page.getByRole('button', { name: /^Reject image/ });
 /** A tile pointed at away from its buttons (around its middle) and chips (at its foot). */
 const TILE_CORNER = { position: { x: 4, y: 4 } };
+/** Clicks a tile's ✓ or ✗ as a mouse does, pointing at its tile first, which shows them: hidden ones take no clicks
+  * (main.css .wlx-tile-votes). */
+async function clickOnTile(button) {
+  await button.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]').hover(TILE_CORNER);
+  await button.click();
+}
 /** Bootstrap's border width (a btn's, the navigation buttons'), as computed: "1px". */
 const bootstrapBorder = (page) => page.evaluate(() => {
   const probe = document.createElement('span');
@@ -489,6 +495,77 @@ test.describe('a juror votes', () => {
       await expect(votes).toHaveAttribute('data-rate', rate);
     });
 
+  // A tile's hidden ✓ and ✗ take no clicks (main.css .wlx-tile-votes): with a mouse away from the tile, what lies
+  // under the ✓'s box is the image's link, not the button, in both engines
+  test('a tile\'s hidden ✓ and ✗ take no clicks', { tag: '@J-16' }, async ({ page, fixture }) => {
+    const { juror } = fixture.accounts;
+    await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+    const tile = page.locator('#gallery-tiles > .wlx-tile').nth(3);
+    const votes = tile.locator('.wlx-tile-votes');
+    await page.mouse.move(1, 1);
+    await expect(votes).toHaveCSS('opacity', '0');
+    for (const name of ['Selected', 'Rejected']) {
+      const hit = await tile.getByRole('button', { name }).evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const el = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return { button: !!(el && el.closest('.wlx-vote-btn')), link: !!(el && el.closest('a.wlx-tile-link')) };
+      });
+      expect(hit, `${name}: under its box the image's link`).toEqual({ button: false, link: true });
+    }
+  });
+
+  // A device with a touch screen beside its mouse or trackpad (a touch laptop, a tablet with a trackpad), whose
+  // browser reports only the fine pointer, so that its tiles' ✓ and ✗ are hidden at rest: Chromium's context without
+  // touch emulation (pointer and hover: a mouse's) given a tap through the DevTools protocol. The tap's emulated hover
+  // shows the buttons before its click lands; the click there votes nothing (tile-votes.js: its finger came down on
+  // the image), and the file opens or nothing happens. Firefox: Playwright gives it touch input only in a touch-only
+  // context, where the buttons show at rest (the next test)
+  test('a tap where a tile\'s hidden ✓ sits votes nothing, on a touch screen beside a mouse', { tag: '@J-16' },
+    async ({ page, context, fixture, browserName }) => {
+      test.skip(browserName !== 'chromium', 'touch input without touch emulation is the DevTools protocol\'s');
+      const { juror } = fixture.accounts;
+      await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+      expect(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches), 'no touch reported').toBe(false);
+      const tile = page.locator('#gallery-tiles > .wlx-tile').nth(3);
+      const votes = tile.locator('.wlx-tile-votes');
+      const rate = await votes.getAttribute('data-rate');
+      await page.mouse.move(1, 1);
+      await expect(votes).toHaveCSS('opacity', '0');
+      const box = await tile.getByRole('button', { name: rate === '1' ? 'Rejected' : 'Selected' }).boundingBox();
+      const sent = [];
+      page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/rate/round/')) sent.push(r.url()); });
+      const cdp = await context.newCDPSession(page);
+      const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(1500);
+      expect(sent, 'no vote sent').toEqual([]);
+      if (/\/gallery\//.test(page.url())) await expect(votes).toHaveAttribute('data-rate', rate);
+    });
+
+  // A touch screen (Playwright's touch emulation, both engines): the ✓ and ✗ show at rest, and a tap on one votes;
+  // a second tap undoes it (the pressed one first for a file with a vote, which the second tap gives back)
+  test('on a touch screen a tile\'s ✓ and ✗ show at rest and a tap votes', { tag: '@J-16' },
+    async ({ contextAs, fixture }) => {
+      const page = await (await contextAs('juror', { hasTouch: true })).newPage();
+      const { juror } = fixture.accounts;
+      await page.goto(galleryPath(fixture.roundBinaryId, juror.id));
+      const tile = page.locator('#gallery-tiles > .wlx-tile').nth(3);
+      const votes = tile.locator('.wlx-tile-votes');
+      await expect(votes).toHaveCSS('opacity', '1');
+      const rate = await votes.getAttribute('data-rate');
+      const button = tile.getByRole('button', { name: rate === '-1' ? 'Rejected' : 'Selected' });
+      const before = await button.getAttribute('aria-pressed');
+      for (const pressed of [before === 'true' ? 'false' : 'true', before]) {
+        const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
+        await button.tap();
+        expect((await response).status()).toBe(200);
+        await expect(button).toHaveAttribute('aria-pressed', pressed);
+      }
+      await expect(votes).toHaveAttribute('data-rate', rate);
+      expect(page.url(), 'no navigation').toContain('/gallery/');
+    });
+
   // The large view undoes a vote as a tile does (the maintainer's notes of 2026-11-16): a file
   // selected on its tile shows its ✓ pressed in the large view; a click on it posts rate 0 and the
   // view moves on to the next file, as after any vote (the maintainer's decision); back at the file
@@ -501,11 +578,11 @@ test.describe('a juror votes', () => {
     if ((await tileSelect().getAttribute('aria-pressed')) === 'true') {
       // selected already: unselect it on its tile first, so that the selection below is this test's
       const undone = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
-      await tileSelect().click();
+      await clickOnTile(tileSelect());
       expect((await undone).status()).toBe(200);
     }
     const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
-    await tileSelect().click();
+    await clickOnTile(tileSelect());
     const voted = await response;
     expect(voted.status()).toBe(200);
     const pageId = new URL(voted.url()).pathname.match(/\/pageid\/(\d+)\/select\/1$/)[1];
@@ -679,7 +756,7 @@ test.describe('a juror votes', () => {
     await expect(select).toBeVisible();
     const wasPressed = (await select.getAttribute('aria-pressed')) === 'true';
     const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
-    await select.click();
+    await clickOnTile(select);
     const voted = await response;
     expect(voted.status()).toBe(200);
     expect(voted.request().headers()['csrf-token'], 'the vote sends the CSRF token').toBeTruthy();

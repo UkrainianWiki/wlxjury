@@ -179,8 +179,10 @@ To jump to a page, click its number in the middle, or type the number in the box
 Point at a file's tile and its buttons appear side by side in the upper part of the image: ✓
 selects the file and ✗ rejects it. They are the large view's buttons, the same size and look. When
 you point at a button, it fills with its colour; the button of the file's vote is pressed (filled,
-with a ring of the page's colour inside its border), as in the large view. On a touch screen the
-buttons are always shown: tap one to vote.
+with a ring of the page's colour inside its border), as in the large view. On a device with a touch screen,
+also a laptop or tablet with a mouse or trackpad beside it, the buttons are always shown: tap one to
+vote. A tap on the image never votes, even where a hidden button sits. While a vote
+is being saved, its tile's buttons are dimmed and take no further clicks.
 
 <img src="images/juror-gallery-yes-no.png" alt="Two tiles of a yes/no round's gallery, both with a rejected file's ✗; the pointer is on the first, which shows the select and reject buttons, reject pressed" width="648">
 

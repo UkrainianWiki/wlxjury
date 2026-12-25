@@ -4,8 +4,10 @@
 // listener on the document serves them all (and tiles added later), a click on the pressed one undoing the vote. Once
 // stored, the buttons show it and so does the tile's vote chip at its lower left (snippets.tileChips: "✓", with the
 // vote's time in an order by it, "✓ 14:32"), cloned from the page's template (snippets.chipTemplates), none for an
-// unrated file. While a tile's vote is pending (aria-busy) its further clicks are ignored, so the votes on a file are
-// sent one at a time and stored in the order shown. The tile stays where it is, also in a gallery ordered by vote:
+// unrated file. While a tile's vote is pending (its group aria-busy, the buttons aria-disabled, dimmed: main.css) its
+// further clicks are ignored, so the votes on a file are sent one at a time and stored in the order shown. A click by
+// a pointer votes only if that pointer came down on the button: a tap on the image where a hidden ✓ or ✗ sits is
+// never a vote, though the tap's emulated hover shows them before its click lands. The tile stays where it is, also in a gallery ordered by vote:
 // only a reload orders it again. The juror's own by-rate list (galleryByRate.scala.html) gets stars per file (raty,
 // as the large view's, large-stars.js), drawn from the stored rate; a click votes, the stars showing the new rate at
 // once and the last stored one again if the vote fails, the rate text following the vote and the file marked
@@ -155,10 +157,15 @@
     return chip;
   }
 
-  /** Marks `el` busy while its vote is pending, or not. */
+  /** Marks `el` busy while its vote is pending, or not; a tile's ✓ and ✗ in it disabled meanwhile (aria-disabled,
+    * so they keep the focus). */
   function busy(el, on) {
     if (on) el.setAttribute('aria-busy', 'true');
     else el.removeAttribute('aria-busy');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-vote]'), function (b) {
+      if (on) b.setAttribute('aria-disabled', 'true');
+      else b.removeAttribute('aria-disabled');
+    });
   }
 
   function isBusy(el) {
@@ -189,6 +196,8 @@
       var times = !!tile.closest('[data-vote-times="true"]');
       voteChip(tile, rate, times && rate ? { iso: new Date().toISOString() } : null);
     }).fail(function (jqXHR) {
+      // a lost response (a timeout: the vote perhaps stored) keeps the old state shown; its next click at worst sends
+      // the same vote again or undoes it
       busy(group, false);
       explain(jqXHR);
     });
@@ -397,11 +406,20 @@
     addListStars: addListStars
   };
 
+  // where the last pointer came down (a mouse, a finger, a pen): a click by a pointer (detail 1 or more) votes only if
+  // that was on the button. A touch's down lands where it is, on the image under a hidden ✓ (main.css: no clicks
+  // until shown); the browser then emulates a hover, which shows the buttons, and sends the click to what is there
+  // by then. Keyboard clicks (detail 0) vote as they are.
+  var downOn = null;
+  document.addEventListener('pointerdown', function (e) { downOn = e.target; }, true);
+
   // a binary round's ✓ and ✗ on the page's tiles, and on any added later: one listener for them all (Enter and Space
   // click a button as a pointer does)
   document.addEventListener('click', function (e) {
     var button = e.target && e.target.closest ? e.target.closest('.wlx-tile-votes [data-vote]') : null;
-    if (button) vote(button);
+    if (!button) return;
+    if (e.detail > 0 && downOn && !button.contains(downOn)) return;
+    vote(button);
   });
 
   // the by-rate list's stars, once the page is there (raty loaded only where it has them)
