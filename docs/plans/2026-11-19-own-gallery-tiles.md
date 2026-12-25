@@ -612,6 +612,16 @@ exception is the proxy's redirect above.
     to 300).
   - A file of unknown width (0) gets `src` only, with no `srcset` or `sizes`, as
     `Global.resizeTo` gives it now.
+  - **The file itself as the widest candidate** (as built in G-1b, from #615's review), at its own
+    width: where the file is narrower than the scheme's narrowest width of at least twice `sizes`,
+    a DPR-2 screen would otherwise take a thumbnail narrower than it needs and enlarge it (a 400 ×
+    300 file: 333w, or 250w and 330w, for a 329 px tile), where the old 1.5x/2x `srcset` took the
+    file. Never for a file only thumbnails show (`thumbnailOnly`), and never wider than that width
+    (`Global.ownCandidate`). Nothing above forbade it: the rule "below the file's own" is about the
+    thumbnails, and a file narrower than the smallest candidate has the file as its `src` already.
+  - A file with a width but no height (`LocalImageCacheService.servedWidths` lists such files) has
+    the unknown size's 4:3 tile and fits its image into the 300 × 250 gallery box, whose widths the
+    server serves for it, instead of asking for its full width (from #615's review).
 
 **`sizes` = exactly `ImageUtil.resizeTo(width, height, 247)` px**, the widest the image can be
 shown (§3.2). For a `wlx-tile-small` file, `sizes` is the file's own width. The browser divides
@@ -672,8 +682,10 @@ never fetched from Wikimedia (Q7).
 - **The deleted mark** links to the file's Commons page, to see why it was deleted, and a second
   link, "Request undeletion", leads to Commons:Undeletion requests (Q7).
 
-**The comments report's thumbnails** (§3.11) use the same image partial with their 300 × 250 box,
-`sizes` = `ImageUtil.resizeTo(width, height, 300, 250)`:
+**The comments report's thumbnails** (§3.11) use the same image partial with their 300 × 250 box's
+widths; `sizes` follows main.css: at most 200 × 200 px beside the text, and on a phone (below 576 px)
+the column's width at most 240 px high, `(max-width: 575.98px) 320px, 200px` for a 4:3 file (`100vw`
+for one as wide as a phone's window; as built in G-1b, from #615's review: it was 300 px):
 
 - **current scheme:** the box's cached widths at 1x, 1.5x and 2x;
 - **standard scheme:** 250/330/500/960.

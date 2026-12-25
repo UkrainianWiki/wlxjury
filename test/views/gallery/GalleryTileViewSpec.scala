@@ -15,8 +15,8 @@ import testkit.ExamplesAtOnce
 import scala.jdk.CollectionConverters._
 
 /** The shared tile (snippets/galleryTile, galleryTiles; the own-gallery plan §3.1–§3.4, §6 "GalleryTileViewSpec"): a
-  * link to the file's large view holding its image, its ratio class and box, a `srcset` of proxy URLs only, lazy past
-  * the first rows; the by-rate caption beside the link with the options' stars and tally; the cut divider after its
+  * link to the file's large view holding its image, its ratio class and box, a `srcset` of proxy URLs (a wide file),
+  * lazy past the first rows; the by-rate caption beside the link with the options' stars and tally; the cut divider after its
   * file; no style attribute and no id equal to a page id; a title stays text.
   */
 class GalleryTileViewSpec extends Specification with ExamplesAtOnce {

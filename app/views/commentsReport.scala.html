@@ -193,7 +193,7 @@
                     @* the shared tile's image (snippets/tileImage) fitted into the 300 x 250 box, at the contest's
                        scheme: width and height in the file's proportions, so that the box (main.css: 200 px wide) is
                        kept before the lazy image loads, and file-anchor.js measures the rows as they end up *@
-                    @snippets.tileImage(views.TileImage.box(file.image, Global.gallerySizeX, Global.gallerySizeY, list.thumbSizesOf(file.pageId)), "", lazyLoad = true)
+                    @snippets.tileImage(views.TileImage.commentsThumb(file.image, list.thumbSizesOf(file.pageId)), "", lazyLoad = true)
                     @if(file.image.isVideo) {@snippets.videoMark()}
                 </a>
                 <div class="wlx-comments-main">

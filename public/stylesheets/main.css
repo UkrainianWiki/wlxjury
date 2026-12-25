@@ -1310,17 +1310,22 @@ li.gallerybox .thumb_small .wlx-tile-chips {
     overflow: hidden;
     pointer-events: none;
 }
-.ug-thumb-wrapper.ug-tile .wlx-tile-chips > .wlx-chip, li.gallerybox .wlx-tile-chips > .wlx-chip { flex: none; }
+/* each chip at its own width, on a photo and under it (the shared tile's by-rate line, .wlx-tile): the row
+   wraps or clips, a chip never shrinks */
+.ug-thumb-wrapper.ug-tile .wlx-tile-chips > .wlx-chip, li.gallerybox .wlx-tile-chips > .wlx-chip,
+.wlx-tile .wlx-tile-chips > .wlx-chip { flex: none; }
 /* under the thumbnail (the by-rate line): a vote chip that shows its time may wrap its parts */
 .wlx-byrate-line .wlx-tile-chips > .wlx-chip { max-width: 100%; }
 /* the comments' chip, the one that is a link (to the large view at its comments): it takes the
-   clicks and the focus, the row around it none; the focus ring inside the row, which clips outside */
+   clicks and the focus, the row around it none; the focus ring inside the row, which clips outside,
+   and the same inset ring under the shared tile's image (.wlx-tile), clear of the chip beside it */
 .ug-thumb-wrapper.ug-tile .wlx-tile-chips > a.wlx-chip, li.gallerybox .wlx-tile-chips > a.wlx-chip {
     pointer-events: auto;
     cursor: pointer;
 }
 .ug-thumb-wrapper.ug-tile .wlx-tile-chips > a.wlx-chip:focus-visible,
-li.gallerybox .wlx-tile-chips > a.wlx-chip:focus-visible { outline-offset: -2px; }
+li.gallerybox .wlx-tile-chips > a.wlx-chip:focus-visible,
+.wlx-tile .wlx-tile-chips > a.wlx-chip:focus-visible { outline-offset: -2px; }
 .ug-thumb-wrapper.ug-tile .wlx-tile-chips.wlx-chips-tight .wlx-chip-time { display: none; }
 
 /* a video's still thumbnail in a list or strip (snippets.videoMark): a ▶ at its centre, white on

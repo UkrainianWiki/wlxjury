@@ -52,6 +52,16 @@ class CommentsReportThumbViewSpec extends AppSpec {
         (image.select(".wlx-video-mark").size must_== 0)
     }
 
+    "size the thumbnail as main.css shows it: 200 px beside the text, a phone's column at most 240 px high" in {
+      val files =
+        Seq(file(404L, "File:Image 404.jpg", "https://upload.wikimedia.org/wikipedia/commons/a/ab/Image_404.jpg"))
+      val doc = Jsoup.parse(contentAsString(views.html.commentsReport(juror,
+        RoundList(round, juror.getId, view = GalleryView.Comments), files, Pager(1, files.size), Nil, None,
+        new RateDistribution(Map.empty), Map.empty, Map.empty, commentTotal = 0)))
+      // 1920 x 1080: 200 x 112 beside the text, 426 x 240 above it on a phone
+      doc.selectFirst("article[id=404] img").attr("sizes") must_== "(max-width: 575.98px) 426px, 200px"
+    }
+
     "load gallery-tiles.js, which greys a thumbnail that fails to load" in {
       val files =
         Seq(file(403L, "File:Image 403.jpg", "https://upload.wikimedia.org/wikipedia/commons/a/ab/Image_403.jpg"))

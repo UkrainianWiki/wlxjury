@@ -141,6 +141,41 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
           (t.src must not(beEmpty))
       }
     }
+
+    "with a width but no height, have the 4:3 box and fit the 300 x 250 gallery box, not ask for the file's width" in {
+      val file = image(6000, 0)
+      val legacy = TileImage.tile(file, ThumbSizes.Legacy)
+      val standard = TileImage.tile(file, ThumbSizes.Standard)
+      (legacy.box must beSome((260, 200))) and (legacy.ratioClass === "wlx-r-130") and
+        (legacy.sizes must beSome(300)) and (widths(legacy) === Seq(300, 450, 600)) and (legacy.src === thumb(300)) and
+        (standard.sizes must beSome(300)) and (widths(standard) === Seq(250, 330, 500, 960)) and
+        (standard.src === thumb(330))
+    }
+  }
+
+  "a file between the thumbnails a pixel ratio of 2 takes" should {
+    val own = "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg"
+
+    "list the file itself as its widest candidate, at its own width: no thumbnail is as wide as twice the tile" in {
+      // 400 x 300: shown 329 wide; the legacy 500 and 666 and the standard 500 and 960 are wider than the file
+      val legacy = TileImage.tile(image(400, 300), ThumbSizes.Legacy)
+      val standard = TileImage.tile(image(400, 300), ThumbSizes.Standard)
+      (legacy.candidates === Seq(333 -> thumb(333), 400 -> own)) and (legacy.src === thumb(333)) and
+        (standard.candidates === Seq(250 -> thumb(250), 330 -> thumb(330), 400 -> own)) and
+        (standard.src === thumb(330))
+    }
+
+    "in the standard scheme up to the 960 a pixel ratio of 2 would take: a 700 x 525 file" in {
+      (widths(TileImage.tile(image(700, 525), ThumbSizes.Standard)) === Seq(250, 330, 500, 700)) and
+        (widths(TileImage.tile(image(700, 525), ThumbSizes.Legacy)) === Seq(333, 500, 666))
+    }
+
+    "not list the file itself once a thumbnail is twice as wide as the tile, nor a file only thumbnails show" in {
+      (TileImage.tile(image(4000, 3000), ThumbSizes.Standard).candidates.map(_._2) must not(contain(own))) and
+        (widths(TileImage.tile(image(6000, 1000), ThumbSizes.Standard)) === Seq(250, 330, 500, 960, 1280)) and
+        forall(TileImage.tile(image(400, 300, "V.webm"), ThumbSizes.Standard).candidates)(
+          _._2 must startWith("/wikipedia/commons/thumb/"))
+    }
   }
 
   "a video's tile" should {
@@ -150,22 +185,41 @@ class TileImageSpec extends Specification with ExamplesAtOnce {
     }
   }
 
-  "the comments report's image in its 300 x 250 box" should {
+  "the comments report's thumbnail, of the 300 x 250 box" should {
     val file = image(4000, 3000)
 
-    "list the legacy box at 1x, 1.5x and 2x, shown 300 wide, its box the file's proportions" in {
-      val t = TileImage.box(file, 300, 250, ThumbSizes.Legacy)
-      (widths(t) === Seq(300, 450, 600)) and (t.sizes must beSome(300)) and (t.src === thumb(300)) and
-        (t.box must beSome((300, 225)))
+    "list the legacy box at 1x, 1.5x and 2x, its box the file's proportions" in {
+      val t = TileImage.commentsThumb(file, ThumbSizes.Legacy)
+      (widths(t) === Seq(300, 450, 600)) and (t.src === thumb(300)) and (t.box must beSome((300, 225)))
+    }
+
+    "be shown 200 px wide beside the text, the column's width at most 240 px high on a phone" in {
+      // 4:3: 200 x 150 beside the text, 320 x 240 on a phone; a portrait 150 x 200 and 180 x 240
+      (TileImage.commentsThumb(file, ThumbSizes.Legacy).sizesAttribute must
+        beSome("(max-width: 575.98px) 320px, 200px")) and
+        (TileImage.commentsThumb(image(3000, 4000), ThumbSizes.Legacy).sizesAttribute must
+          beSome("(max-width: 575.98px) 180px, 150px"))
+    }
+
+    "be as wide as a phone's window for a panorama, which the column cuts" in {
+      TileImage.commentsThumb(image(6000, 1000), ThumbSizes.Standard).sizesAttribute must
+        beSome("(max-width: 575.98px) 100vw, 200px")
     }
 
     "list the standard widths in the standard scheme" in {
-      val t = TileImage.box(file, 300, 250, ThumbSizes.Standard)
-      (widths(t) === Seq(250, 330, 500, 960)) and (t.src === thumb(330))
+      val t = TileImage.commentsThumb(file, ThumbSizes.Standard)
+      (widths(t) === Seq(250, 330, 500, 960)) and (t.src === thumb(250))
     }
 
-    "have no box without a stored size" in {
-      TileImage.box(image(0, 0), 300, 250, ThumbSizes.Legacy).box must beNone
+    "have no box without a stored size, nor sizes" in {
+      val t = TileImage.commentsThumb(image(0, 0), ThumbSizes.Legacy)
+      (t.box must beNone) and (t.sizesAttribute must beNone)
+    }
+  }
+
+  "a tile's sizes attribute" should {
+    "be its one width, with no phone's" in {
+      TileImage.tile(image(4000, 3000), ThumbSizes.Legacy).sizesAttribute must beSome("329px")
     }
   }
 }

@@ -5,8 +5,9 @@
 //   - The caption: never clipped, and a tile at least as wide as its caption's least width, a narrow portrait's
 //     image centred in it at the width the row gives it, the page's grey beside it.
 //   - Sharp, never enlarged: at DPR 1 and 2 each image takes the narrowest candidate whose width reaches its `sizes`
-//     times the DPR, else its widest (Chromium 156 and Firefox 157 alike, the plan's §9.5), only this server's
-//     proxy URLs; the contest is in the legacy scheme (the fixture's), whose widths sit at 1x, 1.5x and 2x.
+//     times the DPR, else its widest (Chromium 156 and Firefox 157 alike, the plan's §9.5), this server's proxy
+//     URLs, the widest perhaps the file itself; the contest is in the legacy scheme (the fixture's), whose widths
+//     sit at 1x, 1.5x and 2x.
 //   - A file lower than the tallest row (wlx-tile-small) is shown at most at its own size, inside its box.
 //   - A thumbnail that fails (here a 404 from the proxy) keeps its box, grey (gallery-tiles.js), its alt still the
 //     link's name.
@@ -131,6 +132,31 @@ test.describe('the organizer\'s by-rate list of all the jurors\' votes', () => {
     await expect(failed).toHaveAccessibleName(look.alt);
   });
 
+  test('keeps each chip under a tile at its own width, the comments link\'s focus ring inside it',
+    { tag: ['@O-02'] }, async ({ page, fixture }) => {
+      // the binary round's tally chips; a comments link (snippets.commentChip) added where the fixture's files have
+      // no comments
+      await page.goto(byRate(fixture.roundBinaryId, 0));
+      const chips = page.locator('.wlx-tile .wlx-tile-chips > .wlx-chip');
+      await expect(chips.first()).toBeVisible();
+      const shrink = await chips.evaluateAll((els) => els.map((el) => getComputedStyle(el).flexShrink));
+      expect(new Set(shrink), 'no chip shrinks').toEqual(new Set(['0']));
+      const links = page.locator('.wlx-tile .wlx-tile-chips > a.wlx-chip');
+      if (await links.count() === 0) {
+        await page.locator('.wlx-tile .wlx-tile-chips').first().evaluate((row) => {
+          const a = document.createElement('a');
+          a.className = 'badge wlx-chip wlx-chip-comments';
+          a.href = '#comments';
+          a.textContent = '1';
+          row.append(a);
+        });
+      }
+      const link = links.first();
+      await link.focus();
+      const ring = await link.evaluate((el) => ({ visible: el.matches(':focus-visible'), offset: getComputedStyle(el).outlineOffset }));
+      expect(ring).toEqual({ visible: true, offset: '-2px' });
+    });
+
   test('shows a file lower than the tallest row at most at its own size, in a row that would enlarge it',
     { tag: ['@O-02'] }, async ({ page, fixture }) => {
       await page.goto(byRate(fixture.roundRatingId, 0));
@@ -177,8 +203,13 @@ for (const dpr of [1, 2]) {
         expect(tiles.length).toBeGreaterThan(5);
         const origin = new URL(page.url()).origin;
         for (const t of tiles) {
-          for (const c of t.candidates) {
-            expect(c.url.startsWith(`${origin}/wikipedia/commons/thumb/`), `${t.pageId}: proxy only`).toBe(true);
+          // this server's thumbnails, the widest perhaps the file itself (a file a DPR 2 screen would otherwise
+          // enlarge a thumbnail of, Global.ownCandidate), wider than each of them
+          for (const [n, c] of t.candidates.entries()) {
+            const own = n === t.candidates.length - 1 && n > 0 && c.url.startsWith('https://upload.wikimedia.org/') &&
+              !c.url.includes('/thumb/');
+            expect(own || c.url.startsWith(`${origin}/wikipedia/commons/thumb/`), `${t.pageId}: proxy, or the file itself`)
+              .toBe(true);
           }
           const want = t.candidates.find((c) => c.w >= t.sizes * dpr) || t.candidates[t.candidates.length - 1];
           expect(t.currentSrc, `${t.pageId}: sizes ${t.sizes} at DPR ${dpr}`).toBe(want.url);
