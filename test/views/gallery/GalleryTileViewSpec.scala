@@ -59,6 +59,11 @@ class GalleryTileViewSpec extends Specification with ExamplesAtOnce {
         (tile.attr("data-page-id") === "201") and (tile.attr("data-file-anchor") === "201")
     }
 
+    "have its list name the last-viewed mark's label (file-anchor.js), as text" in {
+      val (_, doc) = render(Seq(file(201)))
+      doc.selectFirst("div.wlx-tiles").attr("data-last-viewed-text") === "last.viewed" // the key: the stub messages
+    }
+
     "have its ratio class, its row box, sizes and decoding" in {
       val (_, doc) = render(Seq(file(201)))
       val img = doc.selectFirst(".wlx-tile img")

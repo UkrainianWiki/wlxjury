@@ -6,7 +6,7 @@
    CSS alone (main.css .wlx-tiles: flex-wrap, each tile's ratio class), a short last row kept short; a failed thumbnail's box kept grey (gallery-tiles.js). The cut
    the round form's control links to (`?cut=N`, RoundList.cutAt) after file N, on a line of its own across the rows,
    scrolled to by file-anchor.js (#cut) *@
-<div class="wlx-tiles">
+<div class="wlx-tiles" data-last-viewed-text="@Messages("last.viewed")">
 @for((file, index) <- files.view.zipWithIndex) {
     @snippets.galleryTile(views.TileFile.ofRound(file, list), index)(snippets.tileRankLine(file, list, options, ranks.lift(index), criteria, commentCounts.getOrElse(file.pageId, 0)))
     @for((after, text) <- cut if after == index) {

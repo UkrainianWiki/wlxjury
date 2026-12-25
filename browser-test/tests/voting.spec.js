@@ -904,7 +904,7 @@ test.describe('the large view\'s comments link', () => {
     // the comments list (commentsReport commentsLink): the file's row, after its vote marks, has
     // the same chip with the row's own comments, a link to its large view at the comments
     await page.goto(`/comments/round/${fixture.roundBinaryId}/user/${other.id}/page/1`);
-    const row = page.locator(`article.wlx-comments-row[id="${other.pageId}"]`);
+    const row = page.locator(`article.wlx-comments-row[data-page-id="${other.pageId}"]`);
     const rowChip = row.locator('.wlx-comments-result > a.wlx-chip-comments');
     const shown = await row.locator('.msg').count();
     await expect(rowChip.locator('span[aria-hidden=true]')).toHaveText(String(shown));
@@ -912,7 +912,7 @@ test.describe('the large view\'s comments link', () => {
     const target = await rowChip.boundingBox();
     expect(target.height, 'a 24 px target').toBeGreaterThanOrEqual(24);
     if (browserName === 'chromium') {
-      const results = await new AxeBuilder({ page }).include(`article.wlx-comments-row[id="${other.pageId}"]`)
+      const results = await new AxeBuilder({ page }).include(`article.wlx-comments-row[data-page-id="${other.pageId}"]`)
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       expect(results.violations.map((v) => v.id), 'the row with its chip: no accessibility findings').toEqual([]);
     }

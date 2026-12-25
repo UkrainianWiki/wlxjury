@@ -1642,6 +1642,30 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
    addition to the root's scroll-padding-top, the bar's height */
 :root { --wlx-file-anchor-offset: 0px; }
 [data-file-anchor] { scroll-margin-top: var(--wlx-file-anchor-offset); }
+/* the last-viewed mark (file-anchor.js; the own-gallery plan §3.7, Q26): the file Back or Esc from its large view
+   returned to, or whose large view was opened last from this page. An outline in the focus ring's colour (3:1 and more
+   against the page in light and dark) around its tile or comments row, kept in forced-colours mode (an outline, not a
+   shadow), and a label in its top-left corner, over the photo (above the video mark and a deleted file's marks), in
+   the page's colours with a border in the ring's, so it reads over any photo; hidden from screen readers, which hear it
+   as the link's description. Nothing in it moves, so no reduced-motion variant. */
+.wlx-last-viewed { outline: 3px solid var(--bs-focus-ring-color); outline-offset: 0; }
+.wlx-comments-row.wlx-last-viewed { position: relative; outline-offset: 2px; }
+.wlx-last-viewed-label {
+    position: absolute;
+    top: 4px;
+    inset-inline-start: 4px;
+    z-index: 7;
+    max-width: calc(100% - 8px);
+    padding: 1px 6px;
+    border: 1px solid var(--bs-focus-ring-color);
+    border-radius: 2px;
+    font-size: .75rem;
+    line-height: 1.25;
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    pointer-events: none;
+    overflow-wrap: anywhere;
+}
 
 /* A round's tab's tools row (round/tools: Matching files' place menu and pager), under the tab's help line, apart from
    the content by a line as the top bar is. As wide as the window, as the top bar (out over the frame's gutters), so that

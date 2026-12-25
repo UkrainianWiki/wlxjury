@@ -1027,7 +1027,7 @@ object RoundList {
   /** The fragment of a list's page with a file (Back and Esc from its large view): `#file-<pageId>`,
     * which matches no element id, so the browser does not jump the file to the top edge, taking
     * the navbar out of view; file-anchor.js scrolls to the file's element (data-file-anchor) only
-    * where it is not wholly in view, and without script the page opens at its top.
+    * where it is not wholly in view and marks it last viewed, and without script the page opens at its top.
     */
   def fileFragment(pageId: Long): String = "#file-" + pageId
 

@@ -1,16 +1,19 @@
 // Back to the gallery from a file's large view, and Esc there (the maintainer's decisions of
 // 2026-11-19): the list opens at #file-<pageId> (RoundList.fileFragment), which matches no element
 // id, so the browser no longer jumps the file to the window's top edge and scrolls the navbar out of
-// view; file-anchor.js scrolls to the file (data-file-anchor) only when it is not wholly in view.
-//   - from the first file, in the by-rate gallery, the comments report and the tiles: the page at
-//     its top, the navbar in view;
-//   - from a file several rows down in the by-rate gallery: that file in view;
+// view; file-anchor.js scrolls to the file (data-file-anchor) only when it is not wholly in view, and
+// marks it last viewed (the own-gallery plan's G-4, §3.7: its outline, the "Last viewed" label, the
+// focus on its link, described by the label), in the by-rate gallery, a binary gallery, the contest's
+// files and the comments report:
+//   - from the first file: the page at its top, the navbar in view, the file marked;
+//   - from a file several rows down: that file in view, marked;
+//   - a reload of the list at the fragment neither scrolls nor marks; Back to a page that set
+//     history.scrollRestoration = 'manual' (the continuous galleries, G-5) scrolls and marks;
 //   - the cause, kept as a check: the old #<pageId> fragment, which jumped the by-rate gallery's first
 //     file to the top edge (its tile's id), has no target since the shared tile (G-1b), so it opens the
 //     list at its top, as the new one does.
-//   - the same in the comments report, a row further down, its title in view;
-// As an organizer, all the jurors' votes (user 0), read-only; the comments report as root, in
-// lib/server.js anchorRound, a round of one juror in a contest of its own, whose files get this
+// As an organizer, all the jurors' votes (user 0), read-only; the contest's files as an admin; the comments report as
+// root, in lib/server.js anchorRound, a round of one juror in a contest of its own, whose files get this
 // spec's own comments (written once per server), so that no other spec sees them, nor this one
 // theirs.
 import { test, expect } from '../lib/fixtures.js';
@@ -45,13 +48,27 @@ async function backFrom(page, largeHref, how) {
   }
 }
 
-/** The first file's large view in the list's HTML as the server sends it: its tile's or line's link. */
+/** The first file's large view in the list's HTML as the server sends it: its tile's or row's link. */
 async function firstLargeHref(page, list) {
   // the by-rate page of all the jurors takes several seconds under a parallel run
   const html = await (await page.request.get(list, { timeout: 60_000 })).text();
-  const m = html.match(/href="([^"]*\/large\/[^"]*)"/);
+  const m = html.match(/class="(?:wlx-tile-link|wlx-comments-thumb)" href="([^"]*)"/);
   expect(m, `${list} lists a file`).not.toBeNull();
   return m[1].replace(/&amp;/g, '&');
+}
+
+/** The file's element is the page's one marked last viewed: its outline's class, the label in it, the focus on its
+  * link (its title's in the comments report), which the label describes. */
+async function expectMarked(page, view, pageId) {
+  const file = page.locator(`${view.file}[data-file-anchor="${pageId}"]`);
+  await expect(page.locator('.wlx-last-viewed')).toHaveCount(1);
+  await expect(file).toHaveClass(/\bwlx-last-viewed\b/);
+  const label = file.locator('#wlx-last-viewed-label');
+  await expect(label).toHaveText('Last viewed');
+  await expect(label).toBeVisible();
+  const link = file.locator(view.focus);
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAccessibleDescription('Last viewed');
 }
 
 /** The comments report of lib/server.js anchorRound's juror, after making sure it lists four of
@@ -70,67 +87,109 @@ async function commentsList(page, fixture) {
   return `/comments/round/${anchor.roundId}/user/${anchor.jurorId}/page/1`;
 }
 
+/** The lists, each with the role that opens it, its files' elements, the link on one that opens its large view, and the
+  * link the focus goes to (the comments report's title: its thumbnail's link is out of the tab order). */
 const VIEWS = [
-  ['the by-rate gallery', 'organizer', async (page, f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`],
-  ['the comments report', 'root', commentsList],
-  ['the tiles', 'organizer', async (page, f) => `/gallery/round/${f.roundBinaryId}/user/0/page/1`],
+  { name: 'the by-rate gallery', role: 'organizer', list: async (page, f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`,
+    file: '.wlx-tile', large: 'a.wlx-tile-link', focus: 'a.wlx-tile-link' },
+  { name: 'a binary gallery', role: 'organizer', list: async (page, f) => `/gallery/round/${f.roundBinaryId}/user/0/page/1`,
+    file: '.wlx-tile', large: 'a.wlx-tile-link', focus: 'a.wlx-tile-link' },
+  { name: "the contest's files", role: 'admin', list: async (page, f) => `/contest/${f.contestId}/files`,
+    file: '.wlx-tile', large: 'a.wlx-tile-link', focus: 'a.wlx-tile-link' },
+  { name: 'the comments report', role: 'root', list: commentsList,
+    file: 'article', large: 'a.wlx-comments-thumb', focus: 'h2 a' },
 ];
 
-for (const [name, role, listOf] of VIEWS) {
+for (const view of VIEWS) {
   for (const how of ['back', 'esc']) {
-    test(`${how === 'esc' ? 'Esc' : 'Back'} from the first file of ${name} keeps the navbar in view`, { tag: '@O-02' },
-      async ({ contextAs, fixture }) => {
-        const context = await contextAs(role);
+    test(`${how === 'esc' ? 'Esc' : 'Back'} from the first file of ${view.name} keeps the navbar in view and marks the file`,
+      { tag: '@O-02' }, async ({ contextAs, fixture }) => {
+        const context = await contextAs(view.role);
         const page = await context.newPage();
-        const list = await listOf(page, fixture);
+        const list = await view.list(page, fixture);
         await backFrom(page, await firstLargeHref(page, list), how);
         expect(await settledScrollY(page), 'the page at its top').toBe(0);
         await expect(page.locator('nav.navbar').first()).toBeInViewport({ ratio: 1 });
+        const pageId = new URL(page.url()).hash.replace('#file-', '');
+        await expect(page.locator(`${view.file}[data-file-anchor]`).first()).toHaveAttribute('data-file-anchor', pageId);
+        await expectMarked(page, view, pageId);
         await context.close();
       });
   }
+
+  test(`Back from a file several rows down in ${view.name} shows that file, marked`, { tag: '@O-02' },
+    async ({ contextAs, fixture }) => {
+      // a short window: the list's last files below it
+      const context = await contextAs(view.role, { viewport: { width: 1366, height: 500 } });
+      const page = await context.newPage();
+      const list = await view.list(page, fixture);
+      await page.goto(list);
+      await page.waitForLoadState('load');
+      const last = page.locator(`${view.file}[data-file-anchor]`).last();
+      await expect(last).not.toBeInViewport();
+      const pageId = await last.getAttribute('data-file-anchor');
+      const largeHref = await last.locator(view.large).first().getAttribute('href');
+      await backFrom(page, largeHref, 'back');
+      expect(new URL(page.url()).hash).toBe(`#file-${pageId}`);
+      await settledScrollY(page);
+      const file = page.locator(`${view.file}[data-file-anchor="${pageId}"]`);
+      // a comments report's row may be taller than the window: its title in it
+      const seen = view.file === 'article' ? file.locator('h2') : file;
+      expect(await wholeInWindow(seen), 'in the window once the page has loaded').toBe(true);
+      await expect(seen).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
+      await expectMarked(page, view, pageId);
+      await context.close();
+    });
 }
 
-test('Back from a file several rows down in the by-rate gallery shows that file', { tag: '@O-02' },
+/** A binary gallery opened at a file in its last row, by the large view's Back: scrolled down to it, marked. */
+async function atLastFile(page, fixture) {
+  const list = `/gallery/round/${fixture.roundBinaryId}/user/0/page/1`;
+  await page.goto(list);
+  const last = page.locator('.wlx-tile[data-file-anchor]').last();
+  const pageId = await last.getAttribute('data-file-anchor');
+  const largeHref = await last.locator('a.wlx-tile-link').getAttribute('href');
+  await backFrom(page, largeHref, 'back');
+  await settledScrollY(page);
+  await expect(page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`)).toHaveClass(/\bwlx-last-viewed\b/);
+  return { pageId, largeHref };
+}
+
+test('a reload of the list at a file neither scrolls to it nor marks it', { tag: '@O-02' },
   async ({ contextAs, fixture }) => {
-    // a short window: the page's last files several rows below it
     const context = await contextAs('organizer', { viewport: { width: 1366, height: 500 } });
     const page = await context.newPage();
-    await page.goto(`/byrate/round/${fixture.roundRatingId}/user/0/page/1`);
-    const tile = page.locator('.wlx-tile[data-file-anchor]').last();
-    await expect(tile).not.toBeInViewport();
-    const pageId = await tile.getAttribute('data-file-anchor');
-    const largeHref = await tile.locator('a[href*="/large/"]').first().getAttribute('href');
-    await backFrom(page, largeHref, 'back');
-    expect(new URL(page.url()).hash).toBe(`#file-${pageId}`);
-    await settledScrollY(page);
-    const file = page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`);
-    expect(await wholeInWindow(file), 'the file in the window once the page has loaded').toBe(true);
-    await expect(file).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
+    await atLastFile(page, fixture);
+    // the user went back to the top; the reload keeps where they are
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.reload();
+    expect(await settledScrollY(page), 'left at the top').toBe(0);
+    await expect(page.locator('.wlx-last-viewed')).toHaveCount(0);
+    await expect(page.locator('#wlx-last-viewed-label')).toHaveCount(0);
     await context.close();
   });
 
-test('Back from a row further down in the comments report shows that row, its title in view', { tag: '@O-02' },
+test("Back to a list that sets history.scrollRestoration = 'manual' scrolls to its file and marks it", { tag: '@O-02' },
   async ({ contextAs, fixture }) => {
-    // a short window: the report's last rows below it
-    const context = await contextAs('root', { viewport: { width: 1366, height: 500 } });
+    const context = await contextAs('organizer', { viewport: { width: 1366, height: 500 } });
     const page = await context.newPage();
-    const list = await commentsList(page, fixture);
-    await page.goto(list);
-    await page.waitForLoadState('load');
-    const row = page.locator('article[data-file-anchor]').last();
-    await expect(row).not.toBeInViewport();
-    const pageId = await row.getAttribute('data-file-anchor');
-    const largeHref = await row.locator('a.wlx-comments-thumb').getAttribute('href');
-    await backFrom(page, largeHref, 'back');
-    expect(new URL(page.url()).hash).toBe(`#file-${pageId}`);
+    const { pageId, largeHref } = await atLastFile(page, fixture);
+    // as the continuous galleries will (G-5): the page puts back its own position; at the top when left, and kept out
+    // of the back/forward cache (an unload listener), so that Back loads it again and only the script can scroll
+    await page.evaluate(() => {
+      window.history.scrollRestoration = 'manual';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      window.addEventListener('unload', () => {});
+    });
+    await page.goto(largeHref);
+    await Promise.all([page.waitForURL(new RegExp(`#file-${pageId}$`)), page.goBack()]);
+    expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type)).toBe('back_forward');
     await settledScrollY(page);
-    const back = page.locator(`article[data-file-anchor="${pageId}"]`);
-    expect(await wholeInWindow(back.locator('h2')), 'its title in the window once the page has loaded').toBe(true);
-    await expect(back).toBeInViewport();
-    await expect(back.locator('h2')).toBeInViewport({ ratio: 1 });
+    const file = page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`);
+    expect(await wholeInWindow(file), 'the file in the window').toBe(true);
     expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
+    await expectMarked(page, VIEWS[1], pageId);
     await context.close();
   });
 

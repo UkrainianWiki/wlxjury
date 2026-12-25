@@ -1,24 +1,30 @@
 "use strict";
 
 // file-anchor.js: a list's page opened at #file-<pageId> (Back or Esc from the large view)
-// scrolls to the file's element only when it is not wholly in view.
+// scrolls to the file's element only when it is not wholly in view, and marks it last viewed
+// (the own-gallery plan §3.7, Q26): by a link, Back or Esc ('navigate'), by Back/Forward only where the page set
+// history.scrollRestoration = 'manual', never on a reload.
 
 const anchor = require("../public/javascripts/file-anchor");
 
 /** A window over jsdom's document: the element's box, the window's size, how it was opened. */
 function fakeWindow(hash, rect, opts) {
     opts = opts || {};
-    document.querySelectorAll("[data-file-anchor]").forEach((el) => {
+    const doc = opts.doc || document;
+    doc.querySelectorAll("[data-file-anchor]").forEach((el) => {
         el.getBoundingClientRect = () => rect;
         el.scrollIntoView = jest.fn();
     });
     return {
-        document,
+        document: doc,
         location: { hash },
         innerHeight: 900,
         innerWidth: 1366,
+        scrollY: 0,
+        history: { scrollRestoration: opts.restoration || "auto" },
         getComputedStyle: () => ({ scrollMarginTop: opts.margin || "0px" }),
         performance: { getEntriesByType: () => [{ type: opts.type || "navigate" }] },
+        addEventListener: opts.addEventListener || (() => {}),
     };
 }
 
@@ -61,12 +67,21 @@ test("counts the room kept above the file (scroll-margin-top) as out of view", (
     expect(anchor.inView(fakeWindow("#file-7", rect, { margin: "56px" }), document.getElementById("7"))).toBe(false);
 });
 
-test("does nothing on a reload or Back/Forward, where the browser restores the position", () => {
-    for (const type of ["reload", "back_forward"]) {
-        const win = fakeWindow("#file-7", { top: 1500, bottom: 1700, left: 10, right: 200 }, { type });
+test("does nothing on a reload, nor on Back/Forward where the browser restores the position", () => {
+    for (const [type, restoration] of [["reload", "auto"], ["reload", "manual"], ["back_forward", "auto"], ["prerender", "manual"]]) {
+        const win = fakeWindow("#file-7", { top: 1500, bottom: 1700, left: 10, right: 200 }, { type, restoration });
         expect(anchor.reveal(win)).toBe(false);
         expect(document.getElementById("7").scrollIntoView).not.toHaveBeenCalled();
+        expect(document.querySelector(".wlx-last-viewed")).toBeNull();
     }
+});
+
+test("scrolls on Back/Forward where the page restores its own position (scrollRestoration = 'manual')", () => {
+    const win = fakeWindow("#file-7", { top: 1500, bottom: 1700, left: 10, right: 200 },
+        { type: "back_forward", restoration: "manual" });
+    expect(anchor.reveal(win)).toBe(true);
+    expect(document.getElementById("7").scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "instant" });
+    expect(document.getElementById("7").classList).toContain("wlx-last-viewed");
 });
 
 test("a file taller than the window: in view with its top in the upper half, else scrolled to its top", () => {
@@ -115,4 +130,192 @@ test("checks again once the page has loaded, unless the user has scrolled", () =
 test("does nothing without a matching file", () => {
     document.body.innerHTML = "<div></div>";
     expect(anchor.reveal(fakeWindow("#file-7", null))).toBe(false);
+});
+
+// --- the last-viewed mark ---
+
+/** A list of three tiles as snippets/galleryTile draws them, in a list that names the label (data-last-viewed-text),
+  * and the cut divider. */
+function tiles(doc, text) {
+    doc.body.innerHTML =
+        '<div class="wlx-tiles"' + (text === undefined ? ' data-last-viewed-text="Last viewed"' : text) + ">" +
+        [101, 102, 103].map((id) =>
+            '<div class="wlx-tile" data-page-id="' + id + '" data-file-anchor="' + id + '">' +
+            '<a class="wlx-tile-link" href="/large/round/5/user/9/pageid/' + id + '"><img alt="File ' + id + '"></a>' +
+            '<div class="wlx-tile-foot"><a class="wlx-chip wlx-chip-comments" href="/large/round/5/user/9/pageid/' + id +
+            '#comments">2</a><a class="wlx-chip" href="/gallery/round/5/user/9/page/1?region=07">07</a></div></div>'
+        ).join("") +
+        '<div class="wlx-cut-divider" data-file-anchor="cut">Cut</div></div>';
+}
+
+const tile = (id, doc) => (doc || document).querySelector('[data-file-anchor="' + id + '"]');
+const label = (doc) => (doc || document).getElementById("wlx-last-viewed-label");
+
+test("marks the fragment's tile: its class, the list's label in its corner, hidden, describing its link", () => {
+    tiles(document);
+    const link = tile(102).querySelector(".wlx-tile-link");
+    link.focus = jest.fn();
+    expect(anchor.reveal(fakeWindow("#file-102", { top: 120, bottom: 300, left: 10, right: 200 }))).toBe(false);
+    expect(document.querySelectorAll(".wlx-last-viewed")).toHaveLength(1);
+    expect(tile(102).classList).toContain("wlx-last-viewed");
+    expect(tile(102).firstChild).toBe(label());
+    expect(label().textContent).toBe("Last viewed");
+    expect(label().getAttribute("aria-hidden")).toBe("true");
+    expect(link.getAttribute("aria-describedby")).toBe("wlx-last-viewed-label");
+    // the focus to its link, without a scroll of its own (the tile in view: none at all)
+    expect(link.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(tile(102).scrollIntoView).not.toHaveBeenCalled();
+});
+
+test("marks a tile out of view after scrolling to it, and marks it once (the check at the load)", () => {
+    tiles(document);
+    const link = tile(103).querySelector(".wlx-tile-link");
+    link.focus = jest.fn();
+    const win = fakeWindow("#file-103", { top: 1500, bottom: 1700, left: 10, right: 200 });
+    expect(anchor.reveal(win)).toBe(true);
+    expect(anchor.reveal(win)).toBe(true);
+    expect(document.querySelectorAll("#wlx-last-viewed-label")).toHaveLength(1);
+    expect(link.focus).toHaveBeenCalledTimes(1);
+});
+
+test("keeps a link's own description beside the label's, and gives it back when the mark moves", () => {
+    tiles(document);
+    tile(101).querySelector(".wlx-tile-link").setAttribute("aria-describedby", "title-101");
+    anchor.mark(document, tile(101));
+    expect(tile(101).querySelector(".wlx-tile-link").getAttribute("aria-describedby")).toBe("title-101 wlx-last-viewed-label");
+    anchor.mark(document, tile(102));
+    expect(tile(101).querySelector(".wlx-tile-link").getAttribute("aria-describedby")).toBe("title-101");
+    expect(tile(101).classList).not.toContain("wlx-last-viewed");
+    expect(tile(102).querySelector(".wlx-tile-link").getAttribute("aria-describedby")).toBe("wlx-last-viewed-label");
+    expect(document.querySelectorAll("#wlx-last-viewed-label")).toHaveLength(1);
+});
+
+test("leaves the focus where something else already has it", () => {
+    tiles(document);
+    const other = document.createElement("button");
+    document.body.appendChild(other);
+    other.focus();
+    const link = tile(102).querySelector(".wlx-tile-link");
+    link.focus = jest.fn();
+    anchor.reveal(fakeWindow("#file-102", { top: 120, bottom: 300, left: 10, right: 200 }));
+    expect(tile(102).classList).toContain("wlx-last-viewed");
+    expect(link.focus).not.toHaveBeenCalled();
+});
+
+test("focuses the comments report row's title link, not its thumbnail's, out of the tab order", () => {
+    document.body.innerHTML =
+        '<div class="wlx-comments-report" data-last-viewed-text="Last viewed">' +
+        '<article class="wlx-comments-row" data-page-id="7" data-file-anchor="7">' +
+        '<a class="wlx-comments-thumb" href="/large/7" tabindex="-1" aria-hidden="true"><img alt=""></a>' +
+        '<div class="wlx-comments-main"><h2><a href="/large/7">File 7</a></h2></div></article></div>';
+    const title = document.querySelector("h2 a");
+    title.focus = jest.fn();
+    anchor.reveal(fakeWindow("#file-7", { top: 120, bottom: 300, left: 10, right: 200 }));
+    expect(title.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(title.getAttribute("aria-describedby")).toBe("wlx-last-viewed-label");
+    expect(document.querySelector(".wlx-comments-thumb").hasAttribute("aria-describedby")).toBe(false);
+});
+
+test("sets the label as text, never as markup, and only the outline where the list names no label", () => {
+    tiles(document, ' data-last-viewed-text="<img src=x onerror=alert(1)>"');
+    anchor.mark(document, tile(101));
+    expect(label().textContent).toBe("<img src=x onerror=alert(1)>");
+    expect(label().children).toHaveLength(0);
+    tiles(document, "");
+    anchor.mark(document, tile(101));
+    expect(tile(101).classList).toContain("wlx-last-viewed");
+    expect(label()).toBeNull();
+    expect(tile(101).querySelector(".wlx-tile-link").hasAttribute("aria-describedby")).toBe(false);
+});
+
+test("never marks the cut divider", () => {
+    tiles(document);
+    const win = fakeWindow("#cut", { top: 1500, bottom: 1700, left: 10, right: 200 });
+    expect(anchor.reveal(win)).toBe(true);
+    expect(tile("cut").scrollIntoView).toHaveBeenCalled();
+    expect(document.querySelector(".wlx-last-viewed")).toBeNull();
+    expect(label()).toBeNull();
+});
+
+test("a missing file, or a malformed fragment, marks and scrolls nothing", () => {
+    tiles(document);
+    for (const hash of ["#file-104", "#file-", "#file-10x", '#file-101"]', "#file-101 ", "#file-1234567890123456789",
+        "#FILE-101", "#101", "#file-101#cut", "#file-%31%30%31"]) {
+        expect(anchor.reveal(fakeWindow(hash, { top: 1500, bottom: 1700, left: 10, right: 200 }))).toBe(false);
+        [101, 102, 103].forEach((id) => expect(tile(id).scrollIntoView).not.toHaveBeenCalled());
+        expect(document.querySelector(".wlx-last-viewed")).toBeNull();
+    }
+});
+
+test("a click on another file's link to its large view moves the mark there; its other links don't", () => {
+    tiles(document);
+    anchor.mark(document, tile(101));
+    const click = (el) => anchor.opened(document, { target: el });
+    click(tile(102).querySelector('a.wlx-chip[href*="region"]'));
+    expect(tile(101).classList).toContain("wlx-last-viewed");
+    click(tile(102).querySelector(".wlx-tile-link img"));
+    expect(tile(102).classList).toContain("wlx-last-viewed");
+    expect(tile(101).classList).not.toContain("wlx-last-viewed");
+    click(tile(103).querySelector(".wlx-chip-comments"));
+    expect(tile(103).classList).toContain("wlx-last-viewed");
+    expect(document.querySelectorAll(".wlx-last-viewed")).toHaveLength(1);
+    click(tile("cut"));
+    expect(tile(103).classList).toContain("wlx-last-viewed");
+});
+
+test("start: the clicks of the page's links, the left and the middle button", () => {
+    const doc = document.implementation.createHTMLDocument("list");
+    tiles(doc);
+    anchor.start(fakeWindow("", null, { doc }));
+    tile(102, doc).querySelector(".wlx-tile-link").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(tile(102, doc).classList).toContain("wlx-last-viewed");
+    tile(101, doc).querySelector(".wlx-tile-link").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(tile(101, doc).classList).toContain("wlx-last-viewed");
+    expect(doc.querySelectorAll(".wlx-last-viewed")).toHaveLength(1);
+});
+
+test("a file not yet on the page: scrolled to and marked once a script has added it, unless the user scrolled first", () => {
+    const added = (doc) => doc.dispatchEvent(new Event(anchor.ADDED));
+    const later = (doc) => {
+        const el = doc.createElement("div");
+        el.className = "wlx-tile";
+        el.setAttribute("data-file-anchor", "250");
+        el.innerHTML = '<a class="wlx-tile-link" href="/large/250"></a>';
+        el.getBoundingClientRect = () => ({ top: 2500, bottom: 2700, left: 10, right: 200 });
+        el.scrollIntoView = jest.fn();
+        doc.querySelector(".wlx-tiles").appendChild(el);
+        return el;
+    };
+    // added while the user hasn't scrolled: scrolled to and marked, once
+    let doc = document.implementation.createHTMLDocument("list");
+    tiles(doc);
+    let win = fakeWindow("#file-250", { top: 120, bottom: 300, left: 10, right: 200 }, { doc });
+    anchor.start(win);
+    added(doc);
+    let el = later(doc);
+    added(doc);
+    expect(el.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(el.classList).toContain("wlx-last-viewed");
+    added(doc);
+    expect(el.scrollIntoView).toHaveBeenCalledTimes(1);
+    // the user scrolled before it came: left alone
+    doc = document.implementation.createHTMLDocument("list");
+    tiles(doc);
+    win = fakeWindow("#file-250", { top: 120, bottom: 300, left: 10, right: 200 }, { doc });
+    anchor.start(win);
+    win.scrollY = 300;
+    added(doc);
+    win.scrollY = 0;
+    el = later(doc);
+    added(doc);
+    expect(el.scrollIntoView).not.toHaveBeenCalled();
+    expect(el.classList).not.toContain("wlx-last-viewed");
+    // on a reload: never waited for
+    doc = document.implementation.createHTMLDocument("list");
+    tiles(doc);
+    win = fakeWindow("#file-250", { top: 120, bottom: 300, left: 10, right: 200 }, { doc, type: "reload" });
+    anchor.start(win);
+    el = later(doc);
+    added(doc);
+    expect(el.scrollIntoView).not.toHaveBeenCalled();
 });

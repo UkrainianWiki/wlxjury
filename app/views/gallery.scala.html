@@ -41,7 +41,7 @@
             @if(options.thumbs) {
             @snippets.chipTemplates()
             }
-            <div class="wlx-tiles" id="gallery-tiles"@if(options.thumbs && list.showsVoteTimes) { data-vote-times="true"}>
+            <div class="wlx-tiles" id="gallery-tiles" data-last-viewed-text="@Messages("last.viewed")"@if(options.thumbs && list.showsVoteTimes) { data-vote-times="true"}>
             @for((file, index) <- pageFiles.view.zipWithIndex) {
                 @defining(commentCounts.getOrElse(file.pageId, 0)) { comments =>
                 @snippets.galleryTile(views.TileFile.ofBinary(file, list, options, comments), index)(snippets.tileOverlay(file, list, options, comments))

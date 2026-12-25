@@ -14,8 +14,9 @@
    the file's page on Commons, where its deletion log says why, and "Request undeletion", a link to
    Commons:Undeletion requests (the plan's Q7 and C3), each opening in a new tab with the external mark; where they
    are taller than the image (a narrow file), the tile grows below it (main.css .wlx-tile-marks).
-   data-page-id, not an id equal to the page id; data-file-anchor: where a list's link to the file (byRateAt,
-   #file-<pageId>, RoundList.fileFragment) scrolls by file-anchor.js, if the file is out of view *@
+   data-page-id, not an id equal to the page id; data-file-anchor: where a list's link to the file (atUrl, byRateAt,
+   ContestFilesView.backUrl: #file-<pageId>, RoundList.fileFragment) scrolls by file-anchor.js, if the file is out of
+   view, and marks it last viewed (its list's data-last-viewed-text, the own-gallery plan §3.7) *@
 <div class="wlx-tile @file.thumb.ratioClass@if(file.thumb.small) { wlx-tile-small}@for(c <- file.captionClass) { @c}@if(file.deletedOn.isDefined) { wlx-tile-deleted}" data-page-id="@file.pageId" data-file-anchor="@file.pageId">
     <a class="wlx-tile-link" href="@file.largeUrl">
         @* an image's or a video's thumbnail; a video's with its mark *@

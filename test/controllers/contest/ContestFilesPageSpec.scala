@@ -140,6 +140,8 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         Jsoup.parse(page).select(".wlx-deleted-label").text must beMatching(
           """Deleted on Commons \d{4}-\d{2}-\d{2}\b.*""")
         page must contain("/wikipedia/commons/thumb/a/ab/Gone.jpg/") // its cached thumbnail
+        // the last-viewed mark's label (file-anchor.js), on the tiles' list
+        Jsoup.parse(page).select("#contest-tiles").attr("data-last-viewed-text") === "Last viewed"
       }
     }
 
@@ -569,11 +571,12 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
 
         button(page, "Previous image") must beSome(s"$files/${f.p(3)}")
         button(page, "Next image") must beSome(s"$files/${f.p(5)}")
-        button(page, "Back to gallery") must beSome(files)
+        // back to the list at the file: its fragment, where file-anchor.js scrolls to its tile and marks it
+        button(page, "Back to gallery") must beSome(s"$files#file-${f.p(4)}")
         // the keys' paths (large-keys.js)
         page must contain(s"""data-key-down="$files/${f.p(5)}"""")
         page must contain(s"""data-key-up="$files/${f.p(3)}"""")
-        page must contain(s"""data-key-esc="$files"""")
+        page must contain(s"""data-key-esc="$files#file-${f.p(4)}"""")
         // the strip: the files after it, 5 to 8; not it, nor those before it (2, Gone.jpg, and 3)
         """href="([^"]*)" title="File:File\d\.jpg"""".r.findAllMatchIn(page).map(_.group(1)).toList ===
           List(5, 6, 7, 8).map(n => s"$files/${f.p(n)}")
@@ -592,8 +595,8 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         addFiles(f.contest, (3 to 18).map(n => image(f.p(n), s"File$n")))
         val files = s"/contest/${f.contest.getId}/files"
 
-        button(get(s"$files/${f.p(16)}", f.admin)._2, "Back to gallery") must beSome(s"$files?page=2")
-        button(get(s"$files/${f.p(15)}", f.admin)._2, "Back to gallery") must beSome(files)
+        button(get(s"$files/${f.p(16)}", f.admin)._2, "Back to gallery") must beSome(s"$files?page=2#file-${f.p(16)}")
+        button(get(s"$files/${f.p(15)}", f.admin)._2, "Back to gallery") must beSome(s"$files#file-${f.p(15)}")
       }
     }
 
@@ -607,7 +610,7 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         val (_, region) = get(s"$files/${f.p(5)}?region=07", f.admin)
         button(region, "Previous image") must beSome(s"$files/${f.p(3)}?region=07")
         button(region, "Next image") must beSome(s"$files/${f.p(7)}?region=07")
-        button(region, "Back to gallery") must beSome(s"$files?region=07")
+        button(region, "Back to gallery") must beSome(s"$files?region=07#file-${f.p(5)}")
 
         // the latest deleted first: 5 and 6 (deleted together, in page id order), then 2
         val (_, deleted) = get(s"$files/${f.p(6)}?deleted=true", f.admin)
