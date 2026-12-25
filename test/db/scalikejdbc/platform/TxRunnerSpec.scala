@@ -124,7 +124,7 @@ class TxRunnerSpec extends DbSpec with TxRunnerTitles {
 
     "read what was committed" in {
       tx.localTx(implicit s => add("seen"))
-      tx.read(implicit s => own(sql"SELECT title FROM category".map(_.string(1)).list.apply())) === List("seen")
+      tx.read(implicit s => ownTitles()) === List("seen")
     }
 
     "refuse a write" in {

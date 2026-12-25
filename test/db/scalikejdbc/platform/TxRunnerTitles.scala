@@ -23,12 +23,20 @@ trait TxRunnerTitles { this: DbSpec =>
   protected def own(rows: List[String]): List[String] =
     rows.filter(_.endsWith(suffix)).map(_.dropRight(suffix.length))
 
-  /** The titles committed, read on a connection of their own, outside the pool: inside a session of the runner
-    * the pool refuses a second connection (testing practices §2.4a). Its reads are consistent reads, which take
-    * no lock and wait on none.
+  /** The example's own titles, read in SQL by its suffix (`LIKE`, the suffix's `\`, `%` and `_` escaped): never
+    * every row of the shared table (testing practices §2.1a).
+    */
+  protected def ownTitles()(implicit s: DBSession): List[String] = {
+    val escaped = suffix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    own(sql"SELECT title FROM category WHERE title LIKE ${"%" + escaped}".map(_.string(1)).list.apply())
+  }
+
+  /** The example's titles committed, read on a connection of their own, outside the pool: inside a session of the
+    * runner the pool refuses a second connection (testing practices §2.4a). Its reads are consistent reads, which
+    * take no lock and wait on none.
     */
   protected def titles(): Set[String] =
     Using.resource(DriverManager.getConnection(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password)) {
-      c => DB(c).readOnly(implicit s => own(sql"SELECT title FROM category".map(_.string(1)).list.apply()).toSet)
+      c => DB(c).readOnly(implicit s => ownTitles().toSet)
     }
 }

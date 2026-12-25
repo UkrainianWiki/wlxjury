@@ -8,6 +8,7 @@ import play.api.mvc.Result
 import play.api.mvc.request.RemoteConnection
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.LogCapture
 
@@ -39,7 +40,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat with ApiTokenScopeRequ
   )
 
   /** The 403 and its one denial line, with the reason, the token's id and scope, never its value: every thread's
-    * lines, read by the denial's reference and the token, the example's own ([[LogCapture.byValues]]).
+    * lines, read by the denial's reference, the token and its display prefix, the example's own
+    * ([[LogCapture.byValues]]).
     */
   private def refused(result: Future[Result], lines: LogCapture.NamingLines, token: String, reason: String,
       from: String = "127.0.0.1") = {
@@ -52,7 +54,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat with ApiTokenScopeRequ
     line.head must startWith("WARN authorization_denied")
     line.head must contain(s"reason=$reason")
     line.head must contain(s"auth=token tokenId=${tokenId(token)} scope=local_read remote=" + "\"" + from + "\"")
-    lines.naming(token) must beEmpty
+    // the token, and its display prefix as the token pages show it: each form the code could write
+    lines.naming(token, ApiTokenService.displayPrefix(token)) must beEmpty
   }
 
   "a read-only, server-only token" should {

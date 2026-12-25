@@ -956,9 +956,10 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   database it only reads three columns' definitions in `information_schema`; 2026-12-23). Nor `VoteGalleryIndexSpec`,
   with the same two (its scratch database `v85_rerun<tag>`, its tables copied by `CREATE TABLE ... LIKE`, which waits
   on no transaction open on the shared tables, checked on MariaDB 10.6 and 10.11; on the shared database it reads
-  `information_schema` and writes and reads votes of its own juror and round numbers), nor `TxRunnerSpec`, beside it
-  with a connection outside the pools alone (its consistent reads of the example's own titles take no lock and
-  wait on none; 2026-12-26, `ddl-split`);
+  `information_schema`, writes `images` rows of its own page ids, `insertImagesFor` of `Unique.pageIds`, and writes
+  and reads votes of those page ids and its own juror and round numbers), nor `TxRunnerSpec`, beside it with a
+  connection outside the pools alone (its consistent reads take no lock and wait on none, and select the example's
+  own titles in SQL by its suffix, `LIKE` escaped, never every row of `category`; 2026-12-26, `ddl-split`);
 - **a Commons fake with a `maxIdsPerRequest` of its own whose requests the spec counts:** the shared app batches by
   the smallest limit of the fakes registered at the time (§2.6), so another example's fake beside it changes the
   count;

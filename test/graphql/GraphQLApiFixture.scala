@@ -17,8 +17,8 @@ import testkit.Unique
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
 
-/** The contests, accounts and rounds that [[GraphQLApiSpec]] and [[GraphQLApiReadSpec]] query, and
-  * their requests to `/api/graphql`.
+/** The contests, accounts and rounds that [[GraphQLApiSpec]], [[GraphQLApiReadSpec]], [[GraphQLRootContestsSpec]]
+  * and [[GraphQLTimeoutSpec]] query, and their requests to `/api/graphql`.
   */
 private[graphql] object GraphQLApiFixture extends TestDb {
 

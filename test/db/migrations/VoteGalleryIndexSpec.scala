@@ -28,8 +28,9 @@ import scala.util.Using
   *
   * Its DDL and root connections are on a scratch database of its own (`v85_rerun<tag>`), its vote table copied from
   * the shared one by `CREATE TABLE ... LIKE`, which waits on no open transaction there; on the shared database it
-  * reads `information_schema` and the gallery index's plans of its own juror's and round's votes: beside the other
-  * specs (testing practices §2.7, `SerialGroupSpec.Beside`).
+  * reads `information_schema`, writes `images` rows of its own page ids (`insertImagesFor` of `Unique.pageIds`) and
+  * writes and reads the votes of those page ids, its own juror's and round's, and the gallery index's plans for
+  * them: beside the other specs (testing practices §2.7, `SerialGroupSpec.Beside`).
   */
 class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 

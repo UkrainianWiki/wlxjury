@@ -207,13 +207,15 @@ object SerialGroupSpec {
       "its DDL and root connections are on a scratch database of its own (v85_rerun<tag>) on the fork's server, " +
         "which no other spec reads; its vote and images tables are copied by CREATE TABLE ... LIKE, which waits on no " +
         "transaction open on the shared tables (checked on MariaDB 10.6 and 10.11, 2026-12-26). On the shared " +
-        "database it reads information_schema, and writes and reads votes of a juror and round numbers of its own. " +
+        "database it reads information_schema, writes images of its own page ids (insertImagesFor, Unique.pageIds) and " +
+        "writes and reads votes of those page ids and a juror and round numbers of its own. " +
         "It neither swaps the default pool nor starts a Play app"
     ),
     "db.scalikejdbc.platform.TxRunnerSpec" -> (
       Set(Facility.OwnConnection.label),
       "its connection outside the pools only reads, in consistent reads that take no lock and wait on none, the " +
-        "example's own titles (a suffix of its own); it neither swaps the default pool nor starts a Play app"
+        "example's own titles, selected in SQL by a suffix of its own (LIKE, escaped), never every row of category; " +
+        "it neither swaps the default pool nor starts a Play app"
     ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),
