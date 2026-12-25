@@ -478,6 +478,13 @@ go on beside a lock spec's stuck operation (`HeldRoundLock`).
   criteria catalogue is read as its shipped rows first (`CriterionJdbc.all().take(n)`), and its negatives look for
   names of the example's own (`Unique`) in the whole catalogue (`CriteriaOffSpec`'s two, `RoundCriteriaSpec`'s
   `named`): the criterion mapper reads no nullable column as a number.
+- **A text key compares by its column's collation,** not byte for byte: the tables' collations ignore accents and
+  case, so `… in Bénin` and `… in Benin`, `Armenia` and `armenia`, are one key. An `INSERT IGNORE` or a
+  find-or-insert by such a key (a category's title, `CategoryJdbc.findOrInsert`, `CategoryLinkJdbc.addCountries`)
+  keeps the row of whichever example came first, in its spelling. A key an example writes is its own as a whole,
+  not only in its spelling: a `Unique` part in it (a WLx contest's country categories by a year of the example's
+  own, `Unique.year()`, as `PageImportSpec`, `ContestFilesPageSpec` and `ReviewPlacesJurorsFormDbSpec` do).
+  `PageImportSpec` failed so on master beside the specs that write `… 2026 in Bénin` (#621).
 - **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, the DAOs' in
   one spec, `FindAllFreshTableSpec`, a root-wide
   view or job that takes every row, a key of the whole table such as a category's title or a

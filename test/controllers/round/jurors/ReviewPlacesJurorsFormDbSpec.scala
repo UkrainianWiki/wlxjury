@@ -47,7 +47,7 @@ private[jurors] object ReviewPlacesJurorsFormFixture extends TestDb {
     def file(n: Int): Long = files(n - 1)
   }
 
-  /** A contest, international (WLE 2026, no monument ids): files 1-3 in Armenia, 4-5 in Bénin, 6
+  /** A contest, international (WLE of a year of its own, no monument ids): files 1-3 in Armenia, 4-5 in Bénin, 6
     * of no country, all in its category; two jurors, an organizer, an admin; a round in review
     * with all six files and no juror. Another contest with its own admin.
     */
@@ -55,7 +55,8 @@ private[jurors] object ReviewPlacesJurorsFormFixture extends TestDb {
     val Seq(contestId, otherId) = newContests(2).map(_.getId)
     val cast = AuthzCast(contestId, otherId, jurors = Seq("juror1", "juror2"), root = false, tag = Unique.tag())
     DB.autoCommit { implicit s =>
-      sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'international', year = 2026,
+      // a year of the example's own: its country categories' titles are its own (Unique.year)
+      sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'international', year = ${Unique.year()},
             monument_id_template = NULL WHERE id = $contestId""".update()
     }
     val contest = contestDao.findById(contestId).get
