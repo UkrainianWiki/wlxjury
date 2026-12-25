@@ -427,9 +427,11 @@ name to the menu, and removes the name shown above the by-rate list today (`.wlx
 `criteria.single`) is the bar's item right after the round's menu, or after the round's name for a
 juror of one round, who has no round menu (`navbar` `roundCriterion`, `.wlx-round-criterion`), on
 every page whose bar shows the round; `NavbarFacts.criterion` reads it (`RoundCriterion.ofRound`,
-in the navbar's one read) for a round with criteria, whether the page read them or not. Not in
-the round menu's items, nor on its button: the button is the shared dropdown's, cut short for a
-long round name.
+in the navbar's one read) for a round of at most one criterion whose name or menu the bar shows,
+whether the page read the criteria or not. A long name (the catalogue's, up to 255 characters) is
+cut with an ellipsis and whole in its `title`, as the round menu's current round (`wlx-truncate`).
+Not in the round menu's items, nor on its button: the button is the shared dropdown's, cut short
+for a long round name.
 
 Sketch of a tile (attribute order and class names are for the PR):
 

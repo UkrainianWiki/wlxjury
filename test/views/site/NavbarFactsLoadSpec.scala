@@ -70,6 +70,26 @@ class NavbarFactsLoadSpec extends DbSpec {
         (load(two).criterion must beNone)
     }
 
+    "read the criterion only where the bar names it: the organisers' bar on all the votes, not their own page" in {
+      val f = fixture()
+      val one = insertRound(Round(None, 5, Some("Criteria 5"), f.contestId, rates = Round.ratesById(10),
+        active = false, criterionIds = Seq(1L)))
+      addJurors(one, f.juror)
+      // all the jurors' votes: the organisers' bar, its round menu and the name beside it
+      val all = NavbarFacts.load(f.organizer, 0, Some(one), Seq(one), Some(RoundList(one, 0)), Some(f.contestId), None)
+      // their own page of the round without a list (its statistics): no round menu, no round's name, so no criterion
+      val stat = NavbarFacts.load(f.organizer, f.organizer.getId, Some(one), Seq(one), None, Some(f.contestId), None)
+      // all the votes of an open round they judge: the bar is read, but shows them no organisers' bar (their own
+      // votes only), so neither the round menu nor the criterion
+      val open = insertRound(Round(None, 6, Some("Criteria 6"), f.contestId, rates = Round.ratesById(10),
+        active = true, criterionIds = Seq(1L)))
+      addJurors(open, f.organizer)
+      val judged =
+        NavbarFacts.load(f.organizer, 0, Some(open), Seq(open), Some(RoundList(open, 0)), Some(f.contestId), None)
+      (all.criterion.map(_.id) must beSome(1L)) and (stat.criterion must beNone) and
+        (judged.othersVotesVisible must beFalse) and (judged.criterion must beNone)
+    }
+
     "read nothing for a juror on their own list of their one round, nor signed out" in {
       val f = fixture()
       (NavbarFacts.load(f.juror, f.juror.getId, Some(f.closed), Seq(f.closed),

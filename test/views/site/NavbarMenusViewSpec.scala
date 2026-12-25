@@ -197,7 +197,7 @@ class NavbarMenusViewSpec extends AppSpec {
           Seq("Stars", "Rate: Scientific value"))
     }
 
-    "not be named without it (a round of several criteria, or of none)" in {
+    "not be named without the fact (NavbarFacts.criterion empty)" in {
       forall(Seq(
         render(organizer, Some(RoundList(rated, 0)), facts = staffFacts),
         render(juror, Some(RoundList(rated, juror.getId)), pageRounds = Seq(rated))))(
