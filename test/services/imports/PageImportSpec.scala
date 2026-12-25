@@ -18,15 +18,22 @@ import java.time.Instant
   * ([[ContestCountries]]); of a page, only those in one, not the icons and logo it shows.
   */
 class PageImportSpec extends DbSpec {
-  private val winners = "Commons:Wiki Loves Earth 2026/Winners"
-  private val root = "Category:Images from Wiki Loves Earth 2026"
+
+  /** The example's winners page and its contest's category of every country's files, of the example's year. */
+  private def winners(implicit p: Pages) = s"Commons:Wiki Loves Earth ${p.year}/Winners"
+  private def root(implicit p: Pages) = s"Category:Images from Wiki Loves Earth ${p.year}"
 
   /** The example's page ids, a block of [[Unique.pageIds]]: file `n` (the numbers the examples name, from 1) has
     * page id `p(n)`, so that each example's files are its own and the examples still name them by number.
+    *
+    * And its contest's year, which the titles of the contest's country categories have
+    * ([[ContestCountries.prefixes]]): a year of the example's own ([[Unique.year]]), so that no other example's or
+    * spec's country category is its, in any spelling.
     */
   private final class Pages {
     private val Size = 64
     private val first = Unique.pageIds(Size).head
+    val year: Int = Unique.year()
 
     def apply(n: Long): Long = {
       require(n >= 1 && n <= Size, s"file $n")
@@ -64,8 +71,8 @@ class PageImportSpec extends DbSpec {
       .map { case (id, country) => p.number(id) -> country }
   }
 
-  private def contest(): ContestJury =
-    TestData.insertContest("Wiki Loves Earth", 2026, "International", images = Some(winners))
+  private def contest()(implicit p: Pages): ContestJury =
+    TestData.insertContest("Wiki Loves Earth", p.year, "International", images = Some(winners))
 
   /** The files' first uploads as stored, by file number. */
   private def firstUploads(ns: Long*)(implicit p: Pages): Map[Long, FirstUploadJdbc.Checked] =
@@ -166,7 +173,7 @@ class PageImportSpec extends DbSpec {
       val parts = Seq(
         withCategories(21, "Mosedale.jpg", Seq(root, s"$root in England", uk)),
         withCategories(22, "Mountain Hare.jpg", Seq(root, s"$root in Scotland", uk)),
-        withCategories(23, "Serengeti.jpg", Seq("Category:Wiki Loves Earth 2026 in Tanzania")),
+        withCategories(23, "Serengeti.jpg", Seq(s"Category:Wiki Loves Earth ${p.year} in Tanzania")),
         file(24, "Kinabalu.jpg", "Malaysia")
       )
       val commons = new FakeCommonsSource(parts,
@@ -261,7 +268,7 @@ class PageImportSpec extends DbSpec {
       implicit val p: Pages = new Pages
       // a national contest is named as its kind (ContestKind), so its root category is the
       // international one, which has files of its own on Commons: it was filtered so before
-      val c = TestData.insertContest("Wiki Loves Earth", 2026, "Ukraine", images = Some(winners))
+      val c = TestData.insertContest("Wiki Loves Earth", p.year, "Ukraine", images = Some(winners))
       ContestCountries.root(c) === root
       ContestCountries.ofManyCountries(c) must beFalse
       new TestImportServices(new FakeCommonsSource(files)).imageService.importFiles(c, winners, "")
@@ -302,9 +309,10 @@ class PageImportSpec extends DbSpec {
 
   "a category or a template" should {
 
-    def importedWithCountries(source: String) = {
+    def importedWithCountries(sourceOf: Pages => String) = {
       implicit val p: Pages = new Pages
-      val c = TestData.insertContest("Wiki Loves Earth", 2026, "International", images = Some(source))
+      val source = sourceOf(p)
+      val c = TestData.insertContest("Wiki Loves Earth", p.year, "International", images = Some(source))
       new TestImportServices(new FakeCommonsSource(files), pageSize = Some(2)).imageService.importFiles(c, source, "")
 
       // all their files: their source is no page with icons
@@ -312,14 +320,14 @@ class PageImportSpec extends DbSpec {
         13L -> Some("Bangladesh"), 14L -> Some("Benin"))
     }
 
-    "give a contest of many countries' files their countries, of a category" in importedWithCountries(root)
+    "give a contest of many countries' files their countries, of a category" in importedWithCountries(root(_))
 
     "give a contest of many countries' files their countries, of a template" in
-      importedWithCountries("Template:Wiki Loves Earth 2026")
+      importedWithCountries(p => s"Template:Wiki Loves Earth ${p.year}")
 
     "leave a national contest's files as they were, without asking for their categories" in {
       implicit val p: Pages = new Pages
-      val c = TestData.insertContest("Wiki Loves Earth", 2026, "Ukraine", images = Some("Category:X"))
+      val c = TestData.insertContest("Wiki Loves Earth", p.year, "Ukraine", images = Some("Category:X"))
       val commons = new FakeCommonsSource(files)
       new TestImportServices(commons).imageService.importFiles(c, "Category:X", "")
 
@@ -342,7 +350,7 @@ class PageImportSpec extends DbSpec {
 
     "leave a national contest's files as they were, without asking for their categories" in {
       implicit val p: Pages = new Pages
-      val c = TestData.insertContest("Wiki Loves Earth", 2026, "Ukraine", images = Some("Category:X"))
+      val c = TestData.insertContest("Wiki Loves Earth", p.year, "Ukraine", images = Some("Category:X"))
       val commons = new FakeCommonsSource(files)
       new TestImportServices(commons).imageService.importFiles(c, "Category:X", "File:Lake.jpg\nFile:Logo.svg")
 

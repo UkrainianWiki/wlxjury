@@ -352,7 +352,8 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
     "list a contest of many countries' countries in its country menu, and a country's files" in {
       testDbApp { implicit app =>
         val f = fixture()
-        sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'international', year = 2026,
+        // a year of the example's own: its country categories' titles are its own (Unique.year)
+        sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'international', year = ${Unique.year()},
                 monument_id_template = NULL WHERE id = ${f.contest.getId}""".update()
         val prefix = ContestCountries.prefixes(ContestJuryJdbc.findById(f.contest.getId).get).head
         CategoryLinkJdbc.addCountries(Seq(f.p(1) -> (prefix + "Armenia"), f.p(2) -> (prefix + "Bénin")))
