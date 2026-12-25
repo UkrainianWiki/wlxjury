@@ -182,7 +182,7 @@ you point at a button, it fills with its colour; the button of the file's vote i
 with a ring of the page's colour inside its border), as in the large view. On a touch screen the
 buttons are always shown: tap one to vote.
 
-<img src="images/juror-gallery-yes-no.png" alt="Two tiles of a yes/no round's gallery, both with a rejected file's ✗; the pointer is on the first, which shows the select and reject buttons, reject pressed" width="663">
+<img src="images/juror-gallery-yes-no.png" alt="Two tiles of a yes/no round's gallery, both with a rejected file's ✗; the pointer is on the first, which shows the select and reject buttons, reject pressed" width="648">
 
 A selected file gets a green ✓ in its tile's lower-left corner, a rejected one a red ✗, with the
 file's comments (💬 3) right after it.
