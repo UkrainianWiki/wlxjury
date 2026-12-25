@@ -239,8 +239,10 @@ account: filtered by a word of the example's own, the unfiltered totals to a sma
   `RoundMenuParitySpec` (16.8 s) is the longest serial spec but one.
 - **`threads-allow`:** let a spec on the database start threads beside others when they touch only its example's
   rows, listed in `SerialGroupSpec` with a reason, the reviewers checking it. Recommended: yes, as `Beside` was.
+  **Decided 2026-12-25 by the maintainer: yes.**
 - **`absent-lines`:** an absence check of the example's own unique values over every thread's lines, not marked
   serial. Recommended: yes; it revisits #558's choice for those seven specs only.
+  **Decided 2026-12-25 by the maintainer: yes.**
 - **`own-app-spike`:** spend a spike on test apps beside other specs. Recommended: after `specs-ab`, if the serial
   group is then still most of a fork's time.
 
@@ -313,7 +315,9 @@ Each with its recommendation; the sections above give the reasons.
 - **`small-sweep`** (§2): the small packages in a few PRs by area. Recommended: yes.
 - **`write-check-scope`** (§3): a spike on scoping the read-only fixtures' write check. Recommended: a spike.
 - **`threads-allow`** (§3): a listed allowance for threads on the example's own rows. Recommended: yes.
+  **Decided 2026-12-25 by the maintainer: yes.**
 - **`absent-lines`** (§3): absence checks of the example's unique values beside other specs. Recommended: yes.
+  **Decided 2026-12-25 by the maintainer: yes.**
 - **`own-app-spike`** (§3): a spike on test apps beside others. Recommended: after `specs-ab`.
 - **`packages-pr`** (§4): merge #489 or not. Recommended: decide; if yes, U7 before the merge.
 - **`plan-paths`** and **`master-red`** (§4): the two CI changes from #577. Recommended: yes, each its own PR.

@@ -1,13 +1,12 @@
 package api
 
-import controllers.Secured
 import controllers.Theme
-import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User}
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
 import play.api.Application
+import play.api.libs.json.Json
 import play.api.libs.json.{JsNull, JsObject}
-import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.{Cookie, Result}
 import play.api.test.FakeRequest
 import scalikejdbc._
@@ -15,15 +14,8 @@ import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.LogCapture
-import testkit.SerialGroup
-import testkit.TestData
-import testkit.TestPasswords
-import testkit.Unique
 
-import java.util.Base64
-import scala.concurrent.Await
 import scala.concurrent.Future
-import scala.concurrent.duration.Duration
 
 /** The REST API (`/api`, [[Api]]) through the router and the filters, as served: root's
   * session or token lets in; no credentials, a refused token, or a user who is not root
@@ -31,91 +23,19 @@ import scala.concurrent.duration.Duration
   * checked for every session write, and skipped only for a Bearer request without the
   * session cookie.
   */
-class ApiSpec extends AppDbSpec with JsonFormat with SerialGroup {
+class ApiSpec extends AppDbSpec with ApiRequests {
 
-  override protected def serialReason: String =
-    "asserts that no line of any logger shows a token, and the unknown tokens' refusals, which name no id"
-
-  /** What [[setUp]] built: the two contests, the accounts' emails and the name of the contests the example
-    * creates through the API, each the example's own.
+  /** `f`'s result and every thread's lines logged meanwhile, at any logger, the API's and the tokens' DEBUG lines
+    * included, read by the values of the example's own they name ([[LogCapture.byValues]]).
     */
-  private final case class World(ten: ContestJury, twenty: ContestJury, rootEmail: String, adminEmail: String,
-      jurorEmail: String, name: String) {
+  private def withLines[T](f: => T): (T, LogCapture.NamingLines) =
+    LogCapture.byValues.all("api", "services.ApiTokenService")(f)
 
-    /** The contest the example creates through the API. */
-    def newContest: ContestJury = ContestJury(None, name, 2026, "Ukraine", images = None)
-  }
-
-  /** Two contests; root (no contest), an admin of the first who is not root and a juror of the first. */
-  private def setUp(): World = {
-    val Seq(ten, twenty) = newContests(2)
-    val w = World(ten, twenty, Unique.email("root"), Unique.email("admin"), Unique.email("juror"),
-      Unique.name("Wiki Loves Earth"))
-    TestData.createAccount(User(w.rootEmail, w.rootEmail, password = Some(TestPasswords.secretHash), isRoot = true))
-    val admin = TestData.createAccount(User(w.adminEmail, w.adminEmail, password = Some(TestPasswords.secretHash)))
-    TestData.addMembership(admin.getId, ten.getId, User.ADMIN_ROLE)
-    val juror = TestData.createAccount(User(w.jurorEmail, w.jurorEmail, password = Some(TestPasswords.secretHash)))
-    TestData.addMembership(juror.getId, ten.getId, User.JURY_ROLE)
-    w
-  }
-
-  private def userId(email: String): Long = User.findByEmail(email).head.getId
-
-  private def tokenOf(email: String, expiresInDays: Option[Int] = Some(90)): String =
-    TestData.createApiToken(userId(email), "cli", expiresInDays)
-
-  private def tokenId(token: String): Long = ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id
-
-  private def bearer(token: String): (String, String) = AUTHORIZATION -> s"Bearer $token"
-
-  /** The names of the example's contests: its two, and those named after [[World.name]] (other examples' rows stay,
-    * testing practices §2.1a).
+  /** `f`'s result and the lines logged meanwhile that name one of the tokens' ids ([[LogCapture.ids]]), as
+    * [[withLines]] takes them, each as `LEVEL message`.
     */
-  private def contestNames(w: World): Seq[String] =
-    ContestJuryJdbc.findAllBy(
-      sqls"id IN (${w.ten.getId}, ${w.twenty.getId}) OR name = ${w.name} OR name LIKE ${w.name + " %"}")
-      .map(_.name).sorted
-
-  /** A request: its method, path and JSON body. */
-  private case class Req(method: String, path: String, body: Option[JsValue] = None)
-
-  /** The four endpoints, on the world's first contest; create and update would change the contests if let in. */
-  private def endpoints(w: World): Seq[Req] = Seq(
-    Req(GET, "/api/contests"),
-    Req(GET, s"/api/contests/${w.ten.getId}"),
-    Req(POST, "/api/contests", Some(Json.toJson(w.newContest))),
-    Req(PUT, "/api/contests", Some(Json.toJson(ContestJury(w.ten.id, "renamed", 2026, "Ukraine", images = None))))
-  )
-
-  /** `req` with the headers and cookies, signed in as `as` (in `contest`) if given, with
-    * `session` too. A FakeRequest's session and cookies are attributes: a `Cookie` header
-    * alone is not read as cookies.
-    */
-  private def send(app: Application, req: Req, headers: Seq[(String, String)] = Nil, as: Option[String] = None,
-      session: Seq[(String, String)] = Nil, cookies: Seq[Cookie] = Nil, contest: Long = 0L): Future[Result] = {
-    val signedIn = as.toSeq.flatMap(email => Seq(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString))
-    val request = FakeRequest(req.method, req.path).withHeaders(headers: _*).withSession(signedIn ++ session: _*)
-      .withCookies(cookies: _*)
-    req.body.fold(route(app, request).get)(body => route(app, request.withJsonBody(body)).get)
-  }
-
-  private def json(result: Future[Result]): JsValue = contentAsJson(result)
-
-  private def isUnauthorized(result: Future[Result]) = {
-    status(result) === UNAUTHORIZED
-    header(WWW_AUTHENTICATE, result) === Some("Bearer")
-    json(result) === Json.obj("error" -> "unauthenticated")
-  }
-
-  /** The result, done, so that the lines it logs are captured. */
-  private def done(result: Future[Result]): Future[Result] = {
-    Await.ready(result, Duration(30, "seconds"))
-    result
-  }
-
-  /** `f`'s result and the lines logged meanwhile, at any logger, the API's and the tokens' DEBUG lines included. */
-  private def withLog[T](f: => T): (T, Seq[String]) = {
-    val (result, events) = LogCapture.everyThread.all("api", "services.ApiTokenService")(f)
+  private def withTokenLog[T](tokens: Long*)(f: => T): (T, Seq[String]) = {
+    val (result, events) = LogCapture.ids(tokens = tokens).all("api", "services.ApiTokenService")(f)
     (result, events.map(LogCapture.leveled))
   }
 
@@ -139,11 +59,12 @@ class ApiSpec extends AppDbSpec with JsonFormat with SerialGroup {
         val before = contestNames(w)
         forall(Seq(w.jurorEmail, w.adminEmail)) { email =>
           forall(endpoints(w)) { request =>
-            val (result, lines) = withLog(done(send(app, request, contest = w.ten.getId, as = Some(email))))
+            val (result, lines) = withLines(done(send(app, request, contest = w.ten.getId, as = Some(email))))
             status(result) === FORBIDDEN
             val reference = (json(result) \ "reference").as[String]
             (json(result) \ "error").as[String] === "forbidden"
-            lines.count(line =>
+            // the request's own reference: on any thread, its denial once
+            lines.naming(s"ref=$reference").count(line =>
               line.startsWith("WARN authorization_denied") && line.contains(s"ref=$reference") &&
                 line.contains("auth=session") && line.contains("requiredRoles=\"root\"")) === 1
           }
@@ -156,60 +77,24 @@ class ApiSpec extends AppDbSpec with JsonFormat with SerialGroup {
       testDbApp { app =>
         val w = setUp()
         val token = tokenOf(w.adminEmail)
-        val (result, lines) = withLog(done(send(app, endpoints(w).head, Seq(bearer(token)))))
+        val (result, lines) = withLines(done(send(app, endpoints(w).head, Seq(bearer(token)))))
         status(result) === FORBIDDEN
         val reference = (json(result) \ "reference").as[String]
-        lines.count(line =>
+        lines.naming(s"ref=$reference").count(line =>
           line.contains(s"ref=$reference") && line.contains("auth=token") &&
             line.contains(s"tokenId=${tokenId(token)}")) === 1
-        lines.exists(_.contains(token)) must beFalse
+        lines.naming(token) must beEmpty // on no thread
       }
     }
   }
 
   "a refused token" should {
-    "answer 401 when revoked, expired, malformed, unknown or not Bearer, changing nothing and never logged" in {
-      testDbApp { app =>
-        val w = setUp()
-        val revoked = tokenOf(w.rootEmail)
-        ApiTokenJdbc.revoke(tokenId(revoked), userId(w.rootEmail))
-        val expired = tokenOf(w.rootEmail, Some(30))
-        sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = ${tokenId(expired)}".update.apply()
-        val unknown = ApiTokenService.generate()
-        val basic = Base64.getEncoder.encodeToString(s"${w.rootEmail}:secret".getBytes)
-        val authorizations = Seq(
-          s"Bearer $revoked", s"Bearer $expired", s"Bearer $unknown", "Bearer wlxj_short", "Bearer ", "Bearer",
-          s"Basic $basic", s"Token $unknown"
-        )
-        val before = contestNames(w)
-        val (_, lines) = withLog {
-          forall(authorizations) { authorization =>
-            forall(endpoints(w)) { request =>
-              isUnauthorized(send(app, request, Seq(AUTHORIZATION -> authorization)))
-            }
-          }
-          ()
-        }
-        contestNames(w) === before
-        Seq(revoked, expired, unknown, basic).exists(t => lines.exists(_.contains(t))) must beFalse
-        lines must contain("WARN api_token_refused reason=revoked tokenId=" + tokenId(revoked))
-        lines must contain("WARN api_token_refused reason=expired tokenId=" + tokenId(expired))
-        lines must contain("INFO api_token_refused reason=unknown prefix=\"" + unknown.take(11) + "\"")
-        lines must contain("DEBUG api_token_refused reason=malformed")
-        lines must contain("DEBUG api_auth_refused reason=not_bearer")
-        // random input reaches neither WARN (it needs a real token's hash) nor the database
-        lines.filter(line => line.startsWith("WARN") && line.contains("api_")).map(_.split(" tokenId=").head)
-          .distinct.sorted === Seq("WARN api_token_refused reason=expired", "WARN api_token_refused reason=revoked")
-        ApiTokenJdbc.findByUser(userId(w.rootEmail)).flatMap(_.lastUsedAt) must beEmpty
-      }
-    }
-
     "answer 401 for a deleted user's token" in {
       testDbApp { app =>
         val w = setUp()
         val token = tokenOf(w.rootEmail)
         sql"UPDATE users SET deleted_at = NOW() WHERE id = ${userId(w.rootEmail)}".update.apply()
-        val (result, lines) = withLog(done(send(app, endpoints(w).head, Seq(bearer(token)))))
+        val (result, lines) = withTokenLog(tokenId(token))(done(send(app, endpoints(w).head, Seq(bearer(token)))))
         isUnauthorized(result)
         lines must contain(s"WARN api_token_refused reason=user_missing tokenId=${tokenId(token)}")
       }
@@ -249,9 +134,9 @@ class ApiSpec extends AppDbSpec with JsonFormat with SerialGroup {
       testDbApp { app =>
         val w = setUp()
         val token = tokenOf(w.rootEmail)
-        val (list, lines) = withLog(done(send(app, endpoints(w).head, Seq(bearer(token)))))
+        val (list, lines) = withLines(done(send(app, endpoints(w).head, Seq(bearer(token)))))
         status(list) === OK
-        lines.exists(_.contains(token)) must beFalse
+        lines.naming(token) must beEmpty // on no thread
         json(list).as[List[ContestJury]].map(_.id).filter(Set(w.ten.id, w.twenty.id)) === Seq(w.ten.id, w.twenty.id)
         ApiTokenJdbc.find(tokenId(token)).get.lastUsedAt must beSome
 

@@ -14,7 +14,6 @@ import services.{AccountNotices, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
-import testkit.SerialGroup
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 import testkit.{TestData, Unique}
@@ -31,10 +30,7 @@ import scala.concurrent.Future
   * joins unconfirmed; an import only counts such rows. Signed-out users, organizers, jurors,
   * inactive members and other contests' admins get nothing; the POST needs the CSRF token.
   */
-class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach with SerialGroup {
-
-  override protected def serialReason: String =
-    "asserts that no security.account line of the app's threads names an email or a name"
+class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach {
 
   // the example's wiki accounts (testing practices §1.9a): the confirm page and its log count the accounts
   // that hold one among every account, and other examples' accounts stay (§2.1a)
@@ -85,7 +81,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
           person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some(wiki))
 
         // "Send an invitation email" ticked in the add row: chosen for another recipient, so unticked here
-        val (page, lines) = accountLog(LogCapture.everyThread) {
+        val (page, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId, first.getId))) {
           val r = addRow(admin, c, s"User:Same_wiki_$n", send = true, name = "Olena <b>Typed</b>"); status(r); r
         }
         status(page) === OK
@@ -135,7 +131,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
           person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some(wiki))
 
         // the box unticked, or no account picked: the page again, nothing added
-        val (unticked, shownAgain) = accountLog(LogCapture.everyThread) {
+        val (unticked, shownAgain) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = confirm(admin, c, wiki, first.id, confirmed = false); status(r); r
         }
         status(unticked) === BAD_REQUEST
@@ -148,7 +144,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         UserContestJdbc.find(first.getId, c) must beNone
 
         // confirmed: a verified account with a password joins, its owner told in the tool
-        val (done, lines) = accountLog(LogCapture.everyThread) {
+        val (done, lines, named) = accountLogNaming(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = confirm(admin, c, s"User:$wiki", first.id); status(r); r
         }
         status(done) === SEE_OTHER
@@ -164,7 +160,10 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         lines must contain(s"add_confirmed_unverified_wiki accountId=${first.getId} byAccountId=${admin.getId} " +
           s"contestId=$c role=jury matches=2 placeholder=false outcome=added verified=false")
         // never the text typed, never an address
-        lines.exists(l => l.contains("Same") || l.contains("@")) must beFalse
+        // on no thread: the wiki account in the forms it is written in, the example's addresses
+        val n = wiki.stripPrefix("Same Wiki ")
+        named.naming(Seq("Same Wiki", "Same wiki", "Same_Wiki", "Same_wiki").flatMap(b => Seq(s"$b $n", s"${b}_$n")) ++
+          Seq(first.email, second.email, admin.email): _*) must beEmpty
         AccountNotices.pending(first.getId, 0L).map(n => (n.contestId, n.role, n.invited)) === Seq(
           (contest.id, "jury", false))
 
@@ -215,7 +214,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
         // confirmed: it joins (no password: nobody else can sign in to it), and the page says who can
         // give it a sign-in link
-        val (done, lines) = accountLog(LogCapture.everyThread) {
+        val (done, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = confirm(admin, c, w("Placeholder Wiki"), placeholder.id); status(r); r
         }
         status(done) === SEE_OTHER
@@ -289,7 +288,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         val rootAccount = person("Root Holder", Unique.email("root"), None, root = true, wiki = Some(w("Shared Wiki")))
         val admin = person("Admin", Unique.email("admin"), contest.id, "admin")
         val plain = person("Plain Holder", Unique.email("plain", "example.org"), None, wiki = Some(w("Shared Wiki")))
-        val (page, lines) = accountLog(LogCapture.everyThread) {
+        val (page, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = addRow(admin, c, w("Shared Wiki")); status(r); r
         }
         status(page) === OK
@@ -323,7 +322,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
                 "role" -> "jury", "confirmed" -> "true") ++ (if (send) Seq("sendInvitation" -> "true") else Nil): _*)
               .withCSRFToken)
 
-        val (notMailed, lines) = accountLog(LogCapture.everyThread) {
+        val (notMailed, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = post(w("Quiet Wiki"), quiet, send = false); status(r); r
         }
         status(notMailed) === SEE_OTHER
@@ -347,7 +346,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         val noPassword =
           person("No Password", Unique.email("nopass", "example.org"), None, verified = false, password = None,
             wiki = Some(w("No Password Wiki")))
-        val (r, lines) = accountLog(LogCapture.everyThread) {
+        val (r, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = confirm(admin, c, w("No Password Wiki"), noPassword.id); status(r); r
         }
         status(r) === SEE_OTHER

@@ -842,10 +842,21 @@ neither read each other's lines nor undo each other's levels:
   carries one of them (a denial's `accountId=`, a round's `roundId=`), shown by mutation when it is converted (the line
   logged with the example's id fails the example; the plan's `parallel-specs` row). An assertion about a line that may
   carry none (a signed-out request's, an unknown token's `api_token_refused`), or about
-  every line ("no line names an email or a token") is made on `LogCapture.everyThread`, in the serial group (§2.7): an
-  id filter would let it pass without reading the line.
+  every line naming a value any spec may log ("no line names `@`") is made on `LogCapture.everyThread`, in the serial
+  group (§2.7): an id filter would let it pass without reading the line. One about every line naming a value of the
+  example's own ("no line names its email or its token") is made on `LogCapture.byValues`, beside the others (below).
 - **By thread:** `LogCapture.onThread` keeps the block's own thread's lines alone: for work that stays on it (a
   service's or a DAO's call, a job run inline; not a request to an app, whose actions run on its dispatchers).
+- **By values:** `LogCapture.byValues` takes every thread's lines and gives them only by the values they name
+  (`lines.naming(values: _*)`, each line led by its level, with its exception's text): for a check that no line of
+  any thread names a value of the example's own, a `Unique` email or name, a password or a token name made with
+  `Unique.tag()`, a token or a reference the example was given, in each form the code could write it (a wiki account
+  with spaces and with underscores). Another spec's line can't contain it, so the check holds beside the specs in
+  flight, and the guard (§2.7) doesn't count it (the maintainer's `absent-lines`, 2026-12-25). A check that a line
+  is there names the example's ids instead (`LogCapture.ids`, nested around it: `AccountTestSupport.accountLogNaming`),
+  or a value of its own (a request's `ref=`). A value any spec may log (`@`, a fixed name such as `Same`) is no value
+  of the example's: such a check is made on `everyThread`, or on the example's own values in its place (each spec's
+  mutation shows the check fails when the line names one: `ShareLinkSpec`, `WikiConfirmSpec`, `ApiSpec`, …).
 - **Every thread:** `LogCapture.everyThread`, for a spec of the serial group only; §2.7's guard holds it. It alone has
   `sql`, ScalikeJDBC's statement lines, which turns on the JVM's statement log for the block (`GlobalSettings`, every
   spec in flight): a scoped capture has no `sql` (it does not compile; `LogCaptureSpec` holds it).
@@ -868,7 +879,9 @@ neither read each other's lines nor undo each other's levels:
 ids' lines from a third thread; a line with no id kept on the block's thread and dropped on another; the thread's
 own capture and every thread's; nested captures' levels, overlapping ones on two threads (the logger passes DEBUG
 while the second is open after the first ended, and by its own level after, never set), a throwing block; `all`'s
-levels; a capture kept through a reset of logback; the ids a line names and the numbers it doesn't.
+levels; a capture kept through a reset of logback; the ids a line names and the numbers it doesn't; the capture by
+values, which gives every thread's lines that name a value (an exception's text too) and no other, and refuses no
+value or an empty one.
 `testkit.StatementsSpec` holds the count: two blocks on two threads each with its own statements, nested blocks, a
 listener set ahead of ours or one that replaced it. *Why:* at 4 specs in flight, after the Wikimedia fakes were
 keyed (§2.6), the JVM-wide capture and listener were most of the failures left: another example's lines in a
@@ -885,7 +898,14 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   on the database (it extends a shared base, or its code or the app code it calls reaches the database, see the
   guard below): a spec off the database whose threads, ports, files and fakes are its own (`ProvidersSpec`,
   `CommonsLoginSpec`, `FakesRegistrySpec`) waits on nothing another spec holds, and runs beside the others. A spec
-  off the database calls no app service that reaches it (reviewers check what the guard can't follow);
+  on the database whose threads (its own or another request's) touch only its example's rows (its contests, rounds,
+  accounts, page ids, and keys of its own: names, tokens) runs beside the others too: `SerialGroupSpec.OwnRowThreads`
+  lists it with what its threads do and why they wait on no other spec's rows, and allows it those two facilities
+  only (the maintainer's `threads-allow`, 2026-12-25; the reviewers check the reason against the code). A thread
+  that waits on a row another spec may lock, or reads past the example's rows, keeps it in the group: so
+  `RoundCountsVoteSpec` recounts its own round (`untilClean(round)`) and `CommonsFileCheckSpec` and
+  `ImageProxyFileCheckSpec` name their files `<name>_<n>`, the example's own, where a file is found by its title. A
+  spec off the database calls no app service that reaches it (reviewers check what the guard can't follow);
   `LocalImageCacheServiceSpec` stays in the group: its service reads the database (each example that reaches a
   read overrides it, which the scan can't see), and it holds up to about 110 MB after a collection in a fork's
   384 MB heap. Its retries after a 429 are in `LocalImageCacheRetrySpec`, out of the group, at a millisecond for each
@@ -1008,9 +1028,12 @@ classes, companion and the test classes it extends, through the calls into the o
 body where it is made; a class made, its constructor and overrides; an object's static initializer), as far
 as the bases and shared fixtures, whose use of the facilities is the cleanup between examples and the shared
 app's (`SerialGroupSpec.Shared`), and the facilities' own helpers and the captures (`LogCapture`, `Statements`,
-whose JVM-wide hooks keep each block's own: only `LogCapture.everyThread` is a hit). It fails:
+whose JVM-wide hooks keep each block's own: only `LogCapture.everyThread` is a hit, not `LogCapture.byValues`). It
+fails:
 - on a spec that reaches a facility above without the marker, with the path to it
-  (`RoundSpec.ofNewContest -> db.scalikejdbc.SharedTestDb$.truncateAll`);
+  (`RoundSpec.ofNewContest -> db.scalikejdbc.SharedTestDb$.truncateAll`), but the facilities `Beside` allows it and
+  the threads `OwnRowThreads` allows it;
+- on a `Beside` or `OwnRowThreads` entry that isn't a spec outside the group the scan finds those facilities in;
 - on a marked spec that reaches none and isn't in `Unseen`, and on an `Unseen` entry the scan sees or that
   isn't marked: the group shrinks only by intent, when a change removes what put a spec in it;
 - on a reason that isn't a one-line string literal.
@@ -1029,7 +1052,9 @@ a reset of logback, the form parser's permits, and specs on the scoped captures 
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
 an object or a class made, the shared app and DDL text without a database not flagged, threads without a
 database not flagged, and flagged on a database base, beside a call into a shared fixture and beside an app
-service whose code reaches the database two calls in, and the reason's checks.
+service whose code reaches the database two calls in, the capture by values not flagged and every thread's
+flagged, and the reason's checks; and `OwnRowThreads` a probe each way: a probe's threads or another request on a
+database base allowed when it is listed and flagged when it isn't, and a listed probe's cleanup still flagged.
 *Its cost* (`serial-guard-cost`, 2026-12-24): a read keeps one copy of each name and reference (`ClassRefs.Pool`;
 a call of `List.apply` is one object however many methods make it) and each class's methods and each method's
 references in arrays; each method's next steps and its hits are found once for all the specs, so the walk from each

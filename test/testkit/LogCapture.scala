@@ -24,7 +24,10 @@ import scala.jdk.CollectionConverters._
   *   - [[onThread]]: the lines of the block's own thread only, for work that stays on it (a spec without the app);
   *   - [[everyThread]]: every thread's lines, for a spec of the serial group only (testing practices §2.7; its
   *     guard holds it), which runs alone in its JVM: for a line that carries no id (a signed-out request's, a
-  *     statement's) logged on a thread of the app.
+  *     statement's) logged on a thread of the app;
+  *   - [[byValues]]: every thread's lines, read only by the values of the example's own they name (a `Unique` email
+  *     or name, a token it was given): for a check that no line of any thread names one, beside other specs, whose
+  *     lines can't contain it.
   *
   * A line of another thread that names none of the ids is dropped. So an assertion that a line is not logged holds
   * for the lines that would name the ids: a scoped capture's negative assertion is about a line that names them (its
@@ -46,6 +49,11 @@ object LogCapture {
 
   /** Every thread's lines: for a spec of the serial group (testing practices §2.7). */
   val everyThread: EveryThreadCapture = new EveryThreadCapture
+
+  /** Every thread's lines, read only by the values of the example's own they name ([[NamingLines.naming]]): for a
+    * check that no line names one, beside other specs (testing practices §2.6a).
+    */
+  val byValues: NamingCapture = new NamingCapture
 
   /** The block's own thread's lines. */
   val onThread: Capture = new Capture(OnThread)
@@ -144,6 +152,42 @@ object LogCapture {
         GlobalSettings.loggingSQLAndTime = statements
         GlobalSettings.loggingSQLErrors = errors
       }
+    }
+  }
+
+  /** The capture by values ([[byValues]]): every thread's lines, which a spec reads only by the values of its
+    * example's own that they name ([[NamingLines]]). A value of the example's own (a `Unique` email or name, a token
+    * or a reference it was given) is in no line of another spec, so a check that no line names one holds beside the
+    * specs in flight, which an id filter (`ids`) would not: a line that leaks the value may name no id. Not every
+    * thread's capture ([[everyThread]]): its lines are not handed out whole, so a check that no line names a value
+    * any spec may log (`@`, a fixed name) can't be made on it.
+    */
+  final class NamingCapture private[LogCapture] {
+    private val every = new Capture(EveryThread)
+
+    /** The lines logged on `name` (and the loggers below it) at `level` and up while `f` runs, as [[Capture.lines]]. */
+    def lines[T](name: String, level: Level = Level.DEBUG)(f: => T): (T, NamingLines) = {
+      val (result, events) = every.events(name, level)(f)
+      (result, new NamingLines(events))
+    }
+
+    /** Every event the loggers' own levels pass, and the `debug` loggers' at DEBUG and up, as [[Capture.all]]. */
+    def all[T](debug: String*)(f: => T): (T, NamingLines) = {
+      val (result, events) = every.all(debug: _*)(f)
+      (result, new NamingLines(events))
+    }
+  }
+
+  /** What a [[NamingCapture]] took, read by the values a line names. */
+  final class NamingLines private[LogCapture] (events: Seq[ILoggingEvent]) {
+
+    /** The lines that contain one of `values`, each as [[withException]] (its exception's text too), led by its level
+      * (`WARN …`, as [[leveled]]). Each value is the example's own (reviewers check): a `Unique` email or name, a
+      * token, a password or a reference it was given, in every form the code could log it.
+      */
+    def naming(values: String*): Seq[String] = {
+      require(values.nonEmpty && values.forall(_.trim.nonEmpty), "a line is named by values of the example's own")
+      events.map(e => s"${e.getLevel} ${withException(e)}").filter(line => values.exists(line.contains))
     }
   }
 

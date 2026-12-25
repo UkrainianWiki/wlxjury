@@ -95,6 +95,26 @@ class LogCaptureSpec extends Specification with SerialGroup {
     }
   }
 
+  "a capture by values" should {
+    "give every thread's lines that name one of the values, an exception's text too, and no other line" in {
+      val (_, lines) = LogCapture.byValues.lines(Name) {
+        log.info("own names value-a-1")
+        onAnother(log.warn("another's names value-b-2"))
+        onAnother(log.info("another's names neither, accountId=5"))
+        onAnother(log.error("failed", new RuntimeException("cause value-a-1")))
+      }
+      (lines.naming("value-a-1", "value-b-2") must beLike { case Seq(own, another, failed) =>
+        (own === "INFO own names value-a-1") and (another === "WARN another's names value-b-2") and
+          (failed must startWith("ERROR failed java.lang.RuntimeException: cause value-a-1"))
+      }) and (lines.naming("value-c-3") must beEmpty)
+    }
+
+    "refuse no values, or an empty one" in {
+      val (_, lines) = LogCapture.byValues.lines(Name)(log.info("a line"))
+      (lines.naming() must throwA[IllegalArgumentException]) and (lines.naming("") must throwA[IllegalArgumentException])
+    }
+  }
+
   "the levels of captures" should {
 
     "nest: an inner INFO capture inside an outer DEBUG one gets its INFO lines, the outer one every line" in {

@@ -56,6 +56,26 @@ object SerialGroupProbes {
     def run(): Unit = { val _ = new Worker }
   }
 
+  /** Another request on a thread of its own ([[AnotherRequest]]), on a shared base on the database. */
+  abstract class AnotherRequestOnDatabase extends DbSpec {
+    def run(): Unit = AnotherRequest(())
+  }
+
+  /** Threads of its own and a cleanup inside an example, on a shared base on the database. */
+  abstract class ThreadsAndCleanup extends DbSpec {
+    def run(): Unit = { val _ = new Worker; Cleanup.reset() }
+  }
+
+  /** A check that no line of any thread names a value of the example's own ([[LogCapture.byValues]]). */
+  class NamesOwnValues {
+    def run(): Seq[String] = LogCapture.byValues.lines("probe")(())._2.naming("probe-value")
+  }
+
+  /** A check on every thread's lines ([[LogCapture.everyThread]]). */
+  class ReadsEveryThread {
+    def run(): Seq[String] = LogCapture.everyThread.lines("probe")(())._2
+  }
+
   class RunsDdl {
     def run()(implicit session: DBSession): Unit = {
       val _ = SQL("ALTER TABLE probe ADD COLUMN probe_column INT").execute.apply()

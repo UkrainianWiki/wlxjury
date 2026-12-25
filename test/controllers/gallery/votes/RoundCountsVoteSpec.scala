@@ -10,9 +10,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
+import testkit.AppDbSpec
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.Future
@@ -24,10 +24,7 @@ import scala.concurrent.Future
   * stars, half stars in stored units, a vote changed or repeated) is
   * [[db.scalikejdbc.round.files.RoundCountsSpec]]'s, on the votes' writes themselves.
   */
-class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "runs its work on threads of its own"
-
+class RoundCountsVoteSpec extends AppDbSpec {
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 
   private case class Fixture(contest: ContestJury, round: Round, jurors: Seq[User], pages: Seq[Long]) {
@@ -57,7 +54,7 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
     val images = Unique.pageIds(3).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     TestData.insertImages(images)
     TestData.insertVotes(for (j <- jurors; image <- images) yield Vote(image, j, round, rate = 0))
-    recompute.untilClean()
+    recompute.untilClean(round.getId)
     Fixture(contest, round, jurors, images.map(_.pageId))
   }
 
@@ -91,7 +88,7 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
 
   /** After a recompute: the round clean, no violation (invariant 5 included). */
   private def recounted(f: Fixture) = {
-    recompute.untilClean()
+    recompute.untilClean(f.round.getId)
     (RoundCounts.isClean(f.round.getId) must beTrue) and (RoundImageInvariants.violations(f.round.getId) must beEmpty)
   }
 
@@ -119,7 +116,7 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
         val f = fixture(Round.ratesById(10), criteria = Seq(1L, 2L))
         val Seq(j1, j2) = f.jurors
         status(large(app, f, j1, f.p(1), 6, criterion = Some(1L)))
-        val partly = (entries(f.round.getId), { recompute.untilClean(); counts(f).head })
+        val partly = (entries(f.round.getId), { recompute.untilClean(f.round.getId); counts(f).head })
         Seq(large(app, f, j1, f.p(1), 8, criterion = Some(2L)), large(app, f, j2, f.p(1), 3, criterion = Some(1L)),
           large(app, f, j2, f.p(1), 4, criterion = Some(2L))).map(status(_))
         (partly === ((Nil, Counts(2, 0, 0, 0, 0)))) and recounted(f) and (counts(f).head === Counts(2, 2, 2, 0, 21))
