@@ -29,6 +29,13 @@ object Unique {
   /** A number no other call returns. */
   def next(): Long = counter.incrementAndGet()
 
+  /** A contest year no other call returns, from 3001, above every year a spec writes itself: for a WLx contest whose
+    * country categories (`Category:Images from <name> <year> in <country>`, `ContestCountries.prefixes`) must be the
+    * example's own. A category's title is a key compared by the column's collation, accents and case ignored, so
+    * another example's `… 2026 in Bénin` would be its `… 2026 in Benin` (testing practices §2.1a).
+    */
+  def year(): Int = Math.toIntExact(3000 + next())
+
   /** `-<n>`, to append to a name or an email's local part. */
   def tag(): String = s"-${next()}"
 
