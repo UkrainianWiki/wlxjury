@@ -19,8 +19,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundRebalanceHandler
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.ScopedAppDbSpec
 import testkit.TestData.member
 
 import scala.jdk.CollectionConverters._
@@ -38,7 +38,7 @@ import scala.jdk.CollectionConverters._
   * that only read are [[RoundQuorumAuthorizationReadSpec]]'s; here those that write, or change the round or add an
   * account first.
   */
-class RoundQuorumAuthorizationSpec extends AppDbSpec {
+class RoundQuorumAuthorizationSpec extends ScopedAppDbSpec {
 
   "the jurors per file page's texts" should {
 

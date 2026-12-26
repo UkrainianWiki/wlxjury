@@ -11,7 +11,7 @@ import scalikejdbc._
 import testkit.TestData
 import testkit.TestData.member
 import testkit.TestPasswords
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -22,7 +22,7 @@ import scala.concurrent.Future
   * table's icon for such a round, frozen while open too, never for one being created; none where
   * a juror can vote, nor for a juror or an organizer.
   */
-class RoundJurorWarningsSpec extends AppDbSpec {
+class RoundJurorWarningsSpec extends ScopedAppDbSpec {
 
   private val Notice = "round-no-active-juror"
   private val Icon = "wlx-round-warning"

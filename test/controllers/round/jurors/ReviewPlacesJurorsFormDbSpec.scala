@@ -9,13 +9,13 @@ import services.TestRoundServices
 import services.imports.ContestCountries
 import services.places.PlaceScheme
 import testkit.TestData.addContestFiles
-import testkit.{AuthzCast, DbSpec, Unique}
+import testkit.{AuthzCast, ScopedDbSpec, Unique}
 
 /** The shared place scheme ([[PlaceScheme]]) of the round-review improvements of 2026-11-16 on the database, without
   * the Play app: an international contest's countries, a national one's regions, counted one way. The examples that
   * render a page or send a request stay in [[ReviewPlacesJurorsFormSpec]].
   */
-class ReviewPlacesJurorsFormDbSpec extends DbSpec {
+class ReviewPlacesJurorsFormDbSpec extends ScopedDbSpec {
 
   "the shared place scheme" should {
 

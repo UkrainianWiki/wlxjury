@@ -17,7 +17,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -30,7 +30,7 @@ import scala.jdk.CollectionConverters._
   * running refused, the CSRF token; the POST lands on the page; the jurors' table's link on the page (never on the
   * round's statistics, which show the waiting count), the round form's tick.
   */
-class RoundReassignAuthorizationSpec extends AppDbSpec {
+class RoundReassignAuthorizationSpec extends ScopedAppDbSpec {
 
   /** The example's contests and files: the cast on the contests the database assigns (another contest's admin and
     * juror among them), and six page ids, files 1-6 (`files(0)`: file 1).

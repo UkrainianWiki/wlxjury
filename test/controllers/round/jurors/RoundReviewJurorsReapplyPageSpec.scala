@@ -16,7 +16,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -28,7 +28,7 @@ import scala.jdk.CollectionConverters._
   * filters" to its admins, whose POST re-applies them and the review page shows the result; an
   * organizer, a juror and another contest's admin are refused, and the CSRF token is needed.
   */
-class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
+class RoundReviewJurorsReapplyPageSpec extends ScopedAppDbSpec {
 
   /** The example's contests and files: the cast on the contests the database assigns, and the eight files' page ids
     * (`file(1)`: file 1).
