@@ -6,14 +6,14 @@ import services.diagnostics.ContestHealth.Outcome
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
 /** The contest health report (support diagnostics plan, D-1a): each check of the Nepal case, its
   * results and hints, against committed rows (the report reads with `autoSession`).
   */
-class ContestHealthSpec extends DbSpec {
+class ContestHealthSpec extends ScopedDbSpec {
 
   private def root: User = TestData.createRoot()
 

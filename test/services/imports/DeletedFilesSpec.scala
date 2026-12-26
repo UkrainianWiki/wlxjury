@@ -3,14 +3,14 @@ package services.imports
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
 /** Files deleted on Commons and restored: their votes in the open rounds moved aside, and
   * all of them back; the other rounds' votes moved aside when they open.
   */
-class DeletedFilesSpec extends DbSpec {
+class DeletedFilesSpec extends ScopedDbSpec {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"07-101-000$id"))
 

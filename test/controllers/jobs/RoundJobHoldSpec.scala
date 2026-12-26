@@ -14,7 +14,7 @@ import scalikejdbc._
 import services.distribution.RoundConflictsHandler
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 
 import scala.concurrent.Future
@@ -29,7 +29,7 @@ import scala.concurrent.Future
   * refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out.
   * The examples without the Play app are in [[RoundJobHoldDbSpec]].
   */
-class RoundJobHoldSpec extends AppDbSpec {
+class RoundJobHoldSpec extends ScopedAppDbSpec {
 
   /** How the page names a round (views.RoundLabel): its name in quotes, or its number. */
   private def label(r: Round): String = r.name.map(_.trim).filter(_.nonEmpty).fold(r.number.toString)(n => s"“$n”")

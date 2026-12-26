@@ -9,8 +9,8 @@ import play.api.mvc.{Cookie, Result}
 import scalikejdbc._
 import services.ApiTokenService
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -25,7 +25,7 @@ import scala.concurrent.Future
   * [[GraphQLTimeoutSpec]]'s (the serial group, testing practices §2.7). A denial's line is read by its reference,
   * the example's own ([[testkit.LogCapture.byValues]]).
   */
-class GraphQLApiSpec extends AppDbSpec {
+class GraphQLApiSpec extends ScopedAppDbSpec {
 
   import GraphQLApiFixture.{
     bearer,

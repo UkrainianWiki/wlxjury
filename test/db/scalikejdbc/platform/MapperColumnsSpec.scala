@@ -3,7 +3,7 @@ package platform
 
 import ch.qos.logback.classic.Level
 import scalikejdbc.{LoadedColumns, SQLSyntaxSupport}
-import testkit.{ClassRefs, DbSpec, LogCapture}
+import testkit.{ClassRefs, LogCapture, ScopedDbSpec}
 
 import java.nio.file.Paths
 import scala.collection.mutable
@@ -13,7 +13,7 @@ import scala.collection.mutable
   * it. The app's start and `SharedTestDb.reregisterDefault` are checked by `modules.MigrationOrderSpec`, and every
   * example that meets a mapper inside a session by the tests' pool (testing practices §2.4a).
   */
-class MapperColumnsSpec extends DbSpec {
+class MapperColumnsSpec extends ScopedDbSpec {
 
   private val loader = getClass.getClassLoader
 

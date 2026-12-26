@@ -81,6 +81,7 @@ object Unique {
     * | 4000-4499 | `RegionMenuSpec`         |
     * | 4500-4699 | `HelpLinksPageSpec`      |
     * | 4700-5299 | `RoundImageReadParitySpec` (six blocks an example) |
+    * | 8000-8099 | `MonumentCardRegionSpec` |
     * | 9000-9999 | `MonumentControllerSpec` |
     *
     * Below 1000: the fixed ids of specs that write no monument row (an image's monument id only), the serial specs'

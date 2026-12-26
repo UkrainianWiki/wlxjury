@@ -4,7 +4,7 @@ package gallery.comments
 import db.scalikejdbc._
 import org.intracer.wmua._
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -12,7 +12,7 @@ import testkit.Unique
   * its files, counts, places and orders, and the page's comment badges' counts. Its URLs, and the toggle a request
   * reads, are [[controllers.round.files.list.RoundListUrlsUnitSpec]]'s; the pages that show them, through the app, [[CommentsFilterSpec]]'s.
   */
-class CommentsFilterDbSpec extends DbSpec {
+class CommentsFilterDbSpec extends ScopedDbSpec {
 
   import CommentsFilterFixture.{fixture, list}
 

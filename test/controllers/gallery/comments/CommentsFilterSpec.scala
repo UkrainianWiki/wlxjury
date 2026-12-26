@@ -8,7 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.{AppDbSpec, NavMenus}
+import testkit.{NavMenus, ScopedAppDbSpec}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -18,7 +18,7 @@ import scala.jdk.CollectionConverters._
   * the large view shows them), within what the viewer may already see; the toggle combined with
   * the tabs and kept by every URL of the list; a page's badges from one grouped query.
   */
-class CommentsFilterSpec extends AppDbSpec {
+class CommentsFilterSpec extends ScopedAppDbSpec {
 
   import CommentsFilterFixture.{fixture, list}
 

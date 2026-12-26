@@ -1354,6 +1354,38 @@ in flight, a spec's wall time is its report's `timestamp` (when it ended, to the
 the spec's start) less the previous spec's, and a fast app
 spec whose name sorts first (`testOnly` ran them by name) marks the start (#638's figures).
 
+**Converted** (`sweep-services`, the second part of `small-sweep`, the test plan of 2026-12-23, §2): the 63 database
+specs of `controllers.gallery` (`comments`, `image`, `votes`), `controllers.jobs`, `services` (`diagnostics`,
+`distribution`'s and `source`'s left, `images`, `imports`, `jobs`, `oauth`, `round`, `series`), `db.scalikejdbc`
+(`platform`, `RoundImageReadParitySpec`), `api`, `graphql` and `views.site` outside the serial group, on
+`ScopedAppDbSpec` (29) and `ScopedDbSpec` (34). Most needed only the base: their contests, rounds, accounts, page
+ids, series names and job keys were the example's own, their reads by the example's ids (jobs by contest, or by the
+round as the subject; comments by round and contest; change log entries by contest), their schedulers inline and
+their `DB.localTx` blocks closed before the next request. What changed is the state a spec kept for its examples:
+`LargeImageSpec`'s contest, round, juror and first page id, five fields its `setUp` set, now an `Example` each
+example makes (`implicit val ex: Example = new Example`, read through accessors of the same names), and its vote and
+tile blocks' files and token values of their own; `ImageProxyFileCheckSpec`'s tag of its file names, a field set
+before each example, now a value each example takes (`implicit val tag: Tag = newTag()`); `ImageProxyWidthSpec`'s
+requests to the fake Wikimedia, a queue of the spec's cleared before each example, now read by the example's file
+names (`asked(names)`), its negatives too, as the names are what a request for its files carries; and
+`RoundCountsVoteSpec`'s counter of jurors' names, `Unique.next()`. Two specs wrote monument rows of fixed ids
+(`MonumentControllerSpec`'s, once per spec; `MonumentCardRegionSpec`'s literals), which their examples at once
+upserted as one row and waited on: each example's are a block of its own now (`Unique.monuments`, 9000-9899 and
+8000-8099). `ApiRequests`' and `ApiTokenScopeRequests`' self-type names `AppDbSpecBase`, as the serial
+`ApiRefusedTokenLogSpec` and `ApiTokenUnknownScopeSpec` mix them in too, and the fixture names of
+`LocalImageCacheFileCheckSpec`'s rename are its own (a rename keeps the former title, `image_renames`' key). And
+`HealthFixtures.importJob`, which inserted a queued import job with its contest's dedupe key and set it done in one
+transaction, commits each statement on its own, as the app's enqueue and steps do: two of `ContestHealthSpec`'s
+examples at once deadlocked on the unique index of the active jobs' keys (`job_active_dedupe_uidx`), each holding
+it between its insert and its update (one fork, 2 of 19 examples in a run). Left as
+they are, as no assertion depends on them: `ApiSpec`'s count of the contests of one long name (only the serial
+`FormColumnLengthSpec` writes it too), `ContestSpec`'s import, which skips a contest of the same name, year and
+country anywhere (one example), `MapperColumnsSpec`'s map of classes, filled only inside its one lazy value, and
+the request helpers of `VoteRatingGuardFixture` and `NavbarMenusPages`, objects that call `Helpers.route`, which the
+call check doesn't see (none holds a connection). No example moved, none needs a lock spec, and none of the specs is
+split (the longest, `RoundsJobManageSpec`, has three examples). One fork, from the reports' end times: 52–109 s
+`-- sequential` → 40–62 s at once in five alternated pairs (a loaded host).
+
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
 voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,

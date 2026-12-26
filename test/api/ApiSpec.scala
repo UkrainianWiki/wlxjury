@@ -11,9 +11,9 @@ import play.api.mvc.{Cookie, Result}
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 
 import scala.concurrent.Future
 
@@ -23,7 +23,7 @@ import scala.concurrent.Future
   * checked for every session write, and skipped only for a Bearer request without the
   * session cookie.
   */
-class ApiSpec extends AppDbSpec with ApiRequests {
+class ApiSpec extends ScopedAppDbSpec with ApiRequests {
 
   /** `f`'s result and every thread's lines logged meanwhile, at any logger, the API's and the tokens' DEBUG lines
     * included, read by the values of the example's own they name ([[LogCapture.byValues]]).

@@ -36,7 +36,7 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
       (scan.specs.size must beGreaterThan(400)) and
         (Seq("testkit.DbSpec", "testkit.RollbackDbSpec", "testkit.AppSpec", "testkit.AppDbSpec")
           .filterNot(scan.saysSequential) must beEmpty) and
-        (scan.sequential("controllers.gallery.comments.CommentsByPersonDbSpec") must beSome("testkit.DbSpec")) and
+        (scan.sequential("db.scalikejdbc.round.files.RoundImageCountsDbSpec") must beSome("testkit.DbSpec")) and
         (scan.sequential("db.ColumnLengthSpec") must beSome("testkit.RollbackDbSpec")) and
         (scan.sequential("ErrorHandlerSpec") must beSome("testkit.AppDbSpec")) and
         (scan.sequential("controllers.round.edit.form.MinJurorsChoiceSpec") must beSome("testkit.AppSpec")) and

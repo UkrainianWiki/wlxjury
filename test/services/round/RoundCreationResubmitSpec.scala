@@ -7,7 +7,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.DBSession
 import services.distribution.RoundDistributionHandler
 import services.jobs.JobStatus
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -22,7 +22,7 @@ import scala.util.Try
   * organizer's resubmit of the same form (same submission token) must not create the
   * round a second time, and must finish the first one.
   */
-class RoundCreationResubmitSpec extends DbSpec {
+class RoundCreationResubmitSpec extends ScopedDbSpec {
 
   /** Fails the first `failures` chunks it inserts, and records whether the watched
     * (previous) rounds were active when a chunk was inserted.

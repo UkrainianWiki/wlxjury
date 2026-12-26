@@ -20,7 +20,7 @@ import flow.Phase
 import org.intracer.wmua.CriteriaRate
 import play.api.mvc.Result
 import scalikejdbc._
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 
 import scala.concurrent.Future
 
@@ -34,7 +34,7 @@ import scala.concurrent.Future
   * large view (the voting loop: no read added there). The examples that only read are [[VoteRatingGuardReadSpec]]'s;
   * here those that store a vote, or that need one stored first.
   */
-class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
+class VoteRatingGuardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   "the gallery's tile vote [J-40]" should {
 

@@ -10,7 +10,7 @@ import services.imports.CommonsSource
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile, ImportSource}
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 
@@ -19,7 +19,7 @@ import java.time.Instant
 /** "Add files": a pasted list of files added to a round by its distribution job, whatever
   * the round's filters: the stored files by title, the others from Commons.
   */
-class RoundFileListSpec extends DbSpec {
+class RoundFileListSpec extends ScopedDbSpec {
 
   /** The spec's file `id` ([[ExamplePages]]): `File:Image <page id>.jpg`. */
   private def image(id: Long)(implicit p: ExamplePages) =

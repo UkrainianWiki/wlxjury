@@ -21,7 +21,7 @@ import services.distribution.{
 }
 import services.jobs.{JobJdbc, JobScheduler, JobStatus, JobTitle}
 import testkit.SignIn._
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 import views.JobTitleText
 
 import scala.concurrent.Future
@@ -32,7 +32,7 @@ import scala.concurrent.Future
   * source preview, a file list repair). Its status JSON has no title for a round's job (its page labels it). The round's
   * number is set far from its id, so that the one is never read for the other.
   */
-class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
+class JobTitleLabelSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   /** A kind of job a round's line shows: its name, its `kind`, its params, and its title with the round's label. */
   private final case class Kind(name: String, kind: String, params: (PhaseContest, Round) => JsObject,

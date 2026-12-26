@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.TestPasswords
@@ -23,10 +23,16 @@ import testkit.Unique
   * the contest's scheme reaches the card. How a scheme names any monument, a regional one's region
   * alone included, is [[services.regions.RegionSchemeSpec]]'s.
   */
-class MonumentCardRegionSpec extends AppDbSpec {
+class MonumentCardRegionSpec extends ScopedAppDbSpec {
 
-  private val Nominated = "92-232-4801"
-  private val Regional = "23-248-0004"
+  /** The example's two monuments' ids, the nomination's and a regional one, in a block of 8000-8099, which no other
+    * spec uses (`Unique.monuments`): the monument table is keyed by id and upserted, and the spec's examples run at
+    * once. Their first digits are what the card names: the nomination (92), its oblast (232) and the region (23).
+    */
+  private def monumentIds(): (String, String) = {
+    val block = Unique.monuments(8000 to 8099)
+    (block("92-232-0001"), block("23-248-0004"))
+  }
 
   /** What [[setUp]] made: the contest, its round in review and open round, the juror and admin, and the page id of
     * the nomination's monument's file.
@@ -42,13 +48,14 @@ class MonumentCardRegionSpec extends AppDbSpec {
     val contestId = contest.getId
     TestDb.setSource(contestId, Some("Images from Wiki Loves Monuments 2026 in Ukraine"))
     val Seq(p1, p2) = Unique.pageIds(2)
-    val imgs = Seq(Image(p1, "File:Radolivka.jpg", None, None, 640, 480, Some(Nominated)),
-      Image(p2, "File:Church.jpg", None, None, 640, 480, Some(Regional)))
+    val (nominated, regional) = monumentIds()
+    val imgs = Seq(Image(p1, "File:Radolivka.jpg", None, None, 640, 480, Some(nominated)),
+      Image(p2, "File:Church.jpg", None, None, 640, 480, Some(regional)))
     addContestFiles(contestId, imgs)
     TestData.insertMonuments(Seq(
-      Monument(page = "Вікіпедія:Вікі любить пам'ятки/Болгарська спадщина/Запорізька область", id = Nominated,
+      Monument(page = "Вікіпедія:Вікі любить пам'ятки/Болгарська спадщина/Запорізька область", id = nominated,
         name = "Стара церква", city = Some("[[Радолівка]]")),
-      Monument(page = "Вікіпедія:Вікі любить пам'ятки/Запорізька область/Приморський район", id = Regional,
+      Monument(page = "Вікіпедія:Вікі любить пам'ятки/Запорізька область/Приморський район", id = regional,
         name = "Церква", city = Some("[[Приморськ]]"))
     ))
     def member(email: String, role: String) =

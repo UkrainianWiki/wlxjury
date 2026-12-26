@@ -3,7 +3,7 @@ package platform
 
 import scalikejdbc._
 import testkit.Unique
-import testkit.{DbSpec, ExampleScope}
+import testkit.{ExampleScope, ScopedDbSpec}
 
 import scala.util.Try
 
@@ -14,7 +14,7 @@ import scala.util.Try
   * that provokes a refusal takes it in a scope of its own ([[NestedBorrows.expecting]]), on its own thread, so that
   * neither its example's scope nor another example's sees it.
   */
-class NestingGuardSpec extends DbSpec {
+class NestingGuardSpec extends ScopedDbSpec {
 
   private val tx: TxRunner = PoolTxRunner
 

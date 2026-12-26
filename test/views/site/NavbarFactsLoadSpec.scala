@@ -4,7 +4,7 @@ package site
 import controllers.RoundList
 import db.scalikejdbc.Round
 import db.scalikejdbc.User
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData._
 
 /** What [[views.NavbarFacts.load]] reads for a page, on the database: each fact only where the navbar shows what reads
@@ -12,7 +12,7 @@ import testkit.TestData._
   * organisers' facts only for the organisers' bar. How the navbar renders them is `NavbarMenusViewSpec`'s; that the pages
   * pass them, the page specs' (`NavbarMenusReadSpec`, `RoundTrackSpec`, `JurorConflictVotesSpec`).
   */
-class NavbarFactsLoadSpec extends DbSpec {
+class NavbarFactsLoadSpec extends ScopedDbSpec {
 
   private case class Fixture(contestId: Long, closed: Round, open: Round, juror: User,
       rootJuror: User, organizer: User)

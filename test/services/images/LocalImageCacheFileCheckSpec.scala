@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.specs2.specification.AfterAll
 import scalikejdbc._
 import services.imports.{CommonsFileCheck, DeletedFiles, FakeCommonsSource, FakeFile}
-import testkit.{DbSpec, TestData, Unique}
+import testkit.{ScopedDbSpec, TestData, Unique}
 
 import java.nio.file.Files
 import javax.imageio.ImageIO
@@ -18,7 +18,7 @@ import scala.util.Try
   * Commons is a fake.
   */
 class LocalImageCacheFileCheckSpec
-    extends DbSpec with FakeWikimedia with AfterAll {
+    extends ScopedDbSpec with FakeWikimedia with AfterAll {
 
   override def afterAll(): Unit = stopWikimedia()
 
@@ -26,13 +26,15 @@ class LocalImageCacheFileCheckSpec
 
     "download a renamed file under its new name, a re-uploaded one for its new size, and count deleted files apart from the errors" in {
       val Seq(p1, p2, p3, p4, p5) = Unique.pageIds(5)
-      val old = commonsImage(p1, "Old_name")
+      // the renamed file's names its own (`<name>_<n>`): a rename keeps the former title (image_renames' key)
+      val n = Unique.next()
+      val old = commonsImage(p1, s"Old_name_$n")
       val deleted = commonsImage(p2, "Gone")
       val failing = commonsImage(p3, "Same")
       val broken = commonsImage(p4, "Error_file")
       val again = commonsImage(p5, "Reuploaded_file")
       TestData.insertImages(Seq(old, deleted, failing, broken, again))
-      val source = new FakeCommonsSource(Seq(renamed(old, "New_name"), failing, reuploaded(again)).map(FakeFile(_)))
+      val source = new FakeCommonsSource(Seq(renamed(old, s"New_name_$n"), failing, reuploaded(again)).map(FakeFile(_)))
       val check = new CommonsFileCheck(source, batchWindow = 20.millis)
       val cache = new LocalImageCacheService(thumbsConfig(), system, Some(check))
 
@@ -41,7 +43,7 @@ class LocalImageCacheFileCheckSpec
 
       val progress = cache.progress(1L)
       (progress.done, progress.renamed, progress.deleted, progress.errors, progress.running) === (5, 1, 1, 2, false)
-      ImageJdbc.findById(old.pageId).map(_.title) must beSome("File:New name.jpg")
+      ImageJdbc.findById(old.pageId).map(_.title) must beSome(s"File:New name $n.jpg")
       ImageJdbc.findById(again.pageId).map(_.width) must beSome(8000)
       val written = Seq(old, deleted, failing, broken, again).map(_.pageId)
       sql"SELECT page_id FROM images WHERE deleted_at IS NOT NULL AND page_id IN ($written)".map(_.long(1)).list() ===

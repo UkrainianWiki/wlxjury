@@ -5,7 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.ImageService
 import services.TestImportServices
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -14,7 +14,7 @@ import testkit.Unique
   * bot); nobody for an unknown author. For every contest: its page text is fetched whether
   * or not the contest has a monument id template.
   */
-class FileAuthorSpec extends DbSpec {
+class FileAuthorSpec extends ScopedDbSpec {
 
   private val category = "Category:Images from Wiki Loves Earth 2026"
 

@@ -6,8 +6,8 @@ import play.api.libs.json.Json
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
-import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -16,7 +16,7 @@ import testkit.Unique
   * logged by token id (never the value), nothing is recorded as a use, and a normal account is
   * not affected.
   */
-class ApiTokenRetiringSpec extends AppDbSpec {
+class ApiTokenRetiringSpec extends ScopedAppDbSpec {
 
   /** What [[setUp]] built: a contest, and root's and the retiring account's emails. */
   private final case class World(contestId: Long, rootEmail: String, retiringEmail: String)

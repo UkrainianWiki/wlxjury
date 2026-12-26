@@ -8,7 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters._
   * organizers, never a juror), and of a juror of the round only
   * ([[services.GalleryService.viewAs]]).
   */
-class OwnVotesSpec extends AppDbSpec {
+class OwnVotesSpec extends ScopedAppDbSpec {
 
   private case class Fixture(
       roundA: Round,

@@ -4,7 +4,7 @@ package round
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.Statements
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -16,7 +16,7 @@ import testkit.Unique
   * (`round_user` and `users`, once registered by the tests' set-up) counted a row per juror of each round, and
   * the round after one of five jurors was numbered 6. The count is a statement of its own on `round`.
   */
-class RoundNumberSpec extends DbSpec {
+class RoundNumberSpec extends ScopedDbSpec {
 
   private lazy val service = TestRoundServices.roundService()
 

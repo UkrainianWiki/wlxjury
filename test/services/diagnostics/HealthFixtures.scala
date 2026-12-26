@@ -74,12 +74,15 @@ object HealthFixtures {
 
   /** A done (or `status`) import job of the contest from `source`, with its state's counts; with the
     * contest's dedupe key, as [[ImageImportHandler.newJob]] gives every import: a queued or running one
-    * holds the contest's imports.
+    * holds the contest's imports. Each statement commits on its own, as the app's enqueue and its steps do: the
+    * insert and the status change in one transaction held the unique index of the active jobs' keys
+    * (`job_active_dedupe_uidx`) between them, and two examples at once doing so deadlocked (2026-12-26,
+    * `ContestHealthSpec`).
     */
   def importJob(contest: ContestJury, source: String, state: ImportState, status: String = JobStatus.Done,
       createdBy: Option[Long] = None, error: Option[String] = None, daysAgo: Int = 0,
       at: Option[Instant] = None): Long =
-    DB.localTx { implicit s =>
+    DB.autoCommit { implicit s =>
       val params = ImportParams(contest.getId, ImageImportHandler.Mode.Import, source, contest.categoryId)
       val id = JobJdbc.insert(
         NewJob(ImageImportHandler.Kind, contest.id, Some(ImageImportHandler.SubjectType), contest.id,

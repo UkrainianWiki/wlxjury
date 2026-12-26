@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData._
 import testkit.Unique
@@ -15,7 +15,7 @@ import testkit.Unique
   * comment, paged, its large view's moves, what a request reads and its default order. Its URLs are
   * [[controllers.round.files.list.RoundListUrlsUnitSpec]]'s; the report's pages, CSV and access, through the app, [[CommentsReportSpec]]'s.
   */
-class CommentsReportDbSpec extends DbSpec {
+class CommentsReportDbSpec extends ScopedDbSpec {
 
   import CommentsReportFixture.{EvilBody, Fixture, fixture}
 

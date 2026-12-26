@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -24,7 +24,7 @@ import scala.concurrent.Future
   * stars, half stars in stored units, a vote changed or repeated) is
   * [[db.scalikejdbc.round.files.RoundCountsSpec]]'s, on the votes' writes themselves.
   */
-class RoundCountsVoteSpec extends AppDbSpec {
+class RoundCountsVoteSpec extends ScopedAppDbSpec {
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 
   private case class Fixture(contest: ContestJury, round: Round, jurors: Seq[User], pages: Seq[Long]) {
@@ -36,8 +36,6 @@ class RoundCountsVoteSpec extends AppDbSpec {
     def ps(ns: Int*): Seq[Long] = ns.map(p)
   }
 
-  private var lastUser = 0
-
   /** A round of `rates` with two jurors and three files, each juror assigned every file. */
   private def fixture(rates: Rates, halfStar: Boolean = false, criteria: Seq[Long] = Nil,
       worstMark: Boolean = false): Fixture = {
@@ -46,9 +44,8 @@ class RoundCountsVoteSpec extends AppDbSpec {
       TestData.insertRound(Round(None, 1, Some("Round"), contestId = contest.getId, rates = rates, active = true,
         halfStar = halfStar, criterionIds = criteria, worstMark = worstMark))
     val jurors = (1 to 2).map { _ =>
-      lastUser += 1
-      TestData.createAccount(
-        User(s"Juror $lastUser", Unique.email(s"juror$lastUser"), None, Set("jury"), contestId = contest.id))
+      val n = Unique.next()
+      TestData.createAccount(User(s"Juror $n", Unique.email(s"juror$n"), None, Set("jury"), contestId = contest.id))
     }
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val images = Unique.pageIds(3).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
