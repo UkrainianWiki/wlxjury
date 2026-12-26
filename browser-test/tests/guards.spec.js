@@ -118,17 +118,17 @@ test.describe('the guards', { tag: '@S-03' }, () => {
   // Firefox's line for an image whose data stopped short (lib/fixtures.js FIREFOX_IMAGE_CUT) is accepted only for the
   // placeholder, on a page that began leaving around it. Firefox writes none for a body the server cut short or
   // garbled (it shows what came, or fires error), only for a load the browser cut off: the page writes the line here.
-  test('Firefox\'s line for a cut-short image is accepted only for the placeholder on a page being left', async ({ page, diagnostics, browserName }) => {
+  test('Firefox\'s line for a cut-short image is accepted only for the placeholder on a page being left', async ({ page, contextAs, diagnostics, browserName }) => {
     test.skip(browserName !== 'firefox', 'Firefox\'s console line');
     // the guard's placeholder, and this test's own route's image (before the guard's: the same bytes, not its answer)
     const thumb = (name) => `/wikipedia/commons/thumb/a/ab/${name}.jpg/320px-${name}.jpg`;
     await page.route('**/a/ab/Own.jpg/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG }));
-    const load = (names) => page.evaluate((srcs) => Promise.all(srcs.map((src) => new Promise((resolve) => {
+    const load = (names, on = page) => on.evaluate((srcs) => Promise.all(srcs.map((src) => new Promise((resolve) => {
       const img = new Image();
       img.onload = () => resolve(img.src);
       img.src = src;
     }))), names.map(thumb));
-    const cut = (urls) => page.evaluate((us) => us.forEach((u) => console.error(`[JavaScript Error: "Image corrupt or truncated." {file: "${u}" line: 0}]`)), urls);
+    const cut = (urls, on = page) => on.evaluate((us) => us.forEach((u) => console.error(`[JavaScript Error: "Image corrupt or truncated." {file: "${u}" line: 0}]`)), urls);
     const reported = () => {
       diagnostics.checkImagesCut();
       return diagnostics.take('console error').map((line) => /\/320px-(\w+)\.jpg"/.exec(line)?.[1]);
@@ -150,6 +150,15 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     await expect.poll(() => diagnostics.imagesCut.length).toBe(2);
     await page.goto('/auth');
     expect(reported()).toEqual(['Own']);
+    // a URL the guard answered in this context, answered by another context's own route there: reported
+    await load(['Shared']);
+    const other = await (await contextAs(null)).newPage();
+    await other.route('**/a/ab/Shared.jpg/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG }));
+    await other.goto('/auth');
+    await cut(await load(['Shared'], other), other);
+    await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
+    await other.goto('/auth');
+    expect(reported()).toEqual(['Shared']);
     expect(diagnostics.problems).toEqual([]);
   });
 

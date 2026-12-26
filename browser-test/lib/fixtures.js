@@ -118,9 +118,10 @@ export class Diagnostics {
   constructor(browserName) {
     this.browserName = browserName;
     this.proxied = [];
-    // the URLs the guard's route answered with the placeholder, and Firefox's cut-short images with their
-    // page's requests, checked after the test (FIREFOX_IMAGE_CUT)
-    this.placeholders = new Set();
+    // the requests the guard's route answered with the placeholder (each one, not its URL: another context of
+    // the test may answer the same URL otherwise), and Firefox's cut-short images, checked after the test
+    // (FIREFOX_IMAGE_CUT)
+    this.placeholders = new WeakSet();
     this.imagesCut = [];
     this.problems = [];
     this.allowed = [...ALWAYS_ALLOWED, ...(browserName === 'webkit' ? WEBKIT_REPORT_ONLY : [])];
@@ -146,13 +147,13 @@ export class Diagnostics {
     this.problems.push(`${line} (on ${pathOf(page)})`);
   }
 
-  /** Firefox's cut-short images, after the test: each one a console error unless it was the placeholder and its
-    * page's top frame began a navigation after the image's latest request and at most LEAVING_GRACE_MS after the
-    * line (FIREFOX_IMAGE_CUT). */
+  /** Firefox's cut-short images, after the test: each one a console error unless the image's latest request on
+    * its page was answered with the placeholder and the page's top frame began a navigation after that request and
+    * at most LEAVING_GRACE_MS after the line (FIREFOX_IMAGE_CUT). */
   checkImagesCut() {
-    for (const { page, text, url, at, requested, navigations } of this.imagesCut) {
-      const left = requested !== undefined && navigations.some((t) => t > requested && t <= at + LEAVING_GRACE_MS);
-      if (!(this.placeholders.has(url) && left)) this.add('console error', page, text);
+    for (const { page, text, at, requested, navigations } of this.imagesCut) {
+      const left = requested !== undefined && navigations.some((t) => t > requested.at && t <= at + LEAVING_GRACE_MS);
+      if (!(left && this.placeholders.has(requested.request))) this.add('console error', page, text);
     }
     this.imagesCut = [];
   }
@@ -223,13 +224,13 @@ async function watchPages(context, diagnostics, { routed }) {
     // without a location to tie them to one (WebKit's)
     const proxied = { uploadsRefused: 0, lines: [] };
     if (!routed) diagnostics.proxied.push({ page, proxied });
-    // when the page last requested each URL, and its top frame's navigations (FIREFOX_IMAGE_CUT)
+    // the page's latest request of each URL and when it came, and its top frame's navigations (FIREFOX_IMAGE_CUT)
     const requests = { last: new Map(), navigations: [] };
     if (routed && diagnostics.browserName === 'firefox') {
       page.on('request', (r) => {
         const now = performance.now();
         if (r.isNavigationRequest() && r.frame() === page.mainFrame()) requests.navigations.push(now);
-        else requests.last.set(r.url(), now);
+        else requests.last.set(r.url(), { at: now, request: r });
       });
     }
     page.on('console', (m) => {
@@ -239,7 +240,7 @@ async function watchPages(context, diagnostics, { routed }) {
       if (cut) {
         // the image's latest request until now (the next page may ask for it again), the page's navigations
         // until the test's end
-        diagnostics.imagesCut.push({ page, text: m.text().slice(0, 300), url: cut[1], at: performance.now(),
+        diagnostics.imagesCut.push({ page, text: m.text().slice(0, 300), at: performance.now(),
           requested: requests.last.get(cut[1]), navigations: requests.navigations });
         return;
       }
@@ -328,7 +329,7 @@ export async function guard(context, diagnostics) {
       }
     }
     if (isStubbedImage(url, request)) {
-      diagnostics.placeholders.add(request.url());
+      diagnostics.placeholders.add(request);
       return route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG });
     }
     if (LOCAL_HOSTS.has(url.hostname)) return route.continue();
