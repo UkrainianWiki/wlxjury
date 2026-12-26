@@ -42,7 +42,8 @@ class RetireAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
     private val tag = Unique.tag()
     val oldName = s"Old Name$tag"
     val sharedWiki = s"Shared Wiki$tag"
-    val editedName = s"Edited Person$tag"
+    // ended by a letter: the search matches a substring, and `-1` is one of `-10`'s
+    val editedName = s"Edited Person${tag}x"
   }
 
   private def form(user: User, contestId: Long, role: String, changes: (String, String)*): Seq[(String, String)] =
