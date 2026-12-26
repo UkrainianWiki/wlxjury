@@ -326,9 +326,10 @@
    * data-changed-title) unless back at its rate at load, and the hint above the list
    * (.wlx-byrate-hint) shown from the first change on. In an order by vote time (the list's
    * data-vote-times), the file's vote time follows it in the vote chip in its rank line, as on
-   * the gallery's tiles ([[listVoteTimeAfter]]).
+   * the gallery's tiles ([[listVoteTimeAfter]]). `scope`, if given, is the part of the list whose holders get their
+   * stars (a batch of tiles that continuous loading added, tile-loader.js), the list's other tiles having theirs.
    */
-  function addListStars(list) {
+  function addListStars(list, scope) {
     var options = {
       number: +list.getAttribute('data-stars-number'),
       half: list.getAttribute('data-stars-half') === 'true',
@@ -338,7 +339,7 @@
     var title = list.getAttribute('data-changed-title') || '';
     var voteTimes = list.getAttribute('data-vote-times') === 'true';
     var criterion = list.getAttribute('data-stars-criterion') || '';
-    Array.prototype.forEach.call(list.querySelectorAll('.wlx-byrate-stars'), function (holder) {
+    Array.prototype.forEach.call((scope || list).querySelectorAll('.wlx-byrate-stars'), function (holder) {
       var box = holder.closest('.wlx-tile') || holder;
       var text = box.querySelector('.wlx-rate-text');
       var item = {

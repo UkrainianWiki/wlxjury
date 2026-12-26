@@ -10,8 +10,10 @@ final case class Pager(page: Int, count: Int, pageSize: Int = Pager.pageSize) {
 
   def pages: Int = (count + pageSize - 1) / pageSize
 
-  /** The page's first item's index. */
-  def offset: Int = math.max(0, (page - 1) * pageSize)
+  /** The page's first item's index, at most the list's count: computed in Long, so that a page number past the list's
+    * end (`/page/200000000`) shows no item, not a negative or wrapped offset.
+    */
+  def offset: Int = math.max(0L, math.min((page - 1).toLong * pageSize, count.toLong)).toInt
 
   def display: Boolean = page != 0 && pages > 1
 

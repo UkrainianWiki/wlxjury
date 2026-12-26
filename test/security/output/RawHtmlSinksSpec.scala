@@ -5,7 +5,8 @@ import org.specs2.mutable.Specification
 
 /** G5 (Step 4, N8): raw HTML only where reviewed. In `app/` a Twirl `Html(…)` or
   * `HtmlFormat.raw` skips escaping; in `public/javascripts/` `.innerHTML`, `.html(`,
-  * `insertAdjacentHTML` and `document.write` parse markup. Each file that has one is listed
+  * `insertAdjacentHTML`, `document.write`, `DOMParser`'s `parseFromString` and
+  * `createContextualFragment` parse markup. Each file that has one is listed
   * with what it inserts. The vendored libraries (unitegallery, jquery.raty, jquery.hotkeys)
   * are excluded by name: no page loads unitegallery since the own-gallery plan's G-3 (it goes in G-6), and
   * raty and hotkeys are given no markup from data.
@@ -14,6 +15,11 @@ class RawHtmlSinksSpec extends Specification {
   sequential
 
   private val Vendored = Set("unitegallery.js", "jquery.raty.js", "jquery.hotkeys.js")
+
+  private val TileLoaderSink =
+    "a batch's tiles from the same-origin batch route (GalleryController.listTiles / byRateTiles): a Twirl fragment, " +
+      "escaped; only a 2xx text/html answer marked X-Wlx-Chunk, of exactly one section.wlx-tile-batch, parsed into " +
+      "an inert document (DOMParser: no script runs) and only its tiles moved in"
 
   private val Allowed: Map[String, String] = Map(
     "app/views/bs/FieldView.scala" -> "attributes: names matched by AttrName, values HtmlFormat.escape'd",
@@ -31,12 +37,14 @@ class RawHtmlSinksSpec extends Specification {
     "app/views/navbar.scala.html" -> "empty defaults",
     "public/javascripts/cut-list.js" ->
       "the cut box from the same-origin cut list (RoundController.cutList): a Twirl fragment, escaped; only a 2xx text/html answer",
-    "app/views/pageLinks.scala.html" -> "constant entities (&laquo; &lsaquo; &rsaquo; &raquo;)"
+    "app/views/pageLinks.scala.html" -> "constant entities (&laquo; &lsaquo; &rsaquo; &raquo;)",
+    "public/javascripts/tile-loader.js" -> TileLoaderSink
   )
 
   /** `Html(` not preceded by a name part or a dot (`Accepts.Html()`, `setHtml(`), and `HtmlFormat.raw`. */
   private val TwirlRaw = """(?<![\w.])Html\(|HtmlFormat\.raw""".r
-  private val DomRaw = """\.innerHTML\b|\.outerHTML\b|\.html\(|insertAdjacentHTML|document\.write""".r
+  private val DomRaw =
+    """\.innerHTML\b|\.outerHTML\b|\.html\(|insertAdjacentHTML|document\.write|parseFromString|createContextualFragment""".r
 
   private def sinks: Set[String] = {
     val app = SourceScan.hits(SourceScan.files("app", ".scala", ".html"), TwirlRaw)

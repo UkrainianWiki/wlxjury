@@ -13,12 +13,17 @@
 // there, which matters mostly for a file opened in a new tab, this page staying open beside it (a right-click, to copy
 // the link, opens nothing and moves nothing).
 // Only when the page was opened at the fragment: by a link, Back or Esc ('navigate'), or by Back/Forward to a page that
-// set history.scrollRestoration = 'manual', where the browser puts nothing back. No page sets it yet: the continuous
-// galleries, which will keep the file in the URL themselves, come with the own-gallery plan's G-5. Never on a reload,
+// set history.scrollRestoration = 'manual', where the browser puts nothing back: every tile gallery (tile-loader.js,
+// the own-gallery plan's G-5), which keeps the file in the URL itself, on a tile's click. On Back/Forward only to the
+// file opened: where the page put back its scroll position (Pages, wlxScrollY) only the one this script recorded in
+// the history entry's state (wlxOpened: a click on the file's link, or the page opened at it by a link), marked where
+// it is, not scrolled to, its link taking the focus only if it is in view; any other fragment there (an old tile
+// click's) marks, focuses and scrolls nothing. Continuous writes #top-<pageId> for the file at the top it follows,
+// which matches nothing here (tile-loader.js puts it back at the top). Never on a reload,
 // nor on Back/Forward to any other page, where the browser puts back where the user was and the fragment may name a file
 // opened before others.
 // Without script the page opens at its top, unmarked.
-// A file not yet on the page (in G-5, a continuous gallery's later files): waited for until a script that adds files
+// A file not yet on the page (a continuous gallery's later files, tile-loader.js): waited for until a script that adds files
 // dispatches `wlx-files-added` on the document, then scrolled to and marked once; given up once the user scrolls.
 // A rating view opened from the round form's cut control (`?cut=N#cut`) scrolls the same way to the
 // cut's divider (data-file-anchor="cut", snippets/galleryTiles.scala.html), unmarked.
@@ -102,6 +107,27 @@
     return type === 'navigate' || (type === 'back_forward' && manualRestoration(win));
   }
 
+  /** The history entry's state, an object (none: empty). */
+  function stateOf(win) {
+    var state = win.history ? win.history.state : null;
+    return state && typeof state === 'object' ? state : {};
+  }
+
+  /** The file `name` recorded in the history entry's state as the one opened from this page (wlxOpened), beside the
+    * state's other keys (tile-loader.js's scroll position): Back to this entry marks it, and no other. */
+  function record(win, name) {
+    if (!win || !win.history || typeof win.history.replaceState !== 'function') return;
+    var state = stateOf(win);
+    var next = {};
+    Object.keys(state).forEach(function (k) { next[k] = state[k]; });
+    next.wlxOpened = name;
+    try {
+      win.history.replaceState(next, '');
+    } catch (e) {
+      // a browser that refuses (too many calls): the mark only, not kept for Back
+    }
+  }
+
   /** The element's link that takes the focus: its first in the tab order (the tile's; the comments report row's
     * title, its thumbnail's being out of the tab order). */
   function focusLink(el) {
@@ -163,13 +189,27 @@
     var doc = win.document;
     var el = target(doc, win.location.hash);
     if (!el) return false;
-    var link = anchorOf(win.location.hash) !== 'cut' && !el.classList.contains(MARK) ? mark(doc, el) : null;
+    var name = anchorOf(win.location.hash);
+    var back = navigationType(win) === 'back_forward';
+    var state = stateOf(win);
+    // where the page put back its own scroll position (tile-loader.js with Pages, wlxScrollY), it stays there
+    var placed = back && typeof state.wlxScrollY === 'number';
+    // Back/Forward: there, only to the file opened from this entry (wlxOpened, [[record]]): the fragment a tile's
+    // click wrote may be an old one; nor to the cut, whose place the page puts back: nothing marked, focused or
+    // scrolled here. (Continuous keeps no state across its /pageid/ redirect and writes #top-, not #file-, for the
+    // file it follows: a #file- there is the file opened.)
+    if (back && (name === 'cut' || (placed && String(state.wlxOpened) !== name))) return false;
+    var link = name !== 'cut' && !el.classList.contains(MARK) ? mark(doc, el) : null;
+    // opened at the file by a link (Back or Esc from its large view): kept as the file opened, for Back to this entry
+    if (!back && name !== 'cut') record(win, name);
     var scrolled = false;
-    if (!inView(win, el)) {
+    if (!placed && !inView(win, el)) {
       el.scrollIntoView({ block: tall(win, el) ? 'start' : 'center', behavior: 'instant' });
       scrolled = true;
     }
-    if (link && !keepFocus && (!doc.activeElement || doc.activeElement === doc.body)) link.focus({ preventScroll: true });
+    if (link && !keepFocus && (!doc.activeElement || doc.activeElement === doc.body) && (!placed || inView(win, el))) {
+      link.focus({ preventScroll: true });
+    }
     return scrolled;
   }
 
@@ -179,8 +219,9 @@
   function opened(doc, event) {
     var a = event.target && event.target.closest ? event.target.closest('a[href]') : null;
     var el = a ? a.closest('[data-file-anchor]') : null;
-    if (!el || el.getAttribute('data-file-anchor') === 'cut' || el.classList.contains(MARK)) return;
-    if (a.href.split('#')[0] === fileUrl(el)) mark(doc, el);
+    if (!el || el.getAttribute('data-file-anchor') === 'cut' || a.href.split('#')[0] !== fileUrl(el)) return;
+    record(doc.defaultView, el.getAttribute('data-file-anchor'));
+    if (!el.classList.contains(MARK)) mark(doc, el);
   }
 
   /** [[reveal]] once the page is parsed, and again when it has loaded if the page is still where
@@ -222,7 +263,7 @@
 
   window.wlxFileAnchor = {
     target: target, inView: inView, tall: tall, reveal: reveal, start: start, mark: mark, unmark: unmark,
-    opened: opened, ADDED: ADDED
+    opened: opened, record: record, ADDED: ADDED
   };
 
   if (typeof module !== 'undefined') {

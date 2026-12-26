@@ -9,7 +9,8 @@
 //   - from a file several rows down: that file in view, marked;
 //   - the mark is a dashed outline, never the focus ring's look, with contrast in both colour modes;
 //   - a reload of the list at the fragment neither scrolls nor marks; Back to a page that set
-//     history.scrollRestoration = 'manual' (the continuous galleries, G-5) scrolls and marks;
+//     history.scrollRestoration = 'manual' (every tile gallery since G-5, tile-loader.js) keeps its place and
+//     marks the file opened;
 //   - the cause, kept as a check: the old #<pageId> fragment, which jumped the by-rate gallery's first
 //     file to the top edge (its tile's id), has no target since the shared tile (G-1b), so it opens the
 //     list at its top, as the new one does.
@@ -209,25 +210,24 @@ test('a reload of the list at a file neither scrolls to it nor marks it', { tag:
     await context.close();
   });
 
-test("Back to a list that sets history.scrollRestoration = 'manual' scrolls to its file and marks it", { tag: '@O-02' },
+test('Back to a tile list, which puts back its own scroll position (tile-loader.js), keeps it and marks the file opened', { tag: '@O-02' },
   async ({ contextAs, fixture }) => {
     const context = await contextAs('organizer', { viewport: { width: 1366, height: 500 } });
     const page = await context.newPage();
     const { pageId, largeHref } = await atLastFile(page, fixture);
-    // as the continuous galleries will (G-5): the page puts back its own position; at the top when left, and kept out
-    // of the back/forward cache (an unload listener), so that Back loads it again and only the script can scroll
-    await page.evaluate(() => {
-      window.history.scrollRestoration = 'manual';
-      window.scrollTo({ top: 0, behavior: 'instant' });
-      window.addEventListener('unload', () => {});
-    });
+    // every tile list puts back its own position (G-5: history.scrollRestoration = 'manual', the position in the
+    // history entry's state); kept out of the back/forward cache (an unload listener), so that Back loads it again
+    // and only the scripts place it
+    expect(await page.evaluate(() => window.history.scrollRestoration)).toBe('manual');
+    await page.evaluate(() => window.addEventListener('unload', () => {}));
+    const left = await settledScrollY(page);
+    expect(left, 'scrolled down to the file').toBeGreaterThan(0);
     await page.goto(largeHref);
     await Promise.all([page.waitForURL(new RegExp(`#file-${pageId}$`)), page.goBack()]);
     expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type)).toBe('back_forward');
-    await settledScrollY(page);
+    expect(Math.abs((await settledScrollY(page)) - left), 'where it was left').toBeLessThanOrEqual(1);
     const file = page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`);
     expect(await wholeInWindow(file), 'the file in the window').toBe(true);
-    expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
     await expectMarked(page, VIEWS[1], pageId);
     await context.close();
   });

@@ -185,7 +185,17 @@ default, or an infinity sign for **Continuous**.
 The tool remembers your choice for your account, also on other computers after you sign in. The same menu is on
 every gallery: a yes/no round's gallery, the by-rate lists, the contest's files and a round's Matching files.
 
-Continuous loading is not here yet: until it is, the galleries show pages with either choice.
+With **Continuous**, a round's gallery and its list by rate show about a screen of files at a time. Near the end
+of the files, the next ones appear below them by themselves; the **Next files** button under the files does the same
+at once. A line under the files says how many were added, or that there are no more files. After a few hundred files
+the button says **Continue with the next files** and opens them as a new page, which keeps your browser quick.
+The pager follows: it counts the files shown. On a page after the first, **Earlier files** above the files opens the
+page before. With the keyboard, **Skip the files** (the first link in the list) moves past them.
+
+If you open a file and come back, the list opens at that file, marked **Last viewed**. A reload, or Back from any
+other page, opens the list where you were, with either choice. With **Continuous**, the address in your browser
+follows the files you scroll past, so a bookmark opens the list at the file then at the top. With **Pages**, the
+address changes only when you open a file. A vote that moves a file to a later place does not show it twice. The contest's files and a round's Matching files still show pages with either choice.
 
 <a id="j-vote-gallery"></a>
 ## Voting in a yes/no round's gallery

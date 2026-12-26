@@ -21,7 +21,11 @@ function fakeWindow(hash, rect, opts) {
         innerHeight: 900,
         innerWidth: 1366,
         scrollY: 0,
-        history: { scrollRestoration: opts.restoration || "auto" },
+        history: {
+            scrollRestoration: opts.restoration || "auto",
+            state: opts.state === undefined ? null : opts.state,
+            replaceState(state) { this.state = state; },
+        },
         getComputedStyle: () => ({ scrollMarginTop: opts.margin || "0px" }),
         performance: { getEntriesByType: () => [{ type: opts.type || "navigate" }] },
         addEventListener: opts.addEventListener || (() => {}),
@@ -76,12 +80,69 @@ test("does nothing on a reload, nor on Back/Forward where the browser restores t
     }
 });
 
-test("scrolls on Back/Forward where the page restores its own position (scrollRestoration = 'manual')", () => {
+test("scrolls on Back/Forward where the page restores its own position (scrollRestoration = 'manual'), to the file opened", () => {
     const win = fakeWindow("#file-7", { top: 1500, bottom: 1700, left: 10, right: 200 },
-        { type: "back_forward", restoration: "manual" });
+        { type: "back_forward", restoration: "manual", state: { wlxOpened: "7" } });
     expect(anchor.reveal(win)).toBe(true);
     expect(document.getElementById("7").scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "instant" });
     expect(document.getElementById("7").classList).toContain("wlx-last-viewed");
+});
+
+test("Back/Forward where the page put back its place to a fragment of a file not opened from the entry: nothing", () => {
+    for (const state of [{ wlxScrollY: 640 }, { wlxScrollY: 0, wlxOpened: "8" }]) {
+        const win = fakeWindow("#file-7", { top: 1500, bottom: 1700, left: 10, right: 200 },
+            { type: "back_forward", restoration: "manual", state });
+        expect(anchor.reveal(win)).toBe(false);
+        expect(document.getElementById("7").scrollIntoView).not.toHaveBeenCalled();
+        expect(document.querySelector(".wlx-last-viewed")).toBeNull();
+    }
+    // Continuous's address at the file at the top (#top-) names nothing; its #file- after the /pageid/ redirect (no
+    // state kept) is the file opened, marked
+    const top = fakeWindow("#top-7", { top: 1500, bottom: 1700, left: 10, right: 200 },
+        { type: "back_forward", restoration: "manual" });
+    expect(anchor.reveal(top)).toBe(false);
+    expect(document.querySelector(".wlx-last-viewed")).toBeNull();
+    const opened = fakeWindow("#file-7", { top: 1500, bottom: 1700, left: 10, right: 200 },
+        { type: "back_forward", restoration: "manual" });
+    expect(anchor.reveal(opened)).toBe(true);
+    expect(document.getElementById("7").classList).toContain("wlx-last-viewed");
+    // nor the cut, whose place the page puts back
+    document.body.innerHTML = '<div data-file-anchor="cut">cut</div>';
+    const cut = fakeWindow("#cut", { top: 1500, bottom: 1700, left: 10, right: 200 },
+        { type: "back_forward", restoration: "manual", state: { wlxOpened: "cut" } });
+    expect(anchor.reveal(cut)).toBe(false);
+});
+
+test("Back/Forward where the page put back its scroll position (Pages): the file opened marked where it is", () => {
+    tiles(document);
+    const link = tile(103).querySelector(".wlx-tile-link");
+    link.focus = jest.fn();
+    // out of view: marked, not scrolled to, the focus not taken there
+    const away = fakeWindow("#file-103", { top: 1500, bottom: 1700, left: 10, right: 200 },
+        { type: "back_forward", restoration: "manual", state: { wlxOpened: "103", wlxScrollY: 0 } });
+    expect(anchor.reveal(away)).toBe(false);
+    expect(tile(103).classList).toContain("wlx-last-viewed");
+    expect(tile(103).scrollIntoView).not.toHaveBeenCalled();
+    expect(link.focus).not.toHaveBeenCalled();
+    // in view: its link takes the focus
+    anchor.unmark(document);
+    const here = fakeWindow("#file-103", { top: 120, bottom: 300, left: 10, right: 200 },
+        { type: "back_forward", restoration: "manual", state: { wlxOpened: "103", wlxScrollY: 900 } });
+    anchor.reveal(here);
+    expect(link.focus).toHaveBeenCalledWith({ preventScroll: true });
+});
+
+test("records the file a link opened the page at, and a click's, in the history entry's state, beside its other keys", () => {
+    const win = fakeWindow("#file-7", { top: 120, bottom: 300, left: 10, right: 200 }, { state: { wlxScrollY: 40 } });
+    anchor.reveal(win);
+    expect(win.history.state).toEqual({ wlxScrollY: 40, wlxOpened: "7" });
+    tiles(document);
+    window.history.replaceState({ other: 1 }, "");
+    anchor.opened(document, { target: tile(102).querySelector(".wlx-tile-link img") });
+    expect(window.history.state).toEqual({ other: 1, wlxOpened: "102" });
+    // a link that opens no large view records nothing
+    anchor.opened(document, { target: tile(101).querySelector('a.wlx-chip[href*="region"]') });
+    expect(window.history.state.wlxOpened).toBe("102");
 });
 
 test("a file taller than the window: in view with its top in the upper half, else scrolled to its top", () => {

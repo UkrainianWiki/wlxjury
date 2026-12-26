@@ -1,0 +1,11 @@
+@import org.intracer.wmua.ImageWithRating
+@import views.TileOptions
+@(files: Seq[ImageWithRating], list: RoundList, options: TileOptions, commentCounts: Map[Long, Int], first: Int = 0)(implicit messages: Messages)
+@* A binary round's gallery's tiles (gallery.scala.html, and a batch of them in continuous loading, galleryChunk): each
+   file's tile with what lies on its image (snippets/tileOverlay). `first`: the index of the first file in the list's
+   tiles shown, so that only the first tiles of a page load their images at once (TileImage.EagerCount). *@
+@for((file, index) <- files.view.zipWithIndex) {
+    @defining(commentCounts.getOrElse(file.pageId, 0)) { comments =>
+    @snippets.galleryTile(views.TileFile.ofBinary(file, list, options, comments), first + index)(snippets.tileOverlay(file, list, options, comments))
+    }
+}

@@ -598,7 +598,7 @@ class RoundController @Inject() (
                   cutLinkable(user, round, held).filter(_ => roundsService.cutViewable(round, held, skipDqOf)))
               }
               val picker = held.copy(changedSince = basis.exists(held.differsFrom))
-              (bound, Some(linked.fold(picker)(withCutLinks(picker, _))))
+              (bound, Some(linked.fold(picker)(withCutLinks(picker, _, TileBatch.of(request, user)))))
           }
         } catch {
           // the rounds to leave out refused (V95): their message, in the page's language, as a save shows it
@@ -643,17 +643,17 @@ class RoundController @Inject() (
     }
 
   /** The picker with each cut's link to `prev`'s rating view ([[cutLinkable]], its data read). */
-  private def withCutLinks(picker: CutPicker, prev: Round): CutPicker =
+  private def withCutLinks(picker: CutPicker, prev: Round, batch: Option[Int]): CutPicker =
     picker.copy(links =
-      picker.options.map(n => n -> CutPicker.viewUrl(prev.getId, picker.ranking.order, n)).toMap)
+      picker.options.map(n => n -> CutPicker.viewUrl(prev.getId, picker.ranking.order, n, batch)).toMap)
 
   /** The picker with its cuts' links where the viewer may follow them ([[cutLinkable]]), the rule and their data
     * read in a read of its own (a refused save's form, after its ranking).
     */
-  private def linkedPicker(user: User, round: Round, picker: CutPicker, skipDqOf: Option[Long])
-      : CutPicker =
+  private def linkedPicker(user: User, round: Round, picker: CutPicker, skipDqOf: Option[Long])(implicit
+      request: RequestHeader): CutPicker =
     tx.read(implicit s => cutLinkable(user, round, picker).filter(_ => roundsService.cutViewable(round, picker, skipDqOf)))
-      .fold(picker)(withCutLinks(picker, _))
+      .fold(picker)(withCutLinks(picker, _, TileBatch.of(request, user)))
 
   /** [[RoundController.checkCut]] with this controller's service. */
   private def checkCut(round: Round, skipDqOf: Option[Long], uploadSaveAnyway: Boolean = false)(implicit
