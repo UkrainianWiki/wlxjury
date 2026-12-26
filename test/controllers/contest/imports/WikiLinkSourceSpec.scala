@@ -9,7 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler}
 import services.jobs.JobJdbc
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.{TestData, Unique}
 
@@ -18,7 +18,7 @@ import scala.concurrent.Future
 /** A source pasted with a wiki link's brackets (#111): the plain title is saved and imported; one that
   * is no title at all is a form error (400), never a 500.
   */
-class WikiLinkSourceSpec extends AppDbSpec {
+class WikiLinkSourceSpec extends ScopedAppDbSpec {
 
   /** The shared app over a stub Commons, which answers the example's `sources` too (each its own: [[Unique]]). */
   private def withCommons[T](sources: String*)(body: Application => T): T = {

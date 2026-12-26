@@ -14,7 +14,7 @@ import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.oauth._
 import testkit.TestData
 import testkit.Unique
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
+import testkit.{AccountTestSupport, LogCapture, RecordingMail, ScopedAppDbSpec}
 
 import java.net.URI
 import scala.concurrent.Future
@@ -22,14 +22,16 @@ import scala.concurrent.Future
 /** The account chooser (OAuthChooserController): a Wikimedia sign-in whose username several
   * accounts have. A fake provider; no call leaves the JVM.
   */
-class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
+class OAuthChooserSpec extends ScopedAppDbSpec with Results with AccountTestSupport {
 
   private implicit def materializer(implicit app: Application): Materializer = app.materializer
 
   private val Host = "jury.example.org"
 
-  private object FakeWikimedia extends OAuthProvider {
-    @volatile var profile: ExternalProfile = ExternalProfile(OAuthProviders.Wikimedia, "nobody")
+  /** A Wikimedia that signs in as `profile`: one for each sign-in, as examples at once sign in as accounts of their
+    * own.
+    */
+  private final class FakeWikimedia(profile: ExternalProfile) extends OAuthProvider {
     val id: String = OAuthProviders.Wikimedia
     def authorizationUri(client: OAuthClient, redirectUri: URI, flow: OAuthFlow): URI =
       URI.create(s"https://wikimedia.example/authorize?state=${flow.state.getValue}")
@@ -40,8 +42,8 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
     "oauth.wikimedia.clients" -> Seq(Map("host" -> Host, "clientId" -> "wm-client", "clientSecret" -> "wm-secret"))
   )))
 
-  private def oauth(implicit app: Application) =
-    new OAuthController(settings, new OAuthProviders(Seq(FakeWikimedia)),
+  private def oauth(profile: ExternalProfile)(implicit app: Application) =
+    new OAuthController(settings, new OAuthProviders(Seq(new FakeWikimedia(profile))),
       app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents], ThemeCookies.default, tx = PoolTxRunner)
 
@@ -58,10 +60,10 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
 
   /** Signs in with Wikimedia as `username`: the callback's result. */
   private def signIn(username: String, subject: String)(implicit app: Application): Future[Result] = {
-    FakeWikimedia.profile = ExternalProfile(OAuthProviders.Wikimedia, subject, username = Some(username))
-    val started = oauth.login("wikimedia")(get("/oauth/wikimedia/login"))
+    val wikimedia = oauth(ExternalProfile(OAuthProviders.Wikimedia, subject, username = Some(username)))
+    val started = wikimedia.login("wikimedia")(get("/oauth/wikimedia/login"))
     val ps = session(started)
-    oauth.callback("wikimedia")(
+    wikimedia.callback("wikimedia")(
       get(s"/oauth/wikimedia/callback?code=c&state=${ps.get(OAuthController.StateKey).get}", ps))
   }
 

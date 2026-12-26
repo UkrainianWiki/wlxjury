@@ -17,13 +17,13 @@ import services.imports.{
 }
 import services.jobs.{Job, JobJdbc, JobStatus}
 import services.{ImageService, TestImportServices}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.{TestData, Unique}
 
 /** "Import files" and the files' half of "Update monuments", as background jobs run
   * inline, over a fake Commons (and once over the real one, with -Dintegration=true).
   */
-class AppendImagesSpec extends DbSpec with JuryTestHelpers {
+class AppendImagesSpec extends ScopedDbSpec with JuryTestHelpers {
 
   stopOnFail
 

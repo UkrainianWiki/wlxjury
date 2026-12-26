@@ -2,12 +2,11 @@ package controllers
 package account.duplicates
 
 import db.scalikejdbc._
-import org.intracer.wmua.{CommentJdbc, Image, ScreenProfile, Vote}
+import org.intracer.wmua.{CommentJdbc, ScreenProfile}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.Configuration
 import play.api.i18n.Messages
-import play.api.i18n.MessagesApi
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
@@ -15,14 +14,14 @@ import scalikejdbc._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
-import services.{AccountJoin, AccountJoinHandler, AccountJoinMail, TestRoundServices}
+import services.{AccountJoin, AccountJoinHandler, TestRoundServices}
 import services.{AccountTokenService, ApiTokenService, DuplicateAccounts, ShareLinkService, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.TestData.addToContestCategory
-import testkit.{AccountTestSupport, AnotherRequest, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -35,42 +34,14 @@ import scala.jdk.CollectionConverters._
   * none preselected), any collision refusing the join, and the `account_join` job end to end over
   * several rounds (votes, votes set aside, criteria rates, round assignments, comments,
   * memberships; `round_image` invariants; the other account retired, sessions ended, tokens and
-  * links revoked), Cancel only before the first round step, Retry, and the races: a vote of the
-  * retiring account, adding either account to a round, two joins of one account.
+  * links revoked), Cancel only before the first round step, Retry, and two joins of one account.
+  * The races inside a join's step (a vote of the retiring account, adding either account to a
+  * round, the kept account's vote mid-join) are [[AccountJoinLockSpec]]'s: another request there
+  * takes a second connection while the step's is open.
   */
-class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
-  private def stored(u: User): User = User.findById(u.getId).get
-
-  private def image(): Image = {
-    val page = Unique.pageIds(1).head
-    val i = Image(page, s"File:Join$page.jpg", None, None, 640, 480, None)
-    TestData.insertImages(Seq(i))
-    i
-  }
-
-  private def roundOf(contestId: Long, name: String = "R", rates: Rates = Round.binaryRound): Round =
-    TestData.insertRound(Round(None, 1, Some(name), contestId, rates = rates, active = true))
-
-  private def assign(round: Round, users: User*): Unit =
-    TestData.addRoundUsers(round, users.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
-
-  private def vote(round: Round, user: User, pageId: Long, rate: Int): Long = {
-    TestData.insertVotes(Seq(Vote(pageId, user.getId, round.getId, rate)))
-    VoteJdbc.findBy(pageId, user.getId, round.getId).get.getId
-  }
-
+class AccountJoinSpec extends ScopedAppDbSpec with AccountTestSupport with AccountJoinFixture {
   private def aside(round: Round, user: User, pageId: Long, rate: Int): Unit =
     TestData.insertAside(pageId, user.getId, round.getId, rate): Unit
-
-  private def rows(table: String, roundId: Long): Seq[(Long, Long, Int)] = {
-    val t = SQLSyntax.createUnsafely(table)
-    sql"SELECT page_id, jury_id, rate FROM $t WHERE round_id = $roundId ORDER BY page_id, jury_id"
-      .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list()
-  }
-
-  private def roundUsers(roundId: Long): Seq[(Long, Boolean)] =
-    sql"SELECT user_id, active FROM round_user WHERE round_id = $roundId ORDER BY user_id"
-      .map(rs => rs.long(1) -> rs.boolean(2)).list()
 
   /** The join jobs of `accounts` (kept or joined): the example's own, as other examples' rows stay (testing practices
     * §2.1a).
@@ -100,30 +71,6 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         .withFormUrlEncodedBody(Seq("kept" -> kept.getId.toString, "joined" -> joined.getId.toString,
           "signature" -> signature) ++ Option.when(notify)("notify" -> "true"): _*))
       .get
-
-  /** A handler whose hooks run code in its steps, with a recording mailer. */
-  private class TestJoin(mail: RecordingMail)(implicit app: Application)
-      extends AccountJoinHandler(new AccountJoinMail(userService(mail), app.injector.instanceOf[MessagesApi])) {
-    @volatile var atRound: Option[Long => Unit] = None
-    @volatile var atFinish: Option[() => Unit] = None
-    // another request's work, committed while the step's transaction is open
-    override protected def beforeRound(roundId: Long)(implicit session: DBSession): Unit =
-      atRound.foreach(f => AnotherRequest(f(roundId)))
-    override protected def beforeFinish()(implicit session: DBSession): Unit = atFinish.foreach(f => AnotherRequest(f()))
-  }
-
-  private def serviceStart(h: AccountJoinHandler, by: User, contestId: Option[Long], kept: User, joined: User,
-      notify: Boolean = false): (AccountJoin.Outcome, JobScheduler) = {
-    val jobs = TestRoundServices.inlineScheduler(h)
-    val loadedBy = User.withMemberships(Seq(stored(by))).head
-    val p = AccountJoin.preview(loadedBy, stored(kept), stored(joined), contestId)
-    (AccountJoin.start(loadedBy, contestId, kept.getId, joined.getId, p.signature, notify, jobs), jobs)
-  }
-
-  private def startedJob(outcome: AccountJoin.Outcome): Job = outcome match {
-    case AccountJoin.Started(job) => JobJdbc.findById(job.id).get
-    case other                    => sys.error(s"not started: $other")
-  }
 
   private def refusals(outcome: AccountJoin.Outcome): Seq[String] = outcome match {
     case AccountJoin.Refused(p, changed) => (if (changed) Seq("changed") else Nil) ++ p.refusals.map(_.reason)
@@ -355,7 +302,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         aside(r, k, p1, 1)
         aside(r, j, p1, -1) // two votes set aside, one of each
         val mail = new RecordingMail
-        val h = new TestJoin(mail)
+        val h = joinHandler(mail)
         refusals(serviceStart(h, root, Some(contestId), k, j)._1) === Seq("collisions")
         sql"DELETE FROM vote_aside WHERE jury_id = ${j.getId}".update()
         // across the tables: one's vote, the other's set aside (refused whatever the rates)
@@ -374,7 +321,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val contestId = ac.contest.getId
         val r = roundOf(contestId)
         assign(r, j)
-        val h = new TestJoin(new RecordingMail)
+        val h = joinHandler(new RecordingMail)
         val jobs = TestRoundServices.inlineScheduler(h)
         val loaded = User.withMemberships(Seq(root)).head
         val p = AccountJoin.preview(loaded, k, j, Some(contestId))
@@ -415,7 +362,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val r = roundOf(contestId)
         assign(r, j)
         sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update()
-        val h = new TestJoin(new RecordingMail)
+        val h = joinHandler(new RecordingMail)
         startedJob(serviceStart(h, root, Some(contestId), k, j)._1).status === JobStatus.Failed
         // round creation (users-first): the retiring account left out, the kept one in
         val imgs = (1 to 2).map(_ => image())
@@ -530,7 +477,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (${Unique.pageIds(1).head}, ${j.getId}, 999999, 1)".update()
 
         val mail = new RecordingMail
-        val h = new TestJoin(mail)
+        val h = joinHandler(mail)
         val (outcome, log, named) = accountLogNaming(LogCapture.ids(accounts = Seq(k.getId, j.getId)))(
           serviceStart(h, admin, Some(contestId), k, j)._1)
         val job = startedJob(outcome)
@@ -592,7 +539,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val (root, k, j, contestId) = (ac.root, ac.juror("Kept"), ac.juror("Joined"), ac.contest.getId)
         val mail = new RecordingMail
         startedJob(
-          serviceStart(new TestJoin(mail), root, Some(contestId), k, j, notify = true)._1).status === JobStatus.Done
+          serviceStart(joinHandler(mail), root, Some(contestId), k, j, notify = true)._1).status === JobStatus.Done
         mail.recipients.sorted === Seq(j.email, k.email).sorted
         mail.sent.map(_._4).mkString must not(contain("http"))
         mail.sent.find(_._2.email == k.email).get._4 must contain("j***@example.org")
@@ -631,7 +578,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         assign(r1, j); assign(r2, j)
         vote(r1, j, image().pageId, 1)
         vote(r2, j, image().pageId, 1)
-        val h = new TestJoin(new RecordingMail)
+        val h = joinHandler(new RecordingMail)
         // round 1 frozen: the first round step fails, nothing moved: Cancel frees both accounts
         sql"UPDATE round SET freeze_count = 1 WHERE id = ${r1.getId}".update()
         val (first, jobs) = serviceStart(h, root, Some(contestId), k, j)
@@ -658,34 +605,6 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
-    "move a vote of the retiring account cast during the join, and sweep one that lands after its round's step" in {
-      testDbApp { implicit app =>
-        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
-        val (root, k, j, contestId) = (ac.root, ac.juror("K"), ac.juror("J"), ac.contest.getId)
-        val (r1, r2) = (roundOf(contestId, "One"), roundOf(contestId, "Two"))
-        assign(r1, j); assign(r2, j)
-        val p1 = image().pageId
-        val p2 = image().pageId
-        val late = image().pageId
-        vote(r1, j, p1, 0)
-        vote(r2, j, p2, 0)
-        val h = new TestJoin(new RecordingMail)
-        // during round 1's step, J's vote in round 2 commits (another connection): round 2's step moves it
-        h.atRound = Some(roundId => if (roundId == r1.getId) TestData.rateVote(p2, j.getId, r2.getId, 1)(AutoSession))
-        // during the last step, a row of J lands in round 1 (moved already): the sweep moves it too
-        h.atFinish = Some(() =>
-          sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($late, ${j.getId}, ${r1.getId}, 1)".update())
-        val job = startedJob(serviceStart(h, root, Some(contestId), k, j)._1)
-        job.status === JobStatus.Done
-        rows("vote", r2.getId) === Seq((p2, k.getId, 1))
-        rows("vote", r1.getId).map(_._2).distinct === Seq(k.getId)
-        rows("vote", r1.getId).map(_._1) must contain(late)
-        stored(j).deletedAt must beSome
-        // adding the kept account to a round while the join ran: refused (read in its step)
-        AccountJoinJdbc.joining(Seq(k.getId)) must beEmpty
-      }
-    }
-
     "leave the joined account's API tokens unusable once the join is done" in {
       testDbApp { implicit app =>
         val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
@@ -693,7 +612,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val joinedToken = ApiTokenService.create(j.getId, "j", None)
         ApiTokenService.authenticate(joinedToken).map(_._2.getId) must beSome(j.getId)
         startedJob(
-          serviceStart(new TestJoin(new RecordingMail), root, Some(contestId), k, j)._1).status === JobStatus.Done
+          serviceStart(joinHandler(new RecordingMail), root, Some(contestId), k, j)._1).status === JobStatus.Done
         AccountJoinJdbc.joining(Seq(j.getId)) must beEmpty
         ApiTokenService.authenticate(joinedToken) must beNone
         ApiTokenJdbc.findByHash(ApiTokenService.hash(joinedToken)).get.revoked must beTrue
@@ -706,38 +625,9 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val (root, k, j, contestId) = (ac.root, ac.juror("K"), ac.juror("J"), ac.contest.getId)
         ScreenProfileJdbc.save(k.getId, ScreenProfile(1, "large"))
         ScreenProfileJdbc.save(j.getId, ScreenProfile(2, "laptop"))
-        (startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(contestId), k, j)._1).status ===
+        (startedJob(serviceStart(joinHandler(new RecordingMail), root, Some(contestId), k, j)._1).status ===
           JobStatus.Done) and (ScreenProfileJdbc.find(j.getId) must beNone) and
           (ScreenProfileJdbc.find(k.getId) must beSome(ScreenProfile(1, "large")))
-      }
-    }
-
-    "refuse adding either account to a round while its step runs" in {
-      testDbApp { implicit app =>
-        val ac = adminContest(named = true, root = true, jurors = Seq("K", "J", "Y"))
-        val (contest, root, admin) = (ac.contest, ac.root, ac.admin)
-        val contestId = contest.getId
-        val (k, j, y) = (ac.juror("K"), ac.juror("J"), ac.juror("Y"))
-        val imgs = (1 to 2).map(_ => image())
-        addToContestCategory(contest.getId, imgs)
-        val open = TestRoundServices.roundService().createNewRound(
-          Round(None, 0, Some("Open"), contest.getId, distribution = 0, rates = Round.binaryRound, active = true),
-          Seq(y.getId))
-        val r = roundOf(contestId, "Joined's")
-        assign(r, j)
-        vote(r, j, image().pageId, 1)
-        val rebalance =
-          new RoundRebalanceService(TestRoundServices.inlineScheduler(new RoundRebalanceHandler(Configuration())))
-        val h = new TestJoin(new RecordingMail)
-        @volatile var outcomes = Seq.empty[RoundRebalanceService.Outcome]
-        h.atRound = Some(_ => {
-          val fresh = Round.findById(open.getId).get
-          outcomes = Seq(k, j).map(u => rebalance.add(fresh, u.getId, admin, rebalance.preview(fresh, 0L).signature))
-        })
-        startedJob(serviceStart(h, root, Some(contestId), k, j)._1).status === JobStatus.Done
-        outcomes.collect { case RoundRebalanceService.Refused(e) => e.key } ===
-          Seq(RoundRebalanceHandler.JoiningKey, RoundRebalanceHandler.JoiningKey)
-        roundUsers(open.getId).map(_._1) === Seq(y.getId)
       }
     }
   }
@@ -757,7 +647,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     assign(r, j)
     vote(r, j, image().pageId, 1)
     sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update()
-    val (outcome, jobs) = serviceStart(new TestJoin(new RecordingMail), by, Some(contestId), k, j)
+    val (outcome, jobs) = serviceStart(joinHandler(new RecordingMail), by, Some(contestId), k, j)
     (startedJob(outcome), jobs, r)
   }
 
@@ -776,67 +666,9 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val p = AccountJoin.preview(User.withMemberships(Seq(root)).head, k, j, Some(contestId))
         (p.collisionCount, p.merges, p.refusals) === ((0, 3, Nil))
         startedJob(
-          serviceStart(new TestJoin(new RecordingMail), root, Some(contestId), k, j)._1).status === JobStatus.Done
+          serviceStart(joinHandler(new RecordingMail), root, Some(contestId), k, j)._1).status === JobStatus.Done
         rows("vote", r.getId) === Seq((a, k.getId, 1), (b, k.getId, -1), (c, k.getId, 0))
         RoundImageInvariants.violations(r.getId) must beEmpty
-      }
-    }
-
-    "fail a round whose merge pair the kept account rated mid-join, writing nothing there; root abandons it" in {
-      testDbApp { implicit app =>
-        val ac = adminContest(contests = 2, admin = false, named = true, root = true, jurors = Seq("K", "J"))
-        val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
-        val (contestId, otherId) = (ac.contests(0).getId, ac.contests(1).getId)
-        // round 1, moved before the failure, is in the other contest, where only J is a member (a juror)
-        UserContestJdbc.createMembership(j.getId, otherId, "jury")
-        val (r1, r2) = (roundOf(otherId, "One"), roundOf(contestId, "Two"))
-        assign(r1, j); assign(r2, k, j)
-        val p1 = image().pageId
-        val p2 = image().pageId
-        vote(r1, j, p1, 1)
-        vote(r2, k, p2, 0); vote(r2, j, p2, 1)
-        val h = new TestJoin(new RecordingMail)
-        // during round 1's step the kept account rates its assignment in round 2: two votes now
-        h.atRound = Some(roundId => if (roundId == r1.getId) TestData.rateVote(p2, k.getId, r2.getId, -1)(AutoSession))
-        val failed = startedJob(serviceStart(h, root, Some(contestId), k, j)._1)
-        failed.status === JobStatus.Failed
-        failed.failure.map(_.key) === Some(AccountJoinHandler.CollisionKey)
-        rows("vote", r1.getId) === Seq((p1, k.getId, 1))
-        rows("vote", r2.getId) === Seq((p2, k.getId, -1), (p2, j.getId, 1)).sortBy(_._2)
-        // after a round step: no Cancel; an admin can't abandon, root can
-        val admin = person("Admin", Unique.email("admin"), Some(contestId), "admin")
-        status(route(app,
-          FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
-            .withSession(sessionFor(admin, Some(contestId)): _*))
-          .get) === FORBIDDEN
-        val (abandoned, log) = accountLog(LogCapture.ids(accounts = Seq(k.getId, j.getId))) {
-          val r = route(app,
-            FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")
-              .withSession(sessionFor(root, None): _*))
-            .get
-          status(r)
-          r
-        }
-        status(abandoned) === SEE_OTHER
-        JobJdbc.findById(failed.id).get.status === JobStatus.Cancelled
-        AccountJoinJdbc.joining(Seq(k.getId, j.getId)) must beEmpty
-        stored(j).deletedAt must beNone
-        rows("vote", r1.getId) === Seq((p1, k.getId, 1))
-        Seq(k, j).forall(u =>
-          AccountChangeJdbc.findByUser(u.getId, None, 10)
-            .exists(c =>
-              c.field == AccountChangeJdbc.AccountJoined && c.comment.exists(_.startsWith("abandoned")))) must beTrue
-        log.exists(l =>
-          l.startsWith(s"account_join_abandoned jobId=${failed.id}") && l.endsWith(
-            s"contestsMerged=$otherId")) must beTrue
-        // the kept account votes what it now holds: J's membership of round 1's contest, logged
-        UserContestJdbc.find(k.getId, otherId).map(_.role) === Some("jury")
-        UserContestJdbc.find(j.getId, otherId).map(_.role) === Some("jury")
-        AccountChangeJdbc.findByUser(k.getId, Some(otherId), 10).exists(c =>
-          c.field == AccountChangeJdbc.Role &&
-            c.newValue.contains("jury") && c.comment.exists(_.contains("abandoned join"))) must beTrue
-        // a second abandon: refused (not failed any more)
-        AccountJoin.abandon(root, failed.id) === Left(AccountJoin.AbandonRefused("account.join.abandon.not.failed"))
       }
     }
   }
@@ -919,7 +751,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r2, j, image().pageId, 1)
         // round 2 frozen: round 1 moves, then the job fails (no Cancel any more)
         sql"UPDATE round SET freeze_count = 1 WHERE id = ${r2.getId}".update()
-        val failed = startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(contestId), k, j)._1)
+        val failed = startedJob(serviceStart(joinHandler(new RecordingMail), root, Some(contestId), k, j)._1)
         failed.status === JobStatus.Failed
         val refused = route(app,
           FakeRequest(POST, s"/admin/accounts/join/${failed.id}/abandon")

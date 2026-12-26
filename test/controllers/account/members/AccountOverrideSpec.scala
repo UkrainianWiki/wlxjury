@@ -22,7 +22,7 @@ import services.AccountTokenService
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 import views.ExternalLinksCheck
 
 import scala.concurrent.Future
@@ -38,7 +38,7 @@ import scala.util.Try
   *     never for a refused one, and read only by the contest's admins and root.
   * One's own email change still goes through the link ([[OwnAccountSpec]]).
   */
-class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
+class AccountOverrideSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private def save(mail: RecordingMail, by: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application): Future[Result] = {

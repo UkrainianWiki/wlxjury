@@ -8,14 +8,14 @@ import services.GalleryService
 import services.imports.{ImageImportHandler, ImportParams, ImportState}
 import services.jobs.Job
 import services.jobs.JobScheduler
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 
 import java.time.Instant
 
 /** The log lines the support diagnostics plan's D-0b adds or changes (operations §1): key-value,
   * with the account and contest ids, untrusted text quoted ([[Secured.logValue]]), never an email.
   */
-class SupportLogLinesSpec extends AppDbSpec {
+class SupportLogLinesSpec extends ScopedAppDbSpec {
 
   "the import's summary (import_done, services.imports)" should {
     "be key-value with the contest, the counts and the source quoted" in {

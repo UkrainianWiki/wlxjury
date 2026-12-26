@@ -4,7 +4,7 @@ package round.files.list
 import db.scalikejdbc._
 import org.intracer.wmua._
 import testkit.TestData
-import testkit.{DbSpec, Unique}
+import testkit.{ScopedDbSpec, Unique}
 
 /** [[RoundList.jurorCounts]]: the one query over a juror's files gives what the three queries
   * it replaces gave on the same data — the list's total ([[RoundList.count]]), the region nav's
@@ -12,7 +12,7 @@ import testkit.{DbSpec, Unique}
   * `byRegionStat`) and the tabs ([[ImageJdbc.rateDistribution]]) — for every filter, with and
   * without a region, in a binary and a rated round, for each juror.
   */
-class JurorCountsSpec extends DbSpec {
+class JurorCountsSpec extends ScopedDbSpec {
 
   private val filters: Seq[VoteFilter] =
     Seq(VoteFilter.All, VoteFilter.Unrated, VoteFilter.Rated) ++ (-1 to 5).filter(_ != 0).map(VoteFilter.Rate)

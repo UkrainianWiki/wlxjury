@@ -7,10 +7,10 @@ import org.scalawiki.wlx.dto.Monument
 import play.api.mvc.Flash
 import scalikejdbc.{SQL, scalikejdbcSQLInterpolationImplicitDef}
 import testkit.TestData
-import testkit.{DbSpec, Unique}
+import testkit.{ScopedDbSpec, Unique}
 
 /** [[RoundList]]'s files, as a round's galleries list them. */
-class RoundListDbSpec extends DbSpec {
+class RoundListDbSpec extends ScopedDbSpec {
 
   /** A file at a page id [[Unique]] allocated: `File:Image<id>.jpg`. */
   private def contestImage(id: Long) =

@@ -28,7 +28,7 @@ import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import java.security.MessageDigest
 import java.time.ZonedDateTime
@@ -41,7 +41,7 @@ import scala.concurrent.Future
   * jurors, other contests' admins and signed-out users get nothing; a source the admin doesn't
   * administer, or an id that is not one of its members, is a 404.
   */
-class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
+class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
   private def join(user: User, contestId: Long, role: String): User = {
     TestData.addMembership(user.getId, contestId, role)
     user

@@ -7,7 +7,7 @@ import play.api.Application
 import play.api.http.HeaderNames
 import play.api.mvc.{CookieHeaderEncoding, FlashCookieBaker, Result, SessionCookieBaker}
 import play.api.test.FakeRequest
-import testkit.{AccountTestSupport, AppDbSpec, Unique}
+import testkit.{AccountTestSupport, AppDbSpecBase, Unique}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -15,7 +15,7 @@ import scala.concurrent.{Await, Future}
 /** Sessions as a browser sends them and the server's answers, shared by [[SessionsSpec]] and
   * [[SessionUpgradeWindowSpec]].
   */
-trait SessionsRequests { this: AppDbSpec with AccountTestSupport =>
+trait SessionsRequests { this: AppDbSpecBase with AccountTestSupport =>
 
   protected val day = 24 * 3600L
 

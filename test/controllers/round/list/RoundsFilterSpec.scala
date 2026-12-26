@@ -8,7 +8,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.DB
 import testkit.TestData
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 import scala.jdk.CollectionConverters._
 
@@ -18,7 +18,7 @@ import scala.jdk.CollectionConverters._
   * statistics, and the File rules tab of the round's header to its form; and the default grouping by
   * track. The examples that only read are [[RoundsFilterReadSpec]]'s.
   */
-class RoundsFilterSpec extends AppDbSpec {
+class RoundsFilterSpec extends ScopedAppDbSpec {
 
   import RoundsFilterPages.{build, get, page, rounds}
 

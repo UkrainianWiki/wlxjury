@@ -6,14 +6,14 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import org.specs2.mock.Mockito
 import services.PasswordHasher
-import testkit.{AppDbSpec, TestData, Unique}
+import testkit.{ScopedAppDbSpec, TestData, Unique}
 
 /** Passwords are stored as bcrypt hashes (the tests' cost, 4); a legacy SHA-1 hash signs in
   * once and is replaced. See [[services.PasswordHasher]]. The examples that move the legacy grace period or take
   * the hasher's turns, and those over every stored hash, are in [[LegacyPasswordRetirementSpec]],
   * [[PasswordHasherBusySpec]] and [[PasswordWritePathsSpec]] (the serial group, testing practices §2.7).
   */
-class PasswordStorageSpec extends AppDbSpec with Mockito with PasswordStorageRequests {
+class PasswordStorageSpec extends ScopedAppDbSpec with Mockito with PasswordStorageRequests {
 
   "signing in with a legacy SHA-1 hash" should {
     "fail with a wrong password and leave the hash as it is" in {

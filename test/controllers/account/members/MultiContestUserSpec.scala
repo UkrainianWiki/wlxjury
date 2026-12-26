@@ -15,13 +15,13 @@ import play.api.test._
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.{SMTPOrWikiMail, UserService}
 import testkit.Fixtures.adminContest
-import testkit.{AppDbSpec, TestData, Unique}
+import testkit.{ScopedAppDbSpec, TestData, Unique}
 
 import java.time.ZonedDateTime
 import scala.concurrent.Future
 
 /** One account per email, in several contests with a role in each. */
-class MultiContestUserSpec extends AppDbSpec with Mockito {
+class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
 
   private def mailer = mock[SMTPOrWikiMail]
 

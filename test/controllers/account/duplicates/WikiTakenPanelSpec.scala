@@ -16,7 +16,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -30,7 +30,7 @@ import scala.jdk.CollectionConverters._
   * separate". Signed-out users, jurors, organizers, inactive members and other contests' admins
   * get no panel.
   */
-class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
+class WikiTakenPanelSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   /** The edit form of `user` in the contest as the page fills it, with `changes`. */
   private def form(user: User, contestId: Long, role: String, changes: (String, String)*): Seq[(String, String)] =

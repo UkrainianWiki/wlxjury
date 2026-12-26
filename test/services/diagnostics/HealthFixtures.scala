@@ -1,6 +1,15 @@
 package services.diagnostics
 
-import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, CountryFilesCache, ImageJdbc, Round, User}
+import db.scalikejdbc.{
+  CategoryJdbc,
+  CategoryLinkJdbc,
+  ContestJuryJdbc,
+  CountryFilesCache,
+  ImageJdbc,
+  PoolTxRunner,
+  Round,
+  User
+}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
@@ -74,12 +83,15 @@ object HealthFixtures {
 
   /** A done (or `status`) import job of the contest from `source`, with its state's counts; with the
     * contest's dedupe key, as [[ImageImportHandler.newJob]] gives every import: a queued or running one
-    * holds the contest's imports.
+    * holds the contest's imports. Run again as a deadlock's victim, as the app's writes are
+    * (`TxRunner.write`): two examples' imports at once deadlocked in this insert (2026-12-26, `ContestHealthPageSpec`
+    * at once), the insert and the status change each changing the active jobs' unique index
+    * (`job_active_dedupe_uidx`), whose keys of contests made one after another are next to each other.
     */
   def importJob(contest: ContestJury, source: String, state: ImportState, status: String = JobStatus.Done,
       createdBy: Option[Long] = None, error: Option[String] = None, daysAgo: Int = 0,
       at: Option[Instant] = None): Long =
-    DB.localTx { implicit s =>
+    PoolTxRunner.write { implicit s =>
       val params = ImportParams(contest.getId, ImageImportHandler.Mode.Import, source, contest.categoryId)
       val id = JobJdbc.insert(
         NewJob(ImageImportHandler.Kind, contest.id, Some(ImageImportHandler.SubjectType), contest.id,

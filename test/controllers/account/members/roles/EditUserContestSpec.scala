@@ -12,7 +12,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.Fixtures.verifiedRoot
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -20,7 +20,7 @@ import scala.concurrent.Future
   * the one the session is in by then: an admin of two contests who opened a page of the other one in another tab.
   * A form of a contest the actor doesn't administer, or the person has left, changes no contest.
   */
-class EditUserContestSpec extends AppDbSpec with AccountTestSupport {
+class EditUserContestSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   /** A form posted to `/users/save` while the session is in `session`. */
   private def save(by: User, session: Long, fields: (String, String)*)(implicit app: Application): Future[Result] = {

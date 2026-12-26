@@ -11,7 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -22,7 +22,7 @@ import scala.concurrent.Future
   * refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the
   * signed out, and without the CSRF token. A contest without one has none and Europe/Kyiv.
   */
-class UploadPeriodSpec extends AppDbSpec {
+class UploadPeriodSpec extends ScopedAppDbSpec {
 
   private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User,
       inactive: User)

@@ -16,7 +16,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -27,7 +27,7 @@ import scala.jdk.CollectionConverters._
   * the person's edit page and never one of another contest; and the account change log's entry for
   * a link's use ("Password set", by the account itself, with the link's kind).
   */
-class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
+class PasswordLinksListSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private val LinkInPage = """/invitation/([A-Za-z0-9_-]{43})""".r
 

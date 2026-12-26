@@ -17,7 +17,7 @@ import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, OfflineWikiAccounts, RecordingMail, Unique}
+import testkit.{AccountTestSupport, OfflineWikiAccounts, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -26,7 +26,7 @@ import scala.concurrent.Future
   * once, for the admin to pass on personally; the same kind of link as a mailed one, which it
   * replaces. Root for any account; a contest admin only for an account that is theirs alone.
   */
-class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
+class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private val LinkInPage = """/invitation/([A-Za-z0-9_-]{43})""".r
 

@@ -4,7 +4,7 @@ package account.members
 import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, User}
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService}
-import testkit.{AccountTestSupport, DbSpec}
+import testkit.{AccountTestSupport, ScopedDbSpec}
 import testkit.{TestData, Unique}
 
 /** The fixes of S2's independent review that hold on the database alone, without the Play app: a session ended
@@ -13,7 +13,7 @@ import testkit.{TestData, Unique}
   * examples through a request, a controller or the app's mailer stay in [[AccountReviewFixesSpec]]; the first root's
   * auth version, on a database without accounts, in [[FirstRootAuthVersionSpec]].
   */
-class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
+class AccountReviewFixesDbSpec extends ScopedDbSpec with AccountTestSupport {
 
   "H2: a session" should {
     "end when an admin changes the account's wiki account or email" in {

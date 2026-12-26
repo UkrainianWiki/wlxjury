@@ -7,7 +7,7 @@ import scalikejdbc.DBSession
 import services.AccountTokenService
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
-import testkit.{AccountTestSupport, DbSpec}
+import testkit.{AccountTestSupport, ScopedDbSpec}
 import testkit.{TestData, Unique}
 
 /** The last-admin guard on the database alone, without the Play app: an invitation's role does not demote the
@@ -15,7 +15,7 @@ import testkit.{TestData, Unique}
   * or when root sets their password with it pending ([[AccountTokenService.setPasswordByAdmin]]). Edit user's role
   * change and the invitation accepted through its page stay in [[LastAdminGuardSpec]].
   */
-class LastAdminGuardDbSpec extends DbSpec with AccountTestSupport {
+class LastAdminGuardDbSpec extends ScopedDbSpec with AccountTestSupport {
 
   "an invitation's role" should {
 

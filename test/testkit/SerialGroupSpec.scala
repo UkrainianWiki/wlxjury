@@ -242,9 +242,6 @@ object SerialGroupSpec {
       ("its latch holds a stubbed user lookup, no database; the file check's batch threads write the example's own " +
         "files by page id (a rename, a deletion, its votes moved aside in its rounds), found by names of its own " +
         "(<name>_<n>)"),
-    "controllers.account.duplicates.AccountJoinSpec" ->
-      ("another request, inside a join's step, votes or changes a membership of the example's own accounts in its " +
-        "own rounds and contests, which the step holds and no other spec reads"),
     "services.distribution.source.RoundFileListSpec" ->
       ("HeldRoundLock holds a round of the example's other contest FOR UPDATE while its list adds files to its own " +
         "round, on its own page ids (ExamplePages); the check is that the add waits on no round of those files"),

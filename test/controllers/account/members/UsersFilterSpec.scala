@@ -7,7 +7,7 @@ import org.jsoup.Jsoup
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -23,7 +23,7 @@ import testkit.Unique
   * page of its own type, whose menus count only its accounts. The default page's counts and the page at production's
   * size: [[UsersFilterAllAccountsSpec]].
   */
-class UsersFilterSpec extends AppDbSpec with UsersFilterPages {
+class UsersFilterSpec extends ScopedAppDbSpec with UsersFilterPages {
 
   "root's all-users page [R-03]" should {
 
