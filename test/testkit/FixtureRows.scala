@@ -30,12 +30,7 @@ object FixtureRows {
   /** The fixture's keys, as the database has them: the [[Roots]] and what follows from them. */
   final case class Keys(contests: Set[Long], rounds: Set[Long], accounts: Set[Long], pageIds: Set[Long],
       series: Set[Long], categories: Set[Long], monuments: Set[String], votes: Set[Long], sources: Set[Long],
-      criteria: Set[Long]) {
-    override def toString: String =
-      s"contests ${contests.size}, rounds ${rounds.size}, accounts ${accounts.size}, files ${pageIds.size}, " +
-        s"series ${series.size}, categories ${categories.size}, monuments ${monuments.size}, votes ${votes.size}, " +
-        s"sources ${sources.size}, criteria ${criteria.size}"
-  }
+      criteria: Set[Long])
 
   private def in(ids: Set[Long]): String =
     if (ids.isEmpty) "(NULL)" else ids.toSeq.sorted.mkString("(", ", ", ")")

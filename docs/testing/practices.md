@@ -538,7 +538,7 @@ accounts, rounds and files of none of them, root's account by id or email; `Phas
 category), series, categories, monuments, votes, sources and criteria. A spec of the base that is in the serial
 group for another reason (a capture of every thread's lines, ScalikeJDBC's listener: `GraphQLApiReadSpec`,
 `GraphQLRoundsReadSpec`, `RoundFrameReadSpec`, `RoundSourcePreviewReadSpec`) cleans the tables before each build, as
-all did before the `write-check-scope` spike; the examples read `fixture` and run on the shared app as it left it
+all did before (the maintainer's `write-check-scope`, 2026-12-26, #639); the examples read `fixture` and run on the shared app as it left it
 (`readApp { app => … }`, or `readAppFaking(fakes)` for §2.6's fakes), each with the caches a cleanup resets reset
 (`SharedTestDb.resetCaches`: the id-keyed caches and the app's Wikimedia). `testDbApp` and its
 variants are a writing spec's, so there they refuse, and so does every cleanup inside an example
@@ -546,8 +546,8 @@ variants are a writing spec's, so there they refuse, and so does every cleanup i
 error, with the build's own exception. A spec that mixes reads and writes splits in two:
 `<Name>ReadSpec` with the examples that only read on the common fixture, the rest in `<Name>Spec`
 (an `AppDbSpec`).
-- **Scoped beside other specs** (the `write-check-scope` spike, a draft): when the JVM runs more than one spec at a
-  time and the spec is not in the serial group, the check below reads only the fixture's rows (`FixtureRows.sums`:
+- **Scoped beside other specs** (the maintainer's `write-check-scope`, 2026-12-26): when the JVM runs more than one
+  spec at a time and the spec is not in the serial group, the check below reads only the fixture's rows (`FixtureRows.sums`:
   each table's count and MD5 sum of the rows its keys reach, `FixtureRows.Predicates`; a table of the schema in
   neither `Predicates` nor `Unscoped` fails the read) and their definitions, and no other connection's
   transactions; a build again first deletes the old fixture's rows (`FixtureRows.remove`, checked empty after). One
@@ -556,7 +556,10 @@ error, with the build's own exception. A spec that mixes reads and writes splits
   rows added, that are not the fixture's). What the scoped check misses, `WriteCheckScopeSpec`'s table: a write to
   another contest's rows, to a row of no fixture's key (an account of no contest, a file of none, a category, a job
   or a change log row of another contest, a criterion), to the unscoped tables (`legacy_password_retirement`,
-  `session_upgrade_window`), and a transaction left open; the whole server's check on CI sees each.
+  `session_upgrade_window`), and a transaction left open; the whole server's check on CI sees each. So an example
+  reads only its fixture's rows (never root's list of every contest, a count over a whole table: the reviewers check
+  it, as only a mapper's `findAll()` is the guard's, §2.7), and a fixture's roots name every contest it makes and every
+  account of none (CI's completeness check fails the build otherwise).
 - **The write check** (`testkit.WriteCheck`, before and after every example, on a connection of
   its own as root, `testkit.DbWrites`): the database's state against its baseline after the
   build. The state is every table's checksum (`CHECKSUM TABLE`; for `job` and `round_image`, whose
