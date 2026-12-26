@@ -179,6 +179,7 @@ nav.pages = Go to
 nav.group.filters = Filters
 nav.group.order = Sorting and view
 nav.group.pager = Pages
+nav.group.loading = File display
 nav.group.help = Help
 comments.count.one = {0} comment
 comments.count.few = {0} comments

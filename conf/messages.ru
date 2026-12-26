@@ -666,6 +666,7 @@ nav.pages = Перейти к
 nav.group.filters = Фильтры
 nav.group.order = Порядок и вид
 nav.group.pager = Страницы
+nav.group.loading = Отображение файлов
 nav.group.help = Справка
 comments.count.one = {0} комментарий
 comments.count.few = {0} комментария

@@ -1,7 +1,7 @@
 package db.scalikejdbc
 package user
 
-import controllers.Theme
+import controllers.{Theme, TileLoading}
 import testkit.RollbackDbSpec
 import testkit.TestData
 import testkit.Unique
@@ -40,6 +40,19 @@ class UserDbSpec extends RollbackDbSpec {
       userDao.findById(plain.getId).flatMap(_.theme) === Some("auto")
       userDao.updateTheme(plain.getId, Theme.Light)
       userDao.findById(plain.getId).flatMap(_.theme) === Some("light")
+    }
+
+    "keep the user's tile loading (V129), created with it or chosen later, none until chosen" in new AutoRollbackDb {
+      val created =
+        TestData.createAccountIn(User("continuous", Unique.email("continuous"), tileLoading = Some("continuous")))
+      userDao.findById(created.getId).flatMap(_.tileLoading) === Some("continuous")
+
+      val plain = TestData.createAccountIn(User("pages", Unique.email("pages")))
+      userDao.findById(plain.getId).flatMap(_.tileLoading) === None
+      userDao.updateTileLoading(plain.getId, TileLoading.Continuous)
+      userDao.findById(plain.getId).flatMap(_.tileLoading) === Some("continuous")
+      userDao.updateTileLoading(plain.getId, TileLoading.Pages)
+      userDao.findById(plain.getId).flatMap(_.tileLoading) === Some("pages")
     }
 
     "create a contest member, found with the role in that contest only" in new AutoRollbackDb {

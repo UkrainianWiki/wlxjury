@@ -178,6 +178,7 @@ nav.pages = Aller à
 nav.group.filters = Filtres
 nav.group.order = Tri et affichage
 nav.group.pager = Pages
+nav.group.loading = Affichage des fichiers
 nav.group.help = Aide
 comments.count.one = {0} commentaire
 comments.count.few = {0} commentaires

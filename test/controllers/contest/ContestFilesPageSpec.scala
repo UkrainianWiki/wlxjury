@@ -164,6 +164,9 @@ class ContestFilesPageSpec extends AppDbSpec with SerialGroup {
         // the pager in the navbar, above the page's content
         page.indexOf("""id="pagenav"""") must be_>(page.indexOf("<nav class=\"navbar"))
         page.indexOf("""id="pagenav"""") must be_<(page.indexOf("id=\"contest-files-head\""))
+        // its group, after the Loading files menu, named for the pager (views.PagerGroup)
+        doc.select("nav .wlx-nav-pager > li").asScala.map(_.id).headOption === Some("tile-loading-menu")
+        doc.select("nav .wlx-nav-pager").attr("aria-label") === "Pages"
         doc.selectFirst(s".wlx-tile[data-page-id=${f.p(1)}] > a.wlx-tile-link").attr("href") ===
           s"/contest/${f.contest.getId}/files/${f.p(1)}"
         // votes = none: no rate, no vote buttons, no stars, no caption

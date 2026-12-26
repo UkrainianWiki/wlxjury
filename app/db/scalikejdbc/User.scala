@@ -876,6 +876,7 @@ object User extends CRUDMapper[User] {
           column.lang -> user.lang,
           column.theme -> user.theme.flatMap(Theme.find).map(_.value),
           column.style -> user.style.flatMap(Style.find).map(_.value),
+          column.tileLoading -> user.tileLoading.flatMap(TileLoading.find).map(_.value),
           column.createdAt -> user.createdAt,
           column.emailVerifiedAt -> user.emailVerifiedAt,
           column.authVersion -> user.authVersion
