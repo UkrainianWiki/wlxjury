@@ -25,7 +25,7 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     expect(reported).toEqual({ ...enforced, 'style-src': reported['style-src'] });
   });
 
-  test('a violation of the report-only policy is reported, and nothing blocked', async ({ page, diagnostics }) => {
+  test('a violation of the report-only policy is reported, and nothing blocked', async ({ page, diagnostics, browserName }) => {
     await page.goto('/auth');
     // a style attribute set by a script: the enforced policy allows it, the report-only one reports it
     const color = await page.evaluate(() => {
@@ -38,8 +38,15 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     expect(color).toBe('rgb(255, 0, 0)');
     await expect.poll(() => diagnostics.problems.filter((p) => p.startsWith('CSP violation: ')).length).toBe(1);
     expect(diagnostics.take('CSP violation')).toEqual([expect.stringMatching(/^CSP violation: style-src(-attr)? \(report only\) blocked /)]);
-    // Chromium also logs it on the console
-    diagnostics.take('console error');
+    // Firefox also logs it as a console error, at times after the event: waited for, then taken
+    // alone. Chromium logs it as info, which isn't reported; WebKit's line is allowed in every
+    // WebKit test (WEBKIT_REPORT_ONLY in lib/fixtures.js).
+    if (browserName === 'firefox') {
+      const consoleErrors = () => diagnostics.problems.filter((p) => p.startsWith('console error: '));
+      await expect.poll(() => consoleErrors().length).toBeGreaterThan(0);
+      expect(diagnostics.take('console error')).toEqual([expect.stringMatching(
+        /^console error: \[JavaScript Error: "Content-Security-Policy: \(Report-Only policy\) The page’s settings would block an inline style \(style-src-attr\) /)]);
+    }
   });
 
   // its top bar's logo is an SVG with a <style>, which the report-only policy allows by its hash
@@ -61,7 +68,8 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     const violations = diagnostics.take('CSP violation');
     expect(violations.filter((v) => !v.includes('(report only)'))).toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
     expect(violations.filter((v) => v.includes('(report only)'))).toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
-    // Chromium also logs the violation on the console
+    // the engines also log it as console errors (Chromium the enforced policy's, Firefox each
+    // policy's), so far always by the time both events are in (200 runs in Firefox, 2026-12-26)
     diagnostics.take('console error');
   });
 
