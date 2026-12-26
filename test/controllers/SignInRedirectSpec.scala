@@ -91,7 +91,7 @@ class SignInRedirectSpec extends PlaySpecification with PlayTestDb with AccountT
       CsrfTestApp.withCsrfApp { implicit app =>
         createContests(10)
         account(email, Some(10), "jury", verified = true)
-        forall(Seq("//evil.example/", "/\\evil.example", "https://evil.example/")) { r =>
+        forall(Seq("//evil.example/", "/\\evil.example", "https://evil.example/", "///evil.example/x")) { r =>
           val signedIn = signIn(app, "returnTo" -> r)
           (status(signedIn) aka r must_== SEE_OTHER) and (redirectLocation(signedIn) aka r must beSome("/"))
         }
