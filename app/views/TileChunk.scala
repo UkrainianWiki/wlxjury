@@ -30,14 +30,20 @@ object TileChunk {
     */
   val Cap = 480
 
-  /** The batch after page `page` of the list, if `batch` says more follow. */
+  /** The batch after page `page` of the list, if `batch` says more follow: a juror's list's from the cursor of the
+    * batch's last file, its page too ([[RoundList.pageUrlAfter]]), so that the link the script leaves at the cap or on
+    * a failed load skips no file a vote took out of the list; any other list's by the next page's offset.
+    */
   def next(list: RoundList, page: Int, batch: RoundList.Batch): Option[TileNext] =
-    Option.when(batch.more)(TileNext(list.pageUrl(page + 1), list.chunkUrl(page + 1, batch.cursor)))
+    Option.when(batch.more)(TileNext(batch.cursor.fold(list.pageUrl(page + 1))(list.pageUrlAfter(page + 1, _)),
+      list.chunkUrl(page + 1, batch.cursor)))
 
-  /** What follows the tiles of a list's page: in continuous loading only. */
-  def more(list: RoundList, pager: Pager, next: Option[TileNext]): Option[TileMore] =
-    Option.when(list.loadsContinuously)(TileMore(next, list.atUrlTemplate, pager.first, pager.count,
-      Option.when(pager.page > 1)(list.pageUrl(pager.page - 1))))
+  /** What follows the tiles of a list's page: in continuous loading only. `start`: the index of the page's first
+    * file where the page goes on from a cursor (its files are not the page number's offset), else the pager's.
+    */
+  def more(list: RoundList, pager: Pager, next: Option[TileNext], start: Option[Int] = None): Option[TileMore] =
+    Option.when(list.loadsContinuously)(TileMore(next, list.atUrlTemplate, start.fold(pager.first)(_ + 1),
+      pager.count, Option.when(pager.page > 1)(list.pageUrl(pager.page - 1))))
 
   /** A batch's response: its section, marked. */
   def result(section: Html): Result = Results.Ok(section).withHeaders(Header -> "1")

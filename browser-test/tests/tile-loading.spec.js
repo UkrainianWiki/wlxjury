@@ -167,4 +167,69 @@ test.describe('the Loading files menu', () => {
     await expect(tile).toHaveClass(/\bwlx-last-viewed\b/);
     expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
   });
+
+  /** The window's scroll position once the page has loaded and its scripts placed it (at once, never animated). */
+  const settledY = async (page) => {
+    await page.waitForLoadState('load');
+    return page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(Math.round(window.scrollY)))));
+  };
+
+  /** A page the person goes to from the list that is no file's large view (their own file list), and back by the
+    * browser's Back, the list kept out of the back/forward cache (an unload listener) so that its scripts place it. */
+  async function awayAndBack(page, fixture, juror) {
+    await page.evaluate(() => window.addEventListener('unload', () => {}));
+    await page.goto(`/filelist/round/${fixture.roundRatingId}/user/${juror.id}/page/1`);
+    await page.goBack();
+    expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0].type)).toBe('back_forward');
+  }
+
+  test('with Pages, a reload and Back from another page keep the list where it was, and mark nothing', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    const juror = fixture.freshJuror;
+    await signIn(page, juror);
+    await page.setViewportSize({ width: 1280, height: 500 });
+    const path = `/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/1`;
+    await page.goto(path);
+    await expect(page.locator('#tile-loading-toggle')).toHaveAttribute('title', 'Loading files: Pages');
+    const ids = await tileIds(page);
+    await page.locator(`.wlx-tile[data-page-id="${ids[ids.length - 1]}"]`).scrollIntoViewIfNeeded();
+    const where = await settledY(page);
+    expect(where, 'scrolled down').toBeGreaterThan(0);
+    await page.reload();
+    expect(Math.abs((await settledY(page)) - where), 'the reload where it was').toBeLessThanOrEqual(1);
+    await awayAndBack(page, fixture, juror);
+    expect(Math.abs((await settledY(page)) - where), 'Back where it was').toBeLessThanOrEqual(1);
+    await expect(page.locator('.wlx-last-viewed')).toHaveCount(0);
+  });
+
+  test('with Continuous, a reload and Back from another page keep the file at the top, and mark nothing', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    await continuously(page, fixture, async (juror) => {
+      await page.setViewportSize({ width: 1280, height: 500 });
+      await page.goto(`/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/1?n=10`);
+      // further down than the first batch: the address follows the file at the top
+      await page.locator('a.wlx-tile-next').scrollIntoViewIfNeeded();
+      await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(10);
+      const ids = await tileIds(page);
+      await page.locator(`.wlx-tile[data-page-id="${ids[12]}"]`).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      // the file at the top, seen, not opened: #top-<pageId> (file-anchor.js marks nothing at it)
+      await page.waitForURL(/\/pageid\/\d+\?.*top=1#top-\d+$/);
+      const top = new URL(page.url()).hash.replace('#top-', '');
+      const tile = page.locator(`.wlx-tile[data-page-id="${top}"]`);
+      /** The address's file at the window's top: in the window, its top in the window's upper quarter. */
+      const atTop = async () => {
+        await settledY(page);
+        await expect(tile).toBeInViewport();
+        // at once, or once the batches the page loads by itself made it long enough to bring the file up there
+        await expect.poll(() => tile.evaluate((el) => el.getBoundingClientRect().top < window.innerHeight / 4)).toBe(true);
+      };
+      await page.reload();
+      await atTop();
+      await expect(page.locator('.wlx-last-viewed')).toHaveCount(0);
+      await awayAndBack(page, fixture, juror);
+      await atTop();
+      await expect(page.locator('.wlx-last-viewed')).toHaveCount(0);
+      await expect(page.locator('#wlx-last-viewed-label')).toHaveCount(0);
+    });
+  });
 });

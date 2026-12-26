@@ -48,7 +48,7 @@ const link = () => document.querySelector("a.wlx-tile-next");
 const status = () => document.querySelector(".wlx-tile-status").textContent;
 
 /** A window over jsdom's: fetch answering `answers` in turn, an IntersectionObserver recorded, history recorded. */
-function fakeWindow(answers, { type = "navigate", hash = "" } = {}) {
+function fakeWindow(answers, { type = "navigate", hash = "", state = null } = {}) {
     const fetched = [];
     const observers = [];
     const replaced = [];
@@ -70,13 +70,17 @@ function fakeWindow(answers, { type = "navigate", hash = "" } = {}) {
             observers.push(this);
         },
         history: {
-            state: null,
+            state,
             replaceState: (s, t, url) => {
+                win.history.state = s;
+                if (url === undefined) return;
                 replaced.push(url);
                 const u = new URL(url, "http://localhost");
                 Object.assign(win.location, { pathname: u.pathname, search: u.search, hash: u.hash });
             },
         },
+        scrollY: 0,
+        scrollTo: jest.fn(),
         location: { pathname: "/gallery/page/1", search: "", hash, protocol: "http:" },
         innerWidth: 1440,
         innerHeight: 900,
@@ -135,6 +139,19 @@ test("loads nothing by itself while the link has the keyboard's focus", () => {
     expect(fetched).toHaveLength(0);
 });
 
+test("loads once the focus leaves the link where it is still near the window, not where it is far", () => {
+    const { win, fetched } = fakeWindow([response(section([3], 3))]);
+    loader.start(win);
+    link().getBoundingClientRect = () => ({ top: 4000, bottom: 4030 });
+    link().focus();
+    link().blur();
+    expect(fetched).toHaveLength(0);
+    link().getBoundingClientRect = () => ({ top: 1200, bottom: 1230 });
+    link().focus();
+    link().blur();
+    expect(fetched).toHaveLength(1);
+});
+
 test("ends the list after the last batch: no link, the end said", async () => {
     const { win } = fakeWindow([response(section([3]))]);
     await loader.start(win).load(false);
@@ -171,12 +188,13 @@ test.each([
     expect(click.defaultPrevented).toBe(false);
 });
 
-test("stops by itself at the cap, its link opening the next files as a page", async () => {
+test("stops by itself at the cap, its link opening the next files as a page, said in the status line", async () => {
     page({ cap: 3 });
     const { win, fetched } = fakeWindow([response(section([3], 3)), response(section([4], 4))]);
     const l = loader.start(win);
     await l.load(false);
     expect(link().textContent).toBe("Continue");
+    expect(status()).toBe("Continue");
     await l.load(false);
     expect(fetched).toHaveLength(1);
 });
@@ -191,7 +209,9 @@ test("keeps the address at the file a tile's click opens, and at the file at the
     tiles[0].getBoundingClientRect = () => ({ bottom: -5 });
     tiles[1].getBoundingClientRect = () => ({ bottom: 200 });
     l.follow();
-    expect(replaced).toHaveLength(1); // the address already there
+    expect(replaced[1]).toBe("/gallery/round/7/user/12/region/all/pageid/2?n=10&top=1#top-2");
+    l.follow();
+    expect(replaced).toHaveLength(2); // the address already there
     tiles[1].getBoundingClientRect = () => ({ bottom: -1 });
     expect(loader.firstBelow(tiles, 0)).toBe(-1);
 });
@@ -233,6 +253,81 @@ test("with pages: the scroll restoration off, a tile's plain click writing its f
     document.querySelector('[data-page-id="2"] .wlx-tile-link')
         .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
     expect(replaced).toEqual(["/gallery/page/1?sort=file#file-2"]);
+});
+
+test("with pages: keeps the scroll position in the history entry's state, and puts it back on a reload or Back", () => {
+    document.body.innerHTML = '<div class="wlx-tiles">' + tile(1) + tile(2) + "</div>";
+    const { win } = fakeWindow([], { state: { other: 1 } });
+    loader.start(win);
+    const on = (type) => win.addEventListener.mock.calls.find(([t]) => t === type)[1];
+    win.scrollY = 640.4;
+    on("scroll")();
+    expect(win.history.state).toEqual({ other: 1, wlxScrollY: 640 });
+    win.scrollY = 1200;
+    on("pagehide")();
+    expect(win.history.state).toEqual({ other: 1, wlxScrollY: 1200 });
+    expect(win.scrollTo).not.toHaveBeenCalled(); // opened by a link: at its top
+    for (const type of ["reload", "back_forward"]) {
+        const again = fakeWindow([], { type, state: { wlxScrollY: 1200, wlxOpened: "2" }, hash: "#file-2" });
+        loader.start(again.win);
+        expect(again.win.scrollTo).toHaveBeenCalledWith({ top: 1200, left: 0, behavior: "instant" });
+    }
+    const none = fakeWindow([], { type: "reload" });
+    loader.start(none.win);
+    expect(none.win.scrollTo).not.toHaveBeenCalled();
+});
+
+test("with Continuous: a reload or Back puts the address's file at the top, unless Back comes to the file opened", () => {
+    const top = () => document.querySelector('[data-file-anchor="2"]');
+    for (const [type, hash, scrolled] of [["reload", "#top-2", true], ["back_forward", "#top-2", true],
+        ["reload", "#file-2", true], ["back_forward", "#file-2", false], ["navigate", "#top-2", false],
+        ["back_forward", "", false]]) {
+        page();
+        top().scrollIntoView = jest.fn();
+        top().getBoundingClientRect = () => ({ top: 0 });
+        loader.start(fakeWindow([], { type, hash }).win);
+        if (scrolled) expect(top().scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
+        else expect(top().scrollIntoView).not.toHaveBeenCalled();
+    }
+});
+
+test("with Continuous: the file put at the top again after a batch, while the page was too short and nobody scrolled", () => {
+    const top = () => document.querySelector('[data-file-anchor="2"]');
+    let at = 300;
+    top().scrollIntoView = jest.fn();
+    top().getBoundingClientRect = () => ({ top: at });
+    const { win } = fakeWindow([], { type: "reload", hash: "#top-2" });
+    loader.start(win);
+    expect(top().scrollIntoView).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new Event("wlx-files-added"));
+    expect(top().scrollIntoView).toHaveBeenCalledTimes(2);
+    at = 0;
+    document.dispatchEvent(new Event("wlx-files-added"));
+    document.dispatchEvent(new Event("wlx-files-added"));
+    expect(top().scrollIntoView).toHaveBeenCalledTimes(3); // there: no more
+});
+
+test("follows the file at the line a file is put back at: the row above it, its bottom in the gap, is not the top file", () => {
+    const { win, replaced } = fakeWindow([]);
+    // the sticky bar's 92px and a tile's 8px scroll margin: a file put back at the top is at 100
+    win.getComputedStyle = (el) => (el === document.documentElement
+        ? { scrollPaddingTop: "92px", scrollMarginTop: "0px" }
+        : { scrollPaddingTop: "0px", scrollMarginTop: "8px" });
+    const l = loader.start(win);
+    const tiles = document.querySelectorAll(".wlx-tile");
+    tiles[0].getBoundingClientRect = () => ({ top: -100, bottom: 95 });
+    tiles[1].getBoundingClientRect = () => ({ top: 100, bottom: 300 });
+    l.follow();
+    expect(replaced).toEqual(["/gallery/round/7/user/12/region/all/pageid/2?n=10&top=1#top-2"]);
+});
+
+test("with Continuous: the address follows the file at the top with #top- and the top parameter, a tile's click with #file-", () => {
+    const { win, replaced } = fakeWindow([]);
+    const l = loader.start(win);
+    l.mark("2", true);
+    expect(replaced).toEqual(["/gallery/round/7/user/12/region/all/pageid/2?n=10&top=1#top-2"]);
+    l.mark("1");
+    expect(replaced[1]).toBe("/gallery/round/7/user/12/region/all/pageid/1?n=10#file-1");
 });
 
 test("counts the window's batch as TileBatch does, and stores it", () => {

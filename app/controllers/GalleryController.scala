@@ -195,12 +195,17 @@ class GalleryController @Inject() (
                       shown().withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*)
                         .withHeaders(hintsAsked(list): _*)
                   },
-                  // the page with the file, or where it would be if the filter now leaves it out
+                  // the page with the file, or where it would be if the filter now leaves it out; at #top-<pageId>
+                  // for the file at the window's top that continuous loading's address follows (`top=1`,
+                  // tile-loader.js), a file seen, not opened, which file-anchor.js marks nothing at
                   pageId => {
                     val position = list.position(pageId)
+                    val fragment =
+                      if (request.getQueryString(RoundList.TopParam).contains("1")) RoundList.topFragment(pageId)
+                      else RoundList.fileFragment(pageId)
                     () =>
-                      Redirect(position.fold(list.pageUrl(1))(p =>
-                        list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
+                      Redirect(
+                        position.fold(list.pageUrl(1))(p => list.pageUrl(Pager.pageOf(p, list.pageSize)) + fragment))
                   }
                 )
               }
@@ -315,7 +320,7 @@ class GalleryController @Inject() (
     val next = TileChunk.next(list, page, batch)
     val badges = CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds)
     val withDeleted = list.withDeleted(files.map(_.pageId))
-    val first = list.pageSize * (page - 1)
+    val first = list.offsetOf(page)
     if (list.view == GalleryView.Gallery && round.isBinary) { () =>
       TileChunk.result(views.html.galleryChunk(user, withDeleted, files, badges, next, first))
     } else {
@@ -352,15 +357,20 @@ class GalleryController @Inject() (
     lazy val rankCounts = Option.when(list.ranked)(list.rankCounts())
     def ranks(files: Seq[ImageWithRating]): Seq[String] = rankCounts.fold(Seq.empty[String])(list.ranks(files, _))
 
+    // in continuous loading, the page's files as a batch (RoundList.batchAt), whose last file's place the next batch
+    // goes on from; from a batch's cursor (`after`, the next files' link the script leaves: TileChunk.next) where the
+    // URL names one of this list, the pager then at the batch's first file
+    lazy val after =
+      if (list.loadsContinuously) request.getQueryString(RoundList.AfterParam).flatMap(list.place) else None
+    lazy val batch = Option.when(list.loadsContinuously)(list.batchAt(page, after))
+    lazy val start = after.flatMap(_ => batch.flatMap(_.files.headOption)).flatMap(f => list.position(f.pageId))
+
     // the list's total: a juror's from their counts, a ranked list's from its rank counts
-    lazy val pager = Pager(page,
+    lazy val pager = Pager(start.fold(page)(Pager.pageOf(_, list.pageSize)),
       counts.map(_.total(list.filter, list.region)).orElse(rankCounts.map(_.map(_._2).sum)).getOrElse(list.count()),
       list.pageSize)
-    // in continuous loading, the page's files as a batch (RoundList.batchAt), whose last file's place the next batch
-    // goes on from
-    lazy val batch = Option.when(list.loadsContinuously)(list.batchAt(pager.page, None))
     lazy val files = batch.fold(list.files(pager))(_.files)
-    lazy val more = batch.flatMap(b => TileChunk.more(list, pager, TileChunk.next(list, pager.page, b)))
+    lazy val more = batch.flatMap(b => TileChunk.more(list, pager, TileChunk.next(list, pager.page, b), start))
 
     // the place menu, whose places are read when it is opened (regions, countries): the staff's
     // countries in an international contest, else the regions

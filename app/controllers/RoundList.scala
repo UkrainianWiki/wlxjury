@@ -523,7 +523,7 @@ final case class RoundList(
     */
   def batchAt(page: Int, after: Option[ImageCursor.Place])(implicit session: DBSession): RoundList.Batch = {
     val size = pageSize
-    val offset = math.max(0, page - 1) * size
+    val offset = offsetOf(page)
     if (query.keyed) {
       val rows = query
         .copy(keyset = after.map(c => Keyset(c.values, before = false)),
@@ -883,6 +883,18 @@ final case class RoundList(
       path + (if (path.contains('?')) "&" else "?") +
         params.map { case (k, v) => k + "=" + URLEncoder.encode(v, UTF_8) }.mkString("&")
 
+  /** The index of page `page`'s first file, computed in Long and capped ([[RoundList.MaxOffset]]): a page number
+    * from the URL past any list's end (`/page/200000000/tiles?n=15`) reads no file, not a negative offset.
+    */
+  def offsetOf(page: Int): Int = math.min(math.max(0L, (page - 1).toLong * pageSize), RoundList.MaxOffset.toLong).toInt
+
+  /** The list's page `page` of continuous loading, going on from the place `cursor` names (a juror's list,
+    * [[batchAt]]): the next files' link a page keeps where the script stops (the cap, a failed load), which so skips
+    * no file a vote has taken out of a filtered list since, as the batches do.
+    */
+  def pageUrlAfter(page: Int, cursor: String): String =
+    withParams(pageUrl(page), Seq(RoundList.AfterParam -> cursor))
+
   /** The list's page. */
   def pageUrl(page: Int): String = {
     val path = view match {
@@ -1096,6 +1108,14 @@ object RoundList {
     */
   def fileFragment(pageId: Long): String = "#file-" + pageId
 
+  /** The fragment of the file at the window's top in continuous loading (tile-loader.js): the place, not a file opened,
+    * which tile-loader.js brings to the top again on a reload or Back and file-anchor.js marks nothing at.
+    */
+  def topFragment(pageId: Long): String = "#top-" + pageId
+
+  /** The parameter of the /pageid/ route that answers with [[topFragment]], not [[fileFragment]]. */
+  val TopParam = "top"
+
   /** A file list's files to a page: all the jurors' votes on 38,366 files at once ran a 1 GB
     * server out of memory (docs/history/2026-11-01-binary-aggregate-votes.md, issue 4).
     */
@@ -1134,6 +1154,11 @@ object RoundList {
 
   /** A batch URL's parameter of the place it goes on from ([[RoundList.chunkUrl]]). */
   val AfterParam = "after"
+
+  /** The largest index of a page's first file [[RoundList.offsetOf]] gives: past any list's end, with room for a
+    * page's files after it in Int.
+    */
+  val MaxOffset: Int = Int.MaxValue / 2
 
   /** A page id no file has, which [[RoundList.atUrlTemplate]] replaces. */
   private val NoFile = 987654321987L

@@ -192,7 +192,8 @@ the button says **Continue with the next files** and opens them as a new page, w
 The pager follows: it counts the files shown. On a page after the first, **Earlier files** above the files opens the
 page before. With the keyboard, **Skip the files** (the first link in the list) moves past them.
 
-If you open a file and come back, the list opens at that file. The address in your browser follows the files you
+If you open a file and come back, the list opens at that file, marked **Last viewed**. A reload, or Back from any
+other page, opens the list where you were, with either choice. The address in your browser follows the files you
 scroll past, so a bookmark or a reload opens the list at that file's files. A vote that moves a file to a later place does not
 show it twice. The contest's files and a round's Matching files still show pages with either choice.
 

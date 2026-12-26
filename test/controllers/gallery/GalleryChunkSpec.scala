@@ -10,7 +10,7 @@ import play.api.mvc.{AnyContentAsEmpty, Cookie, Result}
 import play.api.test.FakeRequest
 import services.CutPicker
 import testkit.SignIn._
-import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, TestData, Unique}
 import views.TileChunk
 
 import scala.concurrent.Future
@@ -54,6 +54,17 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     val section = doc.body.child(0)
     section.hasClass("wlx-tile-batch") must beTrue
     (ids(doc), Option(section.attr("data-next-chunk")).filter(_.nonEmpty))
+  }
+
+  /** A batch's section: its tiles' page ids and the page its next files' link opens (`data-next-url`, where the
+    * script leaves the link: the cap, a failed load).
+    */
+  private def chunkPage(app: Application, user: User, contestId: Long, path: String): (Seq[Long], Option[String]) = {
+    val result = get(app, path, Some(user), contestId)
+    status(result) aka path must_=== OK
+    val section = Jsoup.parseBodyFragment(contentAsString(result)).body.child(0)
+    (section.select(".wlx-tile[data-page-id]").asScala.toSeq.map(_.attr("data-page-id").toLong),
+      Option(section.attr("data-next-url")).filter(_.nonEmpty))
   }
 
   private def nextChunk(doc: Document): Option[String] =
@@ -102,6 +113,68 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         // the batch after the cursor: the next ten unrated files; page 2 by offset now skips them
         (second.size === 10) and (second.intersect(first) must beEmpty) and
           (ids(byOffset).intersect(second) must beEmpty)
+      }
+    }
+
+    "leave a next files' link that goes on from the cursor too, skipping no file the votes took out of the list" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        continuous(juror)
+        val doc = page(app, juror, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1?n=10&filter=unrated")
+        val first = ids(doc)
+        first.foreach(id => VoteJdbc.rate(id, juror.getId, round.getId, 1))
+        val (second, continueAt) = chunkPage(app, juror, c.id, nextChunk(doc).get)
+        second.foreach(id => VoteJdbc.rate(id, juror.getId, round.getId, -1))
+        // the link the script leaves at the cap, followed after the votes: the five files still unrated, from 1
+        val continued = page(app, juror, c.id, continueAt.get)
+        val rest = continued.select(".wlx-tile[data-page-id]").asScala.toSeq.map(_.attr("data-page-id").toLong)
+        val all = (1L to Files.toLong).map(1000L * c.id + _)
+        // the same cursor on another list (not the unrated ones it names): ignored, the page by its offset
+        val other = page(app, juror, c.id, continueAt.get.replace("filter=unrated", "filter=all"))
+        (other.select(".wlx-tile-more").attr("data-first") === "21") and
+          (continueAt.get must contain("filter=unrated")) and
+          (continueAt.get must contain("/page/3?")) and (continueAt.get must contain("after=")) and
+          (doc.select("a.wlx-tile-next").attr("href") must contain("after=")) and
+          (rest.toSet === (all.toSet -- first -- second)) and (rest.size === Files - 20) and
+          (continued.select(".wlx-tile-more").attr("data-first") === "1") and (nextChunk(continued) must beNone)
+      }
+    }
+
+    "show no file, not an error, on a page or a batch past any list's end" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val far = 200000000
+        val pages = page(app, juror, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/$far?n=15")
+        continuous(juror)
+        val continuousPage =
+          page(app, juror, c.id, s"/byrate/round/${round.getId}/user/${juror.getId}/page/$far?n=15")
+        val (tiles, next) = chunk(app, juror, c.id,
+          s"/gallery/round/${round.getId}/user/${juror.getId}/region/all/page/$far/tiles?n=15")
+        val (allTiles, _) =
+          chunk(app, c.admin, c.id, s"/byrate/round/${round.getId}/user/0/region/all/page/$far/tiles?n=15")
+        (ids(pages) must beEmpty) and (ids(continuousPage) must beEmpty) and (nextChunk(continuousPage) must beNone) and
+          (tiles must beEmpty) and (next must beNone) and (allTiles must beEmpty)
+      }
+    }
+
+    "open the list at a file at #file-<pageId>, and at #top-<pageId> for the file at the top the address follows" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        continuous(juror)
+        val file = 1000L * c.id + 12
+        def at(query: String) = redirectLocation(
+          get(app, s"/gallery/round/${round.getId}/user/${juror.getId}/region/all/pageid/$file?n=10$query", Some(juror),
+            c.id, script = false)
+        )
+        (at("") must beSome(beMatching(s".*/page/1\\?[^#]*n=10[^#]*#file-$file"))) and
+          (at("&top=1") must beSome(beMatching(s".*/page/1\\?[^#]*#top-$file"))) and
+          (at("&top=yes") must beSome(endWith(s"#file-$file")))
       }
     }
 
@@ -189,9 +262,23 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           answer(tiles(juror.getId), Some(juror), c.id), answer(tiles(juror.getId, "byrate"), Some(juror), c.id),
           answer(tiles(juror.getId), Some(c.admin), c.id), answer(tiles(0), Some(c.organizer), c.id),
           answer(tiles(0, "byrate"), Some(c.root), c.id))
+        // a juror of the contest who isn't one of the round's; an organizer who judges the open round (a conflict of
+        // interest: their own votes only, as a juror's)
+        val outsider = TestData.createAccount(User("outsider", Unique.email("outsider"), None, Set("jury"),
+          Some("hash"), c.contest.id))
+        val judgingEmail = Unique.email("judging-organizer")
+        val judging = TestData.createAccount(User(judgingEmail, judgingEmail, None, Set("organizer"), Some("hash"),
+          c.contest.id))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, judging.getId, "jury", active = true)))
         // refused: signed out, another contest's admin, an inactive membership, another juror's or all the jurors'
-        // votes for a juror, not a juror of the round, a round or a cursor that isn't
+        // votes for a juror, a juror of the contest not of the round (on their own list and on another juror's), an
+        // organizer who judges the round on another juror's and all the jurors' votes, not a juror of the round, a
+        // round or a cursor that isn't
         val refused = Seq(
+          answer(tiles(outsider.getId), Some(outsider), c.id) -> FORBIDDEN,
+          answer(tiles(juror.getId), Some(outsider), c.id) -> FORBIDDEN,
+          answer(tiles(juror.getId), Some(judging), c.id) -> FORBIDDEN,
+          answer(tiles(0), Some(judging), c.id) -> FORBIDDEN,
           answer(tiles(juror.getId), None, c.id) -> UNAUTHORIZED,
           answer(tiles(juror.getId), v.otherAdmin.user, v.other.id) -> FORBIDDEN,
           answer(tiles(juror.getId), v.inactive.user, c.id) -> FORBIDDEN,

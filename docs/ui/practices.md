@@ -204,7 +204,8 @@ in the text's colour, never styled like the focus ring, so a marked tile never l
 a label from the list's `data-last-viewed-text`; the focus on the file's link, which the label describes,
 `preventScroll`, never once the user has pressed a key or the pointer on the page), in every tile gallery and the
 comments report; it scrolls and marks only on a `navigate`, or on a `back_forward` to a page that set
-`history.scrollRestoration = 'manual'` (none yet: G-5's continuous galleries), never on a reload. A list that shows files carries `data-file-anchor` and
+`history.scrollRestoration = 'manual'` (every tile gallery, `tile-loader.js`, 3.6b), and there only to the file opened
+from that history entry (`wlxOpened`), never on a reload. A list that shows files carries `data-file-anchor` and
 `data-page-id` on each, never an id equal to the page id, and the label's text on its container; a script that adds
 files dispatches `wlx-files-added` on the document (`file-anchor.test.js`, `gallery-back.spec.js`).
 Something else sticky at the top of such a page must sit below them. A menu in the bar or the tools row stays above
@@ -238,12 +239,24 @@ between batches skips no file) when the link is a window away (IntersectionObser
 tiles moved in; a file already shown is dropped; any refusal (JSON), sign-in page or error stops the loading and
 leaves the link a link. The status line (`role=status`) says what was added or why it stopped; the link's click
 moves the focus to the first file added; a skip link before the tiles goes to their end. At `TileChunk.Cap` (480)
-tiles the script stops and the link reads "Continue with the next files". The address follows the file at the top
-(`history.replaceState`, `RoundList.atUrlTemplate`) and a tile's click sets it to that file first; with Pages a
-tile's click writes `#file-<pageId>` into the page's address. On every page of tiles (`snippets/tileScripts`) the
-browser's scroll restoration is off, and `file-anchor.js` (G-4) puts the address's file in view on Back, also once a
-batch has brought it (the `wlx-files-added` event the script sends after each batch). No animation: every scroll is
-`behavior: 'instant'`. *Why:* the plan's
+tiles the script stops and the link reads "Continue with the next files", as does the status line; the link (and
+the one a failed load leaves) goes on from the last file's cursor too (`RoundList.pageUrlAfter`: the page route reads
+`after=`), so a vote skips no file there either. The focus leaving the link while it is still near loads what the
+observer held back. The address follows the file at the top (`history.replaceState`, `RoundList.atUrlTemplate`) with
+`top=1` and `#top-<pageId>` (`RoundList.TopParam`: the `/pageid/` route's redirect keeps that fragment, which
+`file-anchor.js` marks nothing at, a file only seen), taken at the line a file is put back at (the bar's scroll
+padding and the tile's scroll margin), so that putting it back and following agree; a tile's click sets it to that
+file with `#file-<pageId>` first; with Pages a tile's click writes `#file-<pageId>` into the page's address.
+On every page of tiles (`snippets/tileScripts`) the browser's scroll restoration is off and the script puts the place
+back on a reload or Back/Forward: with Pages the scroll position it keeps in the history entry's state (`wlxScrollY`,
+on a throttled scroll, `beforeunload` and `pagehide`: a state replaced in `pagehide` alone is lost on a reload), at
+once and again at `load` unless the person has moved the page; with Continuous the address's `#top-` file at the
+window's top, again at `load` and after each batch until it is there or the person moves the page (the entry's state
+does not survive the `/pageid/` redirect, so the fragment carries the place). `file-anchor.js` (G-4) records the file
+opened in the entry's state (`wlxOpened`); on Back it marks a `#file-` fragment's file, and where Pages put the scroll
+position back only the file opened from that entry, where it is, its link focused only in view; `#top-` and any
+other file mark nothing; it waits for a file a batch brings (the `wlx-files-added` event the script sends after each
+batch). No animation: every scroll is `behavior: 'instant'`. *Why:* the plan's
 §3.6 and Q15, Q18; a batch is a page, so nothing depends on the script.
 
 **3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in

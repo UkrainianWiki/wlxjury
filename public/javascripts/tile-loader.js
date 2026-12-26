@@ -1,8 +1,12 @@
 // The tile galleries' place in the list (the own-gallery plan §3.6): the browser's scroll restoration off, so that
 // Back from a file's large view does not put back an offset of a page whose tiles have changed since; and a plain
-// click on a tile writes its file into the address first, so that Back opens the list there (file-anchor.js scrolls
-// to it and marks it). With Pages that is the page's address with #file-<pageId>; with Continuous the list at that
-// file (RoundList.atUrl, the /pageid/ route, which redirects to the file's page now, also after votes).
+// click on a tile writes its file into the address first, so that Back opens the list there (file-anchor.js marks it,
+// as the file opened, which it records in the history entry's state). With Pages that is the page's address with
+// #file-<pageId>; with Continuous the list at that file (RoundList.atUrl, the /pageid/ route, which redirects to the
+// file's page now, also after votes). The place itself, on a reload or Back/Forward: with Pages the window's scroll
+// position, kept in the entry's state (wlxScrollY: on a scroll, throttled, and when the page is left) and put back at
+// once, so that a reload or Back from any page opens the list where the person was; with Continuous, whose address
+// follows the file at the top, that file at the window's top again (the page at it is another document of the list).
 //
 // Continuous loading of a round's gallery and list by rate (snippets/tileMore): the page is the list's first batch,
 // about a window of tiles (TileBatch); its link to the next files is a page of them without script. Here, as the link
@@ -122,6 +126,12 @@
       range.textContent = template.replace('{first}', String(first)).replace('{last}', String(last));
     }
 
+    /** Whether the link is where the observer loads: in the window or a window below it (its rootMargin). */
+    function near() {
+      var r = link.getBoundingClientRect();
+      return r.bottom > 0 && r.top < 2 * win.innerHeight;
+    }
+
     /** No more loading by itself: the link, if any, opens its page as a link does. */
     function stop(message) {
       stopped = true;
@@ -142,8 +152,9 @@
         return;
       }
       if (tiles().length >= cap) {
+        // said in the status line too, which a screen reader reads out, not only on the link
         link.textContent = text('continue');
-        stop(null);
+        stop(text('continue'));
       } else if (observer) {
         // the link may still be near the window after a short batch: observed anew, it is reported again
         observer.unobserve(link);
@@ -198,15 +209,24 @@
     this.follow = function () {
       if (!atUrl) return;
       var all = tiles();
-      var top = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
-      var i = firstBelow(all, top);
+      if (!all.length) return;
+      // the line a file is put back at (toTop: the bar's scroll padding and the tile's scroll margin), so that the
+      // row above a file put back there, its bottom in the gap between the two, is not taken for the top file
+      var i = firstBelow(all, room(win, all[0]));
       if (i < 0) return;
-      self.mark(all[i].getAttribute('data-page-id'));
+      self.mark(all[i].getAttribute('data-page-id'), true);
     };
 
-    /** The browser's address set to the list at file `pageId`, its history entry replaced. */
-    this.mark = function (pageId) {
+    /** The browser's address set to the list at file `pageId`, its history entry replaced; `top`: the file at the
+      * window's top, which the scroll follows, with the `top` parameter (RoundList.TopParam), whose page the server
+      * opens at #top-<pageId>, a fragment file-anchor.js marks nothing at (a file only seen, never opened). */
+    this.mark = function (pageId, top) {
       var url = atUrl.replace(/\{file\}/g, pageId);
+      if (top) {
+        var cut = url.indexOf('#');
+        var path = cut < 0 ? url : url.slice(0, cut);
+        url = path + (path.indexOf('?') < 0 ? '?' : '&') + 'top=1#top-' + pageId;
+      }
       if (win.location.pathname + win.location.search + win.location.hash !== url) {
         win.history.replaceState(win.history.state, '', url);
       }
@@ -226,6 +246,11 @@
           if (entries.some(function (entry) { return entry.isIntersecting; })) self.load(false);
         }, { rootMargin: '0px 0px 100% 0px' });
         observer.observe(link);
+        // the focus gone from the link where it is still near: what the observer left, loaded now (the observer
+        // reports a change only)
+        link.addEventListener('blur', function () {
+          if (!stopped && !busy && link && near()) self.load(false);
+        });
       }
     }
 
@@ -261,15 +286,124 @@
     });
   }
 
-  /** On a page of tiles: the scroll restoration off, and the loader if it loads continuously (snippets/tileMore),
-    * else a tile's click writes its file into the address's fragment; null on a page without tiles. */
+  /** How the page was opened: 'navigate', 'reload', 'back_forward' (Navigation Timing). */
+  function navigationType(win) {
+    try {
+      var entries = win.performance.getEntriesByType('navigation');
+      return entries && entries[0] ? entries[0].type : 'navigate';
+    } catch (e) {
+      return 'navigate';
+    }
+  }
+
+  /** The history entry's state with `patch`: this script's and file-anchor.js's keys, beside any other's. */
+  function stateWith(win, patch) {
+    var state = win.history.state;
+    var next = {};
+    if (state && typeof state === 'object') Object.keys(state).forEach(function (k) { next[k] = state[k]; });
+    Object.keys(patch).forEach(function (k) { next[k] = patch[k]; });
+    return next;
+  }
+
+  /** The address's fragment: `#file-<pageId>` (a file opened, file-anchor.js's), `#top-<pageId>` (the file at the
+    * window's top, Continuous) or `#cut`, as { kind, name }; else null. */
+  function fragmentOf(hash) {
+    var m = /^#(?:(file|top)-(\d{1,18})|(cut))$/.exec(hash || '');
+    if (!m) return null;
+    return m[3] ? { kind: 'cut', name: 'cut' } : { kind: m[1], name: m[2] };
+  }
+
+  /** Calls `f` once the person scrolls by hand, presses a key or the pointer (not the page's own scrolls). */
+  function onPersonMoving(win, f) {
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (type) {
+      win.addEventListener(type, f, { passive: true, once: true });
+    });
+  }
+
+  /** The room above `el` scrolled to the window's top: the sticky bar's scroll padding and its own scroll margin. */
+  function room(win, el) {
+    return (parseFloat(win.getComputedStyle(el).scrollMarginTop) || 0) +
+      (parseFloat(win.getComputedStyle(win.document.documentElement).scrollPaddingTop) || 0);
+  }
+
+  /** The element at the window's top (below the sticky bar: its scroll-margin-top and the root's scroll-padding-top),
+    * at once; again when the page has loaded (the sticky bar's room is set then, topbar.js) and after each batch added
+    * while the page was too short to bring it up there (a page that loads its next batches by itself), until the
+    * person moves the page. */
+  function toTop(win, el) {
+    var doc = win.document;
+    var moved = false;
+    onPersonMoving(win, function () { moved = true; });
+    function place() {
+      el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      return el.getBoundingClientRect().top <= room(win, el) + 1;
+    }
+    place();
+    win.addEventListener('load', function () { if (!moved) place(); });
+    doc.addEventListener('wlx-files-added', function again() {
+      if (moved || place()) doc.removeEventListener('wlx-files-added', again);
+    });
+  }
+
+  /** The place in the list put back on a reload or Back/Forward, at once: with Pages the scroll position the entry
+    * keeps (wlxScrollY); with Continuous the address's file at the window's top (its page is another document of the
+    * list: the /pageid/ route's redirect), unless Back comes to a file opened from here (#file-), which file-anchor.js
+    * marks and puts in view. */
+  function restorePlace(win, continuous) {
+    var type = navigationType(win);
+    if (type !== 'reload' && type !== 'back_forward') return;
+    var state = win.history.state && typeof win.history.state === 'object' ? win.history.state : {};
+    if (!continuous) {
+      if (typeof state.wlxScrollY !== 'number') return;
+      var y = state.wlxScrollY;
+      var moved = false;
+      var put = function () { win.scrollTo({ top: y, left: 0, behavior: 'instant' }); };
+      put();
+      // once more when the page has loaded (what loads late above the tiles may have moved them), unless the person
+      // has scrolled, pressed a key or the pointer since
+      onPersonMoving(win, function () { moved = true; });
+      win.addEventListener('load', function () { if (!moved) put(); });
+      return;
+    }
+    var f = fragmentOf(win.location.hash);
+    if (!f || (type === 'back_forward' && f.kind === 'file')) return;
+    var el = win.document.querySelector('[data-file-anchor="' + f.name + '"]');
+    if (el) toTop(win, el);
+  }
+
+  /** With Pages: the window's scroll position kept in the history entry's state, on a scroll (at most every 200 ms)
+    * and when the page is left (beforeunload, pagehide), for [[restorePlace]]. */
+  function keepPlace(win) {
+    var pending = null;
+    function save() {
+      pending = null;
+      win.history.replaceState(stateWith(win, { wlxScrollY: Math.round(win.scrollY) }), '');
+    }
+    win.addEventListener('scroll', function () {
+      if (pending === null) pending = win.setTimeout(save, 200);
+    }, { passive: true });
+    // when the page is left: beforeunload for a reload (a state replaced on pagehide is lost then, Chromium and
+    // Firefox), pagehide for the rest (also where beforeunload doesn't come, the back/forward cache)
+    function leave() {
+      if (pending !== null) win.clearTimeout(pending);
+      save();
+    }
+    win.addEventListener('beforeunload', leave);
+    win.addEventListener('pagehide', leave);
+  }
+
+  /** On a page of tiles: the scroll restoration off, the place put back, and the loader if it loads continuously
+    * (snippets/tileMore), else a tile's click writes its file into the address's fragment and the scroll position is
+    * kept; null on a page without tiles. */
   function start(win) {
     var doc = win.document;
     var more = doc.querySelector('.wlx-tile-more');
     var list = more && more.parentNode ? more.parentNode.querySelector('.wlx-tiles') : doc.querySelector('.wlx-tiles');
     if (!list) return null;
     if ('scrollRestoration' in win.history) win.history.scrollRestoration = 'manual';
+    restorePlace(win, !!more);
     if (!more) {
+      keepPlace(win);
       onTileClick(list, function (pageId) {
         win.history.replaceState(win.history.state, '', win.location.pathname + win.location.search + '#file-' + pageId);
       });
@@ -281,7 +415,7 @@
 
   var api = {
     sectionOf: sectionOf, isBatch: isBatch, adopt: adopt, batchOf: batchOf, storeBatch: storeBatch,
-    firstBelow: firstBelow, start: start, Loader: Loader
+    firstBelow: firstBelow, start: start, Loader: Loader, stateWith: stateWith
   };
   window.wlxTileLoader = api;
 
