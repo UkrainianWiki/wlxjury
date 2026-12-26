@@ -19,7 +19,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestPasswords
-import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures, Unique}
+import testkit.{LogCapture, RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -35,7 +35,7 @@ import scala.jdk.CollectionConverters._
   * contest, nothing saved; the signed out the sign-in page; a POST without the CSRF token the 403; root as before. A
   * posted `contest` never decides: a section saves the round as stored, the one form naming another contest is refused.
   */
-class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundSaveContestAuthorizationSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   /** A request's account: signed in as `email` (None: signed out), the session's contest `current`. */
   private final case class Who(name: String, email: Option[String], current: Option[Long])
@@ -131,8 +131,12 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
     u
   }
 
+  /** The round's jobs: by its subject type too, since a contest's or an account's job may have the round's id as its
+    * subject (every table's ids start at 1,000,000, testing practices §2.1a).
+    */
   private def jobsOf(r: Round): Long =
-    sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.long(1)).single().getOrElse(0L)
+    sql"SELECT COUNT(*) FROM job WHERE subject_type = 'round' AND subject_id = ${r.getId}".map(_.long(1)).single()
+      .getOrElse(0L)
 
   /** An account with a live "Series admin" grant of a series of A from `fromYear` (A's year: Admin in A; a later year:
     * Organizer there), no row in A, and `role` in contest B.

@@ -17,7 +17,7 @@ import services.distribution.RoundDistributionHandler
 import services.distribution.RoundStartBlock
 import services.jobs.{Job, JobJdbc, NewJob}
 import testkit.TestData
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import testkit.{RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec}
 import views.{HelpLinksCheck, Plural}
 
 import java.time.Instant
@@ -44,7 +44,7 @@ import scala.jdk.CollectionConverters._
   *  - a round whose job opens it by itself when done, and a creation that failed, was cancelled or
   *    didn't finish, are not "being set up": no step, as the Rounds page shows them.
   */
-class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundSetupStepsSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 8 files in its category (1-4 small, 5-8 large), two jurors, an organizer and
     * an admin.

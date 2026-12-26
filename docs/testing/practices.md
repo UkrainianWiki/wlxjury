@@ -1284,6 +1284,26 @@ the mark in the example's contest is the press's own, also with the spec's other
 none needs another transaction at once (no lock spec), and the spec stays whole: its 21 examples take 1–3 s each, so
 a split would not shorten a fork's tail.
 
+**Converted** (package 6, `edit-package`, the test plan of 2026-12-23, §2): the 18 database specs of
+`controllers.round.edit` and its `steps`, `form` and `settings` packages, 17 on `ScopedAppDbSpec`:
+`RoundRulesPageSpec`, `RoundFormRefusalSpec`, `CutPickerFormSpec`, `RoundEditPageSpec`,
+`RoundSaveContestAuthorizationSpec`, `RoundTrackSpec`, `RoundSetupWizardSpec`, `RoundDetailsSpec`,
+`RoundSetupStepsSpec`, `RoundChangesSpec`, `RoundExcludeRoundsFormSpec`, `RoundAverageRuleFormSpec`,
+`RoundCutListContestAuthorizationSpec`, `RoundWorstMarkFormSpec`, `RoundEditStateLoadSpec`, `RoundScoreRuleWarningSpec`
+and `RoundCriteriaSpec` (out of the serial group since `clean-scope`); and `RoundEditStateLoadDbSpec` on
+`ScopedDbSpec`. Their rows, Commons keys and log lines were the example's own already: phase contests and fixtures
+built in the example, page ids from `Unique` or from the contest's id, the round's jobs, change log entries and criteria
+read by the example's round, contest or accounts, and log lines by `LogCapture.ids`. None calls the app holding a
+connection: each `DB.localTx` commits before the next request. Their jobs run inline, in the request or in the
+example's own service. Three things changed. The request helpers they share with the lock specs
+(`RoundRulesRequests`, `RoundFormRequests`, `RoundEditRequests`) name `AppDbSpecBase` as their self-type. A count of a
+round's jobs by `subject_id` alone (`RoundSaveContestAuthorizationSpec`'s) names the subject type, since a contest's or an
+account's job with the same id would join it. A job poll that ran while the example ended the job
+(`RoundFormRefusalSpec`'s "running") is answered first. Kept as they were: the serial group's `RoundRulesLockSpec`,
+`RoundFormRefusalLockSpec`, `RoundEditPageOwnAppSpec` and `CriteriaOffSpec`, and the read-only fixture specs
+(`RoundRulesPageReadSpec`, `CutPickerFormReadSpec`, `ReadOnlyFixtureSpec`). No example moved and none was split: the
+longest, `RoundRulesPageSpec`, runs its examples three at a time.
+
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
 voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,

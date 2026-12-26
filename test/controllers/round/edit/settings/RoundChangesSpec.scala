@@ -14,7 +14,7 @@ import play.api.test.FakeRequest
 import scalikejdbc.DB
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, RoundFormSource, Unique}
+import testkit.{RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,7 +27,7 @@ import scala.jdk.CollectionConverters._
   * organizer who judges it; the contest's
   * change log to root only, as before.
   */
-class RoundChangesSpec extends AppDbSpec {
+class RoundChangesSpec extends ScopedAppDbSpec {
 
   /** What [[setUp]] made: the round, its contest (the database's id) and its accounts, each named by its email. */
   private final case class Fixture(round: Round, contestId: Long, juror: User, adminJ: User, organizer: User,

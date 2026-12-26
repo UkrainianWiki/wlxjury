@@ -6,12 +6,12 @@ import org.intracer.wmua.{ContestJury, Image}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, RoundFormSource, TestData, Unique}
+import testkit.{AppDbSpecBase, RoundFormSource, TestData, Unique}
 
 /** What [[RoundEditPageSpec]] and [[RoundEditPageOwnAppSpec]] share: the fixture of a contest of the example's own and
   * the requests of the round form.
   */
-trait RoundEditRequests { this: AppDbSpec =>
+trait RoundEditRequests { this: AppDbSpecBase =>
 
   protected def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 

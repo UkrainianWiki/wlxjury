@@ -22,7 +22,7 @@ import testkit.RoundPhaseFixtures.Who
 import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures, Unique}
+import testkit.{CsrfTestApp, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 import views.RoundLabel
 
 import java.util.UUID
@@ -44,7 +44,7 @@ import scala.jdk.CollectionConverters._
   * that model gives for its facts, `RoundRulesPageReadSpec`'s, on a fixture built once; a save that waits for the
   * round's lock while another transaction holds it, [[RoundRulesLockSpec]]'s.
   */
-class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundRulesRequests {
+class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with RoundRulesRequests {
 
   /** What a page answers: "200", "403", "404", "sign-in" (a redirect to the sign-in page), "303 to <location>". */
   private def answer(result: Future[Result]): String = status(result) match {
