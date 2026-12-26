@@ -7,9 +7,11 @@
    from (TileBatch, which the script stores for the next pages); the texts. For a viewer with the trial on
    (views.TileShowEarlier, root only), the page's number, whose neighbours the pager's links follow, and "Show earlier
    files"' texts (snippets/tileSkip); without it no data-page, and the script leaves the pager's links as they are.
+   For a viewer with the windowing trial on (controllers.FeatureFlag.Windowing, root only), data-window, which has
+   tile-loader.js window the list (tile-window.js, which the page then loads: snippets/tileScripts); without it none.
    Then the end of the list, which the skip link before the tiles goes to (snippets/tileSkip). *@
 <div class="wlx-tile-more my-3" data-at-url="@more.atUrl" data-cap="@views.TileChunk.Cap" data-first="@more.first"
-    data-count="@more.count"@for(s <- more.showEarlier) { data-page="@s.page"} data-batch-tile-width="@TileBatch.TileWidth"
+    data-count="@more.count"@for(s <- more.showEarlier) { data-page="@s.page"}@if(more.windowing) { data-window="true"} data-batch-tile-width="@TileBatch.TileWidth"
     data-batch-row-height="@TileBatch.RowHeight" data-batch-min="@TileBatch.Min"
     data-batch-max="@TileBatch.Max" data-text-range="@Messages("pager.range", "{first}", "{last}", more.count.toString)"
     data-text-loading="@Messages("tile.batch.loading")" data-text-loaded="@Messages("tile.batch.loaded")"

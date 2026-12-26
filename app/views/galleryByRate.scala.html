@@ -27,7 +27,7 @@
     @loading = @{ if (files.isEmpty) play.twirl.api.HtmlFormat.empty else snippets.tileLoadingMenu(user) }
 
     @main("byrate", user, list.asUserId, Some(list.round), rounds, true, Some(list), play.twirl.api.HtmlFormat.fill(List(loading, pagerNav(pager, page => list.pageUrl(page) + cutNumber.fold("")(n => "&" + services.CutPicker.CutParam + "=" + n)))), rates,
-        filters = views.html.regionMenu(regionMenu), head = play.twirl.api.HtmlFormat.fill(List(snippets.tileVoteScripts(starsRound.nonEmpty), snippets.tileScripts())),
+        filters = views.html.regionMenu(regionMenu), head = play.twirl.api.HtmlFormat.fill(List(snippets.tileVoteScripts(starsRound.nonEmpty), snippets.tileScripts(more.exists(_.windowing)))),
         commented = commented, stickyBar = true,
         directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {
 

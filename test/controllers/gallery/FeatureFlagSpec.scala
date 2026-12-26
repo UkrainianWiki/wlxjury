@@ -17,8 +17,8 @@ import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, TestData, Unique}
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
-/** A root account's trials ([[FeatureFlag]], the own-gallery plan's G-5 (d), decided 2026-12-26: "Show earlier files"
-  * behind a root-only flag): POST `/feature-flag` switches one on or off in the signed-in root account's own row, with
+/** A root account's trials ([[FeatureFlag]], the own-gallery plan's G-5 (d) and G-5b, decided 2026-12-26: "Show
+  * earlier files" and the windowing behind root-only flags), each switch alike: POST `/feature-flag` switches one on or off in the signed-in root account's own row, with
   * the CSRF token, and refuses everyone else (another contest's admin, the contest's admin, an organizer, a juror, an
   * inactive membership; signed out to the sign-in page), changing nothing; a GET changes nothing; the galleries' File
   * display menu (`snippets/tileLoadingMenu`) shows root, and only root, the switch with its state. A flag takes effect
@@ -43,6 +43,9 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
   }
 
   private val On = Seq("flag" -> FeatureFlag.ShowEarlier.value, "on" -> "true")
+
+  /** `flag` switched on, as its switch posts it. */
+  private def on(flag: FeatureFlag) = Seq("flag" -> flag.value, "on" -> "true")
 
   /** The row's value as stored, whatever the app makes of it. */
   private def stored(user: User): String =
@@ -83,6 +86,26 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    "switch the windowing trial on and off beside Show earlier files, each kept as the other changes" in {
+      withCsrfApp { app =>
+        val c = phaseContest()
+        val answers = Seq(
+          switch(app, Some(c.root), Some(c.id), On),
+          switch(app, Some(c.root), Some(c.id), on(FeatureFlag.Windowing))).map(status(_))
+        val both = (stored(c.root), User.findById(c.root.getId).map(_.featureFlags))
+        val off =
+          status(switch(app, Some(c.root), Some(c.id), Seq("flag" -> FeatureFlag.ShowEarlier.value, "on" -> "false")))
+        val windowingOnly = stored(c.root)
+        val user = User.findById(c.root.getId).get
+        (answers === Seq(SEE_OTHER, SEE_OTHER)) and
+          (both === (("show_earlier,windowing",
+            Some(Set[FeatureFlag](FeatureFlag.ShowEarlier, FeatureFlag.Windowing))))) and
+          (off === SEE_OTHER) and (windowingOnly === "windowing") and
+          (FeatureFlag.isOn(user, FeatureFlag.Windowing) must beTrue) and
+          (FeatureFlag.isOn(user, FeatureFlag.ShowEarlier) must beFalse)
+      }
+    }
+
     "refuse everyone but root, changing nothing: another contest's admin, the admin, a series admin, an organizer, board, auditor, staff, a juror, an inactive membership; signed out to the sign-in page" in {
       withCsrfApp { app =>
         val c = phaseContest()
@@ -91,11 +114,14 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           Who(role, Some(TestData.member(Unique.email(role), role, c.id)), Some(c.id)))
         val refused = Seq(v.otherAdmin, v.admin, v.seriesAdmin, v.seriesOrganizer, v.organizer, v.juror, v.adminJuror,
           v.inactive) ++ others
-        val answers = refused.map(w => status(switch(app, w.user, w.current, On)))
-        val signedOut = switch(app, None, Some(c.id), On)
-        (answers === refused.map(_ => FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
-          (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue) and
-          forall(refused.flatMap(_.user))(u => stored(u) === "")
+        // each trial's switch, the windowing trial's as Show earlier files'
+        forall(FeatureFlag.All) { flag =>
+          val answers = refused.map(w => status(switch(app, w.user, w.current, on(flag))))
+          val signedOut = switch(app, None, Some(c.id), on(flag))
+          (answers === refused.map(_ => FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
+            (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue) and
+            forall(refused.flatMap(_.user))(u => stored(u) === "")
+        }
       }
     }
 
@@ -106,6 +132,7 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           Seq("flag" -> "Show_Earlier", "on" -> "true"),
           Seq("flag" -> "show_earlier ", "on" -> "true"),
           Seq("flag" -> "window", "on" -> "true"),
+          Seq("flag" -> "Windowing", "on" -> "true"),
           Seq("flag" -> "show_earlier,window", "on" -> "true"),
           Seq("flag" -> "", "on" -> "true"),
           Seq("on" -> "true"),
@@ -132,19 +159,21 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     "refuse a request without the CSRF token, or with a forged one, changing nothing" in {
       withCsrfApp { app =>
         val c = phaseContest()
-        val missing = status(switch(app, Some(c.root), Some(c.id), On, csrf = _ => None))
-        val forged = status(switch(app, Some(c.root), Some(c.id), On, csrf = _ => Some("forged")))
-        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (stored(c.root) === "")
+        val answers = FeatureFlag.All.flatMap(flag =>
+          Seq(status(switch(app, Some(c.root), Some(c.id), on(flag), csrf = _ => None)),
+            status(switch(app, Some(c.root), Some(c.id), on(flag), csrf = _ => Some("forged")))))
+        (answers === FeatureFlag.All.flatMap(_ => Seq(FORBIDDEN, FORBIDDEN))) and (stored(c.root) === "")
       }
     }
 
     "be no GET: a link can't change it" in {
       testDbApp { app =>
         val c = phaseContest()
-        val result = status(
-          route(app, FakeRequest(GET, "/feature-flag?flag=show_earlier&on=true").signedInAs(c.root, Some(c.id))).get
-        )
-        (result === NOT_FOUND) and (stored(c.root) === "")
+        val results = FeatureFlag.All.map(flag =>
+          status(
+            route(app, FakeRequest(GET, s"/feature-flag?flag=${flag.value}&on=true").signedInAs(c.root, Some(c.id))).get
+          ))
+        (results === FeatureFlag.All.map(_ => NOT_FOUND)) and (stored(c.root) === "")
       }
     }
   }
@@ -179,7 +208,15 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         (FeatureFlag.parse(Some("show_earlier")) === flagged) and (FeatureFlag.parse(Some("")) must beEmpty) and
         (FeatureFlag.parse(None) must beEmpty) and (FeatureFlag.parse(Some("Show_Earlier")) must beEmpty) and
         (FeatureFlag.parse(Some("window,show_earlier")) === flagged) and
-        (FeatureFlag.stored(flagged) === "show_earlier") and (FeatureFlag.stored(Set.empty) === "")
+        (FeatureFlag.stored(flagged) === "show_earlier") and (FeatureFlag.stored(Set.empty) === "") and
+        // the windowing trial likewise, each flag on its own
+        (FeatureFlag.isOn(root.copy(featureFlags = Set(FeatureFlag.Windowing)), FeatureFlag.Windowing) must beTrue) and
+        (FeatureFlag.isOn(root.copy(featureFlags = flagged), FeatureFlag.Windowing) must beFalse) and
+        (FeatureFlag.isOn(root.copy(isRoot = false, featureFlags = Set(FeatureFlag.Windowing)), FeatureFlag.Windowing)
+          must beFalse) and
+        (FeatureFlag.parse(Some("show_earlier,windowing")) === Set[FeatureFlag](FeatureFlag.ShowEarlier,
+          FeatureFlag.Windowing)) and
+        (FeatureFlag.stored(Set(FeatureFlag.Windowing, FeatureFlag.ShowEarlier)) === "show_earlier,windowing")
     }
   }
 
@@ -200,9 +237,17 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         // a juror's row with the flag set by hand: no switch, as for every account that is not root
         sql"UPDATE users SET feature_flags = 'show_earlier' WHERE id = ${juror.getId}".update.apply()
         val others = Seq(c.admin, c.organizer, juror).map(u => switches(page(app, u, c.id, path)))
-        (groups === 1) and (off === Seq(("show_earlier", "false", "true", "/feature-flag", Some(path)))) and
-          (on === Seq(("show_earlier", "true", "false", "/feature-flag", Some(path)))) and
-          (others === Seq(Nil, Nil, Nil))
+        // each switch described by its help, the windowing trial's saying what stays lost while it is on
+        val helps = rootPage.select("form.feature-flag-switch button[name=on]").asScala.toSeq.map { b =>
+          Option(rootPage.getElementById(b.attr("aria-describedby"))).map(_.text).getOrElse("")
+        }
+        (groups === 1) and
+          (off === Seq(("show_earlier", "false", "true", "/feature-flag", Some(path)),
+            ("windowing", "false", "true", "/feature-flag", Some(path)))) and
+          (on === Seq(("show_earlier", "true", "false", "/feature-flag", Some(path)),
+            ("windowing", "false", "true", "/feature-flag", Some(path)))) and
+          (others === Seq(Nil, Nil, Nil)) and (helps.size === 2) and (helps.forall(_.nonEmpty) must beTrue) and
+          (helps(1) must contain("find in page"))
       }
     }
   }

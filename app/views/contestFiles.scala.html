@@ -65,7 +65,7 @@
 @paging = @{ play.twirl.api.HtmlFormat.fill(List(loading, pages)) }
 @main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = review.isEmpty,
     pager = if (frame.isDefined) Html("") else paging, contestId = view.contest.id,
-    filters = if (frame.isDefined) Html("") else places, head = if (noGallery) Html("") else snippets.tileScripts(),
+    filters = if (frame.isDefined) Html("") else places, head = if (noGallery) Html("") else snippets.tileScripts(more.exists(_.windowing)),
     roundFilter = frame.flatMap(_.bar), stickyBar = true) {
 @views.html.round.framed(frame, views.html.round.tools(places, paging)) {
 

@@ -863,6 +863,8 @@ div.thumb_small.wlx-thumb-failed img {
 .dropdown-menu .navbar-menu-form {
     margin: 0;
 }
+/* A root account's trial's description under its switch (snippets/tileLoadingMenu): wrapped, the menu kept narrow */
+.dropdown-menu .feature-flag-help { max-inline-size: 22rem; padding-block-start: 0; white-space: normal; }
 
 /* A gallery's region or country menu in the navbar (regionMenu.scala.html), the contests page's
    country menu (contests.scala.html) and the galleries' round menu (navbar.scala.html roundMenu):
@@ -975,6 +977,10 @@ a:has(> .btn) { text-decoration: none; }
    than the page shrinks to it. */
 .wlx-tiles { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px; }
 .wlx-tiles::after { content: ""; flex-grow: 1000000; }
+/* With the windowing trial (tile-window.js, root only): the spacer standing in for the rows taken off the page above
+   or below the window, a flex line of its own as wide as the list, so the rows after it break as before; its height
+   is the script's (the CSSOM), hidden while no row is out */
+.wlx-tile-spacer { flex: 0 0 100%; }
 .wlx-tile {
     --wlx-caption-room: max(0px, var(--wlx-caption-min, 0px) - var(--r) * 200px);
     flex: var(--r) 1 max(calc(var(--r) * 200px), var(--wlx-caption-min, 0px));

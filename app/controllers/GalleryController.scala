@@ -1140,7 +1140,9 @@ final case class ContestFilesView(
     // the next files (snippets/tileMore), whose tiles tile-loader.js adds
     continuous: Boolean = false,
     // whether the viewer has the trial "Show earlier files" on ([[FeatureFlag.ShowEarlier]], root only: [[earlier]])
-    showEarlier: Boolean = false
+    showEarlier: Boolean = false,
+    // whether the viewer has the windowing trial on ([[FeatureFlag.Windowing]], root only: [[more]])
+    windowing: Boolean = false
 ) {
 
   /** The list's files are tiles: the contest's files, a round's deleted ones, Matching files' In and Deleted tabs (not
@@ -1152,7 +1154,8 @@ final case class ContestFilesView(
   def withBatch(request: RequestHeader, viewer: User): ContestFilesView =
     if (!tiled) this
     else copy(batch = TileBatch.of(request, viewer), continuous = TileLoading.of(viewer) == TileLoading.Continuous,
-      showEarlier = FeatureFlag.isOn(viewer, FeatureFlag.ShowEarlier))
+      showEarlier = FeatureFlag.isOn(viewer, FeatureFlag.ShowEarlier),
+      windowing = FeatureFlag.isOn(viewer, FeatureFlag.Windowing))
 
   /** Files to a page: the batch's, else the pager's. */
   def pageSize: Int = batch.getOrElse(Pager.pageSize)
@@ -1177,12 +1180,12 @@ final case class ContestFilesView(
 
   /** What follows the tiles of the list's page in continuous loading (snippets/tileMore): the next batch, the list's
     * address at a file, the pager's range and total, the page before (with the trial on, "Show earlier files" and
-    * the page's number: [[TileShowEarlier]]); None with pages.
+    * the page's number: [[TileShowEarlier]]), and the windowing trial ([[windowing]]); None with pages.
     */
   def more(pager: Pager): Option[TileMore] =
     Option.when(loadsContinuously)(TileMore(next(pager.page, pager.hasNext), atUrlTemplate, pager.first,
       pager.count, Option.when(pager.page > 1)(pageUrl(pager.page - 1)),
-      Option.when(showEarlier)(TileShowEarlier(pager.page, earlier(pager.page)))))
+      Option.when(showEarlier)(TileShowEarlier(pager.page, earlier(pager.page))), windowing))
 
   /** `url` with the list's batch ([[TileBatch.Param]]), if it has one. */
   private def sized(url: String): String =

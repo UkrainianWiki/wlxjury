@@ -25,7 +25,7 @@
 
     @main("gallery", user, list.asUserId, Some(list.round), rounds, gallery = true, Some(list),
         play.twirl.api.HtmlFormat.fill(List(loading, pagerNav(pager, list.pageUrl))), rates = rates, filters = views.html.regionMenu(regionMenu), commented = commented,
-        head = play.twirl.api.HtmlFormat.fill(List(snippets.tileScripts()) ++
+        head = play.twirl.api.HtmlFormat.fill(List(snippets.tileScripts(more.exists(_.windowing))) ++
             Option.when(options.thumbs)(snippets.tileVoteScripts(stars = false))), stickyBar = true,
         directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {
 

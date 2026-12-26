@@ -1,7 +1,10 @@
-@()
+@(windowing: Boolean = false)
 @* The shared tiles' and the comments report's thumbnails (snippets/tileImage): gallery-tiles.js, which marks one that
    failed to load. In the shell's `head`, so it listens before the images are parsed. Then tile-loader.js, run once the
    page is parsed: on a page of tiles the browser's scroll restoration off and a tile's click kept in the address, and
-   in continuous loading (snippets/tileMore) the next files' tiles added. *@
+   in continuous loading (snippets/tileMore) the next files' tiles added. `windowing`: the viewer's windowing trial
+   (controllers.FeatureFlag.Windowing, root only, in continuous loading: views.TileMore), tile-window.js before
+   tile-loader.js, which drives it; no other page loads it. *@
 <script src="@routes.Assets.versioned("javascripts/gallery-tiles.js")"></script>
+@if(windowing) {<script src="@routes.Assets.versioned("javascripts/tile-window.js")" defer></script>}
 <script src="@routes.Assets.versioned("javascripts/tile-loader.js")" defer></script>

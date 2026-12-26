@@ -15,10 +15,11 @@ final case class TileNext(pageUrl: String, chunkUrl: String)
   * range from the page's first file, which follows the files added; the list's total; the page before, on a page
   * after the first (a list opened at a file goes on from it: its earlier files are a page away, not loaded); and, for
   * a viewer with the trial on ([[controllers.FeatureFlag.ShowEarlier]], root only), "Show earlier files" in its place
-  * ([[TileShowEarlier]]).
+  * ([[TileShowEarlier]]); and whether the viewer has the windowing trial on ([[controllers.FeatureFlag.Windowing]],
+  * root only), whose script (tile-window.js) the page then loads and tile-loader.js drives.
   */
 final case class TileMore(next: Option[TileNext], atUrl: String, first: Int, count: Int, earlier: Option[String],
-    showEarlier: Option[TileShowEarlier] = None)
+    showEarlier: Option[TileShowEarlier] = None, windowing: Boolean = false)
 
 /** "Show earlier files" on a page of continuous loading, for a viewer with its trial on (the own-gallery plan's G-5
   * (d), decided 2026-12-26: [[controllers.FeatureFlag.ShowEarlier]]): the page's number, whose neighbours the pager's
@@ -66,7 +67,7 @@ object TileChunk {
       start: Option[Int] = None): Option[TileMore] =
     Option.when(list.loadsContinuously)(TileMore(next, list.atUrlTemplate, start.fold(pager.first)(_ + 1),
       pager.count, Option.when(pager.page > 1)(list.pageUrl(pager.page - 1)),
-      Option.when(list.showEarlier)(TileShowEarlier(pager.page, earlier))))
+      Option.when(list.showEarlier)(TileShowEarlier(pager.page, earlier)), list.windowing))
 
   /** A batch's response: its section, marked. */
   def result(section: Html): Result = Results.Ok(section).withHeaders(Header -> "1")
