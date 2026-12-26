@@ -146,6 +146,12 @@
         link.setAttribute('data-chunk', next);
         link.setAttribute('href', section.getAttribute('data-next-url') || link.getAttribute('href'));
       } else {
+        // the focus on the link it removes (Tab reached it while the batch loaded): to the status line, which says
+        // the list's end, not lost to the page's body
+        if (link && doc.activeElement === link && status) {
+          status.setAttribute('tabindex', '-1');
+          status.focus({ preventScroll: true });
+        }
         if (link) link.remove();
         link = null;
         stop(text('end'));
@@ -222,11 +228,16 @@
       * opens at #top-<pageId>, a fragment file-anchor.js marks nothing at (a file only seen, never opened). */
     this.mark = function (pageId, top) {
       var url = atUrl.replace(/\{file\}/g, pageId);
-      if (top) {
-        var cut = url.indexOf('#');
-        var path = cut < 0 ? url : url.slice(0, cut);
-        url = path + (path.indexOf('?') < 0 ? '?' : '&') + 'top=1#top-' + pageId;
-      }
+      var hashAt = url.indexOf('#');
+      var path = hashAt < 0 ? url : url.slice(0, hashAt);
+      var hash = hashAt < 0 ? '' : url.slice(hashAt);
+      // the round form's cut (CutPicker.CutParam) kept, as the pager keeps it, so that a reload shows it again
+      var extra = [];
+      var cut = /[?&]cut=(\d{1,9})(?=&|$)/.exec(win.location.search || '');
+      if (cut) extra.push('cut=' + cut[1]);
+      if (top) extra.push('top=1');
+      if (extra.length) path += (path.indexOf('?') < 0 ? '?' : '&') + extra.join('&');
+      url = path + (top ? '#top-' + pageId : hash);
       if (win.location.pathname + win.location.search + win.location.hash !== url) {
         win.history.replaceState(win.history.state, '', url);
       }

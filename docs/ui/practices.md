@@ -234,7 +234,8 @@ batches of `n` files (`controllers.TileBatch`: the URL's `n`, else the window's 
 form's cut link, `CutPicker.viewUrl`), so a URL means the same files with or without script, and on Pages. The page
 ends in `snippets/tileMore`: the link to the next page, whose tiles alone `tile-loader.js` reads from the batch route
 (`/…/page/:page/tiles`, `X-Wlx-Chunk: 1`; a juror's list goes on from its last file's cursor, `after=`, so a vote
-between batches skips no file) when the link is a window away (IntersectionObserver) or clicked. Only a 2xx
+between batches skips no file; all the jurors' list and a juror's sub-region list, which joins the monuments, by
+the page's offset, as Pages, till G-5b) when the link is a window away (IntersectionObserver) or clicked. Only a 2xx
 `text/html` answer with the marker and exactly one `section.wlx-tile-batch` is taken, parsed by `DOMParser` and its
 tiles moved in; a file already shown is dropped; any refusal (JSON), sign-in page or error stops the loading and
 leaves the link a link. The status line (`role=status`) says what was added or why it stopped; the link's click

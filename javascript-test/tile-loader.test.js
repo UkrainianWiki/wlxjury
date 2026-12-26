@@ -157,6 +157,30 @@ test("ends the list after the last batch: no link, the end said", async () => {
     await loader.start(win).load(false);
     expect(link()).toBeNull();
     expect(status()).toBe("All shown");
+    expect(document.activeElement).toBe(document.body); // the focus was elsewhere: left alone
+});
+
+test("the focus on the link as the last batch comes moves to the status line, not lost with the link", async () => {
+    const { win } = fakeWindow([response(section([3]))]);
+    const l = loader.start(win);
+    link().focus();
+    await l.load(false);
+    expect(link()).toBeNull();
+    const line = document.querySelector(".wlx-tile-status");
+    expect(document.activeElement).toBe(line);
+    expect(line.getAttribute("tabindex")).toBe("-1");
+});
+
+test("keeps the round form's cut in the address it follows", () => {
+    const { win, replaced } = fakeWindow([]);
+    win.location.search = "?n=10&cut=7&sort=rate";
+    const l = loader.start(win);
+    l.mark("2", true);
+    l.mark("1");
+    expect(replaced).toEqual([
+        "/gallery/round/7/user/12/region/all/pageid/2?n=10&cut=7&top=1#top-2",
+        "/gallery/round/7/user/12/region/all/pageid/1?n=10&cut=7#file-1",
+    ]);
 });
 
 test("on the link's click, loads instead of leaving, the first new file taking the focus", async () => {

@@ -62,8 +62,9 @@ test.describe('the Loading files menu', () => {
       await page.getByRole('group', { name: 'Loading files' }).getByRole('button', { name: label }).click();
       await expect(page.locator('#tile-loading-toggle')).toHaveAttribute('title', `Loading files: ${label}`);
     }
-    await choose('Continuous');
+    // in the try: a choice saved before a failed check is put back too, as later tests need Pages
     try {
+      await choose('Continuous');
       await body(juror);
     } finally {
       await choose('Pages');

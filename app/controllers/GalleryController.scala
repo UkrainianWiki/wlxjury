@@ -203,9 +203,13 @@ class GalleryController @Inject() (
                     val fragment =
                       if (request.getQueryString(RoundList.TopParam).contains("1")) RoundList.topFragment(pageId)
                       else RoundList.fileFragment(pageId)
+                    // the round form's cut kept, as the pager keeps it (galleryByRate), for the address the
+                    // script follows on a cut's page
+                    val cut = request.getQueryString(CutPicker.CutParam).flatMap(_.trim.toIntOption)
+                      .fold("")(n => "&" + CutPicker.CutParam + "=" + n)
                     () =>
-                      Redirect(
-                        position.fold(list.pageUrl(1))(p => list.pageUrl(Pager.pageOf(p, list.pageSize)) + fragment))
+                      Redirect(position.fold(list.pageUrl(1) + cut)(p =>
+                        list.pageUrl(Pager.pageOf(p, list.pageSize)) + cut + fragment))
                   }
                 )
               }

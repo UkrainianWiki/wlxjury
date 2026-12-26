@@ -174,7 +174,10 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         )
         (at("") must beSome(beMatching(s".*/page/1\\?[^#]*n=10[^#]*#file-$file"))) and
           (at("&top=1") must beSome(beMatching(s".*/page/1\\?[^#]*#top-$file"))) and
-          (at("&top=yes") must beSome(endWith(s"#file-$file")))
+          (at("&top=yes") must beSome(endWith(s"#file-$file"))) and
+          // the round form's cut kept, as the pager keeps it, for the address the script follows on a cut's page
+          (at("&top=1&cut=7") must beSome(beMatching(s".*/page/1\\?[^#]*&cut=7#top-$file"))) and
+          (at("&cut=x") must beSome(not(contain("cut="))))
       }
     }
 
