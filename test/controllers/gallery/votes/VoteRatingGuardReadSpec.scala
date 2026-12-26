@@ -21,6 +21,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.FixtureRows
 import testkit.ReadOnlyFixtureSpec
 
 import scala.concurrent.Future
@@ -35,6 +36,9 @@ import scala.concurrent.Future
 class VoteRatingGuardReadSpec extends ReadOnlyFixtureSpec[Fixture] {
 
   override protected def buildFixture(app: Application): Fixture = build()
+
+  override protected def fixtureRows(f: Fixture): FixtureRows.Roots =
+    f.c.rows ++ f.other.rows ++ FixtureRows.Roots(accounts = Set(f.outside.getId))
 
   "the gallery's tile vote [J-40]" should {
 

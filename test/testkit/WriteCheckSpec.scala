@@ -23,7 +23,7 @@ import scala.util.Try
   * check's own reads move no counter. The base itself, through [[ReadOnlyFixtureProbe]]: a cleanup in
   * an example refused, a schema change every later example's error, a failed build every example's
   * error with its own cause. Its examples write, beside the rows of the examples before them (the cleanup runs
-  * once per JVM, testing practices §2.1a); a probe's build cleans the tables, as the base's does.
+  * once per JVM, testing practices §2.1a); a probe's build adds its own rows, as the base's does.
   */
 class WriteCheckSpec extends AppDbSpec with SerialGroup {
   override protected def serialReason: String =
@@ -46,9 +46,10 @@ class WriteCheckSpec extends AppDbSpec with SerialGroup {
 
   private def execute(statement: SQL[Nothing, NoExtractor]): Unit = { statement.execute.apply(); () }
 
-  /** A probe of the base whose fixture is one contest. */
-  private def probe(): ReadOnlyFixtureProbe[Unit] = new ReadOnlyFixtureProbe[Unit] {
-    override protected def buildFixture(app: Application): Unit = { val _ = createContest() }
+  /** A probe of the base whose fixture is one contest, by its id. */
+  private def probe(): ReadOnlyFixtureProbe[Long] = new ReadOnlyFixtureProbe[Long] {
+    override protected def buildFixture(app: Application): Long = createContest().getId
+    override protected def fixtureRows(f: Long): FixtureRows.Roots = FixtureRows.Roots(contests = Set(f))
   }
 
   /** How often the check's own reads are measured, at most, while only the redo log moves in them. */
@@ -294,7 +295,7 @@ class WriteCheckSpec extends AppDbSpec with SerialGroup {
         val result = p.example {
           refused(SharedTestDb.truncateAll()) and refused(SharedPlayApp.truncateAll())
         }
-        (result.isSuccess must beTrue) and (ContestJuryJdbc.findAll() must haveSize(1)) and
+        (result.isSuccess must beTrue) and (ContestJuryJdbc.findById(p.current) must beSome) and
           (SharedTestDb.truncateAll() must not(throwAn[Exception]))
       }
 
@@ -316,6 +317,7 @@ class WriteCheckSpec extends AppDbSpec with SerialGroup {
       val p = new ReadOnlyFixtureProbe[Unit] {
         override protected def buildFixture(app: Application): Unit =
           throw new IllegalStateException("the build's own cause")
+        override protected def fixtureRows(f: Unit): FixtureRows.Roots = FixtureRows.Roots()
       }
       p.beforeAll()
       forall(Seq(p.example(ok), p.example(ok))) { r =>
@@ -330,4 +332,5 @@ class WriteCheckSpec extends AppDbSpec with SerialGroup {
   */
 abstract class ReadOnlyFixtureProbe[F] extends ReadOnlyFixtureSpec[F] {
   def example[R: AsResult](r: => R): Result = around(r)
+  def current: F = fixture
 }

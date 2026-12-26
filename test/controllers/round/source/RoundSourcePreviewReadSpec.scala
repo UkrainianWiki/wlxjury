@@ -6,8 +6,10 @@ import org.intracer.wmua.UploadWindow
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
+import testkit.FixtureRows
 import testkit.LogCapture
 import testkit.ReadOnlyFixtureSpec
+import testkit.SerialGroup
 import testkit.SharedWikimedia.Fakes
 
 import scala.jdk.CollectionConverters._
@@ -20,11 +22,17 @@ import scala.jdk.CollectionConverters._
   * again), for a bad upload window and as multipart; the upload dates' fields; the cut list posted from the page.
   * The examples that write, or need a round in another state, are [[RoundSourcePreviewSpec]]'s.
   */
-class RoundSourcePreviewReadSpec extends ReadOnlyFixtureSpec[RoundSourcePreviews.Previews] {
+class RoundSourcePreviewReadSpec extends ReadOnlyFixtureSpec[RoundSourcePreviews.Previews] with SerialGroup {
+  override protected def serialReason: String =
+    "captures every thread's support.event lines, which another spec's would join"
 
   import RoundSourcePreviews._
 
   override protected def buildFixture(app: Application): Previews = buildRead()
+
+  override protected def fixtureRows(f: Previews): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.contestId, f.otherContest.getId, f.retired.getId),
+      emails = Set(f.email("root")))
 
   "the source edit form, File rules' Which files of a round given out" should {
 

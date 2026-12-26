@@ -5,8 +5,10 @@
 //     (/wikipedia/commons/thumb/ on this host only) get a placeholder; a request to any other host,
 //     other wikimedia.org hosts and lookalikes included, is refused and reported, so no test
 //     depends on the network;
-//   - CSP violations (the securitypolicyviolation event, in every engine), console errors,
-//     uncaught page errors, responses of 400 or more and failed requests are reported.
+//   - CSP violations (the securitypolicyviolation event, in every engine), of the enforced policy
+//     and of the report-only one (Content-Security-Policy-Report-Only: style-src without
+//     'unsafe-inline', the own-gallery plan's G-7, which blocks nothing but fires the event too),
+//     console errors, uncaught page errors, responses of 400 or more and failed requests are reported.
 // A test that opens a 403 or 404 page on purpose says so with diagnostics.expectStatus(code),
 // which accepts that status for the page's own document only.
 //
@@ -74,6 +76,28 @@ const ALWAYS_ALLOWED = [
   /^console error: .*downloadable font: download failed .* status=2152398850 /,
 ];
 
+// WebKit and the report-only policy (style-src without 'unsafe-inline', the own-gallery plan's G-7),
+// in Playwright's WebKit build: it reports each <select>'s own inner styles as a style attribute
+// the page set (a <select> of the page, "in <select…>", and those jQuery's feature tests create
+// when it loads, at jquery.min.js), though the select looks the same with the policy enforced
+// (checked 2026-12-26); it logs each report-only style violation on the console too (the event is
+// the check), and says on every page that a report-only policy without report-to has no effect
+// (isReportOnlyNotice), though it fires the events; and it reports the <style> that Playwright puts
+// in the page for its screenshot at each test's end (which hides the caret), with no source file.
+// Chromium and Firefox report none of these, so a style attribute jQuery or a select really set,
+// or a <style> a script inserts, is still caught there.
+const WEBKIT_REPORT_ONLY = [
+  /^CSP violation: style-src-elem \(report only\) blocked inline at :\d+$/,
+  /^CSP violation: style-src-attr \(report only\) blocked inline at [^ ]*:\d+ in <select(#[^>]*)?>$/,
+  /^CSP violation: style-src-attr \(report only\) blocked inline at http:\/\/(localhost|127\.0\.0\.1):\d+\/webjars\/jquery\/[\d.]+\/jquery\.min\.js:\d+$/,
+  /^console error: \[Report Only\] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive/,
+];
+
+/** WebKit's console line for a report-only policy without report-to, read whole (the line is
+  * cut at 300 characters before it is reported, and the policy comes first). */
+const isReportOnlyNotice = (browserName, text) => browserName === 'webkit'
+  && /^The Content Security Policy '.*' was delivered in report-only mode, but does not specify a 'report-(to|uri)'; the policy will have no effect\./s.test(text);
+
 // A request the page dropped by leaving it or replacing it, not a failure of the request
 const CANCELLED = /^(net::ERR_ABORTED|NS_BINDING_ABORTED|cancelled|Load request cancelled)/i;
 
@@ -82,7 +106,7 @@ export class Diagnostics {
     this.browserName = browserName;
     this.proxied = [];
     this.problems = [];
-    this.allowed = [...ALWAYS_ALLOWED];
+    this.allowed = [...ALWAYS_ALLOWED, ...(browserName === 'webkit' ? WEBKIT_REPORT_ONLY : [])];
     this.otherHosts = [];
     this.refused = new WeakSet();
   }
@@ -146,14 +170,21 @@ function noMediaSources() {
   * route answers the requests (else the routeless context's proxy refuses other hosts). */
 async function watchPages(context, diagnostics, { routed }) {
   await context.exposeBinding('__wlxCspViolation', ({ page }, v) => {
-    diagnostics.add('CSP violation', page, `${v.directive} blocked ${v.blocked || '(inline)'} at ${v.source}:${v.line}`);
+    // "(report only)": the report-only policy's, which the page went on with
+    const reported = v.disposition === 'report' ? ' (report only)' : '';
+    diagnostics.add('CSP violation', page,
+      `${v.directive}${reported} blocked ${v.blocked || '(inline)'} at ${v.source}:${v.line}${v.element ? ` in ${v.element}` : ''}`);
   });
   await context.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (e) => {
+      // the element whose attribute or content was refused (<select#roles>), where the event names one
+      const el = e.target instanceof Element ? e.target : null;
+      const element = el ? `<${el.localName}${el.id ? `#${el.id}` : ''}>` : '';
       // eslint-disable-next-line no-underscore-dangle
       if (window.__wlxCspViolation) {
         window.__wlxCspViolation({
-          directive: e.violatedDirective, blocked: e.blockedURI, source: e.sourceFile, line: e.lineNumber,
+          directive: e.violatedDirective, disposition: e.disposition, blocked: e.blockedURI, source: e.sourceFile,
+          line: e.lineNumber, element,
         });
       }
     });
@@ -166,6 +197,7 @@ async function watchPages(context, diagnostics, { routed }) {
     if (!routed) diagnostics.proxied.push({ page, proxied });
     page.on('console', (m) => {
       if (m.type() !== 'error') return;
+      if (isReportOnlyNotice(diagnostics.browserName, m.text())) return;
       // the routeless browser: the engine's line for an upload the dead proxy refused, tied to
       // that upload by the failed resource's URL (the message's location), or, where the line
       // carries none, to a refused upload of the same page (checked after the test), never

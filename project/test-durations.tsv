@@ -580,6 +580,7 @@
 0.0	views.scripts.InlineScriptHashesSpec
 0.0	views.scripts.JsTextsSpec
 0.0	views.scripts.NoInlineScriptsSpec
+0.0	views.scripts.NoInlineStylesSpec
 0.0	views.site.AccountMenuViewSpec
 0.0	views.site.HeadingsViewSpec
 0.0	views.site.JobStatusViewSpec

@@ -12,6 +12,7 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import services.RoundLineage
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.FixtureRows
 import testkit.RoundPhaseFixtures.Who
 import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
 import views.RoundLabel
@@ -57,6 +58,8 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
     RoundMenuParityPages.Fixture(c, a, made.map { case (phase, r) => phase -> roundDao.findById(r.getId).get }.toMap,
       versions, previews, new PageLoads)
   }
+  override protected def fixtureRows(f: RoundMenuParityPages.Fixture): FixtureRows.Roots =
+    f.c.rows ++ f.a.other.rows
 
   private def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 

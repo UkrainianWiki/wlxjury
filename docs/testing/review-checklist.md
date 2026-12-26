@@ -20,6 +20,9 @@ For every change with tests, and every change that should have them. Each line p
   `newFiles`); the compiler refuses the old fixed-id helpers, so review checks what no type tells:
   literal emails, unique keys and page ids written to the database, "no such" ids below 1,000,000,
   a DAO call with an id, a whole-table statement (§1.9a).
+- [ ] A `ReadOnlyFixtureSpec`'s examples read only its fixture's rows: no list of every contest as root, no count
+  over a whole table. Beside other specs its write check and its build again see only those rows, and the guard
+  sees only a mapper's `findAll()` (§2.1b, §2.7); its `fixtureRows` names every contest it makes and every account of none.
 - [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page
   using it checks only the values it passes, not the component's rendering (§1.5).
 - [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a

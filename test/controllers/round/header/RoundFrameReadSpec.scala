@@ -24,7 +24,9 @@ import play.api.i18n.{Lang, MessagesApi}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
+import testkit.FixtureRows
 import testkit.ReadOnlyFixtureSpec
+import testkit.SerialGroup
 import views.HelpLinksCheck
 
 import java.nio.charset.StandardCharsets
@@ -37,9 +39,14 @@ import scala.jdk.CollectionConverters._
   * print rule and the statements a GET reads, for an admin and an organizer of a contest of three rounds. Its examples
   * only read: the contest is built once ([[testkit.ReadOnlyFixtureSpec]]); those that write stay in [[RoundFrameSpec]].
   */
-class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
+class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] with SerialGroup {
+  override protected def serialReason: String =
+    "sets ScalikeJDBC's JVM-wide statement listener to count a page's statements, which another spec's statements would join"
 
   override protected def buildFixture(app: Application): Three = three()
+
+  override protected def fixtureRows(f: Three): FixtureRows.Roots =
+    f.c.rows
 
   /** A page in a language (its Accept-Language). */
   private def pageIn(app: Application, user: User, path: String, lang: String): Document = {

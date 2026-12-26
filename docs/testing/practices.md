@@ -71,7 +71,7 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `testkit.AppSpec` | `PlaySpecification`, `sequential` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that needs no more of `AppDbSpec` |
 | `testkit.AppDbSpec` | `PlaySpecification` with `PlayTestDb` (`testkit.AppDbSpecBase`), `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
 | `testkit.ScopedAppDbSpec` | `AppDbSpec` without `sequential` (both on `testkit.AppDbSpecBase`), with a `parallelReason`; its `route` and `call` refused while the example's thread holds a connection (§2.4a) | a converted `AppDbSpec` spec, whose examples' rows, Commons keys and log lines are their own: its examples run at once (§2.7a) |
-| `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (one cleanup, `buildFixture` once) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
+| `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (`buildFixture` once, its roots `fixtureRows`) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
 | `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
 | `testkit.ScopedDbSpec` | `DbSpec` without `sequential` (both on `testkit.DbSpecBase`), with a `parallelReason` | a converted `DbSpec` spec, whose examples' rows are their own: its examples run at once (§2.7a) |
 | `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
@@ -497,7 +497,7 @@ go on beside a lock spec's stuck operation (`HeldRoundLock`).
   a time (the trait says `sequential`), and the spec is in the serial group (`testkit.SerialGroup`,
   §2.7; `SerialGroupSpec` fails it without the marker): its cleanup deletes the rows of any example
   beside it. So are the specs and fixtures that call `SharedTestDb.truncateAll()` themselves, and
-  `ReadOnlyFixtureSpec`'s build (§2.1b).
+  the build of a `ReadOnlyFixtureSpec` that is in the group for another reason (§2.1b).
 - **The cleanup:** `SharedTestDb.truncateAll()` (and `SharedPlayApp.truncateAll()`, the same) empties
   only the tables that have rows. The tables come from the schema (`information_schema`, read once
   after the migrations), not a hand list, so a new migration's table is cleaned without a change
@@ -531,8 +531,14 @@ every call were 11 % of a one-fork run, and the hand list had missed `vote_orpha
 writes ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12).
 
 **2.1b A spec whose examples only read builds its fixture once.** `testkit.ReadOnlyFixtureSpec[F]`
-cleans the tables once and calls the spec's `buildFixture(app)` once, before the first example
-(`beforeAll`); the examples read `fixture` and run on the shared app as it left it
+calls the spec's `buildFixture(app)` once, before the first example (`beforeAll`), beside the rows of the
+examples and specs before it, and the spec names the fixture's roots (`fixtureRows`: its contests, and the
+accounts, rounds and files of none of them, root's account by id or email; `PhaseContest.rows`), from which
+`testkit.FixtureRows` finds the rest in the database: the contests' rounds, members, files (by the contest and its
+category), series, categories, monuments, votes, sources and criteria. A spec of the base that is in the serial
+group for another reason (a capture of every thread's lines, ScalikeJDBC's listener: `GraphQLApiReadSpec`,
+`GraphQLRoundsReadSpec`, `RoundFrameReadSpec`, `RoundSourcePreviewReadSpec`) cleans the tables before each build, as
+all did before (the maintainer's `write-check-scope`, 2026-12-26, #639); the examples read `fixture` and run on the shared app as it left it
 (`readApp { app => … }`, or `readAppFaking(fakes)` for §2.6's fakes), each with the caches a cleanup resets reset
 (`SharedTestDb.resetCaches`: the id-keyed caches and the app's Wikimedia). `testDbApp` and its
 variants are a writing spec's, so there they refuse, and so does every cleanup inside an example
@@ -540,6 +546,24 @@ variants are a writing spec's, so there they refuse, and so does every cleanup i
 error, with the build's own exception. A spec that mixes reads and writes splits in two:
 `<Name>ReadSpec` with the examples that only read on the common fixture, the rest in `<Name>Spec`
 (an `AppDbSpec`).
+- **Scoped beside other specs** (the maintainer's `write-check-scope`, 2026-12-26): when the JVM runs more than one
+  spec at a time and the spec is not in the serial group, the check below reads only the fixture's rows
+  (`FixtureRows.sums`: each table's count and MD5 sum of the rows its keys reach, `FixtureRows.Predicates`; a table of
+  the schema in neither `Predicates` nor `Unscoped` fails the read) and their definitions, and no other connection's
+  transactions; a build again first deletes the old fixture's rows by its keys now and at its baseline
+  (`FixtureRows.remove`, checked empty after). One spec at a time or in the group, it is the whole server's, below,
+  and the build fails if it made a row its roots don't reach (`FixtureRows.requireComplete`: rows at or above each
+  table's next id before the build that are not the fixture's; in a table without generated ids, the rows added less
+  the fixture's, a net count, so a row of an earlier spec's its keys already reached can hide one they miss). One spec
+  at a time is CI's default run (`sbt test` and coverage, one spec in flight) and a recycled run; a dispatched CI run
+  with `specs_in_flight` above 1 gets the scoped check. What the scoped check misses, `WriteCheckScopeSpec`'s table: a
+  write to another contest's rows, to a row of no fixture's key (an account of no contest, a file of none, a category,
+  a job or a change log row of another contest, a criterion or a series that no fixture's round uses and no fixture's
+  account made), to the unscoped tables (`legacy_password_retirement`, `session_upgrade_window`), and a transaction
+  left open; CI's default run sees each. So an example reads only its fixture's rows (never root's list of every
+  contest, a count over a whole table: the reviewers check it, as only a mapper's `findAll()` is the guard's, §2.7),
+  and a fixture's roots name every contest it makes and every account of none (CI's completeness check fails the build
+  otherwise).
 - **The write check** (`testkit.WriteCheck`, before and after every example, on a connection of
   its own as root, `testkit.DbWrites`): the database's state against its baseline after the
   build. The state is every table's checksum (`CHECKSUM TABLE`; for `job` and `round_image`, whose
@@ -942,8 +966,9 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   never reach, and it holds about 50 MB after a collection;
 - **DDL and table locks:** a DDL statement waits on the metadata lock of every open transaction that read its
   table, and every later statement on that table queues behind it; DDL also commits implicitly;
-- **the whole server's state:** the commit-visibility specs and every `ReadOnlyFixtureSpec` (its write check
-  reads every table as root, `DbWrites`: the base carries the marker for its specs, §2.1b);
+- **the whole server's state:** the commit-visibility specs (a `ReadOnlyFixtureSpec`'s write check reads every table
+  as root only when the JVM runs one spec at a time, and beside others the fixture's rows, §2.1b: the base is one of
+  the guard's shared bases, and its specs carry the marker only for a reason of their own);
 - **the JVM's shared state:** a spec that swaps the default pool (`SharedTestDb.reregisterDefault`,
   `ConnectionPool.singleton`) or builds or stops a Play app of its own (`running(app)`, a `GuiceApplicationBuilder`,
   `testDbAppWith`, `testDbApp` with a config map, `OwnDbApp`, `ProductionFilters.withApp` / `OwnApp`): an app's
@@ -1091,7 +1116,7 @@ statements; an object's constants and initializer are not). The scan follows the
 statically: a call through an interface (a repository trait) or dispatched to an override isn't followed, so a
 spec off the database calls no app service that reaches the database, and its reviewers check that. The hit
 names why the spec is on the database. Its self-tests: facilities found in named real specs (a lock spec, a DDL spec, a
-`ReadOnlyFixtureSpec` through its base, a fixture object's cleanup, a capture of every thread, a statement listener,
+`WriteCheckSpec`'s root reads, a `ReadOnlyFixtureSpec` with none (its base shared), a fixture object's cleanup, a capture of every thread, a statement listener,
 a reset of logback, the form parser's permits, and specs on the scoped captures alone not flagged) and every facility in some spec; the
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
 an object or a class made, the shared app and DDL text without a database not flagged, threads without a
@@ -2163,12 +2188,19 @@ only when asked for. The specs, one by one: [browser-tests.md](browser-tests.md)
 **10.2 Every page passes** (`lib/fixtures.js`, for every context of every test). Images and
 videos from `upload.wikimedia.org` and this host's `/wikipedia/commons/thumb/` get a placeholder
 PNG; a request to any other host, lookalikes included, is refused and fails the test. A CSP
-violation, a console error, an uncaught page error, a response of 400 or more or a failed request
+violation (of the enforced policy, or of the report-only one, "(report only)": the own-gallery
+plan's G-7), a console error, an uncaught page error, a response of 400 or more or a failed request
 fails it, listed by page (a request the page cancelled by leaving, or the guard refused, is
 reported as such). A test that opens a 403 or 404 page on purpose says so with
 `diagnostics.expectStatus(403)`, for the page's own document only. The only other allowances:
-Firefox's console line for a font download a navigation cancelled, and U22's page error in the
-two tests that leave a gallery by a POST, in Firefox only. The route doesn't see WebSockets; the
+Firefox's console line for a font download a navigation cancelled, U22's page error in the
+two tests that leave a gallery by a POST, in Firefox only, and, in WebKit only, what it reports of
+the report-only policy that isn't the page's: each `<select>`'s own inner styles as a style
+attribute (a select of the page, and those jQuery's feature tests create), its console line for
+each report-only style violation (the event is the check), its notice that a report-only
+policy without `report-to` has no effect, and the `<style>` Playwright puts in the page for its
+screenshot at each test's end (`WEBKIT_REPORT_ONLY`, `isReportOnlyNotice`; Chromium and Firefox
+report none of them). The route doesn't see WebSockets; the
 `websocket` event reports one to another host. In local WebKit runs on Windows an init script
 (`noMediaSources`) removes the pages' media sources (the original URL stays in `data-wlx-src`).
 *Why:* WebKit's media player there fetches from Commons past the routes, and a webm keeps the

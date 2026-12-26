@@ -10,15 +10,17 @@ import scala.annotation.tailrec
 import scala.util.Try
 
 /** The base of a spec through the shared Play app whose examples only read (testing practices
-  * §2.1b): the tables cleaned once and the fixture (`F`) built once, before the first example
-  * ([[buildFixture]]), instead of a cleanup and a build in each. The examples run on the shared app
-  * as the fixture left it ([[readApp]]), each with the caches a cleanup resets reset
-  * (`SharedTestDb.resetCaches`), and read the fixture as [[fixture]].
+  * §2.1b): the fixture (`F`) built once, before the first example ([[buildFixture]]), beside the rows of other
+  * examples and specs, instead of a build in each. The examples run on the shared app as the fixture left it
+  * ([[readApp]]), each with the caches a cleanup resets reset (`SharedTestDb.resetCaches`), and read the fixture as
+  * [[fixture]]. The spec names the fixture's roots ([[fixtureRows]]), from which its rows follow ([[FixtureRows]]).
   *
   * Each example runs under the [[WriteCheck]]: a table whose rows or definition differ from the
   * fixture's after the example (a row written, a `TRUNCATE`, an `ALTER`, by the app's request, the
-  * test's own code or a thread left running) fails it, naming the tables, and the fixture is built
-  * again before the next example, so that a writing example fails alone. An example that writes
+  * test's own code or a thread left running) fails it, naming the tables, and the fixture's rows are deleted and it
+  * is built again before the next example, so that a writing example fails alone. Alone in the JVM (one spec in
+  * flight, as on CI) the check reads every table, and the build fails if it made a row its roots don't reach; beside
+  * other specs it reads only the fixture's rows, so its specs are not in the serial group. An example that writes
   * belongs in an [[AppDbSpec]]: a spec that mixes the two splits in
   * two. Page GETs write nothing (the contest switch and `last_seen` are the cookie); a Bearer request
   * (`api_token.last_used_at`) or an OAuth sign-in writes.
@@ -27,23 +29,36 @@ import scala.util.Try
   * an example (`SharedTestDb.truncateAll`): it ends in `SharedTestDb.refusingCleanups`'s error. A failed build is every example's error, with its
   * own cause.
   */
-abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with AroundEach with SerialGroup {
+abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with AroundEach {
 
-  /** Each of its specs: the write check reads the whole server's state as root ([[DbWrites]]), so another spec's
-    * write beside it would fail its example (testing practices §2.7).
-    */
-  override protected def serialReason: String =
-    "its write check reads the whole server's state as root, which another spec's write would change"
-
-  /** The spec's fixture, built once after the cleanup, with the shared app. */
+  /** The spec's fixture, built with the shared app, once, and again after an example wrote. */
   protected def buildFixture(app: Application): F
 
+  /** The fixture's roots ([[FixtureRows.Roots]]): its contests, and the accounts, rounds and files of none of them.
+    * The rest of its rows follows from them; alone in the JVM the build fails if it made a row they don't reach.
+    */
+  protected def fixtureRows(fixture: F): FixtureRows.Roots
+
   @volatile private var built: Option[F] = None
+
+  /** The keys of [[built]]'s rows, for the scoped check and for its removal. */
+  @volatile private var keys: Option[FixtureRows.Keys] = None
 
   /** Why the last build failed, if it did: each example's error until a build succeeds. */
   @volatile private var buildError: Option[Throwable] = None
 
-  private val check = new WriteCheck(() => setUp())
+  /** A spec of the serial group for another reason (a capture of every thread's lines, ScalikeJDBC's listener) runs
+    * alone: it keeps the cleanup before each build and the whole server's check, as before.
+    */
+  private val alone = this.isInstanceOf[SerialGroup]
+
+  /** Whether the JVM runs one spec at a time ([[ReadOnlyFixtureSpec.oneInFlight]]); a probe of the base sets it. */
+  protected def oneSpecInFlight: Boolean = ReadOnlyFixtureSpec.oneInFlight
+
+  /** Whether the write check reads the whole server's state: alone, or when the JVM runs one spec at a time. */
+  private def whole = alone || oneSpecInFlight
+
+  private val check = new WriteCheck(() => setUp(), () => if (whole) None else keys)
 
   /** The fixture [[buildFixture]] built. */
   protected final def fixture: F =
@@ -51,13 +66,24 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
 
   override def beforeAll(): Unit = { val _ = setUp() }
 
-  /** The cleanup, the build and the write check's baseline; the error that stopped them, if one did. */
+  /** The build (after the last build's rows removed: a build again) and the write check's baseline; the error that
+    * stopped them, if one did.
+    */
   private def setUp(): Option[Throwable] = {
+    val last = built
+    val lastKeys = keys
     built = None
+    keys = None
     buildError = Try {
       SharedPlayApp.init()
-      SharedPlayApp.truncateAll()
-      built = Some(buildFixture(SharedPlayApp.app))
+      // the last build's keys too: an example may have cut a row off them (a membership deleted)
+      if (alone) SharedPlayApp.truncateAll() else last.foreach(f => FixtureRows.remove(fixtureRows(f), lastKeys))
+      val census = Option.when(whole)(FixtureRows.census())
+      val f = buildFixture(SharedPlayApp.app)
+      val k = FixtureRows.keys(fixtureRows(f))
+      census.foreach(FixtureRows.requireComplete(_, k))
+      built = Some(f)
+      keys = Some(k)
       check.reset()
     }.failed.toOption
     buildError
@@ -101,12 +127,18 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
 
 private[testkit] object ReadOnlyFixtureSpec {
 
+  /** Whether this JVM runs one spec at a time (CI's runs, a recycled one), so that nothing but the spec writes: the
+    * write check then reads the whole server's state; beside other specs, only the fixture's rows ([[FixtureRows]]).
+    */
+  def oneInFlight: Boolean = SpecGate.jvm.inFlight == 1
+
   /** An example's error when the fixture's build failed: the build's own exception and message. */
   def buildFailed(e: Throwable): Result = Error(s"the fixture's build failed: $e", e)
 }
 
 /** [[ReadOnlyFixtureSpec]]'s write check: the database's state ([[DbWrites.State]], the tables'
-  * checksums and definitions) after each example against its baseline, taken after the fixture's
+  * checksums and definitions; with `scope`, the checksums of the fixture's rows alone, [[FixtureRows]], and no
+  * other connection's transactions) after each example against its baseline, taken after the fixture's
   * build, and before each example, for a write between two (a thread left running). A table that
   * differs fails the example, naming it, and so does a transaction of another connection left open
   * with rows written ([[DbWrites.openWrites]], waited for a moment first; `INNODB_TRX`'s cache, so
@@ -119,7 +151,7 @@ private[testkit] object ReadOnlyFixtureSpec {
   * after a definition changed or a table came or went, no rebuild runs and every remaining example
   * is an error naming the change and the example that made it.
   */
-final class WriteCheck(rebuild: () => Option[Throwable]) {
+final class WriteCheck(rebuild: () => Option[Throwable], scope: () => Option[FixtureRows.Keys] = () => None) {
   import WriteCheck._
 
   @volatile private var base: DbWrites.State = _
@@ -131,7 +163,30 @@ final class WriteCheck(rebuild: () => Option[Throwable]) {
     * after the state is read. Taken again while either holds, up to [[Tries]] times, then refused
     * (the build's error, every example's).
     */
-  def reset(): Unit = {
+  def reset(): Unit = scope() match {
+    case Some(k) => resetScoped(k)
+    case None    => resetWhole()
+  }
+
+  /** [[reset]] beside other specs, whose writes move the counters and whose transactions are open: the fixture's rows
+    * the same in two reads in a row, and the counters' baseline read before the second, so that a commit after it
+    * opens the next check's gate.
+    */
+  private def resetScoped(k: FixtureRows.Keys): Unit = {
+    @tailrec def take(left: Int, last: DbWrites.State): Unit = {
+      // the counters before the state: a commit between the two then moves them past the baseline, opening the gate
+      val c = DbWrites.counters()
+      val s = DbWrites.state(scope = Some(k))
+      if (s == last) { base = s; counters = c }
+      else if (left > 1) { Thread.sleep(PauseMs); take(left - 1, s) }
+      else throw new IllegalStateException(
+        "the fixture's rows were still written while the write check took its baseline after the fixture's build " +
+          s"(tables changed: ${s.changedSince(last).mkString(", ")}): something the build started still writes")
+    }
+    take(Tries, DbWrites.state(scope = Some(k)))
+  }
+
+  private def resetWhole(): Unit = {
     @tailrec def take(left: Int): Unit = {
       val c0 = DbWrites.counters()
       val open = DbWrites.openWrites(fresh = true)
@@ -186,11 +241,22 @@ final class WriteCheck(rebuild: () => Option[Throwable]) {
       val o = DbWrites.openWrites(fresh = false)
       if (o.isEmpty || left <= 1) o else { Thread.sleep(PauseMs); open(left - 1) }
     }
-    val left = open(Tries)
+    val keys = scope()
+    // beside other specs, their transactions are open too: a scoped check doesn't read them
+    val left = if (keys.isEmpty) open(Tries) else Nil
     val now = DbWrites.counters()
     val moved = now - counters
     counters = now
-    val state = Option.when(!moved.isZero)(DbWrites.state(Option.when(moved.ddl == 0)(base)))
+    // a scoped read of a table an example renamed or dropped fails: the schema changed all the same
+    val state =
+      try Option.when(!moved.isZero)(DbWrites.state(Option.when(moved.ddl == 0)(base), keys))
+      catch {
+        case e: Exception if moved.ddl != 0 =>
+          broken = Some(s"example $examples of this spec (in the order run) changed the schema $when: its fixture's " +
+            s"rows could not be read ($e): a ReadOnlyFixtureSpec rebuilds rows, not a schema, so its remaining " +
+            "examples don't run; that example goes to a spec that cleans per example (testing practices §2.1b)")
+          throw e
+      }
     val tables = state.fold(Seq.empty[String])(_.changedSince(base))
     val schema = state.exists(_.definitions != base.definitions)
     val found = Option.when(tables.nonEmpty)(s"tables changed: ${tables.mkString(", ")}; $moved").toSeq ++

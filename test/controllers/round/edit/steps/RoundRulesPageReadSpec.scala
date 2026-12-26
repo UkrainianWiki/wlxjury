@@ -9,6 +9,7 @@ import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.FakeRequest
+import testkit.FixtureRows
 import testkit.RoundPhaseFixtures.Who
 import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
 import views.RoundLabel
@@ -42,6 +43,8 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
     }
     RoundRulesPages.Fixture(c, a, rounds, new PageLoads)
   }
+  override protected def fixtureRows(f: RoundRulesPages.Fixture): FixtureRows.Roots =
+    f.c.rows ++ f.a.other.rows
 
   private def get(app: Application, who: Who, path: String): Future[Result] = {
     val base = FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en")
