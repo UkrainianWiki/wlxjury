@@ -373,7 +373,9 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           .map(path => get(app, path, Some(c.root), elsewhere.id))
         forall(results)(result =>
           (status(result) === OK) and (cookies(result).toSeq must beEmpty) and
-            (header(SET_COOKIE, result) must beNone)) and
+            (header(SET_COOKIE, result) must beNone) and
+            // a session's cookie is the result's new session until the server bakes it in
+            (await(result).newSession must beNone)) and
           (User.findById(c.root.getId) === before)
       }
     }
