@@ -71,7 +71,7 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val firstStored = stored(juror)
         val second = status(choose(app, Some(juror), c.id, Seq("loading" -> "pages")))
         (firstStatus === SEE_OTHER) and (redirectLocation(first) === Some(back)) and
-          (firstStored === Some("continuous")) and (stored(other) === Some("pages")) and
+          (firstStored === Some("continuous")) and (stored(other) must beNone) and
           (second === SEE_OTHER) and (stored(juror) === Some("pages"))
       }
     }
@@ -90,6 +90,7 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       withCsrfApp { app =>
         val c = phaseContest()
         val juror = c.jurors.head
+        // each answered, and the account's value read after each: still none
         val results = Seq(
           Seq("loading" -> "Continuous"),
           Seq("loading" -> "continuous "),
@@ -97,12 +98,15 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           Seq("loading" -> ""),
           Seq("loading" -> "pages'; --"),
           Seq.empty
-        ).map(fields => status(choose(app, Some(juror), c.id, fields)))
+        ).map { fields =>
+          val answer = status(choose(app, Some(juror), c.id, fields))
+          (answer, stored(juror))
+        }
         val external = choose(app, Some(juror), c.id,
           Seq("loading" -> "continuous", "returnTo" -> "https://example.org/gallery"))
         val externalBack = redirectLocation(external)
-        (results === results.map(_ => SEE_OTHER)) and (externalBack === Some("/")) and
-          (stored(juror) === Some("continuous")) and (stored(c.jurors(1)) === Some("pages"))
+        (results === results.map(_ => (SEE_OTHER, None))) and (externalBack === Some("/")) and
+          (stored(juror) === Some("continuous")) and (stored(c.jurors(1)) must beNone)
       }
     }
 
@@ -113,7 +117,7 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val fields = Seq("loading" -> "continuous")
         val missing = status(choose(app, Some(juror), c.id, fields, csrf = _ => None))
         val forged = status(choose(app, Some(juror), c.id, fields, csrf = _ => Some("forged")))
-        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (stored(juror) === Some("pages"))
+        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (stored(juror) must beNone)
       }
     }
 
@@ -123,7 +127,7 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val result = choose(app, None, c.id, Seq("loading" -> "continuous"))
         // the page builder's answer to a signed-out form: to the sign-in page
         (status(result) === SEE_OTHER) and (redirectLocation(result).exists(_.startsWith("/auth")) must beTrue) and
-          forall(c.jurors :+ c.admin)(u => stored(u) === Some("pages"))
+          forall(c.jurors :+ c.admin)(u => stored(u) must beNone)
       }
     }
 
@@ -134,12 +138,12 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val result = status(
           route(app, FakeRequest(GET, "/tile-loading?loading=continuous").signedInAs(juror, Some(c.id))).get
         )
-        (result === NOT_FOUND) and (stored(juror) === Some("pages"))
+        (result === NOT_FOUND) and (stored(juror) must beNone)
       }
     }
   }
 
-  "a tile gallery's Loading files menu" should {
+  "a tile gallery's Loading files menu [J-41]" should {
 
     "show Pages until the account chooses, then its choice, on the gallery and by-rate lists, posting back here" in {
       testDbApp { app =>

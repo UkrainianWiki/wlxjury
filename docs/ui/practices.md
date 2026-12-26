@@ -212,7 +212,7 @@ in the pager's group, before the pager: in the top bar, and on Matching files in
 the comments report or a tab without tiles. It is the Appearance menu's pattern: a Bootstrap dropdown holding one form,
 a CSRF POST to `/tile-loading` with a submit button per choice (`pages`, the default, or `continuous`), the current one
 `aria-current`, coming back to the page's own GET address (`returnTo`, a local path only). The choice is the account's
-(`users.tile_loading`, V129; `controllers.TileLoading`), so it follows the person to another browser; no browser
+(`users.tile_loading`, V129, NULL until chosen; `controllers.TileLoading`), so it follows the person to another browser; no browser
 storage. *Why:* one control in one place on every gallery, and the choice not lost on a new device (the own-gallery
 plan §3.6, Q20).
 
