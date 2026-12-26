@@ -237,7 +237,20 @@ account: filtered by a word of the example's own, the unfiltered totals to a sma
 - **`write-check-scope`:** scope `ReadOnlyFixtureSpec`'s write check to the fixture's own rows (its contests, rounds,
   accounts and files) so that its 13 specs run beside others, at the cost that a write by the spec to another
   contest's rows is no longer seen. Recommended: a spike first; the 13 specs are 48.7 s, the largest group, and
-  `RoundMenuParitySpec` (16.8 s) is the longest serial spec but one.
+  `RoundMenuParitySpec` (16.8 s) is the longest serial spec but one. **Spike 2026-12-26 in #639** (a draft, the decision
+  left to the maintainer): each spec names its fixture's roots (`fixtureRows`: its contests, root and other accounts of
+  no contest), `testkit.FixtureRows` reads 37 of the 40 tables by their keys (three `Unscoped`: Flyway's history, the
+  legacy password retirement, the session upgrade window); beside other specs the check reads those rows only, and a
+  build again deletes them instead of emptying the tables; one spec at a time (CI) the check stays the whole server's
+  and the build fails if it made a row its roots miss (it found the phase contests' files, in their category, and root
+  accounts). `WriteCheckScopeSpec`'s table: the scoped check catches 8 writes to the fixture's rows (one in another contest) and a DDL, and
+  misses 11 (another contest's rows; an account, a file, a category, a job, a criterion of no fixture key; an unscoped
+  table; a transaction left open), all caught by the whole check on CI. 9 of the 13 specs leave the group (40.2 s of the
+  file); `GraphQLApiReadSpec`, `GraphQLRoundsReadSpec`, `RoundFrameReadSpec` and `RoundSourcePreviewReadSpec` (8.5 s)
+  stay for an every-thread capture or ScalikeJDBC's listener. The eight packages at 4 in flight twice (once shuffled),
+  1932 examples passing; one fork alternated, master 262–317 s, the branch 180–335 s on a shared host (noise over the
+  effect), the nine specs 29.0–30.8 s alone, 27.5–45.1 s beside others. 23 files. Recommended there: scope it this way
+  (scoped beside others, whole on CI).
 - **`threads-allow`:** let a spec on the database start threads beside others when they touch only its example's
   rows, listed in `SerialGroupSpec` with a reason, the reviewers checking it. Recommended: yes, as `Beside` was.
   **Decided 2026-12-25 by the maintainer: yes.**
