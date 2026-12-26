@@ -14,10 +14,10 @@ import scala.jdk.CollectionConverters._
 /** The production content security policy (conf/application.conf's `play.filters.csp`, as Play's
   * CSPFilter builds the header; the tests' own config runs without one): scripts from this host
   * and the inline ones by hash (InlineScriptHashesSpec), never 'unsafe-inline' or 'unsafe-eval';
-  * styles from this host and inline for one more release (the own-gallery plan's G-7: no template renders a
-  * style attribute since its step 1, and the same policy without 'unsafe-inline' is sent as
-  * `Content-Security-Policy-Report-Only`, `modules.CspReportOnlyFilter`); fonts from this host only, and images also as data: URIs,
-  * which Bootstrap 5's and Tom Select's CSS use for select arrows, checkbox ticks and btn-close;
+  * styles from this host and inline for one more release (the own-gallery plan's G-7: no template
+  * renders a style attribute since its step 1, and the same policy without 'unsafe-inline' is sent
+  * as `Content-Security-Policy-Report-Only`, `modules.CspReportOnlyFilter`); fonts from this host
+  * only, and images also as data: URIs, which Bootstrap 5's and Tom Select's CSS use for select arrows, checkbox ticks and btn-close;
   * requests to this host and the Commons API, for the category fields' suggestions; no
   * plugins, no `<base>` elsewhere, forms to this host only, and no framing.
   */

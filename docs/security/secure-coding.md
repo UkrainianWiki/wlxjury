@@ -185,7 +185,11 @@ browser tests fail on its `securitypolicyviolation` events, and a browser's cons
 **Guards.** `views.scripts.NoInlineScriptsSpec`, `views.scripts.InlineScriptHashesSpec`,
 `views.scripts.ContentSecurityPolicySpec` (exact directive set, no wider than before S7; the
 report-only policy is the enforced one with `style-src 'self'` and that hash), `views.scripts.NoInlineStylesSpec`
-(rendered pages carry no `style` attribute or element), `security.output.SecurityHeadersSpec` (both
+(every template's source, Twirl comments left out, has no `style` attribute, `<style>` element or
+helper `style` argument; the layout, the large views and the pager, rendered, carry none), the
+scripts' lint (`javascript-test/eslint.config.mjs`: no `setAttribute('style', …)`, `.attr('style', …)`,
+`<style>` made by a script or jQuery `.toggle()`/`.show()`/`.hide()` in `public/javascripts`, with
+its self-test), `security.output.SecurityHeadersSpec` (both
 headers on real responses, Swagger UI's included), `ProductionConfigSpec` (production.conf changes
 none of it), the browser tests' `securitypolicyviolation` listener (`browser-test/lib/fixtures.js`,
 every page of every test, both policies; `guards.spec.js` proves it sees a report-only violation).

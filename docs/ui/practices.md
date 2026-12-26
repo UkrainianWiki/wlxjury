@@ -538,6 +538,7 @@ and their tests stay until G-6 removes them.
 | 1.2 messages in all four files, same placeholders | `views.texts.MessagesCompletenessSpec` | enforced |
 | 1.1 script texts escaped | `views.scripts.JsTextsSpec` | enforced |
 | 2.1 no inline scripts, hashes, CSP | `views.scripts.NoInlineScriptsSpec`, `InlineScriptHashesSpec`, `ContentSecurityPolicySpec`, `security.output.SecurityHeadersSpec` | enforced |
+| 2.1 no inline styles | `views.scripts.NoInlineStylesSpec` (every template's source, and rendered pages), the scripts' lint (`no-restricted-syntax` in `javascript-test/eslint.config.mjs`: style attributes, `<style>`, jQuery `.toggle()`/`.show()`/`.hide()`), the browser tests' report-only listener | enforced; the policy itself reported only until G-7 step 3 |
 | 2.1 frameworks from this host | `views.site.LayoutSpec` | enforced |
 | 2.2 raw HTML sinks listed | `security.output.RawHtmlSinksSpec` | enforced |
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |

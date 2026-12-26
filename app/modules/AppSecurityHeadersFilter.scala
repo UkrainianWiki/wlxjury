@@ -53,8 +53,8 @@ object AppSecurityHeadersFilter {
   * report-only policy's [[CspReportOnlyFilter]]), each only if `play.filters.enabled` has it, from
   * the same configuration and the same code, for a response made outside the filters: Play's
   * server calls the error handler's `onServerError` for an exception that leaves the filters, and
-  * `onClientError` for a request it can't route at all (`ErrorHandler`). On a response that then passes the filters they set the same values
-  * again.
+  * `onClientError` for a request it can't route at all (`ErrorHandler`). On a response that then
+  * passes the filters they set the same values again.
   */
 final class ResponseSecurityHeaders(configuration: Configuration) {
 
