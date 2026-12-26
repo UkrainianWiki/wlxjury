@@ -1310,7 +1310,7 @@ once, whose walks take 10 s and more: its text printer's clock starts at the fir
 first examples have run (specs2's `TextPrinter`, `SimpleTimer.timerFold`). The JUnit report's `time` is the sum of
 the examples' times (462 s for the same spec, its examples waiting on one lazy value). With one spec in flight, a
 spec's wall time is its report's `timestamp` (when it ended, to the second) less the previous spec's, and a fast app
-spec whose name sorts first (`testOnly` ran them by name) marks the start (#NNN's figures).
+spec whose name sorts first (`testOnly` ran them by name) marks the start (#638's figures).
 
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
