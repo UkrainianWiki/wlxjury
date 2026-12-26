@@ -1,0 +1,9 @@
+{
+  "name": "wlxjury-windowing-spike",
+  "private": true,
+  "type": "module",
+  "description": "The own-gallery plan's G-5b spike only (docs/plans/2026-11-19-own-gallery-tiles.md): the windowing library tried, never served by the app",
+  "dependencies": {
+    "@tanstack/virtual-core": "3.22.2"
+  }
+}
