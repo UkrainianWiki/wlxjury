@@ -84,6 +84,7 @@ function fakeWindow(answers, { type = "navigate", hash = "" } = {}) {
         getComputedStyle: () => ({ scrollPaddingTop: "0px" }),
         addEventListener: jest.fn(),
         setTimeout: (f) => f(),
+        clearTimeout: () => {},
     };
     return { win, fetched, observers, replaced };
 }
@@ -124,6 +125,14 @@ test("reads the next batch near the window, sends it as a script, goes on to the
     expect(link().getAttribute("href")).toBe("/gallery/page/3");
     expect(status()).toBe("2 more");
     expect(document.querySelector(".pager-range").textContent).toBe("1–4 of 6");
+});
+
+test("loads nothing by itself while the link has the keyboard's focus", () => {
+    const { win, fetched, observers } = fakeWindow([response(section([3], 3))]);
+    loader.start(win);
+    link().focus();
+    observers[0].callback([{ isIntersecting: true }]);
+    expect(fetched).toHaveLength(0);
 });
 
 test("ends the list after the last batch: no link, the end said", async () => {
@@ -185,6 +194,21 @@ test("keeps the address at the file a tile's click opens, and at the file at the
     expect(replaced).toHaveLength(1); // the address already there
     tiles[1].getBoundingClientRect = () => ({ bottom: -1 });
     expect(loader.firstBelow(tiles, 0)).toBe(-1);
+});
+
+test("keeps the address at the file clicked, the scroll's following held", () => {
+    const { win, replaced } = fakeWindow([]);
+    const l = loader.start(win);
+    const tiles = document.querySelectorAll(".wlx-tile");
+    tiles[0].getBoundingClientRect = () => ({ bottom: 100 });
+    tiles[1].getBoundingClientRect = () => ({ bottom: 200 });
+    document.querySelector('[data-page-id="2"] .wlx-tile-link')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    const scroll = win.addEventListener.mock.calls.find(([type]) => type === "scroll")[1];
+    scroll();
+    expect(replaced).toEqual(["/gallery/round/7/user/12/region/all/pageid/2?n=10#file-2"]);
+    l.follow(); // called by itself it still follows: the hold is the scroll listener's
+    expect(replaced).toHaveLength(2);
 });
 
 test("announces each batch added, for file-anchor.js", async () => {

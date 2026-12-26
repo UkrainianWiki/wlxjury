@@ -16,7 +16,8 @@
 // document (the `wlx-files-added` event), so that file-anchor.js can scroll to the address's file once it is there.
 //
 // The status line (role=status) says what was added, or that the list ends or could not go on; a batch added by the
-// link's click takes the keyboard's focus to its first file. The pager's range in the navbar follows the files
+// link's click (or Enter) takes the keyboard's focus to its first file, and while the link has the focus nothing
+// loads by itself, so that Tab can pass it. The pager's range in the navbar follows the files
 // added. The address follows the file at the top of the window. The window's batch size is stored for the next pages
 // (the wlx-tiles cookie, TileBatch.CookieName).
 (function () {
@@ -218,19 +219,31 @@
         self.load(true);
       });
       if ('IntersectionObserver' in win) {
+        // not while the link has the keyboard's focus (Tab reached it, which scrolls it into view): Enter loads, and
+        // Tab goes on past it, to the footer
         observer = new win.IntersectionObserver(function (entries) {
+          if (doc.activeElement === link) return;
           if (entries.some(function (entry) { return entry.isIntersecting; })) self.load(false);
         }, { rootMargin: '0px 0px 100% 0px' });
         observer.observe(link);
       }
     }
 
-    // a tile's large view opened by a plain click: the address at its file first, for Back
-    onTileClick(list, function (pageId) { self.mark(pageId); });
-
+    // a tile's large view opened by a plain click: the address at its file first, for Back, and kept there, the
+    // following of the scroll held (a scroll's pending follow would put the top file back) until the page is shown
+    // again from the browser's cache
     var pending = null;
+    var held = false;
+    onTileClick(list, function (pageId) {
+      held = true;
+      if (pending !== null) win.clearTimeout(pending);
+      pending = null;
+      self.mark(pageId);
+    });
+    win.addEventListener('pageshow', function (e) { if (e.persisted) held = false; });
+
     win.addEventListener('scroll', function () {
-      if (pending !== null) return;
+      if (held || pending !== null) return;
       pending = win.setTimeout(function () {
         pending = null;
         self.follow();

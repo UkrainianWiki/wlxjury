@@ -76,16 +76,23 @@ test.describe('the Loading files menu', () => {
   test('loads the next files as the list\'s end comes near, each once, the pager and the status line following', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
     allowFirefoxLeavingGallery(diagnostics, browserName);
     await continuously(page, fixture, async (juror) => {
-      await page.goto(`/gallery/round/${fixture.roundBinaryId}/user/${juror.id}/page/1?n=10`);
-      await expect(page.locator('.wlx-tiles .wlx-tile')).toHaveCount(10);
-      await expect(page.locator('a.wlx-tile-next')).toHaveCount(1);
-      await page.locator('a.wlx-tile-next').scrollIntoViewIfNeeded();
+      const path = `/gallery/round/${fixture.roundBinaryId}/user/${juror.id}/page/1?n=10`;
+      // the page itself is a batch of ten, with the link to the next ones
+      const html = await (await page.request.get(path)).text();
+      expect(html.match(/class="wlx-tile [^"]*" data-page-id=/g)).toHaveLength(10);
+      expect(html).toContain('class="wlx-tile-next');
+      // in a window taller than ten tiles, the next batches come by themselves, until the link is a window away
+      await page.goto(path);
       await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(10);
+      await page.locator('a.wlx-tile-next').scrollIntoViewIfNeeded();
+      await expect(page.locator('.wlx-tile-status')).toHaveText(/10 more files shown/);
       const ids = await tileIds(page);
       expect(ids.length).toBeGreaterThanOrEqual(20);
       expect(new Set(ids).size, 'no file twice').toBe(ids.length);
-      await expect(page.locator('.wlx-tile-status')).toHaveText(/10 more files shown/);
-      await expect(page.locator('#pagenav .pager-range')).toHaveText(new RegExp(`^1–${ids.length} of `));
+      // the pager's range and the tiles read at once: a batch may come in between two reads
+      const [range, shown] = await page.evaluate(() => [document.querySelector('#pagenav .pager-range').textContent,
+        document.querySelectorAll('.wlx-tiles .wlx-tile[data-page-id]').length]);
+      expect(range).toMatch(new RegExp(`^1–${shown} of `));
       // the loaded tiles' images load too, lazily, and none is marked failed
       await expect(page.locator('.wlx-tile-link.wlx-thumb-failed')).toHaveCount(0);
     });
@@ -96,17 +103,22 @@ test.describe('the Loading files menu', () => {
     await continuously(page, fixture, async (juror) => {
       // a batch as large as the window's at most, so that the link is not in view at once (no load by itself)
       await page.setViewportSize({ width: 1280, height: 400 });
-      await page.goto(`/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/1?n=40`);
-      await expect(page.locator('.wlx-tiles .wlx-tile')).toHaveCount(40);
+      const batches = [];
+      page.on('request', (r) => { if (new URL(r.url()).pathname.endsWith('/tiles')) batches.push(r.url()); });
+      await page.goto(`/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/1?n=80`);
+      await expect(page.locator('.wlx-tiles .wlx-tile')).toHaveCount(80);
       const next = page.locator('a.wlx-tile-next');
       await next.focus();
+      // focused (and so scrolled into view), the link loads nothing by itself: two frames for the observer's report
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      expect(batches, 'no batch read while the link has the focus').toEqual([]);
       await page.keyboard.press('Enter');
-      await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(40);
+      await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(80);
       const focused = await page.evaluate(() => document.activeElement.closest('.wlx-tile')?.dataset.pageId);
       const ids = await tileIds(page);
-      expect(focused).toBe(ids[40]);
+      expect(focused).toBe(ids[80]);
       // the juror's stars on the added tiles too (tile-votes.js addListStars)
-      const added = page.locator(`.wlx-tile[data-page-id="${ids[40]}"] .wlx-byrate-stars`);
+      const added = page.locator(`.wlx-tile[data-page-id="${ids[80]}"] .wlx-byrate-stars`);
       await expect(added.locator('img, i, span').first()).toBeVisible();
     });
   });
