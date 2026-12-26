@@ -586,11 +586,6 @@
     }
 }
 
-@* Pages or Continuous (snippets/tileLoadingMenu, the own-gallery plan §3.6), in the pager's group before the pager, as
-   the contest's files and Matching files have it: on a page of a round's tile gallery, its gallery or a by-rate list;
-   not on its file list or comments report, nor on a page without the list (the round's statistics) *@
-@tileLoading = {@if(user != null && list.exists(_.view.tiled)) {@snippets.tileLoadingMenu(user)}}
-
 @* The order group: how the files are shown (the order; the organisers' view menu) *@
 @orderGroup = {
     @if(user != null) {
@@ -653,7 +648,7 @@
    sign-in pages, a signed-out error: their theme switch and wordmark are the page's own) no bar
    at all, not an empty landmark under a lone border *@
 @defining(filterGroup) { filterItems =>
-@defining(play.twirl.api.HtmlFormat.fill(List(tileLoading, pager))) { pagerItems =>
+@defining(pager) { pagerItems =>
 @defining(orderGroup) { orderItems =>
 @defining(pagesInline && !nonEmpty(filterItems) && !nonEmpty(orderItems) && !nonEmpty(pagerItems)) { inline =>
 @defining(pageLinks(inline)) { links =>

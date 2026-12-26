@@ -22,8 +22,11 @@
        a binary round's list of them: the shared tile's options *@
     @options = @{ views.TileOptions.byRate(user, list) }
     @starsRound = @{ options.stars }
+    @* Pages or Continuous (snippets/tileLoadingMenu, the own-gallery plan §3.6) in the pager's group, before the pager;
+       not on a list with no files, where there is nothing to load *@
+    @loading = @{ if (files.isEmpty) play.twirl.api.HtmlFormat.empty else snippets.tileLoadingMenu(user) }
 
-    @main("byrate", user, list.asUserId, Some(list.round), rounds, true, Some(list), pagerNav(pager, page => list.pageUrl(page) + cutNumber.fold("")(n => "&" + services.CutPicker.CutParam + "=" + n)), rates,
+    @main("byrate", user, list.asUserId, Some(list.round), rounds, true, Some(list), play.twirl.api.HtmlFormat.fill(List(loading, pagerNav(pager, page => list.pageUrl(page) + cutNumber.fold("")(n => "&" + services.CutPicker.CutParam + "=" + n)))), rates,
         filters = views.html.regionMenu(regionMenu), head = play.twirl.api.HtmlFormat.fill(List(snippets.tileVoteScripts(starsRound.nonEmpty), snippets.tileScripts())),
         commented = commented, stickyBar = true,
         directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {
