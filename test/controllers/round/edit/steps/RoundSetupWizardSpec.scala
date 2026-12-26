@@ -16,7 +16,7 @@ import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 import testkit.{SharedWikimedia, TestPasswords, Unique}
 
 import java.time.Instant
@@ -38,7 +38,7 @@ import scala.jdk.CollectionConverters._
   *  - Round info links the texts and the rating of a round being set up to its jurors form (once it may distribute),
   *    its name and files to the form.
   */
-class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundSetupWizardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 4 files in its category, two jurors, an organizer, an admin, another contest's admin and an
     * inactive membership of an admin of the other contest.
@@ -251,7 +251,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     }
     def checked(doc: Document): Seq[String] =
       doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq
-    val noCommons = SharedWikimedia.Fakes.commons(TestRoundServices.emptyCommons)
+    // a fake of the example's own, made for each: its examples run at once
+    def noCommons = SharedWikimedia.Fakes.commons(TestRoundServices.emptyCommons)
 
     "start at the contest's upload dates where it has them, at no date rule where it has none, also with a top N asked [A-34]" in {
       testDbAppFaking(noCommons) { app =>

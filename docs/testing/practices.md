@@ -1300,7 +1300,31 @@ of their own (12345, 12346, 23456) take the ids the database assigns (the page s
 example moved, none needs a lock spec, and none of the specs is split. Left in the serial group: `RoundSourceCheckSpec`
 and `RoundListCsvOwnAppSpec` (apps of their own) and `RoundSourcePreviewReadSpec` (a `ReadOnlyFixtureSpec`).
 
-**Converted** (package 7, `jurors-package`, the test plan of 2026-12-23, §2): the 12 specs of
+**Converted** (package 7, `edit-package`, the test plan of 2026-12-23, §2): the 18 database specs of
+`controllers.round.edit` and its `steps`, `form` and `settings` packages, 17 on `ScopedAppDbSpec`:
+`RoundRulesPageSpec`, `RoundFormRefusalSpec`, `CutPickerFormSpec`, `RoundEditPageSpec`,
+`RoundSaveContestAuthorizationSpec`, `RoundTrackSpec`, `RoundSetupWizardSpec`, `RoundDetailsSpec`,
+`RoundSetupStepsSpec`, `RoundChangesSpec`, `RoundExcludeRoundsFormSpec`, `RoundAverageRuleFormSpec`,
+`RoundCutListContestAuthorizationSpec`, `RoundWorstMarkFormSpec`, `RoundEditStateLoadSpec`, `RoundScoreRuleWarningSpec`
+and `RoundCriteriaSpec` (out of the serial group since `clean-scope`); and `RoundEditStateLoadDbSpec` on
+`ScopedDbSpec`. Their rows, Commons keys (but two, below) and log lines were the example's own already: phase contests and fixtures
+built in the example, page ids from `Unique` or from the contest's id, the round's jobs, change log entries and criteria
+read by the example's round, contest or accounts, and log lines by `LogCapture.ids`. None calls the app holding a
+connection: each `DB.localTx` commits before the next request. Their jobs run inline, in the request or in the
+example's own service. What changed: the request helpers they share with the lock specs
+(`RoundRulesRequests`, `RoundFormRequests`, `RoundEditRequests`) name `AppDbSpecBase` as their self-type; a count of a
+round's jobs by `subject_id` alone (`RoundSaveContestAuthorizationSpec`'s) names the subject type, since a contest's or an
+account's job with the same id would join it; a job poll that ran while the example ended the job
+(`RoundFormRefusalSpec`'s "running") is answered first. And in the review (#637), `RoundRulesPageSpec`'s two category
+keys, `Category:Stored cat` and `Category:Out cat`, are `Unique` names, and `RoundSetupWizardSpec`'s fake of no files
+is made for each example, not once in a `val` for three; `RoundChangesSpec`'s Pause and Resume log entries are read
+beside another round of the same contest whose juror is paused too, so the change log's read by the round is proved
+by a row it must leave out. Kept as they were: the serial group's `RoundRulesLockSpec`,
+`RoundFormRefusalLockSpec`, `RoundEditPageOwnAppSpec` and `CriteriaOffSpec`, and the read-only fixture specs
+(`RoundRulesPageReadSpec`, `CutPickerFormReadSpec`, `ReadOnlyFixtureSpec`). No example moved and none was split: the
+longest, `RoundRulesPageSpec`, runs its examples three at a time.
+
+**Converted** (package 8, `jurors-package`, the test plan of 2026-12-23, §2): the 12 specs of
 `controllers.round.jurors` outside the serial group, on `ScopedAppDbSpec`: `RoundJurorsPageSpec`,
 `RoundJurorsAuthorizationSpec`, `OwnVotesJurorChangesSpec`, `RoundReviewJurorsReapplyPageSpec`,
 `RoundQuorumAuthorizationSpec`, `RoundReassignAuthorizationSpec`, `ReviewPlacesJurorsFormSpec`,

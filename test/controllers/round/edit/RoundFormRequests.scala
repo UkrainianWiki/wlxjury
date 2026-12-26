@@ -10,7 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import testkit.{AppDbSpecBase, RoundFormSource, RoundPhaseFixtures}
 
 import java.util.UUID
 import scala.concurrent.Future
@@ -19,7 +19,7 @@ import scala.jdk.CollectionConverters._
 /** The round form's contest, rounds and saves as the page posts them ([[RoundFormRefusalSpec]],
   * [[RoundFormRefusalLockSpec]]).
   */
-trait RoundFormRequests { this: AppDbSpec with RoundPhaseFixtures =>
+trait RoundFormRequests { this: AppDbSpecBase with RoundPhaseFixtures =>
 
   /** A Ukrainian contest (its round form has the regions menu): files 1-4 small (0.8 Mpx), 5-8
     * large (6 Mpx) in its category, two jurors and a third outside every round, an organizer and an

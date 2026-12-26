@@ -14,7 +14,7 @@ import services.imports.DeletedFiles
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, member}
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -32,7 +32,7 @@ import scala.jdk.CollectionConverters._
   * rows, by id), its own by their names ([[Unique.name]]: a criterion's name is unique), the criteria rates of its own
   * rounds and the criteria its accounts added (testing practices §2.1a).
   */
-class RoundCriteriaSpec extends AppDbSpec {
+class RoundCriteriaSpec extends ScopedAppDbSpec {
 
   /** What [[fixture]] made: contests A and B, A's jurors, the cast and the juror of A who is B's admin. */
   private final case class Fixture(a: ContestJury, b: ContestJury, jurors: Seq[User], cast: AuthzCast, both: User) {
