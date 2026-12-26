@@ -9,7 +9,7 @@ import play.api.test._
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import testkit.TestData
-import testkit.{AppDbSpec, CsrfTestApp, Unique}
+import testkit.{CsrfTestApp, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -18,7 +18,7 @@ import scala.concurrent.Future
   * health, rounds and round form are refused, and no vote is written. Root still opens it. A series
   * POST needs the CSRF token.
   */
-class RetiredContestAccessSpec extends AppDbSpec {
+class RetiredContestAccessSpec extends ScopedAppDbSpec {
 
   private def send(method: String, path: String, by: User, current: Long, form: (String, String)*)(implicit
       app: Application): Future[Result] =

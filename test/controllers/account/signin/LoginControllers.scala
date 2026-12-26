@@ -8,12 +8,12 @@ import play.api.Application
 import play.api.mvc.ControllerComponents
 import play.api.test.Helpers
 import services.{SMTPOrWikiMail, UserService}
-import testkit.AppDbSpec
+import testkit.AppDbSpecBase
 
 /** The login controllers of [[LoginControllerSpec]] and [[LoginEmptyDatabaseSpec]]: on stubbed components, or with
   * the app's messages for the pages' text; the user service's mailer a mock.
   */
-trait LoginControllers { this: AppDbSpec with Mockito =>
+trait LoginControllers { this: AppDbSpecBase with Mockito =>
 
   protected def userService(implicit app: Application) =
     new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)

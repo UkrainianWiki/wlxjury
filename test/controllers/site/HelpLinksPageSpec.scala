@@ -11,7 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.SQL
 import services.distribution.RoundSourceSnapshot
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 import views.{ExternalLinksCheck, HelpLinks, HelpLinksCheck}
@@ -25,7 +25,7 @@ import scala.jdk.CollectionConverters._
   * Help; changing a person for an admin, one's own profile to its own section. Each link leaves the tool as
   * every off-site link does (views.ExternalLinksCheck).
   */
-class HelpLinksPageSpec extends AppDbSpec {
+class HelpLinksPageSpec extends ScopedAppDbSpec {
 
   private case class Fixture(contest: ContestJury, previous: Round, round: Round, admin: User, organizer: User,
       juror: User, pageIds: Seq[Long], monument: String)

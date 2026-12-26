@@ -16,7 +16,7 @@ import services.AccountTokenService
 import services.CommonsLinks
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -29,7 +29,7 @@ import scala.concurrent.Future
   * older auth version are refused; deleted accounts and ambiguous wiki names sign in no one
   * (P14, P18, N4).
   */
-class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
+class OwnAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private def save(mail: RecordingMail, as: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application

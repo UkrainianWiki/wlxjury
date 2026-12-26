@@ -9,7 +9,7 @@ import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, LogCapture, Unique}
+import testkit.{AuthzCast, LogCapture, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -19,7 +19,7 @@ import scala.concurrent.Future
   * and facts on the page, no other contest's data, and masked addresses. A page GET switches the
   * session's contest, as every admin page does.
   */
-class ContestHealthPageSpec extends AppDbSpec {
+class ContestHealthPageSpec extends ScopedAppDbSpec {
 
   private def page(by: Option[User], contestId: Long, current: Option[Long] = None)(implicit
       app: Application): Future[Result] = {

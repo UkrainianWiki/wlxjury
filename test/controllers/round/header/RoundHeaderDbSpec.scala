@@ -7,13 +7,13 @@ import flow.{Availability, MenuTab, Phase, RoundActions, Viewer}
 import scalikejdbc._
 import services.distribution.RoundMembershipHandler
 import services.jobs.JobStatus
-import testkit.{DbSpec, RoundPhaseFixtures, Statements}
+import testkit.{RoundPhaseFixtures, ScopedDbSpec, Statements}
 
 /** The header of a round's pages on the database, without the Play app: its buttons against `flow.RoundActions` with
   * the full facts, its tabs' addresses, the statements `RoundHeader.load` runs and the round form's header
   * (`RoundController.formHeader`). The examples that render the header or send a request stay in [[RoundHeaderSpec]].
   */
-class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
+class RoundHeaderDbSpec extends ScopedDbSpec with RoundPhaseFixtures {
 
   "the header" should {
 

@@ -4,7 +4,7 @@ package account.members.roles
 import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.scalikejdbc.{User, UserContestJdbc}
 import scalikejdbc._
-import testkit.{DbSpec, TestData, Unique}
+import testkit.{ScopedDbSpec, TestData, Unique}
 
 import java.time.ZonedDateTime
 
@@ -12,7 +12,7 @@ import java.time.ZonedDateTime
   * roots taking each other's root, an actor no longer root, L2 as it holds when written, and a deleted account. The
   * pages and the `/users/save` examples stay in [[RoleAssignmentSpec]].
   */
-class RoleAssignmentDbSpec extends DbSpec {
+class RoleAssignmentDbSpec extends ScopedDbSpec {
 
   "User.setRootLocked (root written under the rows' locks)" should {
     "leave a root when two roots take each other's root (the second one's is refused)" in {

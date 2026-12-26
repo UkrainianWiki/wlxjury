@@ -8,7 +8,7 @@ import play.api.libs.json.JsObject
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.DeletedFiles
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -16,7 +16,7 @@ import testkit.Unique
   * page refused to the contest's jurors (the maintainer's decision of 2026-11-14, reversing D9):
   * they browse within their round, whose lists take the monument filter.
   */
-class ContestFilesMonumentSpec extends AppDbSpec {
+class ContestFilesMonumentSpec extends ScopedAppDbSpec {
 
   private val Author = "SecretAuthor"
 

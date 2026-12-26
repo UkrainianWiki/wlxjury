@@ -4,11 +4,11 @@ package contest.imports
 import org.intracer.wmua.JuryTestHelpers
 import services.TestImportServices
 import services.imports.{CommonsLogin, ImportSource, MwCommonsSource}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 
 /** Importing a pasted list of files, over the live Commons: only with -Dintegration=true. */
-class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
+class ImagesFromListSpec extends ScopedDbSpec with JuryTestHelpers {
 
   private val categoryName = "Category:Category Name"
 

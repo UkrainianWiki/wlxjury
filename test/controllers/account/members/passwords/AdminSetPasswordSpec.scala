@@ -18,7 +18,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, Unique}
+import testkit.{AccountTestSupport, LogCapture, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -29,7 +29,7 @@ import scala.concurrent.Future
   * does: the email and wiki account unverified, every session ended, API tokens revoked,
   * identities unlinked, unused links revoked.
   */
-class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
+class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private def save(by: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application): Future[Result] = saveWith(userController(new RecordingMail), by, contestId, fields: _*)

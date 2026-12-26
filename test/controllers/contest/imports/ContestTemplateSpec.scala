@@ -5,14 +5,14 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.imports.ImageImportHandler
 import services.jobs.JobJdbc
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.{TestData, Unique}
 
 /** A contest's monument id template: the admin's, else its campaign config's, read when it
   * is used, never written for it.
   */
-class ContestTemplateSpec extends AppDbSpec with ContestTemplateRequests {
+class ContestTemplateSpec extends ScopedAppDbSpec with ContestTemplateRequests {
 
   "a contest's monument id template [A-13]" should {
 

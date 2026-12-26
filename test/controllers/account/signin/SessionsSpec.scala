@@ -7,7 +7,7 @@ import scalikejdbc.DB
 import services.ApiTokenService
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, TestData}
+import testkit.{AccountTestSupport, LogCapture, ScopedAppDbSpec, TestData}
 
 /** Security batch S3 (O3, N2): sessions end on the server. Through the router and the filters,
   * the CSRF filter on, as in production: an account's session version ends every session of it
@@ -17,7 +17,7 @@ import testkit.{AccountTestSupport, AppDbSpec, LogCapture, TestData}
   * the profile. The pre-S3 upgrade window's examples that move its row or rename its table are
   * [[SessionUpgradeWindowSpec]]'s (the serial group, testing practices §2.7).
   */
-class SessionsSpec extends AppDbSpec with AccountTestSupport with SessionsRequests {
+class SessionsSpec extends ScopedAppDbSpec with AccountTestSupport with SessionsRequests {
 
   "sign out everywhere [J-06]" should {
 

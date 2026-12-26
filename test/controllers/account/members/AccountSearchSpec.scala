@@ -31,7 +31,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -43,7 +43,7 @@ import scala.concurrent.Future
   * a word of its own in their names, and its searches that read every account search for it. An add that waits for
   * the account's row lock is [[AccountSearchLockSpec]]'s.
   */
-class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
+class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   /** A word no other example's accounts have in a name or wiki account: the search reads every account, so an
     * example's names and its search text carry it, and the answer holds the example's accounts only. It ends with a

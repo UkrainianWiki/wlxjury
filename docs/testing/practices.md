@@ -1379,6 +1379,26 @@ in flight, a spec's wall time is its report's `timestamp` (when it ended, to the
 the spec's start) less the previous spec's, and a fast app
 spec whose name sorts first (`testOnly` ran them by name) marks the start (#638's figures).
 
+**Converted** (package 9, `sweep-accounts`, the first half of `small-sweep`, the test plan of 2026-12-23, §2): the 67
+database specs of `controllers.account`, `controllers.contest`, `controllers.site` and `controllers.round` outside the
+serial group (the round package's own pages, `files.list`, `header` and `list` the earlier packages left; the series,
+imports and contest pages; the site's pages and `http`; every account package), 47 on `ScopedAppDbSpec` and 20 on
+`ScopedDbSpec`, 679 examples at once. Their rows were the example's own already (#558's and #566's captures by ids and
+searches by a word of the example's own, `Unique` emails, wiki names, series names and page ids), their reads by the
+example's contest, round, accounts or values, and none calls the app inside its own `DB.localTx`. What changed is what
+examples at once share: `WikiConfirmSpec`'s and `RetireAccountSpec`'s wiki names took a tag the spec kept in a `var`
+that `before` set, which an example beside it set again (made in each example now); `OAuthChooserSpec`'s fake
+Wikimedia was one object whose profile each sign-in set before its callback read it (a provider of each sign-in's own
+now); and two of `ContestHealthPageSpec`'s examples deadlocked in `HealthFixtures.importJob`'s job insert, which runs
+again as a deadlock's victim (`PoolTxRunner.write`, as the app's writes do). `RoundsPageReadsSpec`'s update of a
+round's job names the subject type. `AccountJoinSpec`'s three examples with another request inside a join's step
+(`AnotherRequest`: two of the pool's connections at once) moved unchanged to `AccountJoinLockSpec`, in the serial
+group, with the helpers both use in `AccountJoinFixture`; `SerialGroupSpec.OwnRowThreads` no longer lists
+`AccountJoinSpec`. The request helpers they share with serial specs (`UsersFilterPages`, `ContestTemplateRequests`,
+`LoginControllers`, `PasswordStorageRequests`, `SessionsRequests`) name `AppDbSpecBase`. None is split: the longest
+takes about 3 s at once. One fork, from the reports' end times, 48–77 s `-- sequential` → 25–32 s at once (a loaded
+host).
+
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
 voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,

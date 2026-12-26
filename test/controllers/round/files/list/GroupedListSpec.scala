@@ -9,7 +9,7 @@ import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import testkit.TestData
-import testkit.{DbSpec, Unique}
+import testkit.{ScopedDbSpec, Unique}
 
 /** All the jurors' lists of a round (the by-rate gallery, the file list, the large view's files
   * around one; [[RoundList]] with no viewer), read from the votes and from `round_image`'s counts
@@ -18,7 +18,7 @@ import testkit.{DbSpec, Unique}
   * order, the vote filter, the region and the counts' freshness give. The counts' marks and
   * recompute are [[RoundCountsSpec]]'s; a juror's own list is [[JurorListPlacesSpec]]'s.
   */
-class GroupedListSpec extends DbSpec {
+class GroupedListSpec extends ScopedDbSpec {
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 

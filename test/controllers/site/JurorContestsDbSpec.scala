@@ -5,7 +5,7 @@ import controllers.site.JurorContestsFixture.{member, openRound}
 import db.scalikejdbc.{Round, RoundUser, TestDb, User, UserContestJdbc}
 import scalikejdbc.{DB, SQL}
 import services.GalleryService
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -13,7 +13,7 @@ import testkit.Unique
   * with a round open to a juror, and an organizer's closed rounds. The examples that send a request stay in
   * [[JurorContestsSpec]].
   */
-class JurorContestsDbSpec extends DbSpec {
+class JurorContestsDbSpec extends ScopedDbSpec {
 
   "the contests with an open round" should {
     "be those with an active, not distributing round where the juror is active" in {

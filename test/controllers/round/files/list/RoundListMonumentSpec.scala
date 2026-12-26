@@ -5,14 +5,14 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import play.api.test.FakeRequest
 import testkit.TestData
-import testkit.{DbSpec, Unique}
+import testkit.{ScopedDbSpec, Unique}
 
 /** A round list's monument filter ([[RoundList.monument]], `monument=`; the round filters
   * proposal v4, PR-2): only the files of one monument id exactly, in the viewer's list, carried by
   * every link of the list; and its statements, whose values are all bound: the monument id here has
   * a quote and a double quote.
   */
-class RoundListMonumentSpec extends DbSpec {
+class RoundListMonumentSpec extends ScopedDbSpec {
 
   /** A monument id that would break SQL built as text. */
   private val M = "07-101-0'0\"1"

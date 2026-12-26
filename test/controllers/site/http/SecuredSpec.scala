@@ -9,13 +9,13 @@ import play.api.http.HttpEntity
 import play.api.mvc.Result
 import play.api.mvc.{ControllerComponents, RequestHeader, Session}
 import play.api.test.{FakeRequest, Helpers}
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
 class SecuredWithCc extends Secured(Helpers.stubControllerComponents())
 
-class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach {
+class SecuredSpec extends ScopedAppDbSpec with Mockito with BeforeAll with BeforeEach {
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.beforeExample()
 

@@ -7,7 +7,6 @@ import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
-import org.specs2.specification.BeforeEach
 import play.api.Application
 import play.api.i18n.Messages
 import play.api.mvc.Result
@@ -19,7 +18,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -33,15 +32,19 @@ import scala.jdk.CollectionConverters._
   * `security.account` lines, and the races with `round_user` inserts (round creation and adding a
   * juror skip or refuse a retired account; a retirement after an assignment is refused).
   */
-class RetireAccountSpec extends AppDbSpec with AccountTestSupport with BeforeEach {
+class RetireAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
 
-  // the example's names (testing practices §1.9a): its wiki accounts and its edited account's name, which the
-  // search and the conflict-of-interest map read among every account; other examples' accounts stay (§2.1a)
-  @volatile private var tag = ""
-  override protected def before: Any = tag = Unique.tag()
-  private def oldName = s"Old Name$tag"
-  private def sharedWiki = s"Shared Wiki$tag"
-  private def editedName = s"Edited Person$tag"
+  /** The example's names (testing practices §1.9a), made in the example (examples at once share no tag of the
+    * spec's): its wiki accounts and its edited account's name, which the search and the conflict-of-interest map
+    * read among every account; other examples' accounts stay (§2.1a).
+    */
+  private final class Names {
+    private val tag = Unique.tag()
+    val oldName = s"Old Name$tag"
+    val sharedWiki = s"Shared Wiki$tag"
+    // ended by a letter: the search matches a substring, and `-1` is one of `-10`'s
+    val editedName = s"Edited Person${tag}x"
+  }
 
   private def form(user: User, contestId: Long, role: String, changes: (String, String)*): Seq[(String, String)] =
     (Map("id" -> user.getId.toString, "fullname" -> user.fullname, "email" -> user.email,
@@ -82,6 +85,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport with BeforeEac
 
     "retire the edited account with the add: memberships, links and sessions gone, the address freed, logged, no mail" in {
       testDbApp { implicit app =>
+        val names = new Names
+        import names._
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
         val (admin, contest, other) = (ac.admin, ac.contests(0), ac.contests(1))
@@ -171,6 +176,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport with BeforeEac
 
     "say why it can't be retired, and offer nothing to whom may not retire it at all" in {
       testDbApp { implicit app =>
+        val names = new Names
+        import names._
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"), named = true, root = true)
         val (root, admin, contest, other) = (ac.root, ac.admin, ac.contests(0), ac.contests(1))
@@ -222,6 +229,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport with BeforeEac
 
     "retire nothing when the add gives nothing, and refuse a save of an account retired meanwhile" in {
       testDbApp { implicit app =>
+        val names = new Names
+        import names._
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, adminName = Some("Admin Ten"), named = true, root = true)
         val (root, admin, contest, other) = (ac.root, ac.admin, ac.contests(0), ac.contests(1))
@@ -248,6 +257,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport with BeforeEac
 
     "need the CSRF token, through the router" in {
       withCsrfApp { app =>
+        val names = new Names
+        import names._
         implicit val a: Application = app
         val contest = newContest()
         val root = verifiedRoot(named = true)

@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import scalikejdbc._
 import testkit.TestData
-import testkit.{DbSpec, Unique}
+import testkit.{ScopedDbSpec, Unique}
 
 /** A file's place in a juror's own list and the files around it ([[RoundList.position]],
   * [[RoundList.around]], read from the file's row and a count of the rows ordered before it), and
@@ -14,7 +14,7 @@ import testkit.{DbSpec, Unique}
   * [[GroupedListSpec]]'s; a juror's list's pages, its plain neighbours and the vote moves of an
   * unfiltered rated list are [[RoundListDbSpec]]'s, its orders by vote time [[VoteTimeOrderDbSpec]]'s.
   */
-class JurorListPlacesSpec extends DbSpec {
+class JurorListPlacesSpec extends ScopedDbSpec {
 
   /** A round, its jurors and its files' numbering: file `n` (a number below [[MaxFile]], as the examples name them) is
     * at page id `base + n`, from page ids [[Unique]] allocated for the example (so in the same order).

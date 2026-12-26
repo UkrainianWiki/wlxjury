@@ -8,7 +8,7 @@ import play.api.test._
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.series.ContestSeries
 import testkit.TestData.createRoot
-import testkit.{AppDbSpec, TestData, Unique}
+import testkit.{ScopedAppDbSpec, TestData, Unique}
 
 import java.time.{Instant, Year}
 import scala.jdk.CollectionConverters._
@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters._
   * its own: its contests, accounts and a series of a unique name. Root's proposals and the contests
   * list, which read every contest, are [[SeriesAssignSpec]]'s.
   */
-class SeriesControllerSpec extends AppDbSpec with SeriesRequests {
+class SeriesControllerSpec extends ScopedAppDbSpec with SeriesRequests {
 
   "the series pages" should {
 

@@ -20,7 +20,7 @@ import services.imports.DeletedFiles
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData._
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.Future
@@ -31,7 +31,7 @@ import scala.jdk.CollectionConverters._
   * from `GET /roundstat/:round/counts`, each equal to what its page shows; the endpoint only
   * for those who may see all three links, in the round's own contest, on the blocking pool.
   */
-class RoundStatCountsSpec extends AppDbSpec {
+class RoundStatCountsSpec extends ScopedAppDbSpec {
 
   private case class Fixture(a: ContestJury, b: ContestJury, round: Round, history: Round, empty: Round, roundB: Round,
       admin: User, organizer: User, juror: User, organizerB: User, adminB: User, root: User, pg: Pages)

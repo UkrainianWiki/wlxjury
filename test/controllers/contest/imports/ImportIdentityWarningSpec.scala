@@ -12,7 +12,7 @@ import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, Im
 import services.jobs.JobJdbc
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -24,7 +24,7 @@ import scala.concurrent.Future
   * the admin types (the script's GET), before anything is queued; a warning only, never a refusal.
   * Over a stub Commons ([[FakeCommonsSource]]).
   */
-class ImportIdentityWarningSpec extends AppDbSpec {
+class ImportIdentityWarningSpec extends ScopedAppDbSpec {
 
   /** The example's sources, each its own ([[Unique]]): a suffix in brackets, which ends the country the check reads
     * (`ContestIdentity`), so the warning names them as without it.

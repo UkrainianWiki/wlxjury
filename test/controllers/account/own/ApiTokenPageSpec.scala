@@ -6,9 +6,9 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import services.ApiTokenService
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -20,7 +20,7 @@ import scala.concurrent.Future
   * apiTokens.scala.html): a signed-in session creates one with the CSRF token and sees it in
   * that response only; a user revokes only their own; a token signs nothing in here.
   */
-class ApiTokenPageSpec extends AppDbSpec {
+class ApiTokenPageSpec extends ScopedAppDbSpec {
 
   /** An example's contest and the emails of its people: Tina (`email`), Omar (`otherEmail`), and a root and an admin
     * of the contest (Adam) where an example creates them; emails no other example has.

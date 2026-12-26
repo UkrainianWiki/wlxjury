@@ -10,8 +10,8 @@ import play.api.mvc.RequestHeader
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestData.memberOf
 import testkit.Unique
@@ -25,7 +25,7 @@ import scala.concurrent.Future
   * Admin" beside "your role in <the account's contest>: Admin" (26.11.5, reference 5b176f4a). The examples without the
   * Play app are in [[DenialContestReasonDbSpec]].
   */
-class DenialContestReasonSpec extends AppDbSpec {
+class DenialContestReasonSpec extends ScopedAppDbSpec {
 
   private def get(path: String, user: User, currentContest: Option[Long], headers: (String, String)*)(implicit
       app: Application

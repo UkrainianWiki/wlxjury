@@ -4,7 +4,6 @@ package account.duplicates
 import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
-import org.specs2.specification.BeforeEach
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -15,7 +14,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -30,13 +29,16 @@ import scala.concurrent.Future
   * joins unconfirmed; an import only counts such rows. Signed-out users, organizers, jurors,
   * inactive members and other contests' admins get nothing; the POST needs the CSRF token.
   */
-class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach {
+class WikiConfirmSpec extends ScopedAppDbSpec with AccountTestSupport {
 
-  // the example's wiki accounts (testing practices §1.9a): the confirm page and its log count the accounts
-  // that hold one among every account, and other examples' accounts stay (§2.1a)
-  @volatile private var tag = ""
-  override protected def before: Any = tag = Unique.tag()
-  private def w(base: String): String = s"$base$tag"
+  /** The example's wiki accounts (testing practices §1.9a), one tag for all of them, made in the example (examples at
+    * once share no tag of the spec's): the confirm page and its log count the accounts that hold one among every
+    * account, and other examples' accounts stay (§2.1a).
+    */
+  private def wikiNames(): String => String = {
+    val tag = Unique.tag()
+    base => s"$base$tag"
+  }
 
   /** The add row: a wiki account, no email. */
   private def addRow(by: User, contestId: Long, wiki: String, role: String = "jury", send: Boolean = false,
@@ -185,6 +187,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "route a placeholder through the confirmation, never joining it unconfirmed" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
@@ -235,6 +238,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "say nothing about root's link to root, and keep a role without access as before" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val Seq(contest, otherContest) = newContests(2)
         val c = contest.getId
         val root = verifiedRoot(named = true)
@@ -258,6 +262,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "add in the contest named by the URL, never switching the session's; without one, the session's" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
@@ -286,6 +291,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "list only the accounts that aren't root, for an admin, where a root account shares the wiki account" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         implicit val mat: Materializer = app.materializer
         val contest = newContest()
         val c = contest.getId
@@ -310,6 +316,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "mail the invitation only with Send an invitation email ticked on the page" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
@@ -345,6 +352,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "log an account with an email but no password, which joins, as added, and count it as joined without a password" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
         val c = contest.getId
@@ -371,6 +379,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "confirm after a name of the column's length typed in the add row, which refuses a longer one at its field" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
@@ -397,6 +406,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "keep a typed name of the column's length in emoji whole, never cut inside a character, and confirm with it" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
         val c = contest.getId
@@ -418,6 +428,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "refuse a pick the wiki account doesn't name, a deleted or root account, and a role that isn't one" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
         val c = contest.getId
@@ -460,6 +471,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "give signed-out users, organizers, jurors, inactive members and other contests' admins nothing" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val Seq(contest, otherContest) = newContests(2)
         val (c, o) = (contest.getId, otherContest.getId)
         val target = person("Target", Unique.email("target", "example.org"), None, wiki = Some(w("Target Wiki")))
@@ -492,6 +504,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "need the CSRF token, through the router" in {
       withCsrfApp { app =>
+        val w = wikiNames()
         implicit val a: Application = app
         val root = verifiedRoot()
         val contest = newContest()
