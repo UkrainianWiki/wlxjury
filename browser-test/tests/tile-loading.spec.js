@@ -216,21 +216,25 @@ test.describe('the Loading files menu', () => {
       const control = page.getByRole('link', { name: 'Show earlier files' });
       await expect(control).toBeVisible();
       const [firstId] = await tileIds(page);
-      const before = await topOf(page, firstId);
+      const controlTop = () => control.evaluate((el) => el.getBoundingClientRect().top);
+      const before = await controlTop();
 
-      // by the keyboard: the batch before added above, the file in view where it was, the focus kept on the control
+      // by the keyboard: the batch before added, the control in the keyboard's focus kept where it was (its focus
+      // ring in view), the files added below it
       await control.focus();
       await page.keyboard.press('Enter');
       await expect(page.locator('.wlx-tile-status')).toHaveText('10 earlier files shown');
-      expect(Math.abs((await topOf(page, firstId)) - before), 'the first file of page 3 where it was').toBeLessThanOrEqual(1);
+      expect(Math.abs((await controlTop()) - before), 'the focused control where it was').toBeLessThanOrEqual(1);
+      await expect(control).toBeInViewport();
       let ids = await tileIds(page);
       expect(ids.indexOf(firstId), 'ten files added before it').toBe(10);
       expect(new Set(ids).size, 'no file twice').toBe(ids.length);
       expect(await page.evaluate(() => document.activeElement.classList.contains('wlx-tile-prev'))).toBe(true);
 
-      // by a click, scrolled up to the control (the files added are above the window): page 1's files, the control
-      // gone with the list's start, the first file of page 2, now under the control, still where it was
-      await control.scrollIntoViewIfNeeded();
+      // by a click: page 1's files, the control gone with the list's start, the file at the window's top (page 2's
+      // first, under the control) still where it was; the keyboard's focus taken off the control first, as a pointer
+      // click on a control still in that focus keeps the control's place instead
+      await control.evaluate((el) => el.blur());
       const shown = await topOf(page, ids[0]);
       await control.click();
       await expect(control).toHaveCount(0);

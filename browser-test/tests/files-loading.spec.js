@@ -104,6 +104,31 @@ test.describe('continuous loading of the contest\'s files and Matching files', (
       });
     });
 
+    if (list === 'files') {
+      test('over the cap, drops the last files of a page opened at the list\'s end, the link going on to them', { tag: '@A-12' }, async ({ page, fixture }) => {
+        await continuously(page, fixture, async (paths) => {
+          // the list's last page, 40 files, with no next files' link of its own
+          await page.goto(`${paths.files}?page=7&n=80`);
+          await expect(page.locator('a.wlx-tile-next')).toHaveCount(0);
+          const control = page.getByRole('link', { name: 'Show earlier files' });
+          const last = (await tileIds(page)).at(-1);
+          // six batches of 80 above: 520 files, over the cap of 480
+          for (let i = 0; i < 6; i++) {
+            await control.click();
+            await expect(page.locator('.wlx-tile-status')).toHaveText('80 earlier files shown');
+            await page.locator('.wlx-tile-status').evaluate((el) => { el.textContent = ''; });
+          }
+          await expect(control).toHaveCount(0);
+          await expect(page.locator('.wlx-tiles .wlx-tile')).toHaveCount(480);
+          await expect(page.locator(`.wlx-tile[data-page-id="${last}"]`)).toHaveCount(0);
+          const next = page.locator('a.wlx-tile-next');
+          await expect(next).toHaveText('Continue with the next files');
+          await Promise.all([page.waitForURL(/[?&]page=7(&|$)/), next.click()]);
+          expect((await tileIds(page)).at(-1)).toBe(last);
+        });
+      });
+    }
+
     test(`keeps the address at the file opened in ${name}, and Back and Esc from its large view come to it, marked`, { tag: '@A-12' }, async ({ page, fixture }) => {
       await continuously(page, fixture, async (paths) => {
         await page.goto(`${paths[list]}?n=10`);

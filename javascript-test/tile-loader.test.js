@@ -15,7 +15,9 @@ const tile = (id) =>
 /** The navbar's pager (pageLinks) at page `at` of `pages`. */
 const pager = (at, pages, range) =>
     '<ul id="pagenav">' +
-    '<li class="page-item" data-pager="first"><a class="page-link" href="/gallery/page/1" rel="first">«</a></li>' +
+    (at > 1
+        ? '<li class="page-item" data-pager="first"><a class="page-link" href="/gallery/page/1" rel="first" title="First">«</a></li>'
+        : '<li class="page-item disabled" data-pager="first"><span class="page-link" aria-disabled="true" title="First">«</span></li>') +
     (at > 1
         ? `<li class="page-item" data-pager="prev"><a class="page-link" href="/gallery/page/${at - 1}" rel="prev" title="Previous">‹</a></li>`
         : '<li class="page-item disabled" data-pager="prev"><span class="page-link" aria-disabled="true" title="Previous">‹</span></li>') +
@@ -24,6 +26,9 @@ const pager = (at, pages, range) =>
     (at < pages
         ? `<li class="page-item" data-pager="next"><a class="page-link" href="/gallery/page/${at + 1}" rel="next" title="Next">›</a></li>`
         : '<li class="page-item disabled" data-pager="next"><span class="page-link" aria-disabled="true" title="Next">›</span></li>') +
+    (at < pages
+        ? `<li class="page-item" data-pager="last"><a class="page-link" href="/gallery/page/${pages}" rel="last" title="Last">»</a></li>`
+        : '<li class="page-item disabled" data-pager="last"><span class="page-link" aria-disabled="true" title="Last">»</span></li>') +
     "</ul>";
 
 /** A gallery's page in continuous loading: tiles 1 and 2, the link to the next batch, the status line, the pager;
@@ -410,6 +415,10 @@ describe("Show earlier files", () => {
     function laidOut(win) {
         const original = Element.prototype.getBoundingClientRect;
         jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+            if (this.classList.contains("wlx-tile-prev")) {
+                const top = 250 - win.scrollY; // the control, above the list
+                return { top, bottom: top + 30, left: 0, right: 100, width: 100, height: 30 };
+            }
             if (!this.classList.contains("wlx-tile")) return original.call(this);
             const index = [...document.querySelectorAll("#gallery-tiles .wlx-tile")].indexOf(this);
             const top = 300 + 100 * index - win.scrollY;
@@ -539,6 +548,63 @@ describe("Show earlier files", () => {
         expect(link().getAttribute("href")).toBe("/gallery/page/3");
     });
 
+    test("over the cap on a page opened at the list's last batch, makes the link to the files dropped", async () => {
+        page({ at: 3, cap: 4, next: false });
+        const { win } = fakeWindow([response(section([3, 4], 5, 1)), response(section([1, 2], 3))]);
+        laidOut(win);
+        loader.start(win);
+        expect(link()).toBeNull();
+        click(earlier());
+        await settle();
+        win.scrollY = 300; // file 3 at the top
+        click(earlier());
+        await settle();
+        expect(ids()).toEqual(["1", "2", "3", "4"]);
+        expect(link().getAttribute("data-chunk")).toBe("/tiles/5");
+        expect(link().getAttribute("href")).toBe("/gallery/page/5");
+        expect(link().textContent).toBe("Continue");
+        expect(link().classList.contains("wlx-tile-next")).toBe(true);
+        expect(click(link()).defaultPrevented).toBe(false); // a page of its own
+    });
+
+    test("with the keyboard's focus on the control, keeps the control in place, then the file that takes its place", async () => {
+        page({ at: 3 });
+        const { win } = fakeWindow([response(section([3, 4], 5, 1)), response(section([1, 2], 3))]);
+        laidOut(win);
+        win.scrollY = 100;
+        loader.start(win);
+        earlier().matches = (selector) => selector === ":focus-visible";
+        earlier().focus();
+        click(earlier());
+        await settle();
+        // the control where it was, its focus ring in view: the files added below it
+        expect(win.scrollTo).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(earlier());
+        earlier().matches = (selector) => selector === ":focus-visible";
+        click(earlier());
+        await settle();
+        // the control gone: the first file, focused, where the control was (250 - 100), not above the window
+        expect(document.activeElement).toBe(document.querySelector('[data-page-id="1"] .wlx-tile-link'));
+        expect(document.querySelector('[data-page-id="1"]').getBoundingClientRect().top).toBe(150);
+    });
+
+    test("draws the earlier files' images lazily, and says nothing for none", async () => {
+        page({ at: 3 });
+        const eager = section([3, 4], 5, 1).replace(/<img /g, '<img loading="eager" ');
+        const { win } = fakeWindow([response(eager), response(section([]))]);
+        loader.start(win);
+        click(earlier());
+        await settle();
+        expect([...document.querySelectorAll('[data-page-id="3"] img, [data-page-id="4"] img')]
+            .map((img) => img.getAttribute("loading"))).toEqual(["lazy", "lazy"]);
+        expect(document.querySelector('[data-page-id="5"] img').hasAttribute("loading")).toBe(false);
+        document.querySelector(".wlx-tile-status").textContent = "";
+        click(earlier());
+        await settle();
+        expect(earlier()).toBeNull();
+        expect(status()).toBe("");
+    });
+
     test("adds no batch going down that was read before the files it went on from were dropped", async () => {
         page({ at: 2, cap: 4 });
         let answer;
@@ -558,12 +624,17 @@ describe("Show earlier files", () => {
     });
 });
 
-describe("the pager's previous and next links", () => {
+describe("the pager's links", () => {
     test("follow the batch at the window's top: its page's neighbours, none before the first or after the last", () => {
         page({ at: 2 });
         loader.pagerAround(document, 3);
+        const firstItem = document.querySelector('[data-pager="first"]');
         const prev = document.querySelector('[data-pager="prev"]');
         const next = document.querySelector('[data-pager="next"]');
+        const lastItem = document.querySelector('[data-pager="last"]');
+        expect(firstItem.querySelector("a").getAttribute("href")).toBe("/gallery/page/1?n=2");
+        expect(lastItem.classList.contains("disabled")).toBe(true);
+        expect(document.querySelector("input[name=page]").value).toBe("3");
         expect(prev.querySelector("a").getAttribute("href")).toBe("/gallery/page/2?n=2");
         expect(prev.querySelector("a").getAttribute("rel")).toBe("prev");
         expect(next.classList.contains("disabled")).toBe(true);
@@ -576,6 +647,10 @@ describe("the pager's previous and next links", () => {
         expect(next.querySelector("a").getAttribute("href")).toBe("/gallery/page/2?n=2");
         expect(next.querySelector("a").getAttribute("title")).toBe("Next");
         expect(next.classList.contains("disabled")).toBe(false);
+        expect(firstItem.classList.contains("disabled")).toBe(true);
+        expect(lastItem.querySelector("a").getAttribute("href")).toBe("/gallery/page/3?n=2");
+        expect(lastItem.querySelector("a").getAttribute("rel")).toBe("last");
+        expect(document.querySelector("input[name=page]").value).toBe("1");
     });
 
     test("are set from the page of the batch whose file is at the window's top, as the window scrolls", async () => {

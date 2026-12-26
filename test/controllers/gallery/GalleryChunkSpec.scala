@@ -288,6 +288,27 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    "leave out of the earlier files the first file shown, where a vote has moved it among them since (by rate)" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val path = s"/byrate/round/${round.getId}/user/${juror.getId}/page/1?sort=rate"
+        val all = inOrder(app, juror, c.id, path)
+        continuous(juror)
+        val third =
+          page(app, juror, c.id, s"/byrate/round/${round.getId}/user/${juror.getId}/page/3?n=10&sort=rate")
+        // the juror selects the list's first 21 files, the page's first file (the twenty-first) the last of them: now
+        // the nearest file before its place when it was shown, as the selected come before the unrated by rate
+        all.take(21).foreach(id => VoteJdbc.rate(id, juror.getId, round.getId, 1))
+        val (before, beforeThat) = earlier(app, juror, c.id, earlierChunk(third).get)
+        val (firstFiles, _) = earlier(app, juror, c.id, beforeThat.get)
+        // the order by pages after the votes: the same files in the same order
+        (inOrder(app, juror, c.id, path) === all) and (ids(third).head === all(20)) and
+          (before === all.slice(10, 20)) and (firstFiles === all.take(10))
+      }
+    }
+
     "show no earlier files on the list's first page, nor on a page loaded by pages" in {
       testDbApp { app =>
         val c = phaseContest(files = Files)

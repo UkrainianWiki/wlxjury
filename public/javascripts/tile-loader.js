@@ -102,8 +102,9 @@
     }
   }
 
-  /** The pager's previous and next links (#pagenav) set to the pages around page `page`, by the page box's address
-    * of a page (pager-jump.js's data-page-url) and its number of pages; its first and last links and box unchanged. */
+  /** The pager (#pagenav) at page `page`: its first, previous, next and last links, by the page box's address of a
+    * page (pager-jump.js's data-page-url) and its number of pages, and the page box's number; its range is the
+    * loader's (the files shown). */
   function pagerAround(doc, page) {
     var nav = doc.getElementById('pagenav');
     var form = nav && nav.querySelector('form.pager-jump[data-page-url]');
@@ -112,8 +113,13 @@
     var input = form.querySelector('input[name=page]');
     var pages = input ? parseInt(input.getAttribute('max'), 10) : NaN;
     var at = function (n) { return template.replace('{page}', String(n)); };
-    setPagerItem(doc, nav.querySelector('[data-pager="prev"]'), page > 1 ? at(page - 1) : null);
-    setPagerItem(doc, nav.querySelector('[data-pager="next"]'), isNaN(pages) || page < pages ? at(page + 1) : null);
+    var before = page > 1;
+    var after = isNaN(pages) || page < pages;
+    setPagerItem(doc, nav.querySelector('[data-pager="first"]'), before ? at(1) : null);
+    setPagerItem(doc, nav.querySelector('[data-pager="prev"]'), before ? at(page - 1) : null);
+    setPagerItem(doc, nav.querySelector('[data-pager="next"]'), after ? at(page + 1) : null);
+    setPagerItem(doc, nav.querySelector('[data-pager="last"]'), after && !isNaN(pages) ? at(pages) : null);
+    if (input && doc.activeElement !== input) input.value = String(page);
   }
 
   /** The batch of a window `width` × `height`, as TileBatch.ofViewport counts it (the sizes from the page). */
@@ -218,6 +224,16 @@
       if (message) say(message);
     }
 
+    /** Whether `el` has the focus as the keyboard gave it (:focus-visible), not a pointer's press. */
+    function keyboardFocused(el) {
+      if (doc.activeElement !== el) return false;
+      try {
+        return el.matches(':focus-visible');
+      } catch (e) {
+        return true;
+      }
+    }
+
     /** The keyboard's focus, on an element about to go, to the status line, not lost to the page's body. */
     function focusStatus() {
       if (!status) return;
@@ -282,7 +298,12 @@
       }
       drops++;
       var end = batches[batches.length - 1];
-      if (end.next && linkElement) {
+      if (end.next) {
+        // a page opened at the list's last batch has no link of its own (snippets/tileMore): one made as it draws it
+        if (!linkElement) {
+          linkElement = doc.createElement('a');
+          linkElement.className = 'wlx-tile-next btn btn-outline-secondary btn-sm';
+        }
         if (!link) more.insertBefore(linkElement, more.firstChild);
         link = linkElement;
         link.removeAttribute('aria-disabled');
@@ -300,13 +321,14 @@
       if (!all.length) return null;
       var i = firstBelow(all, room(win, all[0]));
       var tile = all[i < 0 ? all.length - 1 : i];
-      return { tile: tile, top: tile.getBoundingClientRect().top };
+      return { el: tile, tile: tile, top: tile.getBoundingClientRect().top };
     }
 
-    /** The window scrolled by what the anchor's file moved, so that it is where it was (at once, never animated). */
-    function keep(place) {
+    /** The window scrolled by what the anchor moved (or `el`, put where the anchor was), so that it is where it was
+      * (at once, never animated). */
+    function keep(place, el) {
       if (!place) return;
-      var moved = place.tile.getBoundingClientRect().top - place.top;
+      var moved = (el || place.el).getBoundingClientRect().top - place.top;
       if (Math.abs(moved) >= 0.5) {
         win.scrollTo({ top: win.scrollY + moved, left: win.scrollX || 0, behavior: 'instant' });
       }
@@ -371,6 +393,15 @@
         earlierLink.removeAttribute('aria-disabled');
         var place = anchor();
         var focused = doc.activeElement === earlierLink;
+        // the control in the keyboard's focus: it is what stays in place (its focus ring in view), the files added
+        // below it; else the file at the window's top
+        if (focused && keyboardFocused(earlierLink)) {
+          place = { el: earlierLink, tile: place && place.tile, top: earlierLink.getBoundingClientRect().top };
+        }
+        // above the window: none of their images loads before it comes near (the batch's first ones are drawn eager)
+        Array.prototype.forEach.call(section.querySelectorAll('img'), function (img) {
+          img.setAttribute('loading', 'lazy');
+        });
         var added = adopt(list, section, tiles()[0] || null);
         dress(added);
         batches.unshift({ tiles: added, page: Math.max(1, batches[0].page - 1), next: nextOf(section) });
@@ -384,16 +415,23 @@
           box.parentNode.removeChild(box);
           earlierLink = null;
           if (focused) {
-            var target = added.length ? added[0].querySelector('.wlx-tile-link') : null;
-            if (target) target.focus({ preventScroll: true });
-            else focusStatus();
+            // to the list's first file now, which takes the control's place where the keyboard had it there
+            var head = tiles()[0];
+            var target = head ? head.querySelector('.wlx-tile-link') : null;
+            if (target) {
+              target.focus({ preventScroll: true });
+              if (place && place.el !== place.tile) place.el = head;
+            } else {
+              focusStatus();
+            }
           }
         }
-        dropFar(place ? holder(place.tile) : batches[1]);
+        dropFar(place && place.tile ? holder(place.tile) : batches[1]);
         keep(place);
         followPager();
         doc.dispatchEvent(new win.Event('wlx-files-added'));
-        say(text('earlier-loaded').replace('{0}', String(added.length)));
+        // nothing said for none: the control, if it went, was the news
+        if (added.length) say(text('earlier-loaded').replace('{0}', String(added.length)));
         return added;
       }, failed);
     };
