@@ -190,8 +190,9 @@ object UiShotsServer {
     // root accounts for the trial "Show earlier files" (controllers.FeatureFlag, root only), two per engine, each
     // choosing Continuous and switching the trial on in a session of its own: the first three tile-loading.spec.js's,
     // the next three files-loading.spec.js's (their tests run beside each other); no other spec's root changes. In
-    // this run's container only
-    val trialRoots = (1 to 6).map { n =>
+    // this run's container only; not in the guides' screenshot mode (the specs skip without them)
+    val trialRoots = if (f.docsPhotos.nonEmpty) Seq.empty[String]
+    else (1 to 6).map { n =>
       val (email, password) = (s"trial-root-$n@ui-shots.test", s"trial-root-$n-pass")
       if (User.findByEmail(email).isEmpty)
         TestData.createAccount(fullname = s"Trial Root $n", email = email,

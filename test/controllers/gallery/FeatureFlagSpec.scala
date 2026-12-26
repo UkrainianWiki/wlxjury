@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, TestData, Unique}
 
@@ -82,11 +83,14 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "refuse everyone but root, changing nothing: another contest's admin, the admin, an organizer, a juror, an inactive membership; signed out to the sign-in page" in {
+    "refuse everyone but root, changing nothing: another contest's admin, the admin, a series admin, an organizer, board, auditor, staff, a juror, an inactive membership; signed out to the sign-in page" in {
       withCsrfApp { app =>
         val c = phaseContest()
-        val v = viewers(c, series = false)
-        val refused = Seq(v.otherAdmin, v.admin, v.organizer, v.juror, v.adminJuror, v.inactive)
+        val v = viewers(c)
+        val others = Seq(User.BOARD_ROLE, User.AUDITOR_ROLE, User.STAFF_ROLE).map(role =>
+          Who(role, Some(TestData.member(Unique.email(role), role, c.id)), Some(c.id)))
+        val refused = Seq(v.otherAdmin, v.admin, v.seriesAdmin, v.seriesOrganizer, v.organizer, v.juror, v.adminJuror,
+          v.inactive) ++ others
         val answers = refused.map(w => status(switch(app, w.user, w.current, On)))
         val signedOut = switch(app, None, Some(c.id), On)
         (answers === refused.map(_ => FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
@@ -187,13 +191,16 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val round = roundIn(c, Phase.Open)
         val juror = c.jurors.head
         val path = s"/byrate/round/${round.getId}/user/${juror.getId}/page/1"
-        val off = switches(page(app, c.root, c.id, path))
+        val rootPage = page(app, c.root, c.id, path)
+        val off = switches(rootPage)
+        // one group of all the trials, named by its header
+        val groups = rootPage.select("#tile-loading-menu [role=group][aria-labelledby=feature-flags-label]").size
         User.setFeatureFlag(c.root.getId, FeatureFlag.ShowEarlier, on = true)
         val on = switches(page(app, c.root, c.id, path))
         // a juror's row with the flag set by hand: no switch, as for every account that is not root
         sql"UPDATE users SET feature_flags = 'show_earlier' WHERE id = ${juror.getId}".update.apply()
         val others = Seq(c.admin, c.organizer, juror).map(u => switches(page(app, u, c.id, path)))
-        (off === Seq(("show_earlier", "false", "true", "/feature-flag", Some(path)))) and
+        (groups === 1) and (off === Seq(("show_earlier", "false", "true", "/feature-flag", Some(path)))) and
           (on === Seq(("show_earlier", "true", "false", "/feature-flag", Some(path)))) and
           (others === Seq(Nil, Nil, Nil))
       }

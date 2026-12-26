@@ -66,6 +66,10 @@ plain comparison for the index: `WHERE i.title IN ($c) AND BINARY i.title IN ($c
 treats `Alice@x` and `alice@x` as one: normalise in code first (`LoginController`'s `login`
 is trimmed and lower-cased). *Why:* under `_ci` and `PAD SPACE` a plain `IN ('jury')` also
 accepts `Jury` and `jury `; V76 compares byte for byte (production had hand-edited `jury1`).
+A `SET` column is its own allowlist: `users.feature_flags` (V130, `controllers.FeatureFlag`) is a `SET` of the
+flags' values, which refuses an unknown member under strict mode and stores the canonical members (matched without
+case, stored as declared), so the app reads back only its own values. Appending a member stays `ALGORITHM = INSTANT`
+up to 8 members; the 9th grows the stored size from one byte to two and copies the table.
 
 **1.6 Database errors in logs are redacted.** Log `SqlLogging.describe(e)` (class, SQLState,
 vendor code) and the statement template, never `e.getMessage` of a `java.sql.SQLException` or

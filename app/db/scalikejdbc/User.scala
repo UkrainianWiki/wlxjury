@@ -1065,7 +1065,9 @@ object User extends CRUDMapper[User] {
         case Some((_, _, hasPassword, verified)) if root && hasPassword && !verified =>
           Left("root.needs.verified.email")
         case Some(_) =>
-          sql"UPDATE users SET is_root = $root WHERE id = $targetId".update.apply()
+          // a root taken away takes its trials with it (controllers.FeatureFlag): granted again, it starts with none
+          sql"""UPDATE users SET is_root = $root, feature_flags = IF($root, feature_flags, '')
+                WHERE id = $targetId""".update.apply()
           // the caller's account change log entry, in this transaction
           onChanged(session)
           Right(true)
