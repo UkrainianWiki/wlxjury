@@ -31,8 +31,6 @@ import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 import views.{HelpLinksCheck, RoundLabel}
 
 import java.time.LocalDate
-import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
-import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 

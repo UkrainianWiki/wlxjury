@@ -127,6 +127,8 @@ class RoundReassignAuthorizationSpec extends ScopedAppDbSpec {
         val admin = get(app, Some(ctx.email("admin")), page(r, users("juror")))
         val body = contentAsString(admin)
         val root = get(app, Some(ctx.email("root")), page(r, users("juror")))
+        // answered before the jobs and the jury are read below
+        val rootBody = contentAsString(root)
         // a preview with other ticks (picked): still only a page
         val picked = contentAsString(get(app, Some(ctx.email("admin")),
           s"${page(r, users("juror"))}&picked=1&receiver=${users("inactive").getId}"))
@@ -142,7 +144,7 @@ class RoundReassignAuthorizationSpec extends ScopedAppDbSpec {
           (body must contain("data-unrated=\"3\"")) and (body must contain("data-moved=\"3\"")) and
           (body must contain(s"""name="receiver" value="${users("juror2").getId}" checked""")) and
           (body must contain("name=\"receiver[]\"")) and
-          (status(root) === OK) and (contentAsString(root) must contain("round-juror-reassign-form"))
+          (status(root) === OK) and (rootBody must contain("round-juror-reassign-form"))
       }
     }
 

@@ -1315,8 +1315,9 @@ running (a fixture's, never run) is seen only by readers of its own round or acc
 (`AccountJoinJdbc.rebalancesAdding` reads the given accounts' adds, and a reassign's or a quorum change's NULL `add`
 matches none; `RoundFreezes`' holders count by round), and `OwnVotesJurorChangesSpec`'s walk ends what it leaves
 running by its contest, as before. `OwnVotesJurorChangesSpec`'s walks are two spec-level lazy values, each computed
-once by the first example that reads it while the others wait on it: read-only for the examples, they run as one at a
-time, so that spec gains nothing at once. `RoundJurorsRequests`' self-type names `AppDbSpecBase`, as the serial
+once by the first example that reads it while the others that read it wait on it (they only read it): its five walks
+still run one after another, and only its root example, which reads neither, runs beside them, so that spec gains
+little at once. `RoundJurorsRequests`' self-type names `AppDbSpecBase`, as the serial
 `RoundJurorsStatementsSpec` and `RoundJurorsOwnAppSpec` mix it in too. Kept in the serial group: those two and
 `RoundQuorumAuthorizationReadSpec` (a `ReadOnlyFixtureSpec`). No example moved, none needs a lock spec, and none is
 split: `RoundJurorsPageSpec`'s 60 examples take up to 6 s, `RoundJurorsAuthorizationSpec`'s up to 3.3 s, the
@@ -1324,8 +1325,9 @@ others' under 1.6 s but for the two of `OwnVotesJurorChangesSpec` that compute i
 of the usual figures is its wall time. specs2's `Finished in` printed 0.8–1.3 s for `OwnVotesJurorChangesSpec` at
 once, whose walks take 10 s and more: its text printer's clock starts at the first fragment it is handed, after the
 first examples have run (specs2's `TextPrinter`, `SimpleTimer.timerFold`). The JUnit report's `time` is the sum of
-the examples' times (462 s for the same spec, its examples waiting on one lazy value). With one spec in flight, a
-spec's wall time is its report's `timestamp` (when it ended, to the second) less the previous spec's, and a fast app
+the examples' times (462 s for the same spec, its examples waiting on one lazy value). In a forked run with one spec
+in flight, a spec's wall time is its report's `timestamp` (when it ended, to the second; in-process, the timestamp is
+the spec's start) less the previous spec's, and a fast app
 spec whose name sorts first (`testOnly` ran them by name) marks the start (#638's figures).
 
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
