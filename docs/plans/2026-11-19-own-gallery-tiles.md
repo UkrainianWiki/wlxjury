@@ -1357,7 +1357,7 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 | **G-3** | **Done 2026-12-25 in #625:** a binary round's galleries (the juror's own, one juror's and all the jurors' as the organisers view them) on the shared tile, Unite Gallery's script gone from them, so no page loads it; `views.TileOptions.binary` (`thumbs` only in the juror's own list of an active round, `GalleryTiles.jury`), `snippets/tileOverlay` (the ✓ and ✗ as `<button>`s beside the tile's link, `aria-pressed`, named "Selected" and "Rejected", described by the file's title in a hidden element, shown while the tile is pointed at or has the focus within it, always under `(hover: none)`, `(any-hover: none)` or `(any-pointer: coarse)` (a touch screen beside a mouse too), taking no clicks while hidden, a click by a pointer a vote only if it came down on the button (a tap's emulated hover shows them before its click lands: Chromium voted on such a tap without it; review of #625), dimmed and `aria-disabled` while a vote is pending, a quarter of the way down, clear of a video's ▶) and `snippets/tileChips` (shared with the by-rate caption: the read-only vote mark, the tally, a vote's time in an order by it, the comments' link) on the image's lower edge in one grid cell; a least width per tile (`TileOptions.overlayClass`, `wlx-over-5`, `-8`, `-11`) that keeps the chips on one line (checked in both engines, `gallery-tiles.spec.js`); `tile-votes.js` on elements, one delegated click listener on the document (Enter and Space are the buttons' own), Unite's item code removed; the triage's U11 fixed; Q17's mock-ups in #627 (`browser-test/mockups/vote-areas.mjs`); Q10 in #626, merged only with the maintainer's say; bytes after it in §9.4. Left for G-6 besides its list: the `.wlx-tile-btn` rules and the Unite tile-button block in `main.css`, and `GalleryTiles` (now only `jury`) folded into `TileOptions`. <br>**Binary galleries on the shared tile** (`thumbs`, tally, chips overlay, read-only vote mark): `tile-votes.js` from items to elements with a delegated listener; `voting.spec.js` reworked; screenshots redone; mock-ups of bigger Yes/No vote areas on tiles (Q17; not decided beyond the mock-ups). Unite Gallery is no longer used. **New contests are created as `standard` from here on** (Q10). | M–L (3–4 days, mock-ups included) |
 | **G-4** | **Done 2026-12-26 in #633:** the last-viewed mark in `file-anchor.js`, the one script for every tile gallery (by-rate, binary, contest files and Matching files) and the comments report: the fragment's file gets `wlx-last-viewed` (a dashed outline in the text's colour, unlike the focus ring, from the review) and a label in its top-left corner from its list's `data-last-viewed-text` (`last.viewed`, four languages), hidden from screen readers, which hear it as the description of the file's link, where the focus goes (`preventScroll`, only while nothing else has it and the user hasn't pressed a key or the pointer on the page; the plan's `role="status"` dropped: a live region inserted with its text is not reliably announced, the focus's description is); scrolled to and marked on `navigate`, and on `back_forward` where `history.scrollRestoration` is `manual`, never on a reload; where the state lives: the URL's `#file-<pageId>` alone, as §3.7 has it (no storage, nothing on the server); a click on a link to another file's large view (also a middle-click, never a right-click) moves the mark there, which matters mostly for a file opened in a new tab beside the list (the vote pages stay `no-store`, the back/forward cache off for them, UI review checklist); a file not yet on the page is waited for until a script dispatches `wlx-files-added` on the document (G-5's chunk insert), given up once the user scrolls; the contest files' and Matching files' Back and Esc now end in the file's fragment (`ContestFilesView.backUrl`; the Disqualified tab's does not); the comments report's `id="<pageId>"` became `data-page-id` (only specs read it); `#cut` scrolls as before, unmarked. Left for G-5: the tile click's `replaceState` to `atUrl` and `scrollRestoration = 'manual'`, so that the browser's own Back marks the tile too. <br>**Last-viewed mark added to `file-anchor.js`** (Q26), one shared script for every tile gallery and the comments report (Q19): the script also scrolls on `back_forward` where the page set `scrollRestoration = 'manual'`, never on reload (§3.7); its header comment is updated (it now says lists without such elements, the tiles, open at the top); tiles keep `data-file-anchor`, and the script scrolls only once the target tile is rendered, which matters in Continuous; the comments report's `id="@pageId"` becomes `data-page-id`. No jump button. | S (1 day) |
 | **G-5** | **Built as PRs (2026-12-26):** (a) `gallery-continuous`, **done 2026-12-26 in #632**: the choice, Pages (the default) or Continuous, in a **Loading files** menu before the pager on every tile gallery (`snippets/tileLoadingMenu`; the organisers' view menu is theirs only and a juror's bar has none, so the menu sits with the pager it replaces: in the top bar's pager group, on Matching files in its tools row), the account's column `users.tile_loading` (V129, NULL by default, which is Pages, as V126's style; its check copying `users`), POST `/tile-loading` (CSRF, signed in, the own row only, two fixed values, back to a local path); until (b) the choice changes nothing else, so no release between them; (b) `gallery-continuous-load`, **done 2026-12-26 in #635**: continuous loading of a round's gallery and list by rate: `TileBatch` (the URL's `n`, the `wlx-tiles` cookie the script stores, client hints asked by `Accept-CH`, else 15; 10..80), carried by every list link and the cut link; the batch routes `/…/page/:page/tiles` (`X-Wlx-Chunk`, the page's checks with JSON refusals, no cookie, no contest switch); a juror's list goes on from its last file's place (`after=`, `graphql.ImageCursor`, `RoundList.batchAt`, n + 2 rows), all the jurors' and a juror's sub-region list (which joins the monuments, so `ImageDbNew.keyed` is false) by the page's offset; ranks and criteria per batch; `tile-loader.js` (IntersectionObserver, marker and one-section check, duplicates dropped, stars added, status line, focus on the link's click, cap 480, pager range, `replaceState` to `atUrl` of the top file and on a tile's click, `wlx-files-added` for G-4's `file-anchor.js`); on every tile page `scrollRestoration = 'manual'` and, with Pages, a tile's click writes `#file-<pageId>`; the place on a reload or Back (from the review): with Pages the scroll position in the history entry's state (`wlxScrollY`), with Continuous the address's file at the window's top (`top=1`, `#top-<pageId>`, `RoundList.TopParam`, which the `/pageid/` redirect keeps); `file-anchor.js` marks on Back a `#file-` fragment's file, and where Pages put the scroll back only the file opened from that entry (`wlxOpened`); the link left at the cap or on a failed load goes on from the cursor too (`RoundList.pageUrlAfter`, the page route reading `after=`); page offsets in Long, capped (`RoundList.offsetOf`, `Pager.offset`); skip and Earlier files links; `GalleryChunkSimulation`; (c) `files-batches`, **done 2026-12-26 in #640**: the contest's files and Matching files' In and Deleted tabs in batches (Q22): `ContestFilesView.withBatch` (the same `TileBatch`, its links, `largeUrl` and the large view's way back at the page of `n`), the batch routes `/contest/:id/files/tiles` (its page's `contestPermission`) and `/admin/rounds/:id/files/tiles?tab=` (`rolePermission(ViewRoles)`, the round in its contest), both `withAuthJsonOn`, every refusal JSON, Matching files' Disqualified and lines tabs a JSON 404, by the page's offset (`Pager.offsetOf`, Long, capped), no files while the round's files are searched; the list at a file `…/files/at/:pageId` (a redirect to its page at `n`, `#file-` or `#top-`), the address `tile-loader.js` keeps, unchanged; one tile snippet for the page and the batch (`snippets/contestTiles`); `GalleryChunkSimulation`'s organizer scenario. Left for a later step: "Show earlier files" loading above by `before=`, the pager's previous/next links following the top section, the cap's measurement (G-5b), and a keyed continuation for the lists that still go on by the page's offset (all the jurors' votes, and a juror's sub-region list, which joins the monuments; as Pages, a vote between batches can skip a file there: G-5b). <br>**The Pages / Continuous choice and continuous loading** for binary, by-rate and contest files (§3.6): the view-menu choice (default Pages) and its account column with a migration (next free number at merge); one-screen batches: the window-size cookie, client hints, `n` capped 10..80 and carried by every page link (Q15); the chunk routes, marker and JSON-only answers (§4); the carried key (`after=`/`before=` with `k=`) for every one-juror list, sub-regions included, and on the page routes; ranks and criteria per chunk; dropping duplicates; sections, next/earlier/skip links; history and the tile click's `atUrl`; navbar pager follow; DOM cap from G-0 (g) (Q18); the round review offered the same choice (Q22), with its Matching files chunk route (§4); the cut link's page by `n` (§3.6). Gatling: chunks keyed and not, binary and by-rate. | L (6 days) |
-| **G-5b** | **Windowing spike** (Q16, Q18): a windowing library against our own windowing on the fixture (code size, resize, scroll anchoring, keyboard and screen readers); the result decides whether windowing becomes a third choice beside Pages and Continuous; it also rechecks the Continuous cap. No product code merged. | S (1–2 days) |
+| **G-5b** | **Spike 2026-12-26 in #643** (a draft, not merged; §9.9): Continuous as built against `content-visibility: auto` on the tiles, our own windowing (whole rows far from the window swapped for a spacer of their height) and TanStack Virtual's core (MIT; rows made from CSS's layout, placed by the library), on the fixture's real gallery at 24, 240, 480 and 960 tiles, Chromium slowed 4× and Firefox. The cap: 480 holds (the slowed Chromium's frame p95 50–67 ms, a vote's INP 120–152 ms; at 960 p95 133–167 ms and a vote up to 688 ms). Our own windowing keeps every behaviour checked (the place on a resize, reload and Back, the address, Tab and Shift+Tab) in 219 lines; the library (46.6 KB minified with its glue, a bundler's define needed) loses the place on a resize, the address, Back's mark and the focus on Shift+Tab. Both bring a vote's INP at 960 to 64–120 ms, but neither smooths the slowed Chromium's scroll nor saves memory (the rows are kept), and both lose find in page and the accessibility tree's view of the rest of the list. `content-visibility` alone helps only a vote at 960, in Chromium, and CDP's accessibility tree loses its skipped tiles' links. Proposed: keep Continuous as is, cap 480, no third choice; **the decision is the maintainer's**. <br>**Windowing spike** (Q16, Q18): a windowing library against our own windowing on the fixture (code size, resize, scroll anchoring, keyboard and screen readers); the result decides whether windowing becomes a third choice beside Pages and Continuous; it also rechecks the Continuous cap. No product code merged. | S (1–2 days) |
 | **G-6** | **Remove Unite Gallery and the by-rate grid's old markup:** `unitegallery.js`, `ug-theme-tiles.js`, both stylesheets, `galleryScripts.scala.html`, `gallery-init.js`, its images, the `ug-*` and `li.gallerybox`/`img.cropped` rules in `main.css`, `unitegallery-patches.test.js`, `unitegallery-alt.test.js`, `gallery-init.test.js`. Also: the `NOTICE` entry, `RawHtmlSinksSpec`'s exemption, dependencies §7 and T4, and `docs/vendor/unitegallery.md` (to `docs/history/`). The T1 tile-star path goes too (Q21, decided). | S (1 day) |
 | **G-7** | **CSP `style-src` without `'unsafe-inline'`**: templates to classes, one release Report-Only, then enforce (§3.10). | S–M, over two releases |
 
@@ -2397,3 +2397,125 @@ below keep their wording as the record of what was proposed.
    it once in the CI browser job's WebKit container (a manual workflow run, or one step on a
    branch), or on a Mac, before G-1b writes the sharpness tests. Until then, the WebKit browser
    test asserts only that some candidate at least the DPR, or the widest, is taken.
+
+### 9.9 G-5b: the windowing spike (2026-12-26)
+
+Step G-5b's results (§5's table, Q16, Q18): Continuous as built against `content-visibility: auto` on the tiles, our own
+windowing and a windowing library's, on the fixture's real pages. Nothing is decided by them; the proposal at the end is
+for the maintainer. The prototypes and the tool stay on the spike's branch (draft PR, not merged).
+
+**How they were taken:**
+
+- **Server:** the browser tests' fixture server (`node fixture-server.mjs start`, master b0787ad3): the production CSP,
+  placeholder thumbnails (`-Dui.images=stub`, nothing fetched from Wikimedia). Page: the fixture juror's own gallery of
+  the binary round (19,154 files), on Continuous, `n=24`, its batches loaded until it held N tiles (24, 240, 480, 960).
+  The page's cap was raised by rewriting its `data-cap` in the response and the batches stopped at N by the tool, so the
+  same page holds any N.
+- **Browsers:** Playwright 1.64.1, Chromium 156 with its CPU slowed 4× (§9.7's laptop) and Firefox 157 at full speed,
+  headless, 1366 × 768 at DPR 1; a browser of its own per run, so its resident memory is the page's.
+- **The tool:** `browser-test/measure/windowing/windowing.mjs` (`cost`, `checks`, `find`), on the spike's branch.
+  It injects the prototypes by Playwright (a context with `bypassCSP`); the app serves none of them.
+- **What is measured** (`cost`): the page's elements; the DOM nodes the page holds, also those taken out and kept
+  (Chromium's `Memory.getDOMCounters`); the browser's resident memory; a scroll to the end and back at 0.8 of a window
+  every 50 ms (frame intervals, long tasks in Chromium); five votes on tiles in view at the list's middle: Event Timing's
+  duration of the click (the vote's INP; none is reported under 16 ms: "under 16") and the time to the vote stored and shown.
+  `performance.measureUserAgentSpecificMemory` needs a cross-origin isolated page, which the app's are not, so the JS
+  heap is Chromium's `JSHeapUsedSize` after a collection: about 2 MB in every run, so not given. Each engine ran 480
+  and 960 three times (own four in Firefox), as built twice at 24 and 240, the others once there (ranges over the runs).
+- **The four modes:**
+  - *as built:* Continuous today (`tile-loader.js`).
+  - *cv:* `.wlx-tile { content-visibility: auto; contain-intrinsic-size: auto none auto 200px }` (the Modern Web
+    Guidance's `defer-rendering-heavy-content`). Per tile, as the batch sections are gone once their tiles are moved in.
+  - *own:* `own-window.js` (219 lines): whole rows more than two windows above or below the window are taken out and
+    kept, a spacer as wide as the list (a flex line of its own) and as high as the rows stands in for them, so the rows
+    left break as before and nothing moves; a row comes back at half that margin. A row with the focus stays; Tab from
+    the last row shown (Shift+Tab from the first) brings the next row back first. A change of the list's width brings
+    every row back and windows again. Each tile a list item with `aria-setsize` (the files loaded) and
+    `aria-posinset`.
+  - *lib:* TanStack Virtual's framework-free core, `@tanstack/virtual-core` 3.22.2 (MIT), with `lib-window.mjs` (143
+    lines). **Why this library:** the maintained windowing libraries with a framework-free API are few. `@lit-labs/virtualizer`
+    needs Lit and is a labs package; `virtua` has no public framework-free API; `virtual-scroller` and Clusterize.js lay out
+    equal rows or columns; HyperList is unmaintained. TanStack's core is released weekly, has no dependencies and windows
+    items of measured, varying size along the window's scroll. None of them lays out justified rows: a library windows
+    rows, and the rows must be made. So after each batch the list's rows, as CSS broke them, all but the last, move into
+    row elements of their own (each a one-line `.wlx-tiles`), which the library places absolutely at their measured
+    offsets while they are near the window; a change of width puts every tile back and makes the rows again.
+
+**Cost** (Chromium slowed 4× / Firefox; ranges over the runs):
+
+| Tiles | Mode | Elements | Resident memory, MB | Frame p95, ms | Frames over 50 ms | A vote's INP, ms (max of 5) |
+|---|---|---|---|---|---|---|
+| 24 | as built | 590–602 / 584–590 | 500–503 / 856–859 | 17 / 17 | 0 % / 0 % | 128–160 / 24–32 |
+| 240 | as built | 3,776–3,830 / 3,764–3,806 | 617–623 / 953–987 | 50 / 17–50 | 3–5 % / 0–5 % | 104–256 / 32–48 |
+| 480 | as built | 7,364–7,406 / 7,352–7,370 | 705–724 / 1,100–1,177 | 50–67 / 33–50 | 1–8 % / 1–5 % | 120–152 / 24–40 |
+| 480 | cv | 7,371–7,395 / 7,347–7,377 | 693–707 / 1,060–1,170 | 34–83 / 33–67 | 2–15 % / 1–11 % | 80–184 / 32–56 |
+| 480 | own | 1,051–1,057 / 1,057 | 679–688 / 1,035–1,161 | 67–150 / 33–83 | 9–35 % / 4–27 % | 32–128 / under 16–40 |
+| 480 | lib | 839 / 839 | 674–687 / 1,112–1,186 | 67–83 / 34–67 | 8–27 % / 2–17 % | 80–104 / 24–32 |
+| 960 | as built | 14,554–14,590 / 14,542–14,554 | 781–884 / 1,356–1,466 | 133–167 / 33–84 | 34–49 % / 1–13 % | 216–688 / 40–112 |
+| 960 | cv | 14,213–14,561 / 14,537–14,561 | 845–872 / 1,346–1,350 | 50–150 / 49–100 | 8–42 % / 3–19 % | 120–408 / 32–72 |
+| 960 | own | 1,051–1,057 / 1,057 | 822–829 / 1,324–1,468 | 100–117 / 32–67 | 28–34 % / 1–22 % | 64–72 / under 16–40 |
+| 960 | lib | 854 / 854 | 833–838 / 1,398–1,453 | 67–183 / 18–84 | 11–44 % / 0–33 % | 64–120 / under 16–32 |
+
+- No vote moved its tile in any mode (0 px), and the time to a vote stored and shown follows its INP.
+- The DOM nodes the page holds hardly drop with windowing: 29,400–29,560 (own, lib) against 32,100–32,190 at 960 in
+  Chromium, since the rows taken out are kept to be put back. Windowing saves layout and style, not memory: resident
+  memory stays within as built's spread in both engines.
+- The figures move a lot between runs (the slowed Chromium's scroll most): read a difference smaller than the ranges'
+  spread as none.
+
+**Behaviour** (`checks` at 480 tiles, `find` at 480; both engines unless named):
+
+| | as built | cv | own | lib |
+|---|---|---|---|---|
+| The same file at the list's middle after a scroll to the end and back | yes | yes (Firefox: the list 62 px short until its last tiles were drawn, from the 200 px placeholder) | yes | yes (the page 3 px taller) |
+| The address follows the top file (`#top-`) | yes | yes | yes | **no**: `tile-loader.js` reads the tiles in the list, which are the last row's only |
+| A resize to 1,000 px and back keeps the top file (zoom is the same change of width) | yes | Firefox yes; Chromium **no**, about a row off | yes | **no**: Chromium about 3,200 px off, Firefox at the top |
+| Reload: the address's file at the top | yes (8 px) | yes | yes | yes in the gallery; 361 px off in a by-rate list (Chromium) |
+| Back from the file's large view: the file marked, in view (G-4) | yes | yes | yes | **no**: the mark is on a tile in a row not drawn |
+| Tab, 300 presses from the middle (about 100 files) | in order | in order | in order (a by-rate list in Chromium: 4 jumps, as built 1) | in order |
+| Shift+Tab, 300 presses | in order | in order | in order | the focus lost to the page 30 times (Chromium), 240 (Firefox) |
+| Links in Chromium's accessibility tree (CDP) | 461 | **78** | 99 | 80 |
+| Find (`window.find`) of a file near the end, from the top | found | found | **not found** | **not found** |
+
+- **Screen readers:** neither windowing leaves the tiles out of the window in the accessibility tree. The prototypes
+  mark the list a list and each tile an item of `aria-setsize` files at `aria-posinset`; Chromium lists the items, but
+  CDP shows neither attribute, and no screen reader was run (none on this host), so whether the count and place are
+  read is not known. *cv:* CDP's tree lacks the links of the tiles skipped (78 of 461); the Modern Web Guidance warns of
+  the same ("off-screen nodes … may be excluded from the accessibility tree"); not checked with a screen reader either.
+- **Find in page:** no tile has a visible text of its own today (its title is the image's alt text and a hidden
+  span, neither of which find searches), so the check gave each tile one; a real list loses only the chips and ranks.
+- **What windowing would change in `tile-loader.js`:** both prototypes leave the tiles taken out invisible to it, so
+  its count (the cap and the navbar pager's range: "1–107 of 19,154" with own at 480), its check for files already
+  shown, and, with lib, the address and `file-anchor.js`'s mark would each read the window's store instead of the DOM.
+- **Code:** own 219 lines, 3.5 KB minified (1.4 KB gzipped), on top of the changes above. lib 143 lines and the library,
+  46.6 KB minified (13.5 KB gzipped) together; the library's ESM files read `process.env.NODE_ENV`, which a browser lacks,
+  so it needs a bundler's define or a patched copy, and the app serves plain files (no bundler). An adoption would also
+  need: a version at least 14 days old (3.22.2 was released on 2026-12-18; dependencies §1.1), its MIT notice kept
+  (§6.2), and §6.1's licence check (MIT is compatible). And still the rows made from CSS's layout and remade on a resize.
+
+**Answers:**
+
+1. **The cap (480) stands.** With real tiles the slowed Chromium is still smooth enough at 480 (frame p95 50–67 ms, 1–8
+   % of frames over 50 ms; a vote's INP 120–152 ms, under the 200 ms of a good INP), and degraded at 960 (p95 133–167
+   ms, a third to a half of the frames over 50 ms, a vote up to 688 ms, 14,554 elements). Real tiles cost about twice
+   G-0's simple ones at 480 (§9.7: p95 33 ms). Firefox: smooth at 480 and still at 960 (p95 33–84 ms, a vote at most 112 ms), but its resident memory passes 1.35 GB at 960 (1.10–1.18 GB at 480), which §9.7 found a risk on a phone.
+2. **Our own windowing beats the library** on every behaviour checked (the place on a resize, the address, Back's
+   mark, Shift+Tab) at a thirteenth of the minified code, as it keeps CSS's rows and only stands spacers in for whole
+   rows; the library makes rows of its own, which `tile-loader.js` and `file-anchor.js` do not see. Both cut a vote's
+   INP at 960 to 64–120 ms. But in the slowed Chromium both scroll worse than as built at 240 and 480 (own's p95 67–150
+   ms against 50–67 at 480) and only a little better at 960 (own 100–117 against 133–167, still a third of the frames
+   over 50 ms): each move of the window lays the flex container out again, which a list left alone never does while
+   scrolling. Neither saves memory (the rows are kept), and both lose find in page and the accessibility tree's view of
+   the rest of the list.
+3. **`content-visibility: auto` alone is no free gain.** It changes nothing at 480; at 960 it brings a vote's INP down
+   (120–408 ms against 216–688) and sometimes the scroll, in Chromium only, not the memory. It keeps find and
+   Tab, but CDP's accessibility tree loses the skipped tiles' links in Chromium, and in Chromium a resize moved the place
+   by about a row. Firefox 115 of the floor ignores it (the guide's Baseline: Chrome 108, Firefox 130).
+
+**Proposal:** keep Continuous as it is, with the cap at 480: neither windowing nor `content-visibility` raises the point
+where the slowed laptop degrades enough to pay for what they cost in accessibility, find in page and `tile-loader.js`,
+and windowing does not become a third choice. If a vote's INP past 480 ever matters, look at the one flex container
+first: the INP grows with the tiles in it (at most 160 ms at 24, 688 ms at 960) and falls to 64–120 ms when windowing
+leaves about 70 in it, which suggests that a vote lays out every tile in the container. A section of its own per batch
+(rows breaking at each batch's end, which `display: contents` was chosen to avoid) would bound that without windowing;
+not measured.
