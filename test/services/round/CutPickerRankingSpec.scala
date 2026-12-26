@@ -8,7 +8,7 @@ import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobError, JobJdbc, JobStatus}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
@@ -21,7 +21,7 @@ import java.io.IOException
   * the score range of a rated round, yes/no levels by the round's order, filters (size, region, the
   * rounds left out, a re-apply's disqualified files) applied before ranking; the job's backstop.
   */
-class CutPickerRankingSpec extends DbSpec {
+class CutPickerRankingSpec extends ScopedDbSpec {
 
   /** An example's page ids ([[Unique.pageIds]]), ascending: file `n` (from 1) has `p(n)`. */
   private final class Pages(count: Int) {

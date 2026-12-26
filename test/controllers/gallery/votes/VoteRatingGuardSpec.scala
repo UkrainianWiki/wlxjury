@@ -20,7 +20,7 @@ import flow.Phase
 import org.intracer.wmua.CriteriaRate
 import play.api.mvc.Result
 import scalikejdbc._
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 
 import scala.concurrent.Future
 
@@ -34,7 +34,7 @@ import scala.concurrent.Future
   * large view (the voting loop: no read added there). The examples that only read are [[VoteRatingGuardReadSpec]]'s;
   * here those that store a vote, or that need one stored first.
   */
-class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
+class VoteRatingGuardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   "the gallery's tile vote [J-40]" should {
 
@@ -272,7 +272,7 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val before = notice(gallery(app, c, juror, round, juror))
         DB.localTx { implicit s =>
           sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate)
-                VALUES (${rows(round, juror).head.getId}, ${criteria(2).head}, 3)""".update(): Unit
+                VALUES (${rows(round, juror, s).head.getId}, ${criteria(2).head}, 3)""".update(): Unit
         }
         (before must beSome) and (rows(round, juror).map(_.rate).toSet === Set(0)) and
           (notice(gallery(app, c, juror, round, juror)) must beNone)
@@ -286,7 +286,7 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = change(c, roundIn(c, Phase.Open), Rated5)
         val before = notice(gallery(app, c, juror, round, juror))
         DB.localTx { implicit s =>
-          val id = rows(round, juror).head.getId
+          val id = rows(round, juror, s).head.getId
           sql"INSERT INTO vote_aside SELECT * FROM vote WHERE id = $id".update()
           sql"UPDATE vote_aside SET rate = 3 WHERE id = $id".update()
           sql"DELETE FROM vote WHERE id = $id".update(): Unit

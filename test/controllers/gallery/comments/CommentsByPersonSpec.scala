@@ -11,7 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, CsvRows, NavMenus}
+import testkit.{CsvRows, NavMenus, ScopedAppDbSpec}
 
 import java.io.StringReader
 import scala.concurrent.Future
@@ -26,7 +26,7 @@ import scala.jdk.CollectionConverters._
   * filled and current, removing the filter); each comment's icon link to its author's one-juror gallery of the comment's round (a juror of it
   * the viewer may see); the organisers' only, as the report.
   */
-class CommentsByPersonSpec extends AppDbSpec {
+class CommentsByPersonSpec extends ScopedAppDbSpec {
 
   import CommentsByPersonFixture.{EvilName, Fixture, fixture}
 

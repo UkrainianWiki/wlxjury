@@ -8,7 +8,7 @@ import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.{AccountSearch, AddFromContest, ContestService}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -19,7 +19,7 @@ import scala.util.Try
   * the identity check, retiring and un-retiring contests and series, the bulk assignment as one
   * batch and its undo, and the change log. Committed rows: the service runs its own transactions.
   */
-class ContestSeriesSpec extends DbSpec {
+class ContestSeriesSpec extends ScopedDbSpec {
 
   /** A limit of [[ContestChangeJdbc.recentBatches]] above every batch a fork holds. */
   private val AllBatches = 100000

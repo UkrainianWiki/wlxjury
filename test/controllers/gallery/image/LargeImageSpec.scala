@@ -18,58 +18,68 @@ import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.{GalleryService, LocalImageCacheService}
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, CsrfTestApp, TestBlocking}
+import testkit.{CsrfTestApp, ScopedAppDbSpec, TestBlocking}
 
 import scala.concurrent.Future
 
-class LargeImageSpec extends AppDbSpec {
+class LargeImageSpec extends ScopedAppDbSpec {
 
-  private var contest: ContestJury = _
-  private var round: Round = _
-  private var user: User = _
-  private var email: String = _
-
-  /** The page id of file 0 of the example's [[createImages]]: file n is at `firstPageId + n`. */
-  private var firstPageId: Long = _
+  /** The example's contest, round and juror (and its email), set by [[setUp]], and the page id of file 0 of its
+    * [[createImages]] (file n is at `firstPageId + n`): one per example (`implicit val ex: Example = new Example`),
+    * as the spec's examples run at once.
+    */
+  private final class Example {
+    var contest: ContestJury = _
+    var round: Round = _
+    var user: User = _
+    var email: String = _
+    var firstPageId: Long = _
+  }
+  private def contest(implicit ex: Example): ContestJury = ex.contest
+  private def round(implicit ex: Example): Round = ex.round
+  private def user(implicit ex: Example): User = ex.user
+  private def email(implicit ex: Example): String = ex.email
+  private def firstPageId(implicit ex: Example): Long = ex.firstPageId
   private lazy val galleryService = new GalleryService
   private def controller =
     new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes, PoolTxRunner)
 
   /** File n: page id `firstPageId + n`, named and placed by n. */
-  private def contestImage(n: Long): Image =
+  private def contestImage(n: Long)(implicit ex: Example): Image =
     Image(firstPageId + n, s"File:Image$n.jpg", None, None, 640, 480, Some(s"12-345-$n"))
 
-  private def setUp(rates: Rates = Round.binaryRound): Unit = {
-    contest = TestData.insertContest("WLE", 2015, "Ukraine")
-    email = Unique.email("email")
-    round = TestData.insertRound(
+  private def setUp(rates: Rates = Round.binaryRound)(implicit ex: Example): Unit = {
+    ex.contest = TestData.insertContest("WLE", 2015, "Ukraine")
+    ex.email = Unique.email("email")
+    ex.round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
-    user = TestData.createAccount(
+    ex.user = TestData.createAccount(
       User("fullname", email, None, Set("jury"), contestId = contest.id)
     )
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
   }
 
-  private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
-    firstPageId = Unique.pageIds((startId + number).toInt).head
+  private def createImages(number: Long, startId: Long = 0)(implicit ex: Example): Seq[Image] = {
+    ex.firstPageId = Unique.pageIds((startId + number).toInt).head
     val images = (startId until number + startId).map(contestImage)
     TestData.insertImages(images)
     images
   }
 
+  /** The votes of `user` (else the example's juror) in `round` (else the example's) on `images`, at `rate`. */
   private def createSelection(images: Seq[Image],
       rate: Int = 0,
-      user: User = user,
-      round: Round = round) = {
+      user: Option[User] = None,
+      round: Option[Round] = None)(implicit ex: Example) = {
     val selections = images.zipWithIndex.map { case (image, i) =>
-      Vote(image, user, round, rate)
+      Vote(image, user.getOrElse(ex.user), round.getOrElse(ex.round), rate)
     }
     TestData.insertVotes(selections)
     selections
   }
 
-  private def request(url: String): RequestHeader = {
+  private def request(url: String)(implicit ex: Example): RequestHeader = {
     FakeRequest(GET, url)
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString)
       .withHeaders("Accept" -> "application/json")
@@ -79,7 +89,7 @@ class LargeImageSpec extends AppDbSpec {
   /** A vote as the large view's vote form posts it: its field naming the page's rating, the round's (every vote
     * names it: a form without it is refused before the gate); sent with its body by [[call]].
     */
-  private def voteRequest(url: String) =
+  private def voteRequest(url: String)(implicit ex: Example) =
     FakeRequest(POST, url)
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString)
       .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString)
@@ -88,7 +98,7 @@ class LargeImageSpec extends AppDbSpec {
   /** The large view's JSON of file `id` (of [[createImages]]) with the vote of [[user]] in [[round]]: its ids read
     * back, as the cleanup between examples doesn't reset AUTO_INCREMENT (testing practices §2.1a).
     */
-  private def imageJson(id: Int, rate: Int = 0) = {
+  private def imageJson(id: Int, rate: Int = 0)(implicit ex: Example) = {
     val pageId = firstPageId + id
     val voteId =
       sql"SELECT id FROM vote WHERE page_id = $pageId AND round_id = ${round.getId} AND jury_id = ${user.getId}"
@@ -113,6 +123,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "get 1 unrated image" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -130,6 +141,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "get 1 rated image" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -147,6 +159,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "get 2 unrated images" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -165,6 +178,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "get 2 rated images" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -184,6 +198,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "get first unrated image from 2" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -203,6 +218,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "get last unrated image from 2" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -222,6 +238,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "get first rated image from 2" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -241,6 +258,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "get last rated image from 2" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -260,6 +278,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rate 1 unrated image" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -278,6 +297,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "unrate 1 rated image" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -298,6 +318,7 @@ class LargeImageSpec extends AppDbSpec {
   // the large view's pressed ✓ or ✗ undoes a yes/no vote (select 0): on to the next file, as
   // after any vote (the maintainer's decision of 2026-11-16)
   "undo a yes/no vote by the pressed button: on to the next file, the vote cleared [J-20]" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -318,6 +339,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rerate 1 rated image" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -336,6 +358,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rerate 1st rated image from two rated" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -355,6 +378,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rerate 2nd rated image from two rated" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -374,6 +398,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rate 1st unrated image from two" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -393,6 +418,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rate 2nd unrated image from two" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -412,6 +438,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rate 1st unrated image from two unrated" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -430,6 +457,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rate 2nd unrated image from two unrated" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -448,6 +476,7 @@ class LargeImageSpec extends AppDbSpec {
   }
 
   "rate unrated image from the middle of many" in {
+    implicit val ex: Example = new Example
     testDbApp { app =>
       implicit val materializer: Materializer = app.materializer
 
@@ -471,15 +500,15 @@ class LargeImageSpec extends AppDbSpec {
   "a round with criteria [J-23]" should {
     // a rated round with criteria 1 and 2 (V83's), the juror's current one; criteria 1 and 2
     // of the juror's vote of file 0 rated 3 and 4. File 1 is only another juror's.
-    def setUpCriteria(criteria: Seq[Long] = Seq(1L, 2L)): (Image, Image, User) = {
+    def setUpCriteria(criteria: Seq[Long] = Seq(1L, 2L))(implicit ex: Example): (Image, Image, User) = {
       setUp(rates = Round.ratesById(10))
       RoundCriterion.insert(round.getId, criteria)
-      round = roundDao.findById(round.getId).get
+      ex.round = roundDao.findById(round.getId).get
       val Seq(mine, others) = createImages(2)
       createSelection(Seq(mine))
       val other = TestData.createAccount(User("Other", Unique.email("other"), None, Set("jury"), contestId = contest.id))
       TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
-      createSelection(Seq(others), user = other)
+      createSelection(Seq(others), user = Some(other))
       val selection = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
       val othersSelection = VoteJdbc.findBy(others.pageId, other.getId, round.getId).get
       sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES
@@ -487,16 +516,17 @@ class LargeImageSpec extends AppDbSpec {
         .update()
       (mine, others, other)
     }
-    def criteriaRates(pageId: Long, juror: User): Map[Long, Int] =
+    def criteriaRates(pageId: Long, juror: User)(implicit ex: Example): Map[Long, Int] =
       VoteJdbc.findBy(pageId, juror.getId, round.getId).toSeq
         .flatMap(v => CriteriaRate.getRates(v.getId)).map(c => c.criterionId -> c.rate).toMap
-    def viewRequest(roundId: Long, pageId: Long, lang: String = "uk") =
+    def viewRequest(roundId: Long, pageId: Long, lang: String = "uk")(implicit ex: Example) =
       FakeRequest(GET, s"/large/round/$roundId/user/${user.getId}/pageid/$pageId")
         .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString)
         .withHeaders("Accept" -> "text/html", "Accept-Language" -> lang)
         .withCSRFToken
 
     "show the juror's criteria rates in the current round's view (round 0), which failed before" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
@@ -516,6 +546,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "draw each file's stars in the by-rate gallery per criterion: the round's ten, 20 for two criteria before" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (mine, others, other) = setUpCriteria()
         // the other juror's selection rated in both criteria too, as a distribution gives them
@@ -540,6 +571,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "show the round's criteria at 0 for a vote without rates (none pre-created, U6), each with its stars" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
@@ -561,6 +593,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "show the round's criteria in their order, by name in the viewer's language, whatever their ids" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria(criteria = Seq(9L, 6L))
@@ -591,6 +624,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "rate a criterion of the juror's selection" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
@@ -604,6 +638,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "refuse a vote of the file's own rate (400), which overwrote the sum of its criteria before" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
@@ -620,6 +655,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "change nothing for a criterion the juror's selection hasn't (404), a success before" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
@@ -633,6 +669,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "change nothing for a file the juror has no selection for (404), which failed before" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (_, others, other) = setUpCriteria()
@@ -647,6 +684,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "refuse a vote in round 0, as the gallery's votes, changing nothing" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
@@ -664,7 +702,7 @@ class LargeImageSpec extends AppDbSpec {
     // contests A and B, each with a rated round; two jurors of A and one of B, each with a
     // vote on two files in their round; A's organizer and admin, a root, and a juror of B
     // whose membership of A is deactivated, still listed in A's round
-    def setUpContests() = {
+    def setUpContests()(implicit ex: Example) = {
       val a = TestData.insertContest("WLE", 2024, "Ukraine")
       val b = TestData.insertContest("WLM", 2024, "Poland")
       val roundA =
@@ -685,7 +723,7 @@ class LargeImageSpec extends AppDbSpec {
       val images = createImages(2)
       Seq(roundA -> Seq(juror1, juror2, former), roundB -> Seq(jurorB)).foreach { case (r, jurors) =>
         TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-        jurors.foreach(j => createSelection(images, rate = 3, user = j, round = r))
+        jurors.foreach(j => createSelection(images, rate = 3, user = Some(j), round = Some(r)))
       }
       (roundA, roundB, juror1, juror2, jurorB, former, organizer, admin, root, images)
     }
@@ -706,6 +744,7 @@ class LargeImageSpec extends AppDbSpec {
         TestBlocking.votes, PoolTxRunner)
 
     "be refused to a juror of another contest, as a page and as JSON" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (_, roundB, juror1, _, jurorB, _, _, _, _, images) = setUpContests()
 
@@ -723,6 +762,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be refused to a juror whose membership of the round's contest is deactivated" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (roundA, _, _, _, _, former, _, _, _, images) = setUpContests()
 
@@ -732,6 +772,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be open to the round's juror, its contest's organizer and admin, and root" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (roundA, _, juror1, _, _, _, organizer, admin, root, images) = setUpContests()
 
@@ -755,6 +796,7 @@ class LargeImageSpec extends AppDbSpec {
       contentAsJson(result).as[Seq[JsValue]].map(f => (f \ "image").as[JsObject])
 
     "not show a round's juror the files' authors or descriptions, as JSON or as the page" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (roundA, _, juror1, _, _, _, _, _, _, images) = setUpContests()
         withAuthors(images)
@@ -774,6 +816,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "show the files' authors and descriptions as JSON to the contest's organizer and admin, and root, as the page does" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (roundA, _, juror1, _, _, _, organizer, admin, root, images) = setUpContests()
         withAuthors(images)
@@ -792,6 +835,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "not show a juror of a round with the legacy juryOrgView flag set the authors or others' votes, as JSON or as the page" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (roundA, _, juror1, juror2, _, _, _, _, _, images) = setUpContests()
         withAuthors(images)
@@ -821,12 +865,13 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "not show an organizer of one contest, a juror of another, the authors in the other's round, as JSON or as the page" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (_, roundB, _, _, _, _, organizer, _, _, images) = setUpContests()
         withAuthors(images)
         TestData.addMembership(organizer.getId, roundB.contestId, "jury")
         TestData.addRoundUsers(roundB, Seq(RoundUser(roundB.getId, organizer.getId, "jury", active = true)))
-        createSelection(images, rate = 4, user = organizer, round = roundB)
+        createSelection(images, rate = 4, user = Some(organizer), round = Some(roundB))
 
         val json = large(app, organizer.email, roundB.getId, organizer.getId, images.head.pageId, json = true)
         status(json) === OK
@@ -843,6 +888,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "refuse another juror of the round that juror's votes, as the round's gallery does" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (roundA, _, juror1, juror2, _, _, _, _, _, images) = setUpContests()
@@ -862,6 +908,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be a page saying so for a missing round, not a server error" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         val (_, _, juror1, _, _, _, _, _, _, images) = setUpContests()
 
@@ -873,6 +920,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be a page saying so without an active round, not a server error" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val contestC = TestData.insertContest("WLE", 2024, "Ukraine")
@@ -893,15 +941,17 @@ class LargeImageSpec extends AppDbSpec {
   "a vote in the large view, through the router and the filters [J-20, S-02]" should {
     // a rated round with two unrated files; the session has a CSRF token, as a signed-in
     // browser's has, and sends a cookie, which makes the filter check the request
-    var images: Seq[Image] = Nil
-    var token = ""
-    def setUpVote(app: Application): Unit = {
+    // the example's two files and the session's token: [[setUpVote]]'s, the example's own
+    final class VoteSetUp(val images: Seq[Image], val token: String)
+    def images(implicit v: VoteSetUp): Seq[Image] = v.images
+    def token(implicit v: VoteSetUp): String = v.token
+    def setUpVote(app: Application)(implicit ex: Example): VoteSetUp = {
       setUp(rates = Round.ratesById(5))
-      images = createImages(2)
+      val images = createImages(2)
       createSelection(images)
-      token = app.injector.instanceOf[CSRF.TokenProvider].generateToken
+      new VoteSetUp(images, app.injector.instanceOf[CSRF.TokenProvider].generateToken)
     }
-    def send(app: Application, method: String, body: (String, String)*) =
+    def send(app: Application, method: String, body: (String, String)*)(implicit ex: Example, v: VoteSetUp) =
       route(app,
         FakeRequest(method, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?rate=0")
           .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
@@ -910,12 +960,14 @@ class LargeImageSpec extends AppDbSpec {
           .withFormUrlEncodedBody(body :+ pageRates: _*))
         .get
     // the vote form's field naming the page's rating, the round's (every vote names it)
-    def pageRates = LargeViewController.RatesField -> round.rates.id.toString
-    def rate() = VoteJdbc.findBy(images.head.pageId, user.getId, round.getId).map(_.rate)
+    def pageRates(implicit ex: Example) = LargeViewController.RatesField -> round.rates.id.toString
+    def rate()(implicit ex: Example, v: VoteSetUp) =
+      VoteJdbc.findBy(images.head.pageId, user.getId, round.getId).map(_.rate)
 
     "not be cast by a GET" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpVote(app)
+        implicit val v: VoteSetUp = setUpVote(app)
 
         status(send(app, GET)) must beOneOf(NOT_FOUND, METHOD_NOT_ALLOWED)
         rate() === Some(0)
@@ -923,8 +975,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be refused without the CSRF token" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpVote(app)
+        implicit val v: VoteSetUp = setUpVote(app)
 
         status(send(app, POST)) === FORBIDDEN
         status(send(app, POST, "csrfToken" -> "forged")) === FORBIDDEN
@@ -933,8 +986,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be refused without the CSRF token for a criterion too" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpVote(app)
+        implicit val v: VoteSetUp = setUpVote(app)
         // a round of one criterion (the vote's rate is the criterion's)
         RoundCriterion.insert(round.getId, Seq(1L))
         val vote = VoteJdbc.findBy(images.head.pageId, user.getId, round.getId).get
@@ -961,8 +1015,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be refused without the token with a page that says to reload it, and to sign in if signed out" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpVote(app)
+        implicit val v: VoteSetUp = setUpVote(app)
 
         val refused = send(app, POST)
         status(refused) === FORBIDDEN
@@ -985,8 +1040,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be refused, as in a stopped round, to a juror stopped on the round, with the token (P6) [S-06]" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpVote(app)
+        implicit val v: VoteSetUp = setUpVote(app)
         TestData.setRoundUserActive(round.getId, user.getId, active = false)
 
         val result = send(app, POST, "csrfToken" -> token)
@@ -997,8 +1053,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be cast by a POST with the token, going on to the next file" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpVote(app)
+        implicit val v: VoteSetUp = setUpVote(app)
 
         val result = send(app, POST, "csrfToken" -> token)
         status(result) === SEE_OTHER
@@ -1012,13 +1069,16 @@ class LargeImageSpec extends AppDbSpec {
   "a vote on a gallery tile, through the router and the filters [J-16, J-17, S-02]" should {
     // a binary round with an unrated file; a session with a CSRF token, as a signed-in
     // browser's has, and a cookie, which makes the filter check the request
-    var image: Image = null
-    def setUpTile(): Unit = {
+    // the example's file: [[setUpTile]]'s, the example's own
+    final class TileSetUp(val image: Image)
+    def image(implicit t: TileSetUp): Image = t.image
+    def setUpTile()(implicit ex: Example): TileSetUp = {
       setUp()
-      image = createImages(1).head
+      val image = createImages(1).head
       createSelection(Seq(image))
+      new TileSetUp(image)
     }
-    def vote(app: Application, sessionToken: String, headers: (String, String)*) =
+    def vote(app: Application, sessionToken: String, headers: (String, String)*)(implicit ex: Example, t: TileSetUp) =
       // the page's rating in the query, as tile-votes.js sends it (every vote names it)
       route(app,
         FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1?rates=${round.rates.id}")
@@ -1026,11 +1086,12 @@ class LargeImageSpec extends AppDbSpec {
           .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
             "csrfToken" -> sessionToken))
         .get
-    def rate() = VoteJdbc.findBy(image.pageId, user.getId, round.getId).map(_.rate)
+    def rate()(implicit ex: Example, t: TileSetUp) = VoteJdbc.findBy(image.pageId, user.getId, round.getId).map(_.rate)
 
     "be refused without the CSRF token, or with a forged one" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpTile()
+        implicit val t: TileSetUp = setUpTile()
         val token = app.injector.instanceOf[CSRF.TokenProvider].generateToken
 
         status(vote(app, token)) === FORBIDDEN
@@ -1040,8 +1101,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be refused without the token as JSON the gallery explains (vote-errors.js)" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpTile()
+        implicit val t: TileSetUp = setUpTile()
         val refused = vote(app, CsrfTestApp.token(app))
         status(refused) === FORBIDDEN
         (contentAsJson(refused) \ "error").as[String] === "csrf"
@@ -1051,8 +1113,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be answered as JSON when the round is closed, or the juror signed out" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpTile()
+        implicit val t: TileSetUp = setUpTile()
         val sessionToken = CsrfTestApp.token(app)
         TestData.setRoundColumns(round.getId, "active" -> false)
         val closed = vote(app, sessionToken, "Csrf-Token" -> sessionToken)
@@ -1073,8 +1136,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be refused as JSON, as in a closed round, to a juror stopped on the round, with the token (P6) [S-06]" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpTile()
+        implicit val t: TileSetUp = setUpTile()
         val sessionToken = CsrfTestApp.token(app)
         TestData.setRoundUserActive(round.getId, user.getId, active = false)
         val stopped = vote(app, sessionToken, "Csrf-Token" -> sessionToken)
@@ -1090,8 +1154,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be explained to the juror in the page's language: the gallery renders the texts" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpTile()
+        implicit val t: TileSetUp = setUpTile()
         val path = s"/gallery/round/${round.getId}/user/${user.getId}/page/1?rate=0"
         val page = route(app,
           FakeRequest(GET, path)
@@ -1111,8 +1176,9 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "be cast with the token the gallery page renders, in the Csrf-Token header" in {
+      implicit val ex: Example = new Example
       withCsrfApp { app =>
-        setUpTile()
+        implicit val t: TileSetUp = setUpTile()
         // the juror's gallery, as the browser opens it: the filter gives the session a token
         val page = route(app,
           FakeRequest(GET, s"/gallery/round/${round.getId}/user/${user.getId}/page/1?rate=0")
@@ -1140,7 +1206,7 @@ class LargeImageSpec extends AppDbSpec {
         new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner,
         app.injector.instanceOf[LocalImageCacheService])
 
-    def back(app: Application, pageId: Long, query: String = "") = {
+    def back(app: Application, pageId: Long, query: String = "")(implicit ex: Example) = {
       implicit val materializer: Materializer = app.materializer
       val path = s"/gallery/round/${round.getId}/user/${user.getId}/region/all/pageid/$pageId$query"
       call(gallery(app).listAtId(user.getId, pageId, "all", round.getId),
@@ -1148,6 +1214,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "open the page with the file: the 15th file's is page 1, the 16th's page 2, which failed before" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         setUp()
         createSelection(createImages(20))
@@ -1161,6 +1228,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "open the page a file just voted out of the list was on, in file order" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         setUp()
         createSelection(createImages(40))
@@ -1174,6 +1242,7 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     "keep the list's filter, and open page 1 for a file not in the round" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         setUp()
         createSelection(createImages(20))
@@ -1189,6 +1258,7 @@ class LargeImageSpec extends AppDbSpec {
 
   "the large view of a file just voted out of its list [J-36]" should {
     "show that file, not the list's first, which it went to before" in {
+      implicit val ex: Example = new Example
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         setUp()

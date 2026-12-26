@@ -4,7 +4,7 @@ import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc, UserIdentity, Us
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.AccountTokenService
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -13,7 +13,7 @@ import java.time.ZonedDateTime
 /** The original's IdentityLinkerSpec (oauth-login, 97cf9d07 + 405f6a7e), ported to S2's account
   * rules: a first sign-in links only to an account nobody else may hold.
   */
-class IdentityLinkerSpec extends DbSpec {
+class IdentityLinkerSpec extends ScopedDbSpec {
 
   /** An account whose holder proved its email (an accepted invitation): it has a password. */
   private def user(email: String, wikiAccount: Option[String] = None): User =

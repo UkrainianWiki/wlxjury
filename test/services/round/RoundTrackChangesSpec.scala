@@ -4,7 +4,7 @@ package round
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData.addContestFiles
 import testkit.Unique
 
@@ -13,7 +13,7 @@ import testkit.Unique
   * re-apply (the round form's edit: controllers.round.edit.settings.RoundTrackSpec); none when the label is unchanged.
   * Jobs run inline; truncation.
   */
-class RoundTrackChangesSpec extends DbSpec {
+class RoundTrackChangesSpec extends ScopedDbSpec {
 
   private def setUp(): (ContestJury, Seq[User], User) = {
     implicit val contest: ContestJury = newContest()

@@ -13,7 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, CsvRows, NavMenus}
+import testkit.{CsvRows, NavMenus, ScopedAppDbSpec}
 
 import java.io.StringReader
 import scala.concurrent.Future
@@ -25,7 +25,7 @@ import scala.jdk.CollectionConverters._
   * contest's), each with those comments; the list's juror, filter, region and pager kept; ordered
   * by the list's own order or by the latest comment in the scope.
   */
-class CommentsReportSpec extends AppDbSpec {
+class CommentsReportSpec extends ScopedAppDbSpec {
 
   import CommentsReportFixture.{EvilBody, EvilName, Fixture, fixture}
 

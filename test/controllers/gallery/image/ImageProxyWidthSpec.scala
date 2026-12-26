@@ -7,7 +7,7 @@ import org.specs2.specification.AfterAll
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.{FakeWikimedia, LocalImageCacheService}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 import views.TileImage
@@ -20,13 +20,15 @@ import javax.imageio.ImageIO
   * ([[LocalImageCacheService.servedWidths]]), or at a width on disk; another width is redirected to the nearest of
   * them, not scaled again on every request (P5). Wikimedia is a local server ([[FakeWikimedia]]).
   */
-class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
+class ImageProxyWidthSpec extends ScopedDbSpec with FakeWikimedia with AfterAll {
 
-  override protected def before: Any = {
-    super.before
-    wikimediaRequests.clear()
-  }
   override def afterAll(): Unit = stopWikimedia()
+
+  /** The paths Wikimedia was asked for that name one of the example's files (`names`, each the example's own, from
+    * [[titled]]): the spec's examples run at once, so the requests of the others are beside them.
+    */
+  private def asked(names: String*): Seq[String] =
+    wikimediaRequests.toArray.toSeq.map(_.toString).filter(path => names.exists(name => path.contains(s"/$name.")))
 
   /** A session of the juror [[store]] made. */
   private def signedIn(juror: User) = FakeRequest().withSession(Secured.UserName -> juror.email)
@@ -122,7 +124,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
         (status(second) === OK) and (contentType(second) must beSome("image/jpeg")) and
         (header(X_CONTENT_TYPE_OPTIONS, second) must beSome("nosniff")) and
         (cache.fileIfCached(image, 800).exists(_.isFile) must beTrue) and
-        (wikimediaRequests.toArray.toSeq === Seq(s"/wikipedia/commons/a/ab/$name.jpg"))
+        (asked(name) === Seq(s"/wikipedia/commons/a/ab/$name.jpg"))
     }
 
     "redirect a width beside its own that the pages don't ask for to the nearest they do, nothing fetched or cached" in {
@@ -135,7 +137,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       (status(result) === FOUND) and
         (redirectLocation(result) must beSome(s"/wikipedia/commons/thumb/a/ab/$name.jpg/400px-$name.jpg")) and
         (cache.fileIfCached(image, 401) must beNone) and (cache.fileIfCached(image, 400) must beNone) and
-        (wikimediaRequests.isEmpty must beTrue)
+        (asked(name).isEmpty must beTrue)
     }
 
     "never be fetched at its own width for a file wider than every thumbnail: redirected to the nearest width served" in {
@@ -148,7 +150,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       val result = controller.serve(s"a/ab/$name.jpg/1000px-$name.jpg")(signedIn(juror))
       (status(result) === FOUND) and
         (redirectLocation(result) must beSome(s"/wikipedia/commons/thumb/a/ab/$name.jpg/960px-$name.jpg")) and
-        (cache.fileIfCached(image, 1000) must beNone) and (wikimediaRequests.isEmpty must beTrue)
+        (cache.fileIfCached(image, 1000) must beNone) and (asked(name).isEmpty must beTrue)
     }
 
     "serve a PNG cached as it came as a PNG, and refuse a file on disk of another type (an SVG's script), Wikimedia asked nothing" in {
@@ -171,7 +173,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       val asScript = controller.serve(s"a/ab/$script.jpg/400px-$script.jpg")(signedIn(juror))
       (status(asPng) === OK) and (contentType(asPng) must beSome("image/png")) and
         (header(X_CONTENT_TYPE_OPTIONS, asPng) must beSome("nosniff")) and
-        (status(asScript) === NOT_FOUND) and (wikimediaRequests.isEmpty must beTrue)
+        (status(asScript) === NOT_FOUND) and (asked(drawing, script).isEmpty must beTrue)
     }
 
     "serve a file on disk as the type its first bytes are, not its name's: a JPEG under a PNG's name as a JPEG" in {
@@ -189,7 +191,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
 
       val result = controller.serve(s"a/ab/$name.png/400px-$name.png")(signedIn(juror))
       (status(result) === OK) and (contentType(result) must beSome("image/jpeg")) and
-        (wikimediaRequests.isEmpty must beTrue)
+        (asked(name).isEmpty must beTrue)
     }
 
     "never be fetched for a file only thumbnails show: a PDF at its width is its page's thumbnail, not cached" in {
@@ -201,7 +203,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
 
       val result = controller.serve(s"a/ab/$name.pdf/page1-400px-$name.pdf.jpg")(signedIn(juror))
       (status(result) === OK) and (cache.fileIfCached(pdf, 400) must beNone) and
-        (wikimediaRequests.toArray.toSeq === Seq(s"/wikipedia/commons/thumb/a/ab/$name.pdf/page1-500px-$name.pdf.jpg"))
+        (asked(name) === Seq(s"/wikipedia/commons/thumb/a/ab/$name.pdf/page1-500px-$name.pdf.jpg"))
     }
   }
 
@@ -273,7 +275,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
 
       val result = controller.serve(s"a/ab/$newFile.jpg/400px-$newFile.jpg")(signedIn(juror))
       (status(result) === OK) and (header(CACHE_CONTROL, result) must beSome) and
-        (wikimediaRequests.isEmpty must beTrue)
+        (asked(newFile).isEmpty must beTrue)
     }
 
     "send a wider Wikimedia size than the fallback to the fallback, nothing fetched (no amplification)" in {
@@ -300,7 +302,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       status(result) === SEE_OTHER
       redirectLocation(result) must
         beSome(s"https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/$newFile.jpg/500px-$newFile.jpg")
-      wikimediaRequests.isEmpty must beTrue
+      asked(newFile).isEmpty must beTrue
     }
 
     "send a file not stored to Wikimedia at its next size up, a PDF's page prefix kept; signed out 401" in {
@@ -359,8 +361,9 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       }
       // the files the next size up is wider than are sent to the file itself
       onWikimedia.map(_._2) must contain(allOf(stored(3).url.get, stored(4).url.get))
-      wikimediaRequests.isEmpty must beFalse
-      forall(wikimediaRequests.toArray.toSeq.map(_.toString))(path => FakeWikimedia.refused(path) must beFalse)
+      asked(newFile, newUnknown, errorFile, errorWide, errorSmall, absent).isEmpty must beFalse
+      forall(asked(newFile, newUnknown, errorFile, errorWide, errorSmall, absent))(path =>
+        FakeWikimedia.refused(path) must beFalse)
     }
 
     "send a 900 wide file at 824, or a 300 wide one at 280, to the file itself, never to a wider size" in {
@@ -402,7 +405,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       val at666 = ask(666)
       (status(at333) === OK) and (decoded.map(_.getWidth) must beSome(333)) and
         (status(at666) === FOUND) and (redirectLocation(at666) must beSome(endWith(s"/500px-$goneFile.jpg"))) and
-        (wikimediaRequests.isEmpty must beTrue)
+        (asked(goneFile).isEmpty must beTrue)
     }
 
     "send a file deleted on Commons to its widest thumbnail on disk named as today, not to one named by an older rule" in {
@@ -419,7 +422,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       val result = controller.serve(s"a/ab/$goneFile.jpg/333px-$goneFile.jpg")(signedIn(juror))
       (stray.exists(_.isFile) must beTrue) and (status(result) === FOUND) and
         (redirectLocation(result) must beSome(
-          endWith(s"/330px-$goneFile.jpg"))) and (wikimediaRequests.isEmpty must beTrue)
+          endWith(s"/330px-$goneFile.jpg"))) and (asked(goneFile).isEmpty must beTrue)
     }
 
     "be 404 for a file deleted on Commons with no thumbnail on disk, Wikimedia asked nothing" in {
@@ -430,7 +433,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       ImageJdbc.setDeleted(Seq(image.pageId))
 
       (status(controller.serve(s"a/ab/$goneFile.jpg/333px-$goneFile.jpg")(signedIn(juror))) === NOT_FOUND) and
-        (wikimediaRequests.isEmpty must beTrue)
+        (asked(goneFile).isEmpty must beTrue)
     }
 
     "be 404 with a trailing slash, as its last segment isn't a thumbnail's name" in {

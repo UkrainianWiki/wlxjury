@@ -9,8 +9,8 @@ import play.api.mvc.request.RemoteConnection
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
-import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 
 import scala.concurrent.Future
 
@@ -22,7 +22,7 @@ import scala.concurrent.Future
   * The FakeRequest's address is 127.0.0.1 unless set. A token whose stored scope this release doesn't know is
   * [[ApiTokenUnknownScopeSpec]]'s (the serial group, testing practices §2.7).
   */
-class ApiTokenScopeSpec extends AppDbSpec with JsonFormat with ApiTokenScopeRequests {
+class ApiTokenScopeSpec extends ScopedAppDbSpec with JsonFormat with ApiTokenScopeRequests {
 
   private val remote = RemoteConnection("203.0.113.9", secure = false, clientCertificateChain = None)
 

@@ -2,7 +2,7 @@ package services.jobs
 
 import play.api.libs.json.Json
 import scalikejdbc._
-import testkit.{DbSpec, Unique}
+import testkit.{ScopedDbSpec, Unique}
 
 import java.util.concurrent.CopyOnWriteArrayList
 import scala.jdk.CollectionConverters._
@@ -11,7 +11,7 @@ import scala.jdk.CollectionConverters._
   * scheduler's own code, and no other job touched (testing practices §2.7). Each example's jobs are of a kind of its
   * own, so no other spec's job is one of them.
   */
-class JobByIdSpec extends DbSpec {
+class JobByIdSpec extends ScopedDbSpec {
 
   /** Counts to `params.steps`, one per step; records the jobs whose steps ran. */
   private class Steps(val kind: String) extends JobHandler {

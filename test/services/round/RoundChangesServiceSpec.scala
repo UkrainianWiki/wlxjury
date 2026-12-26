@@ -9,7 +9,7 @@ import play.api.test.Helpers
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, JobScheduler, JobStatus}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.Unique
@@ -23,7 +23,7 @@ import scala.util.Try
   * transaction of its save, with the old and new values of only what changed, none when nothing
   * changed or no account did it, and none when the save rolls back. Jobs run inline; truncation.
   */
-class RoundChangesServiceSpec extends DbSpec {
+class RoundChangesServiceSpec extends ScopedDbSpec {
 
   /** Files 1-4 small (0.8 Mpx), 5-8 large (6 Mpx), in the contest's category; three jurors, an admin. */
   private def setUp(): (ContestJury, Seq[User], User) = {

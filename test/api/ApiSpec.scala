@@ -11,9 +11,9 @@ import play.api.mvc.{Cookie, Result}
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 
 import scala.concurrent.Future
 
@@ -23,7 +23,7 @@ import scala.concurrent.Future
   * checked for every session write, and skipped only for a Bearer request without the
   * session cookie.
   */
-class ApiSpec extends AppDbSpec with ApiRequests {
+class ApiSpec extends ScopedAppDbSpec with ApiRequests {
 
   /** `f`'s result and every thread's lines logged meanwhile, at any logger, the API's and the tokens' DEBUG lines
     * included, read by the values of the example's own they name ([[LogCapture.byValues]]).
@@ -229,8 +229,7 @@ class ApiSpec extends AppDbSpec with ApiRequests {
         val w = setUp()
         val token = tokenOf(w.rootEmail)
         val before = ContestJuryJdbc.findById(w.ten.getId)
-        def exactOnes = ContestJuryJdbc.findAllBy(sqls"name = ${"\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength}").size
-        val exactBefore = exactOnes
+        val exactName = "\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength
         val long = "N" * 600
         val tooLong = Seq(w.newContest.copy(name = long), w.newContest.copy(country = long),
           w.newContest.copy(images = Some("Category:" + "x" * ContestJuryJdbc.ImagesMaxLength)),
@@ -241,14 +240,16 @@ class ApiSpec extends AppDbSpec with ApiRequests {
             Seq(bearer(token))))
         val exact = send(app,
           Req(POST, "/api/contests",
-            Some(Json.toJson(w.newContest.copy(name = "\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength)))),
+            Some(Json.toJson(w.newContest.copy(name = exactName)))),
           Seq(bearer(token)))
         ((created ++ updated).map(r => (status(r), json(r))) === Seq.fill(10)(
           (BAD_REQUEST, Json.obj("error" -> "bad_request")))) and
           // nothing of the example's written but the exact one: the contests are the example's (testing practices §2.1a)
           (ContestJuryJdbc.findById(w.ten.getId) === before) and (contestNames(w) === Seq(w.ten.name,
             w.twenty.name).sorted) and
-          (status(exact) === OK) and (exactOnes === exactBefore + 1)
+          (status(exact) === OK) and
+          // the exact one written whole, read by the id the API answered: the example's own row
+          (json(exact).as[ContestJury].id.flatMap(ContestJuryJdbc.findById(_)).map(_.name) === Some(exactName))
       }
     }
   }

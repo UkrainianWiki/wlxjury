@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData._
 
@@ -14,7 +14,7 @@ import testkit.TestData._
   * juror, tab and region, its large view's moves, what a request reads and the authors' counts. Its URLs are
   * [[controllers.round.files.list.RoundListUrlsUnitSpec]]'s; the report's pages, menus, CSV and access, through the app, [[CommentsByPersonSpec]]'s.
   */
-class CommentsByPersonDbSpec extends DbSpec {
+class CommentsByPersonDbSpec extends ScopedDbSpec {
 
   import CommentsByPersonFixture.{Fixture, fixture}
 

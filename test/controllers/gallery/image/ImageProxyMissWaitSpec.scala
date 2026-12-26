@@ -6,7 +6,7 @@ import org.specs2.specification.AfterAll
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.{HeldWikimedia, LocalImageCacheService}
-import testkit.{DbSpec, TestData, Unique}
+import testkit.{ScopedDbSpec, TestData, Unique}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext}
@@ -15,7 +15,7 @@ import scala.concurrent.{Await, ExecutionContext}
   * is redirected to Wikimedia, as one that gave up on its 429s; Wikimedia is a local server that holds its answers
   * ([[HeldWikimedia]]).
   */
-class ImageProxyMissWaitSpec extends DbSpec with AfterAll {
+class ImageProxyMissWaitSpec extends ScopedDbSpec with AfterAll {
 
   private implicit val system: ActorSystem = ActorSystem("ImageProxyMissWaitSpec")
   private implicit val ec: ExecutionContext = system.dispatcher

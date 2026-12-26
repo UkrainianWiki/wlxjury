@@ -8,7 +8,7 @@ import play.api.mvc.Result
 import play.api.mvc.request.RemoteConnection
 import play.api.test.FakeRequest
 import services.ApiTokenService
-import testkit.AppDbSpec
+import testkit.AppDbSpecBase
 import testkit.TestData
 import testkit.Unique
 
@@ -17,7 +17,7 @@ import scala.concurrent.Future
 import scala.concurrent.duration.Duration
 
 /** The example's world and its token requests, shared by [[ApiTokenScopeSpec]] and [[ApiTokenUnknownScopeSpec]]. */
-trait ApiTokenScopeRequests { this: AppDbSpec =>
+trait ApiTokenScopeRequests { this: AppDbSpecBase =>
 
   /** What [[setUp]] built: two contests, root's and the first contest's admin's emails, and the name the writes give
     * (the example's own: other examples' contests stay, testing practices §2.1a).

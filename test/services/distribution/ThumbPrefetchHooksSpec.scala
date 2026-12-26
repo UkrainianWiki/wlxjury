@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, ScreenProfile, ThumbSizes}
 import play.api.Configuration
 import services.jobs._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData.{addToContestCategory, newFiles}
 
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -17,7 +17,7 @@ import scala.jdk.CollectionConverters._
   * that gave again from the start), a reassign and a raise of the jurors per file (`round_rebalance`). Run inline, with
   * a handler of the prefetch's kind that records the jobs it runs.
   */
-class ThumbPrefetchHooksSpec extends DbSpec {
+class ThumbPrefetchHooksSpec extends ScopedDbSpec {
 
   /** A handler of the prefetch's kind that records the jobs it runs. */
   private class Recording extends JobHandler {

@@ -4,7 +4,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.Page
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -17,7 +17,7 @@ import scala.concurrent.{Await, Future}
 /** [[CommonsFileCheck]] against the test database and a fake Commons. It writes in its own
   * transactions, so the tests commit their data, each on its own rows (testing practices §2.1a).
   */
-class CommonsFileCheckSpec extends DbSpec {
+class CommonsFileCheckSpec extends ScopedDbSpec {
 
   /** A file of a page id of its own ([[Unique.pageIds]]), named `<name>_<page id>` ([[nameOf]]): the titles are
     * keys (a file is found by its name), the example's own beside other specs.

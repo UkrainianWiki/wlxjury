@@ -9,7 +9,7 @@ import play.api.mvc.{Cookie, Result}
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
-import testkit.AppDbSpec
+import testkit.AppDbSpecBase
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -21,7 +21,7 @@ import scala.concurrent.duration.Duration
 /** The API's requests and the example's world: its contests, accounts and tokens, each the example's own
   * ([[ApiSpec]], [[ApiRefusedTokenLogSpec]]).
   */
-trait ApiRequests extends JsonFormat { this: AppDbSpec =>
+trait ApiRequests extends JsonFormat { this: AppDbSpecBase =>
 
   /** What [[setUp]] built: the two contests, the accounts' emails and the name of the contests the example
     * creates through the API, each the example's own.

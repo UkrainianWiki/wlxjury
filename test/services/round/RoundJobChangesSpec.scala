@@ -7,7 +7,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.{JsObject, Json}
 import services.distribution.RoundDistributionHandler
 import services.jobs._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData.addContestFiles
 import testkit.Unique
 import views.RoundChangeText
@@ -19,7 +19,7 @@ import views.RoundChangeText
   * same distribution (no new "started"). Jobs run inline unless a spec queues them on a scheduler that doesn't run
   * them; truncation.
   */
-class RoundJobChangesSpec extends DbSpec {
+class RoundJobChangesSpec extends ScopedDbSpec {
 
   /** File `i`, of a page id of its own ([[Unique.pageIds]]). */
   private def image(i: Long) = {

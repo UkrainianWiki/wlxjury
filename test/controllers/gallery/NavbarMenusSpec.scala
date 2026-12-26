@@ -4,7 +4,7 @@ package gallery
 import db.scalikejdbc._
 import org.jsoup.nodes.Document
 import scalikejdbc.SQL
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 
 import scala.jdk.CollectionConverters._
@@ -15,7 +15,7 @@ import scala.jdk.CollectionConverters._
   * of another contest or a deactivated member; and who may see Statistics. The examples that only read
   * are [[NavbarMenusReadSpec]]'s.
   */
-class NavbarMenusSpec extends AppDbSpec {
+class NavbarMenusSpec extends ScopedAppDbSpec {
 
   import NavbarMenusPages.{build, gallery, get, page}
 

@@ -9,8 +9,8 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
-import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -20,7 +20,7 @@ import scala.concurrent.Future
   * the round and the file in it, checked in the round's contest, without switching the
   * session's contest.
   */
-class CommentAuthorizationSpec extends AppDbSpec {
+class CommentAuthorizationSpec extends ScopedAppDbSpec {
 
   private case class Fixture(
       a: ContestJury,

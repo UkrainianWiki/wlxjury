@@ -13,7 +13,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.TestData._
-import testkit.{AppDbSpec, NavMenus}
+import testkit.{NavMenus, ScopedAppDbSpec}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,7 +27,7 @@ import scala.jdk.CollectionConverters._
   * menu's choices counting what each opens (decision 2 = A), with and without the comments
   * filter, in the report and with the monument filter.
   */
-class JurorCommentsReportSpec extends AppDbSpec {
+class JurorCommentsReportSpec extends ScopedAppDbSpec {
 
   private case class Fixture(
       contest: ContestJury,

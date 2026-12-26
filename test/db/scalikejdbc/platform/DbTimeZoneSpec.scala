@@ -4,7 +4,7 @@ package platform
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.jobs.JobJdbc
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 import views.LinkTimes
@@ -19,7 +19,7 @@ import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}
   * pooled connection whose zone is set back afterwards. Service-level (finders on their own
   * sessions elsewhere): each example reads its own rows, other examples' stay (testing practices §2.1a).
   */
-class DbTimeZoneSpec extends DbSpec {
+class DbTimeZoneSpec extends ScopedDbSpec {
 
   /** A token hash of the example's own: `token_hash` is unique (V77, V40's `api_token`). */
   private def hash(): String = f"${Unique.next()}%064d"

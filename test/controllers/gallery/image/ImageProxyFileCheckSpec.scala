@@ -9,7 +9,7 @@ import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile}
 import services.{FakeWikimedia, LocalImageCacheService}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -23,19 +23,20 @@ import scala.concurrent.duration._
   * ([[CommonsFileCheck]]) whether the file was renamed or deleted. Wikimedia is a local
   * server ([[FakeWikimedia]]); Commons is a fake.
   */
-class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
-  // the example's file names (`Gone_<n>`): the proxy finds a stored file by its title, and by a title it had
-  // before a rename, among every file, so each example's are its own beside other examples and specs.
-  // One field for the spec's examples: safe while they run one at a time, as a DbSpec's do; a spec whose
-  // examples run at once (ScopedDbSpec) needs the tag per example instead (a value of the example's own)
-  @volatile private var tag = 0L
-  override protected def before: Any = { super.before; tag = Unique.next() }
+class ImageProxyFileCheckSpec extends ScopedDbSpec with FakeWikimedia with AfterAll {
+
+  /** The example's tag of its file names (`Gone_<n>`), one value per example: the proxy finds a stored file by its
+    * title, and by a title it had before a rename, among every file, so each example's are its own beside the
+    * spec's other examples, which run at once, and other specs.
+    */
+  private final case class Tag(n: Long)
+  private def newTag(): Tag = Tag(Unique.next())
 
   /** The example's file `name` (underscores, as a url has it): `<name>_<n>`. FakeWikimedia answers by its prefix. */
-  private def n(name: String): String = s"${name}_$tag"
+  private def n(name: String)(implicit tag: Tag): String = s"${name}_${tag.n}"
 
   /** [[n]] as a title has it, with spaces. */
-  private def t(name: String): String = n(name).replace('_', ' ')
+  private def t(name: String)(implicit tag: Tag): String = n(name).replace('_', ' ')
 
   override def afterAll(): Unit = stopWikimedia()
 
@@ -81,6 +82,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
 
   "a thumbnail request" should {
     "be refused without signing in, without fetching or asking anything" in {
+      implicit val tag: Tag = newTag()
       val gone = file(n("Gone"))
       store(gone)
       val (proxy, source, check) = controller(Nil)
@@ -92,6 +94,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "be served to a session user name with spaces or capitals, as the pages are" in {
+      implicit val tag: Tag = newTag()
       val juror = store(file(n("New_file")))
       val (proxy, _, check) = controller(Nil)
       val spelled = " " + juror.email.capitalize.replace("@example.org", "@Example.org")
@@ -140,6 +143,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
   "a thumbnail Wikimedia doesn't have [J-18]" should {
 
     "be served under the file's new name when Commons renamed it, and stored so" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Old_name"))
       val juror = store(old)
       val (proxy, _, check) = controller(Seq(renamed(old, n("New_name"))))
@@ -159,6 +163,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "redirect to the file's new name on Wikimedia when that can't be fetched either" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Old_name"))
       val juror = store(old)
       val (proxy, _, check) = controller(Seq(renamed(old, n("Error_new_name"))))
@@ -172,6 +177,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "redirect to a renamed file's large view size on Wikimedia, without fetching it" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Old_name")).copy(width = 2000, height = 1500)
       val juror = store(old)
       // New_ files are on this Wikimedia: the redirect is not for a failed fetch
@@ -187,6 +193,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "serve a renamed 4:3 file's 960 from the cache, now a standard width: scaled here and stored" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Old_name")).copy(width = 4000, height = 3000)
       val juror = store(old)
       val (proxy, _, check) = controller(Seq(renamed(old, n("New_name")).copy(width = 4000, height = 3000)))
@@ -203,6 +210,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "be no wider than the file now is when it was uploaded again smaller" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Reuploaded_small"))
       val juror = store(old)
       val (proxy, _, check) = controller(Seq(old.copy(width = 200, height = 150, size = Some(1000))))
@@ -216,6 +224,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "redirect to a thumbnail of a renamed PDF that can't be fetched, not to the file itself" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Old_name"))
       val juror = store(old)
       val pdf = old.copy(title = s"File:${t("Error_new_name")}.pdf",
@@ -231,6 +240,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "refuse a session whose user is no longer in any contest" in {
+      implicit val tag: Tag = newTag()
       val gone = file(n("Gone"))
       val juror = store(gone)
       sql"DELETE FROM user_contest WHERE user_id = ${juror.getId}".update()
@@ -242,6 +252,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "be served for the file's new size when it was uploaded again on Commons, and stored so" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Reuploaded_file"))
       val juror = store(old)
       val (proxy, _, check) = controller(Seq(reuploaded(old)))
@@ -254,6 +265,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "be 404 when Commons deleted the file, which no longer shows in the galleries" in {
+      implicit val tag: Tag = newTag()
       val gone = file(n("Gone"))
       val juror = store(gone)
       val (proxy, _, check) = controller(Nil)
@@ -266,6 +278,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "serve it from its thumbnails on disk when Commons deleted the file: scaled from a wider one, not 404" in {
+      implicit val tag: Tag = newTag()
       val gone = file(n("Gone"))
       val juror = store(gone)
       val (proxy, _, check, cache) = withCache(Nil)
@@ -280,6 +293,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "redirect to Wikimedia at its next size up when Commons has the file as stored" in {
+      implicit val tag: Tag = newTag()
       val same = file(n("Same"))
       val juror = store(same)
       val (proxy, _, check) = controller(Seq(same))
@@ -297,6 +311,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
 
   "a thumbnail Wikimedia fails to serve for another reason" should {
     "not ask Commons" in {
+      implicit val tag: Tag = newTag()
       val img = file(n("Error_file"))
       val juror = store(img)
       val (proxy, source, check) = controller(Nil)
@@ -311,6 +326,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "redirect a former name's thumbnail to Wikimedia at its next size up when the file can't be fetched" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Old_name"))
       val juror = store(old)
       // stored under its new name, which this Wikimedia fails to serve
@@ -331,6 +347,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
     }
 
     "redirect a former name's thumbnail to the file itself, not a wider size, when the next size up is that wide" in {
+      implicit val tag: Tag = newTag()
       val old = file(n("Old_small")).copy(width = 300, height = 225)
       val juror = store(old)
       val current = renamed(old, n("Error_small"))
@@ -358,6 +375,7 @@ class ImageProxyFileCheckSpec extends DbSpec with FakeWikimedia with AfterAll {
 
   "a thumbnail Wikimedia serves" should {
     "not ask Commons" in {
+      implicit val tag: Tag = newTag()
       val img = file(n("New_file"))
       val juror = store(img)
       val (proxy, source, check) = controller(Nil)

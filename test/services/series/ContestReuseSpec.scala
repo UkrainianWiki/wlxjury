@@ -6,14 +6,14 @@ import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.Unique
 
 /** The inline reuse check (contest series plan §3.2; D-1a's H1 logic, and every round's signals:
   * the maintainer's refinement of 2026-11-20) and how it keeps contests out of the assignment
   * proposals (§3.5). Committed rows (the check reads with `autoSession`).
   */
-class ContestReuseSpec extends DbSpec {
+class ContestReuseSpec extends ScopedDbSpec {
 
   private val settings = ContestReuse.Settings()
   private def signs(c: ContestJury, config: ContestReuse.Settings = settings) =

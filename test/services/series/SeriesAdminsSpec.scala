@@ -6,7 +6,7 @@ import db.scalikejdbc.{AccountTokenJdbc, SeriesGrant}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.AccountTokenService
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -20,7 +20,7 @@ import scala.util.Try
   * does to grants, and the database's key of one live grant per account and series (V112). Committed rows: the
   * service runs its own transactions.
   */
-class SeriesAdminsSpec extends DbSpec {
+class SeriesAdminsSpec extends ScopedDbSpec {
 
   private val thisYear = Year.now().getValue
 

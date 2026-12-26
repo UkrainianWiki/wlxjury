@@ -7,7 +7,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -17,7 +17,7 @@ import java.time.Instant
   * list: each with its country, of the contest's country category it is in
   * ([[ContestCountries]]); of a page, only those in one, not the icons and logo it shows.
   */
-class PageImportSpec extends DbSpec {
+class PageImportSpec extends ScopedDbSpec {
 
   /** The example's winners page and its contest's category of every country's files, of the example's year. */
   private def winners(implicit p: Pages) = s"Commons:Wiki Loves Earth ${p.year}/Winners"

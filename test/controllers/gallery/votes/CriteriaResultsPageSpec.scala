@@ -12,7 +12,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, CsvRows}
+import testkit.{CsvRows, ScopedAppDbSpec}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,7 +24,7 @@ import scala.jdk.CollectionConverters._
   * a juror only their own; the round form says a criteria round's "min average rate" is a sum
   * (U7).
   */
-class CriteriaResultsPageSpec extends AppDbSpec {
+class CriteriaResultsPageSpec extends ScopedAppDbSpec {
 
   /** An admin's fallback name that is both markup and a spreadsheet formula; each example's criterion has it with a
     * tag (`criterion.fallback_name` is unique): `f.custom.fallbackName`.

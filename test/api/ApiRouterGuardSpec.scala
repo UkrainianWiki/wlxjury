@@ -27,7 +27,7 @@ import play.api.test.FakeRequest
 import sttp.model.Method
 import sttp.tapir.AnyEndpoint
 import sttp.tapir.EndpointIO
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -63,7 +63,7 @@ import scala.util.Try
   * an endpoint passed to Tapir's interpreter without going through `Api.serverEndpoints`. A reviewer
   * still checks a new route.
   */
-class ApiRouterGuardSpec extends AppDbSpec {
+class ApiRouterGuardSpec extends ScopedAppDbSpec {
 
   /** A group whose handler records the caller it ran with, and answers 200. */
   private class Recording extends CallerRoutes {
