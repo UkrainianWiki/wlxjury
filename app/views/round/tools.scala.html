@@ -1,3 +1,4 @@
+@import views.PagerGroup
 @(places: Html, pager: Html)(implicit messages: Messages)
 @* A round's tab's own tools (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, question A3), in a row
    under the tab's help line that the frame renders (round/frame's `tools`): Matching files' place menu (its regions or
@@ -11,7 +12,7 @@
 <nav class="navbar navbar-expand py-1 wlx-round-tools" id="round-tools" aria-label="@Messages("round.tools.label")">
     <div class="d-flex flex-wrap align-items-center column-gap-2 wlx-round-tools-groups">
         @if(nonEmpty(places)) {<ul class="navbar-nav flex-wrap align-items-center wlx-nav-filters" aria-label="@Messages("nav.group.filters")">@places</ul>}
-        @if(nonEmpty(pager)) {<ul class="navbar-nav flex-wrap align-items-center wlx-nav-pager" aria-label="@Messages("nav.group.pager")">@pager</ul>}
+        @if(nonEmpty(pager)) {<ul class="navbar-nav flex-wrap align-items-center wlx-nav-pager" aria-label="@Messages(PagerGroup.labelKey(pager))">@pager</ul>}
     </div>
 </nav>
 }

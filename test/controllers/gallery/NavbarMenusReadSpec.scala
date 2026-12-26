@@ -198,10 +198,11 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
           Option(li.id).filter(_.nonEmpty).getOrElse(li.className)).toList must
           containTheSameElementsAs(List("round-menu", "juror-menu", "votes-menu", "comments-menu"))
         val juror = page(app, f.juror, gallery(f.round, f.juror.getId))
-        // the pager's group (the Loading files menu), the jurors' Help last (HelpLinks)
+        // the pager's group (one page: the Loading files menu alone, named for it, views.PagerGroup), the jurors' Help
+        // last (HelpLinks)
         groups(juror) === Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-pager", "wlx-nav-help")
         juror.select(".wlx-nav-groups > ul").asScala.map(_.attr("aria-label")).toList === List("Filters",
-          "Sorting and view", "Pages", "Help")
+          "Sorting and view", "File display", "Help")
         // the account menus on the bar's right, which main passes the navbar (logged)
         juror.select("nav #navbar-account").size === 1
       }

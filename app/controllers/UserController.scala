@@ -1313,7 +1313,7 @@ class UserController @Inject() (cc: ControllerComponents,
   }
 
   /** How the user's tile galleries load their files (docs/plans/2026-11-19-own-gallery-tiles.md §3.6, Q20): a POST with
-    * the CSRF token from a gallery's view menu that stores `pages` or `continuous` in the signed-in user's own row, then
+    * the CSRF token from a gallery's Loading files menu (in the pager's group) that stores `pages` or `continuous` in the signed-in user's own row, then
     * goes back to `returnTo`, a local path ([[Secured.safeLocalPath]]), else the start page. Any signed-in user, root or
     * without a contest too; the session's contest stays as it is. Another value, or none, changes nothing; no field
     * names the account, so a request can change no other account's.

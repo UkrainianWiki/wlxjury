@@ -16,17 +16,19 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** How the account's tile galleries load their files ([[TileLoading]], the own-gallery plan §3.6, Q20): POST
-  * `/tile-loading` stores the signed-in account's own choice, `pages` or `continuous`, with the CSRF token, and nothing
-  * else (another value, signed out, no or a forged token, another account named in the form); every tile gallery's
-  * Loading files menu (`snippets/tileLoadingMenu`, before the pager) shows the stored choice, Pages until one is made, and posts to it; the file
-  * list has none. The column and its check: `FlywayUpgradeSpec` (V129).
+  * `/tile-loading` stores the signed-in account's own choice, `pages` or `continuous`, with the CSRF token, also from a
+  * session in no contest, and nothing else (another value, signed out, no or a forged token, another account named in
+  * the form); every tile gallery's Loading files menu (`snippets/tileLoadingMenu`, before the pager) shows the stored
+  * choice, Pages until one is made, and posts to it; the file list, the comments report and a list with no files have
+  * none. The column and its check: `FlywayUpgradeSpec` (V129).
   */
 class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
-  /** POST `/tile-loading` with `fields` as a form does: as `user` (None: signed out), with the session's CSRF token in
-    * the form unless `csrf` gives another (or None, no token).
+  /** POST `/tile-loading` with `fields` as a form does: as `user` (None: signed out), in the session's contest
+    * `contestId` (None: a session in no contest), with the session's CSRF token in the form unless `csrf` gives
+    * another (or None, no token).
     */
-  private def choose(app: Application, user: Option[User], contestId: Long, fields: Seq[(String, String)],
+  private def choose(app: Application, user: Option[User], contestId: Option[Long], fields: Seq[(String, String)],
       csrf: Option[String] => Option[String] = identity): Future[Result] = {
     val sessionToken = token(app)
     val request = FakeRequest(POST, "/tile-loading")
@@ -34,7 +36,7 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       .withFormUrlEncodedBody(fields ++ csrf(Some(sessionToken)).map("csrfToken" -> _): _*)
     // signed out, the session holds the CSRF token alone, as a signed-out browser's does
     route(app,
-      request.withSession(user.fold(Seq.empty[(String, String)])(sessionFor(_, Some(contestId))) :+
+      request.withSession(user.fold(Seq.empty[(String, String)])(sessionFor(_, contestId)) :+
         ("csrfToken" -> sessionToken): _*))
       .get
   }
@@ -64,12 +66,12 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val (juror, other) = (c.jurors.head, c.jurors(1))
         val back = "/gallery/round/1/user/2/page/3"
-        val first = choose(app, Some(juror), c.id,
+        val first = choose(app, Some(juror), Some(c.id),
           Seq("loading" -> "continuous", "returnTo" -> back, "userId" -> other.getId.toString,
             "id" -> other.getId.toString))
         val firstStatus = status(first) // the answer first, then what it stored
         val firstStored = stored(juror)
-        val second = status(choose(app, Some(juror), c.id, Seq("loading" -> "pages")))
+        val second = status(choose(app, Some(juror), Some(c.id), Seq("loading" -> "pages")))
         (firstStatus === SEE_OTHER) and (redirectLocation(first) === Some(back)) and
           (firstStored === Some("continuous")) and (stored(other) must beNone) and
           (second === SEE_OTHER) and (stored(juror) === Some("pages"))
@@ -80,9 +82,22 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       withCsrfApp { app =>
         val c = phaseContest()
         forall(Seq(c.organizer, c.admin, c.root)) { user =>
-          (status(choose(app, Some(user), c.id, Seq("loading" -> "continuous"))) === SEE_OTHER) and
+          (status(choose(app, Some(user), Some(c.id), Seq("loading" -> "continuous"))) === SEE_OTHER) and
             (stored(user) === Some("continuous"))
         }
+      }
+    }
+
+    "store it from a session that names no contest: root's, a juror's" in {
+      withCsrfApp { app =>
+        val c = phaseContest()
+        val juror = c.jurors.head
+        val results = Seq(c.root, juror).map { user =>
+          val answer = status(choose(app, Some(user), None, Seq("loading" -> "continuous")))
+          (answer, stored(user))
+        }
+        (results === Seq((SEE_OTHER, Some("continuous")), (SEE_OTHER, Some("continuous")))) and
+          (stored(c.jurors(1)) must beNone)
       }
     }
 
@@ -99,10 +114,10 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           Seq("loading" -> "pages'; --"),
           Seq.empty
         ).map { fields =>
-          val answer = status(choose(app, Some(juror), c.id, fields))
+          val answer = status(choose(app, Some(juror), Some(c.id), fields))
           (answer, stored(juror))
         }
-        val external = choose(app, Some(juror), c.id,
+        val external = choose(app, Some(juror), Some(c.id),
           Seq("loading" -> "continuous", "returnTo" -> "https://example.org/gallery"))
         val externalBack = redirectLocation(external)
         (results === results.map(_ => (SEE_OTHER, None))) and (externalBack === Some("/")) and
@@ -115,8 +130,8 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val juror = c.jurors.head
         val fields = Seq("loading" -> "continuous")
-        val missing = status(choose(app, Some(juror), c.id, fields, csrf = _ => None))
-        val forged = status(choose(app, Some(juror), c.id, fields, csrf = _ => Some("forged")))
+        val missing = status(choose(app, Some(juror), Some(c.id), fields, csrf = _ => None))
+        val forged = status(choose(app, Some(juror), Some(c.id), fields, csrf = _ => Some("forged")))
         (missing === FORBIDDEN) and (forged === FORBIDDEN) and (stored(juror) must beNone)
       }
     }
@@ -124,7 +139,7 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     "refuse a signed-out request, changing nothing" in {
       withCsrfApp { app =>
         val c = phaseContest()
-        val result = choose(app, None, c.id, Seq("loading" -> "continuous"))
+        val result = choose(app, None, Some(c.id), Seq("loading" -> "continuous"))
         // the page builder's answer to a signed-out form: to the sign-in page
         (status(result) === SEE_OTHER) and (redirectLocation(result).exists(_.startsWith("/auth")) must beTrue) and
           forall(c.jurors :+ c.admin)(u => stored(u) must beNone)
@@ -167,21 +182,23 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         User.updateTileLoading(c.admin.getId, TileLoading.Continuous)
         val paths = Seq(s"/gallery/round/${round.getId}/user/0/page/1",
           s"/byrate/round/${round.getId}/user/${c.jurors.head.getId}/page/1", s"/contest/${c.id}/files",
-          s"/contest/${c.id}/files?deleted=true", s"/admin/rounds/${round.getId}/files",
-          s"/admin/rounds/${round.getId}/files?tab=deleted")
+          s"/admin/rounds/${round.getId}/files")
         paths.map(p => menu(page(app, c.admin, c.id, p)).map(_._1)) === paths.map(_ => Some(Seq("continuous")))
       }
     }
 
-    "be on no page without tiles: the file list, the comments report, Matching files' Disqualified tab" in {
+    "be on no page without tiles: the file list, the comments report, Matching files' Disqualified tab, a list with no files" in {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val juror = c.jurors.head
         val paths = Seq(s"/filelist/round/${round.getId}/user/${juror.getId}/page/1",
           s"/comments/round/${round.getId}/user/${juror.getId}/page/1")
+        // none of the contest's files is deleted on Commons: those lists are empty, nothing to load
+        val empty = Seq(s"/admin/rounds/${round.getId}/files?tab=dq", s"/contest/${c.id}/files?deleted=true",
+          s"/admin/rounds/${round.getId}/files?tab=deleted")
         (paths.map(p => menu(page(app, juror, c.id, p))) === paths.map(_ => None)) and
-          (menu(page(app, c.admin, c.id, s"/admin/rounds/${round.getId}/files?tab=dq")) must beNone)
+          (empty.map(p => menu(page(app, c.admin, c.id, p))) === empty.map(_ => None))
       }
     }
   }

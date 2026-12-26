@@ -56,8 +56,9 @@
 @places = @{ regionMenu(if (noGallery) None else view.placeMenu) }
 @pages = @{ linesTab.fold(if (searching || dqTab.isDefined) Html("") else pagerNav(pager, view.pageUrl))(t => pagerNav(t.pager, t.pageUrl)) }
 @* Pages or Continuous (snippets/tileLoadingMenu, the own-gallery plan §3.6, Q22): wherever the page shows tiles, in
-   the pager's group before the pager, as a round's gallery has it *@
-@loading = @{ if (noGallery || searching) Html("") else snippets.tileLoadingMenu(user) }
+   the pager's group before the pager, as a round's gallery has it; not on a list with no files, where there is
+   nothing to load *@
+@loading = @{ if (noGallery || searching || files.isEmpty) Html("") else snippets.tileLoadingMenu(user) }
 @paging = @{ play.twirl.api.HtmlFormat.fill(List(loading, pages)) }
 @main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = review.isEmpty,
     pager = if (frame.isDefined) Html("") else paging, contestId = view.contest.id,

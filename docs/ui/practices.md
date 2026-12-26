@@ -209,7 +209,9 @@ within reach on long pages (`topbar.test.js`, `topbar.spec.js`).
 **3.6a Pages or Continuous (2026-12-26).** Every tile gallery (a round's gallery and by-rate lists, the contest's files,
 Matching files' In and Deleted tabs) has the **Loading files** menu (`snippets/tileLoadingMenu`, `#tile-loading-menu`)
 in the pager's group, before the pager: in the top bar, and on Matching files in its tools row. Not on the file list,
-the comments report or a tab without tiles. It is the Appearance menu's pattern: a Bootstrap dropdown holding one form,
+the comments report, a tab without tiles or a list with no files. The group is named "Pages" with the pager in it, and
+"File display" (`nav.group.loading`, `views.PagerGroup`) on a gallery of one page, where it holds the menu alone, so
+that a screen reader does not hear "Pages" twice, the group's name and the menu's choice. It is the Appearance menu's pattern: a Bootstrap dropdown holding one form,
 a CSRF POST to `/tile-loading` with a submit button per choice (`pages`, the default, or `continuous`), the current one
 `aria-current`, coming back to the page's own GET address (`returnTo`, a local path only). The choice is the account's
 (`users.tile_loading`, V129, NULL until chosen; `controllers.TileLoading`), so it follows the person to another browser; no browser
