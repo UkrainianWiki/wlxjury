@@ -667,11 +667,13 @@ class RoundSourceApplySpec extends ScopedAppDbSpec {
         val (open, _) = f.rounds
         val r = open.getId
         val pv = previewed(app, r)
+        // abandoned by the fixture's root, its id the database assigned (testing practices §1.9a)
+        val root = User.findByEmail(f.email("root")).head
         DB.localTx(implicit s =>
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
           VALUES (${RoundMembershipHandler.Kind}, ${f.contestId}, 'round', $r, 'cancelled',
             ${s"""{"roundId": $r, "previewJobId": $pv, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
-            '{"phase": "remove", "committed": true, "abandonedBy": 1}')""".update())
+            ${s"""{"phase": "remove", "committed": true, "abandonedBy": ${root.getId}}"""})""".update())
         val shown = contentAsString(get(app, Some(f.email("admin")), page(r, pv)))
         val review = contentAsString(get(app, Some(f.email("organizer")), s"/admin/rounds/$r/files"))
         (shown must not(contain("id=\"round-source-apply-form\""))) and
@@ -1217,6 +1219,9 @@ class RoundSourceApplySpec extends ScopedAppDbSpec {
           // read before the round is finalized below (the requests run on their own threads)
           val judgingNotes = (notes(judgingReview), notes(judgingForm))
           val adminNotes = (notes(adminReview), notes(adminForm))
+          // the organizer's and the round in review's pages answered too, before the round is finalized
+          status(organizer)
+          status(inReview)
           DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
           val finalized = get(app, Some(f.email("admin")), s"/admin/rounds/$r/files")
           (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
