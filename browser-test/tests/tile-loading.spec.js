@@ -228,12 +228,14 @@ test.describe('the Loading files menu', () => {
       expect(new Set(ids).size, 'no file twice').toBe(ids.length);
       expect(await page.evaluate(() => document.activeElement.classList.contains('wlx-tile-prev'))).toBe(true);
 
-      // by a click: page 1's files, the control gone with the list's start, the file in view still where it was
-      const shown = await topOf(page, firstId);
+      // by a click, scrolled up to the control (the files added are above the window): page 1's files, the control
+      // gone with the list's start, the first file of page 2, now under the control, still where it was
+      await control.scrollIntoViewIfNeeded();
+      const shown = await topOf(page, ids[0]);
       await control.click();
       await expect(control).toHaveCount(0);
       await expect(page.locator('.wlx-tile-status')).toHaveText('10 earlier files shown');
-      expect(Math.abs((await topOf(page, firstId)) - shown)).toBeLessThanOrEqual(1);
+      expect(Math.abs((await topOf(page, ids[0])) - shown), 'page 2\'s first file where it was').toBeLessThanOrEqual(1);
       ids = await tileIds(page);
       expect(ids.indexOf(firstId)).toBe(20);
       expect(await page.locator('#pagenav .pager-range').textContent()).toMatch(/^1–/);

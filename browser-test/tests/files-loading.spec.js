@@ -98,7 +98,9 @@ test.describe('continuous loading of the contest\'s files and Matching files', (
         expect(ids.indexOf(firstId)).toBe(10);
         expect([...ids].sort()).toEqual(ids);
         expect(Number(ids[9]) + 1).toBe(Number(firstId));
-        await expect(control).toHaveAttribute('href', /[?&]page=1(&|$)/);
+        // page 1, the route's default page, not written
+        await expect(control).not.toHaveAttribute('href', /[?&]page=/);
+        await expect(control).toHaveAttribute('data-chunk', /\/files\/tiles\?/);
       });
     });
 
