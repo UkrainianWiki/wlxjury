@@ -20,7 +20,9 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     const enforced = directives(response.headers()['content-security-policy']);
     const reported = directives(response.headers()['content-security-policy-report-only']);
     expect(enforced['style-src']).toBe("'self' 'unsafe-inline'");
-    expect(reported).toEqual({ ...enforced, 'style-src': "'self'" });
+    // this host's style sheets, and Swagger UI's logo <style> by its hash (the test below)
+    expect(reported['style-src']).toMatch(/^'self'( 'sha256-[A-Za-z0-9+/]{43}=')*$/);
+    expect(reported).toEqual({ ...enforced, 'style-src': reported['style-src'] });
   });
 
   test('a violation of the report-only policy is reported, and nothing blocked', async ({ page, diagnostics }) => {
@@ -40,6 +42,7 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     diagnostics.take('console error');
   });
 
+  // its top bar's logo is an SVG with a <style>, which the report-only policy allows by its hash
   test('Swagger UI renders without a violation of either policy', async ({ page }) => {
     await page.goto('/api/docs');
     await expect(page.locator('.swagger-ui .opblock').first()).toBeVisible();
@@ -52,9 +55,12 @@ test.describe('the guards', { tag: '@S-03' }, () => {
       s.textContent = 'window.wlxInjected = true;';
       document.head.append(s);
     });
-    await expect.poll(() => diagnostics.problems.filter((p) => p.startsWith('CSP violation: ')).length).toBe(1);
+    // once by the enforced policy, which blocks it, and once by the report-only one, which has the same script-src
+    await expect.poll(() => diagnostics.problems.filter((p) => p.startsWith('CSP violation: ')).length).toBe(2);
     expect(await page.evaluate(() => window.wlxInjected === true)).toBe(false);
-    diagnostics.take('CSP violation');
+    const violations = diagnostics.take('CSP violation');
+    expect(violations.filter((v) => !v.includes('(report only)'))).toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
+    expect(violations.filter((v) => v.includes('(report only)'))).toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
     // Chromium also logs the violation on the console
     diagnostics.take('console error');
   });

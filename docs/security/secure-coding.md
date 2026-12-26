@@ -176,14 +176,15 @@ set there, none of Play's own, no nonce; `script-src 'self'` and two hashes, `ob
 file, not inline. Swagger UI (`/api/docs`) runs under the same policy (no inline script; P17).
 No route has the `nocsp` modifier. Beside it, `modules.CspReportOnlyFilter` sends
 `Content-Security-Policy-Report-Only`: the same policy with `wlxjury.headers.cspReportOnly`'s
-directives in place of its own, now `style-src 'self'` (the own-gallery plan's G-7, step 2: one
+directives in place of its own, now `style-src 'self'` and the hash of the one inline `<style>`, in
+Swagger UI's top bar logo (the own-gallery plan's G-7, step 2: one
 release reported only, then `'unsafe-inline'` leaves the enforced `style-src`). It names no
 `report-to`: there is no report endpoint (it would be a POST without the CSRF token, §11); the
 browser tests fail on its `securitypolicyviolation` events, and a browser's console shows them.
 
 **Guards.** `views.scripts.NoInlineScriptsSpec`, `views.scripts.InlineScriptHashesSpec`,
 `views.scripts.ContentSecurityPolicySpec` (exact directive set, no wider than before S7; the
-report-only policy is the enforced one with `style-src 'self'`), `views.scripts.NoInlineStylesSpec`
+report-only policy is the enforced one with `style-src 'self'` and that hash), `views.scripts.NoInlineStylesSpec`
 (rendered pages carry no `style` attribute or element), `security.output.SecurityHeadersSpec` (both
 headers on real responses, Swagger UI's included), `ProductionConfigSpec` (production.conf changes
 none of it), the browser tests' `securitypolicyviolation` listener (`browser-test/lib/fixtures.js`,

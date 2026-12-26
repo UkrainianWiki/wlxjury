@@ -25,7 +25,8 @@ import scala.jdk.CollectionConverters._
 /** G6 (security batch S7, P4, P17): real responses through the router and the release's filters
   * (`conf/application.conf`, [[ProductionFilters]]) carry the security headers: the content
   * security policy (Play's CSPFilter, exactly the configured one), its report-only companion
-  * (`modules.CspReportOnlyFilter`: the same policy with `style-src 'self'`, the own-gallery plan's G-7), `X-Frame-Options`,
+  * (`modules.CspReportOnlyFilter`: the same policy with its `style-src` without 'unsafe-inline', the own-gallery
+  * plan's G-7), `X-Frame-Options`,
   * `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-XSS-Protection` and
   * `X-Permitted-Cross-Domain-Policies`. A page, a token link's page (which keeps its
   * `no-referrer`), a redirect, JSON errors, Swagger UI (`/api/docs`) with its scripts and image, a
@@ -41,8 +42,11 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
 
   private val permissionsPolicy = release.getString("wlxjury.headers.permissionsPolicy")
 
-  /** The report-only policy (G-7 step 2): the enforced one, its `style-src` without 'unsafe-inline'. */
-  private val reportOnly: Map[String, Seq[String]] = ProductionFilters.cspDirectives.updated("style-src", Seq("'self'"))
+  /** The report-only policy (G-7 step 2): the enforced one, its `style-src` the configured one, without
+    * 'unsafe-inline' (ContentSecurityPolicySpec checks its value).
+    */
+  private val reportOnly: Map[String, Seq[String]] = ProductionFilters.cspDirectives.updated("style-src",
+    release.getString("wlxjury.headers.cspReportOnly.style-src").split("\\s+").toSeq)
 
   /** A policy header's directives, by name. */
   private def directivesOf(policy: String): Map[String, Seq[String]] =

@@ -131,10 +131,19 @@ class ContentSecurityPolicySpec extends Specification {
       filters.indexOf("modules.CspReportOnlyFilter") must_== filters.indexOf("play.filters.csp.CSPFilter") + 1
     }
 
-    "be the enforced policy with style-src from this host only, reported, not enforced" in {
+    "be the enforced policy with style-src from this host and one hash, reported, not enforced" in {
+      // the hash: the <style> of Swagger UI's top bar logo (/api/docs), the one inline style element of any page;
+      // the browser tests' guards.spec.js fail on a violation there
       val enforced = directives.map(d => d.head -> d.tail.mkString(" ")).toMap
       reportOnly(Configuration(ProductionFilters.release)) must
-        beSome(true -> enforced.updated("style-src", "'self'"))
+        beSome(true -> enforced.updated("style-src", "'self' 'sha256-RL3ie0nH+Lzz2YNqQN83mnU0J1ot4QL7b99vMdIX99w='"))
+    }
+
+    "allow no inline style but by hash: no 'unsafe-inline', 'unsafe-hashes' or nonce" in {
+      val styleSrc = reportOnly(Configuration(ProductionFilters.release)).flatMap(_._2.get("style-src")).toSeq
+        .flatMap(_.split("\\s+"))
+      (styleSrc must contain("'self'")) and
+        (styleSrc.filterNot(_ == "'self'") must contain(beMatching("'sha256-[A-Za-z0-9+/]{43}='")).forall)
     }
 
     "replace only the directives it names, and send nothing when it names none" in {

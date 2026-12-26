@@ -16,9 +16,9 @@ import javax.inject.{Inject, Singleton}
   * nothing. With the key unset or empty the filter adds no header.
   *
   * The own-gallery plan's G-7 (docs/plans/2026-11-19-own-gallery-tiles.md, §3.10): one release
-  * with `style-src 'self'` reported only, then `'unsafe-inline'` leaves the enforced `style-src`.
-  * No `report-to`: the release sends reports nowhere (no report endpoint, which would be a POST
-  * without the CSRF token); the browser tests' listener sees each one.
+  * with `style-src` from this host (and one hash) reported only, then `'unsafe-inline'` leaves the
+  * enforced `style-src`. No `report-to`: the release sends reports nowhere (no report endpoint,
+  * which would be a POST without the CSRF token); the browser tests' listener sees each one.
   */
 @Singleton
 class CspReportOnlyFilter @Inject() (configuration: Configuration) extends EssentialFilter {
