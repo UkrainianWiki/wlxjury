@@ -1,0 +1,35 @@
+@(user: db.scalikejdbc.User)(implicit messages: Messages, request: RequestHeader)
+@* How the tile gallery loads its files (the own-gallery plan §3.6, Q20, decided): Pages, the pager (the default), or
+   Continuous, the next files loaded as the person scrolls; the account's choice (controllers.TileLoading), shown on every
+   tile gallery: a round's gallery and by-rate lists (the navbar's pager group), the contest's files (the top bar's) and a
+   round's Matching files (its tools row). A POST form with the CSRF token that saves it in the user's own row, then
+   comes back to this page (a GET's only; else the start page), as the Appearance menu's (logged.scala.html). The
+   current choice is marked (aria-current); the toggle shows its icon and names it *@
+@defining(controllers.TileLoading.of(user)) { current =>
+@defining(controllers.Secured.safeLocalPath(Option.when(request.method == "GET")(request.uri))) { back =>
+@defining(Messages("tile.loading.switch", Messages("tile.loading." + current.value))) { label =>
+<li class="nav-item dropdown" id="tile-loading-menu">
+    <button type="button" class="nav-link dropdown-toggle" id="tile-loading-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="@label">
+        <i class="bi bi-@current.icon" aria-hidden="true"></i><span class="visually-hidden">@label</span>
+    </button>
+    <ul class="dropdown-menu" aria-labelledby="tile-loading-toggle">
+        @* the group's name: a span, not a heading, which would be one of the page's outline *@
+        <li><span class="dropdown-header" id="tile-loading-label">@Messages("tile.loading")</span></li>
+        <li>
+            <form method="post" action="@routes.UserController.setTileLoading()" class="navbar-menu-form" id="tile-loading-switch" role="group" aria-labelledby="tile-loading-label">
+                @csrfField()
+                @for(path <- back) {
+                    <input type="hidden" name="returnTo" value="@path">
+                }
+                @for(loading <- controllers.TileLoading.All) {
+                    <button type="submit" name="loading" value="@loading.value" class="dropdown-item@if(loading == current){ active}"@if(loading == current){ aria-current="true"}>
+                        <i class="bi bi-@loading.icon" aria-hidden="true"></i> @Messages("tile.loading." + loading.value)
+                    </button>
+                }
+            </form>
+        </li>
+    </ul>
+</li>
+}
+}
+}

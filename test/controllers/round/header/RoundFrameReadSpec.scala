@@ -59,13 +59,19 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
   /** The frame's markup above the tab's content, as its elements in document order (tag, id and classes), without
     * what tells the tabs apart: the current tab's mark (text on its own page, a link on the others; its classes and
     * `aria-current`, which are attributes) and the hidden fields of the header's forms (Matching files' buttons post
-    * the tab of files they are pressed on), which render nothing.
+    * the tab of files they are pressed on), which render nothing; and the Loading files menu (`tileLoadingMenu`), which
+    * only a tab of tiles (Matching files) has in its tools row (task A3, `round/tools`), with the row's own containers
+    * where the menu is all they hold (a round of one page with no place menu: no row without it).
     */
   private def frameShape(d: Document): Seq[String] = {
     val frame = d.getElementById("round-frame")
-    def inContent(e: Element) =
-      e.hasClass("wlx-round-content") || e.parents.asScala.exists(_.hasClass("wlx-round-content"))
-    frame.select("*").asScala.toSeq.filterNot(inContent).filterNot(e =>
+    def self(e: Element) = e +: e.parents.asScala.toSeq
+    def inContent(e: Element) = self(e).exists(_.hasClass("wlx-round-content"))
+    def inMenu(e: Element) = self(e).exists(_.id == "tile-loading-menu")
+    // the tools row's containers of the menu that hold nothing else: no list item of their own
+    def menuRow(e: Element) = self(e).exists(_.id == "round-tools") &&
+      e.select("#tile-loading-menu").size == 1 && e.select("li").asScala.forall(inMenu)
+    frame.select("*").asScala.toSeq.filterNot(e => inContent(e) || inMenu(e) || menuRow(e)).filterNot(e =>
       e.tagName == "input" && e.attr("type") == "hidden").map { e =>
       val tab = e.id.startsWith("round-header-tab-")
       val classes = e.classNames.asScala.toSeq

@@ -18,9 +18,12 @@
 @* a binary round's gallery on the shared tile (the own-gallery plan's G-3): the juror's own ✓ and ✗ where they vote,
    one juror's vote read-only, or all the jurors' tally, and the comments, on each tile's image *@
 @options = @{ views.TileOptions.binary(user, list) }
+@* Pages or Continuous (snippets/tileLoadingMenu, the own-gallery plan §3.6) in the pager's group, before the pager; not
+   on a list with no files, where there is nothing to load *@
+@loading = @{ if (pageFiles.isEmpty) play.twirl.api.HtmlFormat.empty else snippets.tileLoadingMenu(user) }
 
     @main("gallery", user, list.asUserId, Some(list.round), rounds, gallery = true, Some(list),
-        pagerNav(pager, list.pageUrl), rates = rates, filters = views.html.regionMenu(regionMenu), commented = commented,
+        play.twirl.api.HtmlFormat.fill(List(loading, pagerNav(pager, list.pageUrl))), rates = rates, filters = views.html.regionMenu(regionMenu), commented = commented,
         head = play.twirl.api.HtmlFormat.fill(List(snippets.tileScripts()) ++
             Option.when(options.thumbs)(snippets.tileVoteScripts(stars = false))), stickyBar = true,
         directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {

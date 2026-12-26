@@ -1,3 +1,4 @@
+@import views.PagerGroup
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
 @import org.intracer.wmua.BinaryOrder
@@ -647,10 +648,11 @@
    sign-in pages, a signed-out error: their theme switch and wordmark are the page's own) no bar
    at all, not an empty landmark under a lone border *@
 @defining(filterGroup) { filterItems =>
+@defining(pager) { pagerItems =>
 @defining(orderGroup) { orderItems =>
-@defining(pagesInline && !nonEmpty(filterItems) && !nonEmpty(orderItems) && !nonEmpty(pager)) { inline =>
+@defining(pagesInline && !nonEmpty(filterItems) && !nonEmpty(orderItems) && !nonEmpty(pagerItems)) { inline =>
 @defining(pageLinks(inline)) { links =>
-@if(user != null || nonEmpty(links) || nonEmpty(filterItems) || nonEmpty(orderItems) || nonEmpty(pager)) {
+@if(user != null || nonEmpty(links) || nonEmpty(filterItems) || nonEmpty(orderItems) || nonEmpty(pagerItems)) {
 <nav class="navbar navbar-expand border-bottom mb-2 py-1@if(resultsBar) { wlx-nav-results}@if(resultsBar && list.exists(_.view.comments)) { wlx-nav-comments}">
     <div class="container-fluid px-2">
         <div class="d-flex flex-wrap align-items-center column-gap-2 me-auto wlx-nav-groups">
@@ -663,8 +665,8 @@
             @if(nonEmpty(orderItems)) {
             <ul class="navbar-nav flex-wrap align-items-center wlx-nav-order@if(nonEmpty(links) || nonEmpty(filterItems)) { border-start ps-2}" aria-label="@Messages("nav.group.order")">@orderItems</ul>
             }
-            @if(nonEmpty(pager)) {
-            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-pager" aria-label="@Messages("nav.group.pager")">@pager</ul>
+            @if(nonEmpty(pagerItems)) {
+            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-pager" aria-label="@Messages(PagerGroup.labelKey(pagerItems))">@pagerItems</ul>
             }
             @* the round's Directions button and its dialog (main's `directions`), before the help link *@
             @defining(directions.body.trim.nonEmpty) { hasDirections =>
@@ -678,6 +680,7 @@
         @account
     </div>
 </nav>
+}
 }
 }
 }
