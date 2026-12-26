@@ -4,7 +4,9 @@
    tile gallery: a round's gallery and by-rate lists (the navbar's pager group), the contest's files (the top bar's) and a
    round's Matching files (its tools row). A POST form with the CSRF token that saves it in the user's own row, then
    comes back to this page (a GET's only; else the start page), as the Appearance menu's (logged.scala.html). The
-   current choice is marked (aria-current); the toggle shows its icon and names it *@
+   current choice is marked (aria-current); the toggle shows its icon and names it. For a root account only, below
+   them, its trials (controllers.FeatureFlag), each a toggle button (aria-pressed) in a POST form of its own with the
+   CSRF token, which switches it in root's own row (POST /feature-flag, root only) and comes back here likewise *@
 @defining(controllers.TileLoading.of(user)) { current =>
 @defining(controllers.Secured.safeLocalPath(Option.when(request.method == "GET")(request.uri))) { back =>
 @defining(Messages("tile.loading.switch", Messages("tile.loading." + current.value))) { label =>
@@ -28,6 +30,26 @@
                 }
             </form>
         </li>
+        @if(Option(user).exists(_.isRoot)) {
+        <li><hr class="dropdown-divider"></li>
+        <li><span class="dropdown-header" id="feature-flags-label">@Messages("feature.flags")</span></li>
+        @for(flag <- controllers.FeatureFlag.All) {
+        @defining(controllers.FeatureFlag.isOn(user, flag)) { on =>
+        <li>
+            <form method="post" action="@routes.UserController.setFeatureFlag()" class="navbar-menu-form feature-flag-switch" data-flag="@flag.value" role="group" aria-labelledby="feature-flags-label">
+                @csrfField()
+                @for(path <- back) {
+                    <input type="hidden" name="returnTo" value="@path">
+                }
+                <input type="hidden" name="flag" value="@flag.value">
+                <button type="submit" name="on" value="@(!on)" class="dropdown-item" aria-pressed="@on">
+                    <i class="bi bi-@(if (on) "check-square" else "square")" aria-hidden="true"></i> @Messages("feature." + flag.value)
+                </button>
+            </form>
+        </li>
+        }
+        }
+        }
     </ul>
 </li>
 }

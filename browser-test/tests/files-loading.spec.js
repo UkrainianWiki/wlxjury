@@ -4,17 +4,19 @@
 // In the fixture's contest of its own with 520 files (lib/server.js filesBatches), as this engine's admin of it, who
 // chooses Continuous in a session of their own; Pages again at the end.
 import { test, expect } from '../lib/fixtures.js';
-import { signIn } from '../lib/actions.js';
+import { signIn, switchShowEarlier } from '../lib/actions.js';
 
 test.describe('continuous loading of the contest\'s files and Matching files', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   /** Signs in as this engine's admin of the batches contest with Continuous chosen through the menu, and runs `body`
     * with the contest's files' and the round's Matching files' addresses; Pages again at the end. */
-  async function continuously(page, fixture, body) {
+  async function continuously(page, fixture, body, { trial = false } = {}) {
     test.skip(!fixture.filesBatches, 'the fixture\'s batches contest (not in the guides\' screenshot mode)');
+    // with the trial "Show earlier files": this engine's root of its own for this spec
+    if (trial) test.skip(!fixture.trialRoots, 'a fixture server that lists the trial roots');
     const { contestId, roundId, admin } = fixture.filesBatches;
-    await signIn(page, admin);
+    await signIn(page, trial ? fixture.trialRoots.files : admin);
     const files = `/contest/${contestId}/files`;
     async function choose(label) {
       await page.goto(files);
@@ -25,9 +27,11 @@ test.describe('continuous loading of the contest\'s files and Matching files', (
     // in the try: a choice saved before a failed check is put back too
     try {
       await choose('Continuous');
+      if (trial) await switchShowEarlier(page, true);
       await body({ files, matching: `/admin/rounds/${roundId}/files` });
     } finally {
       await choose('Pages');
+      if (trial) await switchShowEarlier(page, false);
     }
   }
 
@@ -101,7 +105,7 @@ test.describe('continuous loading of the contest\'s files and Matching files', (
         // page 1, the route's default page, not written
         await expect(control).not.toHaveAttribute('href', /[?&]page=/);
         await expect(control).toHaveAttribute('data-chunk', /\/files\/tiles\?/);
-      });
+      }, { trial: true });
     });
 
     if (list === 'files') {
@@ -125,7 +129,7 @@ test.describe('continuous loading of the contest\'s files and Matching files', (
           await expect(next).toHaveText('Continue with the next files');
           await Promise.all([page.waitForURL(/[?&]page=7(&|$)/), next.click()]);
           expect((await tileIds(page)).at(-1)).toBe(last);
-        });
+        }, { trial: true });
       });
     }
 

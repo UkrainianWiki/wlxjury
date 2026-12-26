@@ -187,6 +187,17 @@ object UiShotsServer {
       TestData.createAccount(fullname = "Root", email = rootEmail,
         passwordHash = PasswordHasher.default.hash(rootPassword),
         roles = Set(User.ROOT_ROLE), contestId = None)
+    // root accounts for the trial "Show earlier files" (controllers.FeatureFlag, root only), two per engine, each
+    // choosing Continuous and switching the trial on in a session of its own: the first three tile-loading.spec.js's,
+    // the next three files-loading.spec.js's (their tests run beside each other); no other spec's root changes. In
+    // this run's container only
+    val trialRoots = (1 to 6).map { n =>
+      val (email, password) = (s"trial-root-$n@ui-shots.test", s"trial-root-$n-pass")
+      if (User.findByEmail(email).isEmpty)
+        TestData.createAccount(fullname = s"Trial Root $n", email = email,
+          passwordHash = PasswordHasher.default.hash(password), roles = Set(User.ROOT_ROLE), contestId = None)
+      s"""{"login": ${q(email)}, "password": ${q(password)}}"""
+    }
     // an account with the contest's organizer role (the fixture's organizer is its admin), in
     // this run's container only
     val (orgRoleEmail, orgRolePassword) = ("organizer-role@ui-shots.test", "orgrolepass")
@@ -854,6 +865,7 @@ object UiShotsServer {
          |  "juror": {"id": $jurorId, "login": ${q(jurorEmail)}, "password": ${q(jurorPassword)}},
          |  "organizer": {"login": ${q(orgEmail)}, "password": ${q(orgPassword)}},
          |  "root": {"login": ${q(rootEmail)}, "password": ${q(rootPassword)}},
+         |  "trialRoots": [${trialRoots.mkString(", ")}],
          |  "organizerRole": {"login": ${q(orgRoleEmail)}, "password": ${q(orgRolePassword)}},
          |  "jurors": [${jurors.mkString(", ")}],
          |  "searchTargets": [${searchTargets.mkString(", ")}],

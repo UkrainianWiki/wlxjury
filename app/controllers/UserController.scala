@@ -1324,6 +1324,18 @@ class UserController @Inject() (cc: ControllerComponents,
     Redirect(Secured.safeLocalPath(returnTo).getOrElse(routes.LoginController.index.url))
   }
 
+  /** A trial switched on or off ([[FeatureFlag]], the own-gallery plan's G-5 (d), decided 2026-12-26): a POST with the
+    * CSRF token from a gallery's File display menu that stores the flag in the signed-in root account's own row, then
+    * goes back to `returnTo`, a local path ([[Secured.safeLocalPath]]), else the start page. Root only (anyone else is
+    * refused before the form is read); the session's contest stays as it is. Another flag's value, or none, changes
+    * nothing; no field names the account, so a request can change no other account's.
+    */
+  def setFeatureFlag(): EssentialAction = withAuth(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
+    val (flag, on, returnTo) = UserController.featureFlagForm.bindFromRequest().fold(_ => (None, false, None), identity)
+    flag.foreach(f => tx.write(implicit s => User.setFeatureFlag(user.getId, f, on)))
+    Redirect(Secured.safeLocalPath(returnTo).getOrElse(routes.LoginController.index.url))
+  }
+
   /** Runs `f` on `contestIdParam`, else the user's current contest; without either (a root
     * user, who needs no contest), shows the contests to pick one from.
     */
@@ -2001,6 +2013,18 @@ object UserController {
   val tileLoadingForm: Form[(Option[TileLoading], Option[String])] = Form(
     tuple(
       "loading" -> optional(text).transform[Option[TileLoading]](_.flatMap(TileLoading.find), _.map(_.value)),
+      "returnTo" -> optional(text)
+    )
+  )
+
+  /** POST /feature-flag's fields ([[UserController.setFeatureFlag]]): the flag, one of [[FeatureFlag.All]]'s values,
+    * `None` for any other value or none (nothing changes); on (`true`) or off (anything else); and the page to go back
+    * to, checked by the action ([[Secured.safeLocalPath]]).
+    */
+  val featureFlagForm: Form[(Option[FeatureFlag], Boolean, Option[String])] = Form(
+    tuple(
+      "flag" -> optional(text).transform[Option[FeatureFlag]](_.flatMap(FeatureFlag.find), _.map(_.value)),
+      "on" -> optional(text).transform[Boolean](_.contains("true"), on => Option.when(on)("true")),
       "returnTo" -> optional(text)
     )
   )

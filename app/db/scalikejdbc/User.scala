@@ -1,6 +1,6 @@
 package db.scalikejdbc
 
-import controllers.{Style, Theme, TileLoading}
+import controllers.{FeatureFlag, Style, Theme, TileLoading}
 import org.intracer.wmua.{HasId, LoginText}
 import play.api.Logger
 import play.api.data.validation.{Constraints, Invalid, Valid}
@@ -47,6 +47,10 @@ case class User(
       * [[controllers.TileLoading.of]], which takes nothing else (None, a user not read from its row: pages).
       */
     tileLoading: Option[String] = None,
+    /** users.feature_flags (V130): the trials the account switched on; read through [[controllers.FeatureFlag.isOn]],
+      * which takes them for a root account only. Empty, every account's to begin with and a user not read from its row.
+      */
+    featureFlags: Set[FeatureFlag] = Set.empty,
     /** users.email_verified_at (V77): when the email was proven (an accepted invitation or
       * password link, a confirmed email change); None: unverified.
       */
@@ -528,6 +532,7 @@ object User extends CRUDMapper[User] {
       theme = rs.stringOpt(c.theme),
       style = rs.stringOpt(c.style),
       tileLoading = rs.stringOpt(c.tileLoading),
+      featureFlags = FeatureFlag.parse(rs.stringOpt(c.featureFlags)),
       wikiAccount = rs.stringOpt(c.wikiAccount),
       createdAt = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
       deletedAt = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
@@ -1012,6 +1017,22 @@ object User extends CRUDMapper[User] {
       update(User).set(column.tileLoading -> loading.value).where.eq(column.id, id)
     }.update.apply()
     ()
+  }
+
+  /** Switches the trial `flag` ([[controllers.FeatureFlag]]) on or off in the account's own row, its other flags kept:
+    * in the caller's transaction, the row locked first, so two switches at once don't lose one. Only for an active
+    * root account (`is_root`, not retired), as the row is when locked; for any other, nothing is written. Whether it
+    * was written.
+    */
+  def setFeatureFlag(id: Long, flag: FeatureFlag, on: Boolean)(implicit session: DBSession): Boolean = {
+    val current = sql"""SELECT feature_flags FROM users WHERE id = $id AND is_root = TRUE AND deleted_at IS NULL
+                         FOR UPDATE""".map(rs => FeatureFlag.parse(rs.stringOpt(1))).single.apply()
+    current.exists { flags =>
+      val stored = FeatureFlag.stored(if (on) flags + flag else flags - flag)
+      withSQL {
+        update(User).set(column.featureFlags -> stored).where.eq(column.id, id)
+      }.update.apply() == 1
+    }
   }
 
   /** Root's change of another account's users.is_root (the edit page's Root field), decided and

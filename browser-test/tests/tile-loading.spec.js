@@ -3,7 +3,7 @@
 // fresh juror (lib/server.js), who signs in in its own session; the choice is put back to Pages at the end, so that
 // the other specs of that juror see the pages they expect.
 import { test, expect } from '../lib/fixtures.js';
-import { allowFirefoxLeavingGallery, galleryPath, signIn } from '../lib/actions.js';
+import { allowFirefoxLeavingGallery, galleryPath, signIn, switchShowEarlier } from '../lib/actions.js';
 
 test.describe('the Loading files menu', () => {
   test('posts the choice, which the next pages show, the gallery\'s and the by-rate list\'s', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
@@ -52,9 +52,11 @@ test.describe('the Loading files menu', () => {
 
   /** Signs in as the engine's fresh juror with Continuous chosen through the menu (posted as the menu posts it), and
     * runs `body`; Pages again at the end, for the other specs of this juror. */
-  async function continuously(page, fixture, body) {
+  async function continuously(page, fixture, body, { trial = false } = {}) {
     const juror = fixture.freshJuror;
-    await signIn(page, juror);
+    // with the trial "Show earlier files": this engine's root of its own for this spec, who views the juror's lists
+    if (trial) test.skip(!fixture.trialRoots, 'a fixture server that lists the trial roots');
+    await signIn(page, trial ? fixture.trialRoots.tiles : juror);
     const gallery = galleryPath(fixture.roundBinaryId, juror.id);
     async function choose(label) {
       await page.goto(gallery);
@@ -65,9 +67,11 @@ test.describe('the Loading files menu', () => {
     // in the try: a choice saved before a failed check is put back too, as later tests need Pages
     try {
       await choose('Continuous');
+      if (trial) await switchShowEarlier(page, true);
       await body(juror);
     } finally {
       await choose('Pages');
+      if (trial) await switchShowEarlier(page, false);
     }
   }
 
@@ -207,6 +211,30 @@ test.describe('the Loading files menu', () => {
   const topOf = (page, id) => page.locator(`.wlx-tile[data-page-id="${id}"]`)
     .evaluate((el) => el.getBoundingClientRect().top);
 
+  test('opened after the first page, shows the page before\'s link without the trial, and the page\'s own pager', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    await continuously(page, fixture, async (juror) => {
+      // page 2 of ten, with page 3 after it (the trial's test opens that)
+      await page.goto(`/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/2?n=10`);
+      // the page before as a page, as before the trial: no control, no File display trial switch for a juror
+      await expect(page.getByRole('link', { name: 'Show earlier files' })).toHaveCount(0);
+      await expect(page.locator('.wlx-tile-earlier a')).toHaveText('Earlier files');
+      await expect(page.locator('.wlx-tile-earlier a')).toHaveAttribute('href', /\/page\/1\?/);
+      await expect(page.locator('.wlx-tile-more[data-page]')).toHaveCount(0);
+      await page.locator('#tile-loading-toggle').click();
+      await expect(page.getByRole('group', { name: 'Trials (root only)' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      // the pager's links stay the page's own as the next batch comes to the window's top
+      const prev = await page.locator('#pagenav [data-pager="prev"] a').getAttribute('href');
+      await page.locator('a.wlx-tile-next').scrollIntoViewIfNeeded();
+      await expect(page.locator('.wlx-tile-status')).toHaveText(/more files shown/);
+      await page.locator('.wlx-tiles .wlx-tile[data-page-id]').last()
+        .evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await expect(page.locator('#pagenav [data-pager="prev"] a')).toHaveAttribute('href', prev);
+    });
+  });
+
   test('opened in the middle, shows earlier files above, nothing in view moving, the pager following, Back keeping the place', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
     allowFirefoxLeavingGallery(diagnostics, browserName);
     await continuously(page, fixture, async (juror) => {
@@ -262,7 +290,7 @@ test.describe('the Loading files menu', () => {
       await expect(back).toBeInViewport();
       await expect(back).toHaveClass(/\bwlx-last-viewed\b/);
       await expect(page.locator('.wlx-last-viewed')).toHaveCount(1);
-    });
+    }, { trial: true });
   });
 
   test('with Continuous, a reload and Back from another page keep the file at the top, and mark nothing', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {

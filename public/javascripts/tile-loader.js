@@ -189,6 +189,9 @@
       next: link ? { chunk: link.getAttribute('data-chunk'), href: link.getAttribute('href') } : null
     }];
     var pageShown = batches[0].page;
+    // the pager's links follow the batch at the window's top only where the page names its number (snippets/tileMore:
+    // with the trial "Show earlier files" on, controllers.FeatureFlag); elsewhere they stay the page's own
+    var pagerFollows = more.hasAttribute('data-page');
 
     function text(name) { return more.getAttribute('data-text-' + name) || ''; }
     function say(message) { if (status) status.textContent = message; }
@@ -446,7 +449,7 @@
       var i = firstBelow(all, room(win, all[0]));
       if (i < 0) return;
       var batch = holder(all[i]);
-      if (batch && batch.page !== pageShown) {
+      if (pagerFollows && batch && batch.page !== pageShown) {
         pageShown = batch.page;
         pagerAround(doc, pageShown);
       }

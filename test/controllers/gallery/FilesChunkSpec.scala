@@ -80,6 +80,15 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   private def continuous(user: User): Unit = User.updateTileLoading(user.getId, TileLoading.Continuous)
 
+  /** The contest's root, loading continuously with the trial "Show earlier files" on ([[FeatureFlag.ShowEarlier]],
+    * a root account's only): the viewer of the examples of the control.
+    */
+  private def trial(c: PhaseContest): User = {
+    continuous(c.root)
+    require(User.setFeatureFlag(c.root.getId, FeatureFlag.ShowEarlier, on = true), "the trial on")
+    c.root
+  }
+
   /** The contest's file `n` ([[phaseContest]]'s page ids). */
   private def file(c: PhaseContest, n: Int): Long = 1000L * c.id + n
 
@@ -118,11 +127,11 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     "show earlier files on a page after the first: the pages before it by their offsets, none on the first" in {
       testDbApp { app =>
         val c = phaseContest(files = Files)
-        continuous(c.admin)
-        val third = page(app, c.admin, c.id, s"/contest/${c.id}/files?page=3&n=10")
-        val second = chunk(app, c.admin, c.id, earlierChunk(third).get)
-        val first = chunk(app, c.admin, c.id, earlierOf(second).get)
-        val firstPage = page(app, c.admin, c.id, s"/contest/${c.id}/files?n=10")
+        val viewer = trial(c)
+        val third = page(app, viewer, c.id, s"/contest/${c.id}/files?page=3&n=10")
+        val second = chunk(app, viewer, c.id, earlierChunk(third).get)
+        val first = chunk(app, viewer, c.id, earlierOf(second).get)
+        val firstPage = page(app, viewer, c.id, s"/contest/${c.id}/files?n=10")
         (ids(third) === (21 to Files).map(file(c, _))) and (ids(second) === (11 to 20).map(file(c, _))) and
           (ids(first) === (1 to 10).map(file(c, _))) and (earlierOf(first) must beNone) and
           (earlierChunk(third).get must startWith(s"/contest/${c.id}/files/tiles?page=2")) and
@@ -131,6 +140,26 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
             s"/contest/${c.id}/files?page=2")) and
           (third.select(".wlx-tile-more").attr("data-page") === "3") and
           (earlierChunk(firstPage) must beNone)
+      }
+    }
+
+    "show anyone without the trial the page before's plain link, as before it: an admin, root with it off" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val r = roundIn(c, Phase.Ready)
+        Seq(c.admin, c.root).foreach(continuous)
+        val paths = Seq(s"/contest/${c.id}/files?page=3&n=10", s"/admin/rounds/${r.getId}/files?page=3&n=10")
+        // a page and its next batch's section: the control, the page's number, the batch before, the plain link
+        def trialOf(user: User, path: String) = {
+          val doc = page(app, user, c.id, path)
+          val second = page(app, user, c.id, path.replace("page=3", "page=2"))
+          val section = chunk(app, user, c.id, nextChunk(second).get)
+          (doc.select("a.wlx-tile-prev").size, doc.select(".wlx-tile-more[data-page]").size, earlierOf(section),
+            doc.select(".wlx-tile-earlier a").attr("href").contains("page=2"))
+        }
+        val plain = (0, 0, None, true)
+        forall(for (user <- Seq(c.admin, c.root); path <- paths) yield trialOf(user, path))(_ === plain) and
+          forall(paths)(path => trialOf(trial(c), path) must beLike { case (1, 1, Some(_), true) => ok })
       }
     }
 
@@ -250,10 +279,10 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest(files = Files)
         val r = roundIn(c, Phase.Ready)
-        continuous(c.admin)
-        val third = page(app, c.admin, c.id, s"/admin/rounds/${r.getId}/files?page=3&n=10")
-        val second = chunk(app, c.admin, c.id, earlierChunk(third).get)
-        val first = chunk(app, c.admin, c.id, earlierOf(second).get)
+        val viewer = trial(c)
+        val third = page(app, viewer, c.id, s"/admin/rounds/${r.getId}/files?page=3&n=10")
+        val second = chunk(app, viewer, c.id, earlierChunk(third).get)
+        val first = chunk(app, viewer, c.id, earlierOf(second).get)
         (earlierChunk(third).get must startWith(s"/admin/rounds/${r.getId}/files/tiles?page=2")) and
           // page 1: the route's default, not written
           (earlierOf(second).get must startWith(s"/admin/rounds/${r.getId}/files/tiles?")) and

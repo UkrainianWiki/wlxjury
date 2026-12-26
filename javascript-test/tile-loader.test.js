@@ -668,4 +668,21 @@ describe("the pager's links", () => {
         expect(document.querySelector('[data-pager="prev"] a').getAttribute("href")).toBe("/gallery/page/1?n=2");
         expect(document.querySelector('[data-pager="next"] a').getAttribute("href")).toBe("/gallery/page/3?n=2");
     });
+
+    test("stay the page's own where the page names no number (the trial Show earlier files off), as the window scrolls", async () => {
+        page({ at: 2 });
+        document.querySelector(".wlx-tile-more").removeAttribute("data-page");
+        // the links and the page box; the range follows the files added either way, as before the trial
+        const links = () => Array.from(document.querySelectorAll("#pagenav [data-pager], #pagenav input"))
+            .map((el) => el.outerHTML + (el.value || ""));
+        const before = links();
+        const { win } = fakeWindow([response(section([5, 6]))]);
+        const l = loader.start(win);
+        await l.load(false);
+        const tiles = document.querySelectorAll(".wlx-tile");
+        tiles.forEach((t, i) => { t.getBoundingClientRect = () => ({ top: 100 * i - 250, bottom: 100 * i - 150 }); });
+        l.follow(); // file 6, of the next batch, at the top
+        expect(links()).toEqual(before);
+        expect(document.querySelector("#pagenav .pager-range").textContent).toBe("3–6 of 6");
+    });
 });

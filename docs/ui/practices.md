@@ -264,7 +264,15 @@ position back only the file opened from that entry, where it is, its link focuse
 other file mark nothing; it waits for a file a batch brings (the `wlx-files-added` event the script sends after each
 batch). No animation: every scroll is `behavior: 'instant'`. *Why:* the plan's
 §3.6 and Q15, Q18; a batch is a page, so nothing depends on the script.
-A page that does not start the list (a page after the first, a list opened at a file, the page `after=` opens) has
+A page after the first has the page before's plain link, **Earlier files**, before its tiles (`snippets/tileSkip`);
+the script loads nothing upwards. **Behind a root-only trial** (decided 2026-12-26: `controllers.FeatureFlag`, the
+account's `users.feature_flags`, V130; a root account switches it for itself in the File display menu, POST
+`/feature-flag`; `FeatureFlag.isOn` is root and the flag, so a value in another account's row does nothing), and
+only there: a page that does not start the list (a page after the first, a list opened at a file, the page `after=`
+opens) has **Show earlier files** in its place, and the page names its number (`data-page`) for the pager's links to
+follow; without the trial no `data-earlier-*`, no `data-page`, and the pager's links stay the page's own
+(`tile-loader.js` follows only where `data-page` is). The `before=` batch route answers either way (nothing links to
+it without the control). With the trial on, the page has
 **Show earlier files** before its tiles (`snippets/tileSkip`, `a.wlx-tile-prev`: the page before without script,
 `TileChunk.earlier`, `ContestFilesView.earlier`). Its click reads the batch before the first file shown from the same
 batch route and its checks: a juror's list from that file's cursor (`before=`, `RoundList.batchBefore`: the `n` files

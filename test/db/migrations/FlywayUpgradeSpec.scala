@@ -991,4 +991,52 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V130's rollback SQL after reopen (the script's last comment): the column dropped. */
+  private val v130Rollback = Seq(
+    "ALTER TABLE users DROP COLUMN IF EXISTS feature_flags",
+    "DELETE FROM flyway_schema_history WHERE version = '130'")
+
+  "V130's feature flags of a user" should {
+    "leave every user with none (''), take the flag and none and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "130").last
+      val previous = startAt(before, "fw_v130")
+      Using.resource(connect("fw_v130"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')")))
+      flyway("fw_v130", production.copy(target = Some("130"))).migrate().success must beTrue
+      val once = schema("fw_v130")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("130"))
+      def flags = Using.resource(connect("fw_v130"))(c =>
+        rows(c, "SELECT id, feature_flags FROM users ORDER BY id")(rs => (rs.getLong(1), rs.getString(2))))
+      val existing = flags
+      def set(value: String) = Try(Using.resource(connect("fw_v130"))(c =>
+        run(c,
+          Seq(
+            s"UPDATE users SET feature_flags = $value WHERE id = 1"))))
+      val on = set("'show_earlier'").isSuccess
+      val read = flags
+      // the last one '', so that the rerun below checks the rows as the migration left them
+      val off = set("''").isSuccess
+      (walked === tablesOnly(once)) and (history("fw_v130").map(_.split(" \\| ")(1)) === upTo("130")) and
+        (existing === List((1L, ""), (2L, ""))) and
+        (on must beTrue) and (read === List((1L, "show_earlier"), (2L, ""))) and (off must beTrue) and
+        (set("'window'") must beFailedTry) and (set("'show_earlier,window'") must beFailedTry) and
+        (set("NULL") must beFailedTry) and
+        (flags === List((1L, ""), (2L, ""))) and
+        {
+          Using.resource(connect("fw_v130"))(c => run(c, statements("V130__User_feature_flags.sql")))
+          tablesOnly(schema("fw_v130")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v130"))(c => run(c, v130Rollback))
+          (history("fw_v130").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v130")) === tablesOnly(previous)) and
+            (flyway("fw_v130", production.copy(target = Some("130"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v130")) === tablesOnly(once))
+        }
+    }
+  }
+
 }

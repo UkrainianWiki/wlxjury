@@ -287,7 +287,11 @@ final case class RoundList(
     batch: Option[Int] = None,
     // whether the viewer loads this tile view's files continuously ([[TileLoading.Continuous]]): its page then ends in
     // the link to the next files, which tile-loader.js follows ([[chunkUrl]])
-    continuous: Boolean = false
+    continuous: Boolean = false,
+    // whether the viewer has the trial "Show earlier files" on ([[FeatureFlag.ShowEarlier]], root only): a continuous
+    // page after the list's first then has the control before its tiles, and the pager's links follow the batch at
+    // the window's top ([[TileChunk.earlier]], [[TileChunk.more]])
+    showEarlier: Boolean = false
 ) {
 
   def roundId: Long = round.getId
@@ -1338,7 +1342,8 @@ object RoundList {
       monument = monument,
       author = authorParam(request, viewer, round),
       batch = Option.when(shown.tiled)(TileBatch.of(request, continuousFor(viewer))).flatten,
-      continuous = continuousFor(viewer)
+      continuous = continuousFor(viewer),
+      showEarlier = FeatureFlag.isOn(viewer, FeatureFlag.ShowEarlier)
     )
     listed.order match {
       case ListOrder.ByRate if listed.aggregateBinary => listed.withOrder(ListOrder.Binary(rememberedBinary))

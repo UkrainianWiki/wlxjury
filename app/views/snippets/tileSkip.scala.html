@@ -1,9 +1,20 @@
 @(more: views.TileMore)(implicit messages: Messages)
 @* Before a list's tiles in continuous loading: the link past them, to the end of the list (snippets/tileMore), shown
-   when it has the keyboard's focus, as a long list's skip link should be; where the page does not start the list,
-   "Show earlier files": the page before without script, and with it tile-loader.js adds that batch's tiles above
-   these (data-chunk), the view kept where it is. *@
+   when it has the keyboard's focus, as a long list's skip link should be; on a page after the first, the link to the
+   page before, whose files this page does not load. For a viewer with the trial on (views.TileShowEarlier,
+   controllers.FeatureFlag.ShowEarlier, root only), in its place where the page does not start the list, "Show
+   earlier files": the page before without script, and with it tile-loader.js adds that batch's tiles above these
+   (data-chunk), the view kept where it is. *@
 <a class="visually-hidden-focusable wlx-tile-skip" href="#tile-list-end">@Messages("tile.batch.skip")</a>
+@more.showEarlier match {
+case Some(showEarlier) => {
+@for(earlier <- showEarlier.batch) {
+<p class="wlx-tile-earlier my-2"><a class="wlx-tile-prev btn btn-outline-secondary btn-sm" href="@earlier.pageUrl" data-chunk="@earlier.chunkUrl">@Messages("tile.batch.earlier.show")</a></p>
+}
+}
+case None => {
 @for(earlier <- more.earlier) {
-<p class="wlx-tile-earlier my-2"><a class="wlx-tile-prev btn btn-outline-secondary btn-sm" href="@earlier.pageUrl" data-chunk="@earlier.chunkUrl">@Messages("tile.batch.earlier")</a></p>
+<p class="wlx-tile-earlier my-2"><a class="btn btn-outline-secondary btn-sm" href="@earlier">@Messages("tile.batch.earlier")</a></p>
+}
+}
 }

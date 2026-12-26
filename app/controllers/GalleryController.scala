@@ -17,7 +17,7 @@ import services.LocalImageCacheService
 import services.imports.ContestCountries
 import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
-import views.{ScreenProfileReport, TileChunk, TileMore, TileNext}
+import views.{ScreenProfileReport, TileChunk, TileMore, TileNext, TileShowEarlier}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -1138,7 +1138,9 @@ final case class ContestFilesView(
     batch: Option[Int] = None,
     // whether the viewer loads the list's files continuously (TileLoading.Continuous): its page ends in the link to
     // the next files (snippets/tileMore), whose tiles tile-loader.js adds
-    continuous: Boolean = false
+    continuous: Boolean = false,
+    // whether the viewer has the trial "Show earlier files" on ([[FeatureFlag.ShowEarlier]], root only: [[earlier]])
+    showEarlier: Boolean = false
 ) {
 
   /** The list's files are tiles: the contest's files, a round's deleted ones, Matching files' In and Deleted tabs (not
@@ -1149,7 +1151,8 @@ final case class ContestFilesView(
   /** The list for `viewer` in `request`: its batch ([[TileBatch.of]]) and way of loading, in a tile list only. */
   def withBatch(request: RequestHeader, viewer: User): ContestFilesView =
     if (!tiled) this
-    else copy(batch = TileBatch.of(request, viewer), continuous = TileLoading.of(viewer) == TileLoading.Continuous)
+    else copy(batch = TileBatch.of(request, viewer), continuous = TileLoading.of(viewer) == TileLoading.Continuous,
+      showEarlier = FeatureFlag.isOn(viewer, FeatureFlag.ShowEarlier))
 
   /** Files to a page: the batch's, else the pager's. */
   def pageSize: Int = batch.getOrElse(Pager.pageSize)
@@ -1166,18 +1169,20 @@ final case class ContestFilesView(
   def next(page: Int, more: Boolean): Option[TileNext] =
     Option.when(more)(TileNext(pageUrl(page + 1), chunkUrl(page + 1)))
 
-  /** The batch before page `page`, on a page after the first ("Show earlier files"): by the page before's offset, as a
-    * page without script and as tiles alone.
+  /** The batch before page `page`, on a page after the first ("Show earlier files", for a viewer with its trial on:
+    * [[showEarlier]]): by the page before's offset, as a page without script and as tiles alone.
     */
   def earlier(page: Int): Option[TileNext] =
-    Option.when(page > 1)(TileNext(pageUrl(page - 1), chunkUrl(page - 1)))
+    Option.when(showEarlier && page > 1)(TileNext(pageUrl(page - 1), chunkUrl(page - 1)))
 
   /** What follows the tiles of the list's page in continuous loading (snippets/tileMore): the next batch, the list's
-    * address at a file, the pager's range and total, the page's number, the batch before; None with pages.
+    * address at a file, the pager's range and total, the page before (with the trial on, "Show earlier files" and
+    * the page's number: [[TileShowEarlier]]); None with pages.
     */
   def more(pager: Pager): Option[TileMore] =
     Option.when(loadsContinuously)(TileMore(next(pager.page, pager.hasNext), atUrlTemplate, pager.first,
-      pager.count, pager.page, earlier(pager.page)))
+      pager.count, Option.when(pager.page > 1)(pageUrl(pager.page - 1)),
+      Option.when(showEarlier)(TileShowEarlier(pager.page, earlier(pager.page)))))
 
   /** `url` with the list's batch ([[TileBatch.Param]]), if it has one. */
   private def sized(url: String): String =
