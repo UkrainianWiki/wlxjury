@@ -20,7 +20,7 @@ import services.jobs.JobStatus
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, Unique}
+import testkit.{AuthzCast, CsrfTestApp, ScopedAppDbSpec, Unique}
 import views.RoundLabel
 
 import java.time.Instant
@@ -32,7 +32,7 @@ import scala.jdk.CollectionConverters._
   * form's one button, its files listed and looked up by the fill; its lines browsable as a list's. Saved only by the
   * contest's admins (the round form's permission), with the CSRF token.
   */
-class CommonsCategorySourceSpec extends AppDbSpec {
+class CommonsCategorySourceSpec extends ScopedAppDbSpec {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 1000, 800)
 

@@ -31,7 +31,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, addToContestCategory, member}
-import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -49,7 +49,7 @@ import scala.jdk.CollectionConverters._
   * filters…" on the round form and the review page per role, and the review page's latest change line [A-37] [O-11].
   * An admin who is a juror of the open round is answered as the admin (the maintainer, 2026-12-10).
   */
-class RoundSourceApplySpec extends AppDbSpec {
+class RoundSourceApplySpec extends ScopedAppDbSpec {
 
   /** What [[setUp]] built: its cast, the contest, the other contest, the files' page ids (the n-th, from 1: [[p]]; a 7th, if given, on
     * Commons only) and the rounds.
@@ -530,14 +530,14 @@ class RoundSourceApplySpec extends AppDbSpec {
           implicit val f: Built = setUp()
           val (open, _) = f.rounds
           val r = open.getId
-          // a job number of five digits: shown as digits, never grouped ("12,345"), since it is passed on to root
-          val job = 12345L
-          DB.localTx(implicit s =>
-            sql"""INSERT INTO job (id, kind, contest_id, subject_type, subject_id, status,
-          params, state, error) VALUES ($job, ${RoundMembershipHandler.Kind}, ${f.contestId}, 'round', $r, 'failed',
+          // the id the database assigns (seven digits, from 1,000,000): shown as digits, never grouped ("1,000,123"),
+          // since it is passed on to root
+          val job = DB.localTx(implicit s =>
+            sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status,
+          params, state, error) VALUES (${RoundMembershipHandler.Kind}, ${f.contestId}, 'round', $r, 'failed',
             ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
             '{"phase": "remove", "committed": true}',
-            ${JobError(JobError.CrashedKey, Nil, Some("ab12cd34")).encode})""".update())
+            ${JobError(JobError.CrashedKey, Nil, Some("ab12cd34")).encode})""".updateAndReturnGeneratedKey())
           def pages(email: String) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/rules")
             .map(p => Jsoup.parse(contentAsString(get(app, Some(email), p))))
           val Seq(review, form) = pages(f.email("admin"))
@@ -599,13 +599,12 @@ class RoundSourceApplySpec extends AppDbSpec {
           implicit val f: Built = setUp()
           val (open, _) = f.rounds
           val r = open.getId
-          val job = 12346L
-          DB.localTx(implicit s =>
-            sql"""INSERT INTO job (id, kind, contest_id, subject_type, subject_id, status,
-          params, state, error) VALUES ($job, ${RoundRebalanceHandler.Kind}, ${f.contestId}, 'round', $r,
+          val job = DB.localTx(implicit s =>
+            sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status,
+          params, state, error) VALUES (${RoundRebalanceHandler.Kind}, ${f.contestId}, 'round', $r,
             'failed', ${s"""{"roundId": $r, "action": "quorum", "from": 0, "to": 1}"""},
             '{"phase": "trim", "committed": true}',
-            ${JobError(JobError.CrashedKey, Nil, Some("ef56ab78")).encode})""".update())
+            ${JobError(JobError.CrashedKey, Nil, Some("ef56ab78")).encode})""".updateAndReturnGeneratedKey())
           val Seq(review, form) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/rules")
             .map(p => Jsoup.parse(contentAsString(get(app, Some(f.email("admin")), p))))
           def note(doc: Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
@@ -988,14 +987,14 @@ class RoundSourceApplySpec extends AppDbSpec {
           val (open, _) = f.rounds
           val r = open.getId
           val pv = previewed(app, r)
-          DB.localTx(implicit s =>
-            sql"""INSERT INTO job (id, kind, contest_id, subject_type, subject_id, status, params, state)
-          VALUES (23456, ${RoundMembershipHandler.Kind}, ${f.contestId}, 'round', $r, 'failed',
+          val job = DB.localTx(implicit s =>
+            sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${RoundMembershipHandler.Kind}, ${f.contestId}, 'round', $r, 'failed',
             ${s"""{"roundId": $r, "previewJobId": $pv, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
-            '{"phase": "remove", "committed": true}')""".update())
+            '{"phase": "remove", "committed": true}')""".updateAndReturnGeneratedKey())
           val text = Jsoup.parse(contentAsString(get(app, Some(f.email("admin")), page(r, pv))))
             .getElementById("round-source-apply-half").text
-          (text must contain("Retry it above")) and (text must contain("give them job 23456.")) and
+          (text must contain("Retry it above")) and (text must contain(s"give them job $job.")) and
             (text must not(contain("reference")))
         }
       }

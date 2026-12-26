@@ -16,7 +16,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 /** "Re-apply filters" of a round in review posted without the source choice (no `sourceControlsShown`, no
   * `sourceMode`: an older page or a hand-made request; the round form always posts the choice when the filters are
@@ -30,7 +30,7 @@ import testkit.{AppDbSpec, Unique}
   * [[RoundSourceCheckSpec]] ("not be saved by an organizer, another contest's admin or an inactive member, nor on
   * another contest's round", "need the CSRF token to be saved").
   */
-class RoundReapplySourceSpec extends AppDbSpec {
+class RoundReapplySourceSpec extends ScopedAppDbSpec {
 
   /** An example's files, their page ids its own ([[Unique.pageIds]]), allocated before its app (whose fake Commons
     * lists them): the n-th, from 1, `File:F<page id>.jpg`; the contest's 1-3, the 4th ([[outside]]) outside it; and
@@ -251,7 +251,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
     * log and its files.
     */
   private def state(round: Round) = (Round.findById(round.getId), DistributionSource.currentSource(round.getId),
-    sql"SELECT id, status FROM job WHERE subject_id = ${round.getId} ORDER BY id".map(rs =>
+    sql"SELECT id, status FROM job WHERE subject_type = 'round' AND subject_id = ${round.getId} ORDER BY id".map(rs =>
       rs.long(1) -> rs.string(2)).list(),
     sql"SELECT COUNT(*) FROM contest_change WHERE contest_id = ${round.contestId}".map(_.long(1)).single(),
     RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet)
