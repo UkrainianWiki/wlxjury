@@ -12,8 +12,9 @@ import org.intracer.wmua.{Image, ThumbSizes}
   *   widest), or without
   *   candidates the thumbnail the page drew before (the file itself if it is that narrow)
   * @param candidates the `srcset`'s widths with their URLs, narrowest first: this server's proxy URLs
-  *   ([[Global.tileWidths]], [[Global.boxWidths]]), and the file itself as the widest where a screen of pixel ratio 2
-  *   would otherwise enlarge the widest thumbnail ([[Global.ownCandidate]]); none for a file of unknown width, nor
+  *   ([[Global.tileWidths]], [[Global.boxWidths]]), and the file itself, through the proxy at its own width
+  *   ([[Global.fileItself]]), as the widest where a screen of pixel ratio 2 would otherwise enlarge the widest
+  *   thumbnail ([[Global.ownCandidate]]); none for a file of unknown width, nor
   *   where none is as wide as the image is shown and the file itself is the thumbnail the page drew before (a file
   *   little wider than that: never one the browser enlarges)
   * @param sizes the widest the image is shown, in CSS px (on a wider screen than a phone, where `phone` is given);
@@ -173,13 +174,13 @@ object TileImage {
     * widest candidate, at its own width ([[Global.ownCandidate]]).
     */
   private def of(image: Image, widths: Seq[Int], shown: Int, fallback: String, own: Boolean): TileImage = {
-    val ownFile = !image.thumbnailOnly && image.url.contains(fallback)
+    val ownFile = !image.thumbnailOnly && image.url.isDefined && Global.fileItself(image) == fallback
     if (widths.isEmpty || image.width <= 0 || shown <= 0 || (ownFile && !widths.exists(_ >= shown)))
       TileImage(fallback, Nil, None, None)
     else {
       val thumbs = widths.map(px => px -> Global.thumbUrl(image, px, 0))
-      val candidates = image.url.filter(_ => own && image.width > widths.last).fold(thumbs)(url =>
-        thumbs :+ (image.width -> url))
+      val candidates =
+        if (own && image.width > widths.last) thumbs :+ (image.width -> Global.fileItself(image)) else thumbs
       val src = candidates.find(_._1 >= shown).getOrElse(candidates.last)._2
       TileImage(src, candidates, Some(shown), None)
     }

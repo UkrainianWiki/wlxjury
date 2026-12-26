@@ -8,6 +8,7 @@ import play.api.mvc._
 import services.imports.FileCheck
 import services.{DownloadGate, LocalImageCacheService}
 
+import java.io.File
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.{Inject, Singleton}
@@ -43,6 +44,24 @@ class ImageProxyController(
 
   /** Private: a shared cache must not serve a thumbnail to someone not signed in. */
   private val CacheControl = "Cache-Control" -> "private, max-age=2592000"
+
+  /** The type the image is served as, never sniffed by the browser: also set by the security headers' filter, here on
+    * every image the proxy serves itself.
+    */
+  private val NoSniff = X_CONTENT_TYPE_OPTIONS -> "nosniff"
+
+  /** A cached file, as the type its first bytes are ([[LocalImageCacheService.imageTypeOf]]: a thumbnail a JPEG, the
+    * file itself as it came); 404 if they are of none the cache serves, or it can't be read.
+    */
+  private def fromDisk(file: File): Result =
+    LocalImageCacheService.imageTypeOf(file).fold[Result](NotFound)(
+      Ok.sendFile(file, inline = true).as(_).withHeaders(CacheControl, NoSniff))
+
+  /** Image bytes scaled here or fetched, as the type their first bytes are ([[LocalImageCacheService.imageType]]); 404
+    * if they are of none the cache serves (the cache passes on no other, [[LocalImageCacheService.fetchAndCacheAll]]).
+    */
+  private def imageResult(bytes: Array[Byte]): Result =
+    LocalImageCacheService.imageType(bytes).fold[Result](NotFound)(Ok(bytes).as(_).withHeaders(CacheControl, NoSniff))
 
   /** Whether each session user may see thumbnails ([[Secured.mayView]]), or the lookup
     * under way, and when it started.
@@ -149,12 +168,12 @@ class ImageProxyController(
   private def serveDeleted(image: Image, px: Int, path: String): Future[Result] =
     cache.fileOnDisk(image, px) match {
       case Some(file) =>
-        Future.successful(Ok.sendFile(file, inline = true).as("image/jpeg").withHeaders(CacheControl))
+        Future.successful(fromDisk(file))
       case None if !LocalImageCacheService.servedWidths(image).contains(px) =>
         Future.successful(atServedWidth(image, px, path))
       case None =>
         cache.scaledFromDisk(image, px).map {
-          case Some(bytes) => Ok(bytes).as(LocalImageCacheService.contentType(bytes)).withHeaders(CacheControl)
+          case Some(bytes) => imageResult(bytes)
           case None        =>
             val slash = path.lastIndexOf('/')
             cache.widthsOnDisk(image).lastOption.filter(_ != px)
@@ -189,18 +208,13 @@ class ImageProxyController(
     // Guard against stale registry entries where the file was deleted on disk
     cache.fileIfCached(image, px) match {
       case Some(file) if file.exists() =>
-        Future.successful(Ok.sendFile(file, inline = true)
-          .as("image/jpeg")
-          .withHeaders(CacheControl))
+        Future.successful(fromDisk(file))
 
       case Some(_) | None =>
         // File missing from disk or not cached — fetch from Wikimedia
         cache.fetchAndCacheAll(image, px)
-          .map { bytes =>
-            // A JPEG scaled here, or as Wikimedia sent it (the large view's)
-            Ok(bytes).as(LocalImageCacheService.contentType(bytes))
-              .withHeaders(CacheControl)
-          }
+          // A JPEG scaled here, or as Wikimedia sent it (the large view's, the file itself)
+          .map(imageResult)
           .recoverWith {
             // past its deadline waiting for one of the few downloads at a time: redirected to Wikimedia, as after its 429s
             case ex: DownloadGate.WaitedTooLong =>

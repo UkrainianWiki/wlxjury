@@ -39,9 +39,9 @@ class GlobalSrcSetSpec extends Specification {
         (Global.heightSrcSet(panorama, Global.gallerySizeY, Standard) === s"${cached(1280)} 1.5x, ${cached(1280)} 2x")
     }
 
-    "show a file narrower than the standard width it would take as itself, as the legacy scheme does at its own" in {
-      (Global.resizeTo(image(300, 225), Global.gallerySizeY,
-        Standard) === "https://upload.wikimedia.org/wikipedia/commons/a/ab/Photo.jpg") and
+    "show a file narrower than the standard width it would take as itself, through the proxy at its own width, as the legacy scheme does" in {
+      (Global.resizeTo(image(300, 225), Global.gallerySizeY, Standard) === cached(300)) and
+        (Global.resizeTo(image(300, 225), Global.gallerySizeY, Legacy) === cached(300)) and
         (Global.resizeTo(image(0, 0), Global.gallerySizeY, Standard) === Global.resizeTo(image(0, 0),
           Global.gallerySizeY))
     }
