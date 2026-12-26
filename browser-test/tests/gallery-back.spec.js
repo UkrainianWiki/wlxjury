@@ -9,7 +9,7 @@
 //   - from a file several rows down: that file in view, marked;
 //   - the mark is a dashed outline, never the focus ring's look, with contrast in both colour modes;
 //   - a reload of the list at the fragment neither scrolls nor marks; Back to a page that set
-//     history.scrollRestoration = 'manual' (the continuous galleries, G-5) scrolls and marks;
+//     history.scrollRestoration = 'manual' (every tile gallery since G-5, tile-loader.js) scrolls and marks;
 //   - the cause, kept as a check: the old #<pageId> fragment, which jumped the by-rate gallery's first
 //     file to the top edge (its tile's id), has no target since the shared tile (G-1b), so it opens the
 //     list at its top, as the new one does.
@@ -214,7 +214,7 @@ test("Back to a list that sets history.scrollRestoration = 'manual' scrolls to i
     const context = await contextAs('organizer', { viewport: { width: 1366, height: 500 } });
     const page = await context.newPage();
     const { pageId, largeHref } = await atLastFile(page, fixture);
-    // as the continuous galleries will (G-5): the page puts back its own position; at the top when left, and kept out
+    // as tile-loader.js has it (G-5): the page puts back its own position; at the top when left, and kept out
     // of the back/forward cache (an unload listener), so that Back loads it again and only the script can scroll
     await page.evaluate(() => {
       window.history.scrollRestoration = 'manual';

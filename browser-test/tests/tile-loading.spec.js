@@ -138,7 +138,33 @@ test.describe('the Loading files menu', () => {
       await page.waitForURL(/\/large\//);
       await page.goBack();
       await page.waitForURL(new RegExp(`#file-${id}$`));
-      await expect(page.locator(`.wlx-tile[data-page-id="${id}"]`)).toBeInViewport();
+      const back = page.locator(`.wlx-tile[data-page-id="${id}"]`);
+      await expect(back).toBeInViewport();
+      // marked last viewed by file-anchor.js (G-4), which scrolls where the page restores its own scroll
+      await expect(back).toHaveClass(/\bwlx-last-viewed\b/);
     });
+  });
+
+  test('with Pages, a tile\'s click writes its file into the address, and Back from its large view comes to it, marked', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    const juror = fixture.freshJuror;
+    await signIn(page, juror);
+    // a short window, so that the last tile of the page is below it
+    await page.setViewportSize({ width: 1280, height: 500 });
+    const path = `/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/1`;
+    await page.goto(path);
+    await expect(page.locator('#tile-loading-toggle')).toHaveAttribute('title', 'Loading files: Pages');
+    expect(await page.evaluate(() => window.history.scrollRestoration)).toBe('manual');
+    const ids = await tileIds(page);
+    const id = ids[ids.length - 1];
+    const tile = page.locator(`.wlx-tile[data-page-id="${id}"]`);
+    await tile.scrollIntoViewIfNeeded();
+    await tile.locator('a.wlx-tile-link').click({ position: { x: 10, y: 10 } });
+    await page.waitForURL(/\/large\//);
+    await page.goBack();
+    await page.waitForURL(new RegExp(`${path}(\\?[^#]*)?#file-${id}$`));
+    await expect(tile).toBeInViewport();
+    await expect(tile).toHaveClass(/\bwlx-last-viewed\b/);
+    expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
   });
 });
