@@ -99,6 +99,17 @@ test.describe('continuous loading of the contest\'s files and Matching files', (
         const back = page.locator(`.wlx-tile[data-page-id="${id}"]`);
         await expect(back).toBeInViewport();
         await expect(back).toHaveClass(/\bwlx-last-viewed\b/);
+        // a reload asks the server for the address (Back may come from the back/forward cache), the list at the file
+        // the address names (the one opened, or the window's top file once the scroll has followed it): the redirect
+        // to the page that holds it at the batch's size, that file in the window
+        // the thumbnails in the window loaded first: Firefox logs one cut short by the reload as corrupt
+        await page.waitForFunction(() => [...document.querySelectorAll('.wlx-tiles img')]
+          .filter((img) => { const r = img.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; })
+          .every((img) => img.complete));
+        await page.reload();
+        await page.waitForURL(/[?&]page=\d+[^#]*#(file|top)-\d+$/);
+        const named = /#(?:file|top)-(\d+)$/.exec(page.url())[1];
+        await expect(page.locator(`.wlx-tile[data-page-id="${named}"]`)).toBeInViewport();
         // the large view's Esc: the page of the file at the batch's size, at its fragment, marked
         await back.locator('a.wlx-tile-link').click({ position: { x: 10, y: 10 } });
         await page.waitForURL(new RegExp(`/files/(file/)?${id}(\\?|$)`));
