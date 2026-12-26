@@ -15,7 +15,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, AuthzCast, LogCapture, TestData, Unique}
+import testkit.{AuthzCast, LogCapture, ScopedAppDbSpec, TestData, Unique}
 
 import java.nio.charset.StandardCharsets
 import java.util.UUID
@@ -27,7 +27,7 @@ import scala.concurrent.duration.Duration
   * have titles of their own (a tag, `t`). The example through the release's filters, on a Play app of its own, is
   * [[RoundListCsvOwnAppSpec]]'s.
   */
-class RoundListCsvSpec extends AppDbSpec with RoundListCsvRequests {
+class RoundListCsvSpec extends ScopedAppDbSpec with RoundListCsvRequests {
 
   "an uploaded CSV file" should {
 
@@ -660,7 +660,7 @@ class RoundListCsvSpec extends AppDbSpec with RoundListCsvRequests {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         contestWithFiles(images)
         val counted = DB.localTx { implicit s =>
-          val category = TestData.findOrInsertCategory("Category:Counted")
+          val category = TestData.findOrInsertCategory(Unique.name("Category:Counted"))
           (CategoryLinkJdbc.linkCounted(category, Seq(pg(2), pg(1), pg(2))),
             CategoryLinkJdbc.linkCounted(category, Seq(pg(3), pg(2))),
             CategoryLinkJdbc.linkCounted(category, Nil))
@@ -757,11 +757,12 @@ class RoundListCsvSpec extends AppDbSpec with RoundListCsvRequests {
   private val Confirmed = Seq("listToContest" -> "true", "listToContestConfirmed" -> "true")
 
   /** The round's change log entries of what its searches added to the contest's files (path `to_contest`): the count
-    * added, and the files copied when the contest switched to its own file list.
+    * added, and the files copied when the contest switched to its own file list. Read from its contest's log: other
+    * examples' entries stay (testing practices §2.1a).
     */
   private def toContestEntries(roundId: Long): Seq[(Option[Long], Option[Long])] =
     sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
-        ORDER BY id""".map(_.string(1)).list()
+        AND contest_id = (SELECT contest_id FROM round WHERE id = $roundId) ORDER BY id""".map(_.string(1)).list()
       .map(Json.parse)
       .filter(d => (d \ "round").asOpt[Long].contains(roundId) && (d \ "path").asOpt[String].contains("to_contest"))
       .map(d =>

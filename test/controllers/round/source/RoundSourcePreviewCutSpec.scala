@@ -19,7 +19,7 @@ import services.jobs.{JobJdbc, JobStatus}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import scala.concurrent.Future
@@ -30,7 +30,7 @@ import scala.concurrent.Future
   * failing with the form's message (no candidates, above all, inside a tie) shown on the preview's page and in the job's
   * status, with a way back to File rules; a threshold stays a threshold.
   */
-class RoundSourcePreviewCutSpec extends AppDbSpec {
+class RoundSourcePreviewCutSpec extends ScopedAppDbSpec {
 
   private val kyiv = ZoneId.of("Europe/Kyiv")
   private val may =

@@ -1284,7 +1284,23 @@ the mark in the example's contest is the press's own, also with the spec's other
 none needs another transaction at once (no lock spec), and the spec stays whole: its 21 examples take 1–3 s each, so
 a split would not shorten a fork's tail.
 
-**Converted** (package 6, `edit-package`, the test plan of 2026-12-23, §2): the 18 database specs of
+**Converted** (package 6, `source-package`, the test plan of 2026-12-23, §2): the nine `AppDbSpec` specs of
+`controllers.round.source`, on `ScopedAppDbSpec`: `RoundSourceApplySpec`, `RoundListCsvSpec`, `RoundSourcePreviewSpec`,
+`RoundMembershipAbandonSpec`, `RoundSourcePreviewCutSpec`, `CommonsCategorySourceSpec`, `RoundReapplySourceSpec`,
+`RoundFindFilesAgainSpec`, `RoundSourceReasonsSpec`. Their contests, rounds, accounts, page ids, titles, categories and
+wiki names were the example's own already, their `DB.localTx` blocks commit before the next request (the call check
+refused none), their requests are answered before what they wrote is read, and their jobs run inline, each by its id
+(`JobScheduler.started`): a fixture job left queued to make a round busy is run by no other example's request. What
+changed: two reads of a round's jobs by `subject_id` alone (`RoundReapplySourceSpec`'s state of a refused re-apply,
+`RoundMembershipAbandonSpec`'s held round) name the subject type, and the fill whose attempts an example sets is the
+round's by its kind; `RoundListCsvSpec`'s `to_contest` entries are read from the round's contest's log, not every
+contest's; the category whose links `linkCounted` counts is a `Unique` title; and three fixture jobs inserted with ids
+of their own (12345, 12346, 23456) take the ids the database assigns (the page still shows the number ungrouped).
+`RoundListCsvRequests`' self-type is `AppDbSpecBase`, which the serial `RoundListCsvOwnAppSpec` mixes it into too. No
+example moved, none needs a lock spec, and none of the specs is split. Left in the serial group: `RoundSourceCheckSpec`
+and `RoundListCsvOwnAppSpec` (apps of their own) and `RoundSourcePreviewReadSpec` (a `ReadOnlyFixtureSpec`).
+
+**Converted** (package 7, `edit-package`, the test plan of 2026-12-23, §2): the 18 database specs of
 `controllers.round.edit` and its `steps`, `form` and `settings` packages, 17 on `ScopedAppDbSpec`:
 `RoundRulesPageSpec`, `RoundFormRefusalSpec`, `CutPickerFormSpec`, `RoundEditPageSpec`,
 `RoundSaveContestAuthorizationSpec`, `RoundTrackSpec`, `RoundSetupWizardSpec`, `RoundDetailsSpec`,
