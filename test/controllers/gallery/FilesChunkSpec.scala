@@ -163,6 +163,25 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    "window the contest's files and Matching files only for root with the windowing trial on: none for an admin with it set by hand, nor root with it off" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val r = roundIn(c, Phase.Ready)
+        Seq(c.admin, c.root).foreach(continuous)
+        val paths = Seq(s"/contest/${c.id}/files?page=2&n=10", s"/admin/rounds/${r.getId}/files?page=2&n=10")
+        def windowingOf(user: User) = paths.map { path =>
+          val doc = page(app, user, c.id, path)
+          (doc.select(".wlx-tile-more[data-window=true]").size, doc.select("script[src*=tile-window]").size)
+        }
+        val rootOff = windowingOf(c.root)
+        sql"UPDATE users SET feature_flags = 'windowing' WHERE id = ${c.admin.getId}".update.apply()
+        val byHand = windowingOf(c.admin)
+        require(User.setFeatureFlag(c.root.getId, FeatureFlag.Windowing, on = true), "the trial on")
+        val on = windowingOf(c.root)
+        (rootOff === Seq((0, 0), (0, 0))) and (byHand === Seq((0, 0), (0, 0))) and (on === Seq((1, 1), (1, 1)))
+      }
+    }
+
     "draw a deleted file's badge and undeletion link and a conflict of interest's person in a batch as on its page" in {
       testDbApp { app =>
         val c = phaseContest(files = Files)

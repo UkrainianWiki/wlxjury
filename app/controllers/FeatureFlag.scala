@@ -9,7 +9,8 @@ import db.scalikejdbc.User
   * account that switched it on ([[isOn]]): a flag left in the row of an account that is not, or no longer, root does
   * nothing. Only these fixed strings are ever written into a page or the column.
   *
-  * A new flag is a case object here, in [[All]], its texts (`feature.<value>` in the four `conf/messages.*` files) and
+  * A new flag is a case object here, in [[All]], its texts (`feature.<value>`, its switch's name, and
+  * `feature.help.<value>`, what it changes, in the four `conf/messages.*` files) and
   * a migration that appends its value to the column's `SET` (MariaDB changes it in place, `ALGORITHM = INSTANT`, while
   * the list stays at eight values or fewer).
   */
@@ -22,8 +23,14 @@ object FeatureFlag {
     */
   case object ShowEarlier extends FeatureFlag("show_earlier")
 
+  /** Windowing of a continuous list's tiles (G-5b, decided 2026-12-26 after the spike, #643: "need to test on an
+    * opportunity", behind a root-only flag): rows of tiles far from the window taken off the page, a spacer of their
+    * height in their place, and put back as the window nears them (tile-window.js, driven by tile-loader.js). V131.
+    */
+  case object Windowing extends FeatureFlag("windowing")
+
   /** In the switch's order, which is the column's `SET` order. */
-  val All: Seq[FeatureFlag] = Seq(ShowEarlier)
+  val All: Seq[FeatureFlag] = Seq(ShowEarlier, Windowing)
 
   /** One of the values, exactly (no trimming, no case folding), else none. */
   def find(value: String): Option[FeatureFlag] = All.find(_.value == value)

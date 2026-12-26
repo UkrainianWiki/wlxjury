@@ -251,6 +251,23 @@ test("keeps a link's own description beside the label's, and gives it back when 
     expect(document.querySelectorAll("#wlx-last-viewed-label")).toHaveLength(1);
 });
 
+test("takes the mark off a tile the windowing trial took off the page, when the mark moves; put back, it is unmarked", () => {
+    tiles(document);
+    tile(101).querySelector(".wlx-tile-link").setAttribute("aria-describedby", "title-101");
+    anchor.mark(document, tile(101));
+    // tile-window.js takes its row out (kept, detached), and another file's link is clicked
+    const out = tile(101);
+    const next = out.nextSibling;
+    out.remove();
+    anchor.mark(document, tile(102));
+    expect(out.classList).not.toContain("wlx-last-viewed");
+    expect(out.querySelector(".wlx-last-viewed-label")).toBeNull();
+    expect(out.querySelector(".wlx-tile-link").getAttribute("aria-describedby")).toBe("title-101");
+    next.parentNode.insertBefore(out, next);
+    expect(document.querySelectorAll(".wlx-last-viewed")).toHaveLength(1);
+    expect(document.querySelectorAll(".wlx-last-viewed-label")).toHaveLength(1);
+});
+
 test("leaves the focus where something else already has it", () => {
     tiles(document);
     const other = document.createElement("button");

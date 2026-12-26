@@ -350,6 +350,21 @@ describe("a binary round's tiles", () => {
         delete window.wlxVoteTime;
     });
 
+    test("show the vote's time also on a tile taken off the page before the answer (the windowing trial)", () => {
+        window.wlxVoteTime = { format: (iso, lang, zone, now, year) => (year ? "25 Dec 2026, 10:00" : "10:00") };
+        const { unrated } = binaryGallery();
+        const list = document.querySelector("#gallery-tiles");
+        list.setAttribute("data-vote-times", "true");
+        click(button(unrated, 1));
+        // its row taken out while the vote is pending, put back after the answer
+        const next = unrated.nextSibling;
+        unrated.remove();
+        requests[0].answer.resolve("success");
+        list.insertBefore(unrated, next);
+        expect(unrated.querySelector(".wlx-chip-vote .wlx-chip-time")).not.toBeNull();
+        delete window.wlxVoteTime;
+    });
+
     test("show no time in another order", () => {
         const { unrated } = binaryGallery();
         click(button(unrated, 1));

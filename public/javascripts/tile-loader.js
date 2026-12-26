@@ -33,6 +33,14 @@
 // window's top (each batch a nominal page: the page's plus or minus one per batch). The address follows the file at
 // the top of the window. The window's batch size is stored for the next pages (the wlx-tiles cookie,
 // TileBatch.CookieName).
+//
+// With the windowing trial (snippets/tileMore's data-window, root only: controllers.FeatureFlag.Windowing), the list is
+// windowed by tile-window.js, which this script drives: the rows far from the window are taken off the page, and the
+// cap, the pager's range and the check for files already shown count them as the list's (the window's tiles); before
+// a batch is added at the list's end the rows below come back, before the earlier files are added above it (and a drop
+// over the cap) every row does, so each change is made on the whole list; the window is told after each. What reads
+// the page's layout (the file at the window's top, the address, the anchoring) reads the tiles shown, which are where
+// the window is. Without it, as before: no window, nothing of it on the page.
 (function () {
   'use strict';
 
@@ -54,10 +62,11 @@
   }
 
   /** The section's tiles not yet in `list`, moved into it in their order, at its end or before `before` (a tile of
-    * it: the earlier files); returns them. */
-  function adopt(list, section, before) {
+    * it: the earlier files; the windowing's end of the list); returns them. `known`: the list's tiles, if not only those
+    * on the page (the windowing's, also those taken out). */
+  function adopt(list, section, before, known) {
     var seen = {};
-    Array.prototype.forEach.call(list.querySelectorAll('.wlx-tile[data-page-id]'), function (tile) {
+    Array.prototype.forEach.call(known || list.querySelectorAll('.wlx-tile[data-page-id]'), function (tile) {
       seen[tile.getAttribute('data-page-id')] = true;
     });
     var added = [];
@@ -192,17 +201,23 @@
     // the pager's links follow the batch at the window's top only where the page names its number (snippets/tileMore:
     // with the trial "Show earlier files" on, controllers.FeatureFlag); elsewhere they stay the page's own
     var pagerFollows = more.hasAttribute('data-page');
+    // the windowing trial (data-window, tile-window.js loaded): the list's window, else none
+    var windowed = more.hasAttribute('data-window') && win.wlxTileWindow
+      ? win.wlxTileWindow.create(win, list, { first: first, count: count }) : null;
 
     function text(name) { return more.getAttribute('data-text-' + name) || ''; }
     function say(message) { if (status) status.textContent = message; }
+    /** The tiles on the page (with the windowing, those shown: where the window is). */
     function tiles() { return list.querySelectorAll('.wlx-tile[data-page-id]'); }
+    /** The list's tiles, with the windowing also those taken out. */
+    function all() { return windowed ? windowed.tiles() : tiles(); }
 
     /** The navbar pager's range, from the first file shown to the last one. */
     function followPager() {
       var range = doc.querySelector('#pagenav .pager-range');
       var template = text('range');
       if (!range || !template) return;
-      var last = Math.min(count || Infinity, first + tiles().length - 1);
+      var last = Math.min(count || Infinity, first + all().length - 1);
       range.textContent = template.replace('{first}', String(first)).replace('{last}', String(last));
     }
 
@@ -259,7 +274,7 @@
         stop(text('end'));
         return;
       }
-      if (tiles().length >= cap) {
+      if (all().length >= cap) {
         // said in the status line too, which a screen reader reads out, not only on the link
         link.textContent = text('continue');
         stop(text('continue'));
@@ -295,8 +310,10 @@
       * of their own, as at the cap going down. */
     function dropFar(keep) {
       var far = function () { return batches.length > 1 && batches[batches.length - 1] !== keep; };
-      if (tiles().length <= cap || !far()) return;
-      while (tiles().length > cap && far()) {
+      if (all().length <= cap || !far()) return;
+      // runs only after the window's restoreAll() (loadEarlier), so every tile dropped is on the page: one off the page
+      // has no parentNode, would not be removed and would stay in the window's rows
+      while (all().length > cap && far()) {
         batches.pop().tiles.forEach(function (tile) { if (tile.parentNode) tile.parentNode.removeChild(tile); });
       }
       drops++;
@@ -320,10 +337,10 @@
     /** The place of the file at the window's top (below the sticky bar), to keep it there while files are added above
       * it: its tile and its top. */
     function anchor() {
-      var all = tiles();
-      if (!all.length) return null;
-      var i = firstBelow(all, room(win, all[0]));
-      var tile = all[i < 0 ? all.length - 1 : i];
+      var shown = tiles();
+      if (!shown.length) return null;
+      var i = firstBelow(shown, room(win, shown[0]));
+      var tile = shown[i < 0 ? shown.length - 1 : i];
       return { el: tile, tile: tile, top: tile.getBoundingClientRect().top };
     }
 
@@ -354,8 +371,11 @@
           stop(text('failed'));
           return null;
         }
-        var added = adopt(list, section);
+        // the rows below back first, so the batch goes on from the list's last file
+        if (windowed) windowed.restoreBelow();
+        var added = adopt(list, section, windowed ? windowed.end() : null, windowed ? windowed.tiles() : null);
         dress(added);
+        if (windowed) windowed.changed(first);
         batches.push({ tiles: added, page: batches[batches.length - 1].page + 1, next: nextOf(section) });
         followPager();
         // for file-anchor.js: the address's file may be here now
@@ -395,6 +415,8 @@
         earlierBusy = false;
         earlierLink.removeAttribute('aria-disabled');
         var place = anchor();
+        // every row back first, so the files go in above the list's first one; the anchor, measured before, is kept
+        if (windowed) windowed.restoreAll();
         var focused = doc.activeElement === earlierLink;
         // the control in the keyboard's focus: it is what stays in place (its focus ring in view), the files added
         // below it; else the file at the window's top
@@ -405,7 +427,8 @@
         Array.prototype.forEach.call(section.querySelectorAll('img'), function (img) {
           img.setAttribute('loading', 'lazy');
         });
-        var added = adopt(list, section, tiles()[0] || null);
+        var added = adopt(list, section, tiles()[0] || (windowed ? windowed.end() : null),
+          windowed ? windowed.tiles() : null);
         dress(added);
         batches.unshift({ tiles: added, page: Math.max(1, batches[0].page - 1), next: nextOf(section) });
         first = Math.max(1, first - added.length);
@@ -431,6 +454,7 @@
         }
         dropFar(place && place.tile ? holder(place.tile) : batches[1]);
         keep(place);
+        if (windowed) windowed.changed(first);
         followPager();
         doc.dispatchEvent(new win.Event('wlx-files-added'));
         // nothing said for none: the control, if it went, was the news
@@ -442,18 +466,19 @@
     /** The address at the file at the top of the window (below the sticky bar), once the page has been scrolled, and
       * the pager's previous and next links at the pages around that file's batch. */
     this.follow = function () {
-      var all = tiles();
-      if (!all.length) return;
+      // the tiles shown (with the windowing, those near the window)
+      var shown = tiles();
+      if (!shown.length) return;
       // the line a file is put back at (toTop: the bar's scroll padding and the tile's scroll margin), so that the
       // row above a file put back there, its bottom in the gap between the two, is not taken for the top file
-      var i = firstBelow(all, room(win, all[0]));
+      var i = firstBelow(shown, room(win, shown[0]));
       if (i < 0) return;
-      var batch = holder(all[i]);
+      var batch = holder(shown[i]);
       if (pagerFollows && batch && batch.page !== pageShown) {
         pageShown = batch.page;
         pagerAround(doc, pageShown);
       }
-      if (atUrl) self.mark(all[i].getAttribute('data-page-id'), true);
+      if (atUrl) self.mark(shown[i].getAttribute('data-page-id'), true);
     };
 
     /** The browser's address set to the list at file `pageId`, its history entry replaced; `top`: the file at the

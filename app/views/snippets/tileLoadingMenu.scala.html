@@ -5,8 +5,9 @@
    round's Matching files (its tools row). A POST form with the CSRF token that saves it in the user's own row, then
    comes back to this page (a GET's only; else the start page), as the Appearance menu's (logged.scala.html). The
    current choice is marked (aria-current); the toggle shows its icon and names it. For a root account only, below
-   them, its trials (controllers.FeatureFlag), one group of them all, each a toggle button (aria-pressed) in a POST
-   form of its own with the CSRF token, which switches it in root's own row (POST /feature-flag, root only) and comes
+   them, its trials (controllers.FeatureFlag), one group of them all, each a toggle button (aria-pressed) described by
+   its help (what it changes, and for the windowing trial what stays lost while it is on) in a POST form of its own
+   with the CSRF token, which switches it in root's own row (POST /feature-flag, root only) and comes
    back here likewise *@
 @defining(controllers.TileLoading.of(user)) { current =>
 @defining(controllers.Secured.safeLocalPath(Option.when(request.method == "GET")(request.uri))) { back =>
@@ -43,9 +44,10 @@
                     <input type="hidden" name="returnTo" value="@path">
                 }
                 <input type="hidden" name="flag" value="@flag.value">
-                <button type="submit" name="on" value="@(!on)" class="dropdown-item" aria-pressed="@on">
+                <button type="submit" name="on" value="@(!on)" class="dropdown-item" aria-pressed="@on" aria-describedby="feature-help-@flag.value">
                     <i class="bi bi-@(if (on) "check-square" else "square")" aria-hidden="true"></i> @Messages("feature." + flag.value)
                 </button>
+                <span class="dropdown-item-text small text-body-secondary feature-flag-help" id="feature-help-@flag.value">@Messages("feature.help." + flag.value)</span>
             </form>
         }
         }

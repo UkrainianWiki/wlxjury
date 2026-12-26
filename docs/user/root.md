@@ -227,3 +227,9 @@ other accounts.
   Past a few hundred files, the last ones make room for them, and the button under the files says **Continue with
   the next files**. The pager's previous and next buttons then lead to the pages around the files at the top of the
   window. Jurors and organisers don't see it yet: their lists keep **Earlier files**, which opens the page before.
+- **Windowing far files**: with **Continuous** loading, rows of files far above or below the window are taken off
+  the page and put back as you scroll near them, so that a long list stays light for the browser. What you see does
+  not change, and the pager's range still counts every file loaded. While rows are off the page, the browser's find in
+  page does not find their files, and a screen reader does not reach them by reading the page or its list of links;
+  each file still says its number in the list. **Tab** goes on file by file. It works with **Show earlier files** on
+  or off. Jurors and organisers don't see it.

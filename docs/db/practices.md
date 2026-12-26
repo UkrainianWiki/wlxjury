@@ -69,7 +69,8 @@ accepts `Jury` and `jury `; V76 compares byte for byte (production had hand-edit
 A `SET` column is its own allowlist: `users.feature_flags` (V130, `controllers.FeatureFlag`) is a `SET` of the
 flags' values, which refuses an unknown member under strict mode and stores the canonical members (matched without
 case, stored as declared), so the app reads back only its own values. Appending a member stays `ALGORITHM = INSTANT`
-up to 8 members; the 9th grows the stored size from one byte to two and copies the table.
+up to 8 members (V131 appended the second, `windowing`); the 9th grows the stored size from one byte to two and copies
+the table. Taking a member off is a copy: switch it off in every row first (`feature_flags & ~<its bit>`).
 
 **1.6 Database errors in logs are redacted.** Log `SqlLogging.describe(e)` (class, SQLState,
 vendor code) and the statement template, never `e.getMessage` of a `java.sql.SQLException` or

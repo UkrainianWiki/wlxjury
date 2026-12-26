@@ -291,7 +291,10 @@ final case class RoundList(
     // whether the viewer has the trial "Show earlier files" on ([[FeatureFlag.ShowEarlier]], root only): a continuous
     // page after the list's first then has the control before its tiles, and the pager's links follow the batch at
     // the window's top ([[TileChunk.earlier]], [[TileChunk.more]])
-    showEarlier: Boolean = false
+    showEarlier: Boolean = false,
+    // whether the viewer has the windowing trial on ([[FeatureFlag.Windowing]], root only): a continuous page then
+    // loads tile-window.js, which takes the rows far from the window off the page ([[TileChunk.more]])
+    windowing: Boolean = false
 ) {
 
   def roundId: Long = round.getId
@@ -1343,7 +1346,8 @@ object RoundList {
       author = authorParam(request, viewer, round),
       batch = Option.when(shown.tiled)(TileBatch.of(request, continuousFor(viewer))).flatten,
       continuous = continuousFor(viewer),
-      showEarlier = FeatureFlag.isOn(viewer, FeatureFlag.ShowEarlier)
+      showEarlier = FeatureFlag.isOn(viewer, FeatureFlag.ShowEarlier),
+      windowing = FeatureFlag.isOn(viewer, FeatureFlag.Windowing)
     )
     listed.order match {
       case ListOrder.ByRate if listed.aggregateBinary => listed.withOrder(ListOrder.Binary(rememberedBinary))

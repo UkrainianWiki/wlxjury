@@ -186,6 +186,8 @@
     var before = +group.getAttribute('data-rate') || 0;
     var rate = before === given ? 0 : given;
     var item = { roundId: group.getAttribute('data-round-id'), pageId: group.getAttribute('data-page-id') };
+    // read now: the tile may be off the page when the answer comes (the windowing trial, tile-window.js)
+    var times = !!tile.closest('[data-vote-times="true"]');
     busy(group, true);
     return send(item, rate).done(function () {
       busy(group, false);
@@ -193,7 +195,6 @@
       Array.prototype.forEach.call(group.querySelectorAll('[data-vote]'), function (b) {
         b.setAttribute('aria-pressed', String(rate !== 0 && +b.getAttribute('data-vote') === rate));
       });
-      var times = !!tile.closest('[data-vote-times="true"]');
       voteChip(tile, rate, times && rate ? { iso: new Date().toISOString() } : null);
     }).fail(function (jqXHR) {
       // a lost response (a timeout: the vote perhaps stored) keeps the old state shown; its next click at worst sends

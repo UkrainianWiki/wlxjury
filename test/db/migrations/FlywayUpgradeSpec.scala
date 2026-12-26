@@ -1039,4 +1039,54 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V131's rollback SQL after reopen (the script's last comment): the windowing trial switched off in every row, the
+    * member taken off the SET, the history row deleted.
+    */
+  private val v131Rollback = Seq(
+    "UPDATE users SET feature_flags = feature_flags & ~2 WHERE FIND_IN_SET('windowing', feature_flags)",
+    "ALTER TABLE users MODIFY COLUMN feature_flags SET('show_earlier') NOT NULL DEFAULT ''",
+    "DELETE FROM flyway_schema_history WHERE version = '131'")
+
+  "V131's windowing trial" should {
+    "keep every user's flags, take the new one beside the first and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "131").last
+      val previous = startAt(before, "fw_v131")
+      Using.resource(connect("fw_v131"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email, feature_flags) VALUES (1, 'A', 'a@example.com', 'show_earlier'), " +
+              "(2, 'B', 'b@example.com', '')")))
+      flyway("fw_v131", production.copy(target = Some("131"))).migrate().success must beTrue
+      val once = schema("fw_v131")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo): an instant change of a SET made instantly
+      val walked = tablesOnly(walkTo("131"))
+      def flags = Using.resource(connect("fw_v131"))(c =>
+        rows(c, "SELECT id, feature_flags FROM users ORDER BY id")(rs => (rs.getLong(1), rs.getString(2))))
+      val existing = flags
+      def set(id: Int, value: String) = Try(Using.resource(connect("fw_v131"))(c =>
+        run(c, Seq(s"UPDATE users SET feature_flags = $value WHERE id = $id"))))
+      val both = set(1, "'windowing,show_earlier'").isSuccess
+      val alone = set(2, "'windowing'").isSuccess
+      val read = flags
+      (walked === tablesOnly(once)) and (history("fw_v131").map(_.split(" \\| ")(1)) === upTo("131")) and
+        (existing === List((1L, "show_earlier"), (2L, ""))) and (both must beTrue) and (alone must beTrue) and
+        // stored in the SET's order, whatever order was written
+        (read === List((1L, "show_earlier,windowing"), (2L, "windowing"))) and
+        (set(2, "'window'") must beFailedTry) and (set(2, "'windowing,window'") must beFailedTry) and
+        (set(2, "NULL") must beFailedTry) and (flags === read) and
+        {
+          Using.resource(connect("fw_v131"))(c => run(c, statements("V131__User_feature_flags_windowing.sql")))
+          (tablesOnly(schema("fw_v131")) === tablesOnly(once)) and (flags === read)
+        } and {
+          Using.resource(connect("fw_v131"))(c => run(c, v131Rollback))
+          (history("fw_v131").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (flags === List((1L, "show_earlier"), (2L, ""))) and
+            (tablesOnly(schema("fw_v131")) === tablesOnly(previous)) and
+            (flyway("fw_v131", production.copy(target = Some("131"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v131")) === tablesOnly(once))
+        }
+    }
+  }
+
 }

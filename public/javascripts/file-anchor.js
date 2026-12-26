@@ -140,16 +140,28 @@
     return a ? a.href.split('#')[0] : null;
   }
 
-  /** Takes the page's mark away: the class, the label and the link's description. */
-  function unmark(doc) {
-    Array.prototype.forEach.call(doc.querySelectorAll('.' + MARK), function (el) { el.classList.remove(MARK); });
-    Array.prototype.forEach.call(doc.querySelectorAll('[aria-describedby~="' + LABEL + '"]'), function (a) {
+  /** The element marked last, also once it is off the page (the windowing trial, tile-window.js, takes far rows out
+    * and puts them back): its mark is taken away with the page's. */
+  var marked = null;
+
+  /** Takes the mark away within `root` (the document, or an element): the class, the label and the link's description. */
+  function clear(root) {
+    if (root.classList) root.classList.remove(MARK);
+    Array.prototype.forEach.call(root.querySelectorAll('.' + MARK), function (el) { el.classList.remove(MARK); });
+    Array.prototype.forEach.call(root.querySelectorAll('[aria-describedby~="' + LABEL + '"]'), function (a) {
       var rest = a.getAttribute('aria-describedby').split(/\s+/).filter(function (id) { return id && id !== LABEL; });
       if (rest.length) a.setAttribute('aria-describedby', rest.join(' '));
       else a.removeAttribute('aria-describedby');
     });
-    var label = doc.getElementById(LABEL);
-    if (label) label.remove();
+    Array.prototype.forEach.call(root.querySelectorAll('.' + LABEL), function (label) { label.remove(); });
+  }
+
+  /** Takes the page's mark away: the class, the label and the link's description; also on the element marked last
+    * where it is off the page. */
+  function unmark(doc) {
+    clear(doc);
+    if (marked && marked.ownerDocument === doc) clear(marked);
+    marked = null;
   }
 
   /** Marks the file's element as the last viewed, the page's only one; returns its link (described by the label), or
@@ -157,6 +169,7 @@
     * outline alone. */
   function mark(doc, el) {
     unmark(doc);
+    marked = el;
     el.classList.add(MARK);
     var list = el.closest('[data-last-viewed-text]');
     var text = list ? list.getAttribute('data-last-viewed-text') : '';

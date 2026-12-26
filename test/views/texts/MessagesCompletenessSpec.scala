@@ -139,6 +139,7 @@ class MessagesCompletenessSpec extends Specification {
     "style." -> Style.All.map(_.value), // logged.scala.html's Appearance menu, Style.label
     "tile.loading." -> TileLoading.All.map(_.value), // snippets/tileLoadingMenu.scala.html
     "feature." -> FeatureFlag.All.map(_.value), // snippets/tileLoadingMenu.scala.html (root only)
+    "feature.help." -> FeatureFlag.All.map(_.value), // and each switch's description there
     "coi.requalify.reason." -> RoundConflicts.RequalifyReason.All, // round/files/disqualified.scala.html
     "coi.code." -> RoundImageJdbc.DqCode.All, // round/files/disqualified.scala.html
     "coi.event." -> RoundImageEventJdbc.Action.All, // round/files/disqualified.scala.html

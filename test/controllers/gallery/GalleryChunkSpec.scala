@@ -382,6 +382,35 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    "window the list only for root with the windowing trial on, in continuous loading, beside Show earlier files or not: none for root with it off or on pages, nor an admin or a juror with it set in their rows by hand" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val paths = Seq(s"/gallery/round/${round.getId}/user/${juror.getId}/page/2?n=10",
+          s"/byrate/round/${round.getId}/user/${juror.getId}/page/2?n=10")
+        // each page's windowing: data-window on its list's end, tile-window.js loaded, and "Show earlier files"
+        def windowingOf(user: User) = paths.map { path =>
+          val doc = page(app, user, c.id, path)
+          (doc.select(".wlx-tile-more[data-window=true]").size,
+            doc.select("script[src*=tile-window]").size, doc.select("a.wlx-tile-prev").size)
+        }
+        Seq(c.root, c.admin, juror).foreach(continuous)
+        val none = Seq((0, 0, 0), (0, 0, 0))
+        val without = Seq(c.root, c.admin, juror).map(windowingOf)
+        sql"UPDATE users SET feature_flags = 'windowing' WHERE id IN (${c.admin.getId}, ${juror.getId})".update.apply()
+        val byHand = Seq(c.admin, juror).map(windowingOf)
+        require(User.setFeatureFlag(c.root.getId, FeatureFlag.Windowing, on = true), "the trial on")
+        val alone = windowingOf(c.root)
+        require(User.setFeatureFlag(c.root.getId, FeatureFlag.ShowEarlier, on = true), "both trials on")
+        val both = windowingOf(c.root)
+        User.updateTileLoading(c.root.getId, TileLoading.Pages)
+        val pages = windowingOf(c.root)
+        (without === Seq(none, none, none)) and (byHand === Seq(none, none)) and
+          (alone === Seq((1, 1, 0), (1, 1, 0))) and (both === Seq((1, 1, 1), (1, 1, 1))) and (pages === none)
+      }
+    }
+
     "take the window's batch from the cookie, else the client hints, capped, and ask for the hints" in {
       testDbApp { app =>
         val c = phaseContest(files = Files)

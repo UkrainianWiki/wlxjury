@@ -292,6 +292,23 @@ batch going down that was read before a drop is not added. Each batch is a nomin
 or minus one per batch); the pager's first, previous, next and last links (`pageLinks`' items named by `data-pager`) and the
 page box's number follow the batch of the file at the window's top, from the page box's `data-page-url`; the range
 stays the files shown. A page opened at the list's last batch has no next files' link: a drop makes one (`tile-loader.test.js`, `tile-loading.spec.js`, `files-loading.spec.js`).
+**The windowing trial** (G-5b, decided 2026-12-26: `controllers.FeatureFlag.Windowing`, root only, the same switch,
+V131), with Continuous on any tile gallery: the page marks its list's end (`data-window`) and loads `tile-window.js`
+(`snippets/tileScripts`), which `tile-loader.js` drives; without it neither. Whole rows more than two windows from the
+window go off the page, kept, and a spacer (`.wlx-tile-spacer`, a flex line of its own; its height through the CSSOM,
+`hidden` while empty: no style attribute) stands in for them, so the rows shown stay where they were; they come back at
+half that distance. A row with the focus stays (and the rows between it and the window); Tab or Shift+Tab from the
+last or first row shown brings the next row back first, and Tab into the list from outside it goes to its first (or
+last) file (corrected only where such a Tab lands, the first or last file shown, never after a click inside the
+list, from where the browser's Tab goes on). On a change of width every row comes back and the file at the window's top, as the last frame found it,
+is put back as far below the sticky bar as it was (not left to CSS scroll anchoring); it stays the file kept while its
+row is the top one, though it is no longer the row's first. Whatever counts the list counts the window's tiles (the cap,
+the pager's range, the check for files already shown); whatever changes it (a batch below, earlier files above, a drop
+at the cap) first brings back the rows on that side; what reads the layout (the file at the top, the address, the
+anchoring) reads the tiles shown. The list is `role=list`, each tile `role=listitem` with `aria-posinset` (its
+number in the list) and `aria-setsize` (the list's count), the cut's line an item without a number. Lost while rows
+are off the page, and said in the switch's help: find in page, and a screen reader's reading and list of links beyond
+them (`tile-window.test.js`, `tile-window.spec.js`).
 The contest's files and Matching files' In and Deleted tabs (Q22) load the same way (`ContestFilesView`: `withBatch`,
 `more`, `next`, `chunkUrl`, `atUrlTemplate`, the large view's `largeUrl` with `n` and its way back at the page of
 `n`): their batch routes `/contest/:id/files/tiles` and `/admin/rounds/:id/files/tiles?tab=` (the page's permission,
