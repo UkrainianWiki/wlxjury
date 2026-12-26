@@ -42,7 +42,12 @@ class CommentsByPersonSpec extends AppDbSpec {
     Jsoup.parse(contentAsString(result))
   }
 
-  private def rows(doc: Document): Seq[Long] = doc.select("article.wlx-comments-row").asScala.map(_.id.toLong).toSeq
+  private def rows(doc: Document): Seq[Long] =
+    doc.select("article.wlx-comments-row").asScala.map(_.attr("data-page-id").toLong).toSeq
+
+  /** The report's row of the file (its data-page-id), or null. */
+  private def row(doc: Document, pageId: Long): Element =
+    doc.selectFirst(s"article.wlx-comments-row[data-page-id=$pageId]")
 
   private def path(f: Fixture, asUserId: Long, query: String) =
     s"/comments/round/${f.round.getId}/user/$asUserId/page/1$query"
@@ -209,11 +214,11 @@ class CommentsByPersonSpec extends AppDbSpec {
         // the latest comment first: the organizer's second on file 1 (written above), then 5 and 7
         rows(page(app, f.organizer, everyone._3)) === f.ps(1, 5, 7)
         // juror 1's comments shown, the others folded under them, each in the order written
-        shown(doc.getElementById(f.p(7).toString)) === ((Seq("j1 on seven"), Seq("j2 on seven")))
-        shown(doc.getElementById(f.p(5).toString)) === ((Seq("j1 on five"), Seq("pre on five", "org on five")))
-        doc.getElementById(f.p(5).toString).selectFirst(
+        shown(row(doc, f.p(7))) === ((Seq("j1 on seven"), Seq("j2 on seven")))
+        shown(row(doc, f.p(5))) === ((Seq("j1 on five"), Seq("pre on five", "org on five")))
+        row(doc, f.p(5)).selectFirst(
           "details.wlx-comments-others summary").text === "2 other comments on this file"
-        doc.getElementById(f.p(5).toString).select("details[open]").size === 0
+        row(doc, f.p(5)).select("details[open]").size === 0
         // no chip: the menu and its button show the filter
         doc.select("#comments-report-commenter, .wlx-commenter-chip").size === 0
         // juror 1's funnels: filled and current, named for what they do, linking the list without
@@ -325,7 +330,7 @@ class CommentsByPersonSpec extends AppDbSpec {
           ("Галерея члена журі Juror 2 у раунді «Round 2»", "Галерея члена журі Juror 2 у раунді «Round 2»", ""))
         funnel(msgOf(doc, "j1 on seven")).map(l => (l._2, l._3)) ===
           Some(("Показати коментарі всіх авторів", "Показати коментарі всіх авторів"))
-        doc.getElementById(f.p(7).toString).selectFirst("details summary").text === "Ще 1 коментар до цього файлу"
+        row(doc, f.p(7)).selectFirst("details summary").text === "Ще 1 коментар до цього файлу"
       }
     }
 

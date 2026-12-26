@@ -24,6 +24,9 @@ links that open in a new tab: **Deleted on Commons** with the date it was found 
 Commons, where its deletion log says why, and **Request undeletion**, to Commons' page where anyone can ask for a
 file to be undeleted. Its photo is the copy the tool kept; with none kept, a grey box. On the **Conflicts of
 interest** tab, under each photo is whose file it is and their role, which screen readers also say.
+**Back to gallery** (or Esc) in a file's large view brings you back to its page, at the file, marked
+**Last viewed**, as in a round's gallery (see [Opening a file in the large
+view](juror-large-view.md#j-open-large-view)).
 
 The **Import and cache** button next to the contest's name is only for admins, who import the
 files with it (see [Importing the contest's files](#a-import-files)).

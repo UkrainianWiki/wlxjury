@@ -4,7 +4,7 @@ package gallery.comments
 import db.scalikejdbc._
 import org.intracer.wmua._
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
+import org.jsoup.nodes.{Document, Element}
 import org.specs2.execute.{Result => SpecResult}
 import play.api.Application
 import play.api.libs.json.Json
@@ -104,7 +104,12 @@ class JurorCommentsReportSpec extends AppDbSpec {
     Jsoup.parse(contentAsString(result))
   }
 
-  private def rows(doc: Document): Seq[Long] = doc.select("article.wlx-comments-row").asScala.map(_.id.toLong).toSeq
+  private def rows(doc: Document): Seq[Long] =
+    doc.select("article.wlx-comments-row").asScala.map(_.attr("data-page-id").toLong).toSeq
+
+  /** The report's row of the file (its data-page-id), or null. */
+  private def row(doc: Document, pageId: Long): Element =
+    doc.selectFirst(s"article.wlx-comments-row[data-page-id=$pageId]")
 
   private def galleryFiles(doc: Document): Seq[Long] =
     doc.select("#gallery-tiles > .wlx-tile").asScala.map(_.attr("data-page-id").toLong).toSeq
@@ -139,21 +144,21 @@ class JurorCommentsReportSpec extends AppDbSpec {
         // file by file, the comments of its large view, none for a file without
         forall(f.ps(1, 2, 3, 4, 5, 6)) { pageId =>
           val large = page(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/$pageId")
-          val inReport = Option(doc.getElementById(pageId.toString)).fold(Seq.empty[String])(row =>
+          val inReport = Option(row(doc, pageId)).fold(Seq.empty[String])(row =>
             row.select(".msg").asScala.map(_.id).toSeq)
           inReport aka s"file $pageId" must_== commentIds(large, ".large-comments")
         }
         // each row's comment chip: as many as the row shows (and as the large view's own chip), a
         // link to its large view at its comments
         forall(rows(doc)) { pageId =>
-          val row = doc.getElementById(pageId.toString)
-          val chip = row.selectFirst(".wlx-comments-result > a.wlx-chip-comments")
-          val n = row.select(".msg").size
+          val shown = row(doc, pageId)
+          val chip = shown.selectFirst(".wlx-comments-result > a.wlx-chip-comments")
+          val n = shown.select(".msg").size
           val large = page(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/$pageId")
           (chip.selectFirst("span[aria-hidden=true]").text aka s"file $pageId" must_== n.toString) and
             (large.select(".wlx-large-summary a.wlx-chip-comments span[aria-hidden=true]").text must_== n.toString) and
             (chip.selectFirst(".visually-hidden").text must endWith(": open the comments")) and
-            (chip.attr("href") must_== row.selectFirst("h2 a").attr("href") + "#comments") and
+            (chip.attr("href") must_== shown.selectFirst("h2 a").attr("href") + "#comments") and
             (chip.attr("href") must startWith(s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/$pageId"))
         }
         val html = doc.outerHtml

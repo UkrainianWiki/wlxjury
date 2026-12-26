@@ -179,6 +179,11 @@ class BinaryTileViewSpec extends AppSpec {
         (tile.select("i").asScala.forall(_.hasClass("bi")) must beTrue)
     }
 
+    "have its tiles' list name the last-viewed mark's label (file-anchor.js)" in {
+      val (_, doc) = page()
+      doc.selectFirst("#gallery-tiles").attr("data-last-viewed-text") === "last.viewed" // the key: the stub messages
+    }
+
     "have no style attribute and no id equal to a page id" in {
       val (_, doc) = page(comments = Map(101L -> 1))
       (doc.select("#gallery-tiles [style]").size === 0) and

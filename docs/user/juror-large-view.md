@@ -16,6 +16,11 @@ shows its name. Then come the vote buttons or stars.
 
 Click the image to open the file's page on Commons in a new tab. Videos play in the large view.
 
+**Back to gallery** and Esc bring you back to the gallery's page that has this file. If the file is
+lower down, the page scrolls to it. The file you came from is marked with an outline and a
+**Last viewed** label in its corner, and the keyboard focus is on it, so Tab goes on from there. The
+browser's own Back button keeps the place you were at. Reloading the page doesn't mark the file again.
+
 The left column also has **File details**: the full resolution with a link to the original
 file (the Commons icon after **Full resolution** marks a link that opens Commons in a new tab),
 and for monuments the place and the monument. **Next files** shows the files after this one.

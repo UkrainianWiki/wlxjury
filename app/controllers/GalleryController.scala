@@ -1061,6 +1061,16 @@ final case class ContestFilesView(
       case _ => pageUrl(page)
     }
 
+  /** The large view's way back to the list ([[listUrl]]) at its file: the page's ends in the file's fragment
+    * ([[RoundList.fileFragment]]), where file-anchor.js scrolls to the file's tile and marks it last viewed, as a
+    * round's list does; the Disqualified tab's, a list of lines, starts at its top.
+    */
+  def backUrl(page: Int, pageId: Long): String =
+    (round, back) match {
+      case (Some(_), Some(_)) if review => listUrl(page)
+      case _                            => listUrl(page) + RoundList.fileFragment(pageId)
+    }
+
   /** The large view of a file in this list. */
   def largeUrl(pageId: Long): String =
     (round, reviewStatus) match {
