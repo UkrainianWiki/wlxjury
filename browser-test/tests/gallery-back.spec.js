@@ -7,6 +7,7 @@
 // files and the comments report:
 //   - from the first file: the page at its top, the navbar in view, the file marked;
 //   - from a file several rows down: that file in view, marked;
+//   - the mark is a dashed outline, never the focus ring's look, with contrast in both colour modes;
 //   - a reload of the list at the fragment neither scrolls nor marks; Back to a page that set
 //     history.scrollRestoration = 'manual' (the continuous galleries, G-5) scrolls and marks;
 //   - the cause, kept as a check: the old #<pageId> fragment, which jumped the by-rate gallery's first
@@ -156,6 +157,43 @@ async function atLastFile(page, fixture) {
   await expect(page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`)).toHaveClass(/\bwlx-last-viewed\b/);
   return { pageId, largeHref };
 }
+
+/** The marked file's outline against what is behind it (the nearest ancestor with a background), and the focus ring
+  * of its link, read in the page's current colour mode. */
+const markStyle = (page, pageId) => page.locator(`.wlx-tile[data-file-anchor="${pageId}"]`).evaluate((el) => {
+  const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 4).map(Number);
+  const luminance = ([r, g, b]) => {
+    const lin = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  let behind = el.parentElement;
+  while (behind && (rgb(getComputedStyle(behind).backgroundColor)[3] === 0)) behind = behind.parentElement;
+  const s = getComputedStyle(el);
+  const [a, b] = [luminance(rgb(s.outlineColor)), luminance(rgb(getComputedStyle(behind || document.body).backgroundColor))];
+  const ring = getComputedStyle(document.documentElement).getPropertyValue('--bs-focus-ring-color').trim();
+  const probe = document.createElement('span');
+  probe.style.color = ring;
+  document.body.appendChild(probe);
+  const ringColor = getComputedStyle(probe).color;
+  probe.remove();
+  return { style: s.outlineStyle, color: s.outlineColor, ringColor,
+    contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+});
+
+test('the mark is never taken for the focus: a dashed outline in another colour than the focus ring, 3:1 and more in light and dark',
+  { tag: '@O-02' }, async ({ contextAs, fixture }) => {
+    const context = await contextAs('organizer', { viewport: { width: 1366, height: 500 } });
+    const page = await context.newPage();
+    const { pageId } = await atLastFile(page, fixture);
+    for (const mode of ['light', 'dark']) {
+      await page.evaluate((m) => document.documentElement.setAttribute('data-bs-theme', m), mode);
+      const mark = await markStyle(page, pageId);
+      expect(mark.style, `${mode}: dashed, the focus ring is solid`).toBe('dashed');
+      expect(mark.color, `${mode}: not the focus ring's colour`).not.toBe(mark.ringColor);
+      expect(mark.contrast, `${mode}: against what is behind it`).toBeGreaterThanOrEqual(3);
+    }
+    await context.close();
+  });
 
 test('a reload of the list at a file neither scrolls to it nor marks it', { tag: '@O-02' },
   async ({ contextAs, fixture }) => {

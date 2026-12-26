@@ -8,15 +8,17 @@
 // outline, main.css) and a "Last viewed" label in its top-left corner, the text the server put on its list
 // (data-last-viewed-text, translated). The label is hidden from screen readers, which hear it as the description of
 // the element's link, where the focus is put (without a scroll of its own), so that the keyboard goes on from the file
-// just seen. The mark stays until another file of the list is opened: a click on a link to another file's large view
-// (also to open it in a new tab) moves it there, so a page the back/forward cache brings back shows the file opened
-// last.
+// just seen; not once the user has pressed a key or the pointer on the page (a file shown late, below). The mark stays
+// until another file of the list is opened: a click or a middle-click on a link to another file's large view moves it
+// there, which matters mostly for a file opened in a new tab, this page staying open beside it (a right-click, to copy
+// the link, opens nothing and moves nothing).
 // Only when the page was opened at the fragment: by a link, Back or Esc ('navigate'), or by Back/Forward to a page that
-// set history.scrollRestoration = 'manual' (the continuous galleries, which keep the file in the URL themselves), where
-// the browser puts nothing back. Never on a reload, nor on Back/Forward to any other page, where the browser puts back
-// where the user was and the fragment may name a file opened before others.
+// set history.scrollRestoration = 'manual', where the browser puts nothing back. No page sets it yet: the continuous
+// galleries, which will keep the file in the URL themselves, come with the own-gallery plan's G-5. Never on a reload,
+// nor on Back/Forward to any other page, where the browser puts back where the user was and the fragment may name a file
+// opened before others.
 // Without script the page opens at its top, unmarked.
-// A file not yet on the page (a continuous gallery's later files): waited for until a script that adds files
+// A file not yet on the page (in G-5, a continuous gallery's later files): waited for until a script that adds files
 // dispatches `wlx-files-added` on the document, then scrolled to and marked once; given up once the user scrolls.
 // A rating view opened from the round form's cut control (`?cut=N#cut`) scrolls the same way to the
 // cut's divider (data-file-anchor="cut", snippets/galleryTiles.scala.html), unmarked.
@@ -154,8 +156,9 @@
     * (Bootstrap's reboot): the page opens at the file, and [[start]]'s check at load reads where this scroll left the
     * page, not a point of its animation, which it took for the user's scroll and so never corrected a file the page's
     * layout had moved since (WebKit, CI, 2026-12-19). The focus moves to the newly marked file's link while nothing
-    * else has it, without a scroll of its own (preventScroll). */
-  function reveal(win) {
+    * else has it, without a scroll of its own (preventScroll), unless `keepFocus` (the user has pressed a key or the
+    * pointer on the page since it opened: a focus moved then would take them from where they are). */
+  function reveal(win, keepFocus) {
     if (!openedAtFragment(win)) return false;
     var doc = win.document;
     var el = target(doc, win.location.hash);
@@ -166,12 +169,13 @@
       el.scrollIntoView({ block: tall(win, el) ? 'start' : 'center', behavior: 'instant' });
       scrolled = true;
     }
-    if (link && (!doc.activeElement || doc.activeElement === doc.body)) link.focus({ preventScroll: true });
+    if (link && !keepFocus && (!doc.activeElement || doc.activeElement === doc.body)) link.focus({ preventScroll: true });
     return scrolled;
   }
 
   /** A click on a file's link to its large view (the tile's, the row's title, a chip to its comments; also one that
-    * opens it in a new tab) moves the mark to that file. Not the element's other links (Commons, a chip's filter). */
+    * opens it in a new tab, a middle-click among them) moves the mark to that file. Not the element's other links
+    * (Commons, a chip's filter). */
   function opened(doc, event) {
     var a = event.target && event.target.closest ? event.target.closest('a[href]') : null;
     var el = a ? a.closest('[data-file-anchor]') : null;
@@ -181,20 +185,25 @@
 
   /** [[reveal]] once the page is parsed, and again when it has loaded if the page is still where
     * the first one left it (the user hasn't scrolled); a file not yet on the page, once a script has added it
-    * (`wlx-files-added`) while the user hasn't scrolled. A file's link clicked: [[opened]]. */
+    * (`wlx-files-added`) while the user hasn't scrolled, the focus kept where it is once the user has pressed a key or
+    * the pointer. A file's link clicked: [[opened]]. */
   function start(win) {
     var doc = win.document;
     var at = null;
     var waiting = false;
+    var interacted = false;
+    function touched() { interacted = true; }
+    doc.addEventListener('pointerdown', touched, true);
+    doc.addEventListener('keydown', touched, true);
     function first() {
-      reveal(win);
+      reveal(win, interacted);
       at = win.scrollY;
       waiting = anchorOf(win.location.hash) !== null && openedAtFragment(win) && !target(doc, win.location.hash);
     }
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', first);
     else first();
     win.addEventListener('load', function () {
-      if (at !== null && win.scrollY === at) reveal(win);
+      if (at !== null && win.scrollY === at) reveal(win, interacted);
     });
     doc.addEventListener(ADDED, function () {
       if (!waiting) return;
@@ -202,12 +211,13 @@
         waiting = false;
       } else if (target(doc, win.location.hash)) {
         waiting = false;
-        reveal(win);
+        reveal(win, interacted);
         at = win.scrollY;
       }
     });
     doc.addEventListener('click', function (event) { opened(doc, event); });
-    doc.addEventListener('auxclick', function (event) { opened(doc, event); });
+    // auxclick: the middle button only, never the right one (Chromium and Firefox fire it for both)
+    doc.addEventListener('auxclick', function (event) { if (event.button === 1) opened(doc, event); });
   }
 
   window.wlxFileAnchor = {

@@ -274,6 +274,39 @@ test("start: the clicks of the page's links, the left and the middle button", ()
     expect(doc.querySelectorAll(".wlx-last-viewed")).toHaveLength(1);
 });
 
+test("start: a right-click (an auxclick of button 2, to copy the link) opens nothing and leaves the mark where it is", () => {
+    const doc = document.implementation.createHTMLDocument("list");
+    tiles(doc);
+    anchor.start(fakeWindow("", null, { doc }));
+    anchor.mark(doc, tile(101, doc));
+    tile(102, doc).querySelector(".wlx-tile-link").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 2 }));
+    expect(tile(101, doc).classList).toContain("wlx-last-viewed");
+    expect(tile(102, doc).classList).not.toContain("wlx-last-viewed");
+});
+
+test("a file shown late (wlx-files-added): marked and scrolled to, the focus left alone once the user pressed a key or the pointer", () => {
+    for (const type of ["keydown", "pointerdown"]) {
+        const doc = document.implementation.createHTMLDocument("list");
+        tiles(doc);
+        const win = fakeWindow("#file-250", { top: 120, bottom: 300, left: 10, right: 200 }, { doc });
+        anchor.start(win);
+        doc.body.dispatchEvent(new Event(type, { bubbles: true }));
+        const el = doc.createElement("div");
+        el.className = "wlx-tile";
+        el.setAttribute("data-file-anchor", "250");
+        el.innerHTML = '<a class="wlx-tile-link" href="/large/250"></a>';
+        el.getBoundingClientRect = () => ({ top: 2500, bottom: 2700, left: 10, right: 200 });
+        el.scrollIntoView = jest.fn();
+        doc.querySelector(".wlx-tiles").appendChild(el);
+        const link = el.querySelector("a");
+        link.focus = jest.fn();
+        doc.dispatchEvent(new Event(anchor.ADDED));
+        expect(el.classList).toContain("wlx-last-viewed");
+        expect(el.scrollIntoView).toHaveBeenCalledTimes(1);
+        expect(link.focus).not.toHaveBeenCalled();
+    }
+});
+
 test("a file not yet on the page: scrolled to and marked once a script has added it, unless the user scrolled first", () => {
     const added = (doc) => doc.dispatchEvent(new Event(anchor.ADDED));
     const later = (doc) => {
@@ -283,6 +316,7 @@ test("a file not yet on the page: scrolled to and marked once a script has added
         el.innerHTML = '<a class="wlx-tile-link" href="/large/250"></a>';
         el.getBoundingClientRect = () => ({ top: 2500, bottom: 2700, left: 10, right: 200 });
         el.scrollIntoView = jest.fn();
+        el.querySelector("a").focus = jest.fn();
         doc.querySelector(".wlx-tiles").appendChild(el);
         return el;
     };
@@ -296,6 +330,8 @@ test("a file not yet on the page: scrolled to and marked once a script has added
     added(doc);
     expect(el.scrollIntoView).toHaveBeenCalledTimes(1);
     expect(el.classList).toContain("wlx-last-viewed");
+    // nothing pressed on the page meanwhile: the focus to its link
+    expect(el.querySelector("a").focus).toHaveBeenCalledWith({ preventScroll: true });
     added(doc);
     expect(el.scrollIntoView).toHaveBeenCalledTimes(1);
     // the user scrolled before it came: left alone

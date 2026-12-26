@@ -1643,13 +1643,14 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
 :root { --wlx-file-anchor-offset: 0px; }
 [data-file-anchor] { scroll-margin-top: var(--wlx-file-anchor-offset); }
 /* the last-viewed mark (file-anchor.js; the own-gallery plan §3.7, Q26): the file Back or Esc from its large view
-   returned to, or whose large view was opened last from this page. An outline in the focus ring's colour (3:1 and more
-   against the page in light and dark) around its tile or comments row, kept in forced-colours mode (an outline, not a
-   shadow), and a label in its top-left corner, over the photo (above the video mark and a deleted file's marks), in
-   the page's colours with a border in the ring's, so it reads over any photo; hidden from screen readers, which hear it
-   as the link's description. Nothing in it moves, so no reduced-motion variant. */
-.wlx-last-viewed { outline: 3px solid var(--bs-focus-ring-color); outline-offset: 0; }
-.wlx-comments-row.wlx-last-viewed { position: relative; outline-offset: 2px; }
+   returned to, or whose large view was opened last from this page. A dashed outline in the text's colour (4.5:1 and
+   more against the page in light and dark, the galleries' grey included) around its tile or comments row, never taken
+   for the focus, whose ring is solid and in the focus colour (.wlx-tile-link:focus-visible); kept in forced-colours
+   mode (an outline, not a shadow). A label in its top-left corner, over the photo (above the video mark and a deleted
+   file's marks), in the page's colours with a border in the text's, so it reads over any photo; hidden from screen
+   readers, which hear it as the link's description. Nothing in it moves, so no reduced-motion variant. */
+.wlx-last-viewed { outline: 2px dashed var(--bs-body-color); outline-offset: 1px; }
+.wlx-comments-row.wlx-last-viewed { position: relative; outline-offset: 3px; }
 .wlx-last-viewed-label {
     position: absolute;
     top: 4px;
@@ -1657,7 +1658,7 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
     z-index: 7;
     max-width: calc(100% - 8px);
     padding: 1px 6px;
-    border: 1px solid var(--bs-focus-ring-color);
+    border: 1px solid var(--bs-body-color);
     border-radius: 2px;
     font-size: .75rem;
     line-height: 1.25;

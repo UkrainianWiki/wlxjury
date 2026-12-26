@@ -199,10 +199,12 @@ from 576 px: a focused element, a fragment's target or Back to gallery's file la
 A script's scroll to where a page opens (`file-anchor.js`'s file or cut) is `behavior: 'instant'`, as a fragment's
 jump: the root's `scroll-behavior: smooth` (Bootstrap's reboot) would animate it, and `file-anchor.js`'s check at the
 load, meant for a layout that moved the file since, would take its own animation for the user's scroll.
-The file it opens at is marked last viewed (the own-gallery plan §3.7: the class `wlx-last-viewed`, a label from the
-list's `data-last-viewed-text`, the focus on the file's link, which the label describes, `preventScroll`), in every
-tile gallery and the comments report; it scrolls and marks only on a `navigate`, or on a `back_forward` to a page that
-set `history.scrollRestoration = 'manual'`, never on a reload. A list that shows files carries `data-file-anchor` and
+The file it opens at is marked last viewed (the own-gallery plan §3.7: the class `wlx-last-viewed`, a dashed outline
+in the text's colour, never styled like the focus ring, so a marked tile never looks focused once the focus moves on;
+a label from the list's `data-last-viewed-text`; the focus on the file's link, which the label describes,
+`preventScroll`, never once the user has pressed a key or the pointer on the page), in every tile gallery and the
+comments report; it scrolls and marks only on a `navigate`, or on a `back_forward` to a page that set
+`history.scrollRestoration = 'manual'` (none yet: G-5's continuous galleries), never on a reload. A list that shows files carries `data-file-anchor` and
 `data-page-id` on each, never an id equal to the page id, and the label's text on its container; a script that adds
 files dispatches `wlx-files-added` on the document (`file-anchor.test.js`, `gallery-back.spec.js`).
 Something else sticky at the top of such a page must sit below them. A menu in the bar or the tools row stays above
