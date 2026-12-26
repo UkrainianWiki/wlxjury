@@ -886,6 +886,19 @@ div.thumb_small.wlx-thumb-failed img {
     -moz-appearance: textfield; appearance: textfield; }
 .pager-jump input[type=number]::-webkit-inner-spin-button,
 .pager-jump input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* its width: the last page's digits (pager-digits-N, at most 7), and one more; a class, not a
+   style attribute, which the CSP's style-src is to refuse (the own-gallery plan's G-7) */
+.pager-jump .pager-digits-1 { width: calc(2ch + 14px); }
+.pager-jump .pager-digits-2 { width: calc(3ch + 14px); }
+.pager-jump .pager-digits-3 { width: calc(4ch + 14px); }
+.pager-jump .pager-digits-4 { width: calc(5ch + 14px); }
+.pager-jump .pager-digits-5 { width: calc(6ch + 14px); }
+.pager-jump .pager-digits-6 { width: calc(7ch + 14px); }
+.pager-jump .pager-digits-7 { width: calc(8ch + 14px); }
+
+/* A background job's Retry and Cancel (snippets/jobStatus) on the status's line; the hidden
+   attribute hides one that doesn't apply (Bootstrap's [hidden] is display: none !important) */
+.job-status > .job-retry, .job-status > .job-cancel { display: inline; }
 
 /* The round form's multiple selects (multi-select.js, Tom Select): the control sums up the
    selection, as bootstrap-multiselect's button did, instead of listing each item */

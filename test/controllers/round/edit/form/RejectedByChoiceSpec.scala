@@ -4,6 +4,7 @@ package round.edit.form
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.RejectedMode
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.i18n.Messages
 import play.api.test.Helpers
 import testkit.AppSpec
@@ -58,17 +59,20 @@ class RejectedByChoiceSpec extends AppSpec {
     "hide inapplicable filters when the form already has a previous round selected" in {
       val plain = filters(next.copy(previous = Some("2")), sources)
       val worst = filters(next.copy(previous = Some("3")), sources)
-      (plain.getElementById("rejectFilters").attr("style") === "display: none") and
-        (plain.getElementById("selectFilters").attr("style") === "display: none") and
-        (worst.getElementById("rejectFilters").hasAttr("style") must beFalse) and
-        (worst.getElementById("selectFilters").attr("style") === "display: none")
+      // the hidden attribute, never a style attribute (the CSP's style-src, the own-gallery plan's G-7)
+      def hidden(doc: Document, id: String) = doc.getElementById(id).hasAttr("hidden")
+      (hidden(plain, "rejectFilters") must beTrue) and (hidden(plain, "selectFilters") must beTrue) and
+        (hidden(worst, "rejectFilters") must beFalse) and (hidden(worst, "selectFilters") must beTrue) and
+        (hidden(plain, "prevRoundFilters") must beFalse) and
+        (hidden(filters(next, sources), "prevRoundFilters") must beTrue) and
+        (plain.select("[style]").size === 0) and (worst.select("[style]").size === 0)
     }
 
     "show a saved rejection filter if its source has since turned worst marks off" in {
       val saved = next.copy(id = Some(6), previous = Some("2"), prevRejectedBy = Some(2))
       val rejection = filters(saved, sources :+ saved).getElementById("rejectFilters")
       (rejection.hasClass("round2") must beTrue) and
-        (rejection.hasAttr("style") must beFalse)
+        (rejection.hasAttr("hidden") must beFalse)
     }
 
     "offer one control with no guessed thresholds before the cut preview loads" in {

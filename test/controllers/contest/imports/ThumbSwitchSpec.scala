@@ -139,10 +139,13 @@ class ThumbSwitchSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           JobJdbc.update(older, JobStatus.Running, Json.toJsObject(ThumbSwitchState()), Progress(), None))
         val running = filesPage(app, retried.admin, retried.contest.getId)
         val pages = Seq(failed, cancelled).map(f => filesPage(app, f.admin, f.contest.getId))
-        val retry = pages.map(_.select(s"#thumb-switch-ended form.job-retry").attr("style"))
+        // (shown, hidden by the attribute) Retry forms: the failed switch's shown, the cancelled one's hidden
+        val retry = pages.map(p =>
+          (p.select("#thumb-switch-ended form.job-retry:not([hidden])").size,
+            p.select("#thumb-switch-ended form.job-retry[hidden]").size))
         (pages.map(_.select("#thumb-switch-ended .job-status").attr("data-src")) ===
           Seq(s"/admin/jobs/$failedId", s"/admin/jobs/$cancelledId")) and
-          (retry.map(_.contains("inline")) === Seq(true, false)) and
+          (retry === Seq((1, 0), (0, 1))) and
           (pages.map(_.select("#thumb-switch-link").size) === Seq(1, 1)) and
           (pages.map(_.select("#thumb-switch-job").size) === Seq(0, 0)) and
           (running.select("#thumb-switch-job .job-status").attr("data-src") === s"/admin/jobs/$older") and

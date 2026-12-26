@@ -2143,12 +2143,19 @@ only when asked for. The specs, one by one: [browser-tests.md](browser-tests.md)
 **10.2 Every page passes** (`lib/fixtures.js`, for every context of every test). Images and
 videos from `upload.wikimedia.org` and this host's `/wikipedia/commons/thumb/` get a placeholder
 PNG; a request to any other host, lookalikes included, is refused and fails the test. A CSP
-violation, a console error, an uncaught page error, a response of 400 or more or a failed request
+violation (of the enforced policy, or of the report-only one, "(report only)": the own-gallery
+plan's G-7), a console error, an uncaught page error, a response of 400 or more or a failed request
 fails it, listed by page (a request the page cancelled by leaving, or the guard refused, is
 reported as such). A test that opens a 403 or 404 page on purpose says so with
 `diagnostics.expectStatus(403)`, for the page's own document only. The only other allowances:
-Firefox's console line for a font download a navigation cancelled, and U22's page error in the
-two tests that leave a gallery by a POST, in Firefox only. The route doesn't see WebSockets; the
+Firefox's console line for a font download a navigation cancelled, U22's page error in the
+two tests that leave a gallery by a POST, in Firefox only, and, in WebKit only, what it reports of
+the report-only policy that isn't the page's: each `<select>`'s own inner styles as a style
+attribute (a select of the page, and those jQuery's feature tests create), its console line for
+each report-only style violation (the event is the check), its notice that a report-only
+policy without `report-to` has no effect, and the `<style>` Playwright puts in the page for its
+screenshot at each test's end (`WEBKIT_REPORT_ONLY`, `isReportOnlyNotice`; Chromium and Firefox
+report none of them). The route doesn't see WebSockets; the
 `websocket` event reports one to another host. In local WebKit runs on Windows an init script
 (`noMediaSources`) removes the pages' media sources (the original URL stays in `data-wlx-src`).
 *Why:* WebKit's media player there fetches from Commons past the routes, and a webm keeps the
