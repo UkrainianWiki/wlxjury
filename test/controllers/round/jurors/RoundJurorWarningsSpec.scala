@@ -11,7 +11,7 @@ import scalikejdbc._
 import testkit.TestData
 import testkit.TestData.member
 import testkit.TestPasswords
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -22,7 +22,7 @@ import scala.concurrent.Future
   * table's icon for such a round, frozen while open too, never for one being created; none where
   * a juror can vote, nor for a juror or an organizer.
   */
-class RoundJurorWarningsSpec extends AppDbSpec {
+class RoundJurorWarningsSpec extends ScopedAppDbSpec {
 
   private val Notice = "round-no-active-juror"
   private val Icon = "wlx-round-warning"
@@ -124,10 +124,12 @@ class RoundJurorWarningsSpec extends AppDbSpec {
         val (open, _, users) = setUp()
         TestData.setRoundUserActive(open.getId, users("juror").getId, active = false)
         val result = setJuror(app, open, users("juror"), active = true)
+        // answered before the third round's writes and the next request
+        val resultStatus = status(result)
         val frozen = round3(users, Seq("juror" -> false),
           sqls"active = 0, freeze_count = 1, active_before_freeze = 1, distributing = 0")
         val inFrozen = setJuror(app, frozen, users("juror"), active = true)
-        (status(result) === SEE_OTHER) and (active(open, users("juror")) must beSome(true)) and
+        (resultStatus === SEE_OTHER) and (active(open, users("juror")) must beSome(true)) and
           (warning(result) must beNone) and
           (status(inFrozen) === SEE_OTHER) and (active(frozen, users("juror")) must beSome(true)) and
           (warning(inFrozen) must beNone)

@@ -11,14 +11,14 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundRebalanceService
 import testkit.SignIn._
-import testkit.{AppDbSpec, RoundPhaseFixtures, TestData, Unique}
+import testkit.{AppDbSpecBase, RoundPhaseFixtures, TestData, Unique}
 
 import scala.concurrent.Future
 
 /** "Jurors and voting"'s requests as the page sends them ([[RoundJurorsPageSpec]], [[RoundJurorsStatementsSpec]],
   * [[RoundJurorsOwnAppSpec]]).
   */
-trait RoundJurorsRequests { this: AppDbSpec with RoundPhaseFixtures =>
+trait RoundJurorsRequests { this: AppDbSpecBase with RoundPhaseFixtures =>
 
   protected def jurorsPath(r: Round) = s"/admin/rounds/${r.getId}/jurors"
   protected def textsPath(r: Round) = s"/admin/rounds/${r.getId}/jurors/texts"
