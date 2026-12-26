@@ -25,7 +25,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 import views.UploadDates
 
 import java.time.{Instant, LocalDate, Year, ZoneId}
@@ -44,7 +44,7 @@ import scala.jdk.CollectionConverters._
   * change). The examples that only read the common fixture (most refusals, the form's fields) are
   * [[RoundSourcePreviewReadSpec]]'s.
   */
-class RoundSourcePreviewSpec extends AppDbSpec {
+class RoundSourcePreviewSpec extends ScopedAppDbSpec {
 
   import RoundSourcePreviews._
 

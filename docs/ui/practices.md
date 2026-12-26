@@ -259,6 +259,14 @@ position back only the file opened from that entry, where it is, its link focuse
 other file mark nothing; it waits for a file a batch brings (the `wlx-files-added` event the script sends after each
 batch). No animation: every scroll is `behavior: 'instant'`. *Why:* the plan's
 §3.6 and Q15, Q18; a batch is a page, so nothing depends on the script.
+The contest's files and Matching files' In and Deleted tabs (Q22) load the same way (`ContestFilesView`: `withBatch`,
+`more`, `next`, `chunkUrl`, `atUrlTemplate`, the large view's `largeUrl` with `n` and its way back at the page of
+`n`): their batch routes `/contest/:id/files/tiles` and `/admin/rounds/:id/files/tiles?tab=` (the page's permission,
+JSON refusals; Matching files' other tabs a JSON 404, and no files while the round's files are being searched, as
+its page) go on by the page's offset (not a juror's list: a file imported meanwhile may show twice or be skipped,
+and the script drops a repeat); the list at a file is `…/files/at/:pageId` (a redirect to the page that holds it,
+`#file-`, or `#top-` with `top=1`). Their tiles are one snippet on the page and in a batch (`snippets/contestTiles`),
+so a deleted file's badge, its undeletion link and a conflict of interest's person are the same in both.
 
 **3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in
 which state of the round, where it leads and what it carries, is written down in

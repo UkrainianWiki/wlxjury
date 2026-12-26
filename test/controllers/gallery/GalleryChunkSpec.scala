@@ -328,7 +328,9 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         // root, whose session is in another contest
         val result = get(app, path, Some(c.root), elsewhere.id)
         (status(result) === OK) and (cookies(result).toSeq must beEmpty) and
-          (header(SET_COOKIE, result) must beNone)
+          (header(SET_COOKIE, result) must beNone) and
+          // a session's cookie (the contest switched) is the result's new session until the server bakes it in
+          (await(result).newSession must beNone)
       }
     }
   }

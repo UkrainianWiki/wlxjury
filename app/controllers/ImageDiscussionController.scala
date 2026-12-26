@@ -114,9 +114,10 @@ class ImageDiscussionController @Inject() (cc: ControllerComponents, galleryServ
 
   /** The file's large view on Matching files ([[RoundReviewController.file]]) the comment was made in: its tab
     * ([[ImageDiscussionController.ReviewParam]], one of [[RoundReviewController.Tabs]], else `in`), region and country,
-    * with the Rounds page's filter the large view carried in the form's address (ContestFilesView.commentUrl) and its
-    * way back to the Disqualified tab (`back=dq`, the one word read; anything else dropped). Built by the reverse router
-    * from the parsed values, never from the request's text.
+    * with the Rounds page's filter the large view carried in the form's address (ContestFilesView.commentUrl), its
+    * way back to the Disqualified tab (`back=dq`, the one word read; anything else dropped) and the list's batch (`n`,
+    * a number capped as [[TileBatch.parse]] reads it; anything else dropped). Built by the reverse router from the
+    * parsed values, never from the request's text.
     */
   private def filesLargeUrl(targetRound: Round, pageId: Long, region: String)(
       implicit request: Request[AnyContent]): String = {
@@ -124,8 +125,9 @@ class ImageDiscussionController @Inject() (cc: ControllerComponents, galleryServ
       .filter(RoundReviewController.Tabs.contains).getOrElse(RoundImageJdbc.Status.In)
     val country = request.getQueryString(RoundList.CountryParam).filter(_.nonEmpty)
     val way = RoundReviewController.backOf(request.getQueryString(RoundReviewController.BackParam))
-    RoundsFilter.fromRequest(request).addTo(
+    val url = RoundsFilter.fromRequest(request).addTo(
       routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country, way).url)
+    TileBatch.ofParam(request).fold(url)(n => url + (if (url.contains('?')) "&" else "?") + TileBatch.Param + "=" + n)
   }
 
   /** Whether the comment was posted from Matching files' large view: the request carries that form's own parameter

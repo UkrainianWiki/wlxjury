@@ -69,6 +69,11 @@ has files not checked, a line under the dates says how many: a preview of a chan
 files asks Commons about them again and lists those it keeps on its tab **Kept: upload time not
 checked**, where a file Commons never answers for stays.
 
+- On the **In the round** and **Deleted on Commons** tabs, the **Loading files** menu before the pager chooses
+  **Pages** or **Continuous**, as on the contest's files page ([Pages or continuous
+  loading](juror-gallery.md#j-tile-loading)): with **Continuous** the next files load as you scroll down, and Back
+  from a file's large view opens the tab at that file. While the round's files are being searched, no files show,
+  with either choice.
 - The **place menu**, with the pager, is in the row under the tabs' line (in a wide window it stays
   under the top bar while you scroll), not in the top bar. It lists the contest's places with the files of the tab shown in each:
   the countries of an international contest (by the contest's country categories), the regions of

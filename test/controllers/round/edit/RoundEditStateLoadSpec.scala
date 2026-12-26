@@ -12,7 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.RoundService
 import services.imports.{FakeCommonsSource, FakeFile}
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.Unique
@@ -21,7 +21,7 @@ import testkit.Unique
   * (RoundEditState.rates: the form's, also under the save's lock since I2, and the jurors form's), so that a change of
   * them is deliberate. The examples without the Play app are in [[RoundEditStateLoadDbSpec]].
   */
-class RoundEditStateLoadSpec extends AppDbSpec {
+class RoundEditStateLoadSpec extends ScopedAppDbSpec {
 
   "\"Leave out conflicts of interest\" for an admin who judges the round (the maintainer, 2026-12-10)" should {
 

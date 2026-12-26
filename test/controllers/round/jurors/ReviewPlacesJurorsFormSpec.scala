@@ -17,7 +17,7 @@ import services.places.PlaceScheme
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -35,7 +35,7 @@ import scala.concurrent.Future
   *
   * The examples without the Play app are in [[ReviewPlacesJurorsFormDbSpec]].
   */
-class ReviewPlacesJurorsFormSpec extends AppDbSpec {
+class ReviewPlacesJurorsFormSpec extends ScopedAppDbSpec {
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil)(implicit
       cast: AuthzCast) =

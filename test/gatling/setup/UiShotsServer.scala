@@ -565,6 +565,47 @@ object UiShotsServer {
       }
       (contest, files.map(_._1))
     }
+    // continuous loading of the contest's files and of a round's Matching files (files-loading.spec.js, the own-gallery
+    // plan's G-5): a contest of its own whose 520 files of its own (new images, so no other contest's files, counts or
+    // tabs change) are more than the Continuous cap of 480 tiles at batches of 80, a running round with all of them (one
+    // juror's votes, which put them on its In tab), and one admin per engine, who signs in and chooses Continuous in a
+    // session of their own (no other spec's account changes its way of loading). Not in the guides' screenshot mode
+    val filesBatches: Option[(Long, Long, Seq[(Long, String, String)])] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
+      val name = "UI files batches"
+      val category = TestData.findOrInsertCategory("Category:UI files batches")
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine", categoryId = Some(category)).getId)
+      val files = (1 to 520).map(n => 990001000L + n)
+      files.foreach { p =>
+        sql"""INSERT IGNORE INTO images (page_id, title, width, height)
+              VALUES ($p, ${s"File:Files batches $p.jpg"}, 640, 480)""".update()
+        sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES ($category, $p)".update()
+      }
+      val jurorEmail = "files-batches-juror@ui-shots.test"
+      val juror = User.findByEmail(jurorEmail).headOption.map(_.getId).getOrElse(
+        TestData.createAccountIn(User("Files Batches Juror", jurorEmail, None, Set(User.JURY_ROLE), None,
+          Some(contest)))
+          .getId)
+      val round = Round.findByContest(contest).headOption.getOrElse {
+        val r = TestData.insertRound(
+          Round(None, 1, name = Some("Files batches"), contestId = contest, distribution = 1, active = true))
+        TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
+        files.foreach(p => TestData.insertVote(p, 0, juror, r.getId))
+        r
+      }
+      val admins = (1 to 3).map { n =>
+        val (email, password) = (s"files-batches-$n@ui-shots.test", s"files-batches-$n-pass")
+        val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          TestData.createAccountIn(User(s"Files Batches Admin $n", email, None, Set(User.ADMIN_ROLE),
+            Some(PasswordHasher.default.hash(password)), Some(contest),
+            emailVerifiedAt = Some(ZonedDateTime.now)))
+            .getId
+        )
+        (id, email, password)
+      }
+      (contest, round.getId, admins)
+    }
     // the comments report's Back checks (gallery-back.spec.js): a running yes/no round of one juror
     // with six files, in a contest of its own, so that the comments the spec writes on them (as
     // root, once per server) never reach another spec's files, lists or menus (comments are the
@@ -841,6 +882,12 @@ object UiShotsServer {
          |  "conflictsRoundId": ${conflictsRound.getOrElse(0L)},
          |  "marksContest": ${marksContest.fold("null") { case (c, files) =>
           s"""{"contestId": $c, "pageIds": [${files.mkString(", ")}]}"""
+        }},
+         |  "filesBatches": ${filesBatches.fold("null") { case (c, r, admins) =>
+          val shown = admins.map { case (id, email, password) =>
+            s"""{"id": $id, "login": ${q(email)}, "password": ${q(password)}}"""
+          }
+          s"""{"contestId": $c, "roundId": $r, "admins": [${shown.mkString(", ")}]}"""
         }},
          |  "addJurorRoundId": ${addJurorRound.getOrElse(0L)},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},

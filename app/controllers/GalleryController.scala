@@ -17,7 +17,7 @@ import services.LocalImageCacheService
 import services.imports.ContestCountries
 import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
-import views.{ScreenProfileReport, TileChunk}
+import views.{ScreenProfileReport, TileChunk, TileMore, TileNext}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -200,9 +200,7 @@ class GalleryController @Inject() (
                   // tile-loader.js), a file seen, not opened, which file-anchor.js marks nothing at
                   pageId => {
                     val position = list.position(pageId)
-                    val fragment =
-                      if (request.getQueryString(RoundList.TopParam).contains("1")) RoundList.topFragment(pageId)
-                      else RoundList.fileFragment(pageId)
+                    val fragment = RoundList.fragmentAt(pageId, request)
                     // the round form's cut kept, as the pager keeps it (galleryByRate), for the address the
                     // script follows on a cut's page
                     val cut = request.getQueryString(CutPicker.CutParam).flatMap(_.trim.toIntOption)
@@ -221,8 +219,7 @@ class GalleryController @Inject() (
   /** A page of continuous loading asks for the window's size in the client hints of the next requests
     * ([[TileBatch.AcceptHints]]); none for a page of pages.
     */
-  private def hintsAsked(list: RoundList): Seq[(String, String)] =
-    if (list.loadsContinuously) Seq("Accept-CH" -> TileBatch.AcceptHints) else Nil
+  private def hintsAsked(list: RoundList): Seq[(String, String)] = GalleryController.hintsAsked(list.loadsContinuously)
 
   /** The viewer's checks of a round's list, in the action's read, in their order: the refusal, the pause, then, the
     * comments view allowed, whose votes they may view; once they allow it, `allowed` with the rounds listed beside it.
@@ -815,39 +812,95 @@ class GalleryController @Inject() (
       user => implicit request =>
         // the page's files and counts in one read, then the page
         tx.read { implicit s =>
-          contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { listed =>
-            // all the category's files' counts (cached), which also give their number
-            val all = categoryCountsOf(listed)
-            val view = listed.round match {
-              case Some(r) =>
-                val (deletedCount, counted) = ImageJdbc.roundDeletedFileCounts(r.getId)
-                listed.copy(deletedCount = deletedCount, countedInRound = counted)
-              case None =>
-                listed.copy(allCount = all.fold(0)(_.total),
-                  deletedCount = listed.contest.categoryId.fold(0)(ImageJdbc.categoryDeletedCount(_)),
-                  // the conflicts of interest's tab's count on every tab (the maintainer, 2026-11-16),
-                  // for those who may see their list (canViewAuthors, as coiFiles: today everyone who
-                  // may open this page); on their own tab the list's size, else counted in the database
-                  coiCount = listed.coiFiles.map(_.size).orElse(Option.when(user.canViewAuthors(contestId))(
-                    listed.contest.categoryId.fold(0)(CoiMembers.filesCount(_, CoiMembers.forContest(contestId))))))
+          contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument)
+            .map(_.withBatch(request, user)).map { listed =>
+              // all the category's files' counts (cached), which also give their number
+              val all = categoryCountsOf(listed)
+              val view = listed.round match {
+                case Some(r) =>
+                  val (deletedCount, counted) = ImageJdbc.roundDeletedFileCounts(r.getId)
+                  listed.copy(deletedCount = deletedCount, countedInRound = counted)
+                case None =>
+                  listed.copy(allCount = all.fold(0)(_.total),
+                    deletedCount = listed.contest.categoryId.fold(0)(ImageJdbc.categoryDeletedCount(_)),
+                    // the conflicts of interest's tab's count on every tab (the maintainer, 2026-11-16),
+                    // for those who may see their list (canViewAuthors, as coiFiles: today everyone who
+                    // may open this page); on their own tab the list's size, else counted in the database
+                    coiCount = listed.coiFiles.map(_.size).orElse(Option.when(user.canViewAuthors(contestId))(
+                      listed.contest.categoryId.fold(0)(CoiMembers.filesCount(_, CoiMembers.forContest(contestId))))))
+              }
+              // of the country (the monument, ...): its files, or its files deleted on Commons
+              val listCount = view.countryFilter.fold(if (view.deletedOnly) view.deletedCount else view.allCount) {
+                country =>
+                  if (view.deletedOnly) view.contest.categoryId.fold(0)(ImageJdbc.categoryDeletedCount(_, Some(country)))
+                  else country.pageIds.size
+              }
+              // as many files per page as the galleries (a batch's, TileBatch); in a region, the list's files in it
+              val pager =
+                Pager(math.max(page, 1), view.region.fold(listCount)(fileRegionCounts(view, all).getOrElse(_, 0)),
+                  view.pageSize)
+              val files = view.list.fold(Seq.empty[ImageJdbc.StoredFile])(
+                ImageJdbc.listFiles(_, view.region, pager.pageSize, pager.offset)
+              )
+              (files, pager, view)
             }
-            // of the country (the monument, ...): its files, or its files deleted on Commons
-            val listCount = view.countryFilter.fold(if (view.deletedOnly) view.deletedCount else view.allCount) {
-              country =>
-                if (view.deletedOnly) view.contest.categoryId.fold(0)(ImageJdbc.categoryDeletedCount(_, Some(country)))
-                else country.pageIds.size
-            }
-            // as many files per page as the galleries; in a region, the list's files in it
-            val pager = Pager(math.max(page, 1), view.region.fold(listCount)(fileRegionCounts(view, all).getOrElse(_, 0)))
-            val files = view.list.fold(Seq.empty[ImageJdbc.StoredFile])(
-              ImageJdbc.listFiles(_, view.region, pager.pageSize, pager.offset)
-            )
-            (files, pager, view)
-          }
         }.fold(notFoundPage(user, _),
           { case (files, pager, view) =>
             // the deleted files' widths on disk, after the read: a directory listed per deleted file on the page
             Ok(views.html.contestFiles(user, files, pager, view.copy(onDisk = cache.widthsOnDiskOfDeleted(files))))
+              .withHeaders(GalleryController.hintsAsked(view.loadsContinuously): _*)
+          })
+    }
+
+  /** A batch of continuous loading of the contest files page's list ([[contestFiles]]: its tiles after page `page`,
+    * tile-loader.js, the own-gallery plan §3.6): the section tile-loader.js adds, marked ([[views.TileChunk.Header]]),
+    * by that page's offset, `n` + 1 files read, its tiles the page's (snippets/contestTiles: a deleted file's badge, its
+    * undeletion link, a conflict of interest's person). A script's request, for those who may open the page (its
+    * permission), every refusal JSON; no such contest, round in it or country a JSON 404. It reads no counts, sets no
+    * cookie and never switches the session's contest. Never cached, as the page.
+    */
+  def contestFilesTiles(contestId: Long, page: Int, deleted: Boolean, round: Option[Long], region: String,
+      country: Option[String], coi: Boolean = false, author: Option[String] = None,
+      monument: Option[String] = None): EssentialAction =
+    noStore(withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId),
+      derived = true)) { user => implicit request =>
+      // the list and the batch's files in one read, then the section
+      tx.read { implicit s =>
+        contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument)
+          .map(_.withBatch(request, user)).map { view =>
+            val first = view.offsetOf(page)
+            val read = view.list.fold(Seq.empty[ImageJdbc.StoredFile])(
+              ImageJdbc.listFiles(_, view.region, view.pageSize + 1, first)
+            )
+            (view, read.take(view.pageSize), read.sizeIs > view.pageSize, first)
+          }
+      }.fold(notFoundJson,
+        { case (view, files, more, first) =>
+          // the deleted files' widths on disk, after the read
+          TileChunk.result(views.html.contestFilesChunk(files,
+            view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), view.next(math.max(1, page), more), first))
+        })
+    })
+
+  /** The contest files page's list at the file (`…/files/at/:pageId`, [[ContestFilesView.atUrl]]): a redirect to the
+    * page that holds it now, at its batch's size, ending in its fragment ([[RoundList.fragmentAt]]: `#file-`, or `#top-`
+    * for `top=1`, the address continuous loading follows); a file not in the list, the page where it would be. For those
+    * who may open the page (its permission and its 404 page).
+    */
+  def contestFilesAt(contestId: Long, pageId: Long, deleted: Boolean, round: Option[Long], region: String,
+      country: Option[String], coi: Boolean = false, author: Option[String] = None,
+      monument: Option[String] = None): EssentialAction =
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        // the list and the file's place in it in one read
+        tx.read { implicit s =>
+          contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument)
+            .map(_.withBatch(request, user)).map { view =>
+              view -> view.list.fold(0)(ImageJdbc.fileRank(_, view.region, pageId))
+            }
+        }.fold(notFoundPage(user, _),
+          { case (view, rank) =>
+            Redirect(view.pageUrl(Pager.pageOf(rank, view.pageSize)) + RoundList.fragmentAt(pageId, request))
           })
     }
 
@@ -932,19 +985,21 @@ class GalleryController @Inject() (
       user => implicit request =>
         // the list, the files around the file and its monument in one read, then the page
         tx.read { implicit s =>
-          contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { view =>
-            // two files before it and five in all to move among, as a round's large view has them,
-            // and on to the last one its strip of following files shows
-            val (read, offset) = view.list.fold((Seq.empty[ImageJdbc.StoredFile], 0)) { list =>
-              val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
-              (ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset), offset)
+          contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument)
+            .map(_.withBatch(request, user)).map { view =>
+              // two files before it and five in all to move among, as a round's large view has them,
+              // and on to the last one its strip of following files shows
+              val (read, offset) = view.list.fold((Seq.empty[ImageJdbc.StoredFile], 0)) { list =>
+                val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
+                (ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset),
+                  offset)
+              }
+              val files = read.take(Neighbourhood.Window)
+              val index = files.indexWhere(_.image.pageId == pageId)
+              val monument =
+                files.lift(index).flatMap(_.image.monumentId).filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
+              (view, read, offset, files, index, monument)
             }
-            val files = read.take(Neighbourhood.Window)
-            val index = files.indexWhere(_.image.pageId == pageId)
-            val monument =
-              files.lift(index).flatMap(_.image.monumentId).filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
-            (view, read, offset, files, index, monument)
-          }
         }.fold(
           notFoundPage(user, _),
           { case (view, read, offset, files, index, monument) =>
@@ -953,9 +1008,10 @@ class GalleryController @Inject() (
               val following = read.drop(index + 1).take(Neighbourhood.Following)
               // the deleted files' widths on disk, the file's and its strip's, after the read
               val shown = view.copy(onDisk = cache.widthsOnDiskOfDeleted(files.lift(index).toSeq ++ following))
+              // the list's page with the file at the list's batch (its way back), as its links carry it
               Ok(
-                views.html.large.contestFile(user, shown, files, index, following, Pager.pageOf(offset + index),
-                  monument))
+                views.html.large.contestFile(user, shown, files, index, following,
+                  Pager.pageOf(offset + index, view.pageSize), monument))
             }
           })
     }
@@ -1011,6 +1067,15 @@ class GalleryController @Inject() (
     NotFound(Json.obj("error" -> messageKey.stripPrefix("error.").replace('.', '_')))
 }
 
+object GalleryController {
+
+  /** A page of continuous loading asks for the window's size in the client hints of the next requests
+    * ([[TileBatch.AcceptHints]]); none for a page of pages.
+    */
+  def hintsAsked(continuous: Boolean): Seq[(String, String)] =
+    if (continuous) Seq("Accept-CH" -> TileBatch.AcceptHints) else Nil
+}
+
 /** What [[GalleryController.contestFiles]] shows: the contest's files, all or only those
   * deleted on Commons, or a round's deleted ones; in a region or all; and how many there are.
   * A round's review list too ([[RoundReviewController]]: `reviewStatus`), of a country or all.
@@ -1059,8 +1124,50 @@ final case class ContestFilesView(
     thumbSizes: ThumbSizes = ThumbSizes.Legacy,
     // the widths on disk of the files deleted on Commons the page shows (LocalImageCacheService.widthsOnDisk), by page
     // id: their thumbnails can't be fetched again, so the page asks for those only
-    onDisk: Map[Long, Seq[Int]] = Map.empty
+    onDisk: Map[Long, Seq[Int]] = Map.empty,
+    // the list's batch (TileBatch: the URL's `n`, or the window's for one who loads continuously), its pages that many
+    // files and its links carrying it; None: the pager's pages ([[withBatch]])
+    batch: Option[Int] = None,
+    // whether the viewer loads the list's files continuously (TileLoading.Continuous): its page ends in the link to
+    // the next files (snippets/tileMore), whose tiles tile-loader.js adds
+    continuous: Boolean = false
 ) {
+
+  /** The list's files are tiles: the contest's files, a round's deleted ones, Matching files' In and Deleted tabs (not
+    * its Disqualified and lines tabs, which are tables and lines: [[ContestFilesView.TileTabs]]).
+    */
+  def tiled: Boolean = reviewStatus.forall(ContestFilesView.TileTabs.contains)
+
+  /** The list for `viewer` in `request`: its batch ([[TileBatch.of]]) and way of loading, in a tile list only. */
+  def withBatch(request: RequestHeader, viewer: User): ContestFilesView =
+    if (!tiled) this
+    else copy(batch = TileBatch.of(request, viewer), continuous = TileLoading.of(viewer) == TileLoading.Continuous)
+
+  /** Files to a page: the batch's, else the pager's. */
+  def pageSize: Int = batch.getOrElse(Pager.pageSize)
+
+  /** Whether the list's page is a batch of continuous loading. */
+  def loadsContinuously: Boolean = continuous && tiled
+
+  /** The index of page `page`'s first file where the list's count is not read (a batch, [[Pager.offsetOf]]). */
+  def offsetOf(page: Int): Int = Pager.offsetOf(page, pageSize)
+
+  /** The batch after page `page`, if `more` files follow it: by the next page's offset (these lists are no juror's,
+    * which go on from a cursor: [[RoundList.batchAt]]), as a page without script and as tiles alone.
+    */
+  def next(page: Int, more: Boolean): Option[TileNext] =
+    Option.when(more)(TileNext(pageUrl(page + 1), chunkUrl(page + 1)))
+
+  /** What follows the tiles of the list's page in continuous loading (snippets/tileMore): the next batch, the list's
+    * address at a file, the pager's range and total, the page before; None with pages.
+    */
+  def more(pager: Pager): Option[TileMore] =
+    Option.when(loadsContinuously)(TileMore(next(pager.page, pager.hasNext), atUrlTemplate, pager.first,
+      pager.count, Option.when(pager.page > 1)(pageUrl(pager.page - 1))))
+
+  /** `url` with the list's batch ([[TileBatch.Param]]), if it has one. */
+  private def sized(url: String): String =
+    batch.fold(url)(n => url + (if (url.contains('?')) "&" else "?") + TileBatch.Param + "=" + n)
 
   /** The file's thumbnail shown `shownPx` wide: at the contest's scheme ([[thumbSizes]]), with `scheme`; a file deleted
     * on Commons at one of its widths on disk ([[LocalImageCacheService.cachedPx]]), else (none) at the legacy scheme's,
@@ -1141,22 +1248,52 @@ final case class ContestFilesView(
 
   /** This list's first page without its author: the author chip's remove link. */
   def withoutAuthorUrl: String =
-    routes.GalleryController.contestFiles(contest.getId, 1, deletedOnly, roundId, region.getOrElse("all"), country,
-      coi, None, monument).url
+    sized(routes.GalleryController.contestFiles(contest.getId, 1, deletedOnly, roundId, region.getOrElse("all"),
+      country, coi, None, monument).url)
 
   /** This list's first page without its monument: the monument chip's remove link. */
   def withoutMonumentUrl: String =
-    routes.GalleryController.contestFiles(contest.getId, 1, deletedOnly, roundId, region.getOrElse("all"), country,
-      coi, author).url
+    sized(routes.GalleryController.contestFiles(contest.getId, 1, deletedOnly, roundId, region.getOrElse("all"),
+      country, coi, author).url)
 
   private def pageUrl(page: Int, region: String, country: Option[String]): String =
-    (round, reviewStatus) match {
+    sized((round, reviewStatus) match {
       case (Some(r), Some(status)) =>
         filter.addTo(routes.RoundReviewController.files(r.getId, status, page, region, country).url)
       case _ =>
         routes.GalleryController.contestFiles(contest.getId, page, deletedOnly, roundId, region, country, coi, author,
           monument).url
-    }
+    })
+
+  /** The list's batch of continuous loading after page `page` (tile-loader.js): its tiles alone
+    * ([[GalleryController.contestFilesTiles]], [[RoundReviewController.filesTiles]]), by that page's offset.
+    */
+  def chunkUrl(page: Int): String =
+    sized((round, reviewStatus) match {
+      case (Some(r), Some(status)) =>
+        filter.addTo(
+          routes.RoundReviewController.filesTiles(r.getId, status, page, region.getOrElse("all"), country).url)
+      case _ =>
+        routes.GalleryController.contestFilesTiles(contest.getId, page, deletedOnly, roundId, region.getOrElse("all"),
+          country, coi, author, monument).url
+    })
+
+  /** The list's page with the file ([[GalleryController.contestFilesAt]], [[RoundReviewController.filesAt]]: a
+    * redirect to the page that holds it now, at its fragment, [[RoundList.fileFragment]]): the address tile-loader.js
+    * keeps at the file opened, and at the file at the window's top (with `top=1`).
+    */
+  def atUrl(pageId: Long): String =
+    sized((round, reviewStatus) match {
+      case (Some(r), Some(status)) =>
+        filter.addTo(routes.RoundReviewController.filesAt(r.getId, pageId, status, region.getOrElse("all"), country).url)
+      case _ =>
+        routes.GalleryController.contestFilesAt(contest.getId, pageId, deletedOnly, roundId, region.getOrElse("all"),
+          country, coi, author, monument).url
+    }) + RoundList.fileFragment(pageId)
+
+  /** [[atUrl]] with `{file}` in place of the page id, for tile-loader.js. */
+  def atUrlTemplate: String =
+    atUrl(ContestFilesView.NoFile).replace(ContestFilesView.NoFile.toString, "{file}")
 
   /** The large view's way back to the list ("back to the list" and Esc): this list's page; opened from Matching files'
     * Disqualified tab (`back`), that tab, with the filter.
@@ -1180,18 +1317,18 @@ final case class ContestFilesView(
 
   /** The large view of a file in this list. */
   def largeUrl(pageId: Long): String =
-    (round, reviewStatus) match {
+    sized((round, reviewStatus) match {
       case (Some(r), Some(status)) =>
         filter.addTo(
           routes.RoundReviewController.file(r.getId, pageId, status, region.getOrElse("all"), country, back).url)
       case _ =>
         routes.GalleryController.contestFileLarge(contest.getId, pageId, deletedOnly, roundId, region.getOrElse("all"),
           country, coi, author, monument).url
-    }
+    })
 
   /** A comment on the file of a round's review list, from its large view, going back to it there
-    * ([[ImageDiscussionController.addComment]]: its tab (`review`), country, its way back (`back`) and the Rounds
-    * page's filter as query parameters).
+    * ([[ImageDiscussionController.addComment]]: its tab (`review`), country, its way back (`back`), the list's batch
+    * (`n`) and the Rounds page's filter as query parameters).
     */
   def commentUrl(pageId: Long): Option[String] =
     for {
@@ -1201,7 +1338,7 @@ final case class ContestFilesView(
       val path = routes.ImageDiscussionController.addComment(pageId, region.getOrElse("all"), r.id, None, None).url
       val params =
         (ImageDiscussionController.ReviewParam -> status) +: (country.map(RoundList.CountryParam -> _).toSeq ++
-          back.map(RoundReviewController.BackParam -> _))
+          back.map(RoundReviewController.BackParam -> _) ++ batch.map(TileBatch.Param -> _.toString))
       filter.addTo(path + (if (path.contains('?')) "&" else "?") +
         params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }
           .mkString("&"))
@@ -1243,6 +1380,15 @@ final case class ContestFilesView(
 
   /** The page's place menu: its contest's one level of places, countries or regions. */
   def placeMenu(implicit messages: Messages): Option[RegionMenu] = countryMenu.orElse(regionMenu)
+}
+
+object ContestFilesView {
+
+  /** Matching files' tabs of tiles ([[RoundReviewController.Tabs]] but the Disqualified one): those with batches. */
+  val TileTabs: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted)
+
+  /** A page id no file has, which [[ContestFilesView.atUrlTemplate]] replaces. */
+  private val NoFile = 987654321987L
 }
 
 /** A list's files by the Votes menu's choices (navbar.scala.html votesMenu): what each choice

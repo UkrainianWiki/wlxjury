@@ -8,14 +8,14 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, TestData, Unique}
+import testkit.{AppDbSpecBase, TestData, Unique}
 
 import java.net.URLEncoder
 
 /** What [[RoundListCsvSpec]] and [[RoundListCsvOwnAppSpec]] share: an example's page ids and contest, and the round
   * form's requests, url-encoded and multipart, through the shared app or the release's filters.
   */
-trait RoundListCsvRequests { this: AppDbSpec =>
+trait RoundListCsvRequests { this: AppDbSpecBase =>
 
   protected val Boundary = "----wlxjuryTestBoundary7MA4YWxk"
 

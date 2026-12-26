@@ -886,7 +886,7 @@ final case class RoundList(
   /** The index of page `page`'s first file, computed in Long and capped ([[RoundList.MaxOffset]]): a page number
     * from the URL past any list's end (`/page/200000000/tiles?n=15`) reads no file, not a negative offset.
     */
-  def offsetOf(page: Int): Int = math.min(math.max(0L, (page - 1).toLong * pageSize), RoundList.MaxOffset.toLong).toInt
+  def offsetOf(page: Int): Int = Pager.offsetOf(page, pageSize)
 
   /** The list's page `page` of continuous loading, going on from the place `cursor` names (a juror's list,
     * [[batchAt]]): the next files' link a page keeps where the script stops (the cap, a failed load), which so skips
@@ -1115,6 +1115,13 @@ object RoundList {
 
   /** The parameter of the /pageid/ route that answers with [[topFragment]], not [[fileFragment]]. */
   val TopParam = "top"
+
+  /** The fragment of a list's page opened at a file (the /pageid/ route, and the contest files' and Matching files'
+    * `…/at/:pageId`): [[topFragment]] for `top=1` ([[TopParam]], the address continuous loading follows), else
+    * [[fileFragment]].
+    */
+  def fragmentAt(pageId: Long, request: RequestHeader): String =
+    if (request.getQueryString(TopParam).contains("1")) topFragment(pageId) else fileFragment(pageId)
 
   /** A file list's files to a page: all the jurors' votes on 38,366 files at once ran a 1 GB
     * server out of memory (docs/history/2026-11-01-binary-aggregate-votes.md, issue 4).

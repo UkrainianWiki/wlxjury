@@ -17,7 +17,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures, Unique}
+import testkit.{RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 
 import java.util.UUID
 
@@ -25,7 +25,7 @@ import java.util.UUID
   * (docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): no Jurors panel, and no fragment of the jurors' table.
   * The example on a Play app of its own (a failing round service) is [[RoundEditPageOwnAppSpec]]'s.
   */
-class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundEditRequests {
+class RoundEditPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with RoundEditRequests {
 
   /** Another contest ("WLM" 2024, Poland) and its admin, "Other" (`other-<n>@example.com`, no password). */
   private def otherContestAdmin(): User = {

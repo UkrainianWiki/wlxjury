@@ -1302,6 +1302,76 @@ the mark in the example's contest is the press's own, also with the spec's other
 none needs another transaction at once (no lock spec), and the spec stays whole: its 21 examples take 1–3 s each, so
 a split would not shorten a fork's tail.
 
+**Converted** (package 6, `source-package`, the test plan of 2026-12-23, §2): the nine `AppDbSpec` specs of
+`controllers.round.source`, on `ScopedAppDbSpec`: `RoundSourceApplySpec`, `RoundListCsvSpec`, `RoundSourcePreviewSpec`,
+`RoundMembershipAbandonSpec`, `RoundSourcePreviewCutSpec`, `CommonsCategorySourceSpec`, `RoundReapplySourceSpec`,
+`RoundFindFilesAgainSpec`, `RoundSourceReasonsSpec`. Their contests, rounds, accounts, page ids, titles, categories and
+wiki names were the example's own already, their `DB.localTx` blocks commit before the next request (the call check
+refused none), their requests are answered before what they wrote is read, and their jobs run inline, each by its id
+(`JobScheduler.started`): a fixture job left queued to make a round busy is run by no other example's request. What
+changed: two reads of a round's jobs by `subject_id` alone (`RoundReapplySourceSpec`'s state of a refused re-apply,
+`RoundMembershipAbandonSpec`'s held round) name the subject type, and the fill whose attempts an example sets is the
+round's by its kind; `RoundListCsvSpec`'s `to_contest` entries are read from the round's contest's log, not every
+contest's; the category whose links `linkCounted` counts is a `Unique` title; and three fixture jobs inserted with ids
+of their own (12345, 12346, 23456) take the ids the database assigns (the page still shows the number ungrouped).
+`RoundListCsvRequests`' self-type is `AppDbSpecBase`, which the serial `RoundListCsvOwnAppSpec` mixes it into too. No
+example moved, none needs a lock spec, and none of the specs is split. Left in the serial group: `RoundSourceCheckSpec`
+and `RoundListCsvOwnAppSpec` (apps of their own) and `RoundSourcePreviewReadSpec` (a `ReadOnlyFixtureSpec`).
+
+**Converted** (package 7, `edit-package`, the test plan of 2026-12-23, §2): the 18 database specs of
+`controllers.round.edit` and its `steps`, `form` and `settings` packages, 17 on `ScopedAppDbSpec`:
+`RoundRulesPageSpec`, `RoundFormRefusalSpec`, `CutPickerFormSpec`, `RoundEditPageSpec`,
+`RoundSaveContestAuthorizationSpec`, `RoundTrackSpec`, `RoundSetupWizardSpec`, `RoundDetailsSpec`,
+`RoundSetupStepsSpec`, `RoundChangesSpec`, `RoundExcludeRoundsFormSpec`, `RoundAverageRuleFormSpec`,
+`RoundCutListContestAuthorizationSpec`, `RoundWorstMarkFormSpec`, `RoundEditStateLoadSpec`, `RoundScoreRuleWarningSpec`
+and `RoundCriteriaSpec` (out of the serial group since `clean-scope`); and `RoundEditStateLoadDbSpec` on
+`ScopedDbSpec`. Their rows, Commons keys (but two, below) and log lines were the example's own already: phase contests and fixtures
+built in the example, page ids from `Unique` or from the contest's id, the round's jobs, change log entries and criteria
+read by the example's round, contest or accounts, and log lines by `LogCapture.ids`. None calls the app holding a
+connection: each `DB.localTx` commits before the next request. Their jobs run inline, in the request or in the
+example's own service. What changed: the request helpers they share with the lock specs
+(`RoundRulesRequests`, `RoundFormRequests`, `RoundEditRequests`) name `AppDbSpecBase` as their self-type; a count of a
+round's jobs by `subject_id` alone (`RoundSaveContestAuthorizationSpec`'s) names the subject type, since a contest's or an
+account's job with the same id would join it; a job poll that ran while the example ended the job
+(`RoundFormRefusalSpec`'s "running") is answered first. And in the review (#637), `RoundRulesPageSpec`'s two category
+keys, `Category:Stored cat` and `Category:Out cat`, are `Unique` names, and `RoundSetupWizardSpec`'s fake of no files
+is made for each example, not once in a `val` for three; `RoundChangesSpec`'s Pause and Resume log entries are read
+beside another round of the same contest whose juror is paused too, so the change log's read by the round is proved
+by a row it must leave out. Kept as they were: the serial group's `RoundRulesLockSpec`,
+`RoundFormRefusalLockSpec`, `RoundEditPageOwnAppSpec` and `CriteriaOffSpec`, and the read-only fixture specs
+(`RoundRulesPageReadSpec`, `CutPickerFormReadSpec`, `ReadOnlyFixtureSpec`). No example moved and none was split: the
+longest, `RoundRulesPageSpec`, runs its examples three at a time.
+
+**Converted** (package 8, `jurors-package`, the test plan of 2026-12-23, §2): the 12 specs of
+`controllers.round.jurors` outside the serial group, on `ScopedAppDbSpec`: `RoundJurorsPageSpec`,
+`RoundJurorsAuthorizationSpec`, `OwnVotesJurorChangesSpec`, `RoundReviewJurorsReapplyPageSpec`,
+`RoundQuorumAuthorizationSpec`, `RoundReassignAuthorizationSpec`, `ReviewPlacesJurorsFormSpec`,
+`ReviewAfterDistributionSpec`, `RoundJurorChangesSpec`, `RoundJurorWarningsSpec`; on `ScopedDbSpec`:
+`ReviewPlacesJurorsFormDbSpec`, `RoundJurorChangesDbSpec`. Their rows were the example's own already (database-assigned
+ids, `Unique` emails, tags, page ids, series names and a contest's year where its country categories' titles name it),
+their reads the example's (the rebalance jobs counted by the example's contests, the latest job by its contest or by its
+round as the subject, votes by round and juror, change log entries by contest and round, log lines by ids), and no
+example calls the app inside its own `DB.localTx`. The plan's two hazards needed nothing more: the distribution's jobs
+run inline on the request and are read by the example's contest or round; a rebalance job an example leaves queued or
+running (a fixture's, never run) is seen only by readers of its own round or accounts since #567
+(`AccountJoinJdbc.rebalancesAdding` reads the given accounts' adds, and a reassign's or a quorum change's NULL `add`
+matches none; `RoundFreezes`' holders count by round), and `OwnVotesJurorChangesSpec`'s walk ends what it leaves
+running by its contest, as before. `OwnVotesJurorChangesSpec`'s walks are two spec-level lazy values, each computed
+once by the first example that reads it while the others that read it wait on it (they only read it): its five walks
+still run one after another, and only its root example, which reads neither, runs beside them, so that spec gains
+little at once. `RoundJurorsRequests`' self-type names `AppDbSpecBase`, as the serial
+`RoundJurorsStatementsSpec` and `RoundJurorsOwnAppSpec` mix it in too. Kept in the serial group: those two and
+`RoundQuorumAuthorizationReadSpec` (a `ReadOnlyFixtureSpec`). No example moved, none needs a lock spec, and none is
+split: `RoundJurorsPageSpec`'s 60 examples take up to 6 s, `RoundJurorsAuthorizationSpec`'s up to 3.3 s, the
+others' under 1.6 s but for the two of `OwnVotesJurorChangesSpec` that compute its walks (8–10 s). **Measuring a spec at once:** neither
+of the usual figures is its wall time. specs2's `Finished in` printed 0.8–1.3 s for `OwnVotesJurorChangesSpec` at
+once, whose walks take 10 s and more: its text printer's clock starts at the first fragment it is handed, after the
+first examples have run (specs2's `TextPrinter`, `SimpleTimer.timerFold`). The JUnit report's `time` is the sum of
+the examples' times (462 s for the same spec, its examples waiting on one lazy value). In a forked run with one spec
+in flight, a spec's wall time is its report's `timestamp` (when it ended, to the second; in-process, the timestamp is
+the spec's start) less the previous spec's, and a fast app
+spec whose name sorts first (`testOnly` ran them by name) marks the start (#638's figures).
+
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
 voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,

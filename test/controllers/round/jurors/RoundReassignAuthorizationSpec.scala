@@ -17,7 +17,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -30,7 +30,7 @@ import scala.jdk.CollectionConverters._
   * running refused, the CSRF token; the POST lands on the page; the jurors' table's link on the page (never on the
   * round's statistics, which show the waiting count), the round form's tick.
   */
-class RoundReassignAuthorizationSpec extends AppDbSpec {
+class RoundReassignAuthorizationSpec extends ScopedAppDbSpec {
 
   /** The example's contests and files: the cast on the contests the database assigns (another contest's admin and
     * juror among them), and six page ids, files 1-6 (`files(0)`: file 1).
@@ -127,6 +127,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         val admin = get(app, Some(ctx.email("admin")), page(r, users("juror")))
         val body = contentAsString(admin)
         val root = get(app, Some(ctx.email("root")), page(r, users("juror")))
+        // answered before the jobs and the jury are read below
+        val rootBody = contentAsString(root)
         // a preview with other ticks (picked): still only a page
         val picked = contentAsString(get(app, Some(ctx.email("admin")),
           s"${page(r, users("juror"))}&picked=1&receiver=${users("inactive").getId}"))
@@ -142,7 +144,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
           (body must contain("data-unrated=\"3\"")) and (body must contain("data-moved=\"3\"")) and
           (body must contain(s"""name="receiver" value="${users("juror2").getId}" checked""")) and
           (body must contain("name=\"receiver[]\"")) and
-          (status(root) === OK) and (contentAsString(root) must contain("round-juror-reassign-form"))
+          (status(root) === OK) and (rootBody must contain("round-juror-reassign-form"))
       }
     }
 

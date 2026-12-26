@@ -28,6 +28,13 @@ interest** tab, under each photo is whose file it is and their role, which scree
 **Last viewed**, as in a round's gallery (see [Opening a file in the large
 view](juror-large-view.md#j-open-large-view)).
 
+Before the pager is the **Loading files** menu, as on a round's gallery: **Pages** (the default) or **Continuous**,
+which loads the next files as you scroll down, about a screen at a time, with the same **Next files** button, line
+under the files and **Continue with the next files** after a few hundred files (see [Pages or continuous
+loading](juror-gallery.md#j-tile-loading)). With **Continuous**, the address follows the files you scroll past, and
+the browser's Back from a file's large view opens the list at that file, marked **Last viewed**. Files imported
+while you scroll may be shown twice or not at all until you reload: the list goes on by the files' places.
+
 The **Import and cache** button next to the contest's name is only for admins, who import the
 files with it (see [Importing the contest's files](#a-import-files)).
 

@@ -9,14 +9,14 @@ import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
 /** [[RoundEditState.load]] on the database, without the Play app: the facts it reads and the locks they give, and the
   * rating type's lock per state. The examples that render a page or send a request stay in [[RoundEditStateLoadSpec]].
   */
-class RoundEditStateLoadDbSpec extends DbSpec {
+class RoundEditStateLoadDbSpec extends ScopedDbSpec {
 
   /** The round form's state of `stored` for `viewer`, as its page loads it (the source's note as the viewer edits it). */
   private def loaded(viewer: User, stored: Round, contestId: Long): RoundEditState =

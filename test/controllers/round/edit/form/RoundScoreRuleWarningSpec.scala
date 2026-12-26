@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 /** The warning beside the score rule ([[RoundController.ScoreRuleWarning]]), in the Rating section of "Jurors and
   * voting" for a round given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md; before it the round form's): in
@@ -20,7 +20,7 @@ import testkit.{AppDbSpec, Unique}
   * (every file scores 0 under every rule), nor on a yes/no round. The texts are checked by short
   * fragments and the ids, so a rewording of the messages doesn't break them.
   */
-class RoundScoreRuleWarningSpec extends AppDbSpec {
+class RoundScoreRuleWarningSpec extends ScopedAppDbSpec {
 
   /** The example's round, its contest's id, its admin's email, its juror and its file. */
   private final case class F(round: Round, contestId: Long, admin: String, juror: User, file: Image)
