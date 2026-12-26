@@ -15,7 +15,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, TestData, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, TestData, Unique}
 
 import java.time.LocalDate
 import java.util.UUID
@@ -39,7 +39,7 @@ import scala.jdk.CollectionConverters._
   * 2026-12-01; javascript-test/round-directions.test.js has its unread dot), with no box above the
   * files or section of the large view's column; the statistics and review pages show them in place.
   */
-class RoundDetailsSpec extends AppDbSpec {
+class RoundDetailsSpec extends ScopedAppDbSpec {
 
   private case class Fixture(contest: ContestJury, binary: Round, rated: Round, admin: User, organizer: User,
       juror: User, adminB: User, inactive: User, images: Seq[Image]) {

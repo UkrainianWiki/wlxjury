@@ -14,7 +14,7 @@ import play.api.test.FakeRequest
 import scalikejdbc.DB
 import testkit.TestData
 import testkit.TestData.member
-import testkit.{AppDbSpec, RoundFormSource, Unique}
+import testkit.{RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,7 +27,7 @@ import scala.jdk.CollectionConverters._
   * organizer who judges it; the contest's
   * change log to root only, as before.
   */
-class RoundChangesSpec extends AppDbSpec {
+class RoundChangesSpec extends ScopedAppDbSpec {
 
   /** What [[setUp]] made: the round, its contest (the database's id) and its accounts, each named by its email. */
   private final case class Fixture(round: Round, contestId: Long, juror: User, adminJ: User, organizer: User,
@@ -309,16 +309,22 @@ class RoundChangesSpec extends AppDbSpec {
         val round = f.round
         val admin = f.admin
         val juror = f.juror
-        def set(active: Boolean) = route(app,
+        // another round of the contest, the juror paused there too: its entry is that round's, not this one's
+        val other =
+          TestData.insertRound(Round(None, 2, Some("S"), f.contestId, rates = Round.ratesById(5), active = true))
+        TestData.addRoundUsers(other, Seq(RoundUser(other.getId, juror.getId, "jury", active = true)))
+        def set(active: Boolean, in: Round = round) = route(app,
           FakeRequest(POST, "/round/setrounduser")
             .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contestId.toString)
-            .withFormUrlEncodedBody("currentId" -> juror.getId.toString, "parentId" -> round.getId.toString,
+            .withFormUrlEncodedBody("currentId" -> juror.getId.toString, "parentId" -> in.getId.toString,
               "setActive" -> active.toString)
             .withCSRFToken)
           .get
-        val codes = Seq(status(set(active = false)), status(set(active = true)))
+        val codes =
+          Seq(status(set(active = false)), status(set(active = false, in = other)), status(set(active = true)))
         val logged = entries(round.getId)
-        (codes === Seq(SEE_OTHER, SEE_OTHER)) and
+        (codes === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
+          (entries(other.getId).map(e => (e.detail \ "path").as[String]) === Seq(RoundChanges.Path.JurorPause)) and
           (logged.map(e => ((e.detail \ "path").as[String], e.actorId, (e.detail \ "jury" \ "juror").as[Long])) === Seq(
             (RoundChanges.Path.JurorPause, admin.getId, juror.getId),
             (RoundChanges.Path.JurorResume, admin.getId, juror.getId)))

@@ -19,7 +19,7 @@ import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{Job, JobJdbc, NewJob, Progress}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.TestData
-import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures, Unique}
+import testkit.{LogCapture, RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 
 import java.time.Instant
 import java.util.UUID
@@ -40,7 +40,7 @@ import scala.jdk.CollectionConverters._
   *  - the rating type editable while the round is being set up (on its jurors form), locked once distributed;
   *  - an organizer, a juror and another contest's admin refused (403), nothing logged as a form.
   */
-class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundFormRequests {
+class RoundFormRefusalSpec extends ScopedAppDbSpec with RoundPhaseFixtures with RoundFormRequests {
 
   private val Secret = "zq7-secret-value"
 
@@ -651,8 +651,9 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundF
         TestRoundServices.roundService().distributeReviewed(previous.getId, admin.id,
           jurors = Some(c.jurors.head.id.toSeq))
         val jobId = runningJob(contest, previous, RoundRebalanceHandler.Kind)
-        // ended at the end: a running rebalance without an added juror is seen by every later reader of the active
-        // jobs in this JVM's database (an account join's check reads every running rebalance)
+        // ended at the end, so that no active job of the example's outlives it; no other example reads it meanwhile (an
+        // account join's check reads only the rebalances adding its accounts, `AccountJoinJdbc.rebalancesAdding` by
+        // `params.add`, and this one adds none)
         try {
           val refused = save(app, c.admin.email,
             newRound(contest, token(), "name" -> "Next",
@@ -677,6 +678,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundF
         val busy = TestData.insertRound(Round(None, 1, Some("Busy"), contest.getId, distributing = true))
         val jobId = runningJob(contest, busy, RoundDistributionHandler.Kind)
         val running = jobStatus(app, Some(c.admin.email), jobId)
+        // answered before the job ends below: the request runs on the app's threads
+        val runningCode = status(running)
         val denied = Seq(c.organizer.email, c.jurors.head.email, c.otherAdmin.email)
           .map(e => status(jobStatus(app, Some(e), jobId)))
         val signedOut = status(jobStatus(app, None, jobId))
@@ -685,7 +688,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures with RoundF
         val done = jobStatus(app, Some(c.admin.email), jobId)
         val saved =
           save(app, c.admin.email, newRound(contest, token(), "excludeRounds[0]" -> busy.getId.toString): _*)
-        (status(running) === OK) and ((contentAsJson(running) \ "status").as[String] === "running") and
+        (runningCode === OK) and ((contentAsJson(running) \ "status").as[String] === "running") and
           ((contentAsJson(running) \ "progressDone").as[Long] === 1200L) and
           (denied === Seq(NOT_FOUND, NOT_FOUND, NOT_FOUND)) and (signedOut === UNAUTHORIZED) and
           ((contentAsJson(done) \ "status").as[String] === "done") and

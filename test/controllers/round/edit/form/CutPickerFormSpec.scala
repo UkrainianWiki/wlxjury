@@ -12,9 +12,9 @@ import scalikejdbc.SQL
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import services.jobs.JobJdbc
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.RoundFormSource
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 import views.RoundChangeText
@@ -33,7 +33,7 @@ import scala.jdk.CollectionConverters._
   * read (the form's top N, the cut list's refusals, a started round's cut read only, the rating view's
   * divider, its page and its authorization) are [[CutPickerFormReadSpec]]'s.
   */
-class CutPickerFormSpec extends AppDbSpec {
+class CutPickerFormSpec extends ScopedAppDbSpec {
 
   import CutPickerForms._
 

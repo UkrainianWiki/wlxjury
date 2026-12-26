@@ -13,7 +13,7 @@ import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
-import testkit.{AppDbSpec, RoundFormSource, Unique}
+import testkit.{RoundFormSource, ScopedAppDbSpec, Unique}
 
 import java.util.UUID
 import java.util.{List => JList}
@@ -24,7 +24,7 @@ import scala.jdk.CollectionConverters._
   * disabled, on the round's form; refused with the form's error for another contest's round, a value
   * that is no round and the round itself.
   */
-class RoundExcludeRoundsFormSpec extends AppDbSpec {
+class RoundExcludeRoundsFormSpec extends ScopedAppDbSpec {
 
   /** A contest with an admin, two jurors, four images and two rounds: Round 1 of all four, Round 2
     * of the first two; and another contest's round; the four images last.
