@@ -1,100 +1,23 @@
 package controllers
 package account.signin
 
-import db.scalikejdbc.SessionUpgradeWindowJdbc
 import db.scalikejdbc.{ApiTokenJdbc, User}
-import modules.{SessionLifetimeFilter, SessionUpgradeWindow}
-import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
-import play.api.Application
-import play.api.http.HeaderNames
-import play.api.mvc.{CookieHeaderEncoding, FlashCookieBaker, Result, SessionCookieBaker}
-import play.api.mvc.{DefaultActionBuilder, Results}
 import play.api.test.FakeRequest
 import scalikejdbc.DB
-import scalikejdbc.SQL
-import security.ProductionFilters
 import services.ApiTokenService
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, SerialGroup, TestData, Unique}
-
-import java.sql.SQLTransientConnectionException
-import scala.concurrent.duration._
-import scala.concurrent.{Await, Future}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, TestData}
 
 /** Security batch S3 (O3, N2): sessions end on the server. Through the router and the filters,
   * the CSRF filter on, as in production: an account's session version ends every session of it
   * ("sign out everywhere", a password change, root's "end sessions"); a session ends past its
   * absolute or idle limit; a session from before S3 is upgraded in place; "Keep me signed in"
   * makes the cookie persistent; API tokens survive a password change and are revoked together on
-  * the profile.
+  * the profile. The pre-S3 upgrade window's examples that move its row or rename its table are
+  * [[SessionUpgradeWindowSpec]]'s (the serial group, testing practices §2.7).
   */
-class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
-  override protected def serialReason: String =
-    "runs DDL or locks tables and builds and stops a Play app of its own"
-
-  private val day = 24 * 3600L
-
-  private def nowSec: Long = SessionLifetime.nowSeconds()
-
-  /** A session of `user` as a sign-in since S3 makes it, with its times `issuedAgo` and
-    * `seenAgo` seconds ago.
-    */
-  private def signedIn(user: User, issuedAgo: Long = 0, seenAgo: Long = 0, keep: Boolean = false,
-      version: Option[Int] = None): Seq[(String, String)] =
-    Seq(Secured.UserName -> user.email, Secured.AccountId -> user.getId.toString,
-      Secured.AuthVersion -> version.getOrElse(user.authVersion).toString,
-      SessionLifetime.IssuedAt -> (nowSec - issuedAgo).toString,
-      SessionLifetime.LastSeen -> (nowSec - seenAgo).toString) ++
-      Option.when(keep)(SessionLifetime.Keep -> "1")
-
-  /** A browser's request with `session` (and a session cookie, which makes the CSRF filter
-    * check a POST); the form's CSRF token if `csrf`.
-    */
-  private def send(app: Application, method: String, path: String, session: Seq[(String, String)],
-      csrf: Option[String] = None, body: Seq[(String, String)] = Nil): Future[Result] =
-    route(app,
-      FakeRequest(method, path)
-        .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-        .withSession(session: _*)
-        .withFormUrlEncodedBody(body ++ csrf.map("csrfToken" -> _): _*))
-      .get
-
-  /** Whether `session` is signed in as `user`: their own profile opens. */
-  private def signedInAs(app: Application, user: User, session: Seq[(String, String)]): Boolean = {
-    val page = send(app, GET, s"/users/edit/${user.getId}", session)
-    status(page) match {
-      case OK        => true
-      case SEE_OTHER => redirectLocation(page).exists(_.startsWith("/auth")) must beTrue; false
-      case other     => failure(s"unexpected status $other"); false
-    }
-  }
-
-  /** A session with the CSRF token as the browser has it. */
-  private def withToken(session: Seq[(String, String)], csrf: String) = session :+ ("csrfToken" -> csrf)
-
-  /** A verified member of the contest with the role and password, at `<name>-<n>@example.com`. */
-  private def contestMember(contest: ContestJury, name: String, role: String = "jury", password: String = "secret")
-      : User =
-    account(Unique.email(name), contest.id, role, password = Some(password), verified = true)
-
-  /** The Set-Cookie header the server would send for the result. */
-  private def setCookie(app: Application, result: Future[Result]): String =
-    Await.result(result, 10.seconds).bakeCookies(app.injector.instanceOf[CookieHeaderEncoding],
-      app.injector.instanceOf[SessionCookieBaker], app.injector.instanceOf[FlashCookieBaker])
-      .header.headers.getOrElse(HeaderNames.SET_COOKIE, "")
-
-  /** The session the result's session cookie holds (the filter's persistent one, or Play's). */
-  private def sessionCookie(app: Application, result: Future[Result]): Map[String, String] = {
-    val baker = app.injector.instanceOf[SessionCookieBaker]
-    cookies(result).get(baker.COOKIE_NAME).fold(session(result).data)(c => baker.decodeFromCookie(Some(c)).data)
-  }
-
-  /** Moves the pre-S3 upgrade window's end (V80) to `days` from now. */
-  private def setWindow(days: Int): Unit =
-    SQL(s"UPDATE session_upgrade_window SET until_at = NOW(3) + INTERVAL $days DAY WHERE id = 1")
-      .update.apply()
+class SessionsSpec extends AppDbSpec with AccountTestSupport with SessionsRequests {
 
   "sign out everywhere [J-06]" should {
 
@@ -107,7 +30,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         val elsewhere = signedIn(juror, issuedAgo = 3600)
         signedInAs(app, juror, elsewhere) must beTrue
 
-        val (result, lines) = accountLog(LogCapture.everyThread) {
+        val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(juror.getId))) {
           val r = send(app, POST, "/logout/everywhere", here, Some(csrf)); status(r); r
         }
         status(result) === SEE_OTHER
@@ -156,7 +79,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         val rootSession = withToken(signedIn(root), csrf)
         signedInAs(app, juror, jurorSession) must beTrue
 
-        val (result, lines) = accountLog(LogCapture.everyThread) {
+        val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(juror.getId))) {
           val r = send(app, POST, s"/users/${juror.getId}/sessions/end", rootSession, Some(csrf)); status(r); r
         }
         status(result) === SEE_OTHER
@@ -209,7 +132,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
 
         val form = Seq("id" -> juror.getId.toString, "fullname" -> juror.fullname, "email" -> juror.email,
           "wikiAccount" -> "", "password" -> "new-password", "currentPassword" -> "old-password")
-        val (result, lines) = accountLog(LogCapture.everyThread) {
+        val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(juror.getId))) {
           val r = send(app, POST, "/users/save", here, Some(csrf), form); status(r); r
         }
         status(result) === SEE_OTHER
@@ -396,96 +319,6 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport with SerialGroup {
         signedInAs(app, juror, Seq(Secured.UserName -> juror.email)) must beFalse
       }
     }
-
-    "upgrade the same pre-S3 cookie again when it is replayed, but only within the window (M1)" in {
-      withCsrfApp { implicit app =>
-        val contest = newContest()
-        val juror = contestMember(contest, "juror")
-        val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString)
-        // the cookie as the browser had it before S3, sent twice (never the upgraded value)
-        status(send(app, GET, s"/users/edit/${juror.getId}", old)) === OK
-        status(send(app, GET, s"/users/edit/${juror.getId}", old)) === OK
-      }
-      // after the window (a fresh app reads it, not the shared one, which has read it open): the
-      // old cookie is signed out, an S3 one is not
-      ProductionFilters.withApp { implicit app =>
-        val contest = newContest()
-        val juror = contestMember(contest, "juror")
-        setWindow(-1)
-        try {
-          val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString,
-            "csrfToken" -> token(app))
-          val (refused, lines) = LogCapture.everyThread.lines("security.auth") {
-            val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
-          }
-          status(refused) === SEE_OTHER
-          redirectLocation(refused).get must startWith("/auth")
-          session(refused).get(Secured.UserName) must beNone
-          lines must contain("session_expired reason=old_cookie_expired accountId=none")
-          signedInAs(app, juror, signedIn(juror)) must beTrue
-        } finally setWindow(30)
-      }
-    }
-
-    "sign out a pre-S3 cookie once V80 is undone by dropping its table (R229-1)" in {
-      // a fresh app reads the window afresh; the table is renamed away and back (other specs use it)
-      def rename(from: String, to: String): Unit =
-        SQL(s"RENAME TABLE $from TO $to").execute.apply()
-      ProductionFilters.withApp { implicit app =>
-        val contest = newContest()
-        val juror = contestMember(contest, "juror")
-        rename("session_upgrade_window", "session_upgrade_window_away")
-        try {
-          SessionUpgradeWindowJdbc.secondsLeft() must beNone
-          val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString,
-            "csrfToken" -> token(app))
-          val (refused, lines) = LogCapture.everyThread.lines("security.auth") {
-            val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
-          }
-          status(refused) === SEE_OTHER
-          redirectLocation(refused).get must startWith("/auth")
-          session(refused).get(Secured.UserName) must beNone
-          lines must contain("session_expired reason=old_cookie_expired accountId=none")
-          lines.exists(_.contains("session_upgrade_window_unreadable")) must beFalse
-        } finally rename("session_upgrade_window_away", "session_upgrade_window")
-      }
-    }
-
-    "leave a pre-S3 cookie as sent while the window can't be read, and upgrade it once it can" in {
-      withCsrfApp { implicit app =>
-        val contest = newContest()
-        val juror = contestMember(contest, "juror")
-        @volatile var down = true
-        val window = new SessionUpgradeWindow(() =>
-          if (down) throw new SQLTransientConnectionException("pool warming up") else Some(3600L))
-        implicit val mat: Materializer = app.materializer
-        import scala.concurrent.ExecutionContext.Implicits.global
-        val filter = new SessionLifetimeFilter(app.injector.instanceOf[SessionCookieBaker],
-          SessionLifetime.default, () => SessionLifetime.nowSeconds(), window)
-        // the session the action sees, and whether it is signed in by Secured's rules
-        val actions = app.injector.instanceOf[DefaultActionBuilder]
-        val echo = filter(actions { request =>
-          Results.Ok(Seq(request.session.get(Secured.UserName).getOrElse("-"),
-            request.session.get(SessionLifetime.IssuedAt).fold("no-times")(_ => "times"),
-            Secured.sessionUserOf(request).fold("signed-out")(_ => "signed-in")).mkString(" "))
-        })
-        val old = FakeRequest(GET, "/").withSession(Secured.UserName -> juror.email)
-
-        val (during, lines) = LogCapture.everyThread.lines("security.auth") {
-          val r: Future[Result] = call(echo, old); status(r); r
-        }
-        contentAsString(during) === s"${juror.email} no-times signed-in"
-        Await.result(during, 10.seconds).newSession must beNone
-        cookies(during).get("PLAY_SESSION") must beNone
-        lines.exists(_.contains("session_expired")) must beFalse
-
-        down = false
-        val after = call(echo, old)
-        contentAsString(after) === s"${juror.email} times signed-in"
-        session(after).get(Secured.AccountId) === Some(juror.getId.toString)
-      }
-    }
-
     "write an upgrade or a refresh only from a page or a POST, not a script's request (L1)" in {
       withCsrfApp { implicit app =>
         val contest = newContest()

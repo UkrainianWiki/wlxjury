@@ -1,7 +1,7 @@
 package graphql
 
 import controllers.Secured
-import db.scalikejdbc.{ApiTokenJdbc, SharedTestDb}
+import db.scalikejdbc.ApiTokenJdbc
 import db.scalikejdbc.{ApiTokenScope, Round, RoundUser, User, UserContestJdbc}
 import play.api.Application
 import play.api.libs.json.{JsNull, JsObject, Json}
@@ -9,32 +9,23 @@ import play.api.mvc.{Cookie, Result}
 import scalikejdbc._
 import services.ApiTokenService
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.CleanTablesEachExample
+import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, LogCapture, SerialGroup}
 
 import java.time.Year
 import scala.concurrent.Future
-import scala.concurrent.duration._
 
 /** `POST /api/graphql` ([[GraphQLController]]) through the router and the filters, as served, the
   * examples that write or need an app of their own: tokens (a token's request writes its
   * `last_used_at`), roles changed during the example, CSRF and the `Host` check on the production
-  * filters, the series admins, the per-account limit of runs and the timeout. The examples that only
-  * read are [[GraphQLApiReadSpec]]'s.
+  * filters, the series admins and the per-account limit of runs. The examples that only read are
+  * [[GraphQLApiReadSpec]]'s; root's list of every contest is [[GraphQLRootContestsSpec]]'s and the timeout
+  * [[GraphQLTimeoutSpec]]'s (the serial group, testing practices §2.7). A denial's line is read by its reference,
+  * the example's own ([[testkit.LogCapture.byValues]]).
   */
-class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExample {
-
-  /** The lines of every thread: the spec is serial. */
-  private val Every = LogCapture.everyThread
-
-  override protected def serialReason: String =
-    "runs DDL or locks tables, builds and stops a Play app of its own and empties the tables inside an example or a fixture"
-
-  override protected def cleanTablesReason: String =
-    "root's contests are every contest of the database, a page of them by year with their total count, which the examples read whole"
+class GraphQLApiSpec extends AppDbSpec {
 
   import GraphQLApiFixture.{
     bearer,
@@ -50,14 +41,13 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
     setUp,
     tokenOf,
     userId,
-    withAuthzLog
+    withAuthzLines
   }
 
   /** The series admins' fixture (`seriesSetUp` in "a series admin"). */
   private case class SeriesFixture(root: User, seriesAdmin: User, otherAdmin: User, nobody: User, grantId: Long,
       old: Long, prev: Long, now: Long, b: Long, coiNow: Long, closedNow: Long, stoppedJurorNow: Long, freeNow: Long,
       mineInPrev: Long, othersInPrev: Long, inOld: Long, inB: Long)
-
   "the endpoint without credentials" should {
     "ignore the old branch's X-Authenticated-User header and a forged JWT; refuse revoked and unknown tokens" in {
       testDbApp { app =>
@@ -91,36 +81,6 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
         val byToken = json(f.gql(app, meQuery, headers = Seq(bearer(tokenOf(f.jurorEmail))))) \ "data" \ "me"
         (byToken \ "email").as[String] === f.jurorEmail
         (byToken \ "authMethod").as[String] === "TOKEN"
-      }
-    }
-  }
-
-  "contests" should {
-    val query = "{ contests { totalCount offset limit items { id name year country retired viewerRoles } } }"
-
-    "list each caller's contests: their roles' contests, none retired or with an inactive role; root's all" in {
-      testDbApp { app =>
-        val f = setUp()
-        contestIds(f.gql(app, query, as = Some(f.jurorEmail))) === Seq(f.first)
-        contestIds(f.gql(app, query, as = Some(f.organizerEmail))) === Seq(f.first)
-        contestIds(f.gql(app, query, as = Some(f.adminEmail))) === Seq(f.first, f.second) // the latest year first
-        contestIds(f.gql(app, query, as = Some(f.outsiderEmail))) === Seq(f.second)
-        contestIds(f.gql(app, query, as = Some(f.inactiveEmail))) === Nil
-        contestIds(f.gql(app, query, as = Some(f.retiredEmail))) === Nil
-        val root = f.gql(app, query, as = Some(f.rootEmail))
-        contestIds(root) === Seq(f.first, f.retired, f.second)
-        (json(root) \ "data" \ "contests" \ "items" \ 1 \ "retired").as[Boolean] must beTrue
-        (json(root) \ "data" \ "contests" \ "items" \ 1 \ "viewerRoles").as[Seq[String]] === Nil
-
-        val admin = json(f.gql(app, query, as = Some(f.adminEmail))) \ "data" \ "contests" \ "items"
-        (admin \ 0 \ "viewerRoles").as[Seq[String]] === Seq("ADMIN")
-        (admin \ 1 \ "viewerRoles").as[Seq[String]] === Seq("JURY")
-
-        // root who is also a juror of the first contest (their current one): that role there only
-        TestData.addMembership(userId(f.rootEmail), f.first, User.JURY_ROLE)
-        val rootItems = json(f.gql(app, query, as = Some(f.rootEmail))) \ "data" \ "contests" \ "items"
-        (rootItems \ 0 \ "viewerRoles").as[Seq[String]] === Seq("JURY")
-        (rootItems \ 2 \ "viewerRoles").as[Seq[String]] === Nil
       }
     }
   }
@@ -188,17 +148,6 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
   }
 
   "a personal API token" should {
-    "run queries, as its owner" in {
-      testDbApp { app =>
-        val f = setUp()
-        val me = json(f.gql(app, meQuery, headers = Seq(bearer(tokenOf(f.jurorEmail))))) \ "data" \ "me"
-        (me \ "id").as[String] === userId(f.jurorEmail).toString
-        (me \ "authMethod").as[String] === "TOKEN"
-        contestIds(f.gql(app, "{ contests { items { id } } }", headers = Seq(bearer(tokenOf(f.rootEmail))))) ===
-          Seq(f.first, f.retired, f.second)
-      }
-    }
-
     "be refused a mutation or a subscription (403, logged), even root's" in {
       testDbApp { app =>
         val f = setUp()
@@ -206,13 +155,13 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
         forall(Seq("mutation { me { id } }", "subscription { me { id } }",
           s"mutation M { deleteContest(id: ${f.first}) }")) {
           query =>
-            val (result, lines) = withAuthzLog(Every)(ready(f.gql(app, query, headers = Seq(bearer(token)))))
+            val (result, lines) = withAuthzLines(ready(f.gql(app, query, headers = Seq(bearer(token)))))
             status(result) === FORBIDDEN
             (json(result) \ "error").as[String] === "forbidden"
             codes(result) === Seq("FORBIDDEN")
             val reference = (json(result) \ "reference").as[String]
             (errors(result).head \ "extensions" \ "reference").as[String] === reference
-            lines.find(_.contains(s"ref=$reference")).get must (startWith("WARN") and contain(
+            lines.naming(s"ref=$reference").head must (startWith("WARN") and contain(
               "reason=token_query_only") and
               contain("auth=token") and contain("resource=\"api:graphql\""))
         }
@@ -239,11 +188,11 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
       testDbApp { app =>
         val f = setUp()
         val (result, lines) =
-          withAuthzLog(Every)(
+          withAuthzLines(
             ready(f.gql(app, meQuery, headers = Seq(bearer(tokenOf(f.rootEmail, ApiTokenScope.LocalRead))))))
         status(result) === FORBIDDEN
         val reference = (json(result) \ "reference").as[String]
-        lines.find(_.contains(s"ref=$reference")).get must contain("reason=token_read_only")
+        lines.naming(s"ref=$reference").head must contain("reason=token_read_only")
       }
     }
   }
@@ -406,10 +355,10 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
     "not see another series' contests, logging the denial; another series' admin and a non-member see none of A's" in {
       testDbApp { app =>
         val f = seriesSetUp()
-        val (result, lines) = withAuthzLog(Every)(ready(asSession(app, f.seriesAdmin, f.now, roundsQuery(f.b))))
+        val (result, lines) = withAuthzLines(ready(asSession(app, f.seriesAdmin, f.now, roundsQuery(f.b))))
         notFound(result)
         val reference = (errors(result).head \ "extensions" \ "reference").as[String]
-        lines.filter(_.contains(s"ref=$reference")) must haveSize(1)
+        lines.naming(s"ref=$reference") must haveSize(1)
 
         rolesOf(asSession(app, f.otherAdmin, f.b, contestsQuery)) === Seq(f.b -> Seq("ADMIN"))
         forall(Seq(f.old, f.prev, f.now))(id => notFound(asSession(app, f.otherAdmin, f.b, roundsQuery(id))))
@@ -460,40 +409,6 @@ class GraphQLApiSpec extends AppDbSpec with SerialGroup with CleanTablesEachExam
         }
         status(f.gql(app, meQuery, as = Some(f.jurorEmail))) === OK
         controller.inFlight.inFlight(juror) === 0
-      }
-    }
-  }
-
-  "the endpoint's timeout" should {
-    implicit val cfg: Map[String, String] = Map("wlxjury.graphql.timeout" -> "1 second")
-
-    "answer a run held up past it with a referenced timeout, the run's slot freed when it ends" in {
-      SharedTestDb.init()
-      SharedTestDb.truncateAll()
-      testDbApp { app =>
-        val f = setUp()
-        val token = tokenOf(f.rootEmail)
-        val controller = app.injector.instanceOf[GraphQLController]
-        controller.settings.timeout === 1.second
-        // another connection holds the round table: the run's read of the rounds waits for it
-        val lock = ConnectionPool.borrow()
-        val held = try {
-          lock.createStatement().execute("LOCK TABLES round WRITE")
-          val result = f.gql(app, s"{ contest(id: ${f.first}) { rounds { id } } }", headers = Seq(bearer(token)))
-          status(result) === OK
-          messages(result) === Seq("timeout")
-          (errors(result).head \ "extensions" \ "reference").as[String] must beMatching("[0-9a-f]{8}")
-          controller.inFlight.inFlight(userId(f.rootEmail)) === 1
-        } finally {
-          lock.createStatement().execute("UNLOCK TABLES")
-          lock.close()
-        }
-        val deadline = 15.seconds.fromNow
-        while (controller.inFlight.inFlight(userId(f.rootEmail)) > 0 && deadline.hasTimeLeft()) Thread.sleep(50)
-        controller.inFlight.inFlight(userId(f.rootEmail)) === 0
-        roundIds(
-          f.gql(app, s"{ contest(id: ${f.first}) { rounds { id } } }", headers = Seq(bearer(token)))) must haveSize(3)
-        held
       }
     }
   }

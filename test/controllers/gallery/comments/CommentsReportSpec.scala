@@ -4,7 +4,7 @@ package gallery.comments
 import db.scalikejdbc._
 import org.intracer.wmua._
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
+import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
@@ -41,7 +41,12 @@ class CommentsReportSpec extends AppDbSpec {
     Jsoup.parse(contentAsString(result))
   }
 
-  private def rows(doc: Document): Seq[Long] = doc.select("article.wlx-comments-row").asScala.map(_.id.toLong).toSeq
+  private def rows(doc: Document): Seq[Long] =
+    doc.select("article.wlx-comments-row").asScala.map(_.attr("data-page-id").toLong).toSeq
+
+  /** The report's row of the file (its data-page-id), or null. */
+  private def row(doc: Document, pageId: Long): Element =
+    doc.selectFirst(s"article.wlx-comments-row[data-page-id=$pageId]")
 
   private def csvOf(app: Application, viewer: User, path: String): List[List[String]] = {
     val result = get(app, viewer, path)
@@ -171,7 +176,7 @@ class CommentsReportSpec extends AppDbSpec {
         val doc = page(app, f.organizer, path(f, 0, "?sort=file"))
         rows(doc) === f.ps(1, 5, 4, 7)
         doc.selectFirst("#comments-report-count").text === "· 4 files, 5 comments"
-        val one = doc.getElementById(f.p(1).toString)
+        val one = row(doc, f.p(1))
         one.selectFirst("h2 a").text === s"File:Image${f.p(1)}.jpg"
         one.selectFirst("h2 a").attr("href") must startWith(s"/large/round/${f.round.getId}/user/0/pageid/${f.p(1)}?")
         one.selectFirst("h2 a").attr("href") must contain("module=comments")
@@ -222,17 +227,17 @@ class CommentsReportSpec extends AppDbSpec {
         val doc = page(app, f.organizer, path(f, 0, "?scope=contest&sort=latest-comment"))
         rows(doc) === f.ps(4, 5, 1, 7, 3)
         doc.selectFirst("#comments-report-count").text === "· 5 files, 7 comments"
-        val five = doc.getElementById(f.p(5).toString).select(".msg").asScala
+        val five = row(doc, f.p(5)).select(".msg").asScala
         five.map(_.selectFirst(".wlx-comment-body").text) === Seq("five, this round", "five, earlier")
         five.map(_.select(".wlx-comment-round [aria-hidden=true]").text) === Seq("", "Round “Pre-screening”")
         five.map(_.select(".wlx-comment-round .visually-hidden").text) === Seq("", "Written in round “Pre-screening”")
         five.map(_.hasClass("wlx-comment-other-round")) === Seq(false, true)
-        doc.getElementById(f.p(3).toString).selectFirst("time.wlx-comment-time").attr(
+        row(doc, f.p(3)).selectFirst("time.wlx-comment-time").attr(
           "datetime") === "2016-10-05T09:34:56Z"
         // the comment chip counts the row's comments in this scope, another round's included
-        doc.getElementById(f.p(5).toString).selectFirst("a.wlx-chip-comments").attr(
+        row(doc, f.p(5)).selectFirst("a.wlx-chip-comments").attr(
           "title") === "2 comments: open the comments"
-        doc.getElementById(f.p(5).toString).selectFirst("a.wlx-chip-comments").attr("href") must endWith("#comments")
+        row(doc, f.p(5)).selectFirst("a.wlx-chip-comments").attr("href") must endWith("#comments")
         doc.select("#comments-report-scope a.active").text === "All rounds of the contest"
         doc.select("#comments-report-order .dropdown-toggle").text must contain("Latest comment first")
       }
@@ -244,9 +249,9 @@ class CommentsReportSpec extends AppDbSpec {
         val html = contentAsString(get(app, f.organizer, path(f, 0)))
         val doc = Jsoup.parse(html)
         doc.select("img[onerror]").size === 0
-        doc.getElementById(f.p(4).toString).select("b").size === 0
+        row(doc, f.p(4)).select("b").size === 0
         html must not(contain("<img src=x"))
-        val msg = doc.getElementById(f.p(4).toString).selectFirst(".msg")
+        val msg = row(doc, f.p(4)).selectFirst(".msg")
         msg.selectFirst(".wlx-comment-meta strong").text === EvilName
         msg.selectFirst(".wlx-comment-body").wholeText === EvilBody
         // a time that can't be read: none shown
@@ -261,7 +266,7 @@ class CommentsReportSpec extends AppDbSpec {
         // by the latest comment (by default): 7 (comment 4), then 5 (comment 1)
         rows(juror2) === f.ps(7, 5)
         // one juror's vote, not a tally: file 7 selected by juror 2
-        juror2.getElementById(f.p(7).toString).select(".wlx-comments-result .wlx-approvals").size === 0
+        row(juror2, f.p(7)).select(".wlx-comments-result .wlx-approvals").size === 0
         rows(page(app, f.organizer, path(f, 0, "?filter=selected&sort=file"))) === f.ps(1, 5, 7)
         // by the binary order (approvals, then rejections) when chosen
         rows(page(app, f.organizer, path(f, 0, "?filter=selected&sort=approvals"))) === f.ps(1, 7, 5)
@@ -342,7 +347,7 @@ class CommentsReportSpec extends AppDbSpec {
     def reportResults(doc: Document): Map[Long, (String, Seq[String])] =
       doc.select("article.wlx-comments-row").asScala.map { row =>
         val stars = row.selectFirst(".wlx-comments-result .rate-stars")
-        row.id.toLong -> (stars.text, stars.select("i.wlx-star").asScala.map(_.className).toSeq)
+        row.attr("data-page-id").toLong -> (stars.text, stars.select("i.wlx-star").asScala.map(_.className).toSeq)
       }.toMap
 
     /** The same of the by-rate view, the reference. */
@@ -500,7 +505,7 @@ class CommentsReportSpec extends AppDbSpec {
         val gone = 987654L
         sql"UPDATE comment SET round_id = $gone WHERE body = 'five, earlier' AND round_id = ${f.earlier.getId}".update()
         val doc = page(app, f.organizer, path(f, 0, "?scope=contest&sort=latest-comment"))
-        val five = doc.getElementById(f.p(5).toString).select(".msg").asScala
+        val five = row(doc, f.p(5)).select(".msg").asScala
         val large =
           Jsoup.parse(contentAsString(get(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/${f.p(5)}")))
         val csv =

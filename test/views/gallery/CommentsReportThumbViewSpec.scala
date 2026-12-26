@@ -12,6 +12,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppSpec
 
+import scala.jdk.CollectionConverters._
+
 /** The comments report's thumbnails: a video's is its still thumbnail with the ▶ mark, as in
   * the other lists, inside the row's thumbnail link (hidden from screen readers: the title's
   * link names the file), never a `<video>`. No database or Play app.
@@ -38,8 +40,8 @@ class CommentsReportThumbViewSpec extends AppSpec {
       val doc = Jsoup.parse(contentAsString(views.html.commentsReport(juror,
         RoundList(round, juror.getId, view = GalleryView.Comments), files, Pager(1, files.size), Nil, None,
         new RateDistribution(Map.empty), Map.empty, Map.empty, commentTotal = 0)))
-      val image = doc.selectFirst("article[id=401] a[aria-hidden=true]")
-      val video = doc.selectFirst("article[id=402] a[aria-hidden=true]")
+      val image = doc.selectFirst("article[data-page-id=401] a[aria-hidden=true]")
+      val video = doc.selectFirst("article[data-page-id=402] a[aria-hidden=true]")
       def thumb(link: Element) = {
         val imgs = link.select("img")
         (imgs.size must_== 1) and (imgs.first.hasAttr("alt") must beTrue) and (imgs.first.attr("alt") must_== "")
@@ -52,6 +54,20 @@ class CommentsReportThumbViewSpec extends AppSpec {
         (image.select(".wlx-video-mark").size must_== 0)
     }
 
+    "mark each row by its page id, no id equal to it, and name the last-viewed mark's label (file-anchor.js)" in {
+      val files = Seq(
+        file(405L, "File:Image 405.jpg", "https://upload.wikimedia.org/wikipedia/commons/a/ab/Image_405.jpg"),
+        file(406L, "File:Image 406.jpg", "https://upload.wikimedia.org/wikipedia/commons/a/ab/Image_406.jpg"))
+      val doc = Jsoup.parse(contentAsString(views.html.commentsReport(juror,
+        RoundList(round, juror.getId, view = GalleryView.Comments), files, Pager(1, files.size), Nil, None,
+        new RateDistribution(Map.empty), Map.empty, Map.empty, commentTotal = 0)))
+      val rows = doc.select("article.wlx-comments-row")
+      (rows.eachAttr("data-page-id").asScala.toSeq must_== Seq("405", "406")) and
+        (rows.eachAttr("data-file-anchor").asScala.toSeq must_== Seq("405", "406")) and
+        (doc.getElementById("405") must beNull) and (doc.getElementById("406") must beNull) and
+        (doc.selectFirst(".wlx-comments-report").attr("data-last-viewed-text") must_== "last.viewed") // the key: the stub messages
+    }
+
     "size the thumbnail as main.css shows it: 200 px beside the text, a phone's column at most 240 px high" in {
       val files =
         Seq(file(404L, "File:Image 404.jpg", "https://upload.wikimedia.org/wikipedia/commons/a/ab/Image_404.jpg"))
@@ -59,7 +75,7 @@ class CommentsReportThumbViewSpec extends AppSpec {
         RoundList(round, juror.getId, view = GalleryView.Comments), files, Pager(1, files.size), Nil, None,
         new RateDistribution(Map.empty), Map.empty, Map.empty, commentTotal = 0)))
       // 1920 x 1080: 200 x 112 beside the text, 426 x 240 above it on a phone
-      doc.selectFirst("article[id=404] img").attr("sizes") must_== "(max-width: 575.98px) 426px, 200px"
+      doc.selectFirst("article[data-page-id=404] img").attr("sizes") must_== "(max-width: 575.98px) 426px, 200px"
     }
 
     "load gallery-tiles.js, which greys a thumbnail that fails to load" in {

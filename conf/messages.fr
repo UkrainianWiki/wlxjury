@@ -132,6 +132,8 @@ full.resolution = Pleine résolution : <nobr>{0}</nobr>; {1} Mpx
 mpx = Mpx
 
 back.to.gallery = Retour à la galerie
+# the last-viewed mark on a list's file (file-anchor.js, data-last-viewed-text)
+last.viewed = Vu en dernier
 previous.image = Image précédente
 next.image = Image suivante
 large.file.info = Détails du fichier

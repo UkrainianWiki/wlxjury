@@ -44,7 +44,7 @@
             }
             @* in continuous loading: the skip link past the tiles, and after them the next files (tile-loader.js) *@
             @for(m <- more) {@snippets.tileSkip(m)}
-            <div class="wlx-tiles" id="gallery-tiles"@if(options.thumbs && list.showsVoteTimes) { data-vote-times="true"}>
+            <div class="wlx-tiles" id="gallery-tiles" data-last-viewed-text="@Messages("last.viewed")"@if(options.thumbs && list.showsVoteTimes) { data-vote-times="true"}>
             @snippets.binaryTiles(pageFiles, list, options, commentCounts)
             </div>
             @for(m <- more) {@snippets.tileMore(m)}

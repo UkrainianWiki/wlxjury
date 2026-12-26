@@ -44,7 +44,7 @@
    a file deleted on Commons marked, with its page there and a link to ask for its undeletion; a conflict of interest's
    person and role (coiFiles: built only for those who may see authors, GalleryController.contestFilesView) *@
 @tiles = {
-    <div class="wlx-tiles" id="contest-tiles">
+    <div class="wlx-tiles" id="contest-tiles" data-last-viewed-text="@Messages("last.viewed")">
     @for((file, index) <- files.view.zipWithIndex) {
         @snippets.galleryTile(views.TileFile.ofContest(file, view), index)(play.twirl.api.HtmlFormat.empty)
     }

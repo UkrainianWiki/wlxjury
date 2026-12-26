@@ -239,7 +239,8 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
           (b, status(res), v.select("[data-nav=gallery]").attr("href"), html.contains("evil.example"),
             html.contains("back="))
         }
-        (plain === files(r)) and
+        // the In tab's way back, at the file (file-anchor.js), the crafted back ignored
+        (plain === s"${files(r)}#file-${fx.p(1)}") and
           (seen.filterNot { case (_, code, back, evil, any) =>
             code == OK && back == plain && !evil && !any
           } must beEmpty)

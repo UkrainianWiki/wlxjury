@@ -7,7 +7,7 @@
    the round form's control links to (`?cut=N`, RoundList.cutAt) after file N, on a line of its own across the rows,
    scrolled to by file-anchor.js (#cut). `first`: the index of the first file among the tiles shown (a batch of
    continuous loading's, galleryByRateChunk), so that only a page's first tiles load their images at once *@
-<div class="wlx-tiles">
+<div class="wlx-tiles" data-last-viewed-text="@Messages("last.viewed")">
 @for((file, index) <- files.view.zipWithIndex) {
     @snippets.galleryTile(views.TileFile.ofRound(file, list), first + index)(snippets.tileRankLine(file, list, options, ranks.lift(index), criteria, commentCounts.getOrElse(file.pageId, 0)))
     @for((after, text) <- cut if after == index) {
