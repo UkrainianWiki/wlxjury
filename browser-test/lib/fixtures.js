@@ -108,10 +108,11 @@ const CANCELLED = /^(net::ERR_ABORTED|NS_BINDING_ABORTED|cancelled|Load request 
 // the navigation's request 125 ms before it to 15 ms after it). Firefox writes none for a request the page
 // leaves before any data, nor for a body the server cut short or garbled. Accepted after the test only for an
 // image the guard's route answered with the placeholder, on a page whose top frame began a navigation after the
-// image's latest request and no later than LEAVING_GRACE_MS after the line (its loads stop as the navigation
-// starts, so the navigation's request may come after the line; Diagnostics.checkImagesCut); else it is a console
-// error, as is one the page itself cut off (a script that drops or replaces an image while it loads).
-const LEAVING_GRACE_MS = 500;
+// image's latest request and within LEAVING_WINDOW_MS of the line, before or after it (its loads stop as the
+// navigation starts, so the navigation's request may come after the line; Diagnostics.checkImagesCut); else it
+// is a console error, as is one the page itself cut off (a script that drops or replaces an image while it loads,
+// also one the image cache served it after an earlier navigation).
+const LEAVING_WINDOW_MS = 500;
 const FIREFOX_IMAGE_CUT = /^\[JavaScript Error: "Image corrupt or truncated\." \{file: "([^"]+)" line: 0\}\]$/;
 
 export class Diagnostics {
@@ -149,10 +150,11 @@ export class Diagnostics {
 
   /** Firefox's cut-short images, after the test: each one a console error unless the image's latest request on
     * its page was answered with the placeholder and the page's top frame began a navigation after that request and
-    * at most LEAVING_GRACE_MS after the line (FIREFOX_IMAGE_CUT). */
+    * within LEAVING_WINDOW_MS of the line (FIREFOX_IMAGE_CUT). */
   checkImagesCut() {
     for (const { page, text, at, requested, navigations } of this.imagesCut) {
-      const left = requested !== undefined && navigations.some((t) => t > requested.at && t <= at + LEAVING_GRACE_MS);
+      const left = requested !== undefined
+        && navigations.some((t) => t > requested.at && Math.abs(t - at) <= LEAVING_WINDOW_MS);
       if (!(left && this.placeholders.has(requested.request))) this.add('console error', page, text);
     }
     this.imagesCut = [];

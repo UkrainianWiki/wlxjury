@@ -139,24 +139,51 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     await cut([first]);
     await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
     expect(reported()).toEqual(['Example']);
-    // the page left only after LEAVING_GRACE_MS (0.5 s): reported
+    // the page left only after LEAVING_WINDOW_MS (0.5 s): reported
     await cut([first]);
     await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
     await page.waitForTimeout(1000);
     await page.goto('/auth');
     expect(reported()).toEqual(['Example']);
+    // the page left well before the line, after the request (the image cache may serve the next document with no
+    // request): reported
+    const [early] = await load(['Early']);
+    await page.goto('/auth');
+    await page.waitForTimeout(1000);
+    await cut([early]);
+    await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
+    expect(reported()).toEqual(['Early']);
+    // the image asked for only after the navigation, by the next document, and cut there at once (within the
+    // window, but its page didn't leave it): reported
+    await page.goto('/auth');
+    await cut(await load(['Fresh']));
+    await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
+    expect(reported()).toEqual(['Fresh']);
     // the page left at once: the placeholder's accepted, the other image's reported
     await cut(await load(['Example_next', 'Own']));
     await expect.poll(() => diagnostics.imagesCut.length).toBe(2);
     await page.goto('/auth');
     expect(reported()).toEqual(['Own']);
-    // a URL the guard answered in this context, answered by another context's own route there: reported
+    // the latest request is the one checked: a URL the guard answered, then this test's own route on the next
+    // document (asked again, not from the image cache), cut there: reported
+    await load(['Latest']);
+    await page.route('**/a/ab/Latest.jpg/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG }));
+    await page.goto('/auth');
+    const askedAgain = page.waitForRequest((r) => r.url().includes('/Latest.jpg/'), { timeout: 5000 });
+    const [latest] = await load(['Latest']);
+    await askedAgain;
+    await cut([latest]);
+    await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
+    await page.goto('/auth');
+    expect(reported()).toEqual(['Latest']);
+    // a URL the guard answered in this context, answered by another context's own route there: reported, beside
+    // that context's own placeholder, accepted (the page left in time)
     await load(['Shared']);
     const other = await (await contextAs(null)).newPage();
     await other.route('**/a/ab/Shared.jpg/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG }));
     await other.goto('/auth');
-    await cut(await load(['Shared'], other), other);
-    await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
+    await cut(await load(['Shared', 'Other_placeholder'], other), other);
+    await expect.poll(() => diagnostics.imagesCut.length).toBe(2);
     await other.goto('/auth');
     expect(reported()).toEqual(['Shared']);
     expect(diagnostics.problems).toEqual([]);

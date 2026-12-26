@@ -2176,7 +2176,7 @@ reported as such). A test that opens a 403 or 404 page on purpose says so with
 Firefox's console line for a font download a navigation cancelled, its line for an image whose
 data stopped short ("Image corrupt or truncated"), checked after the test and accepted only for the
 guard's placeholder on a page whose top frame began a navigation after the image's latest request
-and at most 0.5 s after the line (`FIREFOX_IMAGE_CUT`: a test that leaves a gallery while thumbnails
+and within 0.5 s of the line, before or after it (`FIREFOX_IMAGE_CUT`: a test that leaves a gallery while thumbnails
 arrive; Firefox writes none for a body the server cut short or garbled), U22's page error in the
 two tests that leave a gallery by a POST, in Firefox only, and, in WebKit only, what it reports of
 the report-only policy that isn't the page's: each `<select>`'s own inner styles as a style
