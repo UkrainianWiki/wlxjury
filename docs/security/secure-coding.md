@@ -794,7 +794,12 @@ pool, a fill's too, so `wlxjury.thumbs.decoders` bounds them together. A downloa
 most `wlxjury.thumbs.download-max-bytes` (`readInFull`'s `withSizeLimit`), and the file itself is not
 asked for where the database's size of it is larger. A refused download is not asked for again until
 the file is evicted or the server restarts; the proxy then redirects to Wikimedia, as after any failed
-fetch. Native memory is not bounded by the heap: a progressive JPEG's coefficients, about 66 MB a
+fetch. The database's size of a file is not trusted for memory: a file replaced on Commons may decode
+narrower and taller than it says. The decoded size is used: no size is scaled wider than the image as it
+decoded (the widths wider are not cached; a request for one is answered at the image's own width, not
+cached), and no scaled image has more than `MaxDecodePixels` (4 bytes a pixel, so `MaxDecodeBytes`):
+`scale` refuses any other target, the bound `decodeTaskBytes` relies on. A fatal error in a decode fails
+its request or its fill's image (`onDecodePool`), never leaving a fill, and the fill lane, waiting. Native memory is not bounded by the heap: a progressive JPEG's coefficients, about 66 MB a
 decode at the limit.
 
 **Example.** `PasswordHasher` (at most `bcrypt.maxConcurrent` hash computations at once; a

@@ -2,7 +2,7 @@ package services
 package images
 
 import org.apache.pekko.http.scaladsl.Http
-import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse}
+import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, ResponseEntity}
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import org.intracer.wmua.Image
@@ -14,7 +14,7 @@ import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
 import java.nio.file.Files
 import java.nio.{ByteBuffer, ByteOrder}
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
 import java.util.zip.{CRC32, Deflater}
 import java.util.{Arrays, Base64}
 import javax.imageio.ImageIO
@@ -155,15 +155,30 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
     /** A local server in Wikimedia's place whose every answer is a body that never ends, 64 KiB every 10 ms; the bytes
       * it has sent.
       */
-    def withEndlessBody[T](body: (Int, AtomicLong, ConcurrentLinkedQueue[String]) => T): T = {
+    def withEndlessBody[T](body: (Int, AtomicLong, ConcurrentLinkedQueue[String]) => T): T =
+      withBody(counted =>
+        HttpEntity.Chunked.fromData(ContentTypes.`application/octet-stream`,
+          // 6.4 MB a second: what the server has sent is what the client read, and the little its socket took
+          counted(Source.repeat(chunk64k).throttle(1, 10.millis))))(body)
+
+    /** A local server in Wikimedia's place whose every answer is a body that declares 4 MiB (its `Content-Length`),
+      * sent 64 KiB every 100 ms; the bytes it has sent.
+      */
+    def withDeclaredBody[T](body: (Int, AtomicLong, ConcurrentLinkedQueue[String]) => T): T =
+      withBody(counted =>
+        HttpEntity.Default(ContentTypes.`application/octet-stream`, 4L * 1024 * 1024,
+          counted(Source.repeat(chunk64k).take(64).throttle(1, 100.millis))))(body)
+
+    lazy val chunk64k = ByteString(new Array[Byte](64 * 1024))
+
+    /** A local server in Wikimedia's place whose every answer is `entity`, its data counted as it is sent. */
+    def withBody[T](entity: (Source[ByteString, Any] => Source[ByteString, Any]) => ResponseEntity)(
+        body: (Int, AtomicLong, ConcurrentLinkedQueue[String]) => T): T = {
       val (sent, paths) = (new AtomicLong, new ConcurrentLinkedQueue[String]())
-      val chunk = ByteString(new Array[Byte](64 * 1024))
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
           paths.add(req.uri.path.toString)
-          HttpResponse(entity = HttpEntity.Chunked.fromData(ContentTypes.`application/octet-stream`,
-            // 6.4 MB a second: what the server has sent is what the client read, and the little its socket took
-            Source.repeat(chunk).throttle(1, 10.millis).map { c => sent.addAndGet(c.size.toLong); c }))
+          HttpResponse(entity = entity(_.map { c => sent.addAndGet(c.size.toLong); c }))
         },
         5.seconds
       )
@@ -435,7 +450,7 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
       withEndlessBody { (port, sent, paths) =>
         val svc = withSettings(mkTempDir(), port, "download-max-bytes" -> "1 MiB")
         val results = Seq(400, 400).map(px => Try(Await.result(svc.fetchAndCacheAll(image, px), 30.seconds)))
-        // the client stops reading at 1 MiB (Pekko's own bound, `max-to-strict-bytes`, is 8 MiB here, 50 MiB in
+        // the client stops reading at 1 MiB (Pekko's own bound, `max-to-strict-bytes`, is 50 MiB, here as in
         // production)
         forall(results)(_ must beFailedTry) and (results.head.failed.toOption must beSome(
           beAnInstanceOf[TooManyBytes])) and
@@ -507,6 +522,103 @@ class LocalImageCacheWidthsSpec extends Specification with LocalImageCacheFixtur
         val seen = threads.asScala.toSeq
         (seen.map(_.takeWhile(_ != ' ')).distinct must containTheSameElementsAs(Seq("download", "cached"))) and
           forall(seen)(_.dropWhile(_ != ' ').trim must startWith(LocalImageCacheService.DecodeThreadPrefix))
+      }
+    }
+
+    "refuse a body whose Content-Length is over download-max-bytes before reading it, and not ask for it again" in {
+      val image = commons("Declared", 400, 300)
+      withDeclaredBody { (port, sent, paths) =>
+        val svc = withSettings(mkTempDir(), port, "download-max-bytes" -> "1 MiB")
+        val results = Seq(400, 400).map(px => Try(Await.result(svc.fetchAndCacheAll(image, px), 30.seconds)))
+        // read, it would take 1.6 s to reach 1 MiB; refused by its length, it has sent little more than its first chunk
+        (results.head.failed.toOption must beSome(beAnInstanceOf[TooManyBytes])) and
+          (results(1) must beFailedTry) and (sent.get must be_<(512L * 1024)) and (paths.size === 1)
+      }
+    }
+
+    "never scale a file wider than it decodes, though the database says it is wider (a file replaced on Commons by a tall one)" in {
+      // the database's 960 × 720; the file now 100 × 2000: scaled to 960 by the database's width, 960 × 19,200
+      val image = commons("Replaced", 960, 720, "png")
+      val own = LocalImageCacheService.ownWidth(image)
+      withFile(png(100, 2000, noise = true)) { (port, _) =>
+        // larger than the cap: decoded and cached as a JPEG at its own width
+        val svc = withCap(mkTempDir(), port, "64 KiB")
+        // the file itself at its own width, and 250 scaled from Wikimedia's 330 (whose answer here is the file too)
+        val answers = (own.toSeq :+ 250).map(px => Try(Await.result(svc.fetchAndCacheAll(image, px), 30.seconds)))
+        val sizes = answers.map(_.toOption.flatMap(a => Option(ImageIO.read(new ByteArrayInputStream(a))))
+          .map(i => (i.getWidth, i.getHeight)))
+        // a fill of 60 and 250 from Wikimedia's 250: 60 cached, not 250
+        val filled = Await.result(svc.fill(Seq(image), _ => Seq(60, 250), "spec").done, 30.seconds)
+        (own must beSome(960)) and (sizes === Seq(Some((100, 2000)), Some((100, 2000)))) and
+          (svc.fileIfCached(image, 960) must beNone) and (svc.fileIfCached(image, 250) must beNone) and
+          (filled.failed === 0) and (svc.fileIfCached(image, 60) must beSome)
+      }
+    }
+
+    "refuse to scale wider than the source or to more pixels than it decodes, the cascade's targets too" in {
+      val svc = mkService(mkTempDir())
+      val narrow = new BufferedImage(100, 2000, BufferedImage.TYPE_BYTE_GRAY)
+      // 12 million pixels, more than 3840 × 2880, at 1 bit each
+      val large = new BufferedImage(4000, 3000, BufferedImage.TYPE_BYTE_BINARY)
+      // 960: 960 × 19,200, more pixels than it decodes too; 200: 200 × 4000, few pixels, but wider than the source
+      (svc.scale(narrow, 960) must throwA[RefusedImage]) and (svc.scale(narrow, 200) must throwA[RefusedImage]) and
+        (svc.cascadeScale(narrow, Seq(960, 100)) must throwA[RefusedImage]) and
+        (svc.scale(large, 4000) must throwA[RefusedImage]) and
+        (svc.scale(narrow, 50).getHeight === 1000) and (svc.scale(large, 2000).getHeight === 1500)
+    }
+
+    "end a fill whose decode throws a fatal error, a download's and a cached file's, so that the fills after it run" in {
+      val image = commons("Fatal", 800, 600)
+      withFile(jpegBytes(500, 375)) { (port, _) =>
+        val (failDownload, failRead) = (new AtomicBoolean(true), new AtomicBoolean(true))
+        def fatal = new LinkageError("the spec's fatal error")
+        val svc = new LocalImageCacheService(mkConfig(mkTempDir(), maxAttempts = 1, serverPort = Some(port)), system) {
+          override private[services] def decodeBytes(bytes: Array[Byte]): BufferedImage =
+            if (failDownload.getAndSet(false)) throw fatal else super.decodeBytes(bytes)
+          override private[services] def readImage(file: File): BufferedImage =
+            if (failRead.getAndSet(false)) throw fatal else super.readImage(file)
+        }
+        Await.result(svc.unusedSizesCleanedUp, 30.seconds)
+        // pending for ever, a fill would time out here, and every fill after it wait for the lane
+        def fill(widths: Seq[Int]) = Await.result(svc.fill(Seq(image), _ => widths, "spec").done, 30.seconds)
+        // the download's decode throws, then the next fill downloads 500; the cached 500's read throws, then 250
+        val counts = Seq(Seq(500), Seq(500), Seq(250), Seq(250)).map(fill)
+        (counts.map(_.failed) === Seq(1, 0, 1, 0)) and (svc.fileIfCached(image, 500) must beSome) and
+          (svc.fileIfCached(image, 250) must beSome)
+      }
+    }
+
+    "write a fill's size that is its source in the task that decoded it, not queued behind the pool's other tasks" in {
+      val (image, other) = (commons("Held", 800, 600), commons("Other", 800, 600))
+      withFile(jpegBytes(500, 375)) { (port, _) =>
+        val events = new ConcurrentLinkedQueue[String]()
+        val armed = new AtomicBoolean(false)
+        @volatile var queued: Future[Option[Array[Byte]]] = Future.successful(None)
+        val config = Configuration("wlxjury.thumbs.decoders" -> 1)
+          .withFallback(mkConfig(mkTempDir(), maxAttempts = 1, serverPort = Some(port)))
+        val svc = new LocalImageCacheService(config, system) {
+          override private[services] def decodeBytes(bytes: Array[Byte]): BufferedImage = {
+            // the one decoder busy with this task: another task, a cached file's scaling, queues behind it
+            if (armed.getAndSet(false)) queued = scaledFromDisk(other, 250)
+            super.decodeBytes(bytes)
+          }
+          override private[services] def readImage(file: File): BufferedImage = {
+            events.add(s"read ${file.getName}")
+            super.readImage(file)
+          }
+          override private[services] def writing(file: File): Unit = events.add(s"write ${file.getName}"): Unit
+        }
+        Await.result(svc.unusedSizesCleanedUp, 30.seconds)
+        Await.result(svc.fill(Seq(other), _ => Seq(500), "spec").done, 30.seconds)
+        armed.set(true)
+        // Wikimedia's 500 of it, decoded, is the source; 500 is that image itself, 330 scaled from it
+        Await.result(svc.fill(Seq(image), _ => Seq(330, 500), "spec").done, 30.seconds)
+        Await.result(queued, 30.seconds)
+        val seen = events.asScala.toSeq
+        def at(event: String) = seen.indexOf(event)
+        (at("read 500px-Other.jpg") must be_>=(0)) and (at("write 500px-Held.jpg") must be_>=(0)) and
+          (at("write 500px-Held.jpg") must be_<(at("read 500px-Other.jpg"))) and
+          (at("write 330px-Held.jpg") must be_>(at("read 500px-Other.jpg")))
       }
     }
   }

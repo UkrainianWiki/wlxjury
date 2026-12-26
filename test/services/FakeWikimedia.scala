@@ -12,8 +12,8 @@ import play.api.Configuration
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.{ConcurrentHashMap, ConcurrentLinkedQueue}
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future, Promise, blocking}
@@ -33,11 +33,21 @@ trait FakeWikimedia {
   implicit lazy val system: ActorSystem = ActorSystem(getClass.getSimpleName)
   implicit lazy val ec: ExecutionContext = system.dispatcher
 
-  private lazy val jpeg: Array[Byte] = {
+  private def jpegOf(w: Int, h: Int): Array[Byte] = {
     val out = new ByteArrayOutputStream()
-    ImageIO.write(new BufferedImage(800, 600, BufferedImage.TYPE_INT_RGB), "JPEG", out)
+    ImageIO.write(new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB), "JPEG", out)
     out.toByteArray
   }
+
+  private lazy val jpeg: Array[Byte] = jpegOf(800, 600)
+
+  private val thumbnails = new ConcurrentHashMap[Int, Array[Byte]]()
+
+  /** What Wikimedia answers at `path`: a thumbnail at its width (4:3), as the real one does (the cache scales nothing
+    * wider than what it decodes); an original 800 × 600.
+    */
+  private def image(path: String): Array[Byte] =
+    FakeWikimedia.thumbnailWidth(path).fold(jpeg)(w => thumbnails.computeIfAbsent(w, _ => jpegOf(w, w * 3 / 4)))
 
   private lazy val wikimedia = Await.result(
     Http().newServerAt("127.0.0.1", 0).bindSync { request =>
@@ -45,11 +55,11 @@ trait FakeWikimedia {
       wikimediaRequests.add(path)
       if (FakeWikimedia.refused(path)) HttpResponse(StatusCodes.BadRequest)
       else if (path.contains("New_") || (path.contains("Reuploaded_") && path.contains("/thumb/")))
-        HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, jpeg))
+        HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, image(path)))
       else if (path.contains("Error_")) HttpResponse(StatusCodes.InternalServerError)
       else if (path.contains("Busy_")) HttpResponse(StatusCodes.TooManyRequests, List(RawHeader("Retry-After", "1")))
       else if (path.contains("Shrunk_") && FakeWikimedia.thumbnailWidth(path).exists(_ <= 250))
-        HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, jpeg))
+        HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, image(path)))
       else HttpResponse(StatusCodes.NotFound)
     },
     5.seconds

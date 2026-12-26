@@ -64,7 +64,7 @@ class AppModule(environment: Environment, configuration: Configuration)
 
     // an invalid wlxjury.thumbs.* setting of the download gate, the decode pool or the downloads (fetches, miss-wait,
     // miss-queue, decoders, rate-per-second, max-attempts, own-file-max-bytes,
-    // download-max-bytes) fails the start, not the first thumbnail (the cache reads
+    // download-max-bytes, no larger than pekko.http.parsing.max-to-strict-bytes, parallelism) fails the start, not the first thumbnail (the cache reads
     // the same settings again)
     LocalImageCacheService.Limits.from(configuration)
 
