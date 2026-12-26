@@ -272,7 +272,7 @@ class VoteRatingGuardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val before = notice(gallery(app, c, juror, round, juror))
         DB.localTx { implicit s =>
           sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate)
-                VALUES (${rows(round, juror).head.getId}, ${criteria(2).head}, 3)""".update(): Unit
+                VALUES (${rows(round, juror, s).head.getId}, ${criteria(2).head}, 3)""".update(): Unit
         }
         (before must beSome) and (rows(round, juror).map(_.rate).toSet === Set(0)) and
           (notice(gallery(app, c, juror, round, juror)) must beNone)
@@ -286,7 +286,7 @@ class VoteRatingGuardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val round = change(c, roundIn(c, Phase.Open), Rated5)
         val before = notice(gallery(app, c, juror, round, juror))
         DB.localTx { implicit s =>
-          val id = rows(round, juror).head.getId
+          val id = rows(round, juror, s).head.getId
           sql"INSERT INTO vote_aside SELECT * FROM vote WHERE id = $id".update()
           sql"UPDATE vote_aside SET rate = 3 WHERE id = $id".update()
           sql"DELETE FROM vote WHERE id = $id".update(): Unit

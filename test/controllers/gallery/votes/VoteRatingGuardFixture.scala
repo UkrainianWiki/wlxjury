@@ -37,8 +37,13 @@ private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtu
 
   def stored(r: Round): Round = Round.findById(r.getId).get
 
-  def rows(r: Round, juror: User): Seq[Vote] =
-    VoteJdbc.byRound(r.getId).filter(_.juryId == juror.getId)
+  def rows(r: Round, juror: User): Seq[Vote] = rows(r, juror, s)
+
+  /** [[rows]] on `session`: a caller's own transaction's, so that a read inside it takes no second connection of the
+    * pool.
+    */
+  def rows(r: Round, juror: User, session: DBSession): Seq[Vote] =
+    VoteJdbc.byRound(r.getId)(session).filter(_.juryId == juror.getId)
 
   def rateOf(r: Round, juror: User, pageId: Long): Option[Int] =
     VoteJdbc.findBy(pageId, juror.getId, r.getId).map(_.rate)
