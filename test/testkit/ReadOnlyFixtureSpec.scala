@@ -52,8 +52,11 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
     */
   private val alone = this.isInstanceOf[SerialGroup]
 
+  /** Whether the JVM runs one spec at a time ([[ReadOnlyFixtureSpec.oneInFlight]]); a probe of the base sets it. */
+  protected def oneSpecInFlight: Boolean = ReadOnlyFixtureSpec.oneInFlight
+
   /** Whether the write check reads the whole server's state: alone, or when the JVM runs one spec at a time. */
-  private def whole = alone || ReadOnlyFixtureSpec.oneInFlight
+  private def whole = alone || oneSpecInFlight
 
   private val check = new WriteCheck(() => setUp(), () => if (whole) None else keys)
 
@@ -171,6 +174,7 @@ final class WriteCheck(rebuild: () => Option[Throwable], scope: () => Option[Fix
     */
   private def resetScoped(k: FixtureRows.Keys): Unit = {
     @tailrec def take(left: Int, last: DbWrites.State): Unit = {
+      // the counters before the state: a commit between the two then moves them past the baseline, opening the gate
       val c = DbWrites.counters()
       val s = DbWrites.state(scope = Some(k))
       if (s == last) { base = s; counters = c }

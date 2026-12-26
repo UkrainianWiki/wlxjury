@@ -547,19 +547,23 @@ error, with the build's own exception. A spec that mixes reads and writes splits
 `<Name>ReadSpec` with the examples that only read on the common fixture, the rest in `<Name>Spec`
 (an `AppDbSpec`).
 - **Scoped beside other specs** (the maintainer's `write-check-scope`, 2026-12-26): when the JVM runs more than one
-  spec at a time and the spec is not in the serial group, the check below reads only the fixture's rows (`FixtureRows.sums`:
-  each table's count and MD5 sum of the rows its keys reach, `FixtureRows.Predicates`; a table of the schema in
-  neither `Predicates` nor `Unscoped` fails the read) and their definitions, and no other connection's
-  transactions; a build again first deletes the old fixture's rows (`FixtureRows.remove`, checked empty after). One
-  spec at a time (CI, a recycled run) or in the group, it is the whole server's, below, and the build fails if it
-  made a row its roots don't reach (`FixtureRows.requireComplete`: rows above each table's id before the build, or
-  rows added, that are not the fixture's). What the scoped check misses, `WriteCheckScopeSpec`'s table: a write to
-  another contest's rows, to a row of no fixture's key (an account of no contest, a file of none, a category, a job
-  or a change log row of another contest, a criterion), to the unscoped tables (`legacy_password_retirement`,
-  `session_upgrade_window`), and a transaction left open; the whole server's check on CI sees each. So an example
-  reads only its fixture's rows (never root's list of every contest, a count over a whole table: the reviewers check
-  it, as only a mapper's `findAll()` is the guard's, §2.7), and a fixture's roots name every contest it makes and every
-  account of none (CI's completeness check fails the build otherwise).
+  spec at a time and the spec is not in the serial group, the check below reads only the fixture's rows
+  (`FixtureRows.sums`: each table's count and MD5 sum of the rows its keys reach, `FixtureRows.Predicates`; a table of
+  the schema in neither `Predicates` nor `Unscoped` fails the read) and their definitions, and no other connection's
+  transactions; a build again first deletes the old fixture's rows by its keys now and at its baseline
+  (`FixtureRows.remove`, checked empty after). One spec at a time or in the group, it is the whole server's, below,
+  and the build fails if it made a row its roots don't reach (`FixtureRows.requireComplete`: rows at or above each
+  table's next id before the build that are not the fixture's; in a table without generated ids, the rows added less
+  the fixture's, a net count, so a row of an earlier spec's its keys already reached can hide one they miss). One spec
+  at a time is CI's default run (`sbt test` and coverage, one spec in flight) and a recycled run; a dispatched CI run
+  with `specs_in_flight` above 1 gets the scoped check. What the scoped check misses, `WriteCheckScopeSpec`'s table: a
+  write to another contest's rows, to a row of no fixture's key (an account of no contest, a file of none, a category,
+  a job or a change log row of another contest, a criterion or a series that no fixture's round uses and no fixture's
+  account made), to the unscoped tables (`legacy_password_retirement`, `session_upgrade_window`), and a transaction
+  left open; CI's default run sees each. So an example reads only its fixture's rows (never root's list of every
+  contest, a count over a whole table: the reviewers check it, as only a mapper's `findAll()` is the guard's, §2.7),
+  and a fixture's roots name every contest it makes and every account of none (CI's completeness check fails the build
+  otherwise).
 - **The write check** (`testkit.WriteCheck`, before and after every example, on a connection of
   its own as root, `testkit.DbWrites`): the database's state against its baseline after the
   build. The state is every table's checksum (`CHECKSUM TABLE`; for `job` and `round_image`, whose

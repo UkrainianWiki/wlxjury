@@ -3,6 +3,7 @@ package testkit
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
 import org.specs2.execute.Result
+import play.api.Application
 import scalikejdbc._
 import testkit.TestData._
 
@@ -186,4 +187,59 @@ class WriteCheckScopeSpec extends DbSpec with SerialGroup {
           havePairs("contest_jury" -> 1L, "round" -> 1L, "vote" -> 1L, "round_user" -> 1L, "users" -> 1L))
     }
   }
+
+  /** A probe of the base, one spec in flight or not as given, whose build makes a contest it names, the contest's
+    * juror and what `more` makes, its roots the contest alone.
+    */
+  private def probe(alone: Boolean, more: () => Unit = () => ()): ReadOnlyFixtureProbe[(Long, Long)] =
+    new ReadOnlyFixtureProbe[(Long, Long)] {
+      override protected def oneSpecInFlight: Boolean = alone
+      override protected def buildFixture(app: Application): (Long, Long) = {
+        val c = createContest()
+        val juror = createUser("Juror", "jury", c.id)
+        more()
+        (c.getId, juror.getId)
+      }
+      override protected def fixtureRows(f: (Long, Long)): FixtureRows.Roots = FixtureRows.Roots(contests = Set(f._1))
+    }
+
+  private def accounts(id: Long): Option[Long] =
+    sql"SELECT COUNT(*) FROM users WHERE id = $id".map(_.long(1)).single.apply()
+
+  "a ReadOnlyFixtureSpec's build" should {
+
+    "fail, one spec in flight, when it made rows its roots don't reach: each table named with its count" in {
+      val p = probe(alone = true, () => { createContest("WLE"); createUser("Nobody", "jury", None); () })
+      p.beforeAll()
+      val result = p.example(ok)
+      (result.isError must beTrue) and (result.message must contain("rows its roots don't reach")) and
+        (result.message must endWith("contest_jury: 1, users: 1"))
+    }
+
+    "pass, one spec in flight, when its roots reach every row it made" in {
+      val p = probe(alone = true)
+      p.beforeAll()
+      p.example(ok).isSuccess must beTrue
+    }
+
+    "read the whole server one spec in flight, and the fixture's rows beside others" in {
+      val other = createContest("WLE")
+      def renamed(alone: Boolean) = {
+        val p = probe(alone)
+        p.beforeAll()
+        p.example { sql"UPDATE contest_jury SET name = CONCAT(name, '+') WHERE id = ${other.getId}".update.apply(); ok }
+      }
+      (renamed(alone = true).isFailure must beTrue) and (renamed(alone = false).isSuccess must beTrue)
+    }
+
+    "built again after a write, remove the old build's rows by its baseline's keys, an account cut off them too" in {
+      val p = probe(alone = false)
+      p.beforeAll()
+      val (_, juror) = p.current
+      // the juror's membership deleted: a write, so the fixture is built again, and the juror no longer reached
+      val result = p.example { sql"DELETE FROM user_contest WHERE user_id = $juror".update.apply(); ok }
+      (result.isFailure must beTrue) and (p.current._2 must not(beEqualTo(juror))) and (accounts(juror) must beSome(0L))
+    }
+  }
+
 }

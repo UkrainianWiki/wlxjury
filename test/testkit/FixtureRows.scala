@@ -5,9 +5,9 @@ import org.intracer.wmua.Criterion
 /** A [[ReadOnlyFixtureSpec]]'s own rows (testing practices §2.1b): what its write check reads beside other specs, and
   * what its build again removes, instead of every table's rows. The spec names the roots ([[Roots]]: its contests, and
   * the accounts that are a member of none, as root); the rest follows from them in the database ([[keys]]): the
-  * contests' rounds, members, files, series, categories, monuments, votes, sources and criteria. Each table is read
-  * by its keys ([[Predicates]]), or not at all ([[Unscoped]]): a table the schema has that is in neither fails the
-  * read, so a new table is a decision.
+  * contests' rounds, members, files, series, categories, monuments (by their contest), votes, sources and criteria.
+  * Each table is read by its keys ([[Predicates]]), or not at all ([[Unscoped]]): a table the schema has that is in
+  * neither fails the read, so a new table is a decision.
   *
   * What a scoped read cannot see: a row of no fixture's key written in an example (a new account that is a member of
   * nothing, a file of no fixture's round, a category, a job or a change log row of no fixture's contest or account),
@@ -29,11 +29,10 @@ object FixtureRows {
 
   /** The fixture's keys, as the database has them: the [[Roots]] and what follows from them. */
   final case class Keys(contests: Set[Long], rounds: Set[Long], accounts: Set[Long], pageIds: Set[Long],
-      series: Set[Long], categories: Set[Long], monuments: Set[String], votes: Set[Long], sources: Set[Long],
-      criteria: Set[Long]) {
+      series: Set[Long], categories: Set[Long], votes: Set[Long], sources: Set[Long], criteria: Set[Long]) {
     def ++(o: Keys): Keys = Keys(contests ++ o.contests, rounds ++ o.rounds, accounts ++ o.accounts,
-      pageIds ++ o.pageIds, series ++ o.series, categories ++ o.categories, monuments ++ o.monuments,
-      votes ++ o.votes, sources ++ o.sources, criteria ++ o.criteria)
+      pageIds ++ o.pageIds, series ++ o.series, categories ++ o.categories, votes ++ o.votes, sources ++ o.sources,
+      criteria ++ o.criteria)
   }
 
   private def in(ids: Set[Long]): String =
@@ -71,17 +70,12 @@ object FixtureRows {
     val u = in(accounts)
     val series = contestSeries ++ longs(s"SELECT id FROM series WHERE created_by IN $u")
     val categories = contestCategories ++ longs(s"SELECT category_id FROM category_members WHERE page_id IN $p")
-    val monuments = DbWrites.rows(
-      s"""SELECT monument_id FROM images WHERE page_id IN $p AND monument_id IS NOT NULL
-         |UNION SELECT monument_id FROM round_image WHERE round_id IN $r AND monument_id IS NOT NULL""".stripMargin
-    )(
-      _.getString(1)).toSet
     val votes = longs(s"SELECT id FROM vote WHERE round_id IN $r") ++
       longs(s"SELECT id FROM vote_aside WHERE round_id IN $r")
     // the shipped criteria are every contest's: never the fixture's own
     val criteria = (longs(s"SELECT criterion_id FROM round_criterion WHERE round_id IN $r") ++
       longs(s"SELECT id FROM criterion WHERE created_by IN $u")).filter(_ > Criterion.Shipped.size)
-    Keys(contests, rounds, accounts, pageIds, series, categories, monuments, votes, sources, criteria)
+    Keys(contests, rounds, accounts, pageIds, series, categories, votes, sources, criteria)
   }
 
   /** Each table's rows of the fixture, by its keys: a `WHERE` condition. */
@@ -109,12 +103,13 @@ object FixtureRows {
       "criteria" -> (k => s"round IN ${r(k)} OR contest IN ${c(k)}"),
       "criteria_rate" -> (k => s"vote_id IN ${in(k.votes)}"),
       "criteria_rate_orphan" -> (k => s"vote_id IN ${in(k.votes)}"),
-      "criterion" -> (k => s"id IN ${in(k.criteria)}"),
+      "criterion" -> (k => s"id IN ${in(k.criteria)} OR created_by IN ${u(k)}"),
       "images" -> (k => s"page_id IN ${p(k)} OR contest IN ${c(k)}"),
       "image_renames" -> (k => s"page_id IN ${p(k)}"),
       "job" -> (k => s"contest_id IN ${c(k)} OR created_by IN ${u(k)}"),
       "legacy_password_retired" -> (k => s"user_id IN ${u(k)}"),
-      "monument" -> (k => s"id IN ${inText(k.monuments)} OR contest IN ${c(k)}"),
+      // by its contest alone: a file names monuments of the lists (phaseContest's `80-361-000n`), not the fixture's
+      "monument" -> (k => s"contest IN ${c(k)}"),
       "round" -> (k => s"id IN ${r(k)} OR contest_id IN ${c(k)}"),
       "round_criterion" -> (k => s"round_id IN ${r(k)}"),
       "round_image" -> ofRound,
@@ -125,7 +120,7 @@ object FixtureRows {
       "round_source_input" -> (k => s"source_id IN ${in(k.sources)}"),
       "round_user" -> (k => s"round_id IN ${r(k)} OR user_id IN ${u(k)}"),
       "screen_profile" -> (k => s"user_id IN ${u(k)}"),
-      "series" -> (k => s"id IN ${in(k.series)}"),
+      "series" -> (k => s"id IN ${in(k.series)} OR created_by IN ${u(k)}"),
       "series_admin" -> (k => s"series_id IN ${in(k.series)} OR user_id IN ${u(k)}"),
       "user_contest" -> (k => s"contest_id IN ${c(k)} OR user_id IN ${u(k)}"),
       "user_identity" -> (k => s"user_id IN ${u(k)}"),
@@ -220,7 +215,9 @@ object FixtureRows {
 
   /** The rows a build made outside its keys, table by table: in a table with generated ids those at or above the id
     * it had next before the build that are not the fixture's; in another, the rows the build added less the
-    * fixture's. Exact only when nothing else wrote beside the build (one spec in flight).
+    * fixture's. Exact only when nothing else wrote beside the build (one spec in flight), and in a table without
+    * generated ids only a net count: a row of an earlier spec's that the fixture's keys already reached (a file of a
+    * page id the fixture reuses) counts as the fixture's, and can hide a row the roots miss.
     */
   def outside(before: Census, k: Keys): Map[String, Long] = {
     val after = census()
