@@ -20,6 +20,10 @@ Nothing merged to master after the 26.12.2 build yet.
 
 Hotfix of `26.12.2.1`, no migration.
 
+**Security**
+
+- Sign-in and forms: the page to come back to is always a page of this site (#647).
+
 ### 26.12.2.1 (2026-12-19)
 
 Hotfix of `26.12.2`, no migration.
