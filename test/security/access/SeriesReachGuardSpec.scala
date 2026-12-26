@@ -41,8 +41,9 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundQuorumController.scala" -> (1,
       "a round's jurors per file: its POST (Secured.administersRound " +
         "decides)"),
-    "app/controllers/RoundReviewController.scala" -> (7,
-      "round review (Matching files, its place menu and large view); " +
+    "app/controllers/RoundReviewController.scala" -> (9,
+      "round review (Matching files, its batches of continuous loading, its list at a file, its place menu and large " +
+        "view); " +
         "\"Jurors and voting\" and its texts' and rating's saves (Secured.administersRound decides)"),
     "app/controllers/RetiredRoundPages.scala" -> (10,
       "the retired addresses of a round's pages, each a redirect with " +
@@ -66,8 +67,9 @@ class SeriesReachGuardSpec extends Specification {
         "the switch back's POST (as the image cache)"),
     "app/controllers/CriteriaController.scala" -> (2,
       "the criteria catalogue (404 while criteria are turned off: CriteriaSwitch)"),
-    "app/controllers/GalleryController.scala" -> (9,
-      "galleries, their batches of continuous loading, and contest files (votes stay VotePermission)"),
+    "app/controllers/GalleryController.scala" -> (11,
+      "galleries, their batches of continuous loading, and contest files, their batches and their list at a file " +
+        "(votes stay VotePermission)"),
     "app/controllers/LargeViewController.scala" -> (2, "the large view (votes stay VotePermission)"),
     "app/controllers/MonumentController.scala" -> (2, "monuments (galleries)"),
     "app/controllers/ImageDiscussionController.scala" -> (1, "comments (an Organizer comments)"),

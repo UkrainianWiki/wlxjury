@@ -35,6 +35,13 @@ object Pager {
   /** The page of the item at `position` (0-based). */
   def pageOf(position: Int, pageSize: Int = pageSize): Int = position / pageSize + 1
 
+  /** The index of page `page`'s first item at `pageSize` to a page where the list's count is not read (a batch of
+    * continuous loading): computed in Long and capped ([[RoundList.MaxOffset]]), so that a page number from the URL
+    * past any list's end (`/page/200000000/tiles?n=15`) reads no item, not a negative or wrapped offset.
+    */
+  def offsetOf(page: Int, pageSize: Int): Int =
+    math.min(math.max(0L, (page - 1).toLong * pageSize), RoundList.MaxOffset.toLong).toInt
+
   /** A page number no list has, which [[urlTemplate]] replaces. */
   private val NoPage = 987654321
 

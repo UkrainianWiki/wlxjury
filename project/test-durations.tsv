@@ -96,6 +96,7 @@
 0.9	controllers.contest.series.SeriesAdminAuthorizationSpec
 1.4	controllers.contest.series.SeriesAssignSpec
 0.3	controllers.contest.series.SeriesControllerSpec
+2.0	controllers.gallery.FilesChunkSpec
 5.0	controllers.gallery.GalleryChunkSpec
 0.8	controllers.gallery.GalleryOrderSpec
 1.7	controllers.gallery.GalleryRegionsSpec
