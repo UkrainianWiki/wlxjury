@@ -379,5 +379,43 @@ class FilesChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           (User.findById(c.root.getId) === before)
       }
     }
+
+    // the review of #640: root has no membership to switch into, so the example above would pass with a switching
+    // builder too; an admin of both contests whose session is in the other one, asking as a navigation (no script
+    // header), is switched by any page builder (Secured.isPageRequest), never by a batch
+    "switch no contest for a member of two contests whose session is in the other one, also asked as a navigation" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val r = roundIn(c, Phase.Ready)
+        val elsewhere = phaseContest(name = "WLE")
+        UserContestJdbc.createMembership(c.admin.getId, elsewhere.id, User.ADMIN_ROLE)
+        val results = Seq(s"/contest/${c.id}/files/tiles?page=2&n=10", s"/admin/rounds/${r.getId}/files/tiles?page=2")
+          .map(path => get(app, path, Some(c.admin), elsewhere.id, script = false))
+        forall(results)(result =>
+          (status(result) === OK) and (header(SET_COOKIE, result) must beNone) and
+            (await(result).newSession must beNone))
+      }
+    }
+
+    // a list at a file is a page: it switches the session into the list's contest, only one its user is a member of
+    "switch the session of a list at a file into its contest for a member of it, never into a contest of no membership" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val elsewhere = phaseContest(name = "WLE")
+        val stranger = phaseContest(name = "WLM", files = Files)
+        val strangers = roundIn(stranger, Phase.Ready)
+        UserContestJdbc.createMembership(c.admin.getId, elsewhere.id, User.ADMIN_ROLE)
+        def contestOf(result: Future[Result]) = await(result).newSession.flatMap(_.get(Secured.CurrentContestId))
+        // a member of the link's contest, the session in the other one: switched into the link's
+        val member = get(app, s"/contest/${c.id}/files/at/${file(c, 3)}", Some(c.admin), elsewhere.id, script = false)
+        // links to a contest of no membership, and to a round of it by id: refused, the session's contest as it was
+        val refused = Seq(s"/contest/${stranger.id}/files/at/${file(stranger, 3)}",
+          s"/admin/rounds/${strangers.getId}/files/at/${file(stranger, 3)}")
+          .map(path => get(app, path, Some(c.admin), c.id, script = false))
+        (status(member) === SEE_OTHER) and (contestOf(member) must beSome(c.id.toString)) and
+          forall(refused)(result =>
+            (status(result) === FORBIDDEN) and (contestOf(result).forall(_ == c.id.toString) must beTrue))
+      }
+    }
   }
 }

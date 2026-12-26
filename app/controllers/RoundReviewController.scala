@@ -406,8 +406,12 @@ class RoundReviewController @Inject() (
     */
   def filesTiles(id: Long, tab: String, page: Int, region: String, country: Option[String]): EssentialAction =
     noStore(withAuthJsonOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
-      // the action's read: the round, its check, then the list and the batch's files
+      // the action's read: the round's latest distribution job, then the round, as the page reads them (a distribute
+      // that ends between the two reads shows the round as it left it, so header and list agree), its check, then the
+      // list and the batch's files
       tx.read[Either[() => Result, (ContestFilesView, Seq[ImageJdbc.StoredFile], Boolean, Int)]] { implicit s =>
+        val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id))
+          .get(id)
         Round.findById(id) match {
           case None        => Left(() => NotFound(Json.obj("error" -> "round_not_found")))
           case Some(round) =>
@@ -419,8 +423,6 @@ class RoundReviewController @Inject() (
                 .map(_.withBatch(request, user))
                 .left.map(key => () => NotFound(Json.obj("error" -> key.stripPrefix("error.").replace('.', '_'))))
                 .map { view =>
-                  val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
-                    RoundDistributionHandler.SubjectType, Seq(round.getId)).get(round.getId)
                   // the files of before a search are never shown while it runs (RoundReview.searching)
                   val searching = RoundStartBlock.of(round, job).contains(RoundStartBlock.Selecting)
                   val first = view.offsetOf(page)
