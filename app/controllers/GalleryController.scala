@@ -1327,8 +1327,8 @@ final case class ContestFilesView(
     })
 
   /** A comment on the file of a round's review list, from its large view, going back to it there
-    * ([[ImageDiscussionController.addComment]]: its tab (`review`), country, its way back (`back`) and the Rounds
-    * page's filter as query parameters).
+    * ([[ImageDiscussionController.addComment]]: its tab (`review`), country, its way back (`back`), the list's batch
+    * (`n`) and the Rounds page's filter as query parameters).
     */
   def commentUrl(pageId: Long): Option[String] =
     for {
@@ -1338,7 +1338,7 @@ final case class ContestFilesView(
       val path = routes.ImageDiscussionController.addComment(pageId, region.getOrElse("all"), r.id, None, None).url
       val params =
         (ImageDiscussionController.ReviewParam -> status) +: (country.map(RoundList.CountryParam -> _).toSeq ++
-          back.map(RoundReviewController.BackParam -> _))
+          back.map(RoundReviewController.BackParam -> _) ++ batch.map(TileBatch.Param -> _.toString))
       filter.addTo(path + (if (path.contains('?')) "&" else "?") +
         params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }
           .mkString("&"))
