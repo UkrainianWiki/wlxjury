@@ -17,8 +17,8 @@ import testkit.Unique
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
 
-/** The contests, accounts and rounds that [[GraphQLApiSpec]] and [[GraphQLApiReadSpec]] query, and
-  * their requests to `/api/graphql`.
+/** The contests, accounts and rounds that [[GraphQLApiSpec]], [[GraphQLApiReadSpec]], [[GraphQLRootContestsSpec]]
+  * and [[GraphQLTimeoutSpec]] query, and their requests to `/api/graphql`.
   */
 private[graphql] object GraphQLApiFixture extends TestDb {
 
@@ -139,6 +139,11 @@ private[graphql] object GraphQLApiFixture extends TestDb {
     val (result, events) = whose.events("security.authz")(f)
     (result, events.map(LogCapture.leveled))
   }
+
+  /** `f`'s result and every thread's `security.authz` lines logged meanwhile, read by the values of the example's own
+    * they name (a denial's `ref=`, [[LogCapture.byValues]]): beside other specs.
+    */
+  def withAuthzLines[T](f: => T): (T, LogCapture.NamingLines) = LogCapture.byValues.lines("security.authz")(f)
 
   def ids(values: JsValue): Seq[Long] = values.as[Seq[JsObject]].map(o => (o \ "id").as[String].toLong)
 
