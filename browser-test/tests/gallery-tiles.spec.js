@@ -6,8 +6,8 @@
 //     image centred in it at the width the row gives it, the page's grey beside it.
 //   - Sharp, never enlarged: at DPR 1 and 2 each image takes the narrowest candidate whose width reaches its `sizes`
 //     times the DPR, else its widest (Chromium 156 and Firefox 157 alike, the plan's §9.5), this server's proxy
-//     URLs, the widest perhaps the file itself; the contest is in the legacy scheme (the fixture's), whose widths
-//     sit at 1x, 1.5x and 2x.
+//     URLs only, the widest perhaps the file itself through the proxy at its own width; the contest is in the legacy
+//     scheme (the fixture's), whose widths sit at 1x, 1.5x and 2x.
 //   - A file lower than the tallest row (wlx-tile-small) is shown at most at its own size, inside its box.
 //   - A thumbnail that fails (here a 404 from the proxy) keeps its box, grey (gallery-tiles.js), its alt still the
 //     link's name.
@@ -204,14 +204,13 @@ for (const dpr of [1, 2]) {
         expect(tiles.length).toBeGreaterThan(5);
         const origin = new URL(page.url()).origin;
         for (const t of tiles) {
-          // this server's thumbnails, the widest perhaps the file itself (a file a DPR 2 screen would otherwise
-          // enlarge a thumbnail of, Global.ownCandidate), wider than each of them
-          for (const [n, c] of t.candidates.entries()) {
-            const own = n === t.candidates.length - 1 && n > 0 && c.url.startsWith('https://upload.wikimedia.org/') &&
-              !c.url.includes('/thumb/');
-            expect(own || c.url.startsWith(`${origin}/wikipedia/commons/thumb/`), `${t.pageId}: proxy, or the file itself`)
+          // this server's proxy URLs only, never Wikimedia's: the widest perhaps the file itself (a file a DPR 2
+          // screen would otherwise enlarge a thumbnail of, Global.ownCandidate), through the proxy at its own width
+          for (const c of t.candidates) {
+            expect(c.url.startsWith(`${origin}/wikipedia/commons/thumb/`), `${t.pageId}: ${c.url} through the proxy`)
               .toBe(true);
           }
+          expect(t.currentSrc.startsWith(`${origin}/`), `${t.pageId}: its image from this server`).toBe(true);
           const want = t.candidates.find((c) => c.w >= t.sizes * dpr) || t.candidates[t.candidates.length - 1];
           expect(t.currentSrc, `${t.pageId}: sizes ${t.sizes} at DPR ${dpr}`).toBe(want.url);
           // never shown wider than its sizes

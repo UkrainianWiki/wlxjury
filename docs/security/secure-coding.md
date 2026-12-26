@@ -777,7 +777,30 @@ a deployment (`scripts/deployment/test_release_script.py`, the tag tests).
 account or globally; a new unauthenticated or expensive endpoint gets a limit. The image proxy
 serves a stored file only at the widths the pages of either size scheme ask for
 (`LocalImageCacheService.servedWidths`), or at one already on disk, which costs no scaling;
-another is a 302 to the nearest (P5).
+another is a 302 to the nearest (P5). Among them is the file itself at its own width, where a tile
+links it (`ownWidth`: a JPEG, PNG, GIF or WebP by its name, of known width and height):
+downloaded once and cached, never at another width. It is kept and served as it came only if its
+first bytes are a JPEG, PNG, GIF or WebP (`LocalImageCacheService.imageType`) and it is no larger
+than `wlxjury.thumbs.own-file-max-bytes`; otherwise it is re-encoded as a JPEG. Every image the
+proxy serves has the type its first bytes are and `nosniff`; bytes of another type are a 404 (a
+file on disk) or not passed on (a download). A file that can carry script (an SVG) is never served
+from this origin: only Wikimedia's PNG thumbnail of it (`Image.thumbnailOnly`). Nothing is decoded
+whose header declares more than `LocalImageCacheService.MaxDecodePixels` (3840 × 2880), a side over
+65,500 or more than `MaxDecodeBytes` decoded (about 44 MB, by its reader's types: a 16-bit image takes
+more a pixel) (`withinPixelLimit`: the first image as its reader reads it, a GIF's first frame, not
+its logical screen; a WebP's too): a download, a cached file and the file itself before it is kept
+as it came, since a file deleted on Commons is decoded from the disk. Every decode runs on the decode
+pool, a fill's too, so `wlxjury.thumbs.decoders` bounds them together. A download's body is read to at
+most `wlxjury.thumbs.download-max-bytes` (`readInFull`'s `withSizeLimit`), and the file itself is not
+asked for where the database's size of it is larger. A refused download is not asked for again until
+the file is evicted or the server restarts; the proxy then redirects to Wikimedia, as after any failed
+fetch. The database's size of a file is not trusted for memory: a file replaced on Commons may decode
+narrower and taller than it says. The decoded size is used: no size is scaled wider than the image as it
+decoded (the widths wider are not cached; a request for one is answered at the image's own width, not
+cached), and no scaled image has more than `MaxDecodePixels` (4 bytes a pixel, so `MaxDecodeBytes`):
+`scale` refuses any other target, the bound `decodeTaskBytes` relies on. A fatal error in a decode fails
+its request or its fill's image (`onDecodePool`), never leaving a fill, and the fill lane, waiting. Native memory is not bounded by the heap: a progressive JPEG's coefficients, about 66 MB a
+decode at the limit.
 
 **Example.** `PasswordHasher` (at most `bcrypt.maxConcurrent` hash computations at once; a
 sign-in waits up to `maxWait`, then 503 `signin.busy`; more than `maxQueued` sign-ins and
@@ -831,7 +854,7 @@ joined (about 10^12 steps for a quote before a million short lines). No line cou
 valid multi-line cells (a description) may hold many more lines than rows.
 
 **Guards.** `PasswordHasherSpec`, `ApiTokenPageSpec`, `AccountReviewFixesSpec` (L5),
-`ImageProxyWidthSpec` (P5). Planned: fail2ban on sign-in failures (S4, infra plan).
+`ImageProxyWidthSpec` (P5), `LocalImageCacheWidthsSpec` (the file itself). Planned: fail2ban on sign-in failures (S4, infra plan).
 
 **Exceptions.** No per-address sign-in throttling in the app (P1; fail2ban, infra plan); no
 per-user count of image proxy misses (P5's rate limit: not done). The

@@ -343,7 +343,8 @@ with its size to `prune.log`, and after a `reopen` to that operation's log.
 ### The image cache folder
 
 The image cache (`wlxjury.thumbs.local-path`, default `/var/www/jury-images`) holds the thumbnails
-the app downloads from Commons. Only the app reads and writes it (`ImageProxyController` serves it
+the app downloads from Commons, and the file itself of a file a tile shows at its own width (as it came
+up to `wlxjury.thumbs.own-file-max-bytes`, 1 MiB, else as a JPEG). Only the app reads and writes it (`ImageProxyController` serves it
 to signed-in users), so it is owned by the service user (`wlxjury`), mode `0755`, files `0644`.
 `deploy` refuses while the folder named by `image_cache_dir` is not owned by `service_user` or is
 group- or world-writable (checked if it exists, at its target if it is a symlink). To fix it:

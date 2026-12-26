@@ -771,7 +771,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
           val svc = mkService(mkTempDir(), serverPort = Some(port))
           val bytes = Await.result(svc.fetchAndCacheAll(img, widths.head), 30.seconds)
           Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
-          LocalImageCacheService.contentType(bytes) mustEqual "image/jpeg"
+          LocalImageCacheService.imageType(bytes) must beSome("image/jpeg")
           val decoded = ImageIO.read(new ByteArrayInputStream(bytes))
           decoded.getWidth mustEqual widths.head
           decoded.getHeight mustEqual widths.head * 3 / 4
@@ -974,7 +974,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
 
     "pass a large view size that is one of Wikimedia's on as Wikimedia sent it, not decoded" in {
       val tmpDir = Files.createTempDirectory("fetch-large-step").toFile
-      val sent = "\u0089PNG not decodable".getBytes("ISO-8859-1")
+      val sent = "\u0089PNG\r\n\u001a\n not decodable".getBytes("ISO-8859-1") // a PNG by its signature alone
       val requested = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
@@ -988,7 +988,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
         val bytes = Await.result(svc.fetchAndCacheAll(mkImage(), 1280), 30.seconds)
 
         bytes.toSeq === sent.toSeq
-        LocalImageCacheService.contentType(bytes) === "image/png"
+        (LocalImageCacheService.imageType(bytes) must beSome("image/png"))
         requested.asScala.toSeq === Seq("/wikipedia/commons/thumb/a/ab/Test_photo.jpg/1280px-Test_photo.jpg")
         svc.registrySize === 0
       } finally Await.result(binding.unbind(), 5.seconds)
@@ -1020,14 +1020,17 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     }
   }
 
-  "contentType" should {
-    "tell a PNG, GIF and WebP from a JPEG by their first bytes" in {
+  "imageType" should {
+    "tell a JPEG, PNG, GIF and WebP by their whole signature, and none of another type" in {
       def bytes(s: String) = s.getBytes("ISO-8859-1")
-      LocalImageCacheService.contentType(bytes("\u0089PNG\r\n")) === "image/png"
-      LocalImageCacheService.contentType(bytes("GIF89a")) === "image/gif"
-      LocalImageCacheService.contentType(bytes("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ")) === "image/webp"
-      LocalImageCacheService.contentType(jpegBytes(10, 10)) === "image/jpeg"
-      LocalImageCacheService.contentType(Array.emptyByteArray) === "image/jpeg"
+      (LocalImageCacheService.imageType(bytes("\u0089PNG\r\n\u001a\n")) must beSome("image/png")) and
+        (LocalImageCacheService.imageType(bytes("\u0089PNG\r\n")) must beNone) and
+        (LocalImageCacheService.imageType(bytes("GIF89a")) must beSome("image/gif")) and
+        (LocalImageCacheService.imageType(bytes("GIF87a")) must beSome("image/gif")) and
+        (LocalImageCacheService.imageType(bytes("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ")) must beSome("image/webp")) and
+        (LocalImageCacheService.imageType(jpegBytes(10, 10)) must beSome("image/jpeg")) and
+        (LocalImageCacheService.imageType(bytes("<svg xmlns=")) must beNone) and
+        (LocalImageCacheService.imageType(Array.emptyByteArray) must beNone)
     }
   }
 
@@ -1096,21 +1099,32 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     }
 
     "be dropped if the image was evicted after its source was read, in the download job" in {
-      val tasks = new TrackingEc
-      val gate = new GatedEc(tasks)
-      withWidestCached(on = gate) { (svc, img) =>
-        gate.close()
-        val done = svc.downloadAndResize(img)
-        gate.heldCount === 1
-        gate.runOne() // reads the cached widest size, the old version's
-
-        svc.evict(img)
-        gate.release()
-
-        Await.result(done, 30.seconds)
-        tasks.idle() must beTrue
-        narrowerOnDisk(svc, img) must beEmpty
+      // the job reads and scales on the decode pool, as a miss: evicted between the read and the writes
+      val read = new CountDownLatch(1)
+      val evicted = new CountDownLatch(1)
+      val evictedFirst = new AtomicBoolean(false)
+      val svc = new LocalImageCacheService(mkConfig(mkTempDir()), system) {
+        override private[services] def readImage(file: File): BufferedImage = {
+          val image = super.readImage(file)
+          read.countDown()
+          evictedFirst.set(evicted.await(10, TimeUnit.SECONDS))
+          image
+        }
       }
+      Await.result(svc.unusedSizesCleanedUp, 30.seconds)
+      val img = mkImage(filename = "Widest_cached.jpg")
+      val widest = svc.localFile(img, neededWidths.last)
+      widest.getParentFile.mkdirs()
+      ImageIO.write(rgb(neededWidths.last), "JPEG", widest)
+      Await.result(svc.initRegistry(), 10.seconds)
+      val done = svc.downloadAndResize(img)
+      val wasRead = read.await(10, TimeUnit.SECONDS) // the old version's widest size
+
+      svc.evict(img)
+      evicted.countDown()
+
+      Await.result(done, 30.seconds)
+      (wasRead must beTrue) and (evictedFirst.get must beTrue) and (narrowerOnDisk(svc, img) must beEmpty)
     }
 
     "be dropped if the image was evicted after its cached source was read, in the proxy" in {
@@ -1170,15 +1184,20 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
     }
 
     "be dropped if its source was read while the image was evicted, before the files went" in {
-      val tasks = new TrackingEc
-      val gate = new GatedEc(tasks)
+      val read = new CountDownLatch(1)
+      val wasRead = new AtomicBoolean(false)
       var reading: Option[Future[Unit]] = None
-      val svc = new LocalImageCacheService(mkConfig(mkTempDir()), system)(gate) {
-        // a reader beside the eviction, which it doesn't lock out: it reads the eviction count, then the old
-        // version's widest size, still on disk and registered
+      val svc = new LocalImageCacheService(mkConfig(mkTempDir()), system) {
+        // a reader beside the eviction, which it doesn't lock out: it reads the eviction count, then (on the decode
+        // pool) the old version's widest size, still on disk and registered
         override private[services] def evicting(image: Image): Unit = {
           reading = Some(downloadAndResize(image))
-          gate.runOne() // the read
+          wasRead.set(read.await(10, TimeUnit.SECONDS))
+        }
+        override private[services] def readImage(file: File): BufferedImage = {
+          val image = super.readImage(file)
+          read.countDown()
+          image
         }
       }
       Await.result(svc.unusedSizesCleanedUp, 30.seconds)
@@ -1187,14 +1206,11 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       widest.getParentFile.mkdirs()
       ImageIO.write(rgb(neededWidths.last), "JPEG", widest)
       Await.result(svc.initRegistry(), 10.seconds)
-      gate.close()
 
       svc.evict(img)
-      gate.release()
 
       Await.result(reading.get, 30.seconds)
-      tasks.idle() must beTrue
-      narrowerOnDisk(svc, img) must beEmpty
+      (wasRead.get must beTrue) and (narrowerOnDisk(svc, img) must beEmpty)
     }
 
     "fail its writes when one fails, once all are done, and register nothing for it" in {
@@ -1226,7 +1242,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       withWidestCached(write = (px, f) => ImageIO.write(grey(px), "png", f)) { (svc, img) =>
         val bytes = Await.result(svc.fetchAndCacheAll(img, neededWidths.last), 30.seconds)
         Await.result(svc.writesSettled(img, Nil), 30.seconds) // its writes, after the answer
-        LocalImageCacheService.contentType(bytes) === "image/jpeg"
+        (LocalImageCacheService.imageType(bytes) must beSome("image/jpeg"))
         ImageIO.read(new ByteArrayInputStream(bytes)).getWidth === neededWidths.last
       }
     }
@@ -1309,7 +1325,7 @@ class LocalImageCacheServiceSpec extends Specification with LocalImageCacheFixtu
       val file = File.createTempFile("write-jpeg", ".jpg")
       file.deleteOnExit()
       LocalImageCacheService.writeJpeg(img, file)
-      LocalImageCacheService.contentType(Files.readAllBytes(file.toPath)) === "image/jpeg"
+      (LocalImageCacheService.imageType(Files.readAllBytes(file.toPath)) must beSome("image/jpeg"))
       ImageIO.read(new ByteArrayInputStream(LocalImageCacheService.jpegBytes(img))).getWidth === 10
     }
   }

@@ -233,9 +233,12 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
   "the gate's settings" should {
     import LocalImageCacheService.Limits
 
-    def limits(settings: (String, Any)*) = Limits.from(Configuration(settings.map { case (k, v) =>
-      s"wlxjury.thumbs.$k" -> v
-    }: _*))
+    // Pekko's bound on a body read in full as production sets it (conf/application.conf), unless one is given
+    def limits(settings: (String, Any)*) = Limits.from(Configuration(settings.map {
+      case (k, v) if k.startsWith("pekko.") => k -> v
+      case (k, v)                           => s"wlxjury.thumbs.$k" -> v
+    }: _*)
+      .withFallback(Configuration(Limits.MaxToStrictBytesKey -> "50m")))
 
     "default to 3 fetches, a 20 s miss wait, 100 misses waiting, 4 decoders, 10 a second and 3 attempts" in {
       limits() === Limits(fetches = 3, missWait = 20.seconds, missQueue = 100, decoders = 4, ratePerSecond = 10,
@@ -254,6 +257,45 @@ class DownloadGateSpec extends Specification with ExamplesAtOnce {
         (limits("rate-per-second" -> 101) must throwAn[IllegalArgumentException](message = "rate-per-second")) and
         (limits("max-attempts" -> 0) must throwAn[IllegalArgumentException](message = "max-attempts")) and
         (limits("max-attempts" -> 11) must throwAn[IllegalArgumentException](message = "max-attempts"))
+    }
+
+    "cache the file itself as it came up to 1 MiB by default, a size from 64 KiB to 16 MiB given with its unit" in {
+      (limits().ownFileMaxBytes === 1024L * 1024) and
+        (limits("own-file-max-bytes" -> "2 MiB").ownFileMaxBytes === 2L * 1024 * 1024) and
+        (limits("own-file-max-bytes" -> "64 KiB").ownFileMaxBytes === 64L * 1024) and
+        (limits("own-file-max-bytes" -> "16 MiB").ownFileMaxBytes === 16L * 1024 * 1024) and
+        (limits("own-file-max-bytes" -> "63 KiB") must throwAn[IllegalArgumentException](
+          message = "own-file-max-bytes")) and
+        (limits("own-file-max-bytes" -> "17 MiB") must throwAn[IllegalArgumentException](message = "own-file-max-bytes"))
+    }
+
+    "read a download's body up to 16 MiB by default, a size from 1 MiB to 50 MiB, no smaller than own-file-max-bytes" in {
+      (limits().downloadMaxBytes === 16L * 1024 * 1024) and
+        (limits("download-max-bytes" -> "1 MiB").downloadMaxBytes === 1024L * 1024) and
+        (limits("download-max-bytes" -> "50 MiB").downloadMaxBytes === 50L * 1024 * 1024) and
+        (limits("download-max-bytes" -> "1023 KiB") must throwAn[IllegalArgumentException](
+          message = "download-max-bytes")) and
+        (limits("download-max-bytes" -> "51 MiB") must throwAn[IllegalArgumentException](
+          message = "download-max-bytes")) and
+        (limits("download-max-bytes" -> "1 MiB", "own-file-max-bytes" -> "2 MiB") must throwAn[IllegalArgumentException](
+          message = "no smaller than own-file-max-bytes"))
+    }
+
+    "refuse a download-max-bytes larger than Pekko's max-to-strict-bytes, the actor system's where given, else Pekko's 8 MiB" in {
+      val key = Limits.MaxToStrictBytesKey
+      (limits(key -> "8m") must throwAn[IllegalArgumentException](message = "no larger than " + key)) and
+        (limits(key -> "8m", "download-max-bytes" -> "8 MiB").downloadMaxBytes === 8L * 1024 * 1024) and
+        (Limits.from(Configuration(), maxToStrictBytes = Some(16L * 1024 * 1024)).downloadMaxBytes ===
+          16L * 1024 * 1024) and
+        (Limits.from(Configuration(key -> "50m"), maxToStrictBytes = Some(8L * 1024 * 1024)) must
+          throwAn[IllegalArgumentException](message = "no larger than " + key)) and
+        (Limits.from(Configuration()) must throwAn[IllegalArgumentException](message = "no larger than " + key))
+    }
+
+    "work on 1 image at a time in a fill by default, from 1 to 16" in {
+      (limits().parallelism === 1) and (limits("parallelism" -> 16).parallelism === 16) and
+        (limits("parallelism" -> 0) must throwAn[IllegalArgumentException](message = "parallelism")) and
+        (limits("parallelism" -> 17) must throwAn[IllegalArgumentException](message = "parallelism"))
     }
 
     "be checked at the app's start, in AppModule" in {

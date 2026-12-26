@@ -100,8 +100,8 @@ class GlobalLargeImageSpec extends Specification {
       Global.resizeTo(image(10000, 1000), 375) === "/wikipedia/commons/thumb/a/ab/Photo.jpg/3750px-Photo.jpg"
       // a file narrower than its width there, but wider than the widest size: a thumbnail too
       Global.resizeTo(image(4000, 300), 500) === "/wikipedia/commons/thumb/a/ab/Photo.jpg/3840px-Photo.jpg"
-      // no wider than the widest size: the file itself, as before
-      Global.resizeTo(image(3000, 300), 500) === s"$Upload/a/ab/Photo.jpg"
+      // no wider than the widest size: the file itself, through the proxy at its own width, which caches it
+      Global.resizeTo(image(3000, 300), 500) === "/wikipedia/commons/thumb/a/ab/Photo.jpg/3000px-Photo.jpg"
     }
   }
 
