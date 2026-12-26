@@ -58,6 +58,9 @@ export function fixtureFor(browserName) {
     freshJuror: s.jurors[3 + i],
     // a juror whose votes the other jurors must not see
     otherJuror: s.jurors[6],
+    // a juror of both rounds whom only screen-profile.spec.js signs in as (its stored screen profile no other spec's
+    // page can change); null from a server that lists none
+    screenJuror: (s.screenJurors || [])[i] || null,
     // a binary round's file none of the listed jurors has, and its juror (id): where a test may
     // write a comment without giving the jurors above one (UiShotsServer)
     commentFile: s.commentFile,

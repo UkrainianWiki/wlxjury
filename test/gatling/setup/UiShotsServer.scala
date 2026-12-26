@@ -38,7 +38,8 @@ import java.time.{Duration, Instant, LocalDate, ZoneId, ZonedDateTime}
   * eight jurors with files in both rounds, each with its first page id in each, three accounts
   * in no contest for the users page's search (one per engine), three pairs for the Edit user
   * form's "wiki account taken" panel (one per engine), and per engine four groups of
-  * possible duplicates for the duplicates report (their shared wiki accounts; none in docs mode).
+  * possible duplicates for the duplicates report (their shared wiki accounts; none in docs mode), and per engine a
+  * juror of both rounds for the screen profile's spec alone (`screenJurors`).
   * Then it serves until `target/ui-shots/server.stop` exists (or the process is killed) and exits,
   * stopping the server and the container.
   *
@@ -162,7 +163,23 @@ object UiShotsServer {
       .filterNot { case (id, email, _) =>
         listedIds.contains(id) || id == commentJuror || email == "juror20@gatling.test"
       }
-      .take(3).map { case (id, email, _) => s"""{"id": $id, "login": ${q(email)}}""" }
+      .take(3)
+    // screen-profile.spec.js's jurors, one for each engine, with files in both rounds, whom no other spec signs in as:
+    // an account's stored screen profile is the account's, and every other juror's page stores its own screen's (the
+    // browser tests' default 1920 x 1080 screen), which would reach the spec's pages between its visits. None of the
+    // listed jurors, the comment file's juror, the pause jurors, juror20 (organizer.spec.js reads its row) nor juror12
+    // (the guides' conflict of interest)
+    val pauseShown = pauseJurors.map { case (id, email, _) => s"""{"id": $id, "login": ${q(email)}}""" }
+    val pausedIds = pauseJurors.map(_._1).toSet
+    val screenJurors = f.jurorsIn(Some(f.roundBinaryId))
+      .filter(j => f.roundsOf(j._1).contains(f.roundRatingId))
+      .filterNot { case (id, email, _) =>
+        listedIds.contains(id) || id == commentJuror || pausedIds.contains(id) ||
+          Set("juror20@gatling.test", "juror12@gatling.test").contains(email)
+      }
+      .take(3).map { case (id, email, password) =>
+        s"""{"id": $id, "login": ${q(email)}, "password": ${q(password)}}"""
+      }
     val (_, orgEmail, orgPassword) = f.organizer
     // a root account, in this run's container only, for the root-only pages (the contests page)
     val (rootEmail, rootPassword) = ("root@ui-shots.test", "rootpass")
@@ -827,7 +844,8 @@ object UiShotsServer {
         }},
          |  "addJurorRoundId": ${addJurorRound.getOrElse(0L)},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
-         |  "pauseJurors": [${pauseJurors.mkString(", ")}],
+         |  "pauseJurors": [${pauseShown.mkString(", ")}],
+         |  "screenJurors": [${screenJurors.mkString(", ")}],
          |  "anchorRound": ${anchorRound.fold("null") { case (r, j, files) =>
           s"""{"roundId": $r, "jurorId": $j, "pageIds": [${files.mkString(", ")}]}"""
         }},
