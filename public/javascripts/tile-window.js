@@ -31,18 +31,25 @@
   var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
     'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-  /** The rows of `nodes`, in the list's order, as CSS broke them: { nodes, top, bottom }, in the window's
-    * coordinates (an element on the line of the one before it is of its row). */
-  function rowsOf(nodes) {
+  /** The rows of `nodes`, in the list's order, as CSS broke them: { nodes, top, bottom, outerTop, outerBottom }, in
+    * the window's coordinates (an element on the line of the one before it is of its row); outerTop and outerBottom
+    * with the margins (the cut's line has some, main.css .wlx-cut-divider; a tile none), read through `win`'s
+    * getComputedStyle when given, for what a row takes of the list's height. */
+  function rowsOf(nodes, win) {
     var rows = [];
     nodes.forEach(function (el) {
       var r = el.getBoundingClientRect();
+      var style = win && !el.matches(TILE) ? win.getComputedStyle(el) : null;
+      var mt = style ? parseFloat(style.marginTop) || 0 : 0;
+      var mb = style ? parseFloat(style.marginBottom) || 0 : 0;
       var last = rows[rows.length - 1];
       if (last && Math.abs(r.top - last.top) < 1) {
         last.nodes.push(el);
         last.bottom = Math.max(last.bottom, r.bottom);
+        last.outerTop = Math.min(last.outerTop, r.top - mt);
+        last.outerBottom = Math.max(last.outerBottom, r.bottom + mb);
       } else {
-        rows.push({ nodes: [el], top: r.top, bottom: r.bottom });
+        rows.push({ nodes: [el], top: r.top, bottom: r.bottom, outerTop: r.top - mt, outerBottom: r.bottom + mb });
       }
     });
     return rows;
@@ -207,14 +214,15 @@
       }
       var vh = win.innerHeight;
       var m = margin * vh;
-      var rows = rowsOf(shown());
+      var rows = rowsOf(shown(), win);
       lastTop = topOf(rows, lastTop);
-      // the top of the row after the last one shown: the bottom spacer's, or the last row's end (before any change)
-      var nextTop = rows.length ? (belowH > 0 ? bottom.getBoundingClientRect().top : rows[rows.length - 1].bottom + gap) : 0;
-      var firstTop = rows.length ? rows[0].top : 0;
+      // a row's share of the list's height is from its outer top (its margin's) to the next row's: the top of the row
+      // after the last one shown is the bottom spacer's, or the last row's outer end and the gap (before any change)
+      var nextTop = rows.length ? (belowH > 0 ? bottom.getBoundingClientRect().top : rows[rows.length - 1].outerBottom + gap) : 0;
+      var firstTop = rows.length ? rows[0].outerTop : 0;
       // above: whole rows taken out while the next one is still beyond the margin; none with the focus, nor past it
       while (rows.length > 1 && rows[1].top < -m && !hasFocus(rows[0].nodes)) {
-        var h = rows[1].top - rows[0].top;
+        var h = rows[1].outerTop - rows[0].outerTop;
         rows[0].nodes.forEach(function (n) { n.remove(); });
         above.push({ nodes: rows[0].nodes, h: h });
         aboveH += h;
@@ -223,8 +231,8 @@
       // below, likewise
       while (rows.length > 1 && rows[rows.length - 1].top > vh + m && !hasFocus(rows[rows.length - 1].nodes)) {
         var last = rows.pop();
-        var hb = nextTop - last.top;
-        nextTop = last.top;
+        var hb = nextTop - last.outerTop;
+        nextTop = last.outerTop;
         last.nodes.forEach(function (n) { n.remove(); });
         below.push({ nodes: last.nodes, h: hb });
         belowH += hb;
@@ -233,7 +241,7 @@
       setSpacer(bottom, belowH);
       // back as the window nears a spacer: its edges known from the heights taken out, no layout between inserts
       var restored = false;
-      var topEdge = rows.length ? rows[0].top : firstTop;
+      var topEdge = rows.length ? rows[0].outerTop : firstTop;
       while (above.length && topEdge > -m / 2) {
         var g = above.pop();
         insertAbove(g.nodes);
@@ -274,20 +282,30 @@
       }
     }
 
-    // Tab from the last row shown (Shift+Tab from the first): the next row back first, so the focus goes on into it
+    function focusable(nodes) {
+      return nodes.some(function (n) { return n.matches(FOCUSABLE) || !!n.querySelector(FOCUSABLE); });
+    }
+
+    // Tab from the last row shown (Shift+Tab from the first): the next rows back first, up to one the focus can go to
+    // (the cut's line has nothing to focus), so the focus goes on into it
     list.addEventListener('keydown', function (e) {
       if (e.key !== 'Tab') return;
       var rows = rowsOf(shown());
       if (!rows.length) return;
+      var g;
       if (!e.shiftKey && below.length && hasFocus(rows[rows.length - 1].nodes)) {
-        var g = below.pop();
-        insertBelow(g.nodes);
-        belowH -= g.h;
+        do {
+          g = below.pop();
+          insertBelow(g.nodes);
+          belowH -= g.h;
+        } while (below.length && !focusable(g.nodes));
         setSpacer(bottom, belowH);
       } else if (e.shiftKey && above.length && hasFocus(rows[0].nodes)) {
-        var ga = above.pop();
-        insertAbove(ga.nodes);
-        aboveH -= ga.h;
+        do {
+          g = above.pop();
+          insertAbove(g.nodes);
+          aboveH -= g.h;
+        } while (above.length && !focusable(g.nodes));
         setSpacer(top, aboveH);
       }
     });

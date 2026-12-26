@@ -15,6 +15,8 @@ const ROW = 100; // a tile's height
 const GAP = 5; // main.css .wlx-tiles' gap
 const PITCH = ROW + GAP;
 const TILE_W = 100;
+const CUT_H = 30; // the cut's line's height
+const CUT_M = 8; // its margin above and below (main.css .wlx-cut-divider: .5rem 0)
 
 const tile = (id) =>
     `<div class="wlx-tile" data-page-id="${id}" data-file-anchor="${id}">` +
@@ -48,7 +50,11 @@ function fakeWindow(answers = []) {
         innerWidth: 400,
         innerHeight: 100,
         performance: { getEntriesByType: () => [{ type: "navigate" }] },
-        getComputedStyle: () => ({ rowGap: GAP + "px", scrollPaddingTop: "0px", scrollMarginTop: "0px" }),
+        getComputedStyle: (el) => {
+            const cut = !!el && !!el.classList && el.classList.contains("wlx-cut-divider");
+            return { rowGap: GAP + "px", scrollPaddingTop: "0px", scrollMarginTop: "0px",
+                marginTop: (cut ? CUT_M : 0) + "px", marginBottom: (cut ? CUT_M : 0) + "px" };
+        },
         addEventListener: (type, f) => { (listeners[type] = listeners[type] || []).push(f); },
         requestAnimationFrame: (f) => frames.push(f),
         // a task later (the Tab's direction kept till then, the scroll's following): run by hand, never here
@@ -75,9 +81,12 @@ function layout(list) {
         const line = el.classList.contains("wlx-tile-spacer") || el.classList.contains("wlx-cut-divider");
         if (line) {
             if (col > 0) { y = lineTop + PITCH; col = 0; }
-            const h = el.classList.contains("wlx-tile-spacer") ? parseFloat(el.style.height) || 0 : 30;
+            const cut = el.classList.contains("wlx-cut-divider");
+            const h = cut ? CUT_H : parseFloat(el.style.height) || 0;
+            // the cut's line with its margins around it, the spacer with none
+            if (cut) y += CUT_M;
             places.set(el, { top: y, height: h, left: 0, width: list.clientWidth });
-            y += h + GAP;
+            y += h + (cut ? CUT_M : 0) + GAP;
             continue;
         }
         if (col === 0) lineTop = y;
@@ -193,6 +202,76 @@ test("numbers each tile in the whole list, those taken out too, and makes the li
     expect(cut.getAttribute("role")).toBe("listitem");
     expect(cut.hasAttribute("aria-posinset")).toBe(false);
     expect(all[4].getAttribute("aria-posinset")).toBe("45");
+});
+
+test("takes the cut's line out and back with its margins: every element shown stays where it is in the whole list", () => {
+    const { list } = page(range(41, 80), { cutAfter: 44 });
+    // where each element is with every row on the page
+    const whole = layout(list).places;
+    const { tw, scroll, win } = windowOver(list, { first: 41, count: 40 });
+    const moved = [];
+    let cutFirst = false;
+    const ys = [...range(0, 70).map((i) => i * 15), ...range(0, 70).map((i) => (70 - i) * 15)];
+    for (const y of ys) {
+        scroll(y);
+        const shown = [...list.children].filter((el) => !el.classList.contains("wlx-tile-spacer"));
+        if (shown[0].classList.contains("wlx-cut-divider") && tw.out().above > 0) cutFirst = true;
+        for (const el of shown) {
+            const at = el.getBoundingClientRect().top + win.scrollY;
+            if (at !== whole.get(el).top) moved.push(`${el.dataset.fileAnchor} at ${at}, not ${whole.get(el).top}, scrolled to ${y}`);
+        }
+    }
+    // the cut's line was the first row shown, with the row before it out
+    expect(cutFirst).toBe(true);
+    expect(moved).toEqual([]);
+});
+
+test("a cut's line taken out last stands in the spacer with its margins", () => {
+    // rows of 41–60 at 0 to 420, the cut's line after them at 525 + 8; the rows from 315 on out at once
+    const { list } = page(range(41, 60), { cutAfter: 60 });
+    const { tw, scroll } = windowOver(list, { first: 41, count: 20 });
+    expect(tw.out()).toEqual({ above: 0, below: 3 });
+    // two rows and the line with its margins and its gap, less the gap before the spacer and the ::after's
+    expect(list.querySelector(".wlx-tile-spacer:last-child").style.height)
+        .toBe(2 * PITCH + CUT_M + CUT_H + CUT_M + GAP - 2 * GAP + "px");
+    // at 250 the two rows come back (the spacer's top within 250 + 200), the line not: the spacer is the line's alone
+    scroll(250);
+    expect(tw.out()).toEqual({ above: 0, below: 1 });
+    expect(list.querySelector(".wlx-tile-spacer:last-child").style.height)
+        .toBe(CUT_M + CUT_H + CUT_M + GAP - 2 * GAP + "px");
+});
+
+test("Tab across a cut's line taken out brings it back with the row after it, which the focus can go to", () => {
+    // the cut's line after file 32 (at 840 + 8), out below, as the rows after it, with the window at 600
+    const { list } = page(range(1, 40), { cutAfter: 32 });
+    const { tw, scroll } = windowOver(list, { first: 1, count: 40 });
+    scroll(600);
+    expect(list.querySelector(".wlx-cut-divider")).toBeNull();
+    const lastShown = list.querySelector('[data-page-id="32"] .wlx-tile-link');
+    lastShown.focus();
+    lastShown.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    const cut = lastShown.closest(".wlx-tile").nextElementSibling;
+    expect(cut.classList.contains("wlx-cut-divider")).toBe(true);
+    expect(cut.nextElementSibling.dataset.pageId).toBe("33");
+    expect(tw.out().below).toBe(1);
+    expect(docTop(list, "33", 600)).toBe(8 * PITCH + CUT_M + CUT_H + CUT_M + GAP);
+});
+
+test("Shift+Tab across a cut's line taken out brings it back with the row before it", () => {
+    // the cut's line after file 12 (at 315 + 8), out above with the rows before it, with the window at 600
+    const { list } = page(range(1, 40), { cutAfter: 12 });
+    const { tw, scroll } = windowOver(list, { first: 1, count: 40 });
+    scroll(600);
+    expect(list.querySelector(".wlx-cut-divider")).toBeNull();
+    const firstShown = list.querySelector('[data-page-id="13"] .wlx-tile-link');
+    firstShown.focus();
+    firstShown.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }));
+    const cut = firstShown.closest(".wlx-tile").previousElementSibling;
+    expect(cut.classList.contains("wlx-cut-divider")).toBe(true);
+    expect(cut.previousElementSibling.dataset.pageId).toBe("12");
+    expect(tw.out().above).toBe(2);
+    expect(docTop(list, "12", 600)).toBe(2 * PITCH);
+    expect(docTop(list, "13", 600)).toBe(3 * PITCH + CUT_M + CUT_H + CUT_M + GAP);
 });
 
 test("keeps a row with the focus, and the rows between it and the window", () => {
