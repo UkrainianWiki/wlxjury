@@ -264,6 +264,34 @@ position back only the file opened from that entry, where it is, its link focuse
 other file mark nothing; it waits for a file a batch brings (the `wlx-files-added` event the script sends after each
 batch). No animation: every scroll is `behavior: 'instant'`. *Why:* the plan's
 §3.6 and Q15, Q18; a batch is a page, so nothing depends on the script.
+A page after the first has the page before's plain link, **Earlier files**, before its tiles (`snippets/tileSkip`);
+the script loads nothing upwards. **Behind a root-only trial** (decided 2026-12-26: `controllers.FeatureFlag`, the
+account's `users.feature_flags`, V130; a root account switches it for itself in the File display menu, POST
+`/feature-flag`; `FeatureFlag.isOn` is root and the flag, so a value in another account's row does nothing), and
+only there: a page that does not start the list (a page after the first, a list opened at a file, the page `after=`
+opens) has **Show earlier files** in its place, and the page names its number (`data-page`) for the pager's links to
+follow; without the trial no `data-earlier-*`, no `data-page`, and the pager's links stay the page's own
+(`tile-loader.js` follows only where `data-page` is). The `before=` batch route answers either way (nothing links to
+it without the control). With the trial on, the page has
+**Show earlier files** before its tiles (`snippets/tileSkip`, `a.wlx-tile-prev`: the page before without script,
+`TileChunk.earlier`, `ContestFilesView.earlier`). Its click reads the batch before the first file shown from the same
+batch route and its checks: a juror's list from that file's cursor (`before=`, `RoundList.batchBefore`: the `n` files
+ordered before its place when it was shown, nearest first, put back in order; another list's cursor, or `after=` and
+`before=` together, 400 `bad_cursor`), any other list by the page before's offset. Every batch's section carries the
+batch after it (`data-next-*`) and, where earlier files remain, the one before it (`data-earlier-*`). The tiles go in
+above the first one (their images lazy, the batch's first ones too, as they are above the window), and what the
+person looks at is kept where it was: its top measured before the insert and the window scrolled by what it moved, at
+once (no reliance on CSS scroll anchoring, which WebKit lacks). That is the file at the window's top, or, with the
+control in the keyboard's focus (`:focus-visible`), the control itself, the files added below it, so that its focus
+ring stays in view; once no earlier files remain and the control goes, the focus moves to the list's first file
+(`preventScroll`), which the keyboard's case puts where the control was. The status line says how many were added
+(nothing for none). It never loads upwards by itself. Over `TileChunk.Cap`
+the script drops whole batches from the list's end (never the batch of the file at the window's top, nor one above
+it) and the next files' link goes on to the first dropped one as "Continue with the next files", a page of its own; a
+batch going down that was read before a drop is not added. Each batch is a nominal page (the page's `data-page`, plus
+or minus one per batch); the pager's first, previous, next and last links (`pageLinks`' items named by `data-pager`) and the
+page box's number follow the batch of the file at the window's top, from the page box's `data-page-url`; the range
+stays the files shown. A page opened at the list's last batch has no next files' link: a drop makes one (`tile-loader.test.js`, `tile-loading.spec.js`, `files-loading.spec.js`).
 The contest's files and Matching files' In and Deleted tabs (Q22) load the same way (`ContestFilesView`: `withBatch`,
 `more`, `next`, `chunkUrl`, `atUrlTemplate`, the large view's `largeUrl` with `n` and its way back at the page of
 `n`): their batch routes `/contest/:id/files/tiles` and `/admin/rounds/:id/files/tiles?tab=` (the page's permission,

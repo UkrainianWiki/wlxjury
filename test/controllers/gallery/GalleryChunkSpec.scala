@@ -8,6 +8,7 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.{AnyContentAsEmpty, Cookie, Result}
 import play.api.test.FakeRequest
+import scalikejdbc._
 import services.CutPicker
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, TestData, Unique}
@@ -70,7 +71,46 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
   private def nextChunk(doc: Document): Option[String] =
     Option(doc.selectFirst("a.wlx-tile-next")).map(_.attr("data-chunk"))
 
+  /** "Show earlier files" on a page: its batch's URL. */
+  private def earlierChunk(doc: Document): Option[String] =
+    Option(doc.selectFirst(".wlx-tile-earlier a.wlx-tile-prev")).map(_.attr("data-chunk"))
+
+  /** An earlier batch's answer: its tiles' page ids and the URL of the batch before it. */
+  private def earlier(app: Application, user: User, contestId: Long, path: String): (Seq[Long], Option[String]) = {
+    val result = get(app, path, Some(user), contestId)
+    status(result) aka path must_=== OK
+    header(TileChunk.Header, result) must beSome("1")
+    val section = Jsoup.parseBodyFragment(contentAsString(result)).body.child(0)
+    section.hasClass("wlx-tile-batch") must beTrue
+    (section.select(".wlx-tile[data-page-id]").asScala.toSeq.map(_.attr("data-page-id").toLong),
+      Option(section.attr("data-earlier-chunk")).filter(_.nonEmpty))
+  }
+
+  /** The list at `path` (no `n`, no page) in the order its pages show it, by pages: one page of all its files, read
+    * before the account loads continuously.
+    */
+  private def inOrder(app: Application, user: User, contestId: Long, path: String): Seq[Long] = {
+    val all = ids(page(app, user, contestId, s"$path${if (path.contains('?')) "&" else "?"}n=${TileBatch.Max}"))
+    all.size must_=== Files
+    all
+  }
+
   private def continuous(user: User): Unit = User.updateTileLoading(user.getId, TileLoading.Continuous)
+
+  /** The contest's root, loading continuously with the trial "Show earlier files" on ([[FeatureFlag.ShowEarlier]],
+    * a root account's only): the viewer of the examples of the control, who sees any juror's list.
+    */
+  private def trial(c: PhaseContest): User = {
+    continuous(c.root)
+    require(User.setFeatureFlag(c.root.getId, FeatureFlag.ShowEarlier, on = true), "the trial on")
+    c.root
+  }
+
+  /** The flag set in `user`'s row by hand, as only a root account can set it itself: for accounts that are not. */
+  private def flagByHand(user: User): Unit = {
+    sql"UPDATE users SET feature_flags = 'show_earlier' WHERE id = ${user.getId}".update.apply()
+    ()
+  }
 
   "a gallery loading continuously" should {
 
@@ -200,6 +240,148 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    "show earlier files on a juror's page after the first: the batches before it from its first file's cursor" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val all = inOrder(app, juror, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1?sort=file")
+        val viewer = trial(c)
+        val third = page(app, viewer, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/3?n=10&sort=file")
+        val control = third.select(".wlx-tile-earlier a.wlx-tile-prev")
+        val (second, beforeSecond) = earlier(app, viewer, c.id, earlierChunk(third).get)
+        val (firstFiles, beforeFirst) = earlier(app, viewer, c.id, beforeSecond.get)
+        (ids(third) === all.slice(20, 25)) and (second === all.slice(10, 20)) and (firstFiles === all.take(10)) and
+          (beforeFirst must beNone) and
+          (earlierChunk(third).get must contain(
+            s"/gallery/round/${round.getId}/user/${juror.getId}/region/all/page/2/tiles")) and
+          (earlierChunk(third).get must contain("before=")) and (earlierChunk(third).get must contain("n=10")) and
+          (beforeSecond.get must contain("/page/1/tiles")) and
+          // without script, the page before
+          (control.attr("href") must contain("/page/2?")) and (control.text === "Show earlier files") and
+          // the page's number, whose neighbours the pager's links follow, and those links named for the script
+          (third.select(".wlx-tile-more").attr("data-page") === "3") and
+          (third.select("#pagenav [data-pager=prev] a[rel=prev]").size === 1) and
+          (third.select("#pagenav [data-pager=next]").size === 1)
+      }
+    }
+
+    "show earlier files on a page that goes on from a cursor (Continue after the cap): those before its first file" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val all = inOrder(app, juror, c.id, s"/byrate/round/${round.getId}/user/${juror.getId}/page/1?sort=file")
+        val viewer = trial(c)
+        val doc = page(app, viewer, c.id, s"/byrate/round/${round.getId}/user/${juror.getId}/page/1?n=10&sort=file")
+        val (_, continueAt) = chunkPage(app, viewer, c.id, nextChunk(doc).get)
+        // the page the link left at the cap opens: the last five files, from the cursor
+        val continued = page(app, viewer, c.id, continueAt.get)
+        val (before, beforeThat) = earlier(app, viewer, c.id, earlierChunk(continued).get)
+        (ids(continued) === all.slice(20, 25)) and (before === all.slice(10, 20)) and (beforeThat must beSome) and
+          (earlierChunk(continued).get must contain("/byrate/")) and
+          (earlierChunk(continued).get must contain("before="))
+      }
+    }
+
+    "read the earlier files a vote has left in a filtered list, from the first file's place when it was shown" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val all = inOrder(app, juror, c.id,
+          s"/gallery/round/${round.getId}/user/${juror.getId}/page/1?filter=unrated&sort=file")
+        val viewer = trial(c)
+        val second =
+          page(app, viewer, c.id,
+            s"/gallery/round/${round.getId}/user/${juror.getId}/page/2?n=10&filter=unrated&sort=file")
+        // the juror selects the list's third and twelfth files meanwhile: no longer unrated; the twelfth is the page's
+        // own (its first file is the eleventh)
+        Seq(all(2), all(11)).foreach(id => VoteJdbc.rate(id, juror.getId, round.getId, 1))
+        val (before, beforeThat) = earlier(app, viewer, c.id, earlierChunk(second).get)
+        (ids(second) === all.slice(10, 20)) and (before === all.take(10).filterNot(_ == all(2))) and
+          (beforeThat must beNone)
+      }
+    }
+
+    "leave out of the earlier files the first file shown, where a vote has moved it among them since (by rate)" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val path = s"/byrate/round/${round.getId}/user/${juror.getId}/page/1?sort=rate"
+        val all = inOrder(app, juror, c.id, path)
+        val viewer = trial(c)
+        val third =
+          page(app, viewer, c.id, s"/byrate/round/${round.getId}/user/${juror.getId}/page/3?n=10&sort=rate")
+        // the juror selects the list's first 21 files, the page's first file (the twenty-first) the last of them: now
+        // the nearest file before its place when it was shown, as the selected come before the unrated by rate
+        all.take(21).foreach(id => VoteJdbc.rate(id, juror.getId, round.getId, 1))
+        val (before, beforeThat) = earlier(app, viewer, c.id, earlierChunk(third).get)
+        val (firstFiles, _) = earlier(app, viewer, c.id, beforeThat.get)
+        // the order by pages after the votes: the same files in the same order
+        (inOrder(app, juror, c.id, path) === all) and (ids(third).head === all(20)) and
+          (before === all.slice(10, 20)) and (firstFiles === all.take(10))
+      }
+    }
+
+    "show no earlier files on the list's first page, nor on a page loaded by pages" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val viewer = trial(c)
+        User.updateTileLoading(viewer.getId, TileLoading.Pages)
+        val byPages = page(app, viewer, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/2?n=10")
+        continuous(viewer)
+        val first = page(app, viewer, c.id, s"/byrate/round/${round.getId}/user/${juror.getId}/page/1?n=10")
+        (first.select(".wlx-tile-earlier, a.wlx-tile-prev").size === 0) and (ids(first).size === 10) and
+          (byPages.select(".wlx-tile-earlier, a.wlx-tile-prev").size === 0) and (ids(byPages).size === 10)
+      }
+    }
+
+    "show all the jurors' earlier files by the page before's offset" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val all = inOrder(app, c.admin, c.id, s"/byrate/round/${round.getId}/user/0/page/1?sort=file")
+        val viewer = trial(c)
+        val third = page(app, viewer, c.id, s"/byrate/round/${round.getId}/user/0/page/3?n=10&sort=file")
+        val (second, beforeSecond) = earlier(app, viewer, c.id, earlierChunk(third).get)
+        val (firstFiles, beforeFirst) = earlier(app, viewer, c.id, beforeSecond.get)
+        (earlierChunk(third).get must contain(s"/byrate/round/${round.getId}/user/0/region/all/page/2/tiles")) and
+          (earlierChunk(third).get must not(contain("before="))) and
+          (second === all.slice(10, 20)) and (firstFiles === all.take(10)) and (beforeFirst must beNone)
+      }
+    }
+
+    "show anyone without the trial the page before's plain link, as before it: root with it off, an admin and a juror, and those two with the flag set in their rows by hand" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val juror = c.jurors.head
+        val path = s"/byrate/round/${round.getId}/user/${juror.getId}/page/3?n=10"
+        Seq(c.root, c.admin, juror).foreach(continuous)
+        // a page and its next batch's section: the control, the page's number, the earlier texts, the batch before
+        def trialOf(user: User) = {
+          val doc = page(app, user, c.id, path)
+          val second = page(app, user, c.id, s"/byrate/round/${round.getId}/user/${juror.getId}/page/2?n=10")
+          val section = Jsoup.parseBodyFragment(contentAsString(get(app, nextChunk(second).get, Some(user), c.id)))
+          (doc.select("a.wlx-tile-prev, [data-chunk*=before=]").size, doc.select(".wlx-tile-more[data-page]").size,
+            doc.select("[data-text-earlier-loaded]").size,
+            section.select("[data-earlier-chunk], [data-earlier-url]").size,
+            doc.select(".wlx-tile-earlier a").attr("href").contains("/page/2?"), doc.select(".wlx-tile-earlier a").text)
+        }
+        val plain = (0, 0, 0, 0, true, "Earlier files")
+        val without = Seq(c.root, c.admin, juror).map(trialOf)
+        Seq(c.admin, juror).foreach(flagByHand)
+        val byHand = Seq(c.admin, juror).map(trialOf)
+        val on = trialOf(trial(c))
+        (without === Seq(plain, plain, plain)) and (byHand === Seq(plain, plain)) and
+          (on === ((1, 1, 1, 1, true, "Show earlier files")))
+      }
+    }
+
     "take the window's batch from the cookie, else the client hints, capped, and ask for the hints" in {
       testDbApp { app =>
         val c = phaseContest(files = Files)
@@ -292,6 +474,7 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           answer(s"/gallery/round/987654321/user/${juror.getId}/region/all/page/2/tiles", Some(juror), c.id) ->
             NOT_FOUND,
           answer(tiles(juror.getId) + "&after=not-a-cursor", Some(juror), c.id) -> BAD_REQUEST,
+          answer(tiles(juror.getId) + "&before=not-a-cursor", Some(juror), c.id) -> BAD_REQUEST,
           // a navigation to a batch's URL: still JSON, a batch is never a page
           answer(tiles(other.getId), Some(juror), c.id, script = false) -> FORBIDDEN
         )
@@ -316,6 +499,32 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           get(app, s"/gallery/round/${round.getId}/user/${juror.getId}/region/all/page/2/tiles?n=10&after=$cursor",
             Some(juror), c.id)
         (status(asked) === FORBIDDEN) and (status(own) === BAD_REQUEST)
+      }
+    }
+
+    "show a juror only their own votes: another juror's earlier files' cursor goes nowhere in their list" in {
+      testDbApp { app =>
+        val c = phaseContest(files = Files)
+        val round = roundIn(c, Phase.Open)
+        val (juror, other) = (c.jurors.head, c.jurors(1))
+        // the cursors from root's view of each juror's list, the trial on (the control's only viewer)
+        val viewer = trial(c)
+        val doc = page(app, viewer, c.id, s"/gallery/round/${round.getId}/user/${other.getId}/page/2?n=10")
+        val othersEarlier = earlierChunk(doc).get
+        val cursor = othersEarlier.substring(othersEarlier.indexOf("before=") + "before=".length).takeWhile(_ != '&')
+        val asked = get(app, othersEarlier, Some(juror), c.id)
+        val own = get(app,
+          s"/gallery/round/${round.getId}/user/${juror.getId}/region/all/page/1/tiles?n=10&before=$cursor", Some(juror),
+          c.id)
+        // the juror's own cursor, both ways at once: refused, one place only
+        continuous(juror)
+        val jurors = page(app, viewer, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/2?n=10")
+        val mine = earlierChunk(jurors).get
+        val both = get(app, mine + "&after=" + mine.substring(mine.indexOf("before=") + "before=".length), Some(juror),
+          c.id)
+        (status(asked) === FORBIDDEN) and (contentType(asked) must beSome("application/json")) and
+          (status(own) === BAD_REQUEST) and (status(both) === BAD_REQUEST) and
+          (status(get(app, mine, Some(juror), c.id)) === OK)
       }
     }
 

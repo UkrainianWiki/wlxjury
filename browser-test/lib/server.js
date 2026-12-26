@@ -58,6 +58,10 @@ export function fixtureFor(browserName) {
     freshJuror: s.jurors[3 + i],
     // a juror whose votes the other jurors must not see
     otherJuror: s.jurors[6],
+    // this engine's root accounts for the trial "Show earlier files" (controllers.FeatureFlag, root only), each
+    // choosing Continuous and switching the trial on in a session of its own: tile-loading.spec.js's and
+    // files-loading.spec.js's; null from a server that lists none
+    trialRoots: s.trialRoots ? { tiles: s.trialRoots[i], files: s.trialRoots[3 + i] } : null,
     // a juror of both rounds whom only screen-profile.spec.js signs in as (its stored screen profile no other spec's
     // page can change); null from a server that lists none
     screenJuror: (s.screenJurors || [])[i] || null,

@@ -161,6 +161,8 @@ POST        /theme                                                              
 POST        /style                                                                  @controllers.UserController.setStyle()
 # how the user's tile galleries load their files (the galleries' Loading files menu in the pager's group, snippets/tileLoadingMenu): the user's own row only
 POST        /tile-loading                                                           @controllers.UserController.setTileLoading()
+# a trial switched on or off (controllers.FeatureFlag; the galleries' File display menu): root only, its own row only
+POST        /feature-flag                                                           @controllers.UserController.setFeatureFlag()
 # a juror's gallery's coarse screen profile (screen-profile.js): the user's own row only
 POST        /screen-profile                                                         @controllers.ScreenProfileController.report()
 

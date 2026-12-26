@@ -118,8 +118,10 @@ class SeriesReachGuardSpec extends Specification {
 
   /** The files where `.isRoot` or `is_root` may stay: actor checks, the root flag itself, display. */
   private val RootSites: Map[String, (Int, String)] = Map(
-    "app/db/scalikejdbc/User.scala" -> (10,
-      "the flag, its writes, isProtectedTarget, searchAccounts' rootShown (root only, CA21)"),
+    "app/db/scalikejdbc/User.scala" -> (11,
+      "the flag, its writes, isProtectedTarget, searchAccounts' rootShown (root only, CA21); setFeatureFlag's own " +
+        "row, written for an active root only (the actor)"),
+    "app/controllers/FeatureFlag.scala" -> (1, "the viewer: a trial is on for a root account only"),
     "app/db/scalikejdbc/AccountJoinRequestJdbc.scala" -> (3, "join proposals: root accounts and live grants are root's"),
     "app/db/scalikejdbc/CoiMembers.scala" -> (1, "COI: root users count in every contest"),
     "app/db/scalikejdbc/SeriesAdminJdbc.scala" -> (1, "the granter (an actor): root's notices of series admins' grants"),
@@ -158,6 +160,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/views/duplicateAccounts.scala.html" -> (1, "the viewer"),
     "app/views/accountJoinJob.scala.html" -> (1, "the viewer"),
     "app/views/logged.scala.html" -> (1, "the signed-in user"),
+    "app/views/snippets/tileLoadingMenu.scala.html" -> (1, "the viewer: the trials' switch is root's"),
     "app/views/series/seriesHome.scala.html" -> (1, "the viewer")
   )
 

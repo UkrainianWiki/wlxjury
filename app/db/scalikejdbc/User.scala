@@ -1,6 +1,6 @@
 package db.scalikejdbc
 
-import controllers.{Style, Theme, TileLoading}
+import controllers.{FeatureFlag, Style, Theme, TileLoading}
 import org.intracer.wmua.{HasId, LoginText}
 import play.api.Logger
 import play.api.data.validation.{Constraints, Invalid, Valid}
@@ -47,6 +47,10 @@ case class User(
       * [[controllers.TileLoading.of]], which takes nothing else (None, a user not read from its row: pages).
       */
     tileLoading: Option[String] = None,
+    /** users.feature_flags (V130): the trials the account switched on; read through [[controllers.FeatureFlag.isOn]],
+      * which takes them for a root account only. Empty, every account's to begin with and a user not read from its row.
+      */
+    featureFlags: Set[FeatureFlag] = Set.empty,
     /** users.email_verified_at (V77): when the email was proven (an accepted invitation or
       * password link, a confirmed email change); None: unverified.
       */
@@ -528,6 +532,7 @@ object User extends CRUDMapper[User] {
       theme = rs.stringOpt(c.theme),
       style = rs.stringOpt(c.style),
       tileLoading = rs.stringOpt(c.tileLoading),
+      featureFlags = FeatureFlag.parse(rs.stringOpt(c.featureFlags)),
       wikiAccount = rs.stringOpt(c.wikiAccount),
       createdAt = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
       deletedAt = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
@@ -1014,6 +1019,22 @@ object User extends CRUDMapper[User] {
     ()
   }
 
+  /** Switches the trial `flag` ([[controllers.FeatureFlag]]) on or off in the account's own row, its other flags kept:
+    * in the caller's transaction, the row locked first, so two switches at once don't lose one. Only for an active
+    * root account (`is_root`, not retired), as the row is when locked; for any other, nothing is written. Whether it
+    * was written.
+    */
+  def setFeatureFlag(id: Long, flag: FeatureFlag, on: Boolean)(implicit session: DBSession): Boolean = {
+    val current = sql"""SELECT feature_flags FROM users WHERE id = $id AND is_root = TRUE AND deleted_at IS NULL
+                         FOR UPDATE""".map(rs => FeatureFlag.parse(rs.stringOpt(1))).single.apply()
+    current.exists { flags =>
+      val stored = FeatureFlag.stored(if (on) flags + flag else flags - flag)
+      withSQL {
+        update(User).set(column.featureFlags -> stored).where.eq(column.id, id)
+      }.update.apply() == 1
+    }
+  }
+
   /** Root's change of another account's users.is_root (the edit page's Root field), decided and
     * written in one transaction with the actor's and the target's rows locked by primary key, in
     * id order, retried on a deadlock ([[WriteTx.write]]). Refused (a message key, nothing
@@ -1044,7 +1065,9 @@ object User extends CRUDMapper[User] {
         case Some((_, _, hasPassword, verified)) if root && hasPassword && !verified =>
           Left("root.needs.verified.email")
         case Some(_) =>
-          sql"UPDATE users SET is_root = $root WHERE id = $targetId".update.apply()
+          // a root taken away takes its trials with it (controllers.FeatureFlag): granted again, it starts with none
+          sql"""UPDATE users SET is_root = $root, feature_flags = IF($root, feature_flags, '')
+                WHERE id = $targetId""".update.apply()
           // the caller's account change log entry, in this transaction
           onChanged(session)
           Right(true)

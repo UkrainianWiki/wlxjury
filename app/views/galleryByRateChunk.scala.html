@@ -1,9 +1,10 @@
 @import db.scalikejdbc.User
 @import org.intracer.wmua.{CriteriaResults, ImageWithRating}
-@(user: User, list: RoundList, files: Seq[ImageWithRating], ranks: Seq[String], criteria: CriteriaResults, commentCounts: Map[Long, Int], next: Option[views.TileNext], first: Int)(implicit messages: Messages)
+@(user: User, list: RoundList, files: Seq[ImageWithRating], ranks: Seq[String], criteria: CriteriaResults, commentCounts: Map[Long, Int], next: Option[views.TileNext], earlier: Option[views.TileNext], first: Int)(implicit messages: Messages)
 @* A batch of a list by rate (and of a rated round's gallery) in continuous loading (GalleryController.byRateTiles):
    its tiles as the page draws them (snippets/galleryTiles), ranks and criteria per batch, in the one section
-   tile-loader.js takes, with the next batch, if any; the juror's stars are added to its tiles by tile-votes.js *@
-<section class="wlx-tile-batch"@for(n <- next) { data-next-url="@n.pageUrl" data-next-chunk="@n.chunkUrl"}>
+   tile-loader.js takes, with the next batch and the one before, if any (the one before read by "Show earlier files"
+   where this batch is the top one); the juror's stars are added to its tiles by tile-votes.js *@
+<section class="wlx-tile-batch"@for(n <- next) { data-next-url="@n.pageUrl" data-next-chunk="@n.chunkUrl"}@for(e <- earlier) { data-earlier-url="@e.pageUrl" data-earlier-chunk="@e.chunkUrl"}>
 @snippets.galleryTiles(files, list, views.TileOptions.byRate(user, list), ranks, criteria, commentCounts, None, first)
 </section>

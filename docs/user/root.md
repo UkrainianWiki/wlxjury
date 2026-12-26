@@ -210,3 +210,20 @@ A file already checked is never changed by a later run.
 
 A round can take or leave out files by their first upload time: see [Upload
 dates](round-files.md#a-upload-dates).
+
+<a id="a-trials"></a>
+## Trying a change before jurors see it
+
+Some changes are tried by root on real rounds before anyone else sees them. Root switches each one on or off for
+its own account only, in the **Loading files** menu before the pager of a gallery, under **Trials (root only)**; the
+switch shows whether it is on. Nobody else sees the switch or the change, and switching it changes nothing for
+other accounts.
+
+- **Show earlier files**: with **Continuous** loading (see [Pages or continuous
+  loading](juror-gallery.md#j-tile-loading)), a list that opens in the middle (a reload, Back, a bookmark, or
+  **Continue with the next files**) has **Show earlier files** above the files in place of **Earlier files**. It
+  adds the files before them above, a screen at a time, and the files you are looking at stay where they are: scroll
+  up to see the new ones. A line under the files says how many were added. Earlier files never load by themselves.
+  Past a few hundred files, the last ones make room for them, and the button under the files says **Continue with
+  the next files**. The pager's previous and next buttons then lead to the pages around the files at the top of the
+  window. Jurors and organisers don't see it yet: their lists keep **Earlier files**, which opens the page before.

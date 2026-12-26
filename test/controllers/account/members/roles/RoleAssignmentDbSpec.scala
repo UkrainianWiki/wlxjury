@@ -25,6 +25,23 @@ class RoleAssignmentDbSpec extends ScopedDbSpec {
         (User.findById(boss.getId).map(_.isRoot) === Some(false))
     }
 
+    "clear the trials of a root it takes root from, so that root granted again starts with none" in {
+      val boss = root(Unique.email("boss"))
+      val chief = root(Unique.email("chief"))
+      def flags(u: User) = sql"SELECT feature_flags FROM users WHERE id = ${u.getId}".map(_.string(1)).single.apply()
+      val set = User.setFeatureFlag(chief.getId, FeatureFlag.ShowEarlier, on = true) &&
+        User.setFeatureFlag(boss.getId, FeatureFlag.ShowEarlier, on = true)
+      val revoked = User.setRootLocked(boss.getId, chief.getId, root = false)
+      val afterRevoke = flags(chief)
+      // L2 for the grant: a verified email
+      sql"UPDATE users SET email_verified_at = NOW(3) WHERE id = ${chief.getId}".update.apply()
+      val granted = User.setRootLocked(boss.getId, chief.getId, root = true)
+      (set must beTrue) and (revoked === Right(true)) and (afterRevoke === Some("")) and (granted === Right(true)) and
+        (flags(chief) === Some("")) and (User.findById(chief.getId).map(_.featureFlags) === Some(Set.empty)) and
+        // the actor's own, and a grant's, untouched
+        (flags(boss) === Some("show_earlier"))
+    }
+
     "refuse an actor no longer root, and root's own change" in {
       val boss = root(Unique.email("boss"))
       val chief = root(Unique.email("chief"))

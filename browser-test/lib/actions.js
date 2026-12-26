@@ -125,3 +125,26 @@ export async function heldPollsIn(page) {
   if (!inFlight) throw new Error('heldPollsIn: the page\'s job polls are not held (holdJobPolls)');
   await expect.poll(() => inFlight.size, { message: 'the page\'s held job polls (job-status.js)' }).toBe(0);
 }
+
+/** Switches the trial "Show earlier files" (controllers.FeatureFlag, root only) on or off from the File display menu
+  * of the page shown, a tile gallery's, as root posts it (the menu's form, its CSRF token); back on the page, the
+  * switch saying so. */
+export async function switchShowEarlier(page, on) {
+  await page.locator('#tile-loading-toggle').click();
+  const button = page.getByRole('group', { name: 'Trials (root only)' }).getByRole('button', { name: 'Show earlier files' });
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute('aria-pressed')) === String(on)) {
+    await page.keyboard.press('Escape');
+    return;
+  }
+  // the page the POST's redirect comes back to, loaded
+  await Promise.all([page.waitForResponse((r) => {
+    const from = r.request().redirectedFrom();
+    return !!from && new URL(from.url()).pathname === '/feature-flag';
+  }), button.click()]);
+  await page.waitForLoadState('load');
+  await page.locator('#tile-loading-toggle').click();
+  await expect(page.getByRole('group', { name: 'Trials (root only)' }).getByRole('button', { name: 'Show earlier files' }))
+    .toHaveAttribute('aria-pressed', String(on));
+  await page.keyboard.press('Escape');
+}

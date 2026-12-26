@@ -17,7 +17,7 @@ import services.LocalImageCacheService
 import services.imports.ContestCountries
 import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
-import views.{ScreenProfileReport, TileChunk, TileMore, TileNext}
+import views.{ScreenProfileReport, TileChunk, TileMore, TileNext, TileShowEarlier}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -297,10 +297,12 @@ class GalleryController @Inject() (
                   NotFound(Json.obj("error" -> "contest_not_found"))
                 ) { _ =>
                   val list = RoundList.of(round, user, asUserId, region, view).withThumbSizes
-                  val after = request.getQueryString(RoundList.AfterParam)
-                  val place = after.map(list.place)
-                  if (place.exists(_.isEmpty)) () => BadRequest(Json.obj("error" -> "bad_cursor"))
-                  else chunkOf(user, list, math.max(1, page), place.flatten)
+                  // the place it goes on from, or whose earlier files it reads: one, of this list
+                  val after = request.getQueryString(RoundList.AfterParam).map(list.place)
+                  val before = request.getQueryString(RoundList.BeforeParam).map(list.place)
+                  if (after.exists(_.isEmpty) || before.exists(_.isEmpty) || (after.isDefined && before.isDefined))
+                    () => BadRequest(Json.obj("error" -> "bad_cursor"))
+                  else chunkOf(user, list, math.max(1, page), after.flatten, before.flatten)
                 }
               }
           }
@@ -308,29 +310,33 @@ class GalleryController @Inject() (
         chunk()
     })
 
-  /** A batch's tiles, read in the action's read: the files, their comments' counts, deleted marks, and a by-rate
-    * list's ranks and criteria, as its page reads them; the section drawn by the function returned.
+  /** A batch's tiles, read in the action's read: the files (after the place `after` names, or before the place
+    * `before` names, else page `page`'s), their comments' counts, deleted marks, and a by-rate list's ranks and
+    * criteria, as its page reads them; the section drawn by the function returned, with the batches after and before
+    * it.
     */
-  private def chunkOf(user: User, list: RoundList, page: Int, after: Option[ImageCursor.Place])(
+  private def chunkOf(user: User, list: RoundList, page: Int, after: Option[ImageCursor.Place],
+      before: Option[ImageCursor.Place])(
       implicit
       request: Request[AnyContent],
       session: DBSession): () => Result = {
     val round = list.round
-    val batch = list.batchAt(page, after)
+    val batch = before.fold(list.batchAt(page, after))(list.batchBefore(page, _))
     val files = batch.files
     val next = TileChunk.next(list, page, batch)
+    val earlier = TileChunk.earlier(list, page, batch)
     val badges = CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds)
     val withDeleted = list.withDeleted(files.map(_.pageId))
     val first = list.offsetOf(page)
     if (list.view == GalleryView.Gallery && round.isBinary) { () =>
-      TileChunk.result(views.html.galleryChunk(user, withDeleted, files, badges, next, first))
+      TileChunk.result(views.html.galleryChunk(user, withDeleted, files, badges, next, earlier, first))
     } else {
       val ranked = Option.when(list.ranked)(list.rankCounts()).fold(Seq.empty[String])(list.ranks(files, _))
       val criteria = criteriaResults(list, files)
       () =>
         TileChunk.result(
           views.html.galleryByRateChunk(user, withCriteria(withDeleted, criteria), files, ranked, criteria, badges, next,
-            first))
+            earlier, first))
     }
   }
 
@@ -371,7 +377,8 @@ class GalleryController @Inject() (
       counts.map(_.total(list.filter, list.region)).orElse(rankCounts.map(_.map(_._2).sum)).getOrElse(list.count()),
       list.pageSize)
     lazy val files = batch.fold(list.files(pager))(_.files)
-    lazy val more = batch.flatMap(b => TileChunk.more(list, pager, TileChunk.next(list, pager.page, b), start))
+    lazy val more = batch.flatMap(b =>
+      TileChunk.more(list, pager, TileChunk.next(list, pager.page, b), TileChunk.earlier(list, pager.page, b), start))
 
     // the place menu, whose places are read when it is opened (regions, countries): the staff's
     // countries in an international contest, else the regions
@@ -878,7 +885,8 @@ class GalleryController @Inject() (
         { case (view, files, more, first) =>
           // the deleted files' widths on disk, after the read
           TileChunk.result(views.html.contestFilesChunk(files,
-            view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), view.next(math.max(1, page), more), first))
+            view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), view.next(math.max(1, page), more),
+            view.earlier(math.max(1, page)), first))
         })
     })
 
@@ -1130,7 +1138,9 @@ final case class ContestFilesView(
     batch: Option[Int] = None,
     // whether the viewer loads the list's files continuously (TileLoading.Continuous): its page ends in the link to
     // the next files (snippets/tileMore), whose tiles tile-loader.js adds
-    continuous: Boolean = false
+    continuous: Boolean = false,
+    // whether the viewer has the trial "Show earlier files" on ([[FeatureFlag.ShowEarlier]], root only: [[earlier]])
+    showEarlier: Boolean = false
 ) {
 
   /** The list's files are tiles: the contest's files, a round's deleted ones, Matching files' In and Deleted tabs (not
@@ -1141,7 +1151,8 @@ final case class ContestFilesView(
   /** The list for `viewer` in `request`: its batch ([[TileBatch.of]]) and way of loading, in a tile list only. */
   def withBatch(request: RequestHeader, viewer: User): ContestFilesView =
     if (!tiled) this
-    else copy(batch = TileBatch.of(request, viewer), continuous = TileLoading.of(viewer) == TileLoading.Continuous)
+    else copy(batch = TileBatch.of(request, viewer), continuous = TileLoading.of(viewer) == TileLoading.Continuous,
+      showEarlier = FeatureFlag.isOn(viewer, FeatureFlag.ShowEarlier))
 
   /** Files to a page: the batch's, else the pager's. */
   def pageSize: Int = batch.getOrElse(Pager.pageSize)
@@ -1158,12 +1169,20 @@ final case class ContestFilesView(
   def next(page: Int, more: Boolean): Option[TileNext] =
     Option.when(more)(TileNext(pageUrl(page + 1), chunkUrl(page + 1)))
 
+  /** The batch before page `page`, on a page after the first ("Show earlier files", for a viewer with its trial on:
+    * [[showEarlier]]): by the page before's offset, as a page without script and as tiles alone.
+    */
+  def earlier(page: Int): Option[TileNext] =
+    Option.when(showEarlier && page > 1)(TileNext(pageUrl(page - 1), chunkUrl(page - 1)))
+
   /** What follows the tiles of the list's page in continuous loading (snippets/tileMore): the next batch, the list's
-    * address at a file, the pager's range and total, the page before; None with pages.
+    * address at a file, the pager's range and total, the page before (with the trial on, "Show earlier files" and
+    * the page's number: [[TileShowEarlier]]); None with pages.
     */
   def more(pager: Pager): Option[TileMore] =
     Option.when(loadsContinuously)(TileMore(next(pager.page, pager.hasNext), atUrlTemplate, pager.first,
-      pager.count, Option.when(pager.page > 1)(pageUrl(pager.page - 1))))
+      pager.count, Option.when(pager.page > 1)(pageUrl(pager.page - 1)),
+      Option.when(showEarlier)(TileShowEarlier(pager.page, earlier(pager.page)))))
 
   /** `url` with the list's batch ([[TileBatch.Param]]), if it has one. */
   private def sized(url: String): String =
