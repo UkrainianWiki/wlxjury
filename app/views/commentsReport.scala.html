@@ -152,7 +152,7 @@
     filters = views.html.regionMenu(regionMenu), commented = commented, commentsBy = commentsBySection, commentsByName = filteredName,
     stickyBar = true, head = snippets.tileScripts()) {
 
-    <div class="wlx-comments-report">
+    <div class="wlx-comments-report" data-last-viewed-text="@Messages("last.viewed")">
         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
             <h1 class="h5 mb-0 me-3">@Messages("comments") <span class="text-body-secondary fw-normal" id="comments-report-count">· @views.CommentCount.files(pager.count), @commenterName.fold(views.CommentCount.label(commentTotal))(name => Messages("comments.report.count.commenter", views.CommentCount.label(commentTotal), name))</span></h1>
             @if(staff) {<span class="small" id="comments-report-help">@snippets.helpLink("comments-report")</span>}
@@ -186,9 +186,10 @@
         }
 
         @for(file <- files) {
-            @* data-file-anchor: where a list's link to the file (commentsAt, #file-<pageId>,
-               RoundList.fileFragment) scrolls by file-anchor.js, if the file is out of view *@
-            <article class="wlx-comments-row" id="@file.pageId" data-file-anchor="@file.pageId" aria-labelledby="file-title-@file.pageId">
+            @* data-page-id, not an id equal to the page id (the own-gallery plan's G-4); data-file-anchor: where a
+               list's link to the file (commentsAt, #file-<pageId>, RoundList.fileFragment) scrolls by file-anchor.js, if
+               the file is out of view, and marks it last viewed (the report's data-last-viewed-text) *@
+            <article class="wlx-comments-row" data-page-id="@file.pageId" data-file-anchor="@file.pageId" aria-labelledby="file-title-@file.pageId">
                 <a class="wlx-comments-thumb" href="@list.largeUrl(file.pageId)" tabindex="-1" aria-hidden="true">
                     @* the shared tile's image (snippets/tileImage) fitted into the 300 x 250 box, at the contest's
                        scheme: width and height in the file's proportions, so that the box (main.css: 200 px wide) is

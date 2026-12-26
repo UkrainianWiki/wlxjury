@@ -99,7 +99,7 @@ class SerialGroupSpec extends Specification {
         (specs.count(scan.marked) must beGreaterThan(100)) and
         (labels must containAllOf(Facility.all.map(_.label))) and
         (scan.facilities("db.scalikejdbc.locking.VotePauseLockSpec").keySet must contain(Facility.LockWait.label)) and
-        (scan.facilities("api.ApiTokenScopeSpec").keySet must contain(Facility.Ddl.label)) and
+        (scan.facilities("api.ApiTokenUnknownScopeSpec").keySet must contain(Facility.Ddl.label)) and
         // through its base, ReadOnlyFixtureSpec's write check
         (scan.facilities("graphql.GraphQLApiReadSpec").keySet must contain(Facility.RootState.label)) and
         // through an object of its file: SharedTestDbAccess's cleanup
@@ -109,7 +109,7 @@ class SerialGroupSpec extends Specification {
         (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must
           contain(Facility.CleansEachExample.label)) and
         (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must contain(Facility.WholeTable.label)) and
-        (scan.facilities("controllers.account.signin.SessionsSpec").keySet must contain(
+        (scan.facilities("controllers.account.signin.SessionUpgradeWindowSpec").keySet must contain(
           Facility.EveryThreadLog.label)) and
         (scan.facilities("controllers.round.list.RoundsRowSpec").keySet must contain(
           Facility.ScalikeSettings.label)) and
@@ -201,6 +201,21 @@ object SerialGroupSpec {
         "scan finds the database in its services' code, which reads it only in a download run (contestDownload, " +
         "roundDownload: it starts none) and in the start's cleanup of a cache that holds files of unused sizes " +
         "(deletedFiles: each example's cache is a new, empty folder), and it gives them no file check"
+    ),
+    "db.migrations.VoteGalleryIndexSpec" -> (
+      Set(Facility.OwnConnection.label, Facility.Ddl.label),
+      "its DDL and root connections are on a scratch database of its own (v85_rerun<tag>) on the fork's server, " +
+        "which no other spec reads; its vote and images tables are copied by CREATE TABLE ... LIKE, which waits on no " +
+        "transaction open on the shared tables (checked on MariaDB 10.6 and 10.11, 2026-12-26). On the shared " +
+        "database it reads information_schema, writes images of its own page ids (insertImagesFor, Unique.pageIds) and " +
+        "writes and reads votes of those page ids and a juror and round numbers of its own. " +
+        "It neither swaps the default pool nor starts a Play app"
+    ),
+    "db.scalikejdbc.platform.TxRunnerSpec" -> (
+      Set(Facility.OwnConnection.label),
+      "its connection outside the pools only reads, in consistent reads that take no lock and wait on none, the " +
+        "example's own titles, selected in SQL by a suffix of its own (LIKE, escaped), never every row of category; " +
+        "it neither swaps the default pool nor starts a Play app"
     ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),

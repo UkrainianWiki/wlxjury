@@ -4,8 +4,8 @@ package migrations
 import _root_.scalikejdbc._
 import db.scalikejdbc.SharedTestDb
 import org.specs2.specification.AfterAll
+import testkit.DbSpec
 import testkit.Unique
-import testkit.{DbSpec, SerialGroup}
 
 import java.sql.SQLException
 import java.sql.{Connection, DriverManager}
@@ -25,10 +25,14 @@ import scala.util.Using
   * The examples follow the test server (`-Dwlxjury.test.mariadb-image`): the default 10.6
   * checks the no-op, 10.11 the swap. The re-run examples also check the start's backstop,
   * [[Migrations.galleryIndexState]].
+  *
+  * Its DDL and root connections are on a scratch database of its own (`v85_rerun<tag>`), its vote table copied from
+  * the shared one by `CREATE TABLE ... LIKE`, which waits on no open transaction there; on the shared database it
+  * reads `information_schema`, writes `images` rows of its own page ids (`insertImagesFor` of `Unique.pageIds`) and
+  * writes and reads the votes of those page ids, its own juror's and round's, and the gallery index's plans for
+  * them: beside the other specs (testing practices §2.7, `SerialGroupSpec.Beside`).
   */
-class VoteGalleryIndexSpec extends DbSpec with AfterAll with SerialGroup {
-  override protected def serialReason: String =
-    "runs DDL or locks tables and opens a connection outside the pools"
+class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
   private val ascending = "vote_jury_round_rate_mon_page_idx"
   private val descending = "vote_jury_round_ratedesc_mon_page_idx"

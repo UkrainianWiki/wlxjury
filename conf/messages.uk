@@ -126,6 +126,8 @@ full.resolution = Повна роздільність: <nobr>{0}</nobr>; {1} М�
 mpx = Мпкс
 
 back.to.gallery = До галереї
+# the last-viewed mark on a list's file (file-anchor.js, data-last-viewed-text)
+last.viewed = Останній переглянутий
 previous.image = Попереднє зображення
 next.image = Наступне зображення
 large.file.info = Про файл

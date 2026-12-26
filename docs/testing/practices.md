@@ -960,7 +960,13 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   flight beside 80 others, twice, 2026-12-23; its scratch tables are named as the app's, so the tests' URL says
   `nullDatabaseMeansCurrent=true`, db §5.6a). Nor `TimestampDefaultsMigrationSpec`, beside it the same way with
   two of them (DDL and root connections on its scratch databases `v86_explicit` / `v86_implicit`; on the shared
-  database it only reads three columns' definitions in `information_schema`; 2026-12-23);
+  database it only reads three columns' definitions in `information_schema`; 2026-12-23). Nor `VoteGalleryIndexSpec`,
+  with the same two (its scratch database `v85_rerun<tag>`, its tables copied by `CREATE TABLE ... LIKE`, which waits
+  on no transaction open on the shared tables, checked on MariaDB 10.6 and 10.11; on the shared database it reads
+  `information_schema`, writes `images` rows of its own page ids, `insertImagesFor` of `Unique.pageIds`, and writes
+  and reads votes of those page ids and its own juror and round numbers), nor `TxRunnerSpec`, beside it with a
+  connection outside the pools alone (its consistent reads take no lock and wait on none, and select the example's
+  own titles in SQL by its suffix, `LIKE` escaped, never every row of `category`; 2026-12-26, `ddl-split`);
 - **a Commons fake with a `maxIdsPerRequest` of its own whose requests the spec counts:** the shared app batches by
   the smallest limit of the fakes registered at the time (§2.6), so another example's fake beside it changes the
   count;
@@ -1022,7 +1028,9 @@ A spec is serial as a whole, so a long spec with one lock example keeps all its 
 way: such an example moves to a spec of its own (`<Name>LockSpec`, as `RoundDistributionJobLockSpec`, `RoundMembershipHandlerLockSpec`; a count of a request's statements,
 `<Name>StatementsSpec`, §2.6a; an example on a Play app of its own, `<Name>OwnAppSpec` (`RoundEditPageOwnAppSpec`, `RoundListCsvOwnAppSpec`); one with the jobs in
 the background, whose scheduler polls every job, `<Name>JobSpec`; examples whose page reads every row of a
-table, a spec named for them, `SeriesAssignSpec`, `UsersFilterAllAccountsSpec`), as a spec whose examples only read moves them to a
+table, a spec named for them, `SeriesAssignSpec`, `UsersFilterAllAccountsSpec`; examples that run DDL, move a
+row every spec reads or capture every thread's lines, a spec named for what they do, `LegacyPasswordRetirementSpec`,
+`SessionUpgradeWindowSpec`, `ApiTokenUnknownScopeSpec`, `TxRunnerQuietLogSpec`), as a spec whose examples only read moves them to a
 `<Name>ReadSpec` (§2.1b). The helpers both use go to a trait of the package (`RoundRulesRequests`; a fixture's, `RoundMembershipHandlerFixture`).
 
 **How the build runs it.** `Test / serialSpecs` (`build.sbt`) finds the specs that extend the marker in the
@@ -1265,6 +1273,16 @@ files and 2,400 votes with `sameAs` (the sizes, a few elements missing or not ex
 order): specs2's diff of two failed sequences that long ran a fork's 384m heap out with three examples at once.
 `SourcePreviewSpec`'s handlers and scheduler stay the spec's: inline, they keep a job's state by its id, and the example
 that fakes a category's files builds handlers of its own (a handler caches a category's files by its name).
+
+**Converted** (package 5, `parity-package`, the test plan of 2026-12-23, §2):
+`controllers.round.header.RoundActionsParitySpec`, on `ScopedDbSpec`. Each example builds its own phase contest
+(`RoundPhaseFixtures`: database-assigned ids, `Unique` emails and tags, page ids from the contest's id) and reads and
+changes only its rounds, their jobs by the round's key or subject and its contest's change log; its one spec-level service (`RoundRebalanceService`) keeps no state, and its
+schedulers run only the job they queue (inline) or none (never started). "Give out the files" keeps its high-water
+mark (`MAX(id)` of `job` and `contest_change` before each press) with its deletes scoped by the contest: a row above
+the mark in the example's contest is the press's own, also with the spec's other examples at once. No example moved,
+none needs another transaction at once (no lock spec), and the spec stays whole: its 21 examples take 1–3 s each, so
+a split would not shorten a fork's tail.
 
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just

@@ -41,14 +41,15 @@
 } {
         @* the page's title, for screen readers *@
         <h1 class="visually-hidden">@image.title.stripPrefix("File:")</h1>
-        @* the way back to the list: its page, or the Disqualified tab it was opened from (view.listUrl, `back=dq`) *@
-        @fileKeyboardNav(index, files.size, urlAt, view.listUrl(page))
+        @* the way back to the list: its page at the file (#file-<pageId>, scrolled to and marked by file-anchor.js), or the
+           Disqualified tab it was opened from (view.backUrl, `back=dq`) *@
+        @fileKeyboardNav(index, files.size, urlAt, view.backUrl(page, image.pageId))
         <div class="container-fluid large-view h-100">
             <div class="row h-100">
                 <div class="col-1 contest-file-info large-side">
 
                     <div class="large-nav" role="group">
-                        @navButton(Some(view.listUrl(page)), "gallery", "grid-3x3-gap-fill", s"${Messages("back.to.gallery")} <Esc>")
+                        @navButton(Some(view.backUrl(page, image.pageId)), "gallery", "grid-3x3-gap-fill", s"${Messages("back.to.gallery")} <Esc>")
                         @navButton(Option.when(index > 0)(urlAt(index - 1)), "up", "chevron-up", s"${Messages("previous.image")} <${Messages("up.key")}>")
                         @navButton(Option.when(index < files.size - 1)(urlAt(index + 1)), "down", "chevron-down", s"${Messages("next.image")} <${Messages("down.key")}>")
                     </div>

@@ -149,9 +149,9 @@ class RoundFilesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           (page must contain(s"""class="wlx-tile-link" href="${files(r)}/file/${c.id * 1000 + 1}"""")) and
           (page must contain(s"${files(r)}/regions")) and
           (page must not(contain(s"/admin/rounds/$r/review"))) and
-          // the large view's way back to the list, at the tab it was opened from
+          // the large view's way back to the list, at the tab it was opened from, at the file (file-anchor.js)
           (Jsoup.parse(contentAsString(get(app, a.admin, s"${files(r)}/file/${c.id * 1000 + 1}?tab=in")))
-            .select("[data-nav=gallery]").attr("href") === files(r))
+            .select("[data-nav=gallery]").attr("href") === s"${files(r)}#file-${c.id * 1000 + 1}")
       }
     }
   }

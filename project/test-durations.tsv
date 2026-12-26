@@ -8,7 +8,8 @@
 1.6	api.ApiRouterGuardSpec
 2.5	api.ApiSpec
 0.2	api.ApiTokenRetiringSpec
-0.2	api.ApiTokenScopeSpec
+0.1	api.ApiTokenScopeSpec
+0.1	api.ApiTokenUnknownScopeSpec
 0.3	api.DiagnosticsApiSpec
 0.5	api.ReuseApiSpec
 1.0	controllers.CoiAuthorizationSpec
@@ -51,6 +52,7 @@
 0.0	controllers.account.own.OwnAccountDbSpec
 0.4	controllers.account.own.OwnAccountSpec
 0.2	controllers.account.own.ProfileReturnToSpec
+0.3	controllers.account.signin.LegacyPasswordRetirementSpec
 0.1	controllers.account.signin.LoginControllerSpec
 0.9	controllers.account.signin.LoginCsrfSpec
 0.1	controllers.account.signin.LoginEmptyDatabaseSpec
@@ -58,9 +60,12 @@
 0.1	controllers.account.signin.OAuthChooserSpec
 0.6	controllers.account.signin.OAuthControllerSpec
 0.6	controllers.account.signin.OAuthRouterSpec
-6.5	controllers.account.signin.PasswordStorageSpec
+5.1	controllers.account.signin.PasswordHasherBusySpec
+0.9	controllers.account.signin.PasswordStorageSpec
+0.3	controllers.account.signin.PasswordWritePathsSpec
 0.0	controllers.account.signin.SessionLifetimeSpec
-0.6	controllers.account.signin.SessionsSpec
+0.2	controllers.account.signin.SessionUpgradeWindowSpec
+0.4	controllers.account.signin.SessionsSpec
 0.1	controllers.account.signin.SignInRedirectSpec
 0.1	controllers.account.signin.SignOutAndSwitchSpec
 0.0	controllers.contest.AuthorsPageSpec
@@ -317,7 +322,9 @@
 0.0	db.scalikejdbc.platform.NestingGuardSpec
 0.0	db.scalikejdbc.platform.SchemaBaselineSpec
 2.0	db.scalikejdbc.platform.SharedMessagesSpec
-0.2	db.scalikejdbc.platform.SqlLoggingSpec
+0.1	db.scalikejdbc.platform.SqlLoggingSpec
+0.1	db.scalikejdbc.platform.SqlLoggingTemplateSpec
+0.0	db.scalikejdbc.platform.TxRunnerQuietLogSpec
 0.1	db.scalikejdbc.platform.TxRunnerSpec
 0.2	db.scalikejdbc.round.CriterionJdbcSpec
 0.1	db.scalikejdbc.round.RoundCreatedAtSpec
@@ -364,10 +371,12 @@
 0.0	gatling.setup.CommonsFileUrlSpec
 0.1	gatling.setup.DocsPhotosSpec
 0.9	graphql.GraphQLApiReadSpec
-3.8	graphql.GraphQLApiSpec
+3.0	graphql.GraphQLApiSpec
+0.2	graphql.GraphQLRootContestsSpec
 3.0	graphql.GraphQLRoundsReadSpec
 0.9	graphql.GraphQLRoundsSpec
 0.4	graphql.GraphQLSchemaSpec
+0.6	graphql.GraphQLTimeoutSpec
 0.1	graphql.ImageCursorUnitSpec
 0.6	modules.MigrationOrderSpec
 0.6	modules.RoundCountsTaskSpec
