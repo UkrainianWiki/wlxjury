@@ -9,6 +9,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.CutPicker
+import testkit.FixtureRows
 import testkit.{ReadOnlyFixtureSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -27,6 +28,9 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
   import CutPickerForms._
 
   override protected def buildFixture(app: Application): ReadFixture = buildRead()
+
+  override protected def fixtureRows(f: ReadFixture): FixtureRows.Roots =
+    f.cut.accounts.rows ++ FixtureRows.Roots(contests = Set(f.elsewhere.contestId))
 
   "the new-round form" should {
 

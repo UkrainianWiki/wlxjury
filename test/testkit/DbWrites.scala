@@ -96,6 +96,16 @@ object DbWrites {
     } finally st.close()
   }
 
+  /** `sql`'s rows on the check's own connection, for [[FixtureRows]]. */
+  private[testkit] def rows[T](sql: String)(row: ResultSet => T): Seq[T] = query(sql)(row)
+
+  /** `sql`, a write, on the check's own connection (autocommit), for [[FixtureRows]]: its row count. */
+  private[testkit] def update(sql: String): Int = synchronized {
+    val st = connection().createStatement()
+    try st.executeUpdate(sql)
+    finally st.close()
+  }
+
   /** When [[openWrites]] last read `INNODB_TRX` (nanoTime), for its cache's age. */
   private var trxRead = 0L
 
@@ -197,19 +207,23 @@ object DbWrites {
     * a query's checksum over its other columns instead, from which the generated ones follow: its
     * `CHECKSUM TABLE` came out different for the same rows now and then (MariaDB 10.6). The
     * definitions (a `SHOW CREATE TABLE` a table, most of the time a read takes) are `known`'s when
-    * given: no DDL ran since it was read.
+    * given: no DDL ran since it was read. With `scope`, the checksums are those of a fixture's rows alone
+    * ([[FixtureRows.sums]]): beside other specs, whose rows change while it runs.
     */
-  def state(known: Option[State] = None): State = synchronized {
+  def state(known: Option[State] = None, scope: Option[FixtureRows.Keys] = None): State = synchronized {
     val defs = known.fold(definitions())(_.definitions)
     val generated = known.fold(withGenerated())(_.generated)
     val tables = defs.collect { case (t, d) if d.startsWith("BASE TABLE") => t }.toSeq.sorted
     val plain = tables.filterNot(generated.contains)
-    val sums =
-      (if (plain.isEmpty) Map.empty[String, String]
-       else
-         query(plain.map(t => s"`$t`").mkString("CHECKSUM TABLE ", ", ", ""))(r =>
-           r.getString(1).split('.').last -> r.getString(2)).toMap) ++
-        tables.flatMap(t => generated.get(t).map(cs => t -> checksumOf(t, cs)))
+    val sums = scope.fold(wholeSums(tables, plain, generated))(FixtureRows.sums)
     State(sums, defs, generated)
   }
+
+  private def wholeSums(tables: Seq[String], plain: Seq[String], generated: Map[String, Seq[String]])
+      : Map[String, String] =
+    (if (plain.isEmpty) Map.empty[String, String]
+     else
+       query(plain.map(t => s"`$t`").mkString("CHECKSUM TABLE ", ", ", ""))(r =>
+         r.getString(1).split('.').last -> r.getString(2)).toMap) ++
+      tables.flatMap(t => generated.get(t).map(cs => t -> checksumOf(t, cs)))
 }

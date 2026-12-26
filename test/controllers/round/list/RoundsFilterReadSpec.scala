@@ -7,6 +7,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import play.api.Application
+import testkit.FixtureRows
 import testkit.{NavMenus, ReadOnlyFixtureSpec}
 import views.HelpLinksCheck
 
@@ -24,6 +25,9 @@ class RoundsFilterReadSpec extends ReadOnlyFixtureSpec[RoundsFilterPages.Fixture
   import RoundsFilterPages.{Fixture, get, page, rounds}
 
   override protected def buildFixture(app: Application): Fixture = RoundsFilterPages.build()
+
+  override protected def fixtureRows(f: Fixture): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.a.getId, f.b.getId))
 
   /** How the page names a round (views.RoundLabel): its name in quotes, or its number. */
   private def label(r: Round): String = r.name.map(_.trim).filter(_.nonEmpty).fold(r.number.toString)(n => s"“$n”")
