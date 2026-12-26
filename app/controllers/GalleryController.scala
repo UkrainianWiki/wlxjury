@@ -1,6 +1,7 @@
 package controllers
 
 import db.scalikejdbc._
+import graphql.ImageCursor
 import modules.VoteExecutionContext
 import modules.{BlockingExecutionContext, RequestTiming}
 import org.apache.pekko.stream.scaladsl.Source
@@ -16,7 +17,7 @@ import services.LocalImageCacheService
 import services.imports.ContestCountries
 import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
-import views.ScreenProfileReport
+import views.{ScreenProfileReport, TileChunk}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -170,73 +171,160 @@ class GalleryController @Inject() (
       region: String,
       round: Round
   )(implicit request: Request[AnyContent], session: DBSession): () => Result = {
+    // in the action's read: the rounds listed beside it, the viewer's checks ([[checked]]), and only once they allow
+    // it the list's page; the page is drawn by the function returned, after the read
+    val rounds = galleryService.viewerRounds(user, round)
+    checked(user, view, asUserId, round, rounds, chunk = false) {
+      view.fold[() => Result](() => NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))) {
+        view =>
+          // a round not yet distributed has no votes: its gallery, by rate and file list would only be empty, so a
+          // request of one (an old bookmark, a typed URL) goes to its files, Matching files, for those who may open
+          // that page (the maintainer, 2026-12-02); nobody may see more than before (its jurors don't get here:
+          // refusal)
+          RoundReviewController.filesPageFor(user, round, view).filterNot(_ => Secured.isScriptRequest(request)) match {
+            case Some(files) => () => Redirect(files, SEE_OTHER)
+            case None        =>
+              ContestJuryJdbc.findById(round.contestId).fold[() => Result](() =>
+                NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+              ) { contest =>
+                val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead).withThumbSizes
+                at.fold(
+                  page => {
+                    val shown = galleryOf(user, list, page, rounds, contest)
+                    () =>
+                      shown().withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*)
+                        .withHeaders(hintsAsked(list): _*)
+                  },
+                  // the page with the file, or where it would be if the filter now leaves it out
+                  pageId => {
+                    val position = list.position(pageId)
+                    () =>
+                      Redirect(position.fold(list.pageUrl(1))(p =>
+                        list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
+                  }
+                )
+              }
+          }
+      }
+    }
+  }
+
+  /** A page of continuous loading asks for the window's size in the client hints of the next requests
+    * ([[TileBatch.AcceptHints]]); none for a page of pages.
+    */
+  private def hintsAsked(list: RoundList): Seq[(String, String)] =
+    if (list.loadsContinuously) Seq("Accept-CH" -> TileBatch.AcceptHints) else Nil
+
+  /** The viewer's checks of a round's list, in the action's read, in their order: the refusal, the pause, then, the
+    * comments view allowed, whose votes they may view; once they allow it, `allowed` with the rounds listed beside it.
+    * The refusals are JSON to a script, and to a batch of continuous loading whatever asks for it (`chunk`: a batch
+    * is never a page); a refusal of whose votes is a page to a page's script, as before.
+    */
+  private def checked(user: User, view: Option[GalleryView], asUserId: Long, round: Round, rounds: Seq[Round],
+      chunk: Boolean)(allowed: => () => Result)(implicit request: Request[AnyContent], session: DBSession)
+      : () => Result = {
+    val json = chunk || Secured.isScriptRequest(request)
     // the comments report and its CSV: the round's contest's admins, organizers and root, as the view menu that
     // offers it; a juror only their own list's report (the round filters proposal v4 §2.2), never its CSV, another
     // juror's or all the jurors' (refused below, as JSON to a script, before viewAs, whose refusal is a page)
     val commentsRefused = view.exists(_.comments) && !user.canViewOrgInfo(round) &&
       !(view.contains(GalleryView.Comments) && user.id.contains(asUserId))
-    // in the action's read: the rounds listed beside it, the viewer's checks, in their order (the refusal, the pause,
-    // then, the comments view allowed, whose votes they may view), and only once they allow it the list's page; the
-    // page is drawn by the function returned, after the read
-    val rounds = galleryService.viewerRounds(user, round)
-    locally {
-      val refusal = galleryService.refusal(user, Some(round), round.contestId, rounds)
-      lazy val paused = galleryService.pausedFor(user, round)
-      lazy val viewAs = galleryService.viewAs(user, round, asUserId)
-      if (refusal.contains(GalleryService.Refusal.Denied)) { () =>
-        // not a viewer of the round (another contest, an inactive membership, not a juror of the
-        // round): JSON to a script, as the comments refusal below
-        val denial = Secured.Denial.round(round, Secured.ViewerRoles)
-        if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
-        else onUnAuthorized(user, request, denial)
-      } else if (refusal.isDefined) { () =>
-        // its juror on a round stopped, still being distributed, or with the juror stopped on it:
-        // a state, not a denial (DG7)
-        roundStateResult(user, round, refusal.collect { case s: GalleryService.RoundState => s }.get, rounds,
-          json = Secured.isScriptRequest(request))
-      } else if (paused) { () =>
-        // its juror while a job moves the round's files: a state, not a denial (no authz line)
-        if (Secured.isScriptRequest(request)) Conflict(Json.obj("error" -> "round_paused"))
-        else Ok(views.html.roundPaused(user, round, rounds, request.uri))
-      } else if (commentsRefused) { () =>
-        // the comments report and its CSV refused (above)
-        val denial = Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
-        if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
-        else onUnAuthorized(user, request, denial)
-      } else if (viewAs != GalleryService.ViewAs.Allowed) {
-        // a juror's votes are their own: another's, or all together, for the organisers
-        val refused = viewAs
-        () => viewAsRefused(user, round, refused, json = false)
-      } else
-        view.fold[() => Result](() => NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))) {
-          view =>
-            // a round not yet distributed has no votes: its gallery, by rate and file list would only be empty, so a
-            // request of one (an old bookmark, a typed URL) goes to its files, Matching files, for those who may open
-            // that page (the maintainer, 2026-12-02); nobody may see more than before (its jurors don't get here:
-            // refusal)
-            RoundReviewController.filesPageFor(user, round, view).filterNot(_ => Secured.isScriptRequest(request)) match {
-              case Some(files) => () => Redirect(files, SEE_OTHER)
-              case None        =>
+    val refusal = galleryService.refusal(user, Some(round), round.contestId, rounds)
+    lazy val paused = galleryService.pausedFor(user, round)
+    lazy val viewAs = galleryService.viewAs(user, round, asUserId)
+    if (refusal.contains(GalleryService.Refusal.Denied)) { () =>
+      // not a viewer of the round (another contest, an inactive membership, not a juror of the
+      // round): JSON to a script, as the comments refusal below
+      val denial = Secured.Denial.round(round, Secured.ViewerRoles)
+      if (json) onUnAuthorizedJson(user, request, denial)
+      else onUnAuthorized(user, request, denial)
+    } else if (refusal.isDefined) { () =>
+      // its juror on a round stopped, still being distributed, or with the juror stopped on it:
+      // a state, not a denial (DG7)
+      roundStateResult(user, round, refusal.collect { case s: GalleryService.RoundState => s }.get, rounds,
+        json = json)
+    } else if (paused) { () =>
+      // its juror while a job moves the round's files: a state, not a denial (no authz line)
+      if (json) Conflict(Json.obj("error" -> "round_paused"))
+      else Ok(views.html.roundPaused(user, round, rounds, request.uri))
+    } else if (commentsRefused) { () =>
+      // the comments report and its CSV refused (above)
+      val denial = Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
+      if (json) onUnAuthorizedJson(user, request, denial)
+      else onUnAuthorized(user, request, denial)
+    } else if (viewAs != GalleryService.ViewAs.Allowed) {
+      // a juror's votes are their own: another's, or all together, for the organisers
+      val refused = viewAs
+      () => viewAsRefused(user, round, refused, json = chunk)
+    } else allowed
+  }
+
+  /** A batch of continuous loading of a round's gallery (its tiles after page `page`, tile-loader.js, the
+    * own-gallery plan §3.6): [[listChunk]].
+    */
+  def listTiles(asUserId: Long, page: Int, region: String, roundId: Long): EssentialAction =
+    listChunk(GalleryView.Gallery, asUserId, page, region, roundId)
+
+  /** A batch of continuous loading of a round's list by rate: [[listChunk]]. */
+  def byRateTiles(asUserId: Long, page: Int, region: String, roundId: Long): EssentialAction =
+    listChunk(GalleryView.ByRate, asUserId, page, region, roundId)
+
+  /** A batch of a round's list's tiles (the list's page's tiles at its size, [[TileBatch]]): the section
+    * tile-loader.js adds to the list, marked by [[views.TileChunk.Header]]. A script's request, by the page's rules
+    * ([[checked]]: the round's viewers, whose votes, the round's state), every refusal JSON; a round or contest that
+    * does not exist a JSON 404. The juror's list goes on from the place its `after` cursor names (another list's
+    * cursor: 400, `bad_cursor`), the others by their pages. It reads no counts but a ranked list's ranks; it never
+    * switches the session's contest, nor stores the list's order. Never cached, as it shows votes.
+    */
+  private def listChunk(view: GalleryView, asUserId: Long, page: Int, region: String, roundId: Long)
+      : EssentialAction =
+    noStore(withAuthJsonOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) {
+      sessionUser => implicit request =>
+        // one read: the round, the viewer's checks, then the batch; drawn after it
+        val chunk: () => Result = tx.read { implicit s =>
+          Round.findById(roundId).fold[() => Result](() => NotFound(Json.obj("error" -> "round_not_found"))) {
+            round =>
+              val user = Secured.inContest(sessionUser, round.contestId)
+              val rounds = galleryService.viewerRounds(user, round)
+              checked(user, Some(view), asUserId, round, rounds, chunk = true) {
                 ContestJuryJdbc.findById(round.contestId).fold[() => Result](() =>
-                  NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-                ) { contest =>
-                  val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead).withThumbSizes
-                  at.fold(
-                    page => {
-                      val shown = galleryOf(user, list, page, rounds, contest)
-                      () => shown().withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*)
-                    },
-                    // the page with the file, or where it would be if the filter now leaves it out
-                    pageId => {
-                      val position = list.position(pageId)
-                      () =>
-                        Redirect(position.fold(list.pageUrl(1))(p =>
-                          list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
-                    }
-                  )
+                  NotFound(Json.obj("error" -> "contest_not_found"))
+                ) { _ =>
+                  val list = RoundList.of(round, user, asUserId, region, view).withThumbSizes
+                  val after = request.getQueryString(RoundList.AfterParam)
+                  val place = after.map(list.place)
+                  if (place.exists(_.isEmpty)) () => BadRequest(Json.obj("error" -> "bad_cursor"))
+                  else chunkOf(user, list, math.max(1, page), place.flatten)
                 }
-            }
+              }
+          }
         }
+        chunk()
+    })
+
+  /** A batch's tiles, read in the action's read: the files, their comments' counts, deleted marks, and a by-rate
+    * list's ranks and criteria, as its page reads them; the section drawn by the function returned.
+    */
+  private def chunkOf(user: User, list: RoundList, page: Int, after: Option[ImageCursor.Place])(
+      implicit
+      request: Request[AnyContent],
+      session: DBSession): () => Result = {
+    val round = list.round
+    val batch = list.batchAt(page, after)
+    val files = batch.files
+    val next = TileChunk.next(list, page, batch)
+    val badges = CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds)
+    val withDeleted = list.withDeleted(files.map(_.pageId))
+    val first = list.pageSize * (page - 1)
+    if (list.view == GalleryView.Gallery && round.isBinary) { () =>
+      TileChunk.result(views.html.galleryChunk(user, withDeleted, files, badges, next, first))
+    } else {
+      val ranked = Option.when(list.ranked)(list.rankCounts()).fold(Seq.empty[String])(list.ranks(files, _))
+      val criteria = criteriaResults(list, files)
+      () =>
+        TileChunk.result(
+          views.html.galleryByRateChunk(user, withCriteria(withDeleted, criteria), files, ranked, criteria, badges, next,
+            first))
     }
   }
 
@@ -268,7 +356,11 @@ class GalleryController @Inject() (
     lazy val pager = Pager(page,
       counts.map(_.total(list.filter, list.region)).orElse(rankCounts.map(_.map(_._2).sum)).getOrElse(list.count()),
       list.pageSize)
-    lazy val files = list.files(pager)
+    // in continuous loading, the page's files as a batch (RoundList.batchAt), whose last file's place the next batch
+    // goes on from
+    lazy val batch = Option.when(list.loadsContinuously)(list.batchAt(pager.page, None))
+    lazy val files = batch.fold(list.files(pager))(_.files)
+    lazy val more = batch.flatMap(b => TileChunk.more(list, pager, TileChunk.next(list, pager.page, b)))
 
     // the place menu, whose places are read when it is opened (regions, countries): the staff's
     // countries in an international contest, else the regions
@@ -310,12 +402,12 @@ class GalleryController @Inject() (
 
     list.view match {
       case GalleryView.Gallery if round.isBinary =>
-        val (shown, pages, placeMenu, votes, withComments, badges, change, profile) =
-          (files, pager, menu, rates, commented, commentCounts, ratingChange, screenProfile)
+        val (shown, pages, placeMenu, votes, withComments, badges, change, profile, following) =
+          (files, pager, menu, rates, commented, commentCounts, ratingChange, screenProfile, more)
         val withDeleted = list.withDeleted(shown.map(_.pageId))
         () =>
           Ok(RequestTiming.render(views.html.gallery(user, withDeleted, shown, pages, rounds, placeMenu, votes,
-            withComments, badges, change, profile)))
+            withComments, badges, change, profile, following)))
 
       case GalleryView.Csv =>
         // the jurors, a criteria round's average columns, named in the viewer's language (U8), the list's page ids
@@ -383,8 +475,8 @@ class GalleryController @Inject() (
         }
 
       case GalleryView.Gallery | GalleryView.ByRate =>
-        val (shown, pages, placeMenu, votes, withComments, badges, change, profile) =
-          (files, pager, menu, rates, commented, commentCounts, ratingChange, screenProfile)
+        val (shown, pages, placeMenu, votes, withComments, badges, change, profile, following) =
+          (files, pager, menu, rates, commented, commentCounts, ratingChange, screenProfile, more)
         val ranked = ranks(shown)
         // the cut the round form's cut control links to (`?cut=N`), on the page with file N: after that
         // file, where this list shows it (RoundList.cutAt)
@@ -406,7 +498,8 @@ class GalleryController @Inject() (
           }
           Ok(RequestTiming.render(
             views.html.galleryByRate(user, withCriteria(withDeleted, criteria), shown, pages, rounds,
-              placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change, profile)))
+              placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change, profile,
+              following)))
         }
     }
   }

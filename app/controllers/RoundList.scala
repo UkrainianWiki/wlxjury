@@ -1,8 +1,9 @@
 package controllers
 
-import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
+import db.scalikejdbc.rewrite.ImageDbNew.{Keyset, Limit, SelectionQuery}
 import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, RoundCounts, User, VoteSql}
+import graphql.ImageCursor
 import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
 import org.intracer.wmua.{AverageRule, CommentJdbc}
 import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, ThumbSizes, Vote}
@@ -280,7 +281,13 @@ final case class RoundList(
     // read in the action's read ([[withThumbSizes]]), kept by the list's copies
     thumbSizes: ThumbSizes = ThumbSizes.Legacy,
     // of the files a page shows, those deleted on Commons ([[withDeleted]]): their thumbnails take the legacy scheme
-    deleted: Set[Long] = Set.empty
+    deleted: Set[Long] = Set.empty,
+    // a tile view's files to a batch ([[TileBatch]]: the URL's `n`, or the window's for a viewer who loads
+    // continuously): its pages are of that many files, and its links carry it; None: the pager's pages
+    batch: Option[Int] = None,
+    // whether the viewer loads this tile view's files continuously ([[TileLoading.Continuous]]): its page then ends in
+    // the link to the next files, which tile-loader.js follows ([[chunkUrl]])
+    continuous: Boolean = false
 ) {
 
   def roundId: Long = round.getId
@@ -377,7 +384,13 @@ final case class RoundList(
   /** Files to a page: a file list's are rows of a table; the comments report's files have all
     * their comments under them.
     */
-  def pageSize: Int = RoundList.pageSizeOf(view)
+  def pageSize: Int = tileBatch.getOrElse(RoundList.pageSizeOf(view))
+
+  /** The batch of a tile view ([[batch]]); None in another view, whose pages keep their size. */
+  def tileBatch: Option[Int] = batch.filter(_ => view.tiled)
+
+  /** Whether the list's page is a batch of continuous loading: the viewer's way, in a tile view. */
+  def loadsContinuously: Boolean = continuous && view.tiled
 
   def query: SelectionQuery =
     SelectionQuery(
@@ -497,6 +510,37 @@ final case class RoundList(
   /** The pager's page of files. */
   def files(pager: Pager)(implicit session: DBSession): Seq[ImageWithRating] =
     read(Limit(Some(pager.pageSize), Some(pager.offset)))
+
+  /** The place a batch's cursor ([[RoundList.Batch.cursor]]) names in this list; None for another list's, or none. */
+  def place(cursor: String): Option[ImageCursor.Place] =
+    ImageCursor.decode(cursor, query.order, roundId, order, filter, asUserId)
+
+  /** A batch of the list's files in continuous loading ([[pageSize]] of them, the own-gallery plan §3.6): a juror's
+    * list ([[SelectionQuery.keyed]]) from the place of the file a batch ended with (`after`, its values of the order's
+    * columns when that batch was read: [[ImageCursor]]), that file left out wherever a vote has moved it since, else
+    * from page `page`'s first file; any other list from that page's offset. One statement of at most two rows more
+    * than the batch: the cursor's own file, and the one that says another batch follows.
+    */
+  def batchAt(page: Int, after: Option[ImageCursor.Place])(implicit session: DBSession): RoundList.Batch = {
+    val size = pageSize
+    val offset = math.max(0, page - 1) * size
+    if (query.keyed) {
+      val rows = query
+        .copy(keyset = after.map(c => Keyset(c.values, before = false)),
+          limit = Some(Limit(Some(size + 2), Some(if (after.isDefined) 0 else offset))))
+        .listKeyed()
+        .filterNot { case (file, _) => after.exists(_.pageId == file.pageId) }
+        .take(size + 1)
+      val shown = rows.take(size)
+      RoundList.Batch(shown.map(_._1), more = rows.sizeIs > size,
+        cursor = shown.lastOption.map { case (file, key) =>
+          ImageCursor.encode(roundId, order, filter, asUserId, key.values, file.pageId)
+        })
+    } else {
+      val rows = read(Limit(Some(size + 1), Some(offset)))
+      RoundList.Batch(rows.take(size), more = rows.sizeIs > size, cursor = None)
+    }
+  }
 
   /** Whether a page of the list shows its files' ranks among all of them: a file list, or the
     * by-rate gallery in any order but file order or by vote time, which the ranks would not
@@ -829,7 +873,8 @@ final case class RoundList(
       commentsBy.map(RoundList.CommenterParam -> _.toString).toSeq ++
       monument.map(RoundList.MonumentParam -> _).toSeq ++
       author.map(RoundList.AuthorParam -> _).toSeq ++
-      country.map(RoundList.CountryParam -> _).toSeq :+
+      country.map(RoundList.CountryParam -> _).toSeq ++
+      tileBatch.map(TileBatch.Param -> _.toString).toSeq :+
       ("sort" -> order.param)
 
   private def withParams(path: String, params: Seq[(String, String)]): String =
@@ -850,6 +895,21 @@ final case class RoundList(
     }
     withParams(path.url, params(module = false))
   }
+
+  /** The list's batch of continuous loading after page `page` (tile-loader.js): its tiles alone
+    * ([[GalleryController.listTiles]], [[GalleryController.byRateTiles]]), from the place `cursor` names (a juror's
+    * list, [[batchAt]]), else that page's.
+    */
+  def chunkUrl(page: Int, cursor: Option[String]): String = {
+    val path = view match {
+      case GalleryView.ByRate => routes.GalleryController.byRateTiles(asUserId, page, regionParam, roundId)
+      case _                  => routes.GalleryController.listTiles(asUserId, page, regionParam, roundId)
+    }
+    withParams(path.url, params(module = false) ++ cursor.map(RoundList.AfterParam -> _).toSeq)
+  }
+
+  /** [[atUrl]] with `{file}` in place of the page id, for tile-loader.js, which keeps the address at the file in view. */
+  def atUrlTemplate: String = atUrl(RoundList.NoFile).replace(RoundList.NoFile.toString, "{file}")
 
   /** The list's page with the file, scrolled to it where it is out of view ([[RoundList.fileFragment]]). */
   def atUrl(pageId: Long): String = {
@@ -1067,6 +1127,17 @@ object RoundList {
     */
   val CommenterParam = "commenter"
 
+  /** A batch of continuous loading ([[RoundList.batchAt]]): its files, whether more follow, and the cursor of its last
+    * file in a juror's list, from which the next batch goes on.
+    */
+  final case class Batch(files: Seq[ImageWithRating], more: Boolean, cursor: Option[String])
+
+  /** A batch URL's parameter of the place it goes on from ([[RoundList.chunkUrl]]). */
+  val AfterParam = "after"
+
+  /** A page id no file has, which [[RoundList.atUrlTemplate]] replaces. */
+  private val NoFile = 987654321987L
+
   /** The comments report's files to a page: a round's busiest had 1,542 comments on 321 files. */
   val CommentsPageSize = 20
 
@@ -1196,7 +1267,9 @@ object RoundList {
       commenter = Option.when(shown.comments && staff)(
         request.getQueryString(CommenterParam).flatMap(_.toLongOption).filter(_ > 0)).flatten,
       monument = monument,
-      author = authorParam(request, viewer, round)
+      author = authorParam(request, viewer, round),
+      batch = Option.when(shown.tiled)(TileBatch.of(request, continuousFor(viewer))).flatten,
+      continuous = continuousFor(viewer)
     )
     listed.order match {
       case ListOrder.ByRate if listed.aggregateBinary => listed.withOrder(ListOrder.Binary(rememberedBinary))
@@ -1220,6 +1293,9 @@ object RoundList {
 
   private def rememberedBinary(implicit request: RequestHeader): BinaryOrder =
     request.cookies.get(BinarySortCookie).flatMap(c => BinaryOrder.parse(c.value)).getOrElse(BinaryOrder.Default)
+
+  /** Whether the viewer loads tile lists continuously (their account's choice, [[TileLoading]]). */
+  private def continuousFor(viewer: User): Boolean = TileLoading.of(viewer) == TileLoading.Continuous
 
   /** Where a juror starts in a round: all their files, in their order. */
   def landing(round: Round, juror: User)(implicit request: RequestHeader): RoundList =

@@ -49,4 +49,84 @@ test.describe('the Loading files menu', () => {
       }
     }
   });
+
+  /** Signs in as the engine's fresh juror with Continuous chosen through the menu (posted as the menu posts it), and
+    * runs `body`; Pages again at the end, for the other specs of this juror. */
+  async function continuously(page, fixture, body) {
+    const juror = fixture.freshJuror;
+    await signIn(page, juror);
+    const gallery = galleryPath(fixture.roundBinaryId, juror.id);
+    async function choose(label) {
+      await page.goto(gallery);
+      await page.locator('#tile-loading-toggle').click();
+      await page.getByRole('group', { name: 'Loading files' }).getByRole('button', { name: label }).click();
+      await expect(page.locator('#tile-loading-toggle')).toHaveAttribute('title', `Loading files: ${label}`);
+    }
+    await choose('Continuous');
+    try {
+      await body(juror);
+    } finally {
+      await choose('Pages');
+    }
+  }
+
+  const tileIds = (page) => page.locator('.wlx-tiles .wlx-tile[data-page-id]')
+    .evaluateAll((tiles) => tiles.map((t) => t.dataset.pageId));
+
+  test('loads the next files as the list\'s end comes near, each once, the pager and the status line following', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    await continuously(page, fixture, async (juror) => {
+      await page.goto(`/gallery/round/${fixture.roundBinaryId}/user/${juror.id}/page/1?n=10`);
+      await expect(page.locator('.wlx-tiles .wlx-tile')).toHaveCount(10);
+      await expect(page.locator('a.wlx-tile-next')).toHaveCount(1);
+      await page.locator('a.wlx-tile-next').scrollIntoViewIfNeeded();
+      await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(10);
+      const ids = await tileIds(page);
+      expect(ids.length).toBeGreaterThanOrEqual(20);
+      expect(new Set(ids).size, 'no file twice').toBe(ids.length);
+      await expect(page.locator('.wlx-tile-status')).toHaveText(/10 more files shown/);
+      await expect(page.locator('#pagenav .pager-range')).toHaveText(new RegExp(`^1–${ids.length} of `));
+      // the loaded tiles' images load too, lazily, and none is marked failed
+      await expect(page.locator('.wlx-tile-link.wlx-thumb-failed')).toHaveCount(0);
+    });
+  });
+
+  test('on the link\'s Enter, loads the next files and takes the focus to the first of them', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    await continuously(page, fixture, async (juror) => {
+      // a batch as large as the window's at most, so that the link is not in view at once (no load by itself)
+      await page.setViewportSize({ width: 1280, height: 400 });
+      await page.goto(`/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/1?n=40`);
+      await expect(page.locator('.wlx-tiles .wlx-tile')).toHaveCount(40);
+      const next = page.locator('a.wlx-tile-next');
+      await next.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(40);
+      const focused = await page.evaluate(() => document.activeElement.closest('.wlx-tile')?.dataset.pageId);
+      const ids = await tileIds(page);
+      expect(focused).toBe(ids[40]);
+      // the juror's stars on the added tiles too (tile-votes.js addListStars)
+      const added = page.locator(`.wlx-tile[data-page-id="${ids[40]}"] .wlx-byrate-stars`);
+      await expect(added.locator('img, i, span').first()).toBeVisible();
+    });
+  });
+
+  test('keeps the address at the file opened, and Back from its large view comes to it', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    await continuously(page, fixture, async (juror) => {
+      // the list by rate: its tiles' votes are in the caption, so a click on the image opens the file
+      await page.goto(`/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/1?n=10`);
+      await page.locator('a.wlx-tile-next').scrollIntoViewIfNeeded();
+      await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(10);
+      const ids = await tileIds(page);
+      const id = ids[ids.length - 1];
+      const tile = page.locator(`.wlx-tile[data-page-id="${id}"]`);
+      await tile.scrollIntoViewIfNeeded();
+      await tile.locator('a.wlx-tile-link').click({ position: { x: 10, y: 10 } });
+      await page.waitForURL(/\/large\//);
+      await page.goBack();
+      await page.waitForURL(new RegExp(`#file-${id}$`));
+      await expect(page.locator(`.wlx-tile[data-page-id="${id}"]`)).toBeInViewport();
+    });
+  });
 });

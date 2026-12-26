@@ -1,0 +1,21 @@
+@(more: views.TileMore)(implicit messages: Messages)
+@* After a list's tiles in continuous loading (the own-gallery plan §3.6): the link to the next files, a page of them
+   without script, whose tiles tile-loader.js adds as the link comes near the window (or on its click), and the
+   status line, which says so to screen readers (role=status: polite). Its data: the list's address at a file, which
+   the script keeps the browser's address at; the pager's range from the page's first file, which follows the files
+   added; the cap of tiles after which the link opens a page of its own; the sizes the window's batch is counted
+   from (TileBatch, which the script stores for the next pages); the texts. Then the end of the list, which
+   the skip link before the tiles goes to (snippets/tileSkip). *@
+<div class="wlx-tile-more my-3" data-at-url="@more.atUrl" data-cap="@views.TileChunk.Cap" data-first="@more.first"
+    data-count="@more.count" data-batch-tile-width="@TileBatch.TileWidth"
+    data-batch-row-height="@TileBatch.RowHeight" data-batch-min="@TileBatch.Min"
+    data-batch-max="@TileBatch.Max" data-text-range="@Messages("pager.range", "{first}", "{last}", more.count.toString)"
+    data-text-loading="@Messages("tile.batch.loading")" data-text-loaded="@Messages("tile.batch.loaded")"
+    data-text-end="@Messages("tile.batch.end")" data-text-failed="@Messages("tile.batch.failed")"
+    data-text-continue="@Messages("tile.batch.continue")">
+    @for(next <- more.next) {
+    <a class="wlx-tile-next btn btn-outline-secondary btn-sm" href="@next.pageUrl" data-chunk="@next.chunkUrl">@Messages("tile.batch.next")</a>
+    }
+    <p class="wlx-tile-status small text-body-secondary mt-2 mb-0" role="status"></p>
+</div>
+<span id="tile-list-end" tabindex="-1"></span>

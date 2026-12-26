@@ -1,0 +1,9 @@
+@import db.scalikejdbc.User
+@import org.intracer.wmua.{CriteriaResults, ImageWithRating}
+@(user: User, list: RoundList, files: Seq[ImageWithRating], ranks: Seq[String], criteria: CriteriaResults, commentCounts: Map[Long, Int], next: Option[views.TileNext], first: Int)(implicit messages: Messages)
+@* A batch of a list by rate (and of a rated round's gallery) in continuous loading (GalleryController.byRateTiles):
+   its tiles as the page draws them (snippets/galleryTiles), ranks and criteria per batch, in the one section
+   tile-loader.js takes, with the next batch, if any; the juror's stars are added to its tiles by tile-votes.js *@
+<section class="wlx-tile-batch"@for(n <- next) { data-next-url="@n.pageUrl" data-next-chunk="@n.chunkUrl"}>
+@snippets.galleryTiles(files, list, views.TileOptions.byRate(user, list), ranks, criteria, commentCounts, None, first)
+</section>

@@ -216,6 +216,26 @@ a CSRF POST to `/tile-loading` with a submit button per choice (`pages`, the def
 storage. *Why:* one control in one place on every gallery, and the choice not lost on a new device (the own-gallery
 plan §3.6, Q20).
 
+**3.6b Continuous loading (2026-12-26).** For an account on Continuous, a round's gallery and list by rate are
+batches of `n` files (`controllers.TileBatch`: the URL's `n`, else the window's size the page's script stored in the
+`wlx-tiles` cookie, else the client hints `Sec-CH-Viewport-Width` / `-Height` the page asks for with `Accept-CH`, else
+15; capped 10–80). Every link of the list carries `n` (`RoundList.params`: its pages, `atUrl`, `largeUrl`, the round
+form's cut link, `CutPicker.viewUrl`), so a URL means the same files with or without script, and on Pages. The page
+ends in `snippets/tileMore`: the link to the next page, whose tiles alone `tile-loader.js` reads from the batch route
+(`/…/page/:page/tiles`, `X-Wlx-Chunk: 1`; a juror's list goes on from its last file's cursor, `after=`, so a vote
+between batches skips no file) when the link is a window away (IntersectionObserver) or clicked. Only a 2xx
+`text/html` answer with the marker and exactly one `section.wlx-tile-batch` is taken, parsed by `DOMParser` and its
+tiles moved in; a file already shown is dropped; any refusal (JSON), sign-in page or error stops the loading and
+leaves the link a link. The status line (`role=status`) says what was added or why it stopped; the link's click
+moves the focus to the first file added; a skip link before the tiles goes to their end. At `TileChunk.Cap` (480)
+tiles the script stops and the link reads "Continue with the next files". The address follows the file at the top
+(`history.replaceState`, `RoundList.atUrlTemplate`) and a tile's click sets it to that file first; with Pages a
+tile's click writes `#file-<pageId>` into the page's address. On every page of tiles (`snippets/tileScripts`) the
+browser's scroll restoration is off, and `file-anchor.js` (G-4) puts the address's file in view on Back, also once a
+batch has brought it (the `wlx-files-added` event the script sends after each batch). No animation: every scroll is
+`behavior: 'instant'`. *Why:* the plan's
+§3.6 and Q15, Q18; a batch is a page, so nothing depends on the script.
+
 **3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in
 which state of the round, where it leads and what it carries, is written down in
 `flow/src/main/scala/flow/models/AsBuilt.scala`. A change of a round page's links, buttons or their targets changes

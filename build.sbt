@@ -893,6 +893,7 @@ addCommandAlias(
     ";Gatling/testOnly gatling.simulations.ConcurrentRoundCreationSimulation" +
     ";Gatling/testOnly gatling.simulations.VotingSimulation" +
     ";Gatling/testOnly gatling.simulations.JurorGallerySimulation" +
+    ";Gatling/testOnly gatling.simulations.GalleryChunkSimulation" +
     ";Gatling/testOnly gatling.simulations.RegionFilterSimulation" +
     ";Gatling/testOnly gatling.simulations.RoundManagementSimulation" +
     ";Gatling/testOnly gatling.simulations.AggregatedRatingsSimulation"

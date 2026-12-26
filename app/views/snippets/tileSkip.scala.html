@@ -1,0 +1,8 @@
+@(more: views.TileMore)(implicit messages: Messages)
+@* Before a list's tiles in continuous loading: the link past them, to the end of the list (snippets/tileMore), shown
+   when it has the keyboard's focus, as a long list's skip link should be; on a page after the first, the link to the
+   page before, whose files this page does not load. *@
+<a class="visually-hidden-focusable wlx-tile-skip" href="#tile-list-end">@Messages("tile.batch.skip")</a>
+@for(earlier <- more.earlier) {
+<p class="wlx-tile-earlier my-2"><a class="btn btn-outline-secondary btn-sm" href="@earlier">@Messages("tile.batch.earlier")</a></p>
+}

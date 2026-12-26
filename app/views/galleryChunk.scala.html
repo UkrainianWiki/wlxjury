@@ -1,0 +1,8 @@
+@import db.scalikejdbc.User
+@import org.intracer.wmua.ImageWithRating
+@(user: User, list: RoundList, files: Seq[ImageWithRating], commentCounts: Map[Long, Int], next: Option[views.TileNext], first: Int)(implicit messages: Messages)
+@* A batch of a binary round's gallery in continuous loading (GalleryController.listTiles): its tiles as the page draws
+   them (snippets/binaryTiles), in the one section tile-loader.js takes, with the next batch, if any *@
+<section class="wlx-tile-batch"@for(n <- next) { data-next-url="@n.pageUrl" data-next-chunk="@n.chunkUrl"}>
+@snippets.binaryTiles(files, list, views.TileOptions.binary(user, list), commentCounts, first)
+</section>

@@ -13,7 +13,8 @@
         commented: Option[Int] = None,
         commentCounts: Map[Long, Int] = Map.empty,
         ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None,
-        screenProfile: Option[views.ScreenProfileReport] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+        screenProfile: Option[views.ScreenProfileReport] = None,
+        more: Option[views.TileMore] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
 @* a binary round's gallery on the shared tile (the own-gallery plan's G-3): the juror's own ✓ and ✗ where they vote,
    one juror's vote read-only, or all the jurors' tally, and the comments, on each tile's image *@
@@ -41,13 +42,12 @@
             @if(options.thumbs) {
             @snippets.chipTemplates()
             }
+            @* in continuous loading: the skip link past the tiles, and after them the next files (tile-loader.js) *@
+            @for(m <- more) {@snippets.tileSkip(m)}
             <div class="wlx-tiles" id="gallery-tiles"@if(options.thumbs && list.showsVoteTimes) { data-vote-times="true"}>
-            @for((file, index) <- pageFiles.view.zipWithIndex) {
-                @defining(commentCounts.getOrElse(file.pageId, 0)) { comments =>
-                @snippets.galleryTile(views.TileFile.ofBinary(file, list, options, comments), index)(snippets.tileOverlay(file, list, options, comments))
-                }
-            }
+            @snippets.binaryTiles(pageFiles, list, options, commentCounts)
             </div>
+            @for(m <- more) {@snippets.tileMore(m)}
         </div>
         @* last on the page: the scripts that read the first [data-csrf-token] (tile-votes.js, vote-errors.js) take the
            votes' element, with its texts *@
