@@ -18,7 +18,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -30,7 +30,7 @@ import scala.concurrent.{Await, Future}
   * invitee), what a removal does (the membership, the contest's links, the change log, the owner's notice, the log
   * line, a lone placeholder retired), the CSRF token, a GET that changes nothing, and the races with a round creation.
   */
-class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
+class RemoveMemberSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private def member(email: String, role: String = "jury")(implicit contest: ContestJury): User =
     memberOf(contest.getId, email, role)

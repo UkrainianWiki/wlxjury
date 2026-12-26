@@ -3,13 +3,13 @@ package account.own
 
 import db.scalikejdbc.User
 import scalikejdbc._
-import testkit.{AccountTestSupport, DbSpec, Unique}
+import testkit.{AccountTestSupport, ScopedDbSpec, Unique}
 
 /** Sign-in on the database alone, without the Play app: deleted accounts and ambiguous wiki names sign in no one,
   * and the email is trimmed (P14, P18, N4). One's own password, email and wiki account, through the profile's form,
   * stay in [[OwnAccountSpec]].
   */
-class OwnAccountDbSpec extends DbSpec with AccountTestSupport {
+class OwnAccountDbSpec extends ScopedDbSpec with AccountTestSupport {
 
   "sessions and sign-in" should {
     "ignore deleted accounts, trim the email, and refuse an ambiguous wiki account (P14, P18, N4)" in {

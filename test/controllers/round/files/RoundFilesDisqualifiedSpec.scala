@@ -1498,7 +1498,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         sql"UPDATE job SET status = 'done', error = NULL WHERE id = $id".update()
         val done = doc(app, fx.email("admin"), tab(r))
         (failed.select("#coi-job .job-status").attr("data-status") === "failed") and
-          (failed.select("#coi-job form.job-retry").attr("style") must contain("inline")) and
+          (failed.select("#coi-job form.job-retry:not([hidden])").size === 1) and
           (failed.select("#coi-job .job-status-text").text must contain("Retry once it has finished")) and
           (failed.select("form#coi-disqualify").size === 1) and
           (failedOrg.select("#coi-job").text must contain("Retry once it has finished")) and
@@ -1544,7 +1544,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
           VALUES (${RoundRebalanceHandler.Kind}, ${fx.contestId}, 'round', $r, 'done', '{"add": 1}', '{}')""".update()
         val d = doc(app, fx.email("admin"), tab(r))
         (d.select("#coi-job .job-status").attr("data-src") === s"/admin/jobs/$id") and
-          (d.select("#coi-job form.job-retry").attr("style") must contain("inline"))
+          (d.select("#coi-job form.job-retry:not([hidden])").size === 1)
       }
     }
 

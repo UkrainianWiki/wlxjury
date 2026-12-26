@@ -12,7 +12,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, Unique}
+import testkit.{AccountTestSupport, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -23,7 +23,7 @@ import scala.concurrent.Future
   * good. Signed-out users, organizers, jurors, inactive members and other contests' admins get
   * nothing; the POST needs the CSRF token. Nothing is mailed (the controller has no mailer).
   */
-class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
+class DuplicateAccountsSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private def page(by: User, contestId: Long)(implicit app: Application): Future[Result] =
     route(app,

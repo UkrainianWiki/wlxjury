@@ -1,6 +1,15 @@
 package services.diagnostics
 
-import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, CountryFilesCache, ImageJdbc, Round, User}
+import db.scalikejdbc.{
+  CategoryJdbc,
+  CategoryLinkJdbc,
+  ContestJuryJdbc,
+  CountryFilesCache,
+  ImageJdbc,
+  PoolTxRunner,
+  Round,
+  User
+}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
@@ -74,26 +83,30 @@ object HealthFixtures {
 
   /** A done (or `status`) import job of the contest from `source`, with its state's counts; with the
     * contest's dedupe key, as [[ImageImportHandler.newJob]] gives every import: a queued or running one
-    * holds the contest's imports. Each statement commits on its own, as the app's enqueue and its steps do: the
-    * insert and the status change in one transaction held the unique index of the active jobs' keys
-    * (`job_active_dedupe_uidx`) between them, and two examples at once doing so deadlocked (2026-12-26,
-    * `ContestHealthSpec`).
+    * holds the contest's imports. The insert and the status change commit apart, each run again as a deadlock's
+    * victim ([[PoolTxRunner.write]]), as the app's enqueue and then a step's write do. In one transaction they held
+    * the active jobs' unique index (`job_active_dedupe_uidx`) between them, and two examples at once deadlocked on it
+    * (2026-12-26, `ContestHealthSpec` and `ContestHealthPageSpec`). The insert is not retried together with the
+    * update: a retry of the whole after the insert had committed would insert a second job.
     */
   def importJob(contest: ContestJury, source: String, state: ImportState, status: String = JobStatus.Done,
       createdBy: Option[Long] = None, error: Option[String] = None, daysAgo: Int = 0,
-      at: Option[Instant] = None): Long =
-    DB.autoCommit { implicit s =>
-      val params = ImportParams(contest.getId, ImageImportHandler.Mode.Import, source, contest.categoryId)
-      val id = JobJdbc.insert(
+      at: Option[Instant] = None): Long = {
+    val params = ImportParams(contest.getId, ImageImportHandler.Mode.Import, source, contest.categoryId)
+    val id = PoolTxRunner.write { implicit s =>
+      JobJdbc.insert(
         NewJob(ImageImportHandler.Kind, contest.id, Some(ImageImportHandler.SubjectType), contest.id,
           dedupeKey = Some(ImageImportHandler.dedupeKey(contest.getId)), params = Json.toJsObject(params),
           createdBy = createdBy),
         None)
+    }
+    PoolTxRunner.write { implicit s =>
       JobJdbc.update(id, status, Json.toJsObject(state), Progress(), error)
       if (daysAgo > 0) sql"UPDATE job SET created_at = NOW(3) - INTERVAL $daysAgo DAY WHERE id = $id".update()
       at.foreach(t => sql"UPDATE job SET created_at = ${Timestamp.from(t)} WHERE id = $id".update())
-      id
     }
+    id
+  }
 
   /** A round of the contest: `previous` its source rounds, its status set as the round form's
     * lifecycle does; `files` in it (`round_image`), and `jurors` active in it.

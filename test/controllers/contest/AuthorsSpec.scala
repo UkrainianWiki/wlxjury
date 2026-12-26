@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.BinaryOrder
 import org.intracer.wmua.{CriteriaRate, Vote}
 import org.jsoup.Jsoup
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import views.WikiLinks
 
@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters._
   * ([[views.gallery.AuthorsViewSpec]]); what its rows count on the database
   * ([[db.scalikejdbc.authors.AuthorStatsSpec]]).
   */
-class AuthorsSpec extends AppDbSpec {
+class AuthorsSpec extends ScopedAppDbSpec {
   import AuthorsFixture._
 
   /** [[AuthorsFixture.build]]: the example's own contests, accounts and files. */

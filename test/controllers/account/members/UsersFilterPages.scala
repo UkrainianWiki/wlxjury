@@ -9,7 +9,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import testkit.AppDbSpecBase
 import testkit.TestData
 import testkit.Unique
 
@@ -19,7 +19,7 @@ import scala.jdk.CollectionConverters._
 /** Root's all-users page, its fixture and its menus as the page renders them ([[UsersFilterSpec]],
   * [[UsersFilterAllAccountsSpec]]).
   */
-trait UsersFilterPages { this: AppDbSpec =>
+trait UsersFilterPages { this: AppDbSpecBase =>
 
   protected val WLM = "Wiki Loves Monuments"
   protected val WLE = "Wiki Loves Earth"

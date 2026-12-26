@@ -100,8 +100,9 @@ class SerialGroupSpec extends Specification {
         (labels must containAllOf(Facility.all.map(_.label))) and
         (scan.facilities("db.scalikejdbc.locking.VotePauseLockSpec").keySet must contain(Facility.LockWait.label)) and
         (scan.facilities("api.ApiTokenUnknownScopeSpec").keySet must contain(Facility.Ddl.label)) and
-        // through its base, ReadOnlyFixtureSpec's write check
-        (scan.facilities("graphql.GraphQLApiReadSpec").keySet must contain(Facility.RootState.label)) and
+        // the write check's own spec; a ReadOnlyFixtureSpec's check is its base's (Shared)
+        (scan.facilities("testkit.WriteCheckSpec").keySet must contain(Facility.RootState.label)) and
+        (scan.facilities("controllers.gallery.NavbarMenusReadSpec") must beEmpty) and
         // through an object of its file: SharedTestDbAccess's cleanup
         (scan.facilities("controllers.account.members.AccountReviewFixesSpec").keySet must
           contain(Facility.Truncates.label)) and
@@ -242,9 +243,6 @@ object SerialGroupSpec {
       ("its latch holds a stubbed user lookup, no database; the file check's batch threads write the example's own " +
         "files by page id (a rename, a deletion, its votes moved aside in its rounds), found by names of its own " +
         "(<name>_<n>)"),
-    "controllers.account.duplicates.AccountJoinSpec" ->
-      ("another request, inside a join's step, votes or changes a membership of the example's own accounts in its " +
-        "own rounds and contests, which the step holds and no other spec reads"),
     "services.distribution.source.RoundFileListSpec" ->
       ("HeldRoundLock holds a round of the example's other contest FOR UPDATE while its list adds files to its own " +
         "round, on its own page ids (ExamplePages); the check is that the add waits on no round of those files"),
@@ -467,7 +465,10 @@ object SerialGroupSpec {
     "testkit/LiveWikimedia", "testkit/CsrfTestApp", "db/scalikejdbc/SharedTestDb", "db/scalikejdbc/SharedPlayApp",
     "db/scalikejdbc/SharedDbApp", "db/scalikejdbc/HikariTestPool", "db/scalikejdbc/NestedBorrows",
     "db/scalikejdbc/PlayTestDb", "db/scalikejdbc/AutoRollbackDb", "db/scalikejdbc/AutoRollbackMunitDb",
-    "security/ProductionFilters", "testkit/CleanTablesEachExample")
+    "security/ProductionFilters", "testkit/CleanTablesEachExample",
+    // its write check reads the whole server's state as root only when the JVM runs one spec at a time; beside other
+    // specs it reads, and its build again deletes, the fixture's own rows (FixtureRows; testing practices §2.1b)
+    "testkit/ReadOnlyFixtureSpec")
 
   /** The facilities' own helpers: a call into one is the hit, and what it does inside is not followed; and the
     * captures, whose JVM-wide hooks keep each block's own lines and statements (only `LogCapture.everyThread` is a
@@ -482,9 +483,6 @@ object SerialGroupSpec {
   private val NotFollowed: Set[String] = Shared ++ Helpers ++ Itself
 
   private def notFollowed(owner: String): Boolean = NotFollowed.exists(s => owner == s || owner.startsWith(s + "$"))
-
-  /** The once-per-spec cleanup of [[ReadOnlyFixtureSpec]] is the cleanup between specs, not an example's. */
-  private val CleansPerSpec: Set[String] = Set("testkit/ReadOnlyFixtureSpec")
 
   /** What a spec's code reaches the database through. */
   private val DatabaseApis = Seq("scalikejdbc/", "java/sql/", "javax/sql/", "db/scalikejdbc/")
@@ -553,11 +551,7 @@ object SerialGroupSpec {
     private def hits(info: MethodInfo): Seq[(String, String)] = hitsIn.getOrElse(info.method, Nil)
 
     private lazy val hitsIn: Map[Method, Seq[(String, String)]] = classes.valuesIterator.flatMap(_.methods)
-      .map { info =>
-        val facilities = if (CleansPerSpec(info.method.owner)) Facility.all.filterNot(_ == Facility.Truncates)
-        else Facility.all
-        info.method -> facilities.flatMap(f => f.hits(info).map(f.label -> _))
-      }
+      .map(info => info.method -> Facility.all.flatMap(f => f.hits(info).map(f.label -> _)))
       .filter(_._2.nonEmpty).toMap
 
     /** A hit's path from the spec, and what the hit is. */

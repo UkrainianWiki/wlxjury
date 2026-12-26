@@ -7,8 +7,10 @@ import play.api.Application
 import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 import play.api.mvc.Result
 import scalikejdbc._
+import testkit.FixtureRows
 import testkit.LogCapture
 import testkit.ReadOnlyFixtureSpec
+import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
 
@@ -21,7 +23,9 @@ import scala.concurrent.Future
   * examples that change votes, rounds or memberships, or ask with a token (which writes its
   * `last_used_at`), stay in [[GraphQLRoundsSpec]].
   */
-class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.WithPaging] {
+class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.WithPaging] with SerialGroup {
+  override protected def serialReason: String =
+    "captures every thread's log lines and sets ScalikeJDBC's JVM-wide statement listener, which another spec's would join"
 
   /** The lines of every thread: the spec is serial. */
   private val Every = LogCapture.everyThread
@@ -60,6 +64,12 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
     TestData.insertImages(files.map(_._1))
     TestData.insertVotes(files.map { case (image, i) => Vote(image, a, big, i % 6) })
     WithPaging(rounds, paging, big)
+  }
+  override protected def fixtureRows(f: WithPaging): FixtureRows.Roots = {
+    val r = f.rounds
+    FixtureRows.Roots(contests = Set(r.contest, r.otherContest),
+      emails = Set(r.rootEmail, r.adminEmail,
+        r.organizerEmail, r.jurorAEmail, r.jurorBEmail, r.outsiderEmail, r.inactiveEmail))
   }
 
   /** All pages of a list, `first` at a time, following the cursors: each page's page ids. */

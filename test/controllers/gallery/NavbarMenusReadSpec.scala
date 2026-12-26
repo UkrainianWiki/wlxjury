@@ -4,6 +4,7 @@ package gallery
 import db.scalikejdbc._
 import org.jsoup.nodes.Document
 import play.api.Application
+import testkit.FixtureRows
 import testkit.NavMenus
 import testkit.ReadOnlyFixtureSpec
 import testkit.TestData
@@ -32,6 +33,9 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
       TestData.createAccount(User("Empty Org", Unique.email("emptyorg"), None, Set("organizer"), contestId = empty.id))
     WithEmptyContest(base, empty, admin, org)
   }
+
+  override protected def fixtureRows(f: WithEmptyContest): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.base.contest.getId, f.empty.getId), accounts = Set(f.base.root.getId))
 
   private def counts(doc: Document): Seq[(String, Option[Int])] = NavMenus.votes(doc).map(i => i.name -> i.count)
 

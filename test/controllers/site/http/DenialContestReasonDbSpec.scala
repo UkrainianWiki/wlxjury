@@ -4,7 +4,7 @@ package site.http
 import controllers.site.http.DenialContestReasonFixture.fixture
 import db.scalikejdbc.{Round, TestDb}
 import org.intracer.wmua.ContestJury
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.memberOf
 import testkit.Unique
@@ -15,7 +15,7 @@ import java.util.regex.Pattern
   * the account's contests loaded in one query. The examples that render the denial page stay in
   * [[DenialContestReasonSpec]].
   */
-class DenialContestReasonDbSpec extends DbSpec {
+class DenialContestReasonDbSpec extends ScopedDbSpec {
 
   "the denial page's roles" should {
     "load the account's contests in one query" in {

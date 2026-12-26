@@ -24,7 +24,9 @@ import scala.jdk.CollectionConverters._
 
 /** G6 (security batch S7, P4, P17): real responses through the router and the release's filters
   * (`conf/application.conf`, [[ProductionFilters]]) carry the security headers: the content
-  * security policy (Play's CSPFilter, exactly the configured one), `X-Frame-Options`,
+  * security policy (Play's CSPFilter, exactly the configured one), its report-only companion
+  * (`modules.CspReportOnlyFilter`: the same policy with its `style-src` without 'unsafe-inline', the own-gallery
+  * plan's G-7), `X-Frame-Options`,
   * `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-XSS-Protection` and
   * `X-Permitted-Cross-Domain-Policies`. A page, a token link's page (which keeps its
   * `no-referrer`), a redirect, JSON errors, Swagger UI (`/api/docs`) with its scripts and image, a
@@ -40,6 +42,16 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
 
   private val permissionsPolicy = release.getString("wlxjury.headers.permissionsPolicy")
 
+  /** The report-only policy (G-7 step 2): the enforced one, its `style-src` the configured one, without
+    * 'unsafe-inline' (ContentSecurityPolicySpec checks its value).
+    */
+  private val reportOnly: Map[String, Seq[String]] = ProductionFilters.cspDirectives.updated("style-src",
+    release.getString("wlxjury.headers.cspReportOnly.style-src").split("\\s+").toSeq)
+
+  /** A policy header's directives, by name. */
+  private def directivesOf(policy: String): Map[String, Seq[String]] =
+    policy.split(";").toSeq.map(_.trim.split("\\s+").toSeq).map(d => d.head -> d.tail).toMap
+
   /** A page, with a browser's Accept header. */
   private def get(app: Application, path: String, headers: (String, String)*): Future[Result] =
     route(app, FakeRequest(GET, path).withHeaders((ACCEPT -> BrowserAccept) +: headers: _*)).get
@@ -53,7 +65,7 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
   /** The security headers every response has; `referrer` is the Referrer-Policy expected. */
   private def secured(result: Future[Result], referrer: String = "same-origin") = {
     header("Content-Security-Policy", result) must beSome(ProductionFilters.cspHeader)
-    header("Content-Security-Policy-Report-Only", result) must beNone
+    header("Content-Security-Policy-Report-Only", result).map(directivesOf) must beSome(reportOnly)
     header("X-Frame-Options", result) must beSome("DENY")
     header("X-Content-Type-Options", result) must beSome("nosniff")
     header("Referrer-Policy", result) must beSome(referrer)
@@ -78,7 +90,8 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
   "the release's header settings" should {
     "run the header filters first, then the allowed hosts, the sessions, the colour set's cookie and CSRF" in {
       release.getStringList("play.filters.enabled").asScala.toSeq === Seq(
-        "modules.AppSecurityHeadersFilter", "play.filters.csp.CSPFilter", "play.filters.hosts.AllowedHostsFilter",
+        "modules.AppSecurityHeadersFilter", "play.filters.csp.CSPFilter", "modules.CspReportOnlyFilter",
+        "play.filters.hosts.AllowedHostsFilter",
         "modules.SessionLifetimeFilter", "modules.StyleCookieFilter", "play.filters.csrf.CSRFFilter")
       release.getStringList("play.filters.disabled").isEmpty must beTrue
     }
@@ -104,7 +117,8 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
       tests.getString("wlxjury.headers.permissionsPolicy") === permissionsPolicy
       tests.getString("play.filters.headers.xssProtection") === release.getString("play.filters.headers.xssProtection")
       tests.getStringList("play.filters.enabled").asScala.toSeq ===
-        release.getStringList("play.filters.enabled").asScala.toSeq.filterNot(_ == "play.filters.csp.CSPFilter")
+        release.getStringList("play.filters.enabled").asScala.toSeq
+          .filterNot(Set("play.filters.csp.CSPFilter", "modules.CspReportOnlyFilter"))
     }
 
     "have no route that goes without the policy or the CSRF check (nocsp, nocsrf)" in {
@@ -339,6 +353,7 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
   /** [[secured]] for a raw response's headers. */
   private def securedRaw(headers: Map[String, String]) = {
     headers.get("content-security-policy") must beSome(ProductionFilters.cspHeader)
+    headers.get("content-security-policy-report-only").map(directivesOf) must beSome(reportOnly)
     headers.get("x-frame-options") must beSome("DENY")
     headers.get("x-content-type-options") must beSome("nosniff")
     headers.get("referrer-policy") must beSome("same-origin")

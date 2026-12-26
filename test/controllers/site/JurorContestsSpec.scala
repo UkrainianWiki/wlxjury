@@ -10,7 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.GalleryService
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -23,7 +23,7 @@ import scala.jdk.CollectionConverters._
   * no link back to the start page (which showed it again), but Sign out and the user's other
   * contests. The examples without the Play app are in [[JurorContestsDbSpec]].
   */
-class JurorContestsSpec extends AppDbSpec {
+class JurorContestsSpec extends ScopedAppDbSpec {
 
   private def send(app: Application, method: String, path: String, user: User, contestId: Long,
       headers: (String, String)*): Future[Result] =

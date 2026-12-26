@@ -1,5 +1,6 @@
-// The guards are not vacuous (testing §4.2): the fixture sends the production CSP, a violation
-// of it and a request to another host are reported, and Commons images are stubbed.
+// The guards are not vacuous (testing §4.2): the fixture sends the production CSP and its
+// report-only companion (style-src without 'unsafe-inline', the own-gallery plan's G-7), a
+// violation of either and a request to another host are reported, and Commons images are stubbed.
 import { test, expect } from '../lib/fixtures.js';
 import { isProxyError } from '../lib/proxy-errors.js';
 
@@ -12,6 +13,41 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     expect(csp).not.toMatch(/script-src [^;]*'unsafe-inline'/);
   });
 
+  test('the fixture sends the report-only policy: the same, its style-src without \'unsafe-inline\'', async ({ page }) => {
+    const response = await page.goto('/auth');
+    const directives = (header) => Object.fromEntries((header ?? '').split(';').map((d) => d.trim().split(/\s+/))
+      .filter((d) => d[0]).map(([name, ...values]) => [name, values.join(' ')]));
+    const enforced = directives(response.headers()['content-security-policy']);
+    const reported = directives(response.headers()['content-security-policy-report-only']);
+    expect(enforced['style-src']).toBe("'self' 'unsafe-inline'");
+    // this host's style sheets, and Swagger UI's logo <style> by its hash (the test below)
+    expect(reported['style-src']).toMatch(/^'self'( 'sha256-[A-Za-z0-9+/]{43}=')*$/);
+    expect(reported).toEqual({ ...enforced, 'style-src': reported['style-src'] });
+  });
+
+  test('a violation of the report-only policy is reported, and nothing blocked', async ({ page, diagnostics }) => {
+    await page.goto('/auth');
+    // a style attribute set by a script: the enforced policy allows it, the report-only one reports it
+    const color = await page.evaluate(() => {
+      const p = document.createElement('p');
+      p.textContent = 'styled';
+      p.setAttribute('style', 'color: rgb(255, 0, 0)');
+      document.body.append(p);
+      return getComputedStyle(p).color;
+    });
+    expect(color).toBe('rgb(255, 0, 0)');
+    await expect.poll(() => diagnostics.problems.filter((p) => p.startsWith('CSP violation: ')).length).toBe(1);
+    expect(diagnostics.take('CSP violation')).toEqual([expect.stringMatching(/^CSP violation: style-src(-attr)? \(report only\) blocked /)]);
+    // Chromium also logs it on the console
+    diagnostics.take('console error');
+  });
+
+  // its top bar's logo is an SVG with a <style>, which the report-only policy allows by its hash
+  test('Swagger UI renders without a violation of either policy', async ({ page }) => {
+    await page.goto('/api/docs');
+    await expect(page.locator('.swagger-ui .opblock').first()).toBeVisible();
+  });
+
   test('a CSP violation is reported', async ({ page, diagnostics }) => {
     await page.goto('/auth');
     await page.evaluate(() => {
@@ -19,9 +55,12 @@ test.describe('the guards', { tag: '@S-03' }, () => {
       s.textContent = 'window.wlxInjected = true;';
       document.head.append(s);
     });
-    await expect.poll(() => diagnostics.problems.filter((p) => p.startsWith('CSP violation: ')).length).toBe(1);
+    // once by the enforced policy, which blocks it, and once by the report-only one, which has the same script-src
+    await expect.poll(() => diagnostics.problems.filter((p) => p.startsWith('CSP violation: ')).length).toBe(2);
     expect(await page.evaluate(() => window.wlxInjected === true)).toBe(false);
-    diagnostics.take('CSP violation');
+    const violations = diagnostics.take('CSP violation');
+    expect(violations.filter((v) => !v.includes('(report only)'))).toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
+    expect(violations.filter((v) => v.includes('(report only)'))).toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
     // Chromium also logs the violation on the console
     diagnostics.take('console error');
   });

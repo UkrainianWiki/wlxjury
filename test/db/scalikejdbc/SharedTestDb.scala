@@ -10,7 +10,9 @@ import testkit.{LiveWikimedia, SharedWikimedia, SpecGate}
 import wlxjury.build.TestForks
 
 import java.sql.DriverManager
+import java.util.concurrent.ConcurrentHashMap
 import java.util.{Map => JMap}
+import scala.jdk.CollectionConverters._
 import scala.util.{Try, Using}
 
 object SharedTestDb {
@@ -137,18 +139,23 @@ object SharedTestDb {
     resetCaches()
   }
 
-  @volatile private var cleanupsRefused: Option[String] = None
+  /** The refusals of the examples running now, each by its own token: [[testkit.ReadOnlyFixtureSpec]]s' examples may
+    * run beside one another (their write check scoped to their own rows).
+    */
+  private val cleanupsRefusedBy = new ConcurrentHashMap[Object, String]()
+
+  private def cleanupsRefused: Option[String] = cleanupsRefusedBy.values.asScala.headOption
 
   /** `body` with every cleanup refused, `why` its error: [[truncateAll]], `SharedPlayApp`'s and the
     * production-filter apps' (`ProductionFilters.withSharedApp`, `withApp`, so `withCsrfApp`). A
     * [[testkit.ReadOnlyFixtureSpec]]'s example runs under it, since a cleanup would take its fixture
-    * away. One flag for the JVM: a fork runs its specs one at a time, and such a spec's examples
-    * one after another.
+    * away. For the JVM while any such example runs: a spec that cleans runs alone in its fork (the serial group).
     */
   def refusingCleanups[T](why: String)(body: => T): T = {
-    cleanupsRefused = Some(why)
+    val token = new Object
+    cleanupsRefusedBy.put(token, why)
     try body
-    finally cleanupsRefused = None
+    finally { val _ = cleanupsRefusedBy.remove(token) }
   }
 
   /** What runs before each example in place of the cleanup, which runs once per JVM ([[truncateAll]]):
