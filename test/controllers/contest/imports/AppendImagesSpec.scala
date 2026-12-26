@@ -25,8 +25,6 @@ import testkit.{TestData, Unique}
   */
 class AppendImagesSpec extends ScopedDbSpec with JuryTestHelpers {
 
-  stopOnFail
-
   private val category = "Category:Category Name"
   private val idTemplate = "MonumentId"
 

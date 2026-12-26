@@ -2,7 +2,7 @@ package controllers
 package account.duplicates
 
 import db.scalikejdbc._
-import org.intracer.wmua.{CommentJdbc, ScreenProfile}
+import org.intracer.wmua.ScreenProfile
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.Configuration
