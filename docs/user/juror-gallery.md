@@ -185,6 +185,8 @@ default, or an infinity sign for **Continuous**.
 The tool remembers your choice for your account, also on other computers after you sign in. The same menu is on
 every gallery: a yes/no round's gallery, the by-rate lists, the contest's files and a round's Matching files.
 
+Continuous loading is not here yet: until it is, the galleries show pages with either choice.
+
 <a id="j-vote-gallery"></a>
 ## Voting in a yes/no round's gallery
 

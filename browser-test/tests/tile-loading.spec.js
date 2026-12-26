@@ -6,7 +6,7 @@ import { test, expect } from '../lib/fixtures.js';
 import { allowFirefoxLeavingGallery, galleryPath, signIn } from '../lib/actions.js';
 
 test.describe('the Loading files menu', () => {
-  test('posts the choice, which the next pages show, the gallery\'s and the by-rate list\'s', async ({ page, fixture, diagnostics, browserName }) => {
+  test('posts the choice, which the next pages show, the gallery\'s and the by-rate list\'s', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
     allowFirefoxLeavingGallery(diagnostics, browserName); // U22: the menu's POST leaves a gallery
     const juror = fixture.freshJuror;
     await signIn(page, juror);
