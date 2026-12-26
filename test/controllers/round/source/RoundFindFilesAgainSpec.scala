@@ -17,7 +17,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, addToContestCategory, member}
-import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -28,7 +28,7 @@ import scala.concurrent.Future
   * with jurors keeps the round form's box, one meant to be distributed after its fill gets neither.
   * The contest's admins and root only.
   */
-class RoundFindFilesAgainSpec extends AppDbSpec {
+class RoundFindFilesAgainSpec extends ScopedAppDbSpec {
 
   /** What [[setUp]] built: its cast, the contest and the cast's accounts by name. */
   private case class Built(cast: AuthzCast, contest: ContestJury, users: Map[String, User]) {
@@ -178,7 +178,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         implicit val f: Built = setUp()
         val failed = settingUp(f.contestId, 1, Round.Status.Draft, Some("failed"))
         sql"""UPDATE job SET attempts = 5, error = ${JobError.attemptsExhausted(5, "ref123").encode}
-              WHERE subject_id = ${failed.getId}""".update()
+              WHERE subject_id = ${failed.getId} AND kind = ${RoundDistributionHandler.Kind}""".update()
         val jobsBefore = jobs(failed)
         val result = findAgain(app, f.email("admin"), failed)
         val code = status(result)

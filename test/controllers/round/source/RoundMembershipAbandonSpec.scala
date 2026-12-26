@@ -21,7 +21,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, AuthzCast, RulesSection, Unique}
+import testkit.{AuthzCast, RulesSection, ScopedAppDbSpec, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -37,7 +37,7 @@ import scala.jdk.CollectionConverters._
   * out conflicts of interest, a re-apply) refused with the key, nothing saved; its name saved, its "Distribute new
   * files" refused with the key after the save.
   */
-class RoundMembershipAbandonSpec extends AppDbSpec {
+class RoundMembershipAbandonSpec extends ScopedAppDbSpec {
 
   private val thisYear = Year.now().getValue
 
@@ -314,7 +314,8 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           val stored = Round.findById(held.getId).get
           val other = if (stored.averageRule == AverageRule.Sum) AverageRule.Rated
           else AverageRule.Sum
-          def jobsOf(r: Long) = sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.long(1)).single().getOrElse(0L)
+          def jobsOf(r: Long) = sql"SELECT COUNT(*) FROM job WHERE subject_type = 'round' AND subject_id = $r"
+            .map(_.long(1)).single().getOrElse(0L)
           val jobsBefore = jobsOf(held.getId)
           val before = changeCount(f)
           // the round form's "Re-apply filters": its writes (alsoWrite) refused, the re-apply rolled back

@@ -14,7 +14,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, CsvRows, Unique}
+import testkit.{CsvRows, ScopedAppDbSpec, Unique}
 
 import scala.jdk.CollectionConverters._
 
@@ -23,7 +23,7 @@ import scala.jdk.CollectionConverters._
   * those who may see the round's conflicts (`User.canViewRoundConflicts`); the summaries count the files not eligible
   * by reason; a line decided before V124 (no reason) says "Not eligible" alone. Who reaches the pages is unchanged.
   */
-class RoundSourceReasonsSpec extends AppDbSpec {
+class RoundSourceReasonsSpec extends ScopedAppDbSpec {
 
   /** Of the page ids given (an example's own, [[Unique.pageIds]]), titled by them (keys no other example's fakes
     * hold, testing practices §2.6): the 1st eligible; the 2nd under 1 Mpx; the 3rd by
