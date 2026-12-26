@@ -3,9 +3,6 @@ package scripts
 
 import org.specs2.mutable.Specification
 
-import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path, Paths}
-import scala.jdk.CollectionConverters._
 import scala.util.matching.Regex
 
 /** The templates hold no script code, so that the content security policy can do without
@@ -23,19 +20,7 @@ import scala.util.matching.Regex
 class NoInlineScriptsSpec extends Specification {
   sequential
 
-  /** Each template's text, without its Twirl comments. */
-  private lazy val templates: Seq[(String, String)] = {
-    val walk = Files.walk(Paths.get("app", "views"))
-    try
-      walk.iterator.asScala
-        .filter(p => Files.isRegularFile(p) && p.toString.endsWith(".scala.html"))
-        .toList
-        .map { (p: Path) =>
-          p.toString.replace('\\', '/') ->
-            new String(Files.readAllBytes(p), UTF_8).replaceAll("(?s)@\\*.*?\\*@", "")
-        }
-    finally walk.close()
-  }
+  private def templates: Seq[(String, String)] = TemplateSources.templates
 
   private val Script = """(?is)<script\b(.*?)>(.*?)</script>""".r
 

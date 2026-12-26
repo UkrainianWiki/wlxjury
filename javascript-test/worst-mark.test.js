@@ -243,7 +243,7 @@ describe("the round form's worst mark", () => {
               <option value="1">Round 1 (binary)</option><option value="2">Round 2 (rated)</option>
               <option value="3">Round 3 (rated, criteria)</option>
             </select>
-            <div id="prevRoundFilters" style="display: none">
+            <div id="prevRoundFilters" hidden>
               <div id="selectFilters" class="round1"><div id="minJurors_field">
                 <select id="minJurors" name="minJurors"><option value="">No filter</option><option value="2">2</option></select>
               </div></div>
@@ -266,7 +266,8 @@ describe("the round form's worst mark", () => {
         document.getElementById("voteType").value = voteType;
         init(document);
     }
-    const shown = id => document.getElementById(id).style.display !== "none";
+    // the hidden attribute, as the template renders it (no style attribute: the CSP's style-src)
+    const shown = id => !document.getElementById(id).hidden;
     const box = () => document.getElementById("round-worst-mark");
 
     test("is shown and sent only for a rated rating", () => {

@@ -21,14 +21,13 @@
      @if(reloadOnDone) {data-reload-on-done="true"} @if(reloadOnFailed) {data-reload-on-failed="true"} @if(req.method != "GET") {data-reload-url="@returnTo"} @for(url <- doneUrl) {data-done-url="@url"} @for(id <- labelId) {data-labelled="true" aria-describedby="@id"}>
     @for(l <- label; id <- labelId) {<div class="job-status-label" id="@id">@l</div>}
     <span class="job-status-text">@views.JobStatusText.text(job)</span>
-    <form method="post" action="@routes.JobController.retry(job.id)" class="job-retry"
-          style="display: @if(job.isFailed) {inline} else {none}">
+    @* Retry and Cancel hidden by the attribute until they apply (job-status.js sets it as the job moves) *@
+    <form method="post" action="@routes.JobController.retry(job.id)" class="job-retry"@if(!job.isFailed) { hidden}>
         @csrfField()
         <input type="hidden" name="returnTo" value="@returnTo" />
         <button type="submit" class="btn btn-outline-secondary btn-sm">@Messages("job.retry")</button>
     </form>
-    <form method="post" action="@routes.JobController.cancel(job.id)" class="job-cancel"
-          style="display: @if((job.isActive || job.isFailed) && cancellable) {inline} else {none}">
+    <form method="post" action="@routes.JobController.cancel(job.id)" class="job-cancel"@if(!((job.isActive || job.isFailed) && cancellable)) { hidden}>
         @csrfField()
         <input type="hidden" name="returnTo" value="@returnTo" />
         <button type="submit" class="btn btn-outline-secondary btn-sm">@Messages("job.cancel")</button>
