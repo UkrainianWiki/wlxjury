@@ -1,9 +1,10 @@
 @import controllers.ContestFilesView
 @import db.scalikejdbc.ImageJdbc
-@(files: Seq[ImageJdbc.StoredFile], view: ContestFilesView, next: Option[views.TileNext], first: Int)(implicit messages: Messages)
+@(files: Seq[ImageJdbc.StoredFile], view: ContestFilesView, next: Option[views.TileNext], earlier: Option[views.TileNext], first: Int)(implicit messages: Messages)
 @* A batch of the contest's files or of a round's Matching files in continuous loading
    (GalleryController.contestFilesTiles, RoundReviewController.filesTiles): its tiles as the page draws them
-   (snippets/contestTiles), in the one section tile-loader.js takes, with the next batch, if any *@
-<section class="wlx-tile-batch"@for(n <- next) { data-next-url="@n.pageUrl" data-next-chunk="@n.chunkUrl"}>
+   (snippets/contestTiles), in the one section tile-loader.js takes, with the next batch and the one before, if any
+   (the one before read by "Show earlier files" where this batch is the top one) *@
+<section class="wlx-tile-batch"@for(n <- next) { data-next-url="@n.pageUrl" data-next-chunk="@n.chunkUrl"}@for(e <- earlier) { data-earlier-url="@e.pageUrl" data-earlier-chunk="@e.chunkUrl"}>
 @snippets.contestTiles(files, view, first)
 </section>

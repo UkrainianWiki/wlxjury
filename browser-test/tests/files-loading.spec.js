@@ -81,6 +81,27 @@ test.describe('continuous loading of the contest\'s files and Matching files', (
       });
     });
 
+    test(`shows the earlier files of ${name} above a page after the first, nothing in view moving`, { tag: '@A-12' }, async ({ page, fixture }) => {
+      await continuously(page, fixture, async (paths) => {
+        await page.goto(`${paths[list]}?page=3&n=10`);
+        const control = page.getByRole('link', { name: 'Show earlier files' });
+        await expect(control).toHaveAttribute('href', /[?&]page=2(&|$)/);
+        const [firstId] = await tileIds(page);
+        const top = () => page.locator(`.wlx-tile[data-page-id="${firstId}"]`)
+          .evaluate((el) => el.getBoundingClientRect().top);
+        const before = await top();
+        await control.click();
+        await expect(page.locator('.wlx-tile-status')).toHaveText('10 earlier files shown');
+        expect(Math.abs((await top()) - before), 'page 3\'s first file where it was').toBeLessThanOrEqual(1);
+        const ids = await tileIds(page);
+        // page 2's files before page 3's, in the list's order (by page id)
+        expect(ids.indexOf(firstId)).toBe(10);
+        expect([...ids].sort()).toEqual(ids);
+        expect(Number(ids[9]) + 1).toBe(Number(firstId));
+        await expect(control).toHaveAttribute('href', /[?&]page=1(&|$)/);
+      });
+    });
+
     test(`keeps the address at the file opened in ${name}, and Back and Esc from its large view come to it, marked`, { tag: '@A-12' }, async ({ page, fixture }) => {
       await continuously(page, fixture, async (paths) => {
         await page.goto(`${paths[list]}?n=10`);

@@ -12,17 +12,38 @@ const tile = (id) =>
     `<div class="wlx-tile" data-page-id="${id}" data-file-anchor="${id}">` +
     `<a class="wlx-tile-link" href="/large/${id}"><img alt="" src="/t/${id}.jpg"></a></div>`;
 
-/** A gallery's page in continuous loading: tiles 1 and 2, the link to the next batch, the status line, the pager. */
-function page({ cap = 480, next = true } = {}) {
+/** The navbar's pager (pageLinks) at page `at` of `pages`. */
+const pager = (at, pages, range) =>
+    '<ul id="pagenav">' +
+    '<li class="page-item" data-pager="first"><a class="page-link" href="/gallery/page/1" rel="first">«</a></li>' +
+    (at > 1
+        ? `<li class="page-item" data-pager="prev"><a class="page-link" href="/gallery/page/${at - 1}" rel="prev" title="Previous">‹</a></li>`
+        : '<li class="page-item disabled" data-pager="prev"><span class="page-link" aria-disabled="true" title="Previous">‹</span></li>') +
+    `<li class="pager-jump-menu"><button class="pager-range">${range}</button>` +
+    `<form class="pager-jump" data-page-url="/gallery/page/{page}?n=2"><input name="page" max="${pages}" value="${at}"></form></li>` +
+    (at < pages
+        ? `<li class="page-item" data-pager="next"><a class="page-link" href="/gallery/page/${at + 1}" rel="next" title="Next">›</a></li>`
+        : '<li class="page-item disabled" data-pager="next"><span class="page-link" aria-disabled="true" title="Next">›</span></li>') +
+    "</ul>";
+
+/** A gallery's page in continuous loading: tiles 1 and 2, the link to the next batch, the status line, the pager;
+  * `earlier`: page `at` of the list's 2-file pages, tiles `at * 2 - 1` and `at * 2`, after "Show earlier files". */
+function page({ cap = 480, next = true, at = 1, pages = 3 } = {}) {
+    const [a, b] = [at * 2 - 1, at * 2];
     document.body.innerHTML =
-        '<ul id="pagenav"><li><button class="pager-range">1–2 of 6</button></li></ul>' +
-        '<div class="wlx-gallery"><div class="wlx-tiles" id="gallery-tiles">' + tile(1) + tile(2) + "</div>" +
+        pager(at, pages, `${a}–${b} of 6`) +
+        '<div class="wlx-gallery">' +
+        (at > 1
+            ? `<p class="wlx-tile-earlier"><a class="wlx-tile-prev" href="/gallery/page/${at - 1}" data-chunk="/tiles/${at - 1}?before=c${a}">Show earlier files</a></p>`
+            : "") +
+        '<div class="wlx-tiles" id="gallery-tiles">' + tile(a) + tile(b) + "</div>" +
         `<div class="wlx-tile-more" data-at-url="/gallery/round/7/user/12/region/all/pageid/{file}?n=10#file-{file}"` +
-        ` data-cap="${cap}" data-first="1" data-count="6" data-text-range="{first}–{last} of 6"` +
+        ` data-cap="${cap}" data-first="${a}" data-count="6" data-page="${at}" data-text-range="{first}–{last} of 6"` +
         ' data-batch-tile-width="280" data-batch-row-height="230" data-batch-min="10" data-batch-max="80"' +
         ' data-text-loading="Loading" data-text-loaded="{0} more" data-text-end="All shown"' +
-        ' data-text-failed="Could not load" data-text-continue="Continue">' +
-        (next ? '<a class="wlx-tile-next" href="/gallery/page/2" data-chunk="/tiles/2">Next files</a>' : "") +
+        ' data-text-failed="Could not load" data-text-continue="Continue"' +
+        ' data-text-earlier-loaded="{0} earlier" data-text-earlier-failed="Could not load the earlier">' +
+        (next ? `<a class="wlx-tile-next" href="/gallery/page/${at + 1}" data-chunk="/tiles/${at + 1}">Next files</a>` : "") +
         '<p class="wlx-tile-status" role="status"></p></div><span id="tile-list-end" tabindex="-1"></span></div>';
 }
 
@@ -38,10 +59,11 @@ function response(body, { status = 200, type = "text/html; charset=utf-8", marke
     };
 }
 
-const section = (ids, next) =>
+const section = (ids, next, earlier) =>
     '<section class="wlx-tile-batch"' +
-    (next ? ` data-next-url="/gallery/page/${next}" data-next-chunk="/tiles/${next}"` : "") + ">" +
-    ids.map(tile).join("") + "</section>";
+    (next ? ` data-next-url="/gallery/page/${next}" data-next-chunk="/tiles/${next}"` : "") +
+    (earlier ? ` data-earlier-url="/gallery/page/${earlier}" data-earlier-chunk="/tiles/${earlier}?before=c${ids[0]}"` : "") +
+    ">" + ids.map(tile).join("") + "</section>";
 
 const ids = () => [...document.querySelectorAll("#gallery-tiles .wlx-tile")].map((t) => t.dataset.pageId);
 const link = () => document.querySelector("a.wlx-tile-next");
@@ -372,4 +394,203 @@ test("leaves a page without tiles alone", () => {
     win.history.scrollRestoration = "auto";
     expect(loader.start(win)).toBeNull();
     expect(win.history.scrollRestoration).toBe("auto");
+});
+
+describe("Show earlier files", () => {
+    const earlier = () => document.querySelector("a.wlx-tile-prev");
+    const click = (el) => {
+        const e = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+        el.dispatchEvent(e);
+        return e;
+    };
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+
+    /** A layout of one tile a row, 100 px high, the list from 300 px down the page, scrolled by the window's scrollY;
+      * the window's scrollTo moving it. */
+    function laidOut(win) {
+        const original = Element.prototype.getBoundingClientRect;
+        jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+            if (!this.classList.contains("wlx-tile")) return original.call(this);
+            const index = [...document.querySelectorAll("#gallery-tiles .wlx-tile")].indexOf(this);
+            const top = 300 + 100 * index - win.scrollY;
+            return { top, bottom: top + 100, left: 0, right: 100, width: 100, height: 100 };
+        });
+        win.scrollTo = jest.fn(({ top }) => { win.scrollY = top; });
+    }
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test("is no control on a page that starts the list", () => {
+        page();
+        expect(earlier()).toBeNull();
+    });
+
+    test("adds the batch before the first file above it, in its order, going on to the one before that", async () => {
+        page({ at: 3 });
+        const { win, fetched } = fakeWindow([response(section([3, 4], 5, 1))]);
+        loader.start(win);
+        expect(click(earlier()).defaultPrevented).toBe(true);
+        await settle();
+        expect(fetched[0].url).toBe("/tiles/2?before=c5");
+        expect(fetched[0].init.headers["X-Requested-With"]).toBe("XMLHttpRequest");
+        expect(ids()).toEqual(["3", "4", "5", "6"]);
+        expect(earlier().getAttribute("data-chunk")).toBe("/tiles/1?before=c3");
+        expect(earlier().getAttribute("href")).toBe("/gallery/page/1");
+        expect(status()).toBe("2 earlier");
+        expect(document.querySelector(".pager-range").textContent).toBe("3–6 of 6");
+    });
+
+    test("keeps the file at the window's top where it was, scrolling by what the files added above moved it", async () => {
+        page({ at: 3 });
+        const { win } = fakeWindow([response(section([3, 4], 5, 1))]);
+        laidOut(win);
+        win.scrollY = 350; // file 6 at the top: 300 + 100 - 350 = 50
+        loader.start(win);
+        click(earlier());
+        await settle();
+        expect(win.scrollTo).toHaveBeenCalledWith({ top: 550, left: 0, behavior: "instant" });
+        expect(document.querySelector('[data-page-id="6"]').getBoundingClientRect().top).toBe(50);
+    });
+
+    test("keeps the keyboard's focus on the control, and gives it to the first file added once none are earlier", async () => {
+        page({ at: 3 });
+        const { win } = fakeWindow([response(section([3, 4], 5, 1)), response(section([1, 2], 3))]);
+        loader.start(win);
+        earlier().focus();
+        click(earlier());
+        await settle();
+        expect(document.activeElement).toBe(earlier());
+        click(earlier());
+        await settle();
+        expect(earlier()).toBeNull();
+        expect(document.querySelector(".wlx-tile-earlier")).toBeNull();
+        expect(ids()).toEqual(["1", "2", "3", "4", "5", "6"]);
+        expect(document.activeElement).toBe(document.querySelector('[data-page-id="1"] .wlx-tile-link'));
+        expect(document.querySelector(".pager-range").textContent).toBe("1–6 of 6");
+    });
+
+    test("takes no focus where the control did not have it", async () => {
+        page({ at: 2 });
+        const { win } = fakeWindow([response(section([1, 2], 3))]);
+        loader.start(win);
+        click(earlier());
+        await settle();
+        expect(earlier()).toBeNull();
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    test.each([
+        ["a JSON refusal", response('{"error":"bad_cursor"}', { status: 400, type: "application/json", marked: false })],
+        ["a network failure", new Error("offline")],
+    ])("on %s, adds nothing and leaves the control a link to the page before", async (_, answer) => {
+        page({ at: 3 });
+        const { win } = fakeWindow([answer]);
+        loader.start(win);
+        click(earlier());
+        await settle();
+        expect(ids()).toEqual(["5", "6"]);
+        expect(status()).toBe("Could not load the earlier");
+        expect(click(earlier()).defaultPrevented).toBe(false);
+    });
+
+    test("never loads by itself: not on the list's IntersectionObserver, not on a scroll", () => {
+        page({ at: 3 });
+        const { win, fetched, observers } = fakeWindow([]);
+        loader.start(win);
+        expect(observers[0].observed).toEqual([link()]);
+        win.addEventListener.mock.calls.filter(([type]) => type === "scroll").forEach(([, f]) => f());
+        expect(fetched).toHaveLength(0);
+    });
+
+    test("over the cap, drops the batches farthest from it, the link going on to them as a page", async () => {
+        page({ at: 2, cap: 4 });
+        const { win } = fakeWindow([response(section([5], 4)), response(section([6], 5)),
+            response(section([1, 2], 3))]);
+        laidOut(win);
+        const l = loader.start(win);
+        await l.load(false);
+        await l.load(false);
+        expect(ids()).toEqual(["3", "4", "5", "6"]);
+        expect(link().textContent).toBe("Continue"); // at the cap going down
+        click(earlier());
+        await settle();
+        // the batch of 6, then of 5, dropped: four files again, the link at the batch of 5's page
+        expect(ids()).toEqual(["1", "2", "3", "4"]);
+        expect(link().getAttribute("href")).toBe("/gallery/page/3");
+        expect(link().getAttribute("data-chunk")).toBe("/tiles/3");
+        expect(link().textContent).toBe("Continue");
+        expect(status()).toBe("2 earlier");
+        expect(click(link()).defaultPrevented).toBe(false); // a page of its own
+    });
+
+    test("over the cap, drops neither the batch of the file at the window's top nor one above it", async () => {
+        page({ at: 2, cap: 3 });
+        const { win } = fakeWindow([response(section([5])), response(section([1, 2], 3))]);
+        laidOut(win);
+        win.scrollY = 300; // file 4, of the page's own batch, at the top
+        const l = loader.start(win);
+        await l.load(false);
+        expect(link()).toBeNull(); // the list's end
+        click(earlier());
+        await settle();
+        expect(ids()).toEqual(["1", "2", "3", "4"]);
+        // the link back, at the dropped batch
+        expect(link().getAttribute("data-chunk")).toBe("/tiles/3");
+        expect(link().getAttribute("href")).toBe("/gallery/page/3");
+    });
+
+    test("adds no batch going down that was read before the files it went on from were dropped", async () => {
+        page({ at: 2, cap: 4 });
+        let answer;
+        const pending = new Promise((r) => { answer = r; });
+        const { win } = fakeWindow([response(section([5], 4)), pending, response(section([1, 2], 3))]);
+        laidOut(win);
+        const l = loader.start(win);
+        await l.load(false);
+        const down = l.load(false); // under way
+        click(earlier());
+        await settle();
+        expect(ids()).toEqual(["1", "2", "3", "4"]);
+        answer(response(section([6], 5)));
+        expect(await down).toBeNull();
+        expect(ids()).toEqual(["1", "2", "3", "4"]);
+        expect(link().getAttribute("data-chunk")).toBe("/tiles/3");
+    });
+});
+
+describe("the pager's previous and next links", () => {
+    test("follow the batch at the window's top: its page's neighbours, none before the first or after the last", () => {
+        page({ at: 2 });
+        loader.pagerAround(document, 3);
+        const prev = document.querySelector('[data-pager="prev"]');
+        const next = document.querySelector('[data-pager="next"]');
+        expect(prev.querySelector("a").getAttribute("href")).toBe("/gallery/page/2?n=2");
+        expect(prev.querySelector("a").getAttribute("rel")).toBe("prev");
+        expect(next.classList.contains("disabled")).toBe(true);
+        expect(next.querySelector("span").getAttribute("aria-disabled")).toBe("true");
+        expect(next.querySelector("span").getAttribute("title")).toBe("Next");
+        expect(next.textContent).toBe("›");
+        loader.pagerAround(document, 1);
+        expect(prev.classList.contains("disabled")).toBe(true);
+        expect(prev.querySelector("a")).toBeNull();
+        expect(next.querySelector("a").getAttribute("href")).toBe("/gallery/page/2?n=2");
+        expect(next.querySelector("a").getAttribute("title")).toBe("Next");
+        expect(next.classList.contains("disabled")).toBe(false);
+    });
+
+    test("are set from the page of the batch whose file is at the window's top, as the window scrolls", async () => {
+        page({ at: 2 });
+        const { win } = fakeWindow([response(section([5, 6]))]);
+        const l = loader.start(win);
+        await l.load(false);
+        const tiles = document.querySelectorAll(".wlx-tile");
+        tiles.forEach((t, i) => { t.getBoundingClientRect = () => ({ top: 100 * i - 250, bottom: 100 * i - 150 }); });
+        l.follow(); // file 6, of page 3's batch, at the top
+        expect(document.querySelector('[data-pager="prev"] a').getAttribute("href")).toBe("/gallery/page/2?n=2");
+        expect(document.querySelector('[data-pager="next"] a')).toBeNull();
+        tiles.forEach((t, i) => { t.getBoundingClientRect = () => ({ top: 100 * i, bottom: 100 * i + 100 }); });
+        l.follow(); // file 3, of the page's own batch
+        expect(document.querySelector('[data-pager="prev"] a').getAttribute("href")).toBe("/gallery/page/1?n=2");
+        expect(document.querySelector('[data-pager="next"] a').getAttribute("href")).toBe("/gallery/page/3?n=2");
+    });
 });

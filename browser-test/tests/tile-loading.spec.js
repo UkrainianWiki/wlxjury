@@ -203,6 +203,62 @@ test.describe('the Loading files menu', () => {
     await expect(page.locator('.wlx-last-viewed')).toHaveCount(0);
   });
 
+  /** The top of the tile of file `id` in the window now. */
+  const topOf = (page, id) => page.locator(`.wlx-tile[data-page-id="${id}"]`)
+    .evaluate((el) => el.getBoundingClientRect().top);
+
+  test('opened in the middle, shows earlier files above, nothing in view moving, the pager following, Back keeping the place', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    await continuously(page, fixture, async (juror) => {
+      await page.setViewportSize({ width: 1280, height: 700 });
+      // page 3 of ten: the list opened in the middle
+      await page.goto(`/byrate/round/${fixture.roundRatingId}/user/${juror.id}/page/3?n=10`);
+      const control = page.getByRole('link', { name: 'Show earlier files' });
+      await expect(control).toBeVisible();
+      const [firstId] = await tileIds(page);
+      const before = await topOf(page, firstId);
+
+      // by the keyboard: the batch before added above, the file in view where it was, the focus kept on the control
+      await control.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.wlx-tile-status')).toHaveText('10 earlier files shown');
+      expect(Math.abs((await topOf(page, firstId)) - before), 'the first file of page 3 where it was').toBeLessThanOrEqual(1);
+      let ids = await tileIds(page);
+      expect(ids.indexOf(firstId), 'ten files added before it').toBe(10);
+      expect(new Set(ids).size, 'no file twice').toBe(ids.length);
+      expect(await page.evaluate(() => document.activeElement.classList.contains('wlx-tile-prev'))).toBe(true);
+
+      // by a click: page 1's files, the control gone with the list's start, the file in view still where it was
+      const shown = await topOf(page, firstId);
+      await control.click();
+      await expect(control).toHaveCount(0);
+      await expect(page.locator('.wlx-tile-status')).toHaveText('10 earlier files shown');
+      expect(Math.abs((await topOf(page, firstId)) - shown)).toBeLessThanOrEqual(1);
+      ids = await tileIds(page);
+      expect(ids.indexOf(firstId)).toBe(20);
+      expect(await page.locator('#pagenav .pager-range').textContent()).toMatch(/^1–/);
+
+      // up to page 1's files: the pager's previous link gone, its next one at page 2
+      await page.locator(`.wlx-tile[data-page-id="${ids[0]}"]`)
+        .evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await expect(page.locator('#pagenav [data-pager="prev"] a')).toHaveCount(0);
+      await expect(page.locator('#pagenav [data-pager="next"] a')).toHaveAttribute('href', /\/page\/2\?/);
+
+      // an earlier file opened, and Back: the list at it, marked
+      const id = ids[12];
+      const tile = page.locator(`.wlx-tile[data-page-id="${id}"]`);
+      await tile.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await tile.locator('a.wlx-tile-link').click({ position: { x: 10, y: 10 } });
+      await page.waitForURL(/\/large\//);
+      await page.goBack();
+      await page.waitForURL(new RegExp(`#file-${id}$`));
+      const back = page.locator(`.wlx-tile[data-page-id="${id}"]`);
+      await expect(back).toBeInViewport();
+      await expect(back).toHaveClass(/\bwlx-last-viewed\b/);
+      await expect(page.locator('.wlx-last-viewed')).toHaveCount(1);
+    });
+  });
+
   test('with Continuous, a reload and Back from another page keep the file at the top, and mark nothing', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
     allowFirefoxLeavingGallery(diagnostics, browserName);
     await continuously(page, fixture, async (juror) => {

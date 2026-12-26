@@ -437,7 +437,8 @@ class RoundReviewController @Inject() (
         { case (view, files, more, first) =>
           // the deleted files' widths on disk, after the read
           TileChunk.result(views.html.contestFilesChunk(files,
-            view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), view.next(math.max(1, page), more), first))
+            view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), view.next(math.max(1, page), more),
+            view.earlier(math.max(1, page)), first))
         })
     })
 

@@ -190,8 +190,13 @@ about a screen of files at a time. Near the end
 of the files, the next ones appear below them by themselves; the **Next files** button under the files does the same
 at once. A line under the files says how many were added, or that there are no more files. After a few hundred files
 the button says **Continue with the next files** and opens them as a new page, which keeps your browser quick.
-The pager follows: it counts the files shown. On a page after the first, **Earlier files** above the files opens the
-page before. With the keyboard, **Skip the files** (the first link in the list) moves past them.
+A list that opens in the middle (a reload, Back, a bookmark, or **Continue with the next files**) has **Show earlier
+files** above the files. It adds the files before them above, a screen at a time, and the files you are looking at
+stay where they are: scroll up to see the new ones. A line under the files says how many were added. Earlier files
+never load by themselves. Past a few hundred files, the last ones make room for them, and the button under the files
+says **Continue with the next files**.
+The pager follows: it counts the files shown, and its previous and next buttons lead to the pages around the files at
+the top of the window. With the keyboard, **Skip the files** (the first link in the list) moves past them.
 
 If you open a file and come back, the list opens at that file, marked **Last viewed**. A reload, or Back from any
 other page, opens the list where you were, with either choice. With **Continuous**, the address in your browser

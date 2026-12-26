@@ -19,11 +19,20 @@
 // a page of their own, so that a long session does not slow the browser down. Each batch added is announced on the
 // document (the `wlx-files-added` event), so that file-anchor.js can scroll to the address's file once it is there.
 //
+// A page that does not start the list (a reload, Back, the list at a file, Continue after the cap) has "Show earlier
+// files" before its tiles (snippets/tileSkip): the page before without script; here its click reads the batch before
+// the first file shown (a juror's list from that file's cursor, `before=`, any other by the page before's offset) and
+// adds it above, the file at the window's top kept where it is (measured before and put back after: WebKit has no
+// CSS scroll anchoring), until no earlier files remain. It never loads upwards by itself. Over the cap, the files
+// farthest from it are dropped, whole batches at the list's end, and the link goes on to them as a page of their own.
+//
 // The status line (role=status) says what was added, or that the list ends or could not go on; a batch added by the
 // link's click (or Enter) takes the keyboard's focus to its first file, and while the link has the focus nothing
-// loads by itself, so that Tab can pass it. The pager's range in the navbar follows the files
-// added. The address follows the file at the top of the window. The window's batch size is stored for the next pages
-// (the wlx-tiles cookie, TileBatch.CookieName).
+// loads by itself, so that Tab can pass it; "Show earlier files" keeps the focus, or gives it to the first file added
+// once it goes. The pager's range in the navbar follows the files shown, its previous and next links the batch at the
+// window's top (each batch a nominal page: the page's plus or minus one per batch). The address follows the file at
+// the top of the window. The window's batch size is stored for the next pages (the wlx-tiles cookie,
+// TileBatch.CookieName).
 (function () {
   'use strict';
 
@@ -44,8 +53,9 @@
     return response.ok && response.headers.get(HEADER) === '1' && /^text\/html\b/i.test(type);
   }
 
-  /** The section's tiles not yet in `list`, moved into it, in their order; returns them. */
-  function adopt(list, section) {
+  /** The section's tiles not yet in `list`, moved into it in their order, at its end or before `before` (a tile of
+    * it: the earlier files); returns them. */
+  function adopt(list, section, before) {
     var seen = {};
     Array.prototype.forEach.call(list.querySelectorAll('.wlx-tile[data-page-id]'), function (tile) {
       seen[tile.getAttribute('data-page-id')] = true;
@@ -55,10 +65,55 @@
       var id = tile.getAttribute('data-page-id');
       if (seen[id]) return;
       seen[id] = true;
-      list.appendChild(list.ownerDocument.adoptNode(tile));
+      var node = list.ownerDocument.adoptNode(tile);
+      if (before) before.parentNode.insertBefore(node, before);
+      else list.appendChild(node);
       added.push(tile);
     });
     return added;
+  }
+
+  /** The batch after a section's (its data-next-chunk and data-next-url), or null at the list's end. */
+  function nextOf(section) {
+    var chunk = section.getAttribute('data-next-chunk');
+    return chunk ? { chunk: chunk, href: section.getAttribute('data-next-url') || '' } : null;
+  }
+
+  /** The pager's item `item` (pageLinks: data-pager) a link to `url`, or shown disabled for null. */
+  function setPagerItem(doc, item, url) {
+    var current = item && item.firstElementChild;
+    if (!current) return;
+    var tag = url ? 'A' : 'SPAN';
+    var el = current;
+    if (current.tagName !== tag) {
+      el = doc.createElement(tag.toLowerCase());
+      el.className = current.className;
+      if (current.hasAttribute('title')) el.setAttribute('title', current.getAttribute('title'));
+      while (current.firstChild) el.appendChild(current.firstChild);
+      item.replaceChild(el, current);
+    }
+    item.classList.toggle('disabled', !url);
+    if (url) {
+      el.setAttribute('href', url);
+      el.setAttribute('rel', item.getAttribute('data-pager'));
+      el.removeAttribute('aria-disabled');
+    } else {
+      el.setAttribute('aria-disabled', 'true');
+    }
+  }
+
+  /** The pager's previous and next links (#pagenav) set to the pages around page `page`, by the page box's address
+    * of a page (pager-jump.js's data-page-url) and its number of pages; its first and last links and box unchanged. */
+  function pagerAround(doc, page) {
+    var nav = doc.getElementById('pagenav');
+    var form = nav && nav.querySelector('form.pager-jump[data-page-url]');
+    if (!form) return;
+    var template = form.getAttribute('data-page-url');
+    var input = form.querySelector('input[name=page]');
+    var pages = input ? parseInt(input.getAttribute('max'), 10) : NaN;
+    var at = function (n) { return template.replace('{page}', String(n)); };
+    setPagerItem(doc, nav.querySelector('[data-pager="prev"]'), page > 1 ? at(page - 1) : null);
+    setPagerItem(doc, nav.querySelector('[data-pager="next"]'), isNaN(pages) || page < pages ? at(page + 1) : null);
   }
 
   /** The batch of a window `width` × `height`, as TileBatch.ofViewport counts it (the sizes from the page). */
@@ -98,11 +153,15 @@
     return lo < tiles.length ? lo : -1;
   }
 
-  /** The loading of the list before `more` (snippets/tileMore) in window `win`. */
+  /** The loading of the list before `more` (snippets/tileMore) in window `win`, and of its earlier files above it
+    * ("Show earlier files", snippets/tileSkip). */
   function Loader(win, more, list) {
     var doc = win.document;
     var self = this;
     var link = more.querySelector('a.wlx-tile-next');
+    // the link itself, kept for when the far files it went on to are dropped again (dropFar)
+    var linkElement = link;
+    var earlierLink = doc.querySelector('a.wlx-tile-prev');
     var status = more.querySelector('.wlx-tile-status');
     var cap = +more.getAttribute('data-cap') || 480;
     var first = +more.getAttribute('data-first') || 1;
@@ -111,19 +170,39 @@
     var stars = list.closest('[data-stars-number]');
     var busy = false;
     var stopped = false;
+    var earlierBusy = false;
+    var earlierStopped = false;
+    // a count of the drops of far files (dropFar): a batch read before one is not added after it
+    var drops = 0;
     var observer = null;
+    // the batches shown, in the list's order: each one's tiles, its page (nominal: the page's plus or minus one per
+    // batch) and the batch after it, which the link goes on to where the batches after it are dropped
+    var batches = [{
+      tiles: Array.prototype.slice.call(tiles()),
+      page: +more.getAttribute('data-page') || 1,
+      next: link ? { chunk: link.getAttribute('data-chunk'), href: link.getAttribute('href') } : null
+    }];
+    var pageShown = batches[0].page;
 
     function text(name) { return more.getAttribute('data-text-' + name) || ''; }
     function say(message) { if (status) status.textContent = message; }
     function tiles() { return list.querySelectorAll('.wlx-tile[data-page-id]'); }
 
-    /** The navbar pager's range, from the page's first file to the last one added. */
+    /** The navbar pager's range, from the first file shown to the last one. */
     function followPager() {
       var range = doc.querySelector('#pagenav .pager-range');
       var template = text('range');
       if (!range || !template) return;
       var last = Math.min(count || Infinity, first + tiles().length - 1);
       range.textContent = template.replace('{first}', String(first)).replace('{last}', String(last));
+    }
+
+    /** The batch that holds `tile`. */
+    function holder(tile) {
+      for (var i = 0; i < batches.length; i++) {
+        if (batches[i].tiles.indexOf(tile) >= 0) return batches[i];
+      }
+      return null;
     }
 
     /** Whether the link is where the observer loads: in the window or a window below it (its rootMargin). */
@@ -139,6 +218,13 @@
       if (message) say(message);
     }
 
+    /** The keyboard's focus, on an element about to go, to the status line, not lost to the page's body. */
+    function focusStatus() {
+      if (!status) return;
+      status.setAttribute('tabindex', '-1');
+      status.focus({ preventScroll: true });
+    }
+
     /** After a batch: the link to the one after, or the list's end. */
     function goOn(section) {
       var next = section.getAttribute('data-next-chunk');
@@ -147,11 +233,8 @@
         link.setAttribute('href', section.getAttribute('data-next-url') || link.getAttribute('href'));
       } else {
         // the focus on the link it removes (Tab reached it while the batch loaded): to the status line, which says
-        // the list's end, not lost to the page's body
-        if (link && doc.activeElement === link && status) {
-          status.setAttribute('tabindex', '-1');
-          status.focus({ preventScroll: true });
-        }
+        // the list's end
+        if (link && doc.activeElement === link) focusStatus();
         if (link) link.remove();
         link = null;
         stop(text('end'));
@@ -168,6 +251,67 @@
       }
     }
 
+    /** A batch's tiles marked where their images fail, and given the juror's stars on a list with them. */
+    function dress(added) {
+      added.forEach(function (tile) {
+        if (win.wlxGalleryTiles) win.wlxGalleryTiles.markFailed(tile);
+        if (stars && win.wlxTileVotes && win.jQuery && win.jQuery.fn.raty) win.wlxTileVotes.addListStars(stars, tile);
+      });
+    }
+
+    /** The batch at `url` read: its section, or null for anything but a batch (a refusal, a page, an error). */
+    function read(url) {
+      return win.fetch(url, {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' }
+      }).then(function (response) {
+        if (!isBatch(response)) return null;
+        return response.text().then(function (body) { return sectionOf(body, win); });
+      });
+    }
+
+    /** The files over the cap dropped, whole batches from the list's end (the farthest from the earlier files just
+      * added at its top, where the person is), never the batch of the file at the window's top (`keep`) nor one above
+      * it, and the link set to go on to the first of them: "Continue with the next files", which opens them as a page
+      * of their own, as at the cap going down. */
+    function dropFar(keep) {
+      var far = function () { return batches.length > 1 && batches[batches.length - 1] !== keep; };
+      if (tiles().length <= cap || !far()) return;
+      while (tiles().length > cap && far()) {
+        batches.pop().tiles.forEach(function (tile) { if (tile.parentNode) tile.parentNode.removeChild(tile); });
+      }
+      drops++;
+      var end = batches[batches.length - 1];
+      if (end.next && linkElement) {
+        if (!link) more.insertBefore(linkElement, more.firstChild);
+        link = linkElement;
+        link.removeAttribute('aria-disabled');
+        link.setAttribute('data-chunk', end.next.chunk);
+        link.setAttribute('href', end.next.href);
+        link.textContent = text('continue');
+      }
+      stop(null);
+    }
+
+    /** The place of the file at the window's top (below the sticky bar), to keep it there while files are added above
+      * it: its tile and its top. */
+    function anchor() {
+      var all = tiles();
+      if (!all.length) return null;
+      var i = firstBelow(all, room(win, all[0]));
+      var tile = all[i < 0 ? all.length - 1 : i];
+      return { tile: tile, top: tile.getBoundingClientRect().top };
+    }
+
+    /** The window scrolled by what the anchor's file moved, so that it is where it was (at once, never animated). */
+    function keep(place) {
+      if (!place) return;
+      var moved = place.tile.getBoundingClientRect().top - place.top;
+      if (Math.abs(moved) >= 0.5) {
+        win.scrollTo({ top: win.scrollY + moved, left: win.scrollX || 0, behavior: 'instant' });
+      }
+    }
+
     /** The next batch read and added; `focus`: its first file takes the keyboard's focus (the link's click). */
     this.load = function (focus) {
       if (busy || stopped || !link) return Promise.resolve(null);
@@ -175,24 +319,19 @@
       say(text('loading'));
       link.setAttribute('aria-disabled', 'true');
       var url = link.getAttribute('data-chunk');
-      return win.fetch(url, {
-        credentials: 'same-origin',
-        headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' }
-      }).then(function (response) {
-        if (!isBatch(response)) return null;
-        return response.text().then(function (body) { return sectionOf(body, win); });
-      }).then(function (section) {
+      var dropsBefore = drops;
+      return read(url).then(function (section) {
         busy = false;
         if (link) link.removeAttribute('aria-disabled');
+        // the files it would go on from dropped meanwhile: not added after the gap
+        if (drops !== dropsBefore) return null;
         if (!section) {
           stop(text('failed'));
           return null;
         }
         var added = adopt(list, section);
-        added.forEach(function (tile) {
-          if (win.wlxGalleryTiles) win.wlxGalleryTiles.markFailed(tile);
-          if (stars && win.wlxTileVotes && win.jQuery && win.jQuery.fn.raty) win.wlxTileVotes.addListStars(stars, tile);
-        });
+        dress(added);
+        batches.push({ tiles: added, page: batches[batches.length - 1].page + 1, next: nextOf(section) });
         followPager();
         // for file-anchor.js: the address's file may be here now
         doc.dispatchEvent(new win.Event('wlx-files-added'));
@@ -211,16 +350,69 @@
       });
     };
 
-    /** The address at the file at the top of the window (below the sticky bar), once the page has been scrolled. */
+    /** The batch before the first file shown read ("Show earlier files") and added above it, the file at the window's
+      * top kept where it is; the keyboard's focus kept on the control, or where it goes once none are earlier, on the
+      * first file added. */
+    this.loadEarlier = function () {
+      if (earlierBusy || earlierStopped || !earlierLink) return Promise.resolve(null);
+      earlierBusy = true;
+      earlierLink.setAttribute('aria-disabled', 'true');
+      function failed() {
+        earlierBusy = false;
+        if (earlierLink) earlierLink.removeAttribute('aria-disabled');
+        // the control left as a link: its click opens the page before
+        earlierStopped = true;
+        say(text('earlier-failed'));
+        return null;
+      }
+      return read(earlierLink.getAttribute('data-chunk')).then(function (section) {
+        if (!section) return failed();
+        earlierBusy = false;
+        earlierLink.removeAttribute('aria-disabled');
+        var place = anchor();
+        var focused = doc.activeElement === earlierLink;
+        var added = adopt(list, section, tiles()[0] || null);
+        dress(added);
+        batches.unshift({ tiles: added, page: Math.max(1, batches[0].page - 1), next: nextOf(section) });
+        first = Math.max(1, first - added.length);
+        var earlier = section.getAttribute('data-earlier-chunk');
+        if (earlier) {
+          earlierLink.setAttribute('data-chunk', earlier);
+          earlierLink.setAttribute('href', section.getAttribute('data-earlier-url') || earlierLink.getAttribute('href'));
+        } else {
+          var box = earlierLink.closest('.wlx-tile-earlier') || earlierLink;
+          box.parentNode.removeChild(box);
+          earlierLink = null;
+          if (focused) {
+            var target = added.length ? added[0].querySelector('.wlx-tile-link') : null;
+            if (target) target.focus({ preventScroll: true });
+            else focusStatus();
+          }
+        }
+        dropFar(place ? holder(place.tile) : batches[1]);
+        keep(place);
+        followPager();
+        doc.dispatchEvent(new win.Event('wlx-files-added'));
+        say(text('earlier-loaded').replace('{0}', String(added.length)));
+        return added;
+      }, failed);
+    };
+
+    /** The address at the file at the top of the window (below the sticky bar), once the page has been scrolled, and
+      * the pager's previous and next links at the pages around that file's batch. */
     this.follow = function () {
-      if (!atUrl) return;
       var all = tiles();
       if (!all.length) return;
       // the line a file is put back at (toTop: the bar's scroll padding and the tile's scroll margin), so that the
       // row above a file put back there, its bottom in the gap between the two, is not taken for the top file
       var i = firstBelow(all, room(win, all[0]));
       if (i < 0) return;
-      self.mark(all[i].getAttribute('data-page-id'), true);
+      var batch = holder(all[i]);
+      if (batch && batch.page !== pageShown) {
+        pageShown = batch.page;
+        pagerAround(doc, pageShown);
+      }
+      if (atUrl) self.mark(all[i].getAttribute('data-page-id'), true);
     };
 
     /** The browser's address set to the list at file `pageId`, its history entry replaced; `top`: the file at the
@@ -242,6 +434,14 @@
         win.history.replaceState(win.history.state, '', url);
       }
     };
+
+    if (earlierLink) {
+      earlierLink.addEventListener('click', function (e) {
+        if (earlierStopped || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        self.loadEarlier();
+      });
+    }
 
     if (link) {
       link.addEventListener('click', function (e) {
@@ -426,7 +626,7 @@
 
   var api = {
     sectionOf: sectionOf, isBatch: isBatch, adopt: adopt, batchOf: batchOf, storeBatch: storeBatch,
-    firstBelow: firstBelow, start: start, Loader: Loader, stateWith: stateWith
+    firstBelow: firstBelow, start: start, Loader: Loader, stateWith: stateWith, pagerAround: pagerAround
   };
   window.wlxTileLoader = api;
 

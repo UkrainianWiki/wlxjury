@@ -259,6 +259,23 @@ position back only the file opened from that entry, where it is, its link focuse
 other file mark nothing; it waits for a file a batch brings (the `wlx-files-added` event the script sends after each
 batch). No animation: every scroll is `behavior: 'instant'`. *Why:* the plan's
 §3.6 and Q15, Q18; a batch is a page, so nothing depends on the script.
+A page that does not start the list (a page after the first, a list opened at a file, the page `after=` opens) has
+**Show earlier files** before its tiles (`snippets/tileSkip`, `a.wlx-tile-prev`: the page before without script,
+`TileChunk.earlier`, `ContestFilesView.earlier`). Its click reads the batch before the first file shown from the same
+batch route and its checks: a juror's list from that file's cursor (`before=`, `RoundList.batchBefore`: the `n` files
+ordered before its place when it was shown, nearest first, put back in order; another list's cursor, or `after=` and
+`before=` together, 400 `bad_cursor`), any other list by the page before's offset. Every batch's section carries the
+batch after it (`data-next-*`) and, where earlier files remain, the one before it (`data-earlier-*`). The tiles go in
+above the first one, and the file at the window's top is kept where it was: its top measured before the insert and the
+window scrolled by what it moved, at once (no reliance on CSS scroll anchoring, which WebKit lacks). The focus stays
+on the control, or, once no earlier files remain and the control goes, moves to the first file added
+(`preventScroll`); the status line says how many were added. It never loads upwards by itself. Over `TileChunk.Cap`
+the script drops whole batches from the list's end (never the batch of the file at the window's top, nor one above
+it) and the next files' link goes on to the first dropped one as "Continue with the next files", a page of its own; a
+batch going down that was read before a drop is not added. Each batch is a nominal page (the page's `data-page`, plus
+or minus one per batch); the pager's previous and next links (`pageLinks`' items named by `data-pager`) follow the
+batch of the file at the window's top, from the page box's `data-page-url`, its first and last links and the box
+itself unchanged (`tile-loader.test.js`, `tile-loading.spec.js`, `files-loading.spec.js`).
 The contest's files and Matching files' In and Deleted tabs (Q22) load the same way (`ContestFilesView`: `withBatch`,
 `more`, `next`, `chunkUrl`, `atUrlTemplate`, the large view's `largeUrl` with `n` and its way back at the page of
 `n`): their batch routes `/contest/:id/files/tiles` and `/admin/rounds/:id/files/tiles?tab=` (the page's permission,

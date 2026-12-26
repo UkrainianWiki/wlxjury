@@ -519,7 +519,8 @@ final case class RoundList(
     * list ([[SelectionQuery.keyed]]) from the place of the file a batch ended with (`after`, its values of the order's
     * columns when that batch was read: [[ImageCursor]]), that file left out wherever a vote has moved it since, else
     * from page `page`'s first file; any other list from that page's offset. One statement of at most two rows more
-    * than the batch: the cursor's own file, and the one that says another batch follows.
+    * than the batch: the cursor's own file, and the one that says another batch follows. Earlier files exist where
+    * the batch does not start the list: after a cursor, or past the first page.
     */
   def batchAt(page: Int, after: Option[ImageCursor.Place])(implicit session: DBSession): RoundList.Batch = {
     val size = pageSize
@@ -532,15 +533,37 @@ final case class RoundList(
         .filterNot { case (file, _) => after.exists(_.pageId == file.pageId) }
         .take(size + 1)
       val shown = rows.take(size)
-      RoundList.Batch(shown.map(_._1), more = rows.sizeIs > size,
-        cursor = shown.lastOption.map { case (file, key) =>
-          ImageCursor.encode(roundId, order, filter, asUserId, key.values, file.pageId)
-        })
+      RoundList.Batch(shown.map(_._1), more = rows.sizeIs > size, cursor = shown.lastOption.map(cursorOf),
+        earlier = after.isDefined || offset > 0, firstCursor = shown.headOption.map(cursorOf))
     } else {
       val rows = read(Limit(Some(size + 1), Some(offset)))
-      RoundList.Batch(rows.take(size), more = rows.sizeIs > size, cursor = None)
+      RoundList.Batch(rows.take(size), more = rows.sizeIs > size, cursor = None, earlier = offset > 0)
     }
   }
+
+  /** The batch of continuous loading before a batch ("Show earlier files", the own-gallery plan §3.6): a juror's list
+    * ([[SelectionQuery.keyed]]) the [[pageSize]] files ordered before the place of the file that batch started with
+    * (`before`, its values when it was read), read nearest first and put back in the list's order, that file left out
+    * wherever a vote has moved it since; whether earlier files remain is told by one row more. Any other list by
+    * page `page`'s offset ([[batchAt]]): the page before the batch's.
+    */
+  def batchBefore(page: Int, before: ImageCursor.Place)(implicit session: DBSession): RoundList.Batch =
+    if (!query.keyed) batchAt(page, None)
+    else {
+      val size = pageSize
+      val rows = query
+        .copy(keyset = Some(Keyset(before.values, before = true)), limit = Some(Limit(Some(size + 2), Some(0))))
+        .listKeyed()
+        .filterNot { case (file, _) => file.pageId == before.pageId }
+        .take(size + 1)
+      val shown = rows.take(size).reverse
+      RoundList.Batch(shown.map(_._1), more = shown.nonEmpty, cursor = shown.lastOption.map(cursorOf),
+        earlier = rows.sizeIs > size, firstCursor = shown.headOption.map(cursorOf))
+    }
+
+  /** The cursor of a file read with its place in the list's order ([[SelectionQuery.listKeyed]]). */
+  private def cursorOf(row: (ImageWithRating, Keyset)): String =
+    ImageCursor.encode(roundId, order, filter, asUserId, row._2.values, row._1.pageId)
 
   /** Whether a page of the list shows its files' ranks among all of them: a file list, or the
     * by-rate gallery in any order but file order or by vote time, which the ranks would not
@@ -912,13 +935,22 @@ final case class RoundList(
     * ([[GalleryController.listTiles]], [[GalleryController.byRateTiles]]), from the place `cursor` names (a juror's
     * list, [[batchAt]]), else that page's.
     */
-  def chunkUrl(page: Int, cursor: Option[String]): String = {
-    val path = view match {
+  def chunkUrl(page: Int, cursor: Option[String]): String =
+    withParams(chunkPath(page), params(module = false) ++ cursor.map(RoundList.AfterParam -> _).toSeq)
+
+  /** The list's batch of continuous loading before page `page`'s ("Show earlier files", tile-loader.js): page
+    * `page`'s tiles alone, a juror's list's the files before the place `cursor` names ([[batchBefore]]), else by that
+    * page's offset.
+    */
+  def chunkUrlBefore(page: Int, cursor: Option[String]): String =
+    withParams(chunkPath(page), params(module = false) ++ cursor.map(RoundList.BeforeParam -> _).toSeq)
+
+  /** The path of the list's batch route ([[GalleryController.listTiles]], [[GalleryController.byRateTiles]]). */
+  private def chunkPath(page: Int): String =
+    (view match {
       case GalleryView.ByRate => routes.GalleryController.byRateTiles(asUserId, page, regionParam, roundId)
       case _                  => routes.GalleryController.listTiles(asUserId, page, regionParam, roundId)
-    }
-    withParams(path.url, params(module = false) ++ cursor.map(RoundList.AfterParam -> _).toSeq)
-  }
+    }).url
 
   /** [[atUrl]] with `{file}` in place of the page id, for tile-loader.js, which keeps the address at the file in view. */
   def atUrlTemplate: String = atUrl(RoundList.NoFile).replace(RoundList.NoFile.toString, "{file}")
@@ -1154,13 +1186,18 @@ object RoundList {
     */
   val CommenterParam = "commenter"
 
-  /** A batch of continuous loading ([[RoundList.batchAt]]): its files, whether more follow, and the cursor of its last
-    * file in a juror's list, from which the next batch goes on.
+  /** A batch of continuous loading ([[RoundList.batchAt]], [[RoundList.batchBefore]]): its files, whether more follow,
+    * and the cursor of its last file in a juror's list, from which the next batch goes on; whether earlier files come
+    * before it, and the cursor of its first file in a juror's list, from which the batch before it is read.
     */
-  final case class Batch(files: Seq[ImageWithRating], more: Boolean, cursor: Option[String])
+  final case class Batch(files: Seq[ImageWithRating], more: Boolean, cursor: Option[String], earlier: Boolean = false,
+      firstCursor: Option[String] = None)
 
   /** A batch URL's parameter of the place it goes on from ([[RoundList.chunkUrl]]). */
   val AfterParam = "after"
+
+  /** A batch URL's parameter of the place whose earlier files it reads ([[RoundList.chunkUrlBefore]]). */
+  val BeforeParam = "before"
 
   /** The largest index of a page's first file [[RoundList.offsetOf]] gives: past any list's end, with room for a
     * page's files after it in Int.
