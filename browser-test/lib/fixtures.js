@@ -101,10 +101,27 @@ const isReportOnlyNotice = (browserName, text) => browserName === 'webkit'
 // A request the page dropped by leaving it or replacing it, not a failure of the request
 const CANCELLED = /^(net::ERR_ABORTED|NS_BINDING_ABORTED|cancelled|Load request cancelled)/i;
 
+// Firefox's line for an image whose data stopped short: its decoder's error, whatever cut the data off. For the
+// placeholder (a valid PNG, the same bytes for every image) it means the page was left while the image arrived:
+// a test that leaves a gallery with thumbnails arriving (files-loading.spec's continuous lists, on CI now and then;
+// 2026-12-26, the browser on one CPU: 11 lines in 320 runs, each image requested 110-180 ms before its line and
+// the navigation's request 125 ms before it to 15 ms after it). Firefox writes none for a request the page
+// leaves before any data, nor for a body the server cut short or garbled. Accepted after the test only for an
+// image the guard's route answered with the placeholder, on a page whose top frame began a navigation after the
+// image's latest request and no later than LEAVING_GRACE_MS after the line (its loads stop as the navigation
+// starts, so the navigation's request may come after the line; Diagnostics.checkImagesCut); else it is a console
+// error, as is one the page itself cut off (a script that drops or replaces an image while it loads).
+const LEAVING_GRACE_MS = 500;
+const FIREFOX_IMAGE_CUT = /^\[JavaScript Error: "Image corrupt or truncated\." \{file: "([^"]+)" line: 0\}\]$/;
+
 export class Diagnostics {
   constructor(browserName) {
     this.browserName = browserName;
     this.proxied = [];
+    // the URLs the guard's route answered with the placeholder, and Firefox's cut-short images with their
+    // page's requests, checked after the test (FIREFOX_IMAGE_CUT)
+    this.placeholders = new Set();
+    this.imagesCut = [];
     this.problems = [];
     this.allowed = [...ALWAYS_ALLOWED, ...(browserName === 'webkit' ? WEBKIT_REPORT_ONLY : [])];
     this.otherHosts = [];
@@ -127,6 +144,17 @@ export class Diagnostics {
     const line = `${kind}: ${text}`;
     if (this.allowed.some((p) => p.test(line))) return;
     this.problems.push(`${line} (on ${pathOf(page)})`);
+  }
+
+  /** Firefox's cut-short images, after the test: each one a console error unless it was the placeholder and its
+    * page's top frame began a navigation after the image's latest request and at most LEAVING_GRACE_MS after the
+    * line (FIREFOX_IMAGE_CUT). */
+  checkImagesCut() {
+    for (const { page, text, url, at, requested, navigations } of this.imagesCut) {
+      const left = requested !== undefined && navigations.some((t) => t > requested && t <= at + LEAVING_GRACE_MS);
+      if (!(this.placeholders.has(url) && left)) this.add('console error', page, text);
+    }
+    this.imagesCut = [];
   }
 
   /** Removes and returns the problems of `kind` (the guards' own tests). */
@@ -195,9 +223,26 @@ async function watchPages(context, diagnostics, { routed }) {
     // without a location to tie them to one (WebKit's)
     const proxied = { uploadsRefused: 0, lines: [] };
     if (!routed) diagnostics.proxied.push({ page, proxied });
+    // when the page last requested each URL, and its top frame's navigations (FIREFOX_IMAGE_CUT)
+    const requests = { last: new Map(), navigations: [] };
+    if (routed && diagnostics.browserName === 'firefox') {
+      page.on('request', (r) => {
+        const now = performance.now();
+        if (r.isNavigationRequest() && r.frame() === page.mainFrame()) requests.navigations.push(now);
+        else requests.last.set(r.url(), now);
+      });
+    }
     page.on('console', (m) => {
       if (m.type() !== 'error') return;
       if (isReportOnlyNotice(diagnostics.browserName, m.text())) return;
+      const cut = routed && diagnostics.browserName === 'firefox' ? FIREFOX_IMAGE_CUT.exec(m.text()) : null;
+      if (cut) {
+        // the image's latest request until now (the next page may ask for it again), the page's navigations
+        // until the test's end
+        diagnostics.imagesCut.push({ page, text: m.text().slice(0, 300), url: cut[1], at: performance.now(),
+          requested: requests.last.get(cut[1]), navigations: requests.navigations });
+        return;
+      }
       // the routeless browser: the engine's line for an upload the dead proxy refused, tied to
       // that upload by the failed resource's URL (the message's location), or, where the line
       // carries none, to a refused upload of the same page (checked after the test), never
@@ -282,7 +327,10 @@ export async function guard(context, diagnostics) {
           });
       }
     }
-    if (isStubbedImage(url, request)) return route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG });
+    if (isStubbedImage(url, request)) {
+      diagnostics.placeholders.add(request.url());
+      return route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG });
+    }
     if (LOCAL_HOSTS.has(url.hostname)) return route.continue();
     diagnostics.otherHosts.push(url.hostname);
     diagnostics.refused.add(request);
@@ -388,6 +436,7 @@ export const test = base.extend({
   // after each test: nothing went wrong on any page it opened
   noPageProblems: [async ({ diagnostics }, use) => {
     await use();
+    diagnostics.checkImagesCut();
     // a routeless page's dead-proxy console lines without a location: only with a refused upload
     for (const { page, proxied } of diagnostics.proxied) {
       if (proxied.uploadsRefused === 0) proxied.lines.forEach((line) => diagnostics.add('console error', page, line));

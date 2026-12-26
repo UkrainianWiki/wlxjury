@@ -2173,7 +2173,11 @@ plan's G-7), a console error, an uncaught page error, a response of 400 or more 
 fails it, listed by page (a request the page cancelled by leaving, or the guard refused, is
 reported as such). A test that opens a 403 or 404 page on purpose says so with
 `diagnostics.expectStatus(403)`, for the page's own document only. The only other allowances:
-Firefox's console line for a font download a navigation cancelled, U22's page error in the
+Firefox's console line for a font download a navigation cancelled, its line for an image whose
+data stopped short ("Image corrupt or truncated"), checked after the test and accepted only for the
+guard's placeholder on a page whose top frame began a navigation after the image's latest request
+and at most 0.5 s after the line (`FIREFOX_IMAGE_CUT`: a test that leaves a gallery while thumbnails
+arrive; Firefox writes none for a body the server cut short or garbled), U22's page error in the
 two tests that leave a gallery by a POST, in Firefox only, and, in WebKit only, what it reports of
 the report-only policy that isn't the page's: each `<select>`'s own inner styles as a style
 attribute (a select of the page, and those jQuery's feature tests create), its console line for
