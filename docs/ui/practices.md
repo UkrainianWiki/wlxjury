@@ -46,9 +46,14 @@ the user decides. Repository docs, user docs included, are English only.
 ## 2. Scripts under the CSP
 
 **2.1 No inline code.** No inline `<script>`, `on*=` attribute, `javascript:` URL or inline style
-added; scripts are files under `public/javascripts/` that read `data-*` attributes (`data-vote-url`,
-`data-csrf-token`, `data-regions-url`). The two hashed inline scripts (the theme script, the large
-view's restore) are the only exceptions. Everything is served from this host: webjars or files
+(a `style` attribute or `<style>` element, in a template or set by a script); scripts are files under
+`public/javascripts/` that read `data-*` attributes (`data-vote-url`, `data-csrf-token`,
+`data-regions-url`). A size that varies is a small set of classes (the pager's `pager-digits-N`); an
+element a script shows or hides has the `hidden` attribute (`el.hidden`, jQuery's `.prop('hidden', …)`,
+never `.toggle()`/`.show()`, which write `display` and lose to Bootstrap's `[hidden]`). A script's
+CSSOM writes (`el.style.maxHeight = …`, `style.setProperty('--x', …)`) stay allowed: the policy
+doesn't restrict them. The two hashed inline scripts (the theme script, the large view's restore)
+are the only exceptions. Everything is served from this host: webjars or files
 under `public/`, never a CDN (secure-coding §5).
 
 **2.2 Write text, not HTML.** Scripts set `textContent` or attributes; a raw HTML sink only in a
@@ -553,6 +558,7 @@ and their tests stay until G-6 removes them.
 | 1.2 messages in all four files, same placeholders | `views.texts.MessagesCompletenessSpec` | enforced |
 | 1.1 script texts escaped | `views.scripts.JsTextsSpec` | enforced |
 | 2.1 no inline scripts, hashes, CSP | `views.scripts.NoInlineScriptsSpec`, `InlineScriptHashesSpec`, `ContentSecurityPolicySpec`, `security.output.SecurityHeadersSpec` | enforced |
+| 2.1 no inline styles | `views.scripts.NoInlineStylesSpec` (every template's source, and rendered pages), the scripts' lint (`no-restricted-syntax` in `javascript-test/eslint.config.mjs`: style attributes, `<style>`, jQuery `.toggle()`/`.show()`/`.hide()`), the browser tests' report-only listener | enforced; the policy itself reported only until G-7 step 3 |
 | 2.1 frameworks from this host | `views.site.LayoutSpec` | enforced |
 | 2.2 raw HTML sinks listed | `security.output.RawHtmlSinksSpec` | enforced |
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |
@@ -574,9 +580,12 @@ and their tests stay until G-6 removes them.
   (`voting.spec.js`) finds the large view's buttons by role and name ("Select image", "Reject image";
   a gallery tile's ✓ and ✗ are named for the vote, "Selected" and "Rejected", the own-gallery plan §3.1), and
   `--checks` may be dropped once the browser tests have run in CI for a while.
-- **U2 (2.1):** `style-src 'unsafe-inline'` stays (secure-coding §5 exceptions, P3); inline `style`
-  attributes remain in `contestFiles`, `pageLinks`, `round/edit/imageFiltering` and
-  `snippets/jobStatus` (theme-modes Phase 4, gradual).
+- **U2 (2.1):** `style-src 'unsafe-inline'` stays for one more release (secure-coding §5
+  exceptions, P3): no template renders an inline style since the own-gallery plan's G-7 steps 1
+  and 2 (#641; `pageLinks`, `round/edit/previousRounds` and `snippets/jobStatus` were the last),
+  and the policy without it is sent reported only (`Content-Security-Policy-Report-Only`), which
+  every browser test checks. The release after removes `'unsafe-inline'` if no violation is seen
+  (G-7 step 3).
 
 Found while writing the juror guide (2026-11-03, confirmed in its review); none fixed yet:
 

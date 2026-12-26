@@ -156,9 +156,10 @@ function pollJobStatus(el, options) {
     var counts = {};
     try { counts = JSON.parse(el.getAttribute("data-count-texts") || "{}"); } catch (e) { counts = {}; }
 
+    // the hidden attribute, as the partial renders it (no style attribute: the CSP's style-src)
     function show(selector, visible) {
         var node = el.querySelector(selector);
-        if (node) node.style.display = visible ? "inline" : "none";
+        if (node) node.hidden = !visible;
     }
 
     function update() {

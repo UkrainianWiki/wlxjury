@@ -67,9 +67,10 @@
     var vals = $(this).val() || [];
     var binary = anySource(vals, '#selectFilters');
     var rejecting = anySource(vals, '#rejectFilters');
-    $('#prevRoundFilters').toggle(vals.length > 0);
-    $('#selectFilters').toggle(binary);
-    $('#rejectFilters').toggle(rejecting);
+    // the hidden attribute, as the template renders it (Bootstrap's [hidden] wins over a shown display)
+    $('#prevRoundFilters').prop('hidden', vals.length === 0);
+    $('#selectFilters').prop('hidden', !binary);
+    $('#rejectFilters').prop('hidden', !rejecting);
     voteFilterSent('#minJurors_field', binary);
     voteFilterSent('#rejectFilters', rejecting);
   }
