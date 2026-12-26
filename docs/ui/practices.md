@@ -561,7 +561,7 @@ and their tests stay until G-6 removes them.
   `--checks` may be dropped once the browser tests have run in CI for a while.
 - **U2 (2.1):** `style-src 'unsafe-inline'` stays for one more release (secure-coding §5
   exceptions, P3): no template renders an inline style since the own-gallery plan's G-7 steps 1
-  and 2 (#NNN; `pageLinks`, `round/edit/previousRounds` and `snippets/jobStatus` were the last),
+  and 2 (#641; `pageLinks`, `round/edit/previousRounds` and `snippets/jobStatus` were the last),
   and the policy without it is sent reported only (`Content-Security-Policy-Report-Only`), which
   every browser test checks. The release after removes `'unsafe-inline'` if no violation is seen
   (G-7 step 3).
