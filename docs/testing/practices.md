@@ -1303,7 +1303,8 @@ once by the first example that reads it while the others wait on it: read-only f
 time, so that spec gains nothing at once. `RoundJurorsRequests`' self-type names `AppDbSpecBase`, as the serial
 `RoundJurorsStatementsSpec` and `RoundJurorsOwnAppSpec` mix it in too. Kept in the serial group: those two and
 `RoundQuorumAuthorizationReadSpec` (a `ReadOnlyFixtureSpec`). No example moved, none needs a lock spec, and none is
-split: `RoundJurorsPageSpec`'s 60 examples take up to 5 s, the rest under 3 s. **Measuring a spec at once:** neither
+split: `RoundJurorsPageSpec`'s 60 examples take up to 6 s, `RoundJurorsAuthorizationSpec`'s up to 3.3 s, the
+others' under 1.6 s but for the two of `OwnVotesJurorChangesSpec` that compute its walks (8–10 s). **Measuring a spec at once:** neither
 of the usual figures is its wall time. specs2's `Finished in` printed 0.8–1.3 s for `OwnVotesJurorChangesSpec` at
 once, whose walks take 10 s and more: its text printer's clock starts at the first fragment it is handed, after the
 first examples have run (specs2's `TextPrinter`, `SimpleTimer.timerFold`). The JUnit report's `time` is the sum of
