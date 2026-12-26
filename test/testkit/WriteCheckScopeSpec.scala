@@ -6,12 +6,15 @@ import org.specs2.execute.Result
 import scalikejdbc._
 import testkit.TestData._
 
+import scala.util.Try
+
 /** What the write check scoped to a fixture's rows ([[FixtureRows]], a [[ReadOnlyFixtureSpec]]'s beside other specs)
   * sees of a write, against the whole server's check (testing practices §2.1b): each write below under both, a
   * baseline each taken just before it, the fixture one contest with its juror, round, file and vote. The scoped check
   * sees a write to the fixture's rows (its contest's, its round's, its accounts' and its files', also in another
   * contest) and a definition changed; it misses one to another contest's rows, to a row of no contest of the fixture
-  * (a new account, a file, a category, a job, a criterion), to the unscoped tables and a transaction left open.
+  * (a new account, a file, a category, a job, a criterion), to the unscoped tables and a transaction left open. And
+  * the fixture's removal (by its baseline's keys too) and the stop after a table renamed, which its read can't follow.
   */
 class WriteCheckScopeSpec extends DbSpec with SerialGroup {
   override protected def serialReason: String =
@@ -108,12 +111,13 @@ class WriteCheckScopeSpec extends DbSpec with SerialGroup {
 
     "be seen by the whole server's check, and by the scoped one only on the fixture's rows" in {
       val w = world()
+      val retireAt = sql"SELECT CAST(retire_at AS CHAR) FROM legacy_password_retirement".map(_.stringOpt(1)).list.apply()
       try {
         val found = writes(w).map { case (name, _, _, write) => name -> seen(w)(write()) }
         found === writes(w).map { case (name, whole, scoped, _) => name -> (whole -> scoped) }
       } finally {
         sql"ALTER TABLE category DROP INDEX IF EXISTS write_scope_probe".execute.apply()
-        sql"UPDATE legacy_password_retirement SET retire_at = retire_at - INTERVAL 1 DAY".update.apply()
+        retireAt.foreach(at => sql"UPDATE legacy_password_retirement SET retire_at = $at".update.apply())
       }
     }
 
@@ -144,6 +148,33 @@ class WriteCheckScopeSpec extends DbSpec with SerialGroup {
         db.rollbackIfActive()
         db.close()
       }
+    }
+
+    "be removed with the rows an example cut off the fixture's roots, by the keys of its baseline" in {
+      val w = world()
+      val roots = FixtureRows.Roots(contests = Set(w.own.getId))
+      val before = FixtureRows.keys(roots)
+      // the juror's memberships deleted: no longer a member of the fixture's contest or round
+      sql"DELETE FROM user_contest WHERE user_id = ${w.ownJuror.getId}".update.apply()
+      sql"DELETE FROM round_user WHERE user_id = ${w.ownJuror.getId}".update.apply()
+      (FixtureRows.keys(roots).accounts must not(contain(w.ownJuror.getId))) and {
+        FixtureRows.remove(roots, Some(before))
+        sql"SELECT COUNT(*) FROM users WHERE id = ${w.ownJuror.getId}".map(_.long(1)).single.apply() must beSome(0L)
+      }
+    }
+
+    "after a table renamed, stop the examples after it, though its fixture's rows can't be read" in {
+      val w = world()
+      val keys = FixtureRows.keys(FixtureRows.Roots(contests = Set(w.own.getId)))
+      val scoped = new WriteCheck(() => None, () => Some(keys))
+      scoped.reset()
+      try {
+        // the scoped read of the renamed table fails in the check after the example
+        val renamed = Try(scoped { sql"RENAME TABLE screen_profile TO write_scope_probe".execute.apply(); ok })
+        val next = scoped(ok)
+        (renamed.toOption.exists(_.isSuccess) must beFalse) and (next.isError must beTrue) and
+          (next.message must contain("example 1 of this spec (in the order run) changed the schema"))
+      } finally sql"RENAME TABLE IF EXISTS write_scope_probe TO screen_profile".execute.apply()
     }
 
     "be removed with the fixture's rows, and leave another contest's" in {

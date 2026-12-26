@@ -68,11 +68,13 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
     */
   private def setUp(): Option[Throwable] = {
     val last = built
+    val lastKeys = keys
     built = None
     keys = None
     buildError = Try {
       SharedPlayApp.init()
-      if (alone) SharedPlayApp.truncateAll() else last.foreach(f => FixtureRows.remove(fixtureRows(f)))
+      // the last build's keys too: an example may have cut a row off them (a membership deleted)
+      if (alone) SharedPlayApp.truncateAll() else last.foreach(f => FixtureRows.remove(fixtureRows(f), lastKeys))
       val census = Option.when(whole)(FixtureRows.census())
       val f = buildFixture(SharedPlayApp.app)
       val k = FixtureRows.keys(fixtureRows(f))
@@ -164,12 +166,14 @@ final class WriteCheck(rebuild: () => Option[Throwable], scope: () => Option[Fix
   }
 
   /** [[reset]] beside other specs, whose writes move the counters and whose transactions are open: the fixture's rows
-    * the same in two reads in a row.
+    * the same in two reads in a row, and the counters' baseline read before the second, so that a commit after it
+    * opens the next check's gate.
     */
   private def resetScoped(k: FixtureRows.Keys): Unit = {
     @tailrec def take(left: Int, last: DbWrites.State): Unit = {
+      val c = DbWrites.counters()
       val s = DbWrites.state(scope = Some(k))
-      if (s == last) { base = s; counters = DbWrites.counters() }
+      if (s == last) { base = s; counters = c }
       else if (left > 1) { Thread.sleep(PauseMs); take(left - 1, s) }
       else throw new IllegalStateException(
         "the fixture's rows were still written while the write check took its baseline after the fixture's build " +
@@ -239,7 +243,16 @@ final class WriteCheck(rebuild: () => Option[Throwable], scope: () => Option[Fix
     val now = DbWrites.counters()
     val moved = now - counters
     counters = now
-    val state = Option.when(!moved.isZero)(DbWrites.state(Option.when(moved.ddl == 0)(base), keys))
+    // a scoped read of a table an example renamed or dropped fails: the schema changed all the same
+    val state =
+      try Option.when(!moved.isZero)(DbWrites.state(Option.when(moved.ddl == 0)(base), keys))
+      catch {
+        case e: Exception if moved.ddl != 0 =>
+          broken = Some(s"example $examples of this spec (in the order run) changed the schema $when: its fixture's " +
+            s"rows could not be read ($e): a ReadOnlyFixtureSpec rebuilds rows, not a schema, so its remaining " +
+            "examples don't run; that example goes to a spec that cleans per example (testing practices §2.1b)")
+          throw e
+      }
     val tables = state.fold(Seq.empty[String])(_.changedSince(base))
     val schema = state.exists(_.definitions != base.definitions)
     val found = Option.when(tables.nonEmpty)(s"tables changed: ${tables.mkString(", ")}; $moved").toSeq ++

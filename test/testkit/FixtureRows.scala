@@ -30,7 +30,11 @@ object FixtureRows {
   /** The fixture's keys, as the database has them: the [[Roots]] and what follows from them. */
   final case class Keys(contests: Set[Long], rounds: Set[Long], accounts: Set[Long], pageIds: Set[Long],
       series: Set[Long], categories: Set[Long], monuments: Set[String], votes: Set[Long], sources: Set[Long],
-      criteria: Set[Long])
+      criteria: Set[Long]) {
+    def ++(o: Keys): Keys = Keys(contests ++ o.contests, rounds ++ o.rounds, accounts ++ o.accounts,
+      pageIds ++ o.pageIds, series ++ o.series, categories ++ o.categories, monuments ++ o.monuments,
+      votes ++ o.votes, sources ++ o.sources, criteria ++ o.criteria)
+  }
 
   private def in(ids: Set[Long]): String =
     if (ids.isEmpty) "(NULL)" else ids.toSeq.sorted.mkString("(", ", ", ")")
@@ -181,12 +185,13 @@ object FixtureRows {
   def counts(k: Keys): Map[String, Long] =
     sums(k).map { case (t, s) => t -> s.takeWhile(_ != ':').toLong }.filter(_._2 > 0)
 
-  /** Deletes the fixture's rows (a build again: the old build's), each table's by its keys, then checks that none is
-    * left. Foreign keys aren't checked for the deletes: they are the fixture's rows only, and every table's of them
+  /** Deletes the fixture's rows (a build again: the old build's), each table's by its keys now and by `earlier` (the
+    * keys at its baseline: an example may have cut a row off the roots, a membership deleted), then checks that none
+    * is left. Foreign keys aren't checked for the deletes: they are the fixture's rows only, and every table's of them
     * goes.
     */
-  def remove(roots: Roots): Unit = {
-    val k = keys(roots)
+  def remove(roots: Roots, earlier: Option[Keys] = None): Unit = {
+    val k = earlier.fold(keys(roots))(keys(roots) ++ _)
     scoped().keys.toSeq.sorted.foreach { t =>
       DbWrites.update(s"SET STATEMENT foreign_key_checks = 0 FOR DELETE FROM `$t` WHERE ${Predicates(t)(k)}")
     }
