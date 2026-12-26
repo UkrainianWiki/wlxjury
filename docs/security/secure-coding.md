@@ -233,7 +233,10 @@ running server, a server error and an unparsable request).
 
 **Rule.** Absolute URLs come from `wlxjury.host`, not the request. The request's host is used
 only where it is named exactly in `wlxjury.allowedHosts` (no suffix, no port). Production
-requires the allowed hosts (B5). A `returnTo` passes `Secured.safeLocalPath` (local paths only). The round
+requires the allowed hosts (B5). A `returnTo` passes `Secured.safeLocalPath` (local paths only), which judges the
+raw string as a browser reads a `Location`, not only as Java's `URI` parses it: one `/` and then neither `/` nor
+`\` (`///host` has no authority to `URI` but is `https://host` to a browser), no backslash or control character
+anywhere (a browser drops a tab or newline first), and the same start once decoded (register LR1). The round
 form's error pages link back to the form by `ErrorHandler.formBack`: a `Referer` of the request's own host and the
 exact path of a round's File rules (`/admin/rounds/<id>/rules`) or of Add round (`/admin/rounds/new`), as its path and
 query only, else no link (`ErrorHandlerSpec`).

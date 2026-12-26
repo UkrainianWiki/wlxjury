@@ -98,7 +98,7 @@ class SignInRedirectSpec extends ScopedAppDbSpec with AccountTestSupport {
       CsrfTestApp.withCsrfApp { implicit app =>
         val contest = newContest()
         val email = account(Unique.email("juror"), contest.id, "jury", verified = true).email
-        forall(Seq("//evil.example/", "/\\evil.example", "https://evil.example/")) { r =>
+        forall(Seq("//evil.example/", "/\\evil.example", "https://evil.example/", "///evil.example/x")) { r =>
           val signedIn = signIn(app, email, "returnTo" -> r)
           (status(signedIn) aka r must_== SEE_OTHER) and (redirectLocation(signedIn) aka r must beSome("/"))
         }

@@ -765,16 +765,28 @@ object Secured {
       case c                              => c.toString
     } + "\""
 
-  /** A return location is accepted only as a local absolute path, never an authority or URL. */
+  /** A return location is accepted only as a local absolute path, never an authority or URL. The
+    * raw string is judged as a browser reads a `Location` (WHATWG URL parsing), not only as Java's
+    * `URI` parses it: `///host/x` has no authority to `URI` but is `https://host/x` to a browser.
+    * So it starts with one `/` and then neither `/` nor `\` ([[startsLocal]]), has no backslash
+    * and no control character anywhere (a browser drops a tab, newline or carriage return before
+    * parsing, so `/<tab>/host` is `//host`), and its path decoded once starts the same way (no
+    * `/%2F%2Fhost`, `/%5Chost` or `/%09/host`, should a later step decode it). Callers pass the
+    * result to `Redirect` or a link as it is, never decoded.
+    */
   def safeLocalPath(value: Option[String]): Option[String] =
     value
-      .filter(_.length <= 2048)
+      .filter(raw => raw.length <= 2048 && startsLocal(raw) && !raw.exists(c => c == '\\' || Character.isISOControl(c)))
       .flatMap(raw => Try(new URI(raw)).toOption)
       .filter(uri =>
         !uri.isAbsolute && uri.getRawAuthority == null &&
-          Option(uri.getRawPath).exists(path => path.startsWith("/") && !path.startsWith("//") && !path.contains('\\'))
+          Option(uri.getPath).exists(path => startsLocal(path) && !path.exists(Character.isISOControl))
       )
       .map(_.toASCIIString)
+
+  /** `/` alone, or `/` and then a character that is neither `/` nor `\` (the start of a path, never of an authority). */
+  private def startsLocal(path: String): Boolean =
+    path.startsWith("/") && (path.length == 1 || (path.charAt(1) != '/' && path.charAt(1) != '\\'))
 
   /** The roles [[Secured.withAuth]] lets in by default: any page's. */
   val ViewerRoles: Set[String] = User.ADMIN_ROLES ++ Set("jury", "organizer")
