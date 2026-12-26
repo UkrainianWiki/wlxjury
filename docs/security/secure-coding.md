@@ -157,7 +157,11 @@ and `--password=` in `scripts/`.
 ## 5. CSP and inline JavaScript
 
 **Rule.** No inline `<script>`, event-handler attribute or `javascript:` URL; scripts are files
-under `public/javascripts/` reading `data-*` attributes. The two inline scripts (the theme
+under `public/javascripts/` reading `data-*` attributes. No inline style either: no `style`
+attribute or `<style>` element in a template, and no script that sets one (`setAttribute('style', …)`,
+markup with a `style` attribute, a `<style>` inserted); a class, or the `hidden` attribute where a
+script shows an element; a script's writes through the CSSOM (`el.style.width = …`,
+`style.setProperty`) are not restricted by the policy and stay allowed. The two inline scripts (the theme
 script, the large views' restore) are allowed by their hashes. The CSP never gets wider.
 No page loads a script, style or font from another host: libraries are webjars or files under
 `public/`, never a CDN; only Commons' images, videos and the category suggestions are remote.
@@ -170,15 +174,23 @@ moved it from the deprecated `play.filters.headers.contentSecurityPolicy`, P11):
 set there, none of Play's own, no nonce; `script-src 'self'` and two hashes, `object-src 'none'`,
 `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`. `submit-once.js` is a served
 file, not inline. Swagger UI (`/api/docs`) runs under the same policy (no inline script; P17).
-No route has the `nocsp` modifier.
+No route has the `nocsp` modifier. Beside it, `modules.CspReportOnlyFilter` sends
+`Content-Security-Policy-Report-Only`: the same policy with `wlxjury.headers.cspReportOnly`'s
+directives in place of its own, now `style-src 'self'` (the own-gallery plan's G-7, step 2: one
+release reported only, then `'unsafe-inline'` leaves the enforced `style-src`). It names no
+`report-to`: there is no report endpoint (it would be a POST without the CSRF token, §11); the
+browser tests fail on its `securitypolicyviolation` events, and a browser's console shows them.
 
 **Guards.** `views.scripts.NoInlineScriptsSpec`, `views.scripts.InlineScriptHashesSpec`,
-`views.scripts.ContentSecurityPolicySpec` (exact directive set, no wider than before S7),
-`security.output.SecurityHeadersSpec` (the header on real responses, Swagger UI's included),
-`ProductionConfigSpec` (production.conf changes none of it).
+`views.scripts.ContentSecurityPolicySpec` (exact directive set, no wider than before S7; the
+report-only policy is the enforced one with `style-src 'self'`), `views.scripts.NoInlineStylesSpec`
+(rendered pages carry no `style` attribute or element), `security.output.SecurityHeadersSpec` (both
+headers on real responses, Swagger UI's included), `ProductionConfigSpec` (production.conf changes
+none of it), the browser tests' `securitypolicyviolation` listener (`browser-test/lib/fixtures.js`,
+every page of every test, both policies; `guards.spec.js` proves it sees a report-only violation).
 
-**Exceptions.** `style-src 'unsafe-inline'` and `img-src`/`media-src https://*` (P3: later,
-user decision).
+**Exceptions.** `style-src 'unsafe-inline'` until the release after the report-only one (G-7,
+P3), and `img-src`/`media-src https://*` (P3: later, user decision).
 
 ## 6. Cookies and security headers
 

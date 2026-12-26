@@ -44,9 +44,9 @@
 
         @* shown with previous rounds chosen, or with an error in it *@
         <div id="prevRoundFilters" @if(editRoundForm("previousRound").indexes.isEmpty &&
-            !Seq("minJurors", "topBinaryOrder", "rejectionFilter", "minAvgRate", "topImages").exists(editRoundForm(_).hasErrors)) {style="display: none"}>
+            !Seq("minJurors", "topBinaryOrder", "rejectionFilter", "minAvgRate", "topImages").exists(editRoundForm(_).hasErrors)) {hidden}>
             <div id="selectFilters" class="@binarySources.map(r => "round" + r.getId).mkString(" ")"
-                @if(!binarySelected) {style="display: none"}>
+                @if(!binarySelected) {hidden}>
             @* The cut-list request supplies the options. Keep a saved value while it loads. *@
             @bs.select(
                 editRoundForm("minJurors"),
@@ -72,7 +72,7 @@
 
             @* The classes also let round-form.js update visibility as the selection changes. *@
             <div id="rejectFilters" class="@rejectionSources.map(r => "round" + r.getId).mkString(" ")"
-                @if(!rejectionSources.exists(r => prevIds.contains(r.getId.toString))) {style="display: none"}>
+                @if(!rejectionSources.exists(r => prevIds.contains(r.getId.toString))) {hidden}>
             @bs.select(
                 rejectionField,
                 Seq(controllers.EditRound.NoRejectedFilter -> Messages("rejected.by.no.filter")) ++

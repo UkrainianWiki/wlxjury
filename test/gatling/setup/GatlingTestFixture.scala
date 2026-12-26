@@ -4,7 +4,7 @@ import com.dimafeng.testcontainers.MariaDBContainer
 import com.sun.net.httpserver.HttpServer
 import db.scalikejdbc.SharedTestDb
 import db.{TestDbAddress, TestDocker}
-import modules.RoundCountsTask
+import modules.{CspReportOnlyFilter, RoundCountsTask}
 import org.intracer.wmua.cmd.DistributeImages
 import org.testcontainers.utility.DockerImageName
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -269,7 +269,9 @@ object GatlingTestFixture {
     * policy (play.filters.csp from conf/application.conf, security.ProductionFilters), which the
     * tests' config doesn't include. With -Dui.csp=strict (--csp-strict), that policy with its
     * script-src replaced by this host's files only, without the inline scripts' hashes: the
-    * browser then reports each inline script as a violation, which lists them.
+    * browser then reports each inline script as a violation, which lists them. Either mode also sends the
+    * release's report-only policy (`wlxjury.headers.cspReportOnly`, modules.CspReportOnlyFilter: that policy
+    * with its own directives in place), whose violations the browser reports without blocking.
     */
   // lazy: `data` (above) builds the app with filtersConfig, which reads it during initialisation
   private lazy val cspMode: Option[String] = sys.props.get("ui.csp").filter(Set("production", "strict"))
@@ -283,12 +285,18 @@ object GatlingTestFixture {
         name -> (if (mode == "strict" && name == "script-src") "'self'" else values.mkString(" "))
       }
       println(s"[csp] " + directives.map { case (n, v) => s"$n $v" }.mkString("; "))
+      import scala.jdk.CollectionConverters._
+      val reportOnly = ProductionFilters.release.getConfig(CspReportOnlyFilter.Key).entrySet.asScala.toSeq
+        .map(e => e.getKey -> e.getValue.unwrapped)
+      println(s"[csp] report only, in place of the policy's own: " + reportOnly.map { case (n, v) => s"$n $v" }
+        .mkString("; "))
       Map("play.filters.csp.nonce.enabled" -> false) ++
-        directives.map { case (name, value) => s"play.filters.csp.directives.$name" -> value }
+        directives.map { case (name, value) => s"play.filters.csp.directives.$name" -> value } ++
+        reportOnly.map { case (name, value) => s"${CspReportOnlyFilter.Key}.$name" -> value }
     }
 
   /** The release's filters in its order (security.ProductionFilters), without the content
-    * security policy's unless -Dui.csp is set, with the timing log
+    * security policies' (enforced and report-only) unless -Dui.csp is set, with the timing log
     * (modules.RequestTimingFilter) after the sessions' limits if enabled, and, in the browser fixture's server only
     * ([[UiShotsServer]], [[FixtureStyleFilter.Property]]), the browser tests' colour set ([[FixtureStyleFilter]], only
     * for a request with its cookie) after them: the load tests' server runs the release's filters.
@@ -296,7 +304,7 @@ object GatlingTestFixture {
   private def filtersConfig: Map[String, Any] = {
     import scala.jdk.CollectionConverters._
     val release = ProductionFilters.release.getStringList("play.filters.enabled").asScala.toSeq
-      .filter(f => cspMode.isDefined || f != "play.filters.csp.CSPFilter")
+      .filter(f => cspMode.isDefined || !Set("play.filters.csp.CSPFilter", classOf[CspReportOnlyFilter].getName)(f))
     Map("play.filters.enabled" -> release.flatMap { f =>
       if (f == "modules.SessionLifetimeFilter")
         Seq(f) ++ (if (GatlingConfig.timing) Seq("modules.RequestTimingFilter") else Nil) ++

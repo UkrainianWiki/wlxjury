@@ -5,8 +5,10 @@
 //     (/wikipedia/commons/thumb/ on this host only) get a placeholder; a request to any other host,
 //     other wikimedia.org hosts and lookalikes included, is refused and reported, so no test
 //     depends on the network;
-//   - CSP violations (the securitypolicyviolation event, in every engine), console errors,
-//     uncaught page errors, responses of 400 or more and failed requests are reported.
+//   - CSP violations (the securitypolicyviolation event, in every engine), of the enforced policy
+//     and of the report-only one (Content-Security-Policy-Report-Only: style-src without
+//     'unsafe-inline', the own-gallery plan's G-7, which blocks nothing but fires the event too),
+//     console errors, uncaught page errors, responses of 400 or more and failed requests are reported.
 // A test that opens a 403 or 404 page on purpose says so with diagnostics.expectStatus(code),
 // which accepts that status for the page's own document only.
 //
@@ -146,14 +148,18 @@ function noMediaSources() {
   * route answers the requests (else the routeless context's proxy refuses other hosts). */
 async function watchPages(context, diagnostics, { routed }) {
   await context.exposeBinding('__wlxCspViolation', ({ page }, v) => {
-    diagnostics.add('CSP violation', page, `${v.directive} blocked ${v.blocked || '(inline)'} at ${v.source}:${v.line}`);
+    // "(report only)": the report-only policy's, which the page went on with
+    const reported = v.disposition === 'report' ? ' (report only)' : '';
+    diagnostics.add('CSP violation', page,
+      `${v.directive}${reported} blocked ${v.blocked || '(inline)'} at ${v.source}:${v.line}`);
   });
   await context.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (e) => {
       // eslint-disable-next-line no-underscore-dangle
       if (window.__wlxCspViolation) {
         window.__wlxCspViolation({
-          directive: e.violatedDirective, blocked: e.blockedURI, source: e.sourceFile, line: e.lineNumber,
+          directive: e.violatedDirective, disposition: e.disposition, blocked: e.blockedURI, source: e.sourceFile,
+          line: e.lineNumber,
         });
       }
     });

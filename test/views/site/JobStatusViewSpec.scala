@@ -102,6 +102,26 @@ class JobStatusViewSpec extends AppSpec {
         (render(noProgress, Some(title)).select(".job-status-text").text must_== "Failed: job.error.test")
     }
 
+    "show Retry for a failed job and Cancel for an active or failed one, the others hidden by the attribute, no style" in {
+      def rendered(j: Job, cancellable: Boolean = true) =
+        Jsoup.parse(views.html.snippets.jobStatus(j, "/admin/import", cancellable = cancellable,
+          label = Some(title)).body)
+          .selectFirst(".job-status")
+
+      /** The controls shown: Retry, Cancel, those without the hidden attribute. */
+      def shown(j: Job, cancellable: Boolean = true) =
+        Seq("job-retry", "job-cancel").filterNot(c => rendered(j, cancellable).selectFirst(s"form.$c").hasAttr("hidden"))
+      def of(status: String) = job(status, None, None, None)
+      val all = Seq(JobStatus.Queued, JobStatus.Running, JobStatus.Failed, JobStatus.Done, JobStatus.Cancelled).map(of)
+      (shown(of(JobStatus.Queued)) must_== Seq("job-cancel")) and
+        (shown(of(JobStatus.Running)) must_== Seq("job-cancel")) and
+        (shown(of(JobStatus.Failed)) must_== Seq("job-retry", "job-cancel")) and
+        (shown(of(JobStatus.Failed), cancellable = false) must_== Seq("job-retry")) and
+        (shown(of(JobStatus.Running), cancellable = false) must beEmpty) and
+        (shown(of(JobStatus.Done)) must beEmpty) and (shown(of(JobStatus.Cancelled)) must beEmpty) and
+        (all.map(rendered(_).select("[style]").size) must contain(be_==(0)).forall)
+    }
+
     "say a queued job is queued" in {
       render(job(JobStatus.Queued, None, None, None), Some(title)).select(".job-status-text").text must_== "Queued"
     }

@@ -2143,7 +2143,8 @@ only when asked for. The specs, one by one: [browser-tests.md](browser-tests.md)
 **10.2 Every page passes** (`lib/fixtures.js`, for every context of every test). Images and
 videos from `upload.wikimedia.org` and this host's `/wikipedia/commons/thumb/` get a placeholder
 PNG; a request to any other host, lookalikes included, is refused and fails the test. A CSP
-violation, a console error, an uncaught page error, a response of 400 or more or a failed request
+violation (of the enforced policy, or of the report-only one, "(report only)": the own-gallery
+plan's G-7), a console error, an uncaught page error, a response of 400 or more or a failed request
 fails it, listed by page (a request the page cancelled by leaving, or the guard refused, is
 reported as such). A test that opens a 403 or 404 page on purpose says so with
 `diagnostics.expectStatus(403)`, for the page's own document only. The only other allowances:
