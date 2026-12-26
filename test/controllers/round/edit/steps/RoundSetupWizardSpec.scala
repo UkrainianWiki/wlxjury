@@ -251,7 +251,8 @@ class RoundSetupWizardSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     }
     def checked(doc: Document): Seq[String] =
       doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq
-    val noCommons = SharedWikimedia.Fakes.commons(TestRoundServices.emptyCommons)
+    // a fake of the example's own, made for each: its examples run at once
+    def noCommons = SharedWikimedia.Fakes.commons(TestRoundServices.emptyCommons)
 
     "start at the contest's upload dates where it has them, at no date rule where it has none, also with a top N asked [A-34]" in {
       testDbAppFaking(noCommons) { app =>

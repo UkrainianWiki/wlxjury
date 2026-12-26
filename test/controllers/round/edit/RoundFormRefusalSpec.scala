@@ -651,8 +651,9 @@ class RoundFormRefusalSpec extends ScopedAppDbSpec with RoundPhaseFixtures with 
         TestRoundServices.roundService().distributeReviewed(previous.getId, admin.id,
           jurors = Some(c.jurors.head.id.toSeq))
         val jobId = runningJob(contest, previous, RoundRebalanceHandler.Kind)
-        // ended at the end: a running rebalance without an added juror is seen by every later reader of the active
-        // jobs in this JVM's database (an account join's check reads every running rebalance)
+        // ended at the end, so that no active job of the example's outlives it; no other example reads it meanwhile (an
+        // account join's check reads only the rebalances adding its accounts, `AccountJoinJdbc.rebalancesAdding` by
+        // `params.add`, and this one adds none)
         try {
           val refused = save(app, c.admin.email,
             newRound(contest, token(), "name" -> "Next",

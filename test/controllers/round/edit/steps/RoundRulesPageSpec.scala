@@ -777,20 +777,23 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
 
   // ---- the fix round after part 2's review (F1, F3, F4, F5, F7, F9) ----
 
-  /** Values other than the defaults in every column a section must not touch (the review's probe's fixture). */
-  private def rich(id: Long, coi: Boolean, prev: Long, excl: Long, criterion: Long): Unit = DB.localTx {
-    implicit s =>
-      SQL(s"""UPDATE round SET name = 'Stored  name ', track = 'Finals', rates = 10, average_rule = 'assigned',
+  /** Values other than the defaults in every column a section must not touch (the review's probe's fixture), the
+    * round's category and its left-out category the example's own (`cats`: Commons keys, testing practices §2.6).
+    */
+  private def rich(id: Long, coi: Boolean, prev: Long, excl: Long, criterion: Long, cats: (String, String)): Unit =
+    DB.localTx {
+      implicit s =>
+        SQL(s"""UPDATE round SET name = 'Stored  name ', track = 'Finals', rates = 10, average_rule = 'assigned',
       worst_mark = 1, half_star = 1, directions = 'Dir line 1\r\nline 2 ', coordinator_note = ' Note', deadline = '2027-01-02',
-      min_mpx = 4, min_image_size = 2, media_type = 'image', category = 'Category:Stored cat',
-      exclude_category = 'Category:Out cat', regions = '80,81', monuments = '80-361-0001,80-361-0002', previous = '$prev',
+      min_mpx = 4, min_image_size = 2, media_type = 'image', category = '${cats._1}',
+      exclude_category = '${cats._2}', regions = '80,81', monuments = '80-361-0001,80-361-0002', previous = '$prev',
       prev_selected_by = 1, prev_rejected_by = 1, prev_rejected_mode = 'only', top_images = 3, top_binary_order = 'approvals',
       exclude_rounds = '$excl', upload_rule = 'custom', upload_start_ms = 1767225600000, upload_end_ms = 1769903999000,
       upload_zone = 'Europe/Kyiv', also_to_contest = 1, has_criteria = 1, distribution = 2,
       exclude_coi = ${if (coi) 1 else 0}, created_at = created_at WHERE id = $id""").update.apply()
-      SQL(
-        s"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($id, 1, $criterion)").update.apply(): Unit
-  }
+        SQL(
+          s"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($id, 1, $criterion)").update.apply(): Unit
+    }
 
   /** What changed between two snapshots: the columns that differ, but `counts_gen_done`, which is checked apart. The
     * counts' recount writes it for every round whose counts are dirty, and another spec in flight runs that recount
@@ -815,8 +818,9 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
     "change on each section's POST only that section's columns, in each of the six phases given out, the box off and on, on a round of non-default values everywhere else: the whole row, its jurors, its criteria and its jobs [F9]" in {
       // the new files' jobs run inline and read the round's categories and upload dates: never on the live Commons
       // (testing §5.3); the categories its rounds store (named by no other example: a key another example in flight
-      // holds would be refused at the registration) have none
-      testDbAppFaking(Fakes.offline.owning("Category:Stored cat", "Category:Out cat")) { app =>
+      // holds would be refused at the registration: Unique names) have none
+      val cats = (Unique.name("Category:Stored cat"), Unique.name("Category:Out cat"))
+      testDbAppFaking(Fakes.offline.owning(cats._1, cats._2)) { app =>
         val c = phaseContest()
         // and the upload dates of the contest's files (phaseContest's page ids), which the jobs ask
         SharedWikimedia.ownPages((1L to 8L).map(1000L * c.id + _))
@@ -838,7 +842,7 @@ class RoundRulesPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with Ro
           section <- Seq("name", "coi", "new-files")
         } yield {
           val id = roundIn(c, phase).getId
-          rich(id, coi, prev, excl, criterion)
+          rich(id, coi, prev, excl, criterion, cats)
           val d = doc(app, admin, rules(roundDao.findById(id).get))
           val before = snapshot(id)
           // as the section's form posts it where it is open; else crafted, as a stale page would post it (refused)

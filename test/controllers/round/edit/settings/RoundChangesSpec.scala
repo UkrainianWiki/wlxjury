@@ -309,16 +309,22 @@ class RoundChangesSpec extends ScopedAppDbSpec {
         val round = f.round
         val admin = f.admin
         val juror = f.juror
-        def set(active: Boolean) = route(app,
+        // another round of the contest, the juror paused there too: its entry is that round's, not this one's
+        val other =
+          TestData.insertRound(Round(None, 2, Some("S"), f.contestId, rates = Round.ratesById(5), active = true))
+        TestData.addRoundUsers(other, Seq(RoundUser(other.getId, juror.getId, "jury", active = true)))
+        def set(active: Boolean, in: Round = round) = route(app,
           FakeRequest(POST, "/round/setrounduser")
             .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contestId.toString)
-            .withFormUrlEncodedBody("currentId" -> juror.getId.toString, "parentId" -> round.getId.toString,
+            .withFormUrlEncodedBody("currentId" -> juror.getId.toString, "parentId" -> in.getId.toString,
               "setActive" -> active.toString)
             .withCSRFToken)
           .get
-        val codes = Seq(status(set(active = false)), status(set(active = true)))
+        val codes =
+          Seq(status(set(active = false)), status(set(active = false, in = other)), status(set(active = true)))
         val logged = entries(round.getId)
-        (codes === Seq(SEE_OTHER, SEE_OTHER)) and
+        (codes === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
+          (entries(other.getId).map(e => (e.detail \ "path").as[String]) === Seq(RoundChanges.Path.JurorPause)) and
           (logged.map(e => ((e.detail \ "path").as[String], e.actorId, (e.detail \ "jury" \ "juror").as[Long])) === Seq(
             (RoundChanges.Path.JurorPause, admin.getId, juror.getId),
             (RoundChanges.Path.JurorResume, admin.getId, juror.getId)))

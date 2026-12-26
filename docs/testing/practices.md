@@ -1291,15 +1291,19 @@ a split would not shorten a fork's tail.
 `RoundSetupStepsSpec`, `RoundChangesSpec`, `RoundExcludeRoundsFormSpec`, `RoundAverageRuleFormSpec`,
 `RoundCutListContestAuthorizationSpec`, `RoundWorstMarkFormSpec`, `RoundEditStateLoadSpec`, `RoundScoreRuleWarningSpec`
 and `RoundCriteriaSpec` (out of the serial group since `clean-scope`); and `RoundEditStateLoadDbSpec` on
-`ScopedDbSpec`. Their rows, Commons keys and log lines were the example's own already: phase contests and fixtures
+`ScopedDbSpec`. Their rows, Commons keys (but two, below) and log lines were the example's own already: phase contests and fixtures
 built in the example, page ids from `Unique` or from the contest's id, the round's jobs, change log entries and criteria
 read by the example's round, contest or accounts, and log lines by `LogCapture.ids`. None calls the app holding a
 connection: each `DB.localTx` commits before the next request. Their jobs run inline, in the request or in the
-example's own service. Three things changed. The request helpers they share with the lock specs
-(`RoundRulesRequests`, `RoundFormRequests`, `RoundEditRequests`) name `AppDbSpecBase` as their self-type. A count of a
+example's own service. What changed: the request helpers they share with the lock specs
+(`RoundRulesRequests`, `RoundFormRequests`, `RoundEditRequests`) name `AppDbSpecBase` as their self-type; a count of a
 round's jobs by `subject_id` alone (`RoundSaveContestAuthorizationSpec`'s) names the subject type, since a contest's or an
-account's job with the same id would join it. A job poll that ran while the example ended the job
-(`RoundFormRefusalSpec`'s "running") is answered first. Kept as they were: the serial group's `RoundRulesLockSpec`,
+account's job with the same id would join it; a job poll that ran while the example ended the job
+(`RoundFormRefusalSpec`'s "running") is answered first. And in the review (#637), `RoundRulesPageSpec`'s two category
+keys, `Category:Stored cat` and `Category:Out cat`, are `Unique` names, and `RoundSetupWizardSpec`'s fake of no files
+is made for each example, not once in a `val` for three; `RoundChangesSpec`'s Pause and Resume log entries are read
+beside another round of the same contest whose juror is paused too, so the change log's read by the round is proved
+by a row it must leave out. Kept as they were: the serial group's `RoundRulesLockSpec`,
 `RoundFormRefusalLockSpec`, `RoundEditPageOwnAppSpec` and `CriteriaOffSpec`, and the read-only fixture specs
 (`RoundRulesPageReadSpec`, `CutPickerFormReadSpec`, `ReadOnlyFixtureSpec`). No example moved and none was split: the
 longest, `RoundRulesPageSpec`, runs its examples three at a time.
