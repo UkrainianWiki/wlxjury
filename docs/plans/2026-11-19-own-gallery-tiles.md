@@ -2416,7 +2416,8 @@ on real rounds first, behind a root-only flag (G-5b's row). As built in #648:
   rows more than two windows away taken off the page and kept, a spacer as high as them (a flex line of its own,
   `main.css .wlx-tile-spacer`, its height through the CSSOM, `hidden` while empty) in their place; back at half that
   distance; a row with the focus kept, and so the rows between it and the window; Tab and Shift+Tab across the rows
-  taken out, also into the list from before or after it; on a change of width every row back and the file that was at
+  taken out, also into the list from before or after it (corrected only where such a Tab lands, the first or last file
+  shown, and never after a click inside the list, where the browser's Tab then starts); on a change of width every row back and the file that was at
   the window's top put back as far below the sticky bar as it was, however high the bar now is (measured each frame,
   not left to CSS scroll anchoring, which WebKit lacks; the file stays the one kept while its row is the top one,
   though the rows break anew and it is no longer its row's first). What the
@@ -2428,6 +2429,8 @@ on real rounds first, behind a root-only flag (G-5b's row). As built in #648:
 - **Accessibility:** the list is a list (`role=list`), each tile an item with its number in the whole list and the
   list's count (`aria-posinset`, `aria-setsize`: the pager's range's numbers); the cut's line an item without a
   number. What stays lost while rows are off the page (the switch's help says it): find in page does not find their
-  files, and a screen reader's reading of the page and its list of links do not reach them. Not checked with a screen
+  files, and a screen reader's reading of the page and its list of links do not reach them. A click on a tile's ✓ or ✗
+  focuses it in Chromium and Firefox (not in Safari), so the rows between that tile and the window stay on the page
+  until the focus moves. Not checked with a screen
   reader (none on the build host).
 - **Not changed:** the cap stays `TileChunk.Cap` (480), as the spike found windowing saves layout, not memory.

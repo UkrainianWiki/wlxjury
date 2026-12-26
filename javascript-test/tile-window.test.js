@@ -329,6 +329,70 @@ test("Tab into the list from before it goes to its first file, not the first one
     expect(tw.out().below).toBe(0);
 });
 
+test("Tab after a click inside the list goes on from there: focus coming with no relatedTarget is not taken to the list's first file", () => {
+    const { list } = page(range(1, 40));
+    const { tw, scroll } = windowOver(list, { first: 1, count: 40 });
+    scroll(600);
+    expect(tw.out().above).toBe(3);
+    // a click on a spot of file 20 that takes no focus (its tile's own box): the focus on the body, Tab's start there
+    document.activeElement.blur();
+    list.querySelector('[data-page-id="20"]').dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    const next = list.querySelector('[data-page-id="21"] .wlx-tile-link');
+    next.focus(); // the browser's move, its relatedTarget null (from the body)
+    expect(document.activeElement).toBe(next);
+    expect(tw.out().above).toBe(3);
+    // likewise Shift+Tab after a click on file 22: to file 21, not the list's last
+    document.activeElement.blur();
+    list.querySelector('[data-page-id="22"]').dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }));
+    next.focus();
+    expect(document.activeElement).toBe(next);
+    expect(tw.out().below).toBeGreaterThan(0);
+    // and a click on the gap before the first file shown, then Tab to it: there too, not to the list's first
+    document.activeElement.blur();
+    list.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    const firstShown = list.querySelector('[data-page-id="13"] .wlx-tile-link');
+    firstShown.focus();
+    expect(document.activeElement).toBe(firstShown);
+    expect(tw.out().above).toBe(3);
+});
+
+test("focus with no relatedTarget is corrected only where Tab from outside the list lands, the first file shown", () => {
+    const { list } = page(range(1, 40));
+    const { tw, scroll } = windowOver(list, { first: 1, count: 40 });
+    scroll(600);
+    // no click in the list (the focus from the page's start or the browser's own bar), on a file in the middle: left
+    document.activeElement.blur();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    const middle = list.querySelector('[data-page-id="21"] .wlx-tile-link');
+    middle.focus();
+    expect(document.activeElement).toBe(middle);
+    expect(tw.out().above).toBe(3);
+    // on the first file shown (13): the list's first file
+    middle.blur();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    list.querySelector('[data-page-id="13"] .wlx-tile-link').focus();
+    expect(document.activeElement).toBe(list.querySelector('[data-page-id="1"] .wlx-tile-link'));
+    expect(tw.out().above).toBe(0);
+});
+
+test("a thumbnail that failed off the page is marked as its row comes back (gallery-tiles.js missed its error)", () => {
+    const { list } = page(range(1, 40));
+    const { scroll, win } = windowOver(list, { first: 1, count: 40 });
+    win.wlxGalleryTiles = { markFailed: jest.fn() };
+    scroll(600);
+    // rows 1 to 3 out above; rows 7 and 8 brought back below on the way
+    const marked = () => win.wlxGalleryTiles.markFailed.mock.calls.map(([el]) => el.dataset.pageId);
+    expect(marked()).toEqual(expect.arrayContaining(range(21, 32).map(String)));
+    win.wlxGalleryTiles.markFailed.mockClear();
+    scroll(0);
+    expect(marked()).toEqual(expect.arrayContaining(range(1, 12).map(String)));
+    expect(marked()).not.toContain("13");
+});
+
 test("on a change of width, every row back and the window taken again, the file at the window's top kept there", () => {
     const { list, setWidth } = page(range(1, 40));
     const { tw, scroll, win, frame } = windowOver(list, { first: 1, count: 40 });

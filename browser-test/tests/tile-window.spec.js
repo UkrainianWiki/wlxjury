@@ -136,6 +136,9 @@ test.describe('the windowing trial', () => {
         }
         return seen;
       }
+      // the walk's order across the gap; which part brings the rows back first differs: in Chromium the keydown
+      // handler, in Firefox the frame's update may already have (tile-window.test.js's Tab tests are the keydown
+      // handler's proof)
       const forward = await walk('Tab', start + 40);
       const expected = Array.from({ length: 40 }, (_, i) => start + 1 + i);
       expect(forward, 'Tab: each file in the list\'s order, across the gap').toEqual(expected);
@@ -144,7 +147,56 @@ test.describe('the windowing trial', () => {
     });
   });
 
-  test('Back from a file\'s large view comes to it, marked, and the mark stays as its row goes and comes back', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+  test('Tab after a click on a file\'s caption goes on from there, not to the list\'s first or last file', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
+    allowFirefoxLeavingGallery(diagnostics, browserName);
+    await windowed(page, fixture, async (juror) => {
+      await page.setViewportSize({ width: 1280, height: 600 });
+      // the organizer's list by rate of all the jurors' votes: each file with its caption (snippets/tileRankLine)
+      await page.goto(`/byrate/round/${fixture.roundRatingId}/user/0/page/1?n=24`);
+      await loadTo(page, 144);
+      await scrollTo(page, Math.round(await page.evaluate(() => document.documentElement.scrollHeight / 2)));
+      await expect(page.locator('.wlx-tile-spacer:not([hidden])')).toHaveCount(2);
+      /** A click on a spot of a file in the window that takes no focus (its caption, not in a link or a
+        * button: the focus to the body, the browser's Tab starting there), then `key`: the file clicked, the file
+        * focused and how far the window moved. */
+      async function clickThen(key) {
+        const spot = await page.evaluate(() => {
+          const focusable = 'a[href], button, input, select, textarea, [tabindex]';
+          for (const tile of document.querySelectorAll('.wlx-tiles .wlx-tile[data-page-id]')) {
+            for (const el of tile.querySelectorAll('*')) {
+              const r = el.getBoundingClientRect();
+              const holder = el.closest(focusable);
+              if (r.width < 6 || r.height < 6 || r.top < innerHeight / 4 || r.bottom > innerHeight || (holder && tile.contains(holder)) || el.querySelector(focusable)) continue;
+              const x = r.left + r.width / 2;
+              const y = r.top + r.height / 2;
+              if (document.elementFromPoint(x, y) !== el) continue;
+              return { x, y, n: Number(tile.getAttribute('aria-posinset')) };
+            }
+          }
+          return null;
+        });
+        expect(spot, 'a spot of a file that takes no focus').not.toBeNull();
+        await page.mouse.click(spot.x, spot.y);
+        const y = await page.evaluate(() => Math.round(scrollY));
+        await page.keyboard.press(key);
+        await frames(page);
+        const at = await page.evaluate(() => ({
+          n: Number(document.activeElement.closest('.wlx-tile')?.getAttribute('aria-posinset') || 0), y: Math.round(scrollY) }));
+        return { clicked: spot.n, focused: at.n, moved: Math.abs(at.y - y) };
+      }
+      // from the caption, Tab goes to what follows it: in its file or the next; Shift+Tab to its file's link
+      const tab = await clickThen('Tab');
+      expect(tab.focused, 'Tab: on from the file clicked').toBeGreaterThanOrEqual(tab.clicked);
+      expect(tab.focused, 'Tab: on from the file clicked').toBeLessThanOrEqual(tab.clicked + 1);
+      expect(tab.moved, 'Tab: the window where it was').toBeLessThan(300);
+      const back = await clickThen('Shift+Tab');
+      expect(back.focused, 'Shift+Tab: back from the file clicked').toBeLessThanOrEqual(back.clicked);
+      expect(back.focused, 'Shift+Tab: back from the file clicked').toBeGreaterThanOrEqual(back.clicked - 1);
+      expect(back.moved, 'Shift+Tab: the window where it was').toBeLessThan(300);
+    });
+  });
+
+  test('Back from a file\'s large view comes to it, marked (the mark off a file taken out: file-anchor.test.js)', { tag: '@J-41' }, async ({ page, fixture, diagnostics, browserName }) => {
     allowFirefoxLeavingGallery(diagnostics, browserName);
     await windowed(page, fixture, async (juror) => {
       await page.setViewportSize({ width: 1280, height: 600 });
@@ -159,16 +211,6 @@ test.describe('the windowing trial', () => {
       await page.goBack();
       await page.waitForURL(new RegExp(`#file-${id}$`));
       await expect(tile).toBeInViewport();
-      await expect(tile).toHaveClass(/\bwlx-last-viewed\b/);
-      // away from it, the focus elsewhere, far enough for its row to go, and back
-      await page.locator('a.wlx-tile-skip').evaluate((el) => el.blur());
-      await page.evaluate(() => document.activeElement && document.activeElement.blur());
-      await loadTo(page, (await range(page))[1] + 96);
-      await scrollTo(page, 1e6);
-      await expect(tile).toHaveCount(0);
-      await tile.page().evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-      await frames(page);
-      await expect(page.locator('.wlx-last-viewed')).toHaveCount(1);
       await expect(tile).toHaveClass(/\bwlx-last-viewed\b/);
     });
   });

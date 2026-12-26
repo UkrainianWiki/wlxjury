@@ -6,6 +6,7 @@ import flow.Phase
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
+import play.api.i18n.MessagesApi
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import scalikejdbc._
@@ -18,12 +19,13 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** A root account's trials ([[FeatureFlag]], the own-gallery plan's G-5 (d) and G-5b, decided 2026-12-26: "Show
-  * earlier files" and the windowing behind root-only flags), each switch alike: POST `/feature-flag` switches one on or off in the signed-in root account's own row, with
-  * the CSRF token, and refuses everyone else (another contest's admin, the contest's admin, an organizer, a juror, an
-  * inactive membership; signed out to the sign-in page), changing nothing; a GET changes nothing; the galleries' File
-  * display menu (`snippets/tileLoadingMenu`) shows root, and only root, the switch with its state. A flag takes effect
-  * for a root account only ([[FeatureFlag.isOn]]): what the control shows, `GalleryChunkSpec` and `FilesChunkSpec`.
-  * The column: `FlywayUpgradeSpec` (V130).
+  * earlier files" and the windowing behind root-only flags), each switch alike: POST `/feature-flag` switches one on or
+  * off in the signed-in root account's own row, with the CSRF token, and refuses everyone else (another contest's
+  * admin, the contest's admin, an organizer, a juror, an inactive membership; signed out to the sign-in page),
+  * changing nothing; a GET changes nothing; the galleries' File display menu (`snippets/tileLoadingMenu`) shows root,
+  * and only root, the switch with its state and its help. A flag takes effect for a root account only
+  * ([[FeatureFlag.isOn]]): what the control shows, `GalleryChunkSpec` and `FilesChunkSpec`. The column:
+  * `FlywayUpgradeSpec` (V130, V131).
   */
 class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
@@ -237,17 +239,19 @@ class FeatureFlagSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         // a juror's row with the flag set by hand: no switch, as for every account that is not root
         sql"UPDATE users SET feature_flags = 'show_earlier' WHERE id = ${juror.getId}".update.apply()
         val others = Seq(c.admin, c.organizer, juror).map(u => switches(page(app, u, c.id, path)))
-        // each switch described by its help, the windowing trial's saying what stays lost while it is on
+        // each switch described by its help (its message, as the page's language renders it)
         val helps = rootPage.select("form.feature-flag-switch button[name=on]").asScala.toSeq.map { b =>
-          Option(rootPage.getElementById(b.attr("aria-describedby"))).map(_.text).getOrElse("")
+          Option(b.attr("aria-describedby")).filter(_.nonEmpty).flatMap(id => Option(rootPage.getElementById(id)))
+            .map(_.text).getOrElse("")
         }
+        val messages = app.injector.instanceOf[MessagesApi].preferred(FakeRequest())
         (groups === 1) and
           (off === Seq(("show_earlier", "false", "true", "/feature-flag", Some(path)),
             ("windowing", "false", "true", "/feature-flag", Some(path)))) and
           (on === Seq(("show_earlier", "true", "false", "/feature-flag", Some(path)),
             ("windowing", "false", "true", "/feature-flag", Some(path)))) and
-          (others === Seq(Nil, Nil, Nil)) and (helps.size === 2) and (helps.forall(_.nonEmpty) must beTrue) and
-          (helps(1) must contain("find in page"))
+          (others === Seq(Nil, Nil, Nil)) and
+          (helps === FeatureFlag.All.map(flag => messages("feature.help." + flag.value)))
       }
     }
   }

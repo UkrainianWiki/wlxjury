@@ -137,16 +137,24 @@
       });
     }
 
+    // a thumbnail that failed while its row was off the page fired its error there, which gallery-tiles.js's listener
+    // on the document never saw: marked as it comes back
+    function marked(nodes) {
+      if (win.wlxGalleryTiles) nodes.forEach(function (n) { win.wlxGalleryTiles.markFailed(n); });
+    }
+
     function insertAbove(nodes) {
       var frag = doc.createDocumentFragment();
       nodes.forEach(function (n) { frag.appendChild(n); });
       list.insertBefore(frag, top.nextSibling);
+      marked(nodes);
     }
 
     function insertBelow(nodes) {
       var frag = doc.createDocumentFragment();
       nodes.forEach(function (n) { frag.appendChild(n); });
       list.insertBefore(frag, bottom);
+      marked(nodes);
     }
 
     /** Every row above back on the page, its spacer gone. */
@@ -317,9 +325,29 @@
       tabbing = e.shiftKey ? 'back' : 'forward';
       win.setTimeout(function () { tabbing = null; }, 0);
     }, true);
+    // The browser's starting point for Tab is where the last click was, also on something in the list that takes no
+    // focus (a caption, the gap between tiles; a button in Safari, which a click does not focus): Tab from there comes
+    // with no relatedTarget too, and is a Tab inside the list, never corrected.
+    var pointedIn = false;
+    doc.addEventListener('pointerdown', function (e) {
+      pointedIn = !!e.target && list.contains(e.target);
+    }, true);
+    /** Whether `el` is where Tab from outside the list lands: the first element shown that takes the focus (`last`:
+      * the last one). */
+    function atEdge(el, last) {
+      var nodes = shown();
+      if (last) nodes.reverse();
+      for (var i = 0; i < nodes.length; i++) {
+        var targets = nodes[i].matches(FOCUSABLE) ? [nodes[i]] : nodes[i].querySelectorAll(FOCUSABLE);
+        if (targets.length) return targets[last ? targets.length - 1 : 0] === el;
+      }
+      return false;
+    }
     list.addEventListener('focusin', function (e) {
       var from = e.relatedTarget;
       if (!tabbing || (from && list.contains(from))) return;
+      if (!from && pointedIn) return;
+      if (!atEdge(e.target, tabbing === 'back')) return;
       if (tabbing === 'forward' && above.length) {
         restoreAbove();
         focusEnd(false);

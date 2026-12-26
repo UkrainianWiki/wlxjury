@@ -299,7 +299,8 @@ window go off the page, kept, and a spacer (`.wlx-tile-spacer`, a flex line of i
 `hidden` while empty: no style attribute) stands in for them, so the rows shown stay where they were; they come back at
 half that distance. A row with the focus stays (and the rows between it and the window); Tab or Shift+Tab from the
 last or first row shown brings the next row back first, and Tab into the list from outside it goes to its first (or
-last) file. On a change of width every row comes back and the file at the window's top, as the last frame found it,
+last) file (corrected only where such a Tab lands, the first or last file shown, never after a click inside the
+list, from where the browser's Tab goes on). On a change of width every row comes back and the file at the window's top, as the last frame found it,
 is put back as far below the sticky bar as it was (not left to CSS scroll anchoring); it stays the file kept while its
 row is the top one, though it is no longer the row's first. Whatever counts the list counts the window's tiles (the cap,
 the pager's range, the check for files already shown); whatever changes it (a batch below, earlier files above, a drop

@@ -311,7 +311,8 @@
     function dropFar(keep) {
       var far = function () { return batches.length > 1 && batches[batches.length - 1] !== keep; };
       if (all().length <= cap || !far()) return;
-      // with the windowing, every row is back (loadEarlier): the tiles dropped are on the page
+      // runs only after the window's restoreAll() (loadEarlier), so every tile dropped is on the page: one off the page
+      // has no parentNode, would not be removed and would stay in the window's rows
       while (all().length > cap && far()) {
         batches.pop().tiles.forEach(function (tile) { if (tile.parentNode) tile.parentNode.removeChild(tile); });
       }
