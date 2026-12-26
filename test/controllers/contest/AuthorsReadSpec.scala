@@ -4,6 +4,7 @@ package contest
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.JsValue
+import testkit.FixtureRows
 import testkit.ReadOnlyFixtureSpec
 import views.ExternalLinksCheck
 
@@ -21,6 +22,10 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
   import AuthorsFixture._
 
   override protected def buildFixture(app: Application): Fixture = build()
+
+  override protected def fixtureRows(f: Fixture): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.contest.getId, f.otherRound.contestId), accounts = Set(f.root.getId),
+      pageIds = f.pages.toSet)
 
   "the author links" should {
 

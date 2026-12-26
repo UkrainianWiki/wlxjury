@@ -25,6 +25,8 @@ class ReadOnlyFixtureBaseSpec extends ReadOnlyFixtureSpec[ReadOnlyFixtureBaseDat
     val organizer = createUser("Organizer", "organizer", contest.id)
     Fixture(contest, organizer, createRound(contest, 1, "Round 1"))
   }
+  override protected def fixtureRows(f: Fixture): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.contest.getId))
 
   private def statPage(): Int = readApp { app =>
     status(route(app,
