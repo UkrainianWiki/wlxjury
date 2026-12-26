@@ -3,6 +3,7 @@
 // violation of either and a request to another host are reported, and Commons images are stubbed.
 import { test, expect } from '../lib/fixtures.js';
 import { isProxyError } from '../lib/proxy-errors.js';
+import { PLACEHOLDER_PNG } from '../lib/placeholder.js';
 
 test.describe('the guards', { tag: '@S-03' }, () => {
   test('the fixture sends the production content security policy', async ({ page }) => {
@@ -25,7 +26,7 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     expect(reported).toEqual({ ...enforced, 'style-src': reported['style-src'] });
   });
 
-  test('a violation of the report-only policy is reported, and nothing blocked', async ({ page, diagnostics }) => {
+  test('a violation of the report-only policy is reported, and nothing blocked', async ({ page, diagnostics, browserName }) => {
     await page.goto('/auth');
     // a style attribute set by a script: the enforced policy allows it, the report-only one reports it
     const color = await page.evaluate(() => {
@@ -38,8 +39,15 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     expect(color).toBe('rgb(255, 0, 0)');
     await expect.poll(() => diagnostics.problems.filter((p) => p.startsWith('CSP violation: ')).length).toBe(1);
     expect(diagnostics.take('CSP violation')).toEqual([expect.stringMatching(/^CSP violation: style-src(-attr)? \(report only\) blocked /)]);
-    // Chromium also logs it on the console
-    diagnostics.take('console error');
+    // Firefox also logs it as a console error, at times after the event: waited for, then taken
+    // alone. Chromium logs it as info, which isn't reported; WebKit's line is allowed in every
+    // WebKit test (WEBKIT_REPORT_ONLY in lib/fixtures.js).
+    if (browserName === 'firefox') {
+      const consoleErrors = () => diagnostics.problems.filter((p) => p.startsWith('console error: '));
+      await expect.poll(() => consoleErrors().length).toBeGreaterThan(0);
+      expect(diagnostics.take('console error')).toEqual([expect.stringMatching(
+        /^console error: \[JavaScript Error: "Content-Security-Policy: \(Report-Only policy\) The page’s settings would block an inline style \(style-src-attr\) /)]);
+    }
   });
 
   // its top bar's logo is an SVG with a <style>, which the report-only policy allows by its hash
@@ -61,7 +69,8 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     const violations = diagnostics.take('CSP violation');
     expect(violations.filter((v) => !v.includes('(report only)'))).toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
     expect(violations.filter((v) => v.includes('(report only)'))).toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
-    // Chromium also logs the violation on the console
+    // the engines also log it as console errors (Chromium the enforced policy's, Firefox each
+    // policy's), so far always by the time both events are in (200 runs in Firefox, 2026-12-26)
     diagnostics.take('console error');
   });
 
@@ -104,6 +113,44 @@ test.describe('the guards', { tag: '@S-03' }, () => {
     }))), ['/wikipedia/commons/thumb/a/ab/Example.jpg/320px-Example.jpg',
       'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Example.jpg/320px-Example.jpg']);
     expect(sizes).toEqual([[640, 480], [640, 480]]);
+  });
+
+  // Firefox's line for an image whose data stopped short (lib/fixtures.js FIREFOX_IMAGE_CUT) is accepted only for the
+  // placeholder, on a page that began leaving around it. Firefox writes none for a body the server cut short or
+  // garbled (it shows what came, or fires error), only for a load the browser cut off: the page writes the line here.
+  test('Firefox\'s line for a cut-short image is accepted only for the placeholder on a page being left', async ({ page, diagnostics, browserName }) => {
+    test.skip(browserName !== 'firefox', 'Firefox\'s console line');
+    // the guard's placeholder, and this test's own route's image (before the guard's: the same bytes, not its answer)
+    const thumb = (name) => `/wikipedia/commons/thumb/a/ab/${name}.jpg/320px-${name}.jpg`;
+    await page.route('**/a/ab/Own.jpg/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER_PNG }));
+    const load = (names) => page.evaluate((srcs) => Promise.all(srcs.map((src) => new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img.src);
+      img.src = src;
+    }))), names.map(thumb));
+    const cut = (urls) => page.evaluate((us) => us.forEach((u) => console.error(`[JavaScript Error: "Image corrupt or truncated." {file: "${u}" line: 0}]`)), urls);
+    const reported = () => {
+      diagnostics.checkImagesCut();
+      return diagnostics.take('console error').map((line) => /\/320px-(\w+)\.jpg"/.exec(line)?.[1]);
+    };
+    await page.goto('/auth');
+    // the page not left: reported
+    const [first] = await load(['Example']);
+    await cut([first]);
+    await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
+    expect(reported()).toEqual(['Example']);
+    // the page left only after LEAVING_GRACE_MS (0.5 s): reported
+    await cut([first]);
+    await expect.poll(() => diagnostics.imagesCut.length).toBe(1);
+    await page.waitForTimeout(1000);
+    await page.goto('/auth');
+    expect(reported()).toEqual(['Example']);
+    // the page left at once: the placeholder's accepted, the other image's reported
+    await cut(await load(['Example_next', 'Own']));
+    await expect.poll(() => diagnostics.imagesCut.length).toBe(2);
+    await page.goto('/auth');
+    expect(reported()).toEqual(['Own']);
+    expect(diagnostics.problems).toEqual([]);
   });
 
   test('the routeless browser sends other hosts to the dead proxy, which refuses them', async ({ routelessAs, diagnostics, browserName }) => {
