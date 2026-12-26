@@ -1,0 +1,112 @@
+// Continuous loading of the contest's files and of a round's Matching files (the own-gallery plan §3.6, G-5, Q22): the
+// next files' tiles added as the list's end comes near, by the page's offset; at the cap of 480 tiles the link,
+// "Continue with the next files", opens them as a page of their own; Back from a file's large view comes to it, marked.
+// In the fixture's contest of its own with 520 files (lib/server.js filesBatches), as this engine's admin of it, who
+// chooses Continuous in a session of their own; Pages again at the end.
+import { test, expect } from '../lib/fixtures.js';
+import { signIn } from '../lib/actions.js';
+
+test.describe('continuous loading of the contest\'s files and Matching files', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  /** Signs in as this engine's admin of the batches contest with Continuous chosen through the menu, and runs `body`
+    * with the contest's files' and the round's Matching files' addresses; Pages again at the end. */
+  async function continuously(page, fixture, body) {
+    test.skip(!fixture.filesBatches, 'the fixture\'s batches contest (not in the guides\' screenshot mode)');
+    const { contestId, roundId, admin } = fixture.filesBatches;
+    await signIn(page, admin);
+    const files = `/contest/${contestId}/files`;
+    async function choose(label) {
+      await page.goto(files);
+      await page.locator('#tile-loading-toggle').click();
+      await page.getByRole('group', { name: 'Loading files' }).getByRole('button', { name: label }).click();
+      await expect(page.locator('#tile-loading-toggle')).toHaveAttribute('title', `Loading files: ${label}`);
+    }
+    // in the try: a choice saved before a failed check is put back too
+    try {
+      await choose('Continuous');
+      await body({ files, matching: `/admin/rounds/${roundId}/files` });
+    } finally {
+      await choose('Pages');
+    }
+  }
+
+  const tileIds = (page) => page.locator('.wlx-tiles .wlx-tile[data-page-id]')
+    .evaluateAll((tiles) => tiles.map((t) => t.dataset.pageId));
+
+  for (const list of ['files', 'matching']) {
+    const name = list === 'files' ? 'the contest\'s files' : 'Matching files';
+
+    test(`loads the next files of ${name} as the list's end comes near, each once, the pager following`, { tag: '@A-12' }, async ({ page, fixture }) => {
+      await continuously(page, fixture, async (paths) => {
+        const path = `${paths[list]}?n=10`;
+        await page.goto(path);
+        // in a window taller than ten tiles, the next batches come by themselves
+        await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(10);
+        await page.locator('a.wlx-tile-next').scrollIntoViewIfNeeded();
+        await expect(page.locator('.wlx-tile-status')).toHaveText(/10 more files shown/);
+        const ids = await tileIds(page);
+        expect(ids.length).toBeGreaterThanOrEqual(20);
+        expect(new Set(ids).size, 'no file twice').toBe(ids.length);
+        // in the list's order: the fixture's files by page id
+        expect([...ids].sort()).toEqual(ids);
+        const [range, shown] = await page.evaluate(() => [document.querySelector('#pagenav .pager-range').textContent,
+          document.querySelectorAll('.wlx-tiles .wlx-tile[data-page-id]').length]);
+        expect(range).toMatch(new RegExp(`^1–${shown} of 520$`));
+      });
+    });
+
+    test(`stops at the cap in ${name}, its link opening the next files as a page`, { tag: '@A-12' }, async ({ page, fixture }) => {
+      await continuously(page, fixture, async (paths) => {
+        await page.goto(`${paths[list]}?n=80`);
+        const next = page.locator('a.wlx-tile-next');
+        // scrolled to the link until the script stops by itself at the cap: 480 tiles, six batches of 80
+        await expect(async () => {
+          await next.scrollIntoViewIfNeeded();
+          await expect(page.locator('.wlx-tiles .wlx-tile')).toHaveCount(480, { timeout: 1000 });
+        }).toPass({ timeout: 60000 });
+        await expect(next).toHaveText('Continue with the next files');
+        await expect(page.locator('.wlx-tile-status')).toHaveText('Continue with the next files');
+        const ids = await tileIds(page);
+        // no batch more by itself, also with the link in view
+        await next.scrollIntoViewIfNeeded();
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        await expect(page.locator('.wlx-tiles .wlx-tile')).toHaveCount(480);
+        await Promise.all([page.waitForURL(/[?&]page=7(&|$)/), next.click()]);
+        // the rest of the list from the file after the last one shown, a page of its own
+        const rest = await tileIds(page);
+        expect(rest).toHaveLength(40);
+        expect(Number(rest[0])).toBe(Number(ids[ids.length - 1]) + 1);
+        await expect(page.locator('.wlx-tile-earlier a')).toHaveAttribute('href', /[?&]page=6(&|$)/);
+      });
+    });
+
+    test(`keeps the address at the file opened in ${name}, and Back and Esc from its large view come to it, marked`, { tag: '@A-12' }, async ({ page, fixture }) => {
+      await continuously(page, fixture, async (paths) => {
+        await page.goto(`${paths[list]}?n=10`);
+        await page.locator('a.wlx-tile-next').scrollIntoViewIfNeeded();
+        await expect(page.locator('.wlx-tiles .wlx-tile')).not.toHaveCount(10);
+        const ids = await tileIds(page);
+        // a file of a batch the script added, not of the page
+        const id = ids[ids.length - 1];
+        const tile = page.locator(`.wlx-tile[data-page-id="${id}"]`);
+        await tile.scrollIntoViewIfNeeded();
+        await tile.locator('a.wlx-tile-link').click({ position: { x: 10, y: 10 } });
+        await page.waitForURL(new RegExp(`/files/(file/)?${id}(\\?|$)`));
+        await page.goBack();
+        // the list at the file (…/files/at/<id>, a redirect to the page that holds it now)
+        await page.waitForURL(new RegExp(`#file-${id}$`));
+        const back = page.locator(`.wlx-tile[data-page-id="${id}"]`);
+        await expect(back).toBeInViewport();
+        await expect(back).toHaveClass(/\bwlx-last-viewed\b/);
+        // the large view's Esc: the page of the file at the batch's size, at its fragment, marked
+        await back.locator('a.wlx-tile-link').click({ position: { x: 10, y: 10 } });
+        await page.waitForURL(new RegExp(`/files/(file/)?${id}(\\?|$)`));
+        await Promise.all([page.waitForURL(new RegExp(`[?&]n=10[^#]*#file-${id}$`)), page.keyboard.press('Escape')]);
+        const escaped = page.locator(`.wlx-tile[data-page-id="${id}"]`);
+        await expect(escaped).toBeInViewport();
+        await expect(escaped).toHaveClass(/\bwlx-last-viewed\b/);
+      });
+    });
+  }
+});

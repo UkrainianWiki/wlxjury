@@ -74,6 +74,12 @@ export function fixtureFor(browserName) {
     // a contest of its own whose files are deleted on Commons (a photo, a narrow portrait, a video) and one a conflict
     // of interest, by a board member (gallery-tiles.spec.js); null in the guides' screenshot mode
     marksContest: s.marksContest || null,
+    // a contest of its own with more files than the Continuous cap, a running round with all of them on Matching files'
+    // In tab, and this engine's admin of it, who chooses Continuous in a session of their own (files-loading.spec.js);
+    // null in the guides' screenshot mode
+    filesBatches: s.filesBatches
+      ? { contestId: s.filesBatches.contestId, roundId: s.filesBatches.roundId, admin: s.filesBatches.admins[i] }
+      : null,
     // an account in no contest, this engine's, for the users page's search (users.spec.js)
     searchTarget: (s.searchTargets || [])[i],
     // this engine's pair for the Edit user form's "wiki account taken" panel (users.spec.js): a

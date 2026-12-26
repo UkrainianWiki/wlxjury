@@ -40,15 +40,18 @@
    page's own colour, the galleries' grey only behind the tiles (.wlx-image-panel); the contest's files page keeps the
    grey page (body.gallery). Its place menu and pager are in the frame's tools row under its tabs (round/tools) *@
 @frame = @{ review.flatMap(_.frame) }
-@* the files' tiles (snippets/galleryTile, the own-gallery plan's G-2): no votes, no tally, no caption (votes = none);
+@* in continuous loading (ContestFilesView.more: the In and Deleted tabs of a round's): after the tiles the next files'
+   link and status line (snippets/tileMore), before them the skip link and the page before (snippets/tileSkip) *@
+@more = @{ if (noGallery || searching || files.isEmpty) None else view.more(pager) }
+@* the files' tiles (snippets/contestTiles, the own-gallery plan's G-2): no votes, no tally, no caption (votes = none);
    a file deleted on Commons marked, with its page there and a link to ask for its undeletion; a conflict of interest's
-   person and role (coiFiles: built only for those who may see authors, GalleryController.contestFilesView) *@
+   person and role *@
 @tiles = {
+    @for(m <- more) {@snippets.tileSkip(m)}
     <div class="wlx-tiles" id="contest-tiles" data-last-viewed-text="@Messages("last.viewed")">
-    @for((file, index) <- files.view.zipWithIndex) {
-        @snippets.galleryTile(views.TileFile.ofContest(file, view), index)(play.twirl.api.HtmlFormat.empty)
-    }
+    @snippets.contestTiles(files, view)
     </div>
+    @for(m <- more) {@snippets.tileMore(m)}
 }
 @* the page's tools: its place menu (not on the Disqualified and List lines tabs) and its pager (the List lines tab's
    own; none on the Disqualified tab or while the files are searched); a round's in its tools row under its tabs

@@ -32,7 +32,7 @@ benchmarks (`test/gatling/setup/`) stay in `Test` (`Test/runMain gatling.setup.â
 | Simulation | Run it for |
 |---|---|
 | `VotingSimulation`, `JurorGallerySimulation`, `JurorClickSimulation` | juror pages and votes: gallery, large view, vote â†’ next file (per-click latency) |
-| `GalleryChunkSimulation` | continuous loading's batches of a juror's gallery and list by rate: the first by its page's offset, the next ones by the cursor (`-Dgatling.batch`, default 24) |
+| `GalleryChunkSimulation` | continuous loading's batches of a juror's gallery and list by rate: the first by its page's offset, the next ones by the cursor; beside them a tenth as many organizers scrolling the contest's files and the rounds' Matching files by the page's offset (`-Dgatling.batch`, default 24) |
 | `RegionFilterSimulation` | the region filter and its counts |
 | `RoundManagementSimulation`, `AggregatedRatingsSimulation` | organizer pages (round list, all-jurors views) |
 | `RoundDistributionSimulation` | creating rounds through the form: each step's time (submit to the end of its background job), vote rows and heap after GC (`target/gatling/distribution-memory.txt`) |

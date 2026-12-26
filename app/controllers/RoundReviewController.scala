@@ -43,7 +43,7 @@ import services.jobs.{Job, JobJdbc}
 import services.places.{Place, PlaceScheme}
 import services.{CriteriaSwitch, RoundLineage}
 import services.{GalleryService, LocalImageCacheService, RoundService}
-import views.{Plural, RoundLabel}
+import views.{Plural, RoundLabel, TileChunk}
 
 import javax.inject.Inject
 
@@ -121,7 +121,7 @@ class RoundReviewController @Inject() (
               Seq(found.getId)).get(found.getId)
             val round = Round.findById(found.getId).getOrElse(found)
             (job, round, request.flash.get(DistributeFlash).flatMap(_.toLongOption).flatMap(distributedJob(round, _)),
-              reviewView(round, tab, region, country, filter, PageTabs))
+              reviewView(round, tab, region, country, filter, PageTabs).map(_.withBatch(request, user)))
           }
           // just sent here by Distribute, whose job has ended meanwhile (a small round): on to the round's statistics,
           // as its job status would have gone (the maintainer's decision of 2026-12-01); a GET that changes nothing
@@ -167,7 +167,10 @@ class RoundReviewController @Inject() (
                           case (_, Some(r)) => ImageJdbc.regionCounts(list).getOrElse(r, 0)
                           case _            => counts.getOrElse(status, 0)
                         }
-                        val pager = lines.fold(if (dqTab) Pager(1, 0) else Pager(math.max(page, 1), listCount))(_.pager)
+                        // a page of tiles at the list's batch (TileBatch: the URL's `n`, the window's in continuous loading)
+                        val pager = lines.fold(
+                          if (dqTab) Pager(1, 0) else Pager(math.max(page, 1), listCount, view.pageSize)
+                        )(_.pager)
                         val files = if (dqTab || lines.isDefined) Nil
                         else ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
                         // the header's phase from the latest distribution job and the counts read here (the job before
@@ -341,7 +344,8 @@ class RoundReviewController @Inject() (
                       Secured.switchingContest(sessionUser, user)(
                         // the deleted files' widths on disk, after the read
                         Ok(views.html.contestFiles(user, files, pager,
-                          view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), Some(summary))))
+                          view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), Some(summary)))
+                          .withHeaders(GalleryController.hintsAsked(view.loadsContinuously): _*))
                     })
                 })
           }
@@ -392,6 +396,70 @@ class RoundReviewController @Inject() (
         })
     }
 
+  /** A batch of continuous loading of Matching files' tab `tab` (its tiles after page `page`, tile-loader.js, the
+    * own-gallery plan §3.6, Q22): the section tile-loader.js adds, marked ([[views.TileChunk.Header]]), by that page's
+    * offset, `n` + 1 files read, its tiles the page's (snippets/contestTiles). The In and Deleted tabs only (the
+    * Disqualified and lines tabs are tables and lines: JSON 404); while the round's files are being searched none, as
+    * the page shows none. A script's request, by the page's own check (the round's contest's admins and organizers,
+    * root), every refusal JSON; no such round, contest or country a JSON 404. It reads no counts, sets no cookie and
+    * never switches the session's contest. Never cached.
+    */
+  def filesTiles(id: Long, tab: String, page: Int, region: String, country: Option[String]): EssentialAction =
+    noStore(withAuthJsonOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
+      // the action's read: the round, its check, then the list and the batch's files
+      tx.read[Either[() => Result, (ContestFilesView, Seq[ImageJdbc.StoredFile], Boolean, Int)]] { implicit s =>
+        Round.findById(id) match {
+          case None        => Left(() => NotFound(Json.obj("error" -> "round_not_found")))
+          case Some(round) =>
+            val user = Secured.inContest(sessionUser, round.contestId)
+            if (!mayView(user, round))
+              Left(() => onUnAuthorizedJson(sessionUser, request, Secured.Denial.round(round, ViewRoles)))
+            else
+              reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), ContestFilesView.TileTabs)
+                .map(_.withBatch(request, user))
+                .left.map(key => () => NotFound(Json.obj("error" -> key.stripPrefix("error.").replace('.', '_'))))
+                .map { view =>
+                  val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
+                    RoundDistributionHandler.SubjectType, Seq(round.getId)).get(round.getId)
+                  // the files of before a search are never shown while it runs (RoundReview.searching)
+                  val searching = RoundStartBlock.of(round, job).contains(RoundStartBlock.Selecting)
+                  val first = view.offsetOf(page)
+                  val read = view.list.filterNot(_ => searching).fold(Seq.empty[ImageJdbc.StoredFile])(
+                    ImageJdbc.listFiles(_, view.region, view.pageSize + 1, first)
+                  )
+                  (view, read.take(view.pageSize), read.sizeIs > view.pageSize, first)
+                }
+        }
+      }.fold(
+        _(),
+        { case (view, files, more, first) =>
+          // the deleted files' widths on disk, after the read
+          TileChunk.result(views.html.contestFilesChunk(files,
+            view.copy(onDisk = cache.widthsOnDiskOfDeleted(files)), view.next(math.max(1, page), more), first))
+        })
+    })
+
+  /** Matching files' tab `tab` at the file (`…/files/at/:pageId`, [[ContestFilesView.atUrl]]): a redirect to the page
+    * that holds it now, at its batch's size, ending in its fragment ([[RoundList.fragmentAt]]); a file not in the tab,
+    * the page where it would be. The In and Deleted tabs (another is the 404 page), by the page's own check.
+    */
+  def filesAt(id: Long, pageId: Long, tab: String, region: String, country: Option[String]): EssentialAction =
+    withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
+      tx.read { implicit s =>
+        withRoundIn(sessionUser, id) { (user, round) =>
+          // in the action's read, after its check: the list and the file's place in it
+          reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), ContestFilesView.TileTabs)
+            .map(_.withBatch(request, user))
+            .map(view => view -> view.list.fold(0)(ImageJdbc.fileRank(_, view.region, pageId)))
+            .fold(
+              key => () => notFound(user, key),
+              { case (view, rank) =>
+                () => Redirect(view.pageUrl(Pager.pageOf(rank, view.pageSize)) + RoundList.fragmentAt(pageId, request))
+              })
+        }
+      }()
+    }
+
   /** The large view of a file of the review list, among its neighbours: read only, but for its
     * comments, which its staff may write ([[ImageDiscussionController.addComment]]). `back`: the one word `dq` (else
     * ignored, [[RoundReviewController.backOf]]): opened from the Disqualified tab's tables, its way back to the list leads
@@ -407,44 +475,46 @@ class RoundReviewController @Inject() (
           // comments in the contest with the other rounds they were written in, as a round's large view shows them, with
           // the comment form's checks (where the comment's POST takes it now, ImageDiscussionController.takesComment: the
           // user's rounds of an open round given out, the refusal, then the file in the viewer's view of the round)
-          reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), back = backOf(back)).map { view =>
-            val list = view.list.get
-            val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
-            val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
-            val files = read.take(Neighbourhood.Window)
-            val index = files.indexWhere(_.image.pageId == pageId)
-            val shown = Option.when(index >= 0) {
-              val inReview = round.distributing && ImageDiscussionController.inReview(user, round, pageId)
-              val refusal = Option.when(given)(
-                galleryService.refusal(user, Some(round), round.contestId, galleryService.viewerRounds(user, round)))
-                .flatten
-              val comments = CommentJdbc.findBySubjectAndContest(pageId, round.contestId)
-              val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
-              (files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_)),
-                comments,
-                if (otherRounds.isEmpty) Map.empty[Long, Round]
-                else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap,
-                ImageDiscussionController.takesComment(user, round, pageId, inReview, refusal))
-            }
-            (view, offset, read, files, index, shown)
-          }.fold(
-            error => () => notFound(user, error),
-            { case (view, offset, read, files, index, shown) =>
-              () =>
-                shown.fold(Redirect(view.listUrl(1))) { case (monument, comments, commentRounds, takesComment) =>
-                  val following = read.drop(index + 1).take(Neighbourhood.Following)
-                  Secured.switchingContest(sessionUser, user)(
-                    Ok(views.html.large.contestFile(user,
-                      // the deleted files' widths on disk, the file's and its strip's, after the read
-                      view.copy(onDisk = cache.widthsOnDiskOfDeleted(files.lift(index).toSeq ++ following)), files,
-                      index, following, Pager.pageOf(offset + index),
-                      monument,
-                      // the form where the comment's POST takes it now (ImageDiscussionController.takesComment): a round in
-                      // review for its staff; a round given out while open, for a file in it (not a disqualified or a deleted one)
-                      Some(ReviewComments(comments, commentRounds, takesComment))))
-                  )
-                }
-            })
+          reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), back = backOf(back))
+            .map(_.withBatch(request, user)).map { view =>
+              val list = view.list.get
+              val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
+              val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
+              val files = read.take(Neighbourhood.Window)
+              val index = files.indexWhere(_.image.pageId == pageId)
+              val shown = Option.when(index >= 0) {
+                val inReview = round.distributing && ImageDiscussionController.inReview(user, round, pageId)
+                val refusal = Option.when(given)(
+                  galleryService.refusal(user, Some(round), round.contestId, galleryService.viewerRounds(user, round)))
+                  .flatten
+                val comments = CommentJdbc.findBySubjectAndContest(pageId, round.contestId)
+                val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
+                (files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_)),
+                  comments,
+                  if (otherRounds.isEmpty) Map.empty[Long, Round]
+                  else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap,
+                  ImageDiscussionController.takesComment(user, round, pageId, inReview, refusal))
+              }
+              (view, offset, read, files, index, shown)
+            }.fold(
+              error => () => notFound(user, error),
+              { case (view, offset, read, files, index, shown) =>
+                () =>
+                  shown.fold(Redirect(view.listUrl(1))) { case (monument, comments, commentRounds, takesComment) =>
+                    val following = read.drop(index + 1).take(Neighbourhood.Following)
+                    Secured.switchingContest(sessionUser, user)(
+                      Ok(views.html.large.contestFile(user,
+                        // the deleted files' widths on disk, the file's and its strip's, after the read
+                        view.copy(onDisk = cache.widthsOnDiskOfDeleted(files.lift(index).toSeq ++ following)), files,
+                        // the list's page with the file at the list's batch (its way back), as its links carry it
+                        index, following, Pager.pageOf(offset + index, view.pageSize),
+                        monument,
+                        // the form where the comment's POST takes it now (ImageDiscussionController.takesComment): a round in
+                        // review for its staff; a round given out while open, for a file in it (not a disqualified or a deleted one)
+                        Some(ReviewComments(comments, commentRounds, takesComment))))
+                    )
+                  }
+              })
         }
       }()
     }
