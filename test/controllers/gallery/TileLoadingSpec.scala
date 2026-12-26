@@ -194,11 +194,14 @@ class TileLoadingSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val juror = c.jurors.head
         val paths = Seq(s"/filelist/round/${round.getId}/user/${juror.getId}/page/1",
           s"/comments/round/${round.getId}/user/${juror.getId}/page/1")
-        // none of the contest's files is deleted on Commons: those lists are empty, nothing to load
+        // none of the contest's files is deleted on Commons, nor has a comment: those lists are empty, nothing to load
         val empty = Seq(s"/admin/rounds/${round.getId}/files?tab=dq", s"/contest/${c.id}/files?deleted=true",
           s"/admin/rounds/${round.getId}/files?tab=deleted")
+        val uncommented = Seq(s"/gallery/round/${round.getId}/user/${juror.getId}/page/1?comments=1",
+          s"/byrate/round/${round.getId}/user/${juror.getId}/page/1?comments=1")
         (paths.map(p => menu(page(app, juror, c.id, p))) === paths.map(_ => None)) and
-          (empty.map(p => menu(page(app, c.admin, c.id, p))) === empty.map(_ => None))
+          (empty.map(p => menu(page(app, c.admin, c.id, p))) === empty.map(_ => None)) and
+          (uncommented.map(p => menu(page(app, juror, c.id, p))) === uncommented.map(_ => None))
       }
     }
   }
