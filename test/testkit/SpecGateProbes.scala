@@ -1,8 +1,5 @@
 package testkit
 
-import ch.qos.logback.classic.LoggerContext
-import org.slf4j.Logger.ROOT_LOGGER_NAME
-import org.slf4j.LoggerFactory
 import org.specs2.mutable.Specification
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.{Configuration, Environment, Mode}
@@ -48,12 +45,6 @@ object SpecGateProbes {
     "the probe" >> record("SerialTwo")
   }
 
-  /** The appenders of logback's root logger, by name. */
-  def rootAppenders: Seq[String] = {
-    val root = LoggerFactory.getILoggerFactory.asInstanceOf[LoggerContext].getLogger(ROOT_LOGGER_NAME)
-    root.iteratorForAppenders().asScala.map(_.getName).toSeq.sorted
-  }
-
   @volatile var appendersInProd: Seq[String] = Nil
 
   /** The root folder of the probe's production-mode app, where its file appender writes; the spec removes it. */
@@ -71,7 +62,7 @@ object SpecGateProbes {
       prodHome = Some(home)
       val _ = new GuiceApplicationBuilder().in(Environment.simple(home.toFile, Mode.Prod))
         .configureLoggerFactory(Configuration.empty)
-      appendersInProd = rootAppenders
+      appendersInProd = TestLogging.rootAppenders
       record("ProdLogging")
     }
   }

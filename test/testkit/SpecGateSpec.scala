@@ -242,7 +242,7 @@ class SpecGateSpec extends Specification with SerialGroup {
           }
       // the probe saw production's logback (its file appender); after it, the tests' (the console only, the mark set)
       (failures must beEmpty) and (appendersInProd must contain("ASYNCFILE")) and
-        (rootAppenders === Seq("ASYNCSTDOUT")) and (TestLogging.configured must beTrue)
+        (TestLogging.rootAppenders === Seq("ASYNCSTDOUT")) and (TestLogging.configured must beTrue)
     }
 
     "report the spec's failure, the after-serial step's beside it, when both fail" in {
@@ -271,12 +271,12 @@ class SpecGateSpec extends Specification with SerialGroup {
     "put the tests' logging in place when it is made, before any spec runs" in {
       // logback as a reset leaves it (no appender, the mark gone), then a runner made (no spec run, no after-serial)
       LoggerFactory.getILoggerFactory.asInstanceOf[LoggerContext].reset()
-      val before = (TestLogging.configured, SpecGateProbes.rootAppenders)
+      val before = (TestLogging.configured, TestLogging.rootAppenders)
       val runner =
         new GatedSpecs2Framework(() => new SpecGate(1), () => ()).runner(Array(), Array(), getClass.getClassLoader)
       runner.done()
       (before must_== ((false, Nil))) and (TestLogging.configured must beTrue) and
-        (SpecGateProbes.rootAppenders must_== Seq("ASYNCSTDOUT"))
+        (TestLogging.rootAppenders must_== Seq("ASYNCSTDOUT"))
     }
   }
 

@@ -10,7 +10,7 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.{Application, Mode}
 import scalikejdbc.{LoadedColumns, SQLSyntaxSupport}
 import services.jobs.JobScheduler
-import testkit.SerialGroup
+import testkit.{SerialGroup, TestLogging}
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.Await
@@ -64,7 +64,7 @@ class MigrationOrderSpec extends Specification with SerialGroup {
       // the cache emptied and the app built inside the try: whatever fails, the finally's reregisterDefault reads the
       // column names again, else every later example of the fork meeting a mapper inside a session would be refused
       var app: Option[Application] = None
-      val (ordered, loadedAtStart) = try {
+      val (ordered, loadedAtStart, logging) = try {
         // ScalikeJDBC's cache of the column names emptied (this spec runs alone, the serial group): the app reads them
         SQLSyntaxSupport.clearAllLoadedColumns()
         app = Some(new GuiceApplicationBuilder()
@@ -91,6 +91,8 @@ class MigrationOrderSpec extends Specification with SerialGroup {
           ))
           .bindings(new Recording)
           .build())
+        // the app in Prod mode left the tests' logging as it was (the gate's restore after the spec would hide it)
+        val logging = (TestLogging.configured, TestLogging.rootAppenders)
         val loadedAtStart = LoadedColumns.tables()
         val seen = events.asScala.toList
         val migrated = seen.indexOf(s"end ${classOf[DatabaseMigrations].getName}")
@@ -105,14 +107,15 @@ class MigrationOrderSpec extends Specification with SerialGroup {
             val built = seen.indexOf(s"end ${c.getName}")
             (built must be_>=(0)) and (built must be_>(migrated))
           },
-          loadedAtStart)
+          loadedAtStart,
+          logging)
       } finally {
         // PlayDBApiAdapter empties the cache at the app's stop: reregisterDefault reads the column names again
         app.foreach(a => Await.result(a.stop(), 30.seconds))
         SharedTestDb.reregisterDefault()
       }
       ordered and (loadedAtStart must contain(allOf(mapperTables: _*))) and
-        (LoadedColumns.tables() must contain(allOf(mapperTables: _*)))
+        (LoadedColumns.tables() must contain(allOf(mapperTables: _*))) and (logging must_== ((true, Seq("ASYNCSTDOUT"))))
     }
 
     "have each of them depend on the migrations by its constructor" in {

@@ -980,7 +980,9 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   logback, `TestLogging`, is applied when the fork's runner is made, before any spec, and again after each spec of
   the group, by the JVM's gate, `GatedFramework.AfterSerial`, since an app of Play's own builder in `Mode.Prod` leaves production's
   `logback.xml` behind, its file appender included; `MigrationOrderSpec` builds its production-mode app on
-  `SharedDbApp.environment` for that reason), and its Play pool is its own (one idle connection), the shared one left
+  `SharedDbApp.environment` for that reason, and checks that the tests' logging is unchanged while its app runs; the
+  restore sees only a reset, which clears its mark: a serial spec that sets a logger's level or adds an appender
+  without a reset would leave that to the specs after it, a known limit, which no spec reaches today), and its Play pool is its own (one idle connection), the shared one left
   the default (§2.4); a setting of its whose effect is the JVM's or every row's (`SharedDbApp.jvmWide`: a started job
   scheduler, the round counts' or the legacy passwords' timer, the slow-statement threshold, `scalikejdbc.global.*`,
   the timing filter) is refused beside other specs (`SharedDbApp.requireAppScoped`; `SharedDbAppSpec` and
