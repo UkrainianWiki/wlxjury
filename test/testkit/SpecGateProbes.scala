@@ -1,7 +1,10 @@
 package testkit
 
 import org.specs2.mutable.Specification
+import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.{Configuration, Environment, Mode}
 
+import java.nio.file.{Files, Path}
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.jdk.CollectionConverters._
 
@@ -40,6 +43,28 @@ object SpecGateProbes {
   class SerialTwo extends Specification with SerialGroup {
     override protected def serialReason: String = "a probe of the gate"
     "the probe" >> record("SerialTwo")
+  }
+
+  @volatile var appendersInProd: Seq[String] = Nil
+
+  /** The root folder of the probe's production-mode app, where its file appender writes; the spec removes it. */
+  @volatile var prodHome: Option[Path] = None
+
+  /** A spec of the serial group that moves logback to production's config as Play's own builder does at an app's start
+    * in `Mode.Prod` (its logging step, `configureLoggerFactory`: `conf/logback.xml`, its FILE appender), and leaves it
+    * there; the appenders it saw then.
+    */
+  class ProdLogging extends Specification with SerialGroup {
+    override protected def serialReason: String = "a probe of the gate's logging"
+    "the probe" >> {
+      // production's file appender writes under the app's root (`application.home`): a folder of the probe's own
+      val home = Files.createTempDirectory("prod-logging")
+      prodHome = Some(home)
+      val _ = new GuiceApplicationBuilder().in(Environment.simple(home.toFile, Mode.Prod))
+        .configureLoggerFactory(Configuration.empty)
+      appendersInProd = TestLogging.rootAppenders
+      record("ProdLogging")
+    }
   }
 
   /** A spec on a shared base, outside the serial group. */

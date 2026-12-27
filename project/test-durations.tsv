@@ -325,6 +325,7 @@
 0.7	db.scalikejdbc.platform.MapperColumnsSpec
 0.0	db.scalikejdbc.platform.NestingGuardSpec
 0.0	db.scalikejdbc.platform.SchemaBaselineSpec
+3.0	db.scalikejdbc.platform.SharedDbAppSpec
 2.0	db.scalikejdbc.platform.SharedMessagesSpec
 0.1	db.scalikejdbc.platform.SqlLoggingSpec
 0.1	db.scalikejdbc.platform.SqlLoggingTemplateSpec

@@ -96,11 +96,15 @@ object PlayTestDb {
   /** An app of its own on [[SharedTestDb]]'s container, with `additionalConfig` and `overrides`; the
     * Wikimedia sources that `overrides` leave out refuse without a fake ([[SharedWikimedia.under]]).
     */
-  private[scalikejdbc] def build(additionalConfig: Map[String, String], overrides: Seq[GuiceableModule]): Application =
+  private[scalikejdbc] def build(additionalConfig: Map[String, String], overrides: Seq[GuiceableModule])
+      : Application = {
+    // a setting whose effect is the JVM's or every row's only when the spec runs alone (SharedDbApp.jvmWide)
+    SharedDbApp.requireAppScoped(additionalConfig)
     SharedDbApp.builder()
       .configure(additionalConfig)
       .overrides(SharedMessages.overrides(additionalConfig.keys, SharedWikimedia.under(overrides)): _*)
       .build()
+  }
 
   /** Stops an app of [[build]]. */
   private[scalikejdbc] def stop(app: Application): Unit =

@@ -1,14 +1,29 @@
 package testkit
 
+import ch.qos.logback.classic.LoggerContext
+import org.slf4j.LoggerFactory
 import org.specs2.execute.Skipped
 import org.specs2.mutable.Specification
-import sbt.testing.{Event, EventHandler, Logger, Selector, Status, SubclassFingerprint, SuiteSelector, TaskDef}
+import sbt.testing.{
+  Event,
+  EventHandler,
+  Fingerprint,
+  Logger,
+  Runner,
+  Selector,
+  Status,
+  SubclassFingerprint,
+  SuiteSelector,
+  Task,
+  TaskDef
+}
 import testkit.SpecGateProbes.Ran
 
+import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, CyclicBarrier, TimeUnit}
 import scala.jdk.CollectionConverters._
-import scala.util.Try
+import scala.util.{Try, Using}
 
 /** The specs in flight and the serial group's gate ([[SpecGate]], testing practices §2.7): the gate's own rules, then
   * specs run through specs2's runner and [[GatedSpecs2Framework]] in flight at once, on threads of this spec's own
@@ -145,10 +160,15 @@ class SpecGateSpec extends Specification with SerialGroup {
   /** Runs the probes through specs2's runner and the gated framework at once, each on a thread of its own, with a
     * gate of `inFlight` slots; their examples' runs, and each probe's failures.
     */
-  private def runProbes(inFlight: Int, probes: Class[_]*): (Seq[Ran], Seq[String]) = {
+  private def runProbes(inFlight: Int, probes: Class[_]*): (Seq[Ran], Seq[String]) =
+    runProbesWith(new GatedSpecs2Framework(_), inFlight, probes: _*)
+
+  /** [[runProbes]] through the framework `frameworkOf` makes for the probes' gate. */
+  private def runProbesWith(frameworkOf: (() => SpecGate) => GatedSpecs2Framework, inFlight: Int, probes: Class[_]*)
+      : (Seq[Ran], Seq[String]) = {
     SpecGateProbes.forget()
     val gate = new SpecGate(inFlight)
-    val framework = new GatedSpecs2Framework(() => gate)
+    val framework = frameworkOf(() => gate)
     val fingerprint = framework.fingerprints().collectFirst {
       case f: SubclassFingerprint if !f.isModule => f
     }.getOrElse(throw new AssertionError("specs2 has no fingerprint for a class"))
@@ -172,6 +192,13 @@ class SpecGateSpec extends Specification with SerialGroup {
     (SpecGateProbes.runs, failures.asScala.toSeq ++ errors.map(_.toString))
   }
 
+  /** A fingerprint for a task def that no framework reads (a runner of the spec's own). */
+  private val AnyFingerprint: Fingerprint = new SubclassFingerprint {
+    def isModule: Boolean = false
+    def superclassName(): String = classOf[Specification].getName
+    def requireNoArgConstructor(): Boolean = true
+  }
+
   private def overlapping(runs: Seq[Ran]): Seq[(String, String)] =
     runs.combinations(2).collect { case Seq(a, b) if a.overlaps(b) => (a.spec, b.spec) }.toSeq
 
@@ -193,6 +220,63 @@ class SpecGateSpec extends Specification with SerialGroup {
       val (runs, failures) = runProbes(4, classOf[SerialOne], classOf[OnBase], classOf[OnBaseToo])
       val withSerial = overlapping(runs).filter { case (a, b) => a == "SerialOne" || b == "SerialOne" }
       (failures must beEmpty) and (runs.size must_== 3) and (withSerial must beEmpty)
+    }
+  }
+
+  "after a spec of the serial group, the gated framework" should {
+    import SpecGateProbes._
+
+    "do its after-serial step once for each serial spec, while the spec still holds the gate alone" in {
+      val alone = new ConcurrentLinkedQueue[Boolean]
+      val (runs, failures) = runProbesWith(g => new GatedSpecs2Framework(g, () => { val _ = alone.add(g().heldAlone) }),
+        4, classOf[SerialOne], classOf[OnBase], classOf[OnBaseToo])
+      (failures must beEmpty) and (runs.size must_== 3) and (alone.asScala.toSeq must_== Seq(true))
+    }
+
+    "put the tests' logging back after one that moved logback to production's config (Mode.Prod)" in {
+      val (_, failures) =
+        try runProbes(1, classOf[ProdLogging])
+        finally prodHome.foreach { home =>
+            // the after-serial step's reset has closed the file appender by then
+            Using.resource(Files.walk(home))(_.iterator().asScala.toSeq.reverse.foreach(p => Files.deleteIfExists(p)))
+          }
+      // the probe saw production's logback (its file appender); after it, the tests' (the console only, the mark set)
+      (failures must beEmpty) and (appendersInProd must contain("ASYNCFILE")) and
+        (TestLogging.rootAppenders === Seq("ASYNCSTDOUT")) and (TestLogging.configured must beTrue)
+    }
+
+    "report the spec's failure, the after-serial step's beside it, when both fail" in {
+      val spec = new IllegalStateException("the spec")
+      val step = new IllegalStateException("the after-serial step")
+      val failing: Task = new Task {
+        def tags(): Array[String] = Array()
+        def taskDef(): TaskDef = new TaskDef(classOf[SerialOne].getName, AnyFingerprint, true, Array(new SuiteSelector))
+        def execute(handler: EventHandler, loggers: Array[Logger]): Array[Task] = throw spec
+      }
+      val delegate: Runner = new Runner {
+        def tasks(taskDefs: Array[TaskDef]): Array[Task] = Array(failing)
+        def done(): String = ""
+        def remoteArgs(): Array[String] = Array()
+        def args(): Array[String] = Array()
+      }
+      val gate = new SpecGate(1)
+      val runner = new GatedFramework.GatedRunner(delegate, getClass.getClassLoader, () => gate, () => throw step)
+      val thrown = Try(runner.tasks(Array(failing.taskDef())).head.execute((_: Event) => (), Array())).failed.toOption
+      (thrown must beSome(beTheSameAs[Throwable](spec))) and (spec.getSuppressed.toSeq must_== Seq(step)) and
+        (gate.heldAlone must beFalse)
+    }
+  }
+
+  "the gated framework's runner" should {
+    "put the tests' logging in place when it is made, before any spec runs" in {
+      // logback as a reset leaves it (no appender, the mark gone), then a runner made (no spec run, no after-serial)
+      LoggerFactory.getILoggerFactory.asInstanceOf[LoggerContext].reset()
+      val before = (TestLogging.configured, TestLogging.rootAppenders)
+      val runner =
+        new GatedSpecs2Framework(() => new SpecGate(1), () => ()).runner(Array(), Array(), getClass.getClassLoader)
+      runner.done()
+      (before must_== ((false, Nil))) and (TestLogging.configured must beTrue) and
+        (TestLogging.rootAppenders must_== Seq("ASYNCSTDOUT"))
     }
   }
 

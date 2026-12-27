@@ -926,8 +926,8 @@ neither read each other's lines nor undo each other's levels:
   own level again once the last one ends; captures nest and overlap. The filter sees SLF4J's classic calls (the app
   makes no other); SLF4J 2's fluent calls (`atDebug().log(…)`) go to the appenders past it, so a capture misses
   them. The filter is put back when logback is reset, so an app built inside a block keeps the capture's lines (an app
-  of its own is serial anyway, §2.7). The block waits for the work it starts (a result's body, a job) before it
-  returns.
+  on `SharedDbApp` doesn't reset it, and one of Play's own builder is serial, §2.7). The block waits for the work it
+  starts (a result's body, a job) before it returns.
 - **Statements:** a spec that counts the statements a block runs takes them with `testkit.Statements.onThread`, the
   statements ScalikeJDBC completes on the block's own thread (its JVM-wide listener, set once ahead of the one it
   finds and again if a spec or an app replaced it, each statement counted once): for work on that thread. A spec that
@@ -980,9 +980,25 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   as root only when the JVM runs one spec at a time, and beside others the fixture's rows, §2.1b: the base is one of
   the guard's shared bases, and its specs carry the marker only for a reason of their own);
 - **the JVM's shared state:** a spec that swaps the default pool (`SharedTestDb.reregisterDefault`,
-  `ConnectionPool.singleton`) or builds or stops a Play app of its own (`running(app)`, a `GuiceApplicationBuilder`,
-  `testDbAppWith`, `testDbApp` with a config map, `OwnDbApp`, `ProductionFilters.withApp` / `OwnApp`): an app's
-  start reconfigures logging and its stop may take the pool with it;
+  `ConnectionPool.singleton`) or builds or stops a Play app of its own with Play's builder (a
+  `GuiceApplicationBuilder`, or the `GuiceApplicationLoader`), `running(app)`, `Play.start` / `Play.stop`, specs2's
+  `WithApplication`, `WithServer` or `WithBrowser`, a `TestServer` or an app's `stop`: Play's builder resets logback at the
+  app's start (`LoggerConfigurator`), its production module list registers a pool of its own as the default, and
+  `running` and the test server start and stop Play's global app (a port too). An app of its own on `SharedDbApp`
+  (`testDbAppWith`, `testDbApp` with a config map, `OwnDbApp`, `ProductionFilters.withApp` / `withAppWith` /
+  `OwnApp`) does neither: its environment's class loader hides Play's logging configurator (the tests' configuration of
+  logback, `TestLogging`, is applied when the fork's runner is made, before any spec, and again after each spec of
+  the group, by the JVM's gate, `GatedFramework.AfterSerial`, since an app of Play's own builder in `Mode.Prod` leaves production's
+  `logback.xml` behind, its file appender included; `MigrationOrderSpec` builds its production-mode app on
+  `SharedDbApp.environment` for that reason, and checks that the tests' logging is unchanged while its app runs; the
+  restore sees only a reset, which clears its mark: a serial spec that sets a logger's level or adds an appender
+  without a reset would leave that to the specs after it, a known limit, which no spec reaches today), and its Play pool is its own (one idle connection), the shared one left
+  the default (§2.4); a setting of its whose effect is the JVM's or every row's (`SharedDbApp.jvmWide`: a started job
+  scheduler, the round counts' or the legacy passwords' timer, the slow-statement threshold, `scalikejdbc.global.*`,
+  the timing filter) is refused beside other specs (`SharedDbApp.requireAppScoped`; `SharedDbAppSpec` and
+  `SharedMessagesSpec` hold both). It is still a facility of the group, under a label of its own, but for the specs
+  `SerialGroupSpec.Beside` lists with it, `ThemeSwitchSpec` and `SharedMessagesSpec` (the plan's `own-app-spike`, a
+  spike for the maintainer's decision, 2026-12-27);
 - **every thread's log lines or statements:** a capture of every thread (`LogCapture.everyThread`) and ScalikeJDBC's
   JVM-wide settings set by the spec (`GlobalSettings`: its statement listener, a count of a request's statements on
   the app's threads; its logging): another spec's lines or statements would be its too. The scoped captures,
@@ -1047,8 +1063,7 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   (`SharedTestDb.resetCaches`): beside one, a write that no longer invalidates could pass; and the two caches' own
   specs, `RegionCountCacheSpec` and `RoundImageCountsSpec`, which empty them, count their loads of fixed keys and set
   `RegionCountCache`'s clock: another spec's example start empties the cache between two of their reads, a hit then
-  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `SpecGateSpec`, which
-  checks that it, a spec of the group, holds the JVM's gate alone; and `ExamplesAtOnceRunSpec`, whose two examples
+  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `ExamplesAtOnceRunSpec`, whose two examples
   meet at a barrier: they need two of specs2's threads at once, which other specs' examples in flight could hold
   past its 10 s wait. (`JobFollowUpSpec`, whose follow-ups read
   every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
@@ -1133,7 +1148,10 @@ an object or a class made, the shared app and DDL text without a database not fl
 database not flagged, and flagged on a database base, beside a call into a shared fixture and beside an app
 service whose code reaches the database two calls in, the capture by values not flagged and every thread's
 flagged, and the reason's checks; and `OwnRowThreads` a probe each way: a probe's threads or another request on a
-database base allowed when it is listed and flagged when it isn't, and a listed probe's cleanup still flagged.
+database base allowed when it is listed and flagged when it isn't, and a listed probe's cleanup still flagged; and
+`Beside`'s app on the shared database a probe each way: a probe's `testDbApp` with a config or `testDbAppWith` allowed
+when it is listed with it and flagged when it isn't, and Play's own builder and a served app (`TestServer`) flagged
+when listed with it.
 *Its cost* (`serial-guard-cost`, 2026-12-24): a read keeps one copy of each name and reference (`ClassRefs.Pool`;
 a call of `List.apply` is one object however many methods make it) and each class's methods and each method's
 references in arrays; each method's next steps and its hits are found once for all the specs, so the walk from each

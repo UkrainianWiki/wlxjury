@@ -19,11 +19,16 @@ import scala.util.Try
   * every spec of the framework, the munit suites and the specs outside the shared bases included, without a line in
   * them.
   */
-abstract class GatedFramework(delegate: Framework, gate: () => SpecGate) extends Framework {
+abstract class GatedFramework(delegate: Framework, gate: () => SpecGate, afterSerial: () => Unit) extends Framework {
   override def name(): String = delegate.name()
   override def fingerprints(): Array[Fingerprint] = delegate.fingerprints()
-  override def runner(args: Array[String], remoteArgs: Array[String], testClassLoader: ClassLoader): Runner =
-    new GatedFramework.GatedRunner(delegate.runner(args, remoteArgs, testClassLoader), testClassLoader, gate)
+  override def runner(args: Array[String], remoteArgs: Array[String], testClassLoader: ClassLoader): Runner = {
+    // the tests' logging in place before any spec runs: else the first app on SharedDbApp would configure it (a reset
+    // of logback) beside the specs in flight
+    TestLogging.restore()
+    new GatedFramework.GatedRunner(delegate.runner(args, remoteArgs, testClassLoader), testClassLoader, gate,
+      afterSerial)
+  }
 }
 
 object GatedFramework {
@@ -38,7 +43,14 @@ object GatedFramework {
       .map(marker.isAssignableFrom).getOrElse(true)
   }
 
-  final class GatedRunner(delegate: Runner, loader: ClassLoader, gate: () => SpecGate) extends Runner {
+  /** What the gate does after each spec of the serial group, while that spec still holds it alone: the tests' logging
+    * put back ([[TestLogging.restore]]), which an app on Play's own environment may have changed (a reset, or
+    * production's `logback.xml` in `Mode.Prod`), before the specs after it run beside one another.
+    */
+  val AfterSerial: () => Unit = () => TestLogging.restore()
+
+  final class GatedRunner(delegate: Runner, loader: ClassLoader, gate: () => SpecGate, afterSerial: () => Unit)
+      extends Runner {
     override def tasks(taskDefs: Array[TaskDef]): Array[Task] = delegate.tasks(taskDefs).map(gated)
     override def done(): String = delegate.done()
     override def remoteArgs(): Array[String] = delegate.remoteArgs()
@@ -51,15 +63,27 @@ object GatedFramework {
       override def taskDef(): TaskDef = task.taskDef()
       override def execute(handler: EventHandler, loggers: Array[Logger]): Array[Task] = {
         val serial = isSerial(task.taskDef().fullyQualifiedName(), loader)
-        gate().run(serial)(task.execute(handler, loggers)).map(gated)
+        gate().run(serial) {
+          val tasks =
+            try task.execute(handler, loggers)
+            catch {
+              case failed: Throwable =>
+                // the spec's failure is the one reported, the after-serial step's beside it
+                if (serial) Try(afterSerial()).failed.foreach(failed.addSuppressed)
+                throw failed
+            }
+          if (serial) afterSerial()
+          tasks
+        }.map(gated)
       }
     }
   }
 }
 
 /** specs2's framework, each spec through the JVM's [[SpecGate]] ([[GatedFramework]]). */
-final class GatedSpecs2Framework(gate: () => SpecGate)
-    extends GatedFramework(new Specs2Framework, gate) {
+final class GatedSpecs2Framework(gate: () => SpecGate, afterSerial: () => Unit)
+    extends GatedFramework(new Specs2Framework, gate, afterSerial) {
+  def this(gate: () => SpecGate) = this(gate, GatedFramework.AfterSerial)
   def this() = this(() => SpecGate.jvm)
 }
 
@@ -67,6 +91,7 @@ final class GatedSpecs2Framework(gate: () => SpecGate)
   * framework's specs as a block, one framework after another, so the munit suites never run beside the specs2 ones;
   * among themselves they take the gate as the specs2 specs do.
   */
-final class GatedMunitFramework(gate: () => SpecGate) extends GatedFramework(new MunitFramework, gate) {
+final class GatedMunitFramework(gate: () => SpecGate)
+    extends GatedFramework(new MunitFramework, gate, GatedFramework.AfterSerial) {
   def this() = this(() => SpecGate.jvm)
 }
