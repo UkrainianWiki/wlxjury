@@ -324,7 +324,9 @@ token of the **read-only, from the server only** scope, plus the app log for den
 
 - `wlxjury-diag recent [--since 24h]`: the contests with activity in the window (jobs and round
   status changes from `GET /api/diagnostics/recent`, root only; denial counts per contest from
-  `/var/log/wlxjury/application.log*`, gzip included), the worst first.
+  `/var/log/wlxjury/application.log*`, gzip included: the `authorization_denied` and
+  `round_access_refused` lines by their own contest field, never by a quoted value such as a path,
+  which a request fills), the worst first.
 - `wlxjury-diag contest 466 [--verbose] [--names]`: the contest's health report
   (`GET /api/contests/466/health`), warnings and failures first; `--verbose` every check, round
   and import, `--names` who started each import.
