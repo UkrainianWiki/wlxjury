@@ -1434,6 +1434,16 @@ one lazy value; and the request helpers of `VoteRatingGuardFixture` and `NavbarM
 split (the longest, `RoundsJobManageSpec`, has three examples). One fork, from the reports' end times: 52–109 s
 `-- sequential` → 40–62 s at once in five alternated pairs (a loaded host).
 
+**Converted** (`auth-specs-scoped`, the rest of `small-sweep`, the test plan of 2026-12-23, §2; #652): the two audit
+specs of the default `controllers` package, `CoiAuthorizationSpec` (16 examples) and `MutationAuthorizationSpec` (50),
+on `ScopedAppDbSpec`. Their rows, reads and log captures were the example's own already. What changed: the four
+distribution jobs `MutationAuthorizationSpec` queues named round 1 as their subject (a Cancel wrote round 1's settings
+log), and now each names a stopped round of the job's contest; its five large-view votes go through the spec's `call`,
+which the held-connection check sees, in place of `Helpers.call`, with the same requests; and `CoiAuthorizationSpec`'s
+reads of a round's conflicts jobs name the subject type. Every refusal case and "nothing written" check is unchanged
+(104 refusal assertions before and after). One fork, from the reports' end times: 9–13 s `-- sequential` → 5–6 s at
+once in three alternated pairs.
+
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
 voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,
