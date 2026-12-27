@@ -858,7 +858,7 @@ empty Wikimedia.
   own app; one that needs another config key for several examples shares one app among them
   (`db.scalikejdbc.OwnDbApp`, stopped in `afterAll`) and takes its fakes with `SharedWikimedia.faking(fakes) { … }`
   in the body; `ProductionFilters`' shared app takes them with `withSharedAppFaking(fakes)`. These specs are
-  serial (§2.7) for their app; the keys are the same.
+  serial (§2.7) for their app, but for an app on `SharedDbApp` that §2.7's `Beside` lists; the keys are the same.
 - **Any fake:** `Fakes.commons` takes any `CommonsSource`: a spec's subclass of `FakeCommonsSource`
   with state of its own (`FlakyCommons`' `down`, `RoundUploadDatesSpec`'s answers) works as it did on
   an app of its own, owning what its base class knows. A spec's `DistributeImages` that overrides only
