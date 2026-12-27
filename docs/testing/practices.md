@@ -790,9 +790,14 @@ adds `Content-Length` and the body's `Content-Type`, and sends the body to the a
 `runChecked(action)(request)` for `action(request).run()` (no body, or `runChecked(action)(request, Some(body))`) and
 `applyChecked(action)(request)` for `action(request)` (the body as it is, not parsed), which apply it exactly as
 before, after the check. An action applied directly (`controller.status(id).apply(request).run()`, `action(request)`)
-in a class on `ScopedAppDbSpec` is a compile error (enforced: the wart `warts.NoDirectActionCall`, with
-`NoDirectActionCallSpec`; `Action.apply()` and classes on other bases, the view specs and `AppDbSpec`, are left
-alone). The check runs only on the converted base: the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
+in a class or object on `ScopedAppDbSpec`, or in a trait whose self-type is or extends it, is a compile error
+(enforced: the wart `warts.NoDirectActionCall`, with `NoDirectActionCallSpec`). Left alone: `Action.apply()`; specs
+on other bases, the view specs and `AppDbSpec`, also one nested in a checked spec. Not checked: a helper trait whose
+self-type is only `AppDbSpecBase` (`RoundEditRequests`, `ApiRequests`, `LoginControllers`) or that has none
+(`AccountTestSupport`), since it is mixed into specs of both bases and `runChecked` is the converted base's (none of
+them applies an action directly; their requests go through the spec's `route`); a helper object outside the spec;
+and an action passed on as a function, an alias (`val f: RequestHeader => Accumulator[ByteString, Result] = action`)
+or `requests.map(action)`. The check runs only on the converted base: the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
 ids start at 1,000,000, §2.1a) or on rows another spec left or didn't: the rows of the examples before it stay (§2.1a), so it reads its own. A

@@ -82,7 +82,7 @@ class NoDirectActionCallSpec extends Specification {
   }
 
   "NoDirectActionCall" should {
-    "flag an action applied to a request in a class on ScopedAppDbSpec, written so or by its apply" in {
+    "flag an action applied to a request in a class, object or self-typed trait on ScopedAppDbSpec" in {
       check("""package app
               |import play.api.mvc._
               |class ScopedSpec(action: Action[String], essential: EssentialAction, rh: RequestHeader,
@@ -95,6 +95,24 @@ class NoDirectActionCallSpec extends Specification {
               |  object Nested { val again = essential(rh) } // flagged
               |  class Helper { def send = essential(rh) } // flagged
               |}
+              |object ScopedObject extends testkit.ScopedAppDbSpec {
+              |  val rh: RequestHeader = null
+              |  val essential: EssentialAction = null
+              |  val applied = essential(rh).run() // flagged
+              |}
+              |class Controller {
+              |  def m(n: Int): Action[String] = null
+              |  def e(n: Int): EssentialAction = null
+              |}
+              |class Returned(c: Controller, rh: RequestHeader, req: Request[String]) extends testkit.ScopedAppDbSpec {
+              |  def own(n: Int): EssentialAction = null
+              |  val run = c.e(1)(rh).run() // flagged
+              |  val withBody = c.m(1)(req) // flagged
+              |  val ownAction = own(2)(rh).run() // flagged
+              |}
+              |trait ScopedRequests { this: testkit.ScopedAppDbSpec =>
+              |  def send(a: EssentialAction, rh: RequestHeader) = a(rh).run() // flagged
+              |}
               |abstract class Middle extends testkit.ScopedAppDbSpec
               |class Deeper(action: EssentialAction, rh: RequestHeader) extends Middle {
               |  val applied = action(rh) // flagged
@@ -102,7 +120,7 @@ class NoDirectActionCallSpec extends Specification {
               |""".stripMargin)
     }
 
-    "leave the checked path, call, Action.apply(), other bases, also nested, and a suppressed definition and class" in {
+    "leave the checked path, call, Action.apply(), other bases (also nested), functions, suppressions" in {
       check("""package app
               |import play.api.mvc._
               |class ScopedSpec(action: Action[String], rh: RequestHeader) extends testkit.ScopedAppDbSpec {
@@ -126,7 +144,20 @@ class NoDirectActionCallSpec extends Specification {
               |  class NestedSerial extends testkit.AppDbSpec {
               |    val applied = action(rh).run()
               |  }
+              |  object NestedSerialObject extends testkit.AppDbSpec {
+              |    val applied = action(rh).run()
+              |  }
               |  val afterIt = action(rh).run() // flagged
+              |}
+              |// mixed into specs of both bases: not checked (testing practices §2.4a)
+              |trait SharedRequests { this: testkit.AppDbSpecBase =>
+              |  def send(a: EssentialAction, rh: RequestHeader) = a(rh).run()
+              |}
+              |// an action passed on as a function: not seen
+              |class Passed(action: EssentialAction, rh: RequestHeader) extends testkit.ScopedAppDbSpec {
+              |  val f: RequestHeader => Accumulator = action
+              |  val aliased = f(rh).run()
+              |  val mapped = Seq(rh).map(action)
               |}
               |object Helper {
               |  def apply(action: EssentialAction, rh: RequestHeader) = action(rh).run()
