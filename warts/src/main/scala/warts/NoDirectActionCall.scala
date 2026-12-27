@@ -7,10 +7,10 @@ import org.wartremover.{WartTraverser, WartUniverse}
   * spec's `route` and `call` refuse a request sent while the example's thread holds a connection of the shared pool,
   * and a direct apply passes by them: the spec sends through its `call`, or, where the request must keep its shape (no
   * `Content-Length`, no body's `Content-Type`, the body not sent), through its `runChecked` (`action(request).run()`)
-  * or `applyChecked` (`action(request)`), which run the same check and then apply the action as before. It reads the compiler's symbols: the enclosing class's base classes, and the
-  * receiver's type and the argument's. Left alone: `Action.apply()` (the action itself, as the routes call it), a class
-  * on another base (a view spec, `AppDbSpec`), and a definition that suppresses the wart,
-  * `@SuppressWarnings(Array("warts.NoDirectActionCall"))`, with its reason.
+  * or `applyChecked` (`action(request)`), which run the same check and then apply the action as before. It reads the
+  * compiler's symbols: the enclosing class's base classes, and the receiver's type and the argument's. Left alone:
+  * `Action.apply()` (the action itself, as the routes call it), a class on another base (a view spec, `AppDbSpec`),
+  * and a definition that suppresses the wart, `@SuppressWarnings(Array("warts.NoDirectActionCall"))`, with its reason.
   */
 object NoDirectActionCall extends WartTraverser {
 
