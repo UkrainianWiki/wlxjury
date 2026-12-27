@@ -230,7 +230,107 @@ account: filtered by a word of the example's own, the unfiltered totals to a sma
 | the write check scoped to the fixture's rows. **Done 2026-12-26 in #639:** each spec names its fixture's roots (`fixtureRows`), `testkit.FixtureRows` reads 37 of the 40 tables by their keys; beside other specs the check reads the fixture's rows only and a build again deletes only them; one spec at a time (CI) the check stays the whole server's and the build fails on a row its roots miss (`WriteCheckScopeSpec`: 9 writes seen by both, 11 by the whole check alone). Out of the group: `RoundMenuParitySpec`, `RoundActionsPagesReadSpec`, `RoundsFilterReadSpec`, `RoundRulesPageReadSpec`, `RoundQuorumAuthorizationReadSpec`, `CutPickerFormReadSpec`, `NavbarMenusReadSpec`, `VoteRatingGuardReadSpec`, `AuthorsReadSpec` (40.2 s of the file) and `ReadOnlyFixtureBaseSpec`; in it, for a facility of their own, `GraphQLApiReadSpec` and `RoundSourcePreviewReadSpec` (every thread's lines), `GraphQLRoundsReadSpec` (every thread's lines, ScalikeJDBC's listener) and `RoundFrameReadSpec` (ScalikeJDBC's listener), 8.5 s, which keep the cleanup before each build and the whole check | `write-check-scope` | up to 48.7 | a decision first (§6), then a spike: whether a write outside the fixture's rows is still caught |
 | threads on the example's rows allowed by a listed reason; absence checks beside others. **Done 2026-12-25 in #621:** `SerialGroupSpec.OwnRowThreads` (each spec with what its threads do and why they wait on no other spec's rows; threads and another request only; a probe each way, a listed probe's cleanup still flagged) and the nine specs out: `RoundCountsVoteSpec` recounting its own round, `ImageProxyFileCheckSpec` and `CommonsFileCheckSpec` naming their files per example (the former's cleanup before each example dropped); `LogCapture.byValues` (every thread's lines given only by the example's own values they name, not a guard hit) for the seven specs' absence checks, their positive ones by `ids`, a password and token names made unique; `ApiSpec`'s refused-token example unchanged in the serial `ApiRefusedTokenLogSpec`; each absence check failed by a mutation logging its value in a line with no id; the group 143 → 128 specs (18.1 s of the file out, 0.3 s in); the 17 specs in one fork at 4 in flight 47–54 s → 20–29 s; their packages twice at 4 in flight, 1958 examples passing | `threads-allow`, `absent-lines` | 11.6 + 4.6 | the guard's new list and its self-tests (a probe each way), as `Beside` |
 | the DDL examples apart. **Done 2026-12-26 in #631:** the examples that run DDL, move a row every spec reads, take the JVM's password-hasher turns or capture every thread's lines unchanged in small serial specs (`LegacyPasswordRetirementSpec`, `PasswordHasherBusySpec`, `PasswordWritePathsSpec`, `GraphQLRootContestsSpec`, `GraphQLTimeoutSpec`, `SessionUpgradeWindowSpec`, `ApiTokenUnknownScopeSpec`, `TxRunnerQuietLogSpec`); `PasswordStorageSpec`, `GraphQLApiSpec`, `SessionsSpec`, `ApiTokenScopeSpec` and `SqlLoggingTemplateSpec` out of the group, their denial and account lines read by `byValues` (a `ref=`, the token) and `ids`, each proved by mutation; `VoteGalleryIndexSpec` and `TxRunnerSpec` beside it (`SerialGroupSpec.Beside`); `RoleAssignmentSpec` (whole-table `state()` in 12 examples) and `NewAccountProductionSchemaSpec` stay; 14.9 s of the file → 10.2 s in the group, 4.8 s out, less than estimated: `PasswordHasherBusySpec`'s three waits for a turn (about 2 s each) stay | `ddl-split` | about 10 | the moved examples unchanged |
-| can a test app start without resetting logback or taking the pool? | `own-app-spike` | up to 35 | a measurement only, with a decision |
+| can a test app start without resetting logback or taking the pool? **Spike 2026-12-27 in #NNN** (the subsection below): yes, on `SharedDbApp`: its apps run in an environment without Play's logging configurator (logback configured once in the JVM), their pool was already their own, and a setting that reaches past the app (`SharedDbApp.jvmWide`) is refused beside other specs; the guard's own-app facility split, an app on `SharedDbApp` listed spec by spec in `Beside`; `ThemeSwitchSpec` and `SharedMessagesSpec` out of the group, `SharedDbAppSpec` (serial) the evidence; ten specs have only the app (12.3 s of the file), the ten moved together 14–24 s → 6–11 s in one fork | `own-app-spike` | up to 35; 12.3 by this step | a measurement only, with a decision |
+
+### The spike: test apps beside other specs (`own-app-spike`, 2026-12-27)
+
+**What an app's start and stop change of the JVM's** (read in Play 3.0.12's `play`, `play-guice`, `play-logback`,
+`play-jdbc` and `play-test` sources and in the app's start-up code):
+
+- **logback, at every start:** `GuiceApplicationBuilder.applicationModule` calls `configureLoggerFactory`, which
+  finds Play's `LoggerConfigurator` through play-logback's `logger-configurator.properties` on the environment's class
+  loader; `LogbackLoggerConfigurator.configure` runs `LoggerContext.reset()` (every logger's level, appender and turbo
+  filter) and loads `logback-test.xml` again. The stop leaves logback alone (only the dev and production loaders shut
+  it down). `LogCapture` puts its filter back on a reset, but a line logged by a spec beside it between the reset and
+  the filter's return is lost to its capture, and a level a spec beside it set would be gone.
+- **the pool:** not taken. `SharedDbApp` (#428) disables `PlayDBApiAdapterModule`, so an app of its own registers no
+  pool and its stop closes only its own Play pool (`DBApi`, HikariCP) and deregisters only its own proxy driver;
+  `SharedTestDb.reregisterDefault()` after it is a no-op and ScalikeJDBC's column cache stays full. The pool is taken
+  only by apps of Play's builder with production's modules (`ConnectionPoolConfigSpec`, `MigrationOrderSpec`,
+  `UserPasswordSpec`, `AllowedHostsSpec`, the Docker and Gatling specs), all in the group for a swap of the pool too.
+- **the rest of the start:** the same values as the shared app's, so nothing another spec sees: `SqlLogging.install`
+  (the JVM's slow-statement threshold and ScalikeJDBC's two logging flags), `SharedDbSettings`
+  (`scalikejdbc.global.*`), `AnonymousBots.seed`, `KOATUU.load`; Flyway's `migrate` with nothing pending (its named
+  lock, for that moment), the migrations' `information_schema` reads, `MapperColumns.loadAtStart` (nothing to read);
+  the scheduler inline, the round counts manual, the legacy passwords' timer off, the Commons check anonymous. Not so
+  with a setting of the app's own: `jobs.mode` background (a scheduler whose poll claims every queued job),
+  `roundCounts.mode` background (every round recounted), `wlxjury.legacyPasswords.retire` (every account),
+  `wlxjury.sql.slowStatementMillis` and `scalikejdbc.global.*` (the JVM's), and `modules.RequestTimingFilter` in
+  `play.filters.enabled` (it wraps ScalikeJDBC's JVM-wide statement listener and, at its stop, puts back the one it
+  found, dropping a wrapper set meanwhile, `Statements.onThread`'s). Two of the 23 pass one: `RoundJurorsOwnAppSpec`
+  and `RoundFilesDisqualifiedJobSpec` (`jobs.mode` background).
+- **`running(app)` and `TestServer`:** `Play.start` makes the app Play's global one if there is none, and the server
+  takes a port; not tried.
+
+**What was built** (#NNN, a prototype): `SharedDbApp`'s apps (the shared ones, `testDbAppWith`, `testDbApp` with a
+config, `OwnDbApp`, `ProductionFilters`' apps) run in an `Environment` whose class loader doesn't find
+`logger-configurator.properties`, so Play takes the JVM's logger factory as it is; Play's configuration of logback is
+applied once in the JVM, before the first of them (one reset in the JVM, where each app's start made one).
+`SharedDbApp.jvmWide` names the settings above and
+`SharedDbApp.requireAppScoped` refuses an app with one while a spec outside the group holds the JVM's gate shared
+(`PlayTestDb.build`, `ProductionFilters.build`). `SerialGroupSpec`'s own-app facility is split: Play's builder,
+`running(app)`, a `TestServer` and an app's `stop` stay "builds or stops a Play app of its own"; an app on
+`SharedDbApp` gets a label of its own, still a facility of the group but for a spec `Beside` lists with it (probes
+each way: `testDbApp` with a config and `testDbAppWith` allowed when listed, flagged when not; Play's builder and a
+served app flagged when listed). `ThemeSwitchSpec` (one example's app, `play.http.session.secure`) and
+`SharedMessagesSpec` (apps of their own that read their bindings, no row) left the group so.
+
+**Evidence.** `SharedDbAppSpec` (serial: it counts the JVM's resets): four apps built and stopped
+(`testDbAppWith`, `testDbApp` with a config, `OwnDbApp`, `ProductionFilters.withAppWith`) reset logback 0 times, and
+the same builder in Play's own environment at least once (the control); the default pool is the same object, open,
+and ScalikeJDBC's three listeners the same after two apps; an app with a JVM-wide setting is built when the spec
+runs alone. `SharedMessagesSpec`: refused beside other specs through both builders; `jvmWide`'s keys and values.
+Mutations, each run and reverted, each failing exactly its example and nothing else:
+
+| Mutation | Fails |
+|---|---|
+| `SharedDbApp.builder` in Play's default environment | `SharedDbAppSpec` "leave logback as it is …" (4 resets, one per app) |
+| `PlayTestDb.build` without `requireAppScoped` | `SharedMessagesSpec` "be refused by testDbApp …" |
+| `ProductionFilters.build` without `requireAppScoped` | `SharedMessagesSpec` "be refused by ProductionFilters.withAppWith …" |
+| `ThemeSwitchSpec` out of `Beside` | `SerialGroupSpec` "hold every spec that reaches a facility …", naming it and its `testDbApp` with a config |
+
+**What it frees.** The scan's facilities for the specs with an app of their own (the guard's own view, dumped
+once): ten have nothing else, 12.3 s of the file: `CriteriaOffSpec` 2.8, `ThemeSwitchSpec` 2.2, `SharedMessagesSpec`
+2.0, `GalleryRegionsSpec` 1.7, `ThumbSwitchBackPagesSpec` 0.9, `StyleSpec` 0.8, `ImageProxyControllerSpec` 0.6,
+`OAuthRouterSpec` 0.6, `DeletedFilePagesSpec` 0.4, `RoundEditPageOwnAppSpec` 0.3 (two not in the inventory's 23,
+which a later refresh of the file added; `CriteriaOffSpec`'s and `GalleryRegionsSpec`'s reasons still name a cleanup
+the scan no longer finds). The rest keep a reason of their own: a cleanup in an example or a fixture
+(`ContestFilesPageSpec`, `GalleryOrderSpec`, `AverageRulePagesSpec`, `AccountReviewFixesSpec`, `FormColumnLengthSpec`,
+`GraphQLTimeoutSpec`, `SharedWikimediaSpec`), a cleanup before each example (`RoundSourceCheckSpec`,
+`ContestsFilterSpec`, `ImportSourceCheckSpec`, `PageCsrfTokenSpec`, `LoginCsrfSpec`, `SetupSpec`,
+`RoundFilesDisqualifiedJobSpec`), every thread's lines (`SecurityHeadersSpec`, also a `TestServer`;
+`SessionUpgradeWindowSpec`), another request (`RoundJurorsOwnAppSpec`) or the parser's permits
+(`RoundListCsvOwnAppSpec`): those leave with their other reason (`clean-scope`, the every-thread captures), not by
+this step. So of the inventory's 35.0 s, this step frees at most the 12.3 s, less what the specs then cost beside the
+others.
+
+**Numbers** (one fork, 4 specs in flight, master and the branch alternated three times each, on a host shared with
+other builders; the window is from the first spec's JUnit end to the last's, testing §2.7a, and the `testOnly`
+command's total adds the fork's, container's and first app's start):
+
+| Specs run | Master | Branch |
+|---|---|---|
+| `controllers.site.*`, `db.scalikejdbc.platform.*` (33 specs, 288 examples; the branch moves two and adds `SharedDbAppSpec`'s 4 and 5 examples) | window 22–26 s, total 28–35 s | window 21–25 s, total 26–33 s |
+| the ten specs with only the app, and `LoginSpacesSpec` (105 / 110 examples); all ten moved (a state measured, not committed) | window 14–24 s, total 27–49 s | window 6–11 s, total 30–42 s |
+| five packages (`controllers.site`, `controllers.gallery`, `controllers.round.edit`, `controllers.account.signin`, `db.scalikejdbc.platform`: 124 specs, 1459 examples), the ten moved | total 108–137 s (window 83–125 s) | total 65–111 s (window 58–101 s) |
+
+The two specs alone are within the noise: in a warm fork each takes 1–2 s. The ten take 14–24 s one at a time on
+master (the window misses the first, `CriteriaOffSpec`, about 3 s) and 6–11 s beside one another, so about 8–13 s
+of a fork's serial time, in line with their 12.3 s of the file. In the five packages the gain looks larger, but a
+`testOnly` of several patterns runs its serial specs among the others, each waiting for the specs in flight to end,
+where a full run runs each fork's serial specs first (`TestForks.serialFirst`): that row overstates it. Every
+example passed in every run, the ten specs beside the five packages' other specs three times and beside one another three times, no
+fork out of heap (384m).
+
+**Recommendation.** Keep the mechanism (this PR): an app on `SharedDbApp` no longer resets logback, its pool was
+never the default's, and the settings that would reach past it are refused beside other specs; the guard keeps the
+app a facility of the group, listed spec by spec. Then a small follow-up (`own-app-beside`) lists the other eight specs
+with only the app in `Beside`, each read for a whole-table assertion first (none failed beside others here): about 8 s
+more of the file, 12.3 s with these two, about 9 s of a fork's time at 4 in flight. Not the label dropped altogether:
+the other 13 specs of the inventory keep a reason of their own (above), so it would free nothing more, and the
+listing keeps each spec's review. Play's builder, `running(app)` and `TestServer` stay in the group (not tried; the
+one spec they keep, `SecurityHeadersSpec`, also captures every thread's lines). So the step frees about 12 s of the
+inventory's 35 s; the rest goes with `clean-scope` and the every-thread captures.
 
 ### Decisions
 
@@ -259,7 +359,10 @@ account: filtered by a word of the example's own, the unfiltered totals to a sma
   serial. Recommended: yes; it revisits #558's choice for those seven specs only.
   **Decided 2026-12-25 by the maintainer: yes.**
 - **`own-app-spike`:** spend a spike on test apps beside other specs. Recommended: after `specs-ab`, if the serial
-  group is then still most of a fork's time.
+  group is then still most of a fork's time. **Spike 2026-12-27 in #NNN** (the decision the maintainer's; the
+  subsection above): an app on `SharedDbApp` keeps logback and the pool, a JVM-wide setting is refused beside others;
+  two specs out, the other eight with only the app (about 8 s of the file) a follow-up, `own-app-beside`.
+  Recommended there: keep the mechanism and list the eight spec by spec.
 
 ## 4. Older small follow-ups
 
@@ -335,7 +438,9 @@ Each with its recommendation; the sections above give the reasons.
   **Decided 2026-12-25 by the maintainer: yes.**
 - **`absent-lines`** (§3): absence checks of the example's unique values beside other specs. Recommended: yes.
   **Decided 2026-12-25 by the maintainer: yes.**
-- **`own-app-spike`** (§3): a spike on test apps beside others. Recommended: after `specs-ab`.
+- **`own-app-spike`** (§3): a spike on test apps beside others. Recommended: after `specs-ab`. **Spike 2026-12-27 in
+  #NNN:** works on `SharedDbApp`; recommended there: keep it, the other eight specs with only the app in a follow-up
+  (`own-app-beside`).
 - **`packages-pr`** (§4): merge #489 or not. Recommended: decide; if yes, U7 before the merge.
 - **`plan-paths`** and **`master-red`** (§4): the two CI changes from #577. Recommended: yes, each its own PR.
 - **The small items** (§4): `chooser-values`, `first-poll` and `sbt-patch` do; `WriteCheck.reset`, `sendChooseLink`
