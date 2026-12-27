@@ -50,7 +50,8 @@ For every change with tests, and every change that should have them. Each line p
   app of its own, captures every thread's log lines, sets ScalikeJDBC's settings (a request's statement count),
   resets logback, cleans the tables inside an example or reads the whole server extends
   `testkit.SerialGroup` with a one-line reason (`SerialGroupSpec` holds the list to the code); a long spec with
-  one such example moves it to a spec of its own rather than making all its examples serial (§2.7).
+  one such example moves it to a spec of its own rather than making all its examples serial (§2.7). An app of its own
+  on `SharedDbApp` with no other such reason is listed in `SerialGroupSpec.Beside` with its reason instead (§2.7).
 - [ ] A new specs2 spec says `sequential` (through its base, or in its body if it extends `Specification` or
   `PlaySpecification`), or is a pure spec of values with a one-line `parallelReason` (`testkit.ExamplesAtOnce`);
   a spec that keeps `sequential` under a converted base gives a `sequentialReason`. When in doubt, `sequential`

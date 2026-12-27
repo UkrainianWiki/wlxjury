@@ -10,7 +10,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.SignIn._
-import testkit.{AppDbSpec, RoundPhaseFixtures, SerialGroup}
+import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import java.nio.file.Files
 import scala.jdk.CollectionConverters._
@@ -19,8 +19,7 @@ import scala.jdk.CollectionConverters._
   * files, with their large views): asked for at its widths on disk, whatever the scheme (the own-gallery plan §3.5).
   * The app's cache is a directory of the example's own: a Play app with a config of its own.
   */
-class DeletedFilePagesSpec extends AppDbSpec with SerialGroup with RoundPhaseFixtures {
-  override protected def serialReason: String = "builds a Play app of its own, with a cache directory of its own"
+class DeletedFilePagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val pxInName = """/(\d+)px-""".r
 

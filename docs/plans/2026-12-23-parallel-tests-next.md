@@ -338,7 +338,7 @@ more of the file, 12.3 s with these two, about 9 s of a fork's time at 4 in flig
 the other 13 specs of the inventory keep a reason of their own (above), so it would free nothing more, and the
 listing keeps each spec's review. Play's builder, `running(app)` and `TestServer` stay in the group (not tried; the
 one spec they keep, `SecurityHeadersSpec`, also captures every thread's lines). So the step frees about 12 s of the
-inventory's 35 s; the rest goes with `clean-scope` and the every-thread captures.
+inventory's 35 s; the rest goes with `clean-scope` and the every-thread captures. (The eight: §5's step 15, #657.)
 
 ### Decisions
 
@@ -370,7 +370,8 @@ inventory's 35 s; the rest goes with `clean-scope` and the every-thread captures
   group is then still most of a fork's time. **Spike 2026-12-27 in #654** (the decision the maintainer's; the
   subsection above): an app on `SharedDbApp` keeps logback and the pool, a JVM-wide setting is refused beside others;
   two specs out, the other eight with only the app (about 8 s of the file) a follow-up, `own-app-beside`.
-  Recommended there: keep the mechanism and list the eight spec by spec.
+  Recommended there: keep the mechanism and list the eight spec by spec. **The eight listed 2026-12-27 in #657**
+  (`own-app-beside`, §5's step 15).
 
 ## 4. Older small follow-ups
 
@@ -410,7 +411,7 @@ inventory's 35 s; the rest goes with `clean-scope` and the every-thread captures
 | 12 | the DDL examples apart | `ddl-split` | — | S | about 10 s out of the group |
 | 13 | the write check scoped. **Done 2026-12-26 in #639:** 9 specs out of the group, 4 in it for every thread's lines or ScalikeJDBC's listener | `write-check-scope` | decision, a spike | M–L | up to 48.7 s out of the group |
 | 14 | the small packages. **sweep-accounts done 2026-12-26 in #644:** the 67 database specs of `controllers.account`, `controllers.contest`, `controllers.site` and `controllers.round` outside the serial group on `ScopedAppDbSpec` (47) and `ScopedDbSpec` (20), 679 examples at once; their rows and reads were the example's own already, so what changed is what examples at once shared: `WikiConfirmSpec`'s and `RetireAccountSpec`'s wiki-name tag kept in a `var` (made in each example), `OAuthChooserSpec`'s fake Wikimedia whose profile each sign-in set (a provider of each sign-in's own), and `HealthFixtures.importJob`, where two examples deadlocked (run again as a deadlock's victim); a job update by `subject_id` alone names the subject type; `AccountJoinSpec`'s three examples with another request inside a join's step moved unchanged to `AccountJoinLockSpec` (serial group); not split (examples under 3 s at once); one fork, from the reports' end times, 48–77 s `-- sequential` → 25–32 s at once (a loaded host); at 4 in flight twice (once shuffled), 1,338 examples passing with the packages' serial specs and the two guards; four mutations, each failing its scoped read. **sweep-services done 2026-12-26 in #645:** the 63 database specs of `controllers.gallery`, `controllers.jobs`, `services` (but `distribution`'s converted ones), `db.scalikejdbc.platform`, `RoundImageReadParitySpec`, `api`, `graphql` and `views.site` outside the serial group on `ScopedAppDbSpec` (29) and `ScopedDbSpec` (34), 676 examples at once; most needed only the base, as their rows and reads were the example's own; what changed is the state a spec kept for its examples (`LargeImageSpec`'s five fields an `Example` each example makes, `ImageProxyFileCheckSpec`'s name tag a value per example, `ImageProxyWidthSpec`'s Wikimedia requests read by the example's names, `RoundCountsVoteSpec`'s counter `Unique.next()`), two specs' fixed monument ids blocks of their own (`Unique.monuments`), two request helpers' self-type `AppDbSpecBase`, and `HealthFixtures.importJob`'s insert and status change committed apart, each retried (two of `ContestHealthSpec`'s examples deadlocked on `job_active_dedupe_uidx`); no example moved, no lock spec, not split; one fork 52–109 s `-- sequential` → 40–62 s at once (five alternated pairs, a loaded host); at 4 in flight four times (once shuffled, once reversed), 691 examples passing with the two guards (712 with `VoteRatingGuardReadSpec` in the reversed run); four mutations, each failing its scoped read | `small-sweep` | 9, 10 | M | about 35 s of real time |
-| 15 | test apps beside others | `own-app-spike` | 4 | S (a spike) | up to 35 s, if it works |
+| 15 | test apps beside others. **own-app-beside done 2026-12-27 in #657:** the other eight specs whose one facility was an app of their own on `SharedDbApp` (`CriteriaOffSpec`, `GalleryRegionsSpec`, `ThumbSwitchBackPagesSpec`, `StyleSpec`, `ImageProxyControllerSpec`, `OAuthRouterSpec`, `DeletedFilePagesSpec`, `RoundEditPageOwnAppSpec`) out of the serial group, each in `SerialGroupSpec.Beside` with its reason; read for whole-table reads and fixed keys, only `ImageProxyControllerSpec`'s needed a change: its thumbnails named fixed files (`NoSuchFile.jpg`, `My Image.jpg`, `Missing.jpg`, `Report.pdf`, `Scan.tif`), which the proxy finds by title in the shared tables, now the example's own (`Unique.wikiName`); `CriteriaOffSpec`'s catalogue read checks the absence of names of its own; the cleanup `CriteriaOffSpec`'s and `GalleryRegionsSpec`'s serial reasons named went with #551 (the tables emptied once per fork; `OwnDbApp`'s start of an example since then only resets the caches); no example moved; the eight specs (74 examples) in one fork at 4 in flight, master and the branch alternated three times, window 8–13 s → 4–7 s, `testOnly` 29–31 s → 16–29 s; at 4 in flight twice (once shuffled) with their four packages (`controllers.gallery`, `controllers.site.assets`, `controllers.round.edit`, `controllers.account.signin`: 101 specs, 14 of the serial group, and the two guards), 1,289 examples passing; three mutations (`CriteriaOffSpec`'s entry dropped, a whole-table read in `StyleSpec`, a cleanup in `GalleryRegionsSpec`), each caught by the guard, naming the spec | `own-app-spike`, `own-app-beside` | 4 | S (a spike); S | up to 35 s, if it works; 12.3 s of the file with the spike's two |
 | any | CI and small fixes | `plan-paths`, `master-red`, `chooser-values`, `first-poll`, `packages-pr` | decisions | XS–S | a red master seen; the rest small |
 
 **Recommendation.** Steps 1 and 2 now, then the A/B (step 3): it needs nothing converted, and its answer decides
@@ -450,7 +451,7 @@ Each with its recommendation; the sections above give the reasons.
   **Decided 2026-12-25 by the maintainer: yes.**
 - **`own-app-spike`** (§3): a spike on test apps beside others. Recommended: after `specs-ab`. **Spike 2026-12-27 in
   #654:** works on `SharedDbApp`; recommended there: keep it, the other eight specs with only the app in a follow-up
-  (`own-app-beside`).
+  (`own-app-beside`), **done 2026-12-27 in #657**.
 - **`packages-pr`** (§4): merge #489 or not. Recommended: decide; if yes, U7 before the merge.
 - **`plan-paths`** and **`master-red`** (§4): the two CI changes from #577. Recommended: yes, each its own PR.
 - **The small items** (§4): `chooser-values`, `first-poll` and `sbt-patch` do; `WriteCheck.reset`, `sendChooseLink`
