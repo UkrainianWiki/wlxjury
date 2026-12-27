@@ -288,20 +288,22 @@ class GalleryController @Inject() (
       sessionUser => implicit request =>
         // one read: the round, the viewer's checks, then the batch; drawn after it
         val chunk: () => Result = tx.read { implicit s =>
-          Round.findById(roundId).fold[() => Result](() => NotFound(Json.obj("error" -> "round_not_found"))) {
+          Round.findById(roundId).fold[() => Result](() =>
+            Secured.jsonError(NOT_FOUND, "round_not_found", Some(sessionUser))) {
             round =>
               val user = Secured.inContest(sessionUser, round.contestId)
               val rounds = galleryService.viewerRounds(user, round)
               checked(user, Some(view), asUserId, round, rounds, chunk = true) {
                 ContestJuryJdbc.findById(round.contestId).fold[() => Result](() =>
-                  NotFound(Json.obj("error" -> "contest_not_found"))
+                  Secured.jsonError(NOT_FOUND, "contest_not_found",
+                    Some(user))
                 ) { _ =>
                   val list = RoundList.of(round, user, asUserId, region, view).withThumbSizes
                   // the place it goes on from, or whose earlier files it reads: one, of this list
                   val after = request.getQueryString(RoundList.AfterParam).map(list.place)
                   val before = request.getQueryString(RoundList.BeforeParam).map(list.place)
                   if (after.exists(_.isEmpty) || before.exists(_.isEmpty) || (after.isDefined && before.isDefined))
-                    () => BadRequest(Json.obj("error" -> "bad_cursor"))
+                    () => Secured.jsonError(BAD_REQUEST, "bad_cursor", Some(user))
                   else chunkOf(user, list, math.max(1, page), after.flatten, before.flatten)
                 }
               }
@@ -611,7 +613,8 @@ class GalleryController @Inject() (
       // one read: the round, the user's rounds, the viewer's checks (whether they may view the round, and whose votes)
       // and, once they allow it, the contest's countries and the list's files in each
       val menu: () => Result = tx.read { implicit s =>
-        Round.findById(roundId).fold[() => Result](() => NotFound(Json.obj("error" -> "round_not_found"))) { round =>
+        Round.findById(roundId).fold[() => Result](() =>
+          Secured.jsonError(NOT_FOUND, "round_not_found", Some(sessionUser))) { round =>
           val user = Secured.inContest(sessionUser, round.contestId)
           val rounds = galleryService.viewerRounds(user, round)
           Option.when(galleryService.mayViewRound(user, round, rounds) && user.canViewOrgInfo(round))(
@@ -626,11 +629,12 @@ class GalleryController @Inject() (
               val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
               ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries)
                 .map(countries => countries -> countries.counts(list.pageIdsOfAllCountries()))
-                .fold[() => Result](() => NotFound(Json.obj("error" -> "not_found"))) { case (countries, counts) =>
-                  () =>
-                    Ok(PlaceMenu.json(list.country, messages("country.all"), list.withCountry(None).pageUrl(1),
-                      countries.places(counts.map { case (c, n) => c -> Some(n) })(messages),
-                      name => list.withCountry(Some(name)).pageUrl(1)))
+                .fold[() => Result](() => Secured.jsonError(NOT_FOUND, "not_found", Some(user))) {
+                  case (countries, counts) =>
+                    () =>
+                      Ok(PlaceMenu.json(list.country, messages("country.all"), list.withCountry(None).pageUrl(1),
+                        countries.places(counts.map { case (c, n) => c -> Some(n) })(messages),
+                        name => list.withCountry(Some(name)).pageUrl(1)))
                 }
           }
         }
@@ -674,7 +678,8 @@ class GalleryController @Inject() (
       // one read: the round, the user's rounds, the viewer's checks (the round's state to a juror it is not open to now,
       // or whose votes they may view) and, once they allow it, the list's regions
       val menu: () => Result = tx.read { implicit s =>
-        Round.findById(roundId).fold[() => Result](() => NotFound(Json.obj("error" -> "round_not_found"))) { round =>
+        Round.findById(roundId).fold[() => Result](() =>
+          Secured.jsonError(NOT_FOUND, "round_not_found", Some(sessionUser))) { round =>
           val user = Secured.inContest(sessionUser, round.contestId)
           val rounds = galleryService.viewerRounds(user, round)
           if (!galleryService.mayViewRound(user, round, rounds)) {
@@ -689,7 +694,8 @@ class GalleryController @Inject() (
                 () => viewAsRefused(user, round, refusal, json = true)
               case _ =>
                 ContestJuryJdbc.findById(round.contestId).fold[() => Result](() =>
-                  NotFound(Json.obj("error" -> "contest_not_found"))
+                  Secured.jsonError(NOT_FOUND, "contest_not_found",
+                    Some(user))
                 ) { contest =>
                   val view = request.getQueryString("module").flatMap(GalleryView.parse).getOrElse(GalleryView.Gallery)
                   val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
@@ -746,10 +752,10 @@ class GalleryController @Inject() (
         // vote-errors.js, which reads every 409 but round_paused as "closed": it is answered 400 invalid_rate, which that
         // script explains as "This round doesn't take that rate. Reload the page and vote again."
         // (vote.error.invalid.rate); the reload then sends the rating
-        case None => BadRequest(Json.obj("error" -> "invalid_rate"))
+        case None => Secured.jsonError(BAD_REQUEST, "invalid_rate", Some(user))
         // a value that is no rating, a bad request
         case Some(id) if !Round.ratesById.contains(id) =>
-          BadRequest(Json.obj("error" -> "invalid_rates"))
+          Secured.jsonError(BAD_REQUEST, "invalid_rates", Some(user))
         // another rating than the round's now (its vote type or highest rate changed since the page), refused at once,
         // before its rate is judged by the new one. The check that counts is the gate's, under the round's lock
         case Some(id) if round.exists(_.rates.id != id) =>
@@ -757,7 +763,7 @@ class GalleryController @Inject() (
         // a criteria round's votes are per criterion: a file's own rate would overwrite the sum of
         // its criteria (only a round of one criterion has stars on its files, which rate it)
         case Some(_) if !round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined) =>
-          BadRequest(Json.obj("error" -> "invalid_rate"))
+          Secured.jsonError(BAD_REQUEST, "invalid_rate", Some(user))
         case Some(shown) =>
           // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
           // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
@@ -782,7 +788,7 @@ class GalleryController @Inject() (
             // above, not "not found". A read of its own: it must follow the vote's transaction
             case Right(false) if tx.read(implicit s => RoundUser.isStopped(roundId, user.getId)) =>
               Conflict(Json.obj("error" -> "round_closed"))
-            case Right(false) => NotFound(Json.obj("error" -> "not_found"))
+            case Right(false) => Secured.jsonError(NOT_FOUND, "not_found", Some(user))
             case Right(true)  => Ok("success")
           }
       }
@@ -881,7 +887,7 @@ class GalleryController @Inject() (
             )
             (view, read.take(view.pageSize), read.sizeIs > view.pageSize, first)
           }
-      }.fold(notFoundJson,
+      }.fold(notFoundJson(user, _),
         { case (view, files, more, first) =>
           // the deleted files' widths on disk, after the read
           TileChunk.result(views.html.contestFilesChunk(files,
@@ -928,7 +934,7 @@ class GalleryController @Inject() (
           contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { view =>
             view -> (if (!view.byMonuments) Map.empty[String, Int] else fileRegionCounts(view, categoryCountsOf(view)))
           }
-        }.fold(notFoundJson,
+        }.fold(notFoundJson(user, _),
           { case (view, counts) =>
             val regions =
               if (!view.byMonuments) Seq.empty[Place]
@@ -946,7 +952,7 @@ class GalleryController @Inject() (
       user => implicit request =>
         tx.read(implicit s =>
           contestFilesView(user, contestId, deleted, round, region, country, author = author, monument = monument))
-          .fold(notFoundJson,
+          .fold(notFoundJson(user, _),
             { view =>
               val messages: Messages = messagesApi.preferred(request)
               val countries = view.countries.fold(Seq.empty[Place])(cs =>
@@ -1070,9 +1076,9 @@ class GalleryController @Inject() (
   private def notFoundPage(user: User, messageKey: String)(implicit request: RequestHeader): Result =
     NotFound(views.html.errorPage(Some(user), "error.title", messageKey))
 
-  /** A script request's 404: the message key as its error code (`contest_not_found`, ...). */
-  private def notFoundJson(messageKey: String): Result =
-    NotFound(Json.obj("error" -> messageKey.stripPrefix("error.").replace('.', '_')))
+  /** A script request's 404: the message key as its error code (`contest_not_found`, ...), with its reference. */
+  private def notFoundJson(user: User, messageKey: String)(implicit request: RequestHeader): Result =
+    Secured.jsonError(NOT_FOUND, Secured.errorCode(messageKey), Some(user))
 }
 
 object GalleryController {

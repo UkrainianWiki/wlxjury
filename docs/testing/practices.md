@@ -796,10 +796,13 @@ refused (`testkit.LiveWikimedia`, §5.3): the call fails with "live Wikimedia re
 §5.3 do the keys no example owns go to the app's own live, anonymous source. A spec sets its fakes with
 `testDbAppFaking(SharedWikimedia.Fakes.commons(fake)) { implicit app => }`, adding
 `.withMonumentLists(lists)` and `.withCategoryFiles(Map(category -> ids))` as needed (a source left out
-refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
+refuses, also for its keys), and `.withFailedCategories(names*)` for a category read that fails as when Commons
+doesn't answer (it throws `CategoryReadFailed`, no refusal); `Fakes.offline` is `services.NoLiveWikimedia`'s
+empty Wikimedia.
 - **What an example owns** (`Fakes.keys`): what its fakes know (a `FakeCommonsSource`'s files, by page id and
   title, their categories, its renamed titles, categories, templates and names probed; a
-  `FakeMonumentListSource`'s templates and list pages; the categories of `withCategoryFiles` and their files),
+  `FakeMonumentListSource`'s templates and list pages; the categories of `withCategoryFiles` and their files, and
+  those of `withFailedCategories`),
   and what it names besides with `.owning(names*)` and `.owningPages(ids)`: what it asks that its fakes answer by
   their default (a missing file's title, a stored file Commons no longer has, a category whose files are all the
   fake's, a source `Fakes.offline` answers empty). Names are compared with underscores as spaces, the spaces

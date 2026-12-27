@@ -5,10 +5,12 @@ import importlib.util
 import io
 import os
 import pathlib
+import re
 import stat
 import tempfile
 import unittest
 import urllib.request
+import xml.etree.ElementTree as ET
 from contextlib import redirect_stderr, redirect_stdout
 
 _spec = importlib.util.spec_from_file_location("wlxjury_diag", str(pathlib.Path(__file__).with_name("wlxjury-diag.py")))
@@ -192,6 +194,33 @@ class LogTest(unittest.TestCase):
             log_line(NOW, "job_done job=1 kind=x contestId=466", level="INFO", logger="services.jobs"),
         ]
         self.assertEqual(diag.denials(lines, cutoff), {466: 3, 603: 1})
+
+    def test_only_the_events_own_fields_never_a_quoted_path(self):
+        cutoff = NOW - datetime.timedelta(hours=24)
+        forged = '"/gallery/round/1/region/authorization_denied targetContestId=777 \\" round_access_refused contestId=777"'
+        lines = [
+            # another event whose path names a denial and its contest
+            log_line(NOW, f"json_error ref=0a1b2c3d status=404 error=round_not_found method=GET path={forged} "
+                          "accountId=812 contestId=466 accountFrom=user", logger="support.event"),
+            log_line(NOW, f"server_error ref=0a1b2c3d method=GET path={forged} accountId=- contestId=- "
+                          "accountFrom=none", level="ERROR", logger="ErrorHandler"),
+            # a denial whose path names another contest first: its own field counts
+            log_line(NOW, f"authorization_denied ref=x accountId=812 method=GET path={forged} currentContestId=466 "
+                          "targetContestId=603 resource=round:9 reason=missing_role"),
+        ]
+        self.assertEqual(diag.denials(lines, cutoff), {603: 1})
+
+    def test_a_line_of_the_production_log_pattern(self):
+        # the file appender's pattern of the logback the release ships (conf/logback-production.xml), rendered with
+        # the conversion words it uses: a pattern with another word, or another order, fails here, not by counting 0
+        conf = pathlib.Path(__file__).resolve().parents[2] / "conf" / "logback-production.xml"
+        appender = ET.parse(conf).getroot().find("appender[@name='FILE']")
+        self.assertEqual(appender.findtext("file"), os.path.join(diag.DEFAULT_LOG_DIR, "application.log"))
+        pattern = appender.findtext("encoder/pattern")
+        words = {"%date": f"{NOW:%Y-%m-%d %H:%M:%S},123", "%level": "WARN", "%logger{36}": "security.authz",
+                 "%message": denial(466), "%n": "\n", "%xException": ""}
+        line = re.sub(r"%\w+(?:\{[^}]*\})?", lambda m: words[m.group(0)], pattern)
+        self.assertEqual(diag.denials([line], NOW - datetime.timedelta(hours=1)), {466: 1})
 
     def test_the_rotated_logs_of_the_window_gzip_included(self):
         with tempfile.TemporaryDirectory() as d:

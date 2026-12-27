@@ -9,8 +9,8 @@
 //   401 {error: "unauthenticated"}           signed out
 //   403 {error: "csrf", reference}           the CSRF filter (CsrfErrorHandler): a stale page
 //   403 {error: "forbidden", reference}      a denial (Secured.onUnAuthorizedJson), its reference
-//   404 {error: "round_not_found"}            what the form acts on is gone (another contest's round):
-//                                            as a denial, reload the page
+//   404 {error: "round_not_found", reference}  what the form acts on is gone (another contest's round):
+//                                            as a denial, reload the page, with its reference
 //   anything else, or no answer             a generic failure, with the reference if any.
 // Without script the form posts as any other.
 (function () {

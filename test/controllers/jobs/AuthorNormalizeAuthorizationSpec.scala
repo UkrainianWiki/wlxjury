@@ -104,7 +104,7 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec with SerialGroup with C
         val asAdmin = poll(w.admin)
         (status(poll(w.root)) === OK) and
           ((contentAsJson(poll(w.root)) \ "kind").as[String] === AuthorNormalizeHandler.Kind) and
-          (status(asAdmin) === NOT_FOUND) and ((contentAsJson(asAdmin) \ "error").as[String] === "job not found") and
+          (status(asAdmin) === NOT_FOUND) and ((contentAsJson(asAdmin) \ "error").as[String] === "not_found") and
           (status(poll(w.organizer)) === NOT_FOUND)
       }
     }

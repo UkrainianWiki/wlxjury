@@ -17,7 +17,7 @@ import modules.RequestTiming
 import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.Logging
-import play.api.libs.json.Json
+import play.api.libs.json.{JsObject, Json}
 import play.api.libs.typedmap.TypedKey
 import play.api.mvc._
 import scalikejdbc.DBSession
@@ -112,7 +112,7 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
   ): Result =
     refusal match {
       case GalleryService.ViewAs.NotRoundJuror =>
-        if (json) Results.NotFound(Json.obj("error" -> "juror_not_found"))
+        if (json) Secured.jsonError(NOT_FOUND, "juror_not_found", Some(user))
         else
           Results.NotFound(
             views.html.errorPage(Some(user), "error.title", "error.juror.not.found")(
@@ -667,6 +667,33 @@ object Secured {
     authzLogger.warn(denialLogLine(user, request, denial, reference, fields))
     reference
   }
+
+  /** A script request's error that is no denial (a missing round, a cursor of another list, a rate the round doesn't
+    * take): the JSON `{error, reference}` with `status` (secure-coding §12), `error` the code the page's scripts read
+    * (vote-errors.js, async-form.js; a message key's as [[errorCode]] gives it), logged once at WARN on
+    * `support.event` ([[jsonErrorLine]]). A denial is [[Secured.onUnAuthorizedJson]]'s, on `security.authz`.
+    * `user`: the account as the action judged it (in the contest of what it found or the request names where the
+    * account is a member of it, [[Secured.inContest]], else the session's), else the session's ids ([[accountFields]]). `more`: the body's other fields (a message in the page's
+    * language); `cause`: the failure behind it, logged with the line (a Commons read).
+    */
+  def jsonError(status: Int, error: String, user: Option[User] = None, more: JsObject = Json.obj(),
+      cause: Option[Throwable] = None)(implicit request: RequestHeader): Result = {
+    val reference = newReference()
+    val line = jsonErrorLine(reference, status, error, request, user)
+    cause.fold(FormRefusal.logger.warn(line))(e => FormRefusal.logger.warn(line, e))
+    Results.Status(status)(Json.obj("error" -> error, "reference" -> reference) ++ more)
+  }
+
+  /** The line of [[jsonError]]: `json_error`, its reference, the status, the code, the method, the path (a mailed link's
+    * token masked, [[logPath]]) and the account by id, never request text but the path (secure-coding §13).
+    */
+  def jsonErrorLine(reference: String, status: Int, error: String, request: RequestHeader, user: Option[User])
+      : String =
+    s"json_error ref=$reference status=$status error=${FormRefusal.identifier(error)} method=${request.method} " +
+      s"path=${logPath(request.path)} ${accountFields(request, user)}"
+
+  /** A script's error code of a page's message key: `error.round.not.found` is `round_not_found`. */
+  def errorCode(messageKey: String): String = messageKey.stripPrefix("error.").replace('.', '_')
 
   /** 8 hex characters that find a page's log line. */
   def newReference(): String = UUID.randomUUID().toString.replace("-", "").take(8)

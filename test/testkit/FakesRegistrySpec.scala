@@ -4,7 +4,7 @@ import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, ImportSource}
-import testkit.SharedWikimedia.{Fakes, Keys}
+import testkit.SharedWikimedia.{CategoryReadFailed, Fakes, Keys}
 
 import java.util.concurrent.{CopyOnWriteArrayList, CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
@@ -195,6 +195,19 @@ class FakesRegistrySpec extends Specification {
             (LiveWikimedia.expecting(Try(filesOf(nobodys)))._2 === Seq("CategoryFiles.categoryFileIds"))
         }
       }
+
+    "fail the read of a category its example says fails, without a refusal: Commons not answering" in {
+      val registry = new FakesRegistry
+      val (failed, listed) = (Unique.name("Category:Down"), Unique.name("Category:Up"))
+      val pages = Unique.pageIds(1)
+      registry.faking(Fakes(categoryFiles = Some(Map(listed -> pages))).withFailedCategories(failed)) {
+        val (read, refusals) = LiveWikimedia.expecting(
+          Try(KeyedCategoryFiles(registry, Some(failed.replace(' ', '_')), LiveWikimedia.refusingCategoryFiles))
+        )
+        (read must beFailedTry.withThrowable[CategoryReadFailed]) and (refusals must beEmpty) and
+          (KeyedCategoryFiles(registry, Some(listed), LiveWikimedia.refusingCategoryFiles) === pages)
+      }
+    }
 
     "call what keeps the fakes' answers as its registration starts and ends, for its keys and the unowned ones, " +
       "not another running example's, while it holds its keys; and for the unowned ones before an example" in {

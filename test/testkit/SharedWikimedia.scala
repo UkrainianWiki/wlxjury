@@ -67,17 +67,23 @@ object SharedWikimedia {
     *                      ([[DistributeImages.categoryFileIds]]), by the category; an owned one not here has none
     * @param owned         the keys the example owns besides those its fakes know ([[keys]]): what it asks that
     *                      its fakes answer by their default (a missing file, a category of every file)
+    * @param failedCategories the categories whose files' read fails, as when Commons doesn't answer
+    *                      ([[KeyedCategoryFiles]] throws [[CategoryReadFailed]]), the example's own
     */
   final case class Fakes(
       commons: Option[CommonsSource] = None,
       monumentLists: Option[MonumentListSource] = None,
       categoryFiles: Option[Map[String, Seq[Long]]] = None,
-      owned: Keys = Keys()
+      owned: Keys = Keys(),
+      failedCategories: Set[String] = Set.empty
   ) {
     def withMonumentLists(lists: MonumentListSource): Fakes = copy(monumentLists = Some(lists))
 
     /** The files of each category; another category the example owns has none. */
     def withCategoryFiles(files: Map[String, Seq[Long]]): Fakes = copy(categoryFiles = Some(files))
+
+    /** The categories' files' read fails ([[failedCategories]]). */
+    def withFailedCategories(names: String*): Fakes = copy(failedCategories = failedCategories ++ names)
 
     /** The example's own `names` too, which its fakes don't know (a missing file's title, a category whose files
       * are all of the fake's): its fakes' defaults answer them.
@@ -94,7 +100,7 @@ object SharedWikimedia {
       val ofCommons = commons.collect { case f: FakeCommonsSource => Keys(f.knownNames, f.knownPageIds) }
       val ofLists = monumentLists.collect { case f: FakeMonumentListSource => Keys(names = f.knownNames) }
       val ofCategories = categoryFiles.map(m => Keys(m.keySet, m.values.flatten.toSet))
-      val all = Seq(ofCommons, ofLists, ofCategories).flatten.foldLeft(owned)(_ ++ _)
+      val all = Seq(ofCommons, ofLists, ofCategories).flatten.foldLeft(owned ++ Keys(names = failedCategories))(_ ++ _)
       all.copy(names = all.names.map(name))
     }
   }
@@ -111,6 +117,9 @@ object SharedWikimedia {
     def offline: Fakes =
       Fakes(Some(new FakeCommonsSource(Nil)), Some(new FakeMonumentListSource()), Some(Map.empty))
   }
+
+  /** A faked category read that failed ([[Fakes.failedCategories]]): no refusal, Commons not answering. */
+  final class CategoryReadFailed(category: String) extends RuntimeException(s"fake: reading $category failed")
 
   /** The JVM's registry, which the test apps' sources read. */
   val registry: FakesRegistry = new FakesRegistry
@@ -288,9 +297,12 @@ object KeyedCategoryFiles {
     maybeCategory.filter(_.trim.nonEmpty) match {
       case None           => Nil
       case Some(category) =>
-        registry.ownerOf(category).flatMap(_.fakes.categoryFiles) match {
+        val key = SharedWikimedia.name(category)
+        val fakes = registry.ownerOf(category).map(_.fakes)
+        if (fakes.exists(_.failedCategories.exists(SharedWikimedia.name(_) == key)))
+          throw new SharedWikimedia.CategoryReadFailed(category)
+        fakes.flatMap(_.categoryFiles) match {
           case Some(files) =>
-            val key = SharedWikimedia.name(category)
             files.collectFirst { case (listed, ids) if SharedWikimedia.name(listed) == key => ids }.getOrElse(Nil)
           case None => unowned(maybeCategory)
         }

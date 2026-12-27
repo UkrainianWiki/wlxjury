@@ -68,11 +68,12 @@ class ImageController @Inject() (
     * `{"warning": null}`; no Commons call.
     */
   def sourceIdentity(contestId: Long, source: String): EssentialAction =
-    withAuthJson(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { _ => implicit request =>
-      ContestJuryJdbc.findById(contestId).fold[Result](NotFound(Json.obj("error" -> "not_found"))) { contest =>
-        val warning = ContestHealth.sourceWarning(contest, source.take(ImageController.MaxSourceLength))
-          .map(check => ImageController.identityWarningText(contest, check)(messagesApi.preferred(request)))
-        Ok(Json.obj("warning" -> warning)).withHeaders(CACHE_CONTROL -> "no-store")
+    withAuthJson(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
+      ContestJuryJdbc.findById(contestId).fold[Result](Secured.jsonError(NOT_FOUND, "not_found", Some(user))) {
+        contest =>
+          val warning = ContestHealth.sourceWarning(contest, source.take(ImageController.MaxSourceLength))
+            .map(check => ImageController.identityWarningText(contest, check)(messagesApi.preferred(request)))
+          Ok(Json.obj("warning" -> warning)).withHeaders(CACHE_CONTROL -> "no-store")
       }
     }
 
@@ -286,7 +287,7 @@ class ImageController @Inject() (
     withAuthForm(contestPermission(User.ADMIN_ROLES, Some(id), derived = true)) { user => implicit request =>
       val script = Secured.isScriptRequest(request)
       if (!inContest(id, rid))
-        if (script) NotFound(Json.obj("error" -> "round_not_found"))
+        if (script) Secured.jsonError(NOT_FOUND, "round_not_found", Some(user))
         else NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found"))
       else {
         localImageCacheService.startDownloadForRound(id, rid)
@@ -299,8 +300,8 @@ class ImageController @Inject() (
     }
 
   def roundImageCacheStatus(id: Long, rid: Long): EssentialAction =
-    withAuthJson(contestPermission(User.ADMIN_ROLES, Some(id), derived = true)) { _ => _ =>
-      if (!inContest(id, rid)) NotFound(Json.obj("error" -> "round_not_found"))
+    withAuthJson(contestPermission(User.ADMIN_ROLES, Some(id), derived = true)) { user => implicit request =>
+      if (!inContest(id, rid)) Secured.jsonError(NOT_FOUND, "round_not_found", Some(user))
       else Ok(Json.toJson(localImageCacheService.progressForRound(rid)))
     }
 

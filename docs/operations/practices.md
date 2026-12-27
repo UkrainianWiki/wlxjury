@@ -134,6 +134,15 @@ finds them):
   were stopped on it. They see a page saying so (200, DG7), or a script the 409 `round_closed` with
   the `reason`, so there is no `authorization_denied` line; anyone else refused there still gets
   one.
+- `json_error ref=… status=404|400|503 error=<code> method=… path="…" accountId=… contestId=… accountFrom=…`
+  (`support.event`, WARN; `Secured.jsonError`): a script request's error that is no denial (a missing
+  round, contest or job, a cursor of another list, a vote that names no rating; 503 `commons`, the
+  category filter's files not given by Commons for "Count new files", with the failure logged with it),
+  whose JSON `{error, reference}` carries this reference. The account fields are as `server_error`'s
+  below, `accountFrom=user`: `contestId` is the contest the action judged the account in: the contest of
+  what it found or the request names (a round's, the cut list's posted contest) where the account has an
+  active membership of it (`Secured.inContest`), else the session's (a round that does not exist has no
+  contest; root is a member of none). A denial's JSON 403 is `authorization_denied`.
 - `import_source_check_failed contestId=… source="…" error=<class name>` (WARN,
   `services.imports.SourceName`): the files page could not check a source name without a
   namespace prefix on Commons (DG11); the admin was told and nothing was queued.
@@ -319,7 +328,9 @@ token of the **read-only, from the server only** scope, plus the app log for den
 
 - `wlxjury-diag recent [--since 24h]`: the contests with activity in the window (jobs and round
   status changes from `GET /api/diagnostics/recent`, root only; denial counts per contest from
-  `/var/log/wlxjury/application.log*`, gzip included), the worst first.
+  `/var/log/wlxjury/application.log*`, gzip included: the `authorization_denied` and
+  `round_access_refused` lines by their own contest field, never by a quoted value such as a path,
+  which a request fills), the worst first.
 - `wlxjury-diag contest 466 [--verbose] [--names]`: the contest's health report
   (`GET /api/contests/466/health`), warnings and failures first; `--verbose` every check, round
   and import, `--names` who started each import.

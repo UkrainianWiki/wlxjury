@@ -741,9 +741,10 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
             val polled = controller.status(id).apply(sessionRequest(GET, s"/admin/jobs/$id", admin.email)).run()
             val cancelled =
               controller.cancel(id).apply(sessionRequest(POST, s"/admin/jobs/$id/cancel", admin.email)).run()
-            // the page names no id; only its forms' CSRF tokens differ between requests
+            // the page names no id; only its forms' CSRF tokens and the poll's log reference differ between requests
             def body(result: Future[Result]) =
               contentAsString(result).replaceAll("name=\"csrfToken\" value=\"[^\"]*\"", "csrfToken")
+                .replaceAll("\"reference\":\"[0-9a-f]{8}\"", "reference")
             (status(polled), body(polled), status(cancelled), body(cancelled))
           }
         }
@@ -859,7 +860,7 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
           // A's job is answered as a missing one
           val denied = jobs.status(job.id).apply(inContest(GET, s"/admin/jobs/${job.id}", admin.email, b.getId)).run()
           status(denied) === NOT_FOUND
-          (contentAsJson(denied) \ "error").as[String] === "job not found"
+          (contentAsJson(denied) \ "error").as[String] === "not_found"
 
           status(jobs.cancel(job.id)
             .apply(inContest(POST, s"/admin/jobs/${job.id}/cancel", admin.email, b.getId)).run()) === NOT_FOUND

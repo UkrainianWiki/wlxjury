@@ -26,7 +26,6 @@ import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, single,
 import play.api.http.HeaderNames
 import play.api.i18n.I18nSupport
 import play.api.i18n.Messages
-import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import play.twirl.api.Html
 import scalikejdbc.DBSession
@@ -365,16 +364,16 @@ class RoundReviewController @Inject() (
       // the action's read: the round, its checks, then the list and its places' counts
       tx.read[Either[() => Result, (ContestFilesView, Option[(PlaceScheme, Map[String, Int])])]] { implicit s =>
         Round.findById(id) match {
-          case None        => Left(() => NotFound(Json.obj("error" -> "round_not_found")))
+          case None        => Left(() => Secured.jsonError(NOT_FOUND, "round_not_found", Some(sessionUser)))
           case Some(round) =>
             val user = Secured.inContest(sessionUser, round.contestId)
             if (!mayView(user, round))
               Left(() => onUnAuthorizedJson(sessionUser, request, Secured.Denial.round(round, ViewRoles)))
             // the Disqualified tab has no place menu (its tables, design D step 4, part 2): an unknown tab's 404
-            else if (tab == RoundImageJdbc.Status.Dq) Left(() => NotFound(Json.obj("error" -> "not_found")))
+            else if (tab == RoundImageJdbc.Status.Dq) Left(() => Secured.jsonError(NOT_FOUND, "not_found", Some(user)))
             else reviewView(round, tab, "all", None, RoundsFilter.fromRequest(request)).map(view =>
               view -> placeCounts(view.contest, round, view.reviewStatus.get, view.countries))
-              .left.map(_ => () => NotFound(Json.obj("error" -> "not_found")))
+              .left.map(_ => () => Secured.jsonError(NOT_FOUND, "not_found", Some(user)))
         }
       }.fold(
         _(),
@@ -413,7 +412,7 @@ class RoundReviewController @Inject() (
         val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id))
           .get(id)
         Round.findById(id) match {
-          case None        => Left(() => NotFound(Json.obj("error" -> "round_not_found")))
+          case None        => Left(() => Secured.jsonError(NOT_FOUND, "round_not_found", Some(sessionUser)))
           case Some(round) =>
             val user = Secured.inContest(sessionUser, round.contestId)
             if (!mayView(user, round))
@@ -421,7 +420,7 @@ class RoundReviewController @Inject() (
             else
               reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), ContestFilesView.TileTabs)
                 .map(_.withBatch(request, user))
-                .left.map(key => () => NotFound(Json.obj("error" -> key.stripPrefix("error.").replace('.', '_'))))
+                .left.map(key => () => Secured.jsonError(NOT_FOUND, Secured.errorCode(key), Some(user)))
                 .map { view =>
                   // the files of before a search are never shown while it runs (RoundReview.searching)
                   val searching = RoundStartBlock.of(round, job).contains(RoundStartBlock.Selecting)

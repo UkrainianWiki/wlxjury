@@ -203,7 +203,7 @@ class LargeViewController @Inject() (
             case Accepts.Html() =>
               noRound.fold(NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")))(_())
             case Accepts.Json() =>
-              NotFound(Json.obj("error" -> (if (roundId == 0) "no_round" else "round_not_found")))
+              Secured.jsonError(NOT_FOUND, if (roundId == 0) "no_round" else "round_not_found", Some(user))
           }
       case Some(round) =>
         // the rounds listed beside it, the viewer's checks, in their order (the refusal, the pause, whose votes they
