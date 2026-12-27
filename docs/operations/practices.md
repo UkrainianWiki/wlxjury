@@ -134,11 +134,15 @@ finds them):
   were stopped on it. They see a page saying so (200, DG7), or a script the 409 `round_closed` with
   the `reason`, so there is no `authorization_denied` line; anyone else refused there still gets
   one.
-- `json_error ref=… status=404|400 error=<code> method=… path="…" accountId=… contestId=… accountFrom=…`
+- `json_error ref=… status=404|400|503 error=<code> method=… path="…" accountId=… contestId=… accountFrom=…`
   (`support.event`, WARN; `Secured.jsonError`): a script request's error that is no denial (a missing
-  round, contest or job, a cursor of another list, a vote that names no rating), whose JSON
-  `{error, reference}` carries this reference; the account fields as `server_error`'s below. A denial's
-  JSON 403 is `authorization_denied`.
+  round, contest or job, a cursor of another list, a vote that names no rating; 503 `commons`, the
+  category filter's files not given by Commons for "Count new files", with the failure logged with it),
+  whose JSON `{error, reference}` carries this reference. The account fields are as `server_error`'s
+  below, `accountFrom=user`: `contestId` is the contest the action judged the account in: the contest of
+  what it found or the request names (a round's, the cut list's posted contest) where the account has an
+  active membership of it (`Secured.inContest`), else the session's (a round that does not exist has no
+  contest; root is a member of none). A denial's JSON 403 is `authorization_denied`.
 - `import_source_check_failed contestId=… source="…" error=<class name>` (WARN,
   `services.imports.SourceName`): the files page could not check a source name without a
   namespace prefix on Commons (DG11); the admin was told and nothing was queued.

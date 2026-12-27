@@ -462,7 +462,7 @@ plan (`98a8a79e:docs/plans/2026-10-27-error-handling.md`) §3–§4.
 
 **Example.** `ErrorHandler` (a server error shows a reference); `services.jobs.JobError` (a
 job's error is a key, numeric arguments and the reference of its ERROR log line);
-`Secured.jsonError` (a script request's 404 or 400 with the reference of its `json_error` line).
+`Secured.jsonError` (a script request's 404, 400 or 503 with the reference of its `json_error` line).
 
 **Guards.** `security.output.ErrorTextSpec` (G13), `ErrorHandlerSpec`, `JobControllerSpec`,
 `controllers.site.http.JsonErrorReferenceSpec` (each script endpoint's 404 or 400 and its line).

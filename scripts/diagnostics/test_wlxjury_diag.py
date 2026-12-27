@@ -5,10 +5,12 @@ import importlib.util
 import io
 import os
 import pathlib
+import re
 import stat
 import tempfile
 import unittest
 import urllib.request
+import xml.etree.ElementTree as ET
 from contextlib import redirect_stderr, redirect_stdout
 
 _spec = importlib.util.spec_from_file_location("wlxjury_diag", str(pathlib.Path(__file__).with_name("wlxjury-diag.py")))
@@ -207,6 +209,18 @@ class LogTest(unittest.TestCase):
                           "targetContestId=603 resource=round:9 reason=missing_role"),
         ]
         self.assertEqual(diag.denials(lines, cutoff), {603: 1})
+
+    def test_a_line_of_the_production_log_pattern(self):
+        # the file appender's pattern of the logback the release ships (conf/logback-production.xml), rendered with
+        # the conversion words it uses: a pattern with another word, or another order, fails here, not by counting 0
+        conf = pathlib.Path(__file__).resolve().parents[2] / "conf" / "logback-production.xml"
+        appender = ET.parse(conf).getroot().find("appender[@name='FILE']")
+        self.assertEqual(appender.findtext("file"), os.path.join(diag.DEFAULT_LOG_DIR, "application.log"))
+        pattern = appender.findtext("encoder/pattern")
+        words = {"%date": f"{NOW:%Y-%m-%d %H:%M:%S},123", "%level": "WARN", "%logger{36}": "security.authz",
+                 "%message": denial(466), "%n": "\n", "%xException": ""}
+        line = re.sub(r"%\w+(?:\{[^}]*\})?", lambda m: words[m.group(0)], pattern)
+        self.assertEqual(diag.denials([line], NOW - datetime.timedelta(hours=1)), {466: 1})
 
     def test_the_rotated_logs_of_the_window_gzip_included(self):
         with tempfile.TemporaryDirectory() as d:

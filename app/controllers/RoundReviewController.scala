@@ -26,7 +26,6 @@ import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, single,
 import play.api.http.HeaderNames
 import play.api.i18n.I18nSupport
 import play.api.i18n.Messages
-import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import play.twirl.api.Html
 import scalikejdbc.DBSession

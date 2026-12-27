@@ -1,14 +1,16 @@
 package controllers
 package site.http
 
-import db.scalikejdbc.User
+import db.scalikejdbc.{Round, User}
 import flow.Phase
 import org.specs2.execute.Result
 import play.api.Application
 import play.api.libs.json.JsValue
 import play.api.test.FakeRequest
+import services.distribution.RoundDistributionHandler
+import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
-import testkit.{LogCapture, RoundPhaseFixtures, ScopedAppDbSpec}
+import testkit.{LogCapture, RoundPhaseFixtures, ScopedAppDbSpec, TestData, Unique}
 
 /** A script request's error that is no denial (secure-coding §12): a missing round, contest or job, a cursor of
   * another list, a rate the round doesn't take, a profile that is none. Each endpoint answers the JSON
@@ -25,7 +27,8 @@ class JsonErrorReferenceSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     * and a reference that one `json_error` line of the user's carries, with the status and the code.
     */
   private def refused(app: Application, user: User, contestId: Long, method: String, path: String, expected: Int,
-      error: String, headers: Seq[(String, String)] = Nil, fields: Seq[(String, String)] = Nil): Result = {
+      error: String, headers: Seq[(String, String)] = Nil, fields: Seq[(String, String)] = Nil,
+      body: JsValue => Result = _ => success): Result = {
     val ((code, json), lines) = LogCapture.ids(accounts = user.id.toSeq)("support.event") {
       val request = FakeRequest(method, path)
         .withHeaders(("X-Requested-With" -> "XMLHttpRequest") +: headers: _*)
@@ -39,7 +42,7 @@ class JsonErrorReferenceSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     ((code === expected) and ((json \ "error").asOpt[String] === Some(error)) and
       (reference must beMatching("[0-9a-f]{8}")) and (line must haveSize(1)) and
       (line.mkString must contain(s" status=$expected error=$error method=$method ")) and
-      (line.mkString must contain(s" accountId=${user.getId} "))).toResult
+      (line.mkString must contain(s" accountId=${user.getId} "))).toResult and body(json)
   }
 
   "a gallery's script requests" should {
@@ -87,6 +90,37 @@ class JsonErrorReferenceSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    "answer a vote's other refusals with their codes and references: a rating that is none, a criterion in a round " +
+      "without criteria, a file not assigned to the juror" in {
+        testDbApp { app =>
+          val c = phaseContest()
+          val round = roundIn(c, Phase.Open)
+          val vote = s"/rate/round/${round.getId}/pageid/1/select/1"
+          forall(Seq(
+            s"$vote?rates=999999" -> (BAD_REQUEST, "invalid_rates"),
+            s"$vote?rates=${round.rates.id}&criteria=1" -> (BAD_REQUEST, "invalid_rate"),
+            s"$vote?rates=${round.rates.id}" -> (NOT_FOUND, "not_found")
+          )) { case (path, (expected, error)) => refused(app, c.jurors.head, c.id, POST, path, expected, error) }
+        }
+      }
+
+    "answer a batch of tiles of a round of a missing contest 404 contest_not_found, with its reference" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val orphan = TestData.insertRound(Round(None, 1, Some("Orphan"), Missing, active = true))
+        refused(app, c.root, c.id, GET, s"/gallery/round/${orphan.getId}/user/0/region/all/page/1/tiles", NOT_FOUND,
+          "contest_not_found")
+      }
+    }
+
+    "answer the large view with no round, asked for JSON, 404 no_round, with its reference" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        refused(app, c.admin, c.id, GET, "/large/user/0/pageid/1", NOT_FOUND, "no_round",
+          headers = Seq(ACCEPT -> "application/json"))
+      }
+    }
+
     "answer the large view of a missing round, asked for JSON, 404 round_not_found, with its reference" in {
       testDbApp { app =>
         val c = phaseContest()
@@ -95,10 +129,12 @@ class JsonErrorReferenceSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "answer a batch of the contest's files of a missing round 404 round_not_found, with its reference" in {
+    "answer a batch, the region menu and the country menu of the contest's files of a missing round 404 round_not_found, with its reference" in {
       testDbApp { app =>
         val c = phaseContest()
-        refused(app, c.admin, c.id, GET, s"/contest/${c.id}/files/tiles?round=$Missing", NOT_FOUND, "round_not_found")
+        forall(Seq("tiles", "regions", "countries")) { part =>
+          refused(app, c.admin, c.id, GET, s"/contest/${c.id}/files/$part?round=$Missing", NOT_FOUND, "round_not_found")
+        }
       }
     }
   }
@@ -112,6 +148,31 @@ class JsonErrorReferenceSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
           fields = Seq("contest" -> c.id.toString, "id" -> Missing.toString))
       }
     }
+
+    "answer root's cut list of a form that names no contest 400 invalid, with its reference" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        // an admin's is a denial (no contest to administer); root passes every contest's permission
+        refused(app, c.root, c.id, POST, "/admin/rounds/cut-list", BAD_REQUEST, "invalid", fields = Seq("number" -> "2"))
+      }
+    }
+
+    "answer the new files' count when Commons doesn't give the category filter's files 503 commons, with the message " +
+      "and its reference, the failure logged with the line" in {
+        val category = Unique.name("Category:Down")
+        testDbAppFaking(Fakes.offline.withFailedCategories(category)) { app =>
+          val c = phaseContest()
+          val round =
+            TestData.insertRound(Round(None, 1, Some("Filtered"), c.id, active = true, category = Some(category)))
+          val (outcome, events) = LogCapture.ids(accounts = c.admin.id.toSeq).events("support.event") {
+            refused(app, c.admin, c.id, GET, s"/admin/rounds/newfiles?id=${round.getId}", SERVICE_UNAVAILABLE, "commons",
+              body = json => (json \ "message").asOpt[String] must beSome(not(beEmpty[String])))
+          }
+          outcome and (events.filter(_.getFormattedMessage.startsWith("json_error ")).map(e =>
+            Option(e.getThrowableProxy).map(_.getClassName)) === Seq(
+            Some(classOf[RoundDistributionHandler.CategoryFilesUnavailable].getName)))
+        }
+      }
 
     "answer the new files' count of a missing round 404 round_not_found, with its reference" in {
       testDbApp { app =>

@@ -17,7 +17,7 @@ import modules.RequestTiming
 import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.Logging
-import play.api.libs.json.Json
+import play.api.libs.json.{JsObject, Json}
 import play.api.libs.typedmap.TypedKey
 import play.api.mvc._
 import scalikejdbc.DBSession
@@ -672,12 +672,16 @@ object Secured {
     * take): the JSON `{error, reference}` with `status` (secure-coding §12), `error` the code the page's scripts read
     * (vote-errors.js, async-form.js; a message key's as [[errorCode]] gives it), logged once at WARN on
     * `support.event` ([[jsonErrorLine]]). A denial is [[Secured.onUnAuthorizedJson]]'s, on `security.authz`.
-    * `user`: the account as the action checked it, else the session's ids ([[accountFields]]).
+    * `user`: the account as the action judged it (in the contest of what it found or the request names where the
+    * account is a member of it, [[Secured.inContest]], else the session's), else the session's ids ([[accountFields]]). `more`: the body's other fields (a message in the page's
+    * language); `cause`: the failure behind it, logged with the line (a Commons read).
     */
-  def jsonError(status: Int, error: String, user: Option[User] = None)(implicit request: RequestHeader): Result = {
+  def jsonError(status: Int, error: String, user: Option[User] = None, more: JsObject = Json.obj(),
+      cause: Option[Throwable] = None)(implicit request: RequestHeader): Result = {
     val reference = newReference()
-    FormRefusal.logger.warn(jsonErrorLine(reference, status, error, request, user))
-    Results.Status(status)(Json.obj("error" -> error, "reference" -> reference))
+    val line = jsonErrorLine(reference, status, error, request, user)
+    cause.fold(FormRefusal.logger.warn(line))(e => FormRefusal.logger.warn(line, e))
+    Results.Status(status)(Json.obj("error" -> error, "reference" -> reference) ++ more)
   }
 
   /** The line of [[jsonError]]: `json_error`, its reference, the status, the code, the method, the path (a mailed link's

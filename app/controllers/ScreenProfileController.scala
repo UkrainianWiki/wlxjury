@@ -2,7 +2,6 @@ package controllers
 
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ScreenProfile
-import play.api.libs.json.Json
 import play.api.mvc.{ControllerComponents, EssentialAction}
 import services.ScreenProfiles
 

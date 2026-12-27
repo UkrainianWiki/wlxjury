@@ -808,10 +808,11 @@ class RoundController @Inject() (
               }(RoundController.countContext)
                 .recover {
                   // Commons didn't give the category filter's files: said, in the page's language
+                  // (the line's path names the round; the failure is logged with it)
                   case unavailable: RoundDistributionHandler.CategoryFilesUnavailable =>
-                    logger.warn(s"Round ${round.getId}: new files not counted: ${unavailable.getMessage}")
-                    ServiceUnavailable(Json.obj("error" -> "commons",
-                      "message" -> messagesApi.preferred(request)(RoundController.CountCommonsUnavailableKey)))
+                    Secured.jsonError(SERVICE_UNAVAILABLE, "commons", Some(Secured.inContest(user, round.contestId)),
+                      Json.obj("message" -> messagesApi.preferred(request)(RoundController.CountCommonsUnavailableKey)),
+                      Some(unavailable))(request)
                 }
           }
       }
