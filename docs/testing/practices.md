@@ -858,7 +858,7 @@ empty Wikimedia.
   own app; one that needs another config key for several examples shares one app among them
   (`db.scalikejdbc.OwnDbApp`, stopped in `afterAll`) and takes its fakes with `SharedWikimedia.faking(fakes) { … }`
   in the body; `ProductionFilters`' shared app takes them with `withSharedAppFaking(fakes)`. These specs are
-  serial (§2.7) for their app; the keys are the same.
+  serial (§2.7) for their app, but for an app on `SharedDbApp` that §2.7's `Beside` lists; the keys are the same.
 - **Any fake:** `Fakes.commons` takes any `CommonsSource`: a spec's subclass of `FakeCommonsSource`
   with state of its own (`FlakyCommons`' `down`, `RoundUploadDatesSpec`'s answers) works as it did on
   an app of its own, owning what its base class knows. A spec's `DistributeImages` that overrides only
@@ -997,8 +997,12 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   scheduler, the round counts' or the legacy passwords' timer, the slow-statement threshold, `scalikejdbc.global.*`,
   the timing filter) is refused beside other specs (`SharedDbApp.requireAppScoped`; `SharedDbAppSpec` and
   `SharedMessagesSpec` hold both). It is still a facility of the group, under a label of its own, but for the specs
-  `SerialGroupSpec.Beside` lists with it, `ThemeSwitchSpec` and `SharedMessagesSpec` (the plan's `own-app-spike`, a
-  spike for the maintainer's decision, 2026-12-27);
+  `SerialGroupSpec.Beside` lists with it, each with why its rows and keys are its own: `ThemeSwitchSpec` and
+  `SharedMessagesSpec` (the plan's `own-app-spike`, 2026-12-27), and `CriteriaOffSpec`, `GalleryRegionsSpec`,
+  `ThumbSwitchBackPagesSpec`, `StyleSpec`, `ImageProxyControllerSpec` (the files its thumbnails name, found by title,
+  named by the example, `Unique.wikiName`), `OAuthRouterSpec`, `DeletedFilePagesSpec` and `RoundEditPageOwnAppSpec`
+  (`own-app-beside`, 2026-12-27). A spec with another facility beside its app (a cleanup, every thread's lines,
+  another request, the parser's permits) stays in the group by that one;
 - **every thread's log lines or statements:** a capture of every thread (`LogCapture.everyThread`) and ScalikeJDBC's
   JVM-wide settings set by the spec (`GlobalSettings`: its statement listener, a count of a request's statements on
   the app's threads; its logging): another spec's lines or statements would be its too. The scoped captures,
@@ -1076,7 +1080,7 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
 
 A spec is serial as a whole, so a long spec with one lock example keeps all its examples out of the others'
 way: such an example moves to a spec of its own (`<Name>LockSpec`, as `RoundDistributionJobLockSpec`, `RoundMembershipHandlerLockSpec`; a count of a request's statements,
-`<Name>StatementsSpec`, §2.6a; an example on a Play app of its own, `<Name>OwnAppSpec` (`RoundEditPageOwnAppSpec`, `RoundListCsvOwnAppSpec`); one with the jobs in
+`<Name>StatementsSpec`, §2.6a; an example on a Play app of Play's own builder, or one that takes the form parser's permits, `<Name>OwnAppSpec` (`RoundListCsvOwnAppSpec`; `RoundEditPageOwnAppSpec`, its app on `SharedDbApp`, is beside the group now); one with the jobs in
 the background, whose scheduler polls every job, `<Name>JobSpec`; examples whose page reads every row of a
 table, a spec named for them, `SeriesAssignSpec`, `UsersFilterAllAccountsSpec`; examples that run DDL, move a
 row every spec reads or capture every thread's lines, a spec named for what they do, `LegacyPasswordRetirementSpec`,

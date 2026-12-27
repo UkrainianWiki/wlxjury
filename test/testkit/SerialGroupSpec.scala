@@ -255,6 +255,60 @@ object SerialGroupSpec {
         "logback as it is and their stops the shared pool; they read their bindings and messages, no row; its " +
         "refusals of a JVM-wide setting are checked before an app is built"
     ),
+    // the plan's own-app-beside (2026-12-27): the other specs whose one facility was an app of their own on SharedDbApp
+    "controllers.round.edit.form.CriteriaOffSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its app of its own (an OwnDbApp with criteria off, its examples' one) is on SharedDbApp: its start leaves " +
+        "logback as it is and its stop the shared pool, its setting is the app's alone (CriteriaSwitch, a binding); " +
+        "its examples' contests, accounts (AuthzCast's tag) and files (Unique page ids) are their own, and the " +
+        "catalogue is read for the absence of names of their own (Unique.name). The cleanup its serial reason named " +
+        "went with #551 (the tables emptied once per fork)"
+    ),
+    "controllers.gallery.GalleryRegionsSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its apps of their own (OwnDbApps of gallery.regionCounts juror and off, its examples' ones) are on " +
+        "SharedDbApp: their starts leave logback as it is and their stops the shared pool, their setting is the " +
+        "app's alone; each example's contest, round, accounts (Unique emails) and files (Unique page ids) are its " +
+        "own, its votes changed by those page ids. The cleanup its serial reason named went with #551"
+    ),
+    "controllers.gallery.image.ThumbSwitchBackPagesSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its apps of their own (testDbApp with a cache directory of the example's own over its own local Wikimedia, " +
+        "FakeWikimedia) are on SharedDbApp: their starts leave logback as it is and their stops the shared pool; " +
+        "each example's phase contest, accounts and files (titled by its tag) are its own, and the requests it " +
+        "counts are its own server's"
+    ),
+    "controllers.site.assets.StyleSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "one example's app of its own (testDbApp with play.http.session.secure) is on SharedDbApp: its start leaves " +
+        "logback as it is and its stop the shared pool, its setting is the app's alone (the session cookie's flag); " +
+        "its examples sign in and save accounts of their own (Unique emails) in contests of their own"
+    ),
+    "controllers.gallery.image.ImageProxyControllerSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "one example's app of its own (testDbApp with a cache directory of the example's own) is on SharedDbApp: its " +
+        "start leaves logback as it is and its stop the shared pool; the files its thumbnails name are found by " +
+        "title, so each example's are names of its own (Unique.wikiName), and its jurors and contests its own"
+    ),
+    "controllers.account.signin.OAuthRouterSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its apps of their own (ProductionFilters.withAppWith: the release's filters, Google offered on a host of its " +
+        "own, a fake provider bound) are on SharedDbApp: their starts leave logback as it is and their stops the " +
+        "shared pool, their settings the app's alone; its accounts (Unique emails), contests and identities " +
+        "(Unique subjects) are the example's own"
+    ),
+    "controllers.gallery.image.DeletedFilePagesSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its app of its own (testDbApp with a cache directory of the example's own) is on SharedDbApp: its start " +
+        "leaves logback as it is and its stop the shared pool; its phase contest, round, accounts and files (titled " +
+        "by its tag) are its own, its file marked deleted by its page id"
+    ),
+    "controllers.round.edit.RoundEditPageOwnAppSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its app of its own (testDbAppWith a failing RoundService) is on SharedDbApp: its start leaves logback as it " +
+        "is and its stop the shared pool, its binding the app's alone; its contest, round, accounts (Unique emails) " +
+        "and files (Unique page ids) are its own"
+    ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),
       "its DDL and root connections are on two databases of its own (v86_*) on the fork's server, which no other spec " +
