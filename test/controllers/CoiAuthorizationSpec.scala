@@ -17,7 +17,7 @@ import services.{SMTPOrWikiMail, UserService}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -26,7 +26,7 @@ import scala.jdk.CollectionConverters._
   * get nothing, on any page; the files page's conflicts are for the contest's organizers
   * and admins, and taking them out of a round, by its form, for its contest's admins.
   */
-class CoiAuthorizationSpec extends AppDbSpec with Mockito {
+class CoiAuthorizationSpec extends ScopedAppDbSpec with Mockito {
 
   /** The example's contest (with its other contest, the cast's), its round, its 3 files (the page ids the
     * example writes) and the board, auditor and staff members' emails by role.
@@ -254,8 +254,9 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val r = round.getId
         val result = save(app, w.email("admin"), saveRound(round, excludeCoi = true))
         status(result) // the save done before its job is read
-        val jobs = sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
-          .map(_.long(1)).list().flatMap(JobJdbc.findById(_))
+        val jobs =
+          sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_type = 'round' AND subject_id = $r"""
+            .map(_.long(1)).list().flatMap(JobJdbc.findById(_))
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (flash(result).get("success") must beSome(
             contain("Round “R”: 2 files are being disqualified as conflicts of interest"))) and
@@ -283,8 +284,9 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
             case other       => other
           })
         status(result) // the save done before its job is counted
-        val jobs = sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
-          .map(_.int(1)).single().get
+        val jobs =
+          sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_type = 'round' AND subject_id = $r"
+            .map(_.int(1)).single().get
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (jobs === 1) and (roundDao.findById(r).get.excludeCoi must beTrue) and
           // the section's save takes its own field only, as for any admin
@@ -306,7 +308,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           contain("Round “R”: 2 files are being disqualified as conflicts of interest"))
         // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
         val jobs = sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
-          AND subject_id = ${round.getId}""".map(_.long(1)).list().flatMap(JobJdbc.findById(_))
+          AND subject_type = 'round' AND subject_id = ${round.getId}"""
+          .map(_.long(1)).list().flatMap(JobJdbc.findById(_))
         jobs.map(j =>
           ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
           Seq(("disqualify", "form", 2L))
