@@ -134,6 +134,11 @@ finds them):
   were stopped on it. They see a page saying so (200, DG7), or a script the 409 `round_closed` with
   the `reason`, so there is no `authorization_denied` line; anyone else refused there still gets
   one.
+- `json_error ref=… status=404|400 error=<code> method=… path="…" accountId=… contestId=… accountFrom=…`
+  (`support.event`, WARN; `Secured.jsonError`): a script request's error that is no denial (a missing
+  round, contest or job, a cursor of another list, a vote that names no rating), whose JSON
+  `{error, reference}` carries this reference; the account fields as `server_error`'s below. A denial's
+  JSON 403 is `authorization_denied`.
 - `import_source_check_failed contestId=… source="…" error=<class name>` (WARN,
   `services.imports.SourceName`): the files page could not check a source name without a
   namespace prefix on Commons (DG11); the admin was told and nothing was queued.

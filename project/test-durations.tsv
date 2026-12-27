@@ -275,6 +275,7 @@
 0.0	controllers.site.http.DenialContestReasonDbSpec
 0.3	controllers.site.http.DenialContestReasonSpec
 0.4	controllers.site.http.FormColumnLengthSpec
+2.1	controllers.site.http.JsonErrorReferenceSpec
 0.0	controllers.site.http.MissingResourceSpec
 0.9	controllers.site.http.PageCsrfTokenSpec
 0.1	controllers.site.http.ReadinessControllerSpec

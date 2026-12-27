@@ -78,7 +78,7 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
 
   /** No such job: JSON for the status poll, else the error page. */
   private def notFound(user: User, request: RequestHeader, json: Boolean): Result =
-    if (json) NotFound(Json.obj("error" -> "job not found"))
+    if (json) Secured.jsonError(NOT_FOUND, "not_found", Some(user))(request)
     else NotFound(
       views.html.errorPage(Some(user), "error.title", "error.not.found")(cc.messagesApi.preferred(request), request))
 

@@ -512,7 +512,7 @@ class RoundController @Inject() (
           case None if !contestPermission(User.ADMIN_ROLES, contestId)(user) =>
             onUnAuthorizedJson(sessionUser, request, Secured.Denial.contest(contestId, User.ADMIN_ROLES))
           case None => (contestId, roundId) match {
-              case (None, _)         => BadRequest(Json.obj("error" -> "invalid"))
+              case (None, _)         => Secured.jsonError(BAD_REQUEST, "invalid", Some(user))
               case (Some(cid), None) =>
                 val number = bound.data.get("number").flatMap(_.toLongOption).getOrElse(0L)
                 // the cut ranks the previous rounds' files whatever this round's rating: one the form would refuse (Rating
@@ -526,7 +526,7 @@ class RoundController @Inject() (
                   Round.findById(id).map(stored =>
                     (stored, adminOfRound(user, stored) && stored.contestId == cid && RoundService.reapplyable(stored)))
                 } match {
-                  case None => NotFound(Json.obj("error" -> "round_not_found"))
+                  case None => Secured.jsonError(NOT_FOUND, "round_not_found", Some(user))
                   case Some((stored, _)) if !adminOfRound(user, stored) =>
                     onUnAuthorizedJson(sessionUser, request, Secured.Denial.round(stored, User.ADMIN_ROLES))
                   case Some((stored, _)) if stored.contestId != cid =>
@@ -781,7 +781,7 @@ class RoundController @Inject() (
         case None       => Future.successful(Unauthorized(Json.obj("error" -> "unauthenticated")))
         case Some(user) =>
           Future(Round.findById(id)).flatMap {
-            case None => Future.successful(NotFound(Json.obj("error" -> "round not found")))
+            case None => Future.successful(Secured.jsonError(NOT_FOUND, "round_not_found", Some(user))(request))
             case Some(round) if !adminOfRound(user, round) =>
               Future.successful(onUnAuthorizedJson(user, request, Secured.Denial.round(round, User.ADMIN_ROLES)))
             case Some(round) =>
@@ -2127,7 +2127,7 @@ class RoundController @Inject() (
           if (!RoundStatLinks.mayView(user, round)) Left((user, round)) else Right(RoundStatLinks.counts(round))
         }
       } match {
-        case None                      => NotFound(Json.obj("error" -> "round_not_found"))
+        case None                      => Secured.jsonError(NOT_FOUND, "round_not_found", Some(sessionUser))
         case Some(Left((user, round))) =>
           onUnAuthorizedJson(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
         case Some(Right(counts)) =>

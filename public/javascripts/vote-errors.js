@@ -16,11 +16,12 @@
  *                                              (seconds for a juror added, minutes for a source change)
  *     409 {error: "round_rating_changed"}      the round's vote type or highest rate changed since the
  *                                              page was opened: nothing saved, reload
- *     400 {error: "invalid_rates"}             the rating the page sent is none (a broken page): reload
- *     400 {error: "invalid_rate"}              a rate the round doesn't take (a page from
+ *     400 {error: "invalid_rates", reference}  the rating the page sent is none (a broken page): reload
+ *     400 {error: "invalid_rate", reference}   a rate the round doesn't take (a page from
  *                                              before the round's rates changed)
- *     404 {error: "not_found"}                 a file the juror has no selection for in the
+ *     404 {error: "not_found", reference}      a file the juror has no selection for in the
  *                                              round (no longer assigned to them)
+ *   (a 400's or 404's reference, of its json_error line, is not shown: the text says what to do)
  *   anything else is a generic failure, with the reference if the body has one.
  * voteErrorTexts(el) – the texts from the element's data attributes.
  */

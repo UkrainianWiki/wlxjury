@@ -23,7 +23,8 @@ class ScreenProfileController @Inject() (cc: ControllerComponents, blocking: Blo
   def report(): EssentialAction = withAuthJsonOn(blocking)(_ => true) { user => request =>
     val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
     def field(name: String) = form.get(name).flatMap(_.headOption).getOrElse("")
-    ScreenProfile.parse(field("density"), field("width")).fold(BadRequest(Json.obj("error" -> "invalid_screen_profile"))) {
+    ScreenProfile.parse(field("density"), field("width")).fold(
+      Secured.jsonError(BAD_REQUEST, "invalid_screen_profile", Some(user))(request)) {
       profile =>
         profiles.report(user.getId, profile)
         NoContent

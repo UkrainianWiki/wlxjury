@@ -295,7 +295,7 @@ data inserted through them in any script. The spec isn't changed yet.
 or is on the public list. `withAuthForm` is for a form that a script may also post
 (`async-form.js`, `data-async-form`): it answers both ways, a script request
 (`Secured.isScriptRequest`) with 204 or JSON (401 signed out, a 403 denial with its reference, a
-404 such as `round_not_found`), the form posted without script with the 303 redirect, the login
+404 such as `round_not_found` with its reference, §12), the form posted without script with the 303 redirect, the login
 redirect or the HTML denial page, as `withAuth`; the CSRF token is checked either way (the script
 sends it in the `Csrf-Token` header). A resource (round, job, comment, file) is checked in its own contest as the
 user's membership there (`Secured.inContest`, active memberships only; root needs no
@@ -450,16 +450,22 @@ leaving for the provider would need the providers in the CSP's `form-action`), a
 **Rule.** Users see message keys and a logged reference, never request text or an exception's
 message: pages, JSON, job status and persisted user-facing fields. A missing resource is a 404
 with `views.html.errorPage`. A JSON endpoint answers its errors in JSON (`{error, reference}`,
-`onUnAuthorizedJson`, `withAuthJson`), never an HTML page; signed out, a script request
+`withAuthJson`), never an HTML page: a denial by `onUnAuthorizedJson` (its `security.authz` line), any
+other error (a missing round, contest or job, a bad cursor, a rate the round doesn't take) by
+`Secured.jsonError`, which logs one `json_error` line with the reference; `error` is the code the
+scripts read, never text. A round's state is no error: its 409 (`round_closed`, `round_paused`,
+`round_rating_changed`, `not_editable`) carries its code alone. Signed out, a script request
 (`X-Requested-With` or a non-`navigate` `Sec-Fetch-Mode`) gets a JSON 401 and a
 page GET goes to the sign-in page keeping `returnTo` (§7). *Why:* a script can't show a page,
 and a lost destination makes the user start over. *Source:* error-handling
 plan (`98a8a79e:docs/plans/2026-10-27-error-handling.md`) §3–§4.
 
 **Example.** `ErrorHandler` (a server error shows a reference); `services.jobs.JobError` (a
-job's error is a key, numeric arguments and the reference of its ERROR log line).
+job's error is a key, numeric arguments and the reference of its ERROR log line);
+`Secured.jsonError` (a script request's 404 or 400 with the reference of its `json_error` line).
 
-**Guards.** `security.output.ErrorTextSpec` (G13), `ErrorHandlerSpec`, `JobControllerSpec`.
+**Guards.** `security.output.ErrorTextSpec` (G13), `ErrorHandlerSpec`, `JobControllerSpec`,
+`controllers.site.http.JsonErrorReferenceSpec` (each script endpoint's 404 or 400 and its line).
 
 **Exceptions** (`ErrorTextSpec.Allowed`, capped per file): `RoundController` (the text of our
 own `require` on round settings), `Job` (the dedupe index's name), `DbErrors` (deadlock and lock

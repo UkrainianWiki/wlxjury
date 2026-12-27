@@ -145,7 +145,7 @@ class UserController @Inject() (cc: ControllerComponents,
         contestIdParam.orElse(user.contestId).flatMap(ContestJuryJdbc.findById).flatMap(c => c.id.map(c -> _))
           .map { case (contest, contestId) => contest -> AccountSearch.search(user, contestId, text) }
       } match {
-        case None                      => NotFound(Json.obj("error" -> "contest_not_found")).withHeaders(noStore)
+        case None => Secured.jsonError(NOT_FOUND, "contest_not_found", Some(user)).withHeaders(noStore)
         case Some((contest, searched)) =>
           import play.api.libs.json.Json
           def rolesText(roles: Set[String]) = roles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", ")

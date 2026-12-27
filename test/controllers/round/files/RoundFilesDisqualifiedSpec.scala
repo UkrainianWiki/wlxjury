@@ -284,7 +284,9 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         val inJson = get(app, fx.email("admin"), s"${files(r)}/regions?tab=in")
         val unknown = get(app, fx.email("admin"), s"${files(r)}/regions?tab=nope")
         val large = get(app, fx.email("admin"), s"${files(r)}/file/${fx.p(3)}?tab=dq&back=dq")
-        (status(dqJson) === NOT_FOUND) and (contentAsString(dqJson) === contentAsString(unknown)) and
+        // the same answer but each its own log reference
+        (status(dqJson) === NOT_FOUND) and
+          ((contentAsJson(dqJson) \ "error").as[String] === (contentAsJson(unknown) \ "error").as[String]) and
           (status(unknown) === NOT_FOUND) and (status(inJson) === OK) and
           (status(large) === OK) and
           (Jsoup.parse(contentAsString(large)).select("[data-nav=gallery]").attr("href") === tab(r))
