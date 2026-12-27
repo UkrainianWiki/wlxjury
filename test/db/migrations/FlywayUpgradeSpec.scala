@@ -1089,4 +1089,54 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V132's rollback SQL after reopen (the script's last comment): the counter back, the history row deleted. */
+  private val v132Rollback = Seq(
+    "ALTER TABLE vote_aside MODIFY COLUMN id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT",
+    "DELETE FROM flyway_schema_history WHERE version = '132'")
+
+  "V132's vote_aside.id without AUTO_INCREMENT" should {
+    "keep the column's type and the rows aside, take a row with its id and refuse one without, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "132").last
+      val previous = startAt(before, "fw_v132")
+      Using.resource(connect("fw_v132"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate) VALUES (7, 101, 1, 1, 1), (9, 102, 1, 1, 0)")))
+      def column = Using.resource(connect("fw_v132"))(c =>
+        rows(c,
+          "SELECT COLUMN_TYPE, IS_NULLABLE, EXTRA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
+            "AND TABLE_NAME = 'vote_aside' AND COLUMN_NAME = 'id'")(
+          rs => (rs.getString(1), rs.getString(2), rs.getString(3))))
+      val was = column
+      flyway("fw_v132", production.copy(target = Some("132"))).migrate().success must beTrue
+      val once = schema("fw_v132")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo): an instant change
+      val walked = tablesOnly(walkTo("132"))
+      def aside = Using.resource(connect("fw_v132"))(c =>
+        rows(c, "SELECT id, page_id FROM vote_aside ORDER BY id")(rs => (rs.getLong(1), rs.getLong(2))))
+      val kept = aside
+      def insert(values: String) = Try(Using.resource(connect("fw_v132"))(c =>
+        run(c, Seq(s"INSERT INTO vote_aside $values"))))
+      val withId = insert("(id, page_id, jury_id, round_id, rate) VALUES (20, 103, 1, 1, 0)").isSuccess
+      val withoutId = insert("(page_id, jury_id, round_id, rate) VALUES (104, 1, 1, 0)")
+      (was === List(("bigint(20) unsigned", "NO", "auto_increment"))) and
+        (column === List(("bigint(20) unsigned", "NO", ""))) and
+        (walked === tablesOnly(once)) and (history("fw_v132").map(_.split(" \\| ")(1)) === upTo("132")) and
+        (kept === List((7L, 101L), (9L, 102L))) and (withId must beTrue) and (withoutId must beFailedTry) and
+        (aside === List((7L, 101L), (9L, 102L), (20L, 103L))) and
+        {
+          Using.resource(connect("fw_v132"))(c => run(c, statements("V132__Vote_aside_id_without_auto_increment.sql")))
+          (tablesOnly(schema("fw_v132")) === tablesOnly(once)) and (column === List(("bigint(20) unsigned", "NO", "")))
+        } and {
+          Using.resource(connect("fw_v132"))(c => run(c, v132Rollback))
+          (history("fw_v132").map(_.split(" \\| ")(1)) === upTo(before)) and (column === was) and
+            (aside === List((7L, 101L), (9L, 102L), (20L, 103L))) and
+            (tablesOnly(schema("fw_v132")) === tablesOnly(previous)) and
+            (flyway("fw_v132", production.copy(target = Some("132"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v132")) === tablesOnly(once))
+        }
+    }
+  }
+
 }

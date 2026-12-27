@@ -398,11 +398,12 @@ other unique value written to the database (a fixture's own, not from `Unique`);
 written to the database (`Image(501L, …)` inserted, `insertImagesFor(1L)`); an id chosen as "no such
 row", which stays below the database's first id, 1,000,000 (999, 999999), never the next one (`getId + 1`: another
 example's, created beside it); a literal monument id written to the `monument` table; a direct DAO call with an
-id (`ContestJuryJdbc.create(Some(10), …)`); a row inserted in `vote_aside` without an id, which takes that
-table's own AUTO_INCREMENT, an id other examples' votes have too (both tables count from the first id), so the app's
-move of such a vote aside (`REPLACE INTO vote_aside`) drops the fixture's row, or the fixture's row makes that move
+id (`ContestJuryJdbc.create(Some(10), …)`); a row inserted in `vote_aside` without an id, which took that
+table's own AUTO_INCREMENT, an id other examples' votes have too (both tables counted from the first id), so the app's
+move of such a vote aside (`REPLACE INTO vote_aside`) dropped the fixture's row, or the fixture's row made that move
 a duplicate key: `TestData.insertAside` gives the row an id of `vote`'s, as the app's rows aside have (2026-12-23,
-`RoundImageJdbcSpec`'s sync saw `SyncResult(0,1)`); and the whole-table statements (`findAll()`, a count of
+`RoundImageJdbcSpec`'s sync saw `SyncResult(0,1)`; since V132 the column has no counter, db practices §6.2, and an
+insert without an id fails); and the whole-table statements (`findAll()`, a count of
 every row, a cleanup inside an example): scoped to the example's rows, or the spec cleans before each
 example with its reason (§2.1a). A spec
 that asserts a migration's behaviour on known ids (`FlywayUpgradeSpec`'s databases of its own,
@@ -1474,7 +1475,14 @@ other spec imports Wiki Loves Earth 2013 in Ukraine; `MapperColumnsSpec`'s map o
 one lazy value; and the request helpers of `VoteRatingGuardFixture` and `NavbarMenusPages`, objects that call
 `Helpers.route`, which the call check doesn't see (none holds a connection today; a follow-up). No example moved, none needs a lock spec, and none of the specs is
 split (the longest, `RoundsJobManageSpec`, has three examples). One fork, from the reports' end times: 52–109 s
-`-- sequential` → 40–62 s at once in five alternated pairs (a loaded host).
+`-- sequential` → 40–62 s at once in five alternated pairs (a loaded host). Found later (2026-12-27, #656's CI):
+`DeletedFilesSpec`'s "keep the current votes of a file deleted again" deadlocked with another of its examples, whose
+file was the next in `vote_aside`'s unique key: the example's move aside waited for that file's entry (the duplicate
+check past its own entries not purged yet, db §6.2) while it held the table's AUTO-INC lock, and the other example's
+next move aside waited for that lock. The cause was the app's, not the fixture's: two moves aside of any files can
+meet so, in production too. **Fixed 2026-12-27 in V132** (`deleted-files-deadlock`): `vote_aside.id` has no
+`AUTO_INCREMENT`, and `VoteMovesLockSpec` holds the case. The probe, the spec's 21 examples 100 times in one run with
+coverage on, one fork: 1 deadlocked example in 2,100 before (`SHOW ENGINE INNODB STATUS` named the two statements).
 
 **Converted** (`auth-specs-scoped`, the rest of `small-sweep`, the test plan of 2026-12-23, §2; #652): the two audit
 specs of the `controllers` package itself, `CoiAuthorizationSpec` (16 examples) and `MutationAuthorizationSpec` (50),

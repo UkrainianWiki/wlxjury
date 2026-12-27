@@ -319,10 +319,11 @@ object TestData {
     * `vote.jury_id` has no foreign key; so a vote of the same file, juror and round may be there too, as after a file
     * distributed to the juror again), deleted at once, then given to the row in `vote_aside`, in one transaction (the
     * caller's, else one of its own). No other table is written: the fixture sets the file's `round_image` row itself.
-    * A row inserted in `vote_aside` without an id took that table's own AUTO_INCREMENT, which gives ids that votes of
-    * other examples and specs have too (both tables count from the same first id, testing practices §1.9a): the app's
-    * move of such a vote aside (`REPLACE INTO vote_aside`) replaced the fixture's row, or, once the fixture's row held
-    * the id, a copy of that vote to `vote_aside` failed as a duplicate key.
+    * A row inserted in `vote_aside` without an id took that table's own AUTO_INCREMENT before V132, which gave ids that
+    * votes of other examples and specs have too (both tables counted from the same first id, testing practices §1.9a):
+    * the app's move of such a vote aside (`REPLACE INTO vote_aside`) replaced the fixture's row, or, once the fixture's
+    * row held the id, a copy of that vote to `vote_aside` failed as a duplicate key. Since V132 the column has no
+    * counter, and such an insert fails.
     *
     * @return the row's id
     */
