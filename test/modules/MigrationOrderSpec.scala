@@ -4,7 +4,7 @@ import com.google.inject.matcher.Matchers
 import com.google.inject.spi.InjectionPoint
 import com.google.inject.spi.ProvisionListener
 import com.google.inject.{AbstractModule, Key}
-import db.scalikejdbc.SharedTestDb
+import db.scalikejdbc.{SharedDbApp, SharedTestDb}
 import org.specs2.mutable.Specification
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.{Application, Mode}
@@ -68,7 +68,8 @@ class MigrationOrderSpec extends Specification with SerialGroup {
         // ScalikeJDBC's cache of the column names emptied (this spec runs alone, the serial group): the app reads them
         SQLSyntaxSupport.clearAllLoadedColumns()
         app = Some(new GuiceApplicationBuilder()
-          .in(Mode.Prod)
+          // Prod mode on the tests' environment: Play's builder would load production's logback.xml (testing §2.7)
+          .in(SharedDbApp.environment.copy(mode = Mode.Prod))
           .configure(Map[String, Any](
             "db.default.driver" -> SharedTestDb.driverClassName,
             "db.default.username" -> SharedTestDb.username,

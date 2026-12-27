@@ -264,12 +264,18 @@ account: filtered by a word of the example's own, the unfiltered totals to a sma
 
 **What was built** (#654, a prototype): `SharedDbApp`'s apps (the shared ones, `testDbAppWith`, `testDbApp` with a
 config, `OwnDbApp`, `ProductionFilters`' apps) run in an `Environment` whose class loader doesn't find
-`logger-configurator.properties`, so Play takes the JVM's logger factory as it is; Play's configuration of logback is
-applied once in the JVM, before the first of them (one reset in the JVM, where each app's start made one).
+`logger-configurator.properties`, so Play takes the JVM's logger factory as it is; the tests' configuration of
+logback (`TestLogging`) is applied before the first of them, and again after each spec of the serial group, by the
+JVM's gate (`GatedFramework.AfterSerial`): an app of Play's own builder in `Mode.Prod` (`MigrationOrderSpec`'s, before
+the review) loaded production's `logback.xml`, its file appender included, and nothing put the tests' back for the
+rest of the fork. `MigrationOrderSpec` now builds on `SharedDbApp.environment` in `Mode.Prod`. The apps' pools keep
+one idle connection (`minimumIdle` 1).
 `SharedDbApp.jvmWide` names the settings above and
 `SharedDbApp.requireAppScoped` refuses an app with one while a spec outside the group holds the JVM's gate shared
 (`PlayTestDb.build`, `ProductionFilters.build`). `SerialGroupSpec`'s own-app facility is split: Play's builder,
-`running(app)`, a `TestServer` and an app's `stop` stay "builds or stops a Play app of its own"; an app on
+`running(app)`, a `TestServer` and an app's `stop` stay "builds or stops a Play app of its own" (after the review
+also Play's loader, `Play.start` / `Play.stop`, specs2's `WithApplication`, `WithServer` and `WithBrowser`, and `stop`
+on an app typed `DefaultApplication`, each with a probe); an app on
 `SharedDbApp` gets a label of its own, still a facility of the group but for a spec `Beside` lists with it (probes
 each way: `testDbApp` with a config and `testDbAppWith` allowed when listed, flagged when not; Play's builder and a
 served app flagged when listed). `ThemeSwitchSpec` (one example's app, `play.http.session.secure`) and

@@ -9,7 +9,7 @@ import play.api.{Application, Environment}
 import scalikejdbc.{ConnectionPool, GlobalSettings}
 import security.ProductionFilters
 import services.imports.{CommonsSource, FakeCommonsSource}
-import testkit.{AppDbSpec, SerialGroup}
+import testkit.{AppDbSpec, SerialGroup, TestLogging}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.Await
@@ -27,8 +27,10 @@ class SharedDbAppSpec extends AppDbSpec with SerialGroup {
 
   /** The resets of logback's context while `f` runs. */
   private def resets[T](f: => T): (T, Int) = {
-    // the first app on the shared database in the JVM applies Play's configuration of logback once (a reset)
+    // the first app on the shared database in the JVM applies the tests' configuration of logback (a reset), as does
+    // the first after an app in Play's own environment (the control): both before the count
     SharedPlayApp.init()
+    TestLogging.restore()
     val count = new AtomicInteger
     val listener = new LoggerContextListener {
       override def isResetResistant: Boolean = true

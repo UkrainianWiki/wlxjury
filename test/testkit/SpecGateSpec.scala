@@ -5,10 +5,11 @@ import org.specs2.mutable.Specification
 import sbt.testing.{Event, EventHandler, Logger, Selector, Status, SubclassFingerprint, SuiteSelector, TaskDef}
 import testkit.SpecGateProbes.Ran
 
+import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, CyclicBarrier, TimeUnit}
 import scala.jdk.CollectionConverters._
-import scala.util.Try
+import scala.util.{Try, Using}
 
 /** The specs in flight and the serial group's gate ([[SpecGate]], testing practices §2.7): the gate's own rules, then
   * specs run through specs2's runner and [[GatedSpecs2Framework]] in flight at once, on threads of this spec's own
@@ -145,10 +146,15 @@ class SpecGateSpec extends Specification with SerialGroup {
   /** Runs the probes through specs2's runner and the gated framework at once, each on a thread of its own, with a
     * gate of `inFlight` slots; their examples' runs, and each probe's failures.
     */
-  private def runProbes(inFlight: Int, probes: Class[_]*): (Seq[Ran], Seq[String]) = {
+  private def runProbes(inFlight: Int, probes: Class[_]*): (Seq[Ran], Seq[String]) =
+    runProbesWith(new GatedSpecs2Framework(_), inFlight, probes: _*)
+
+  /** [[runProbes]] through the framework `frameworkOf` makes for the probes' gate. */
+  private def runProbesWith(frameworkOf: (() => SpecGate) => GatedSpecs2Framework, inFlight: Int, probes: Class[_]*)
+      : (Seq[Ran], Seq[String]) = {
     SpecGateProbes.forget()
     val gate = new SpecGate(inFlight)
-    val framework = new GatedSpecs2Framework(() => gate)
+    val framework = frameworkOf(() => gate)
     val fingerprint = framework.fingerprints().collectFirst {
       case f: SubclassFingerprint if !f.isModule => f
     }.getOrElse(throw new AssertionError("specs2 has no fingerprint for a class"))
@@ -193,6 +199,29 @@ class SpecGateSpec extends Specification with SerialGroup {
       val (runs, failures) = runProbes(4, classOf[SerialOne], classOf[OnBase], classOf[OnBaseToo])
       val withSerial = overlapping(runs).filter { case (a, b) => a == "SerialOne" || b == "SerialOne" }
       (failures must beEmpty) and (runs.size must_== 3) and (withSerial must beEmpty)
+    }
+  }
+
+  "after a spec of the serial group, the gated framework" should {
+    import SpecGateProbes._
+
+    "do its after-serial step once for each serial spec, while the spec still holds the gate alone" in {
+      val alone = new ConcurrentLinkedQueue[Boolean]
+      val (runs, failures) = runProbesWith(g => new GatedSpecs2Framework(g, () => { val _ = alone.add(g().heldAlone) }),
+        4, classOf[SerialOne], classOf[OnBase], classOf[OnBaseToo])
+      (failures must beEmpty) and (runs.size must_== 3) and (alone.asScala.toSeq must_== Seq(true))
+    }
+
+    "put the tests' logging back after one that moved logback to production's config (Mode.Prod)" in {
+      val (_, failures) =
+        try runProbes(1, classOf[ProdLogging])
+        finally prodHome.foreach { home =>
+            // the after-serial step's reset has closed the file appender by then
+            Using.resource(Files.walk(home))(_.iterator().asScala.toSeq.reverse.foreach(p => Files.deleteIfExists(p)))
+          }
+      // the probe saw production's logback (its file appender); after it, the tests' (the console only, the mark set)
+      (failures must beEmpty) and (appendersInProd must contain("ASYNCFILE")) and
+        (rootAppenders === Seq("ASYNCSTDOUT")) and (TestLogging.configured must beTrue)
     }
   }
 

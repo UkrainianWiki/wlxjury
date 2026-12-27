@@ -2,10 +2,10 @@ package db.scalikejdbc
 
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.inject.{Binding, Module, bind}
-import play.api.{Configuration, Environment, LoggerConfigurator}
+import play.api.{Configuration, Environment}
 import scalikejdbc.config.{DBs, TypesafeConfig, TypesafeConfigReader}
 import scalikejdbc.{GlobalSettings, PlayDBApiAdapterModule}
-import testkit.SpecGate
+import testkit.{SpecGate, TestLogging}
 
 import java.net.URL
 import java.util.{Collections, Enumeration => JEnumeration}
@@ -34,9 +34,10 @@ import javax.inject.{Inject, Singleton}
   * `logger-configurator.properties` names), which resets logback's context (every logger's level,
   * appender and turbo filter, `LoggerContext.reset`) beside the specs in flight. An app built here
   * runs in an [[Environment]] whose class loader doesn't find that resource, so Play takes the
-  * JVM's logger factory as it is; Play's configuration of it (the test config, `logback-test.xml`,
-  * with Play's JUL bridge) is applied once in the JVM, before the first app built here
-  * ([[playLogging]]). The plan's `own-app-spike` (docs/plans/2026-12-23-parallel-tests-next.md §3).
+  * JVM's logger factory as it is; the tests' logging (`logback-test.xml` as Play configures it,
+  * with its JUL bridge, [[testkit.TestLogging]]) is applied before the first app built here, and
+  * again only if an app on Play's own environment changed it since. The plan's `own-app-spike`
+  * (docs/plans/2026-12-23-parallel-tests-next.md §3).
   */
 object SharedDbApp {
 
@@ -57,17 +58,9 @@ object SharedDbApp {
   /** The environment of the apps built here: Play's builder's default (`Environment.simple()`, `Mode.Test`), its
     * class loader without Play's logging configurator.
     */
-  private[scalikejdbc] lazy val environment: Environment = {
+  lazy val environment: Environment = {
     val simple = Environment.simple()
     simple.copy(classLoader = new KeptLogging(simple.classLoader))
-  }
-
-  /** Play's configuration of logback, as the builder applies it at an app's start, once in the JVM: the first app
-    * built here waits for it, and no app built here applies it again.
-    */
-  private lazy val playLogging: Unit = {
-    val simple = Environment.simple()
-    LoggerConfigurator(simple.classLoader).foreach(_.configure(simple, Configuration.empty, Map.empty))
   }
 
   /** Play's settings of the shared container's database. */
@@ -75,7 +68,10 @@ object SharedDbApp {
     "db.default.driver" -> SharedTestDb.driverClassName,
     "db.default.username" -> SharedTestDb.username,
     "db.default.password" -> SharedTestDb.password,
-    "db.default.url" -> SharedTestDb.jdbcUrl
+    "db.default.url" -> SharedTestDb.jdbcUrl,
+    // the app's own Play pool (DBApi: the readiness check, the scheduler's lifecycle) holds no idle connections
+    // beyond one: the test config's 10 an app, beside other specs' apps, count against the server's connections
+    "db.default.hikaricp.minimumIdle" -> 1
   )
 
   /** A builder of an app on the shared container's database, with the shared pool as
@@ -83,7 +79,8 @@ object SharedDbApp {
     */
   def builder(): GuiceApplicationBuilder = {
     SharedTestDb.init()
-    playLogging
+    // the tests' logging, once in the JVM, or again after an app on Play's own environment changed it (TestLogging)
+    TestLogging.restore()
     GuiceApplicationBuilder(environment = environment)
       .configure(dbConfig)
       .disable[PlayDBApiAdapterModule]

@@ -165,6 +165,10 @@ class SerialGroupSpec extends Specification {
         (found(classOf[SerialGroupProbes.AppWithOverrides]) must_== Set(Facility.SharedDbOwnApp.label)) and
         (found(classOf[SerialGroupProbes.PlaysBuilder]) must_== Set(Facility.OwnApp.label)) and
         (found(classOf[SerialGroupProbes.ServedApp]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.StartsPlay]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.LoadsApp]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.StopsDefaultApp]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.WithApp]) must_== Set(Facility.OwnApp.label)) and
         (found(classOf[SerialGroupProbes.SharedApp]) must beEmpty) and
         (found(classOf[SerialGroupProbes.SaysDropInText]) must beEmpty) and
         (found(classOf[SerialGroupProbes.ParsesDdl]) must beEmpty) and
@@ -345,13 +349,20 @@ object SerialGroupSpec {
 
     /** A Play app of the spec's own built or stopped some other way than on [[db.scalikejdbc.SharedDbApp]]: Play's
       * builder (whose start resets logback, and whose production module list registers a pool of its own as the
-      * default), `running(app)` and `TestServer` (Play's global start and stop, a port), or an app's `stop` (the shared
-      * app's too).
+      * default), Play's loader (the same start), `running(app)`, `Play.start`/`Play.stop`, specs2's `WithApplication`,
+      * `WithServer` and `WithBrowser`, and `TestServer` (Play's global start and stop, a port), or an app's `stop` (the
+      * shared app's too), typed `Application` or `DefaultApplication`.
       */
     val OwnApp = refs("builds or stops a Play app of its own") {
       case Call(_, "running", desc)                                                 => desc.contains("Lplay/api/")
-      case Call("play/api/Application", "stop", _)                                  => true
+      case Call("play/api/Application" | "play/api/DefaultApplication", "stop", _)  => true
+      case Call("play/api/Play$" | "play/api/Play", "start" | "stop", _)            => true
       case r if r.owner.startsWith("play/api/inject/guice/GuiceApplicationBuilder") => true
+      case r if r.owner.startsWith("play/api/inject/guice/GuiceApplicationLoader")  => true
+      // specs2's helpers that start an app (and a server) around an example
+      case r
+          if Seq("WithApplication", "WithServer", "WithBrowser").exists(h => r.owner.startsWith("play/api/test/" + h))
+            && !r.isInstanceOf[TypeUse] => true
       // made or by its companion's apply
       case r if !r.isInstanceOf[TypeUse] && r.owner.stripSuffix("$") == "play/api/test/TestServer" => true
     }

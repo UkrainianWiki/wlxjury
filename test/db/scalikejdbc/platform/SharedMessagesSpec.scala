@@ -1,12 +1,13 @@
 package db.scalikejdbc
 package platform
 
+import org.specs2.execute.{AsResult, Result, Skipped}
 import play.api.i18n.{DefaultLangs, DefaultMessagesApi, Lang, Langs, MessagesApi}
 import play.api.inject.bind
 import play.i18n.{Lang => JavaLang, MessagesApi => JavaMessagesApi}
 import security.ProductionFilters
 import services.imports.{CommonsSource, FakeCommonsSource}
-import testkit.AppDbSpec
+import testkit.{AppDbSpec, SpecGate}
 
 /** The per-test apps bind the shared app's `Langs` and `MessagesApi` ([[SharedMessages]]),
   * unless their config changes them or their own overrides bind them; beside other specs they refuse a setting whose
@@ -56,12 +57,18 @@ class SharedMessagesSpec extends AppDbSpec {
 
   "an app of its own beside other specs" should {
     // the settings' values are the test config's, so an app that a broken check let start changes nothing
-    "be refused by testDbApp with a setting whose effect is the JVM's" in {
+    // only sbt's runner takes the JVM's gate (the build's frameworks): another runner (IntelliJ's) holds none, so a
+    // spec there is not seen beside others and the refusal can't be checked
+    def gated[R: AsResult](r: => R): Result =
+      if (SpecGate.jvm.heldShared == 0) Skipped("not run through the JVM's gate (sbt's runner): no spec holds it shared")
+      else AsResult(r)
+
+    "be refused by testDbApp with a setting whose effect is the JVM's" in gated {
       testDbApp(_ => ())(Map("wlxjury.sql.slowStatementMillis" -> "1000")) must
         throwA[IllegalArgumentException](message = "wlxjury.sql.slowStatementMillis beside other specs")
     }
 
-    "be refused by ProductionFilters.withAppWith with a setting whose effect is the JVM's" in {
+    "be refused by ProductionFilters.withAppWith with a setting whose effect is the JVM's" in gated {
       ProductionFilters.withAppWith(Map("scalikejdbc.global.loggingSQLErrors" -> false))(_ => ()) must
         throwA[IllegalArgumentException](message = "scalikejdbc.global.loggingSQLErrors beside other specs")
     }

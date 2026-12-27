@@ -971,13 +971,17 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   the guard's shared bases, and its specs carry the marker only for a reason of their own);
 - **the JVM's shared state:** a spec that swaps the default pool (`SharedTestDb.reregisterDefault`,
   `ConnectionPool.singleton`) or builds or stops a Play app of its own with Play's builder (a
-  `GuiceApplicationBuilder`), `running(app)`, a `TestServer` or an app's `stop`: Play's builder resets logback at the
+  `GuiceApplicationBuilder`, or the `GuiceApplicationLoader`), `running(app)`, `Play.start` / `Play.stop`, specs2's
+  `WithApplication`, `WithServer` or `WithBrowser`, a `TestServer` or an app's `stop`: Play's builder resets logback at the
   app's start (`LoggerConfigurator`), its production module list registers a pool of its own as the default, and
   `running` and the test server start and stop Play's global app (a port too). An app of its own on `SharedDbApp`
   (`testDbAppWith`, `testDbApp` with a config map, `OwnDbApp`, `ProductionFilters.withApp` / `withAppWith` /
-  `OwnApp`) does neither: its environment's class loader hides Play's logging configurator (Play's configuration of
-  logback is applied once in the JVM, before the first such app), and its Play pool is its own, the shared one left the
-  default (§2.4); a setting of its whose effect is the JVM's or every row's (`SharedDbApp.jvmWide`: a started job
+  `OwnApp`) does neither: its environment's class loader hides Play's logging configurator (the tests' configuration of
+  logback, `TestLogging`, is applied before the first such app, and again after each spec of the group, by the JVM's
+  gate, `GatedFramework.AfterSerial`, since an app of Play's own builder in `Mode.Prod` leaves production's
+  `logback.xml` behind, its file appender included; `MigrationOrderSpec` builds its production-mode app on
+  `SharedDbApp.environment` for that reason), and its Play pool is its own (one idle connection), the shared one left
+  the default (§2.4); a setting of its whose effect is the JVM's or every row's (`SharedDbApp.jvmWide`: a started job
   scheduler, the round counts' or the legacy passwords' timer, the slow-statement threshold, `scalikejdbc.global.*`,
   the timing filter) is refused beside other specs (`SharedDbApp.requireAppScoped`; `SharedDbAppSpec` and
   `SharedMessagesSpec` hold both). It is still a facility of the group, under a label of its own, but for the specs

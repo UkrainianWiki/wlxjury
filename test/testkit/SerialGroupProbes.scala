@@ -3,8 +3,9 @@ package testkit
 import db.scalikejdbc.{AutoRollbackMunitDb, PlayTestDb, Round, ScreenProfileJdbc, SeriesJdbc, SharedTestDb}
 import munit.FunSuite
 import play.api.inject.bind
-import play.api.inject.guice.GuiceApplicationBuilder
-import play.api.test.TestServer
+import play.api.inject.guice.{GuiceApplicationBuilder, GuiceApplicationLoader}
+import play.api.test.{TestServer, WithApplication}
+import play.api.{Application, DefaultApplication, Play}
 import scalikejdbc.{DBSession, SQL, sqls}
 import services.LocalImageCacheService
 
@@ -110,6 +111,26 @@ object SerialGroupProbes {
   /** Play's own builder: its start resets logback. */
   class PlaysBuilder {
     def run(): Unit = { val _ = new GuiceApplicationBuilder().build() }
+  }
+
+  /** Play's global start and stop. */
+  class StartsPlay {
+    def run(app: Application): Unit = { Play.start(app); Play.stop(app) }
+  }
+
+  /** Play's application loader. */
+  class LoadsApp {
+    def run(): Unit = { val _ = new GuiceApplicationLoader() }
+  }
+
+  /** An app's stop, typed as Play's default application. */
+  class StopsDefaultApp {
+    def run(app: DefaultApplication): Unit = { val _ = app.stop() }
+  }
+
+  /** specs2's helper that starts an app around an example (on the shared app: no builder of its own). */
+  class WithApp {
+    def run(app: Application): Unit = { val _ = new WithApplication(app) { override def running(): Unit = () } }
   }
 
   /** A shared database app served by Play's test server (Play's global start and stop, a port). */
