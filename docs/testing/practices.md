@@ -1435,7 +1435,7 @@ split (the longest, `RoundsJobManageSpec`, has three examples). One fork, from t
 `-- sequential` → 40–62 s at once in five alternated pairs (a loaded host).
 
 **Converted** (`auth-specs-scoped`, the rest of `small-sweep`, the test plan of 2026-12-23, §2; #652): the two audit
-specs of the default `controllers` package, `CoiAuthorizationSpec` (16 examples) and `MutationAuthorizationSpec` (50),
+specs of the `controllers` package itself, `CoiAuthorizationSpec` (16 examples) and `MutationAuthorizationSpec` (50),
 on `ScopedAppDbSpec`. Their rows, reads and log captures were the example's own already. What changed: the four
 distribution jobs `MutationAuthorizationSpec` queues named round 1 as their subject (a Cancel wrote round 1's settings
 log), and now each names a stopped round of the job's contest; its five large-view votes go through the spec's `call`,

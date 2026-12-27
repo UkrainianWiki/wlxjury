@@ -94,8 +94,7 @@ class MutationAuthorizationSpec extends ScopedAppDbSpec {
   }
 
   /** The subject of a job an example queues: a round of the job's contest, stopped, so that no example's job names
-    * another's round (the ids the database assigns, testing practices §1.9a); in the caller's session (named `s`, so
-    * that a `DB.localTx { implicit s => }` around it passes its own).
+    * another's round (the ids the database assigns, testing practices §1.9a); in the caller's session.
     */
   private def jobRound(contest: ContestJury, number: Int = 1)(implicit s: DBSession): Round =
     TestData.insertRound(Round(None, number, Some("Job's round"), contestId = contest.getId))
