@@ -786,8 +786,8 @@ passes by every spec's `call`, so it is a compile error in the tests (enforced: 
 `NoHelpersRequestSpec`); a deliberate one, a spec with an app and a database of its own or a benchmark beside no spec,
 suppresses it with `@SuppressWarnings(Array("warts.NoHelpersRequest"))` and its reason. Not checked: an action applied
 to a request directly (`controller.status(id).apply(request).run()`, `action(request)`), which goes through neither
-`route` nor `call` (on this base `MutationAuthorizationSpec`, `LargeImageSpec`, `LoginControllerSpec`,
-`JobControllerSpec`, `RoundStatCountsSpec`; §12's `direct-action-calls`). The check runs only on the converted base: the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
+`route` nor `call` (on this base `MutationAuthorizationSpec`, `OAuthChooserSpec`, `LoginControllerSpec`,
+`LargeImageSpec`, `ApiRouterGuardSpec`, `JobControllerSpec`, `RoundStatCountsSpec`; §12's `direct-action-calls`). The check runs only on the converted base: the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
 ids start at 1,000,000, §2.1a) or on rows another spec left or didn't: the rows of the examples before it stay (§2.1a), so it reads its own. A
@@ -2524,10 +2524,13 @@ Ids continue the dependencies doc's T1–T4.
   database's ids, which takes a scheduler that polls only its example's jobs.
 - **direct-action-calls (2.4a):** specs on `ScopedAppDbSpec` that apply a controller's action to a request directly
   (`.apply(request).run()`, `action(request)`), which passes by the base's `call` and so by its check of held
-  connections: `MutationAuthorizationSpec` (22 calls), `LargeImageSpec` (10), `LoginControllerSpec`,
-  `JobControllerSpec`, `RoundStatCountsSpec` (one each). Fix: send them through the spec's
+  connections, 66 call sites (counted 2026-12-27 by a compile with a throwaway wart that listed every `apply` of a
+  value of type `EssentialAction`): `MutationAuthorizationSpec` 22, `OAuthChooserSpec` 20, `LoginControllerSpec` 10,
+  `LargeImageSpec` 10, `ApiRouterGuardSpec` 2 (its `run`, which applies the router's handler for every example),
+  `JobControllerSpec` 1, `RoundStatCountsSpec` 1. Fix: send them through the spec's
   `call(action, request)` where the request's shape stays the same (it adds `Content-Length` and the body's
-  `Content-Type`), or a check of its own around the action; a wart can't tell these calls from a view spec's.
+  `Content-Type`), or a check of its own around the action; then a wart can refuse an `apply` of an `EssentialAction`
+  in a class on `ScopedAppDbSpec`, as the throwaway one found them.
 - **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
   browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
   its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and
