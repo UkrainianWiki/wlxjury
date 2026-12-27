@@ -11,6 +11,8 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.{TestData, Unique}
 import views.WikiLinks
 
@@ -66,7 +68,8 @@ private[contest] object AuthorsFixture {
     Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root, pages, petro)
   }
 
-  def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")
+  def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")(
+      implicit requests: AppRequests)
       : Future[Result] =
     route(app,
       FakeRequest(GET, path)
@@ -76,7 +79,8 @@ private[contest] object AuthorsFixture {
         .withCSRFToken)
       .get
 
-  def get(app: Application, viewer: User, path: String, lang: String = "en"): (Int, String) = {
+  def get(app: Application, viewer: User, path: String, lang: String = "en")(
+      implicit requests: AppRequests): (Int, String) = {
     val result = request(app, viewer, path, lang = lang)
     (status(result), contentAsString(result))
   }

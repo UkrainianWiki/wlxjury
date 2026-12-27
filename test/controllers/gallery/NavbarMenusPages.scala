@@ -11,6 +11,8 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.TestData
 import testkit.TestData._
 import testkit.Unique
@@ -72,13 +74,15 @@ private[gallery] object NavbarMenusPages extends TestDb with MustThrownMatchers 
     Fixture(a, r, commentsOnly, viaRegia, juror, quiet, organizer, orgJuror, admin, root)
   }
 
-  def get(app: Application, viewer: User, path: String, headers: (String, String)*): Future[Result] =
+  def get(app: Application, viewer: User, path: String, headers: (String, String)*)(
+      implicit requests: AppRequests): Future[Result] =
     route(app,
       FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email).withHeaders(headers: _*)
         .withCSRFToken)
       .get
 
-  def page(app: Application, viewer: User, path: String, headers: (String, String)*): Document = {
+  def page(app: Application, viewer: User, path: String, headers: (String, String)*)(
+      implicit requests: AppRequests): Document = {
     val result = get(app, viewer, path, headers: _*)
     status(result) aka path must_== OK
     Jsoup.parse(contentAsString(result))

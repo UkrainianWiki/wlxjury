@@ -9,6 +9,8 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
 import services.ApiTokenService
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestPasswords
@@ -42,10 +44,10 @@ private[graphql] object GraphQLApiFixture extends TestDb {
       Seq(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString)
 
     def gql(app: Application, query: String, as: Option[String] = None, headers: Seq[(String, String)] = Nil,
-        variables: JsObject = Json.obj()): Future[Result] =
+        variables: JsObject = Json.obj())(implicit requests: AppRequests): Future[Result] =
       postJson(app, Json.obj("query" -> query, "variables" -> variables), headers, as.toSeq.flatMap(signedIn(_)))
 
-    def ask(app: Application, email: String, id: String): Future[Result] =
+    def ask(app: Application, email: String, id: String)(implicit requests: AppRequests): Future[Result] =
       gql(app, contestRoundsQuery, as = Some(email), variables = Json.obj("id" -> id))
   }
 
@@ -114,7 +116,8 @@ private[graphql] object GraphQLApiFixture extends TestDb {
 
   /** A POST of `body` (JSON) to `/api/graphql`, with the headers, session and cookies. */
   def postJson(app: Application, body: JsValue, headers: Seq[(String, String)] = Nil,
-      session: Seq[(String, String)] = Nil, cookies: Seq[Cookie] = Nil): Future[Result] =
+      session: Seq[(String, String)] = Nil, cookies: Seq[Cookie] = Nil)(
+      implicit requests: AppRequests): Future[Result] =
     route(app,
       FakeRequest(POST, "/api/graphql").withHeaders(headers: _*).withSession(session: _*)
         .withCookies(cookies: _*).withJsonBody(body))

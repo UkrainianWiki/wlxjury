@@ -7,15 +7,14 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import play.api.test.Helpers._
-import testkit.{TestData, Unique}
+import testkit.{AppDbSpecBase, TestData, Unique}
 
 import scala.concurrent.Future
 
 /** The series pages' requests, as a browser sends them, and the contest's members who ask
   * ([[SeriesControllerSpec]], [[SeriesAssignSpec]]).
   */
-trait SeriesRequests {
+trait SeriesRequests { this: AppDbSpecBase =>
 
   protected def send(method: String, path: String, by: Option[User], form: (String, String)*)(implicit
       app: Application): Future[Result] = {

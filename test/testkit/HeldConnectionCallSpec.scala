@@ -2,14 +2,20 @@ package testkit
 
 import db.scalikejdbc.HikariTestPool
 import org.specs2.matcher.ThrownExpectations
+import play.api.Application
+import play.api.mvc.Result
 import play.api.test.FakeRequest
 import scalikejdbc._
 
+import scala.concurrent.Future
+
 /** [[ScopedAppDbSpec]]'s refusal of a call of the app while the example's thread holds a connection of the shared pool
   * (testing practices §2.4a): the count of the connections a thread holds ([[HikariTestPool.heldOnThread]]) and the
-  * refusal through Play's `route`, as the converted specs call the app.
+  * refusal through Play's `route`, as the converted specs call the app, and through a helper object's
+  * ([[AppRequests]]), as their fixtures do.
   */
 class HeldConnectionCallSpec extends ScopedAppDbSpec with ThrownExpectations {
+  import HeldConnectionCallSpec.HelperRequests
 
   "a thread's connections" should {
 
@@ -48,5 +54,24 @@ class HeldConnectionCallSpec extends ScopedAppDbSpec with ThrownExpectations {
           throwAn[IllegalStateException](AppCallCheck.HeldMessage.take(40))
       }
     }
+
+    "be refused a call of the app a helper object sends inside its transaction, and answered outside it" in {
+      testDbApp { implicit app =>
+        DB.localTx(_ => HelperRequests.home(app)) must
+          throwAn[IllegalStateException](AppCallCheck.HeldMessage.take(40))
+        status(HelperRequests.home(app).get) must beOneOf(OK, SEE_OTHER)
+      }
+    }
+  }
+}
+
+object HeldConnectionCallSpec {
+  import AppRequests.route
+  import play.api.test.Helpers.writeableOf_AnyContentAsEmpty
+
+  /** A helper object's request, as the specs' fixtures send theirs: through the spec's `route` ([[AppRequests]]). */
+  private object HelperRequests {
+    def home(app: Application)(
+        implicit requests: AppRequests): Option[Future[Result]] = route(app, FakeRequest("GET", "/"))
   }
 }

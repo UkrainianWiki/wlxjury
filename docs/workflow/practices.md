@@ -507,7 +507,8 @@ everything; at `=warn`, an up-to-date compile, or one that pulls a shared cache 
 nothing after that, and `Compile/printWarnings` (`Test/printWarnings`) repeats the stored
 warnings. A change to the wart's own code does not re-run it on unchanged files: delete the class
 folders (`target/scala-2.13/classes`, `test-classes`) first. *Why:* a file's dependencies then
-show in its imports, and lines stay short.
+show in its imports, and lines stay short. The subproject has a second wart, on the tests only and
+always an error, `warts.NoHelpersRequest` (testing practices §2.4a); `=off` leaves it out too.
 
 ## 6. Branches, PRs and merging
 

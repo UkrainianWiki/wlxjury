@@ -12,6 +12,8 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
@@ -76,12 +78,13 @@ private[jurors] object RoundQuorumFixture extends TestDb {
   private def contestOf(f: Fixture, email: Option[String], contest: Option[Long]): Option[Long] =
     contest.orElse(Option.when(email.exists(_.startsWith("old-")))(f.old))
 
-  def get(app: Application, f: Fixture, email: Option[String], path: String, contest: Option[Long] = None)
+  def get(app: Application, f: Fixture, email: Option[String], path: String, contest: Option[Long] = None)(
+      implicit requests: AppRequests)
       : Future[Result] =
     route(app, FakeRequest(GET, path).signedInTo(f.cast, email, contestOf(f, email, contest)).withCSRFToken).get
 
   def post(app: Application, f: Fixture, email: Option[String], r: Long, body: Seq[(String, String)],
-      contest: Option[Long] = None, query: String = ""): Future[Result] = {
+      contest: Option[Long] = None, query: String = "")(implicit requests: AppRequests): Future[Result] = {
     val req = FakeRequest(POST, s"/admin/rounds/$r/quorum$query").withFormUrlEncodedBody(body: _*)
     route(app, req.signedInTo(f.cast, email, contestOf(f, email, contest)).withCSRFToken).get
   }

@@ -80,7 +80,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
   /** The large view's vote form as its page posts it: the field naming the page's rating (`rates`, the round's rates
     * id), which every vote names (a form without it is refused before the gate), sent with the request's body
-    * ([[Helpers.call]]: an action applied to a request header alone gets an empty body).
+    * (the spec's `call`: an action applied to a request header alone gets an empty body).
     */
   private def voteForm[A](request: Request[A], round: Round) =
     request.withBody(
@@ -196,7 +196,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
       def large(app: Application, round: Round, juror: User, rate: Int, file: Long = pageId,
           criteria: Option[Long] = None) = {
         implicit val materializer: Materializer = app.materializer
-        Helpers.call(largeViewController.rateByPageId(round.getId, file, rate, criteria = criteria),
+        call(largeViewController.rateByPageId(round.getId, file, rate, criteria = criteria),
           voteForm(sessionRequest(POST, s"/large/round/${round.getId}/pageid/$file/select/$rate", juror.email), round))
       }
 
@@ -354,7 +354,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         status(large(app, round, outsider, 1, criteria = Some(1L))) === FORBIDDEN
         // signed out: to the login page
         implicit val materializer: Materializer = app.materializer
-        val signedOut = Helpers.call(largeViewController.rateByPageId(round.getId, pageId, 1, criteria = Some(1L)),
+        val signedOut = call(largeViewController.rateByPageId(round.getId, pageId, 1, criteria = Some(1L)),
           voteForm(FakeRequest(POST, s"/large/round/${round.getId}/pageid/$pageId/select/1?criteria=1").withCSRFToken,
             round))
         status(signedOut) === SEE_OTHER
@@ -402,7 +402,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         contentAsString(inLarge) must not(contain("error.not.found"))
         status(large(app, binary, juror, -1)) === FORBIDDEN
         // its keys post the same form, by the region's path too (list.voteUrl)
-        status(Helpers.call(largeViewController.rateByPageId(rated.getId, pageId, 4, region = "all"),
+        status(call(largeViewController.rateByPageId(rated.getId, pageId, 4, region = "all"),
           voteForm(sessionRequest(POST, s"/large/round/${rated.getId}/region/all/pageid/$pageId/select/4", juror.email),
             rated))) ===
           FORBIDDEN
@@ -477,7 +477,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           }
           val inGallery = status(galleryController(app).selectWS(round.getId, pageId, rate, rates = Some(round.rates.id))
             .apply(request(s"/rate/round/${round.getId}/pageid/$pageId/select/$rate")).run())
-          val inLarge = status(Helpers.call(largeViewController.rateByPageId(round.getId, pageId, rate),
+          val inLarge = status(call(largeViewController.rateByPageId(round.getId, pageId, rate),
             voteForm(request(s"/large/round/${round.getId}/pageid/$pageId/select/$rate"), round)))
           (inGallery, inLarge)
         }
@@ -1343,7 +1343,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val pageId = Unique.pageIds(1).head
         TestData.insertImages(Seq(image(pageId, "PL-1002")))
 
-        val result = Helpers.call(largeViewController.rateByPageId(foreignRound.getId, pageId, select = 5),
+        val result = call(largeViewController.rateByPageId(foreignRound.getId, pageId, select = 5),
           voteForm(
             sessionRequest(POST, s"/large/round/${foreignRound.getId}/pageid/$pageId/select/5?rate=0", juror.email),
             foreignRound))

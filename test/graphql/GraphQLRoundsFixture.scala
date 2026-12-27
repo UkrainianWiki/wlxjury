@@ -12,6 +12,8 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestPasswords
@@ -56,15 +58,16 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
 
     def signedIn(email: String): Seq[(String, String)] = GraphQLRoundsFixture.signedIn(email, contest)
 
-    def gql(app: Application, query: String, as: String, variables: JsObject = Json.obj()): Future[Result] =
+    def gql(app: Application, query: String, as: String, variables: JsObject = Json.obj())(
+        implicit requests: AppRequests): Future[Result] =
       post(app, query, signedIn(as), variables = variables)
 
-    def stat(app: Application, as: String, round: Long): Future[Result] =
+    def stat(app: Application, as: String, round: Long)(implicit requests: AppRequests): Future[Result] =
       gql(app, statQuery, as, Json.obj("id" -> round.toString))
 
     def images(app: Application, as: String, round: Long, user: Option[Long] = None, filter: Option[String] = None,
         order: Option[String] = None, first: Option[Int] = None, after: Option[String] = None,
-        query: String = imagesQuery): Future[Result] =
+        query: String = imagesQuery)(implicit requests: AppRequests): Future[Result] =
       imagesIn(app, signedIn(as), round, user, filter, order, first, after, query)
   }
 
@@ -129,7 +132,8 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     Seq(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString)
 
   def post(app: Application, query: String, session: Seq[(String, String)] = Nil,
-      headers: Seq[(String, String)] = Nil, variables: JsObject = Json.obj()): Future[Result] = {
+      headers: Seq[(String, String)] = Nil, variables: JsObject = Json.obj())(
+      implicit requests: AppRequests): Future[Result] = {
     val result = route(app,
       FakeRequest(POST, "/api/graphql").withHeaders(headers: _*).withSession(session: _*)
         .withJsonBody(Json.obj("query" -> query, "variables" -> variables)))
@@ -207,7 +211,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
   /** A page of the round's list asked in `session` ([[imagesQuery]] unless `query` says otherwise). */
   def imagesIn(app: Application, session: Seq[(String, String)], round: Long, user: Option[Long] = None,
       filter: Option[String] = None, order: Option[String] = None, first: Option[Int] = None,
-      after: Option[String] = None, query: String = imagesQuery): Future[Result] = {
+      after: Option[String] = None, query: String = imagesQuery)(implicit requests: AppRequests): Future[Result] = {
     val variables = Json.obj("round" -> round.toString) ++
       user.fold(Json.obj())(u => Json.obj("user" -> u.toString)) ++
       filter.fold(Json.obj())(v => Json.obj("filter" -> v)) ++ order.fold(Json.obj())(v => Json.obj("order" -> v)) ++

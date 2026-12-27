@@ -11,6 +11,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc.{AutoSession, DBSession}
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.TestData
 import testkit.{RoundFormSource, RoundPhaseFixtures}
 
@@ -57,11 +59,13 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
     FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(
       Secured.UserName -> email).withCSRFToken
 
-  def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
+  def post(app: Application, email: String, path: String, body: (String, String)*)(
+      implicit requests: AppRequests): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
   /** The cut list, as cut-list.js asks for it (a script request). */
-  def preview(app: Application, email: String, body: (String, String)*): Future[Result] =
+  def preview(app: Application, email: String, body: (String, String)*)(
+      implicit requests: AppRequests): Future[Result] =
     route(app,
       FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(
         Secured.UserName -> email)
@@ -70,7 +74,7 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
 
   val CutList = "/admin/rounds/cut-list"
 
-  def save(app: Application, email: String, body: (String, String)*): Future[Result] =
+  def save(app: Application, email: String, body: (String, String)*)(implicit requests: AppRequests): Future[Result] =
     post(app, email, "/admin/rounds/save", body: _*)
 
   def newRound(contest: ContestJury, prev: Round, extra: (String, String)*): Seq[(String, String)] = {
