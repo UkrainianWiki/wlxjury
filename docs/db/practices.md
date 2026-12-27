@@ -1189,9 +1189,11 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   aside did before V132 (§6.2). A wait of that statement for another file's entry of `vote_page_jury_round_uidx` (the
   duplicate check past an entry not purged yet, or a page's separator) and the holder's next insert into `vote` (a
   distribution's or a juror's add's new row) close a cycle. Seen on MariaDB 10.6.22 with plain statements
-  (2026-12-27, the `deleted-files-deadlock` probe): the server rolls back the inserting transaction whole but reports
-  error 1467 ("Failed to read auto-increment value from storage engine", SQLSTATE HY000), not 1213, so neither
-  `WriteTx` nor a job step's transient retry runs it again (`DbErrors.isDeadlock`): the request or step fails. Not
-  seen in the app's specs; production's logs not checked for it. Ways out, neither built: a move back that writes its rows with
+  (2026-12-27, the `deleted-files-deadlock` probe): where InnoDB picks the inserting transaction as the victim, it
+  rolls it back whole but reports error 1467 ("Failed to read auto-increment value from storage engine", SQLSTATE
+  HY000), not 1213, so neither `WriteTx` nor a job step's transient retry runs it again (`DbErrors.isDeadlock`): a
+  request fails, and a job fails whole (`JobScheduler`'s `job_crashed`, `job.error.crashed`), for an organizer to run
+  again. Where it picks the move back instead, that one gets 1213 and is retried as any deadlock's victim. Not seen in
+  the app's specs; production's logs not checked for it. Ways out, neither built: a move back that writes its rows with
   `INSERT … VALUES` (a simple insert takes no table lock at mode 1 unless another statement holds it), or 1467 read
   as a deadlock's victim where the transaction is gone (`DbErrors`).

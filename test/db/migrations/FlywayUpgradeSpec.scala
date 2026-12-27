@@ -1137,6 +1137,36 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             (tablesOnly(schema("fw_v132")) === tablesOnly(once))
         }
     }
+
+    "run instantly on production's shape (UNIQUE KEY id, no primary key: db practices §11, V6), and roll back to it" in {
+      val before = versions.takeWhile(_ != "132").last
+      startAt(before, "fw_v132p")
+      // production's key: the column's unique key, which InnoDB clusters on, and no primary key
+      Using.resource(connect("fw_v132p"))(c =>
+        run(c,
+          Seq(
+            "ALTER TABLE vote_aside DROP PRIMARY KEY, ADD UNIQUE KEY id (id)",
+            "INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate) VALUES (7, 101, 1, 1, 1)")))
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      val shaped = tablesOnly(schema("fw_v132p"))
+      def create = Using.resource(connect("fw_v132p"))(c =>
+        rows(c, "SHOW CREATE TABLE vote_aside")(_.getString(2)).head)
+      def aside = Using.resource(connect("fw_v132p"))(c =>
+        rows(c, "SELECT id, page_id FROM vote_aside ORDER BY id")(rs => (rs.getLong(1), rs.getLong(2))))
+      val was = create
+      val migrated = flyway("fw_v132p", production.copy(target = Some("132"))).migrate().success
+      val after = create
+      (was must contain("`id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,")) and
+        (was must contain("UNIQUE KEY `id` (`id`)")) and (was must not(contain("PRIMARY KEY"))) and
+        (migrated must beTrue) and (after must contain("`id` bigint(20) unsigned NOT NULL,")) and
+        (after must contain("UNIQUE KEY `id` (`id`)")) and (after must not(contain("PRIMARY KEY"))) and
+        (aside === List((7L, 101L))) and {
+          Using.resource(connect("fw_v132p"))(c => run(c, v132Rollback))
+          (tablesOnly(schema("fw_v132p")) === shaped) and (aside === List((7L, 101L))) and
+            (flyway("fw_v132p", production.copy(target = Some("132"))).migrate().success must beTrue) and
+            (create === after)
+        }
+    }
   }
 
 }

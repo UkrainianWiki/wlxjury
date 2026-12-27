@@ -323,7 +323,8 @@ object TestData {
     * votes of other examples and specs have too (both tables counted from the same first id, testing practices §1.9a):
     * the app's move of such a vote aside (`REPLACE INTO vote_aside`) replaced the fixture's row, or, once the fixture's
     * row held the id, a copy of that vote to `vote_aside` failed as a duplicate key. Since V132 the column has no
-    * counter, and such an insert fails.
+    * counter: such an insert is refused under `STRICT_TRANS_TABLES` (MariaDB's default `sql_mode`, which the tests'
+    * server keeps: neither the app nor the tests set one), and without it MariaDB writes id 0 with a warning.
     *
     * @return the row's id
     */

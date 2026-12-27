@@ -402,8 +402,9 @@ id (`ContestJuryJdbc.create(Some(10), …)`); a row inserted in `vote_aside` wit
 table's own AUTO_INCREMENT, an id other examples' votes have too (both tables counted from the first id), so the app's
 move of such a vote aside (`REPLACE INTO vote_aside`) dropped the fixture's row, or the fixture's row made that move
 a duplicate key: `TestData.insertAside` gives the row an id of `vote`'s, as the app's rows aside have (2026-12-23,
-`RoundImageJdbcSpec`'s sync saw `SyncResult(0,1)`; since V132 the column has no counter, db practices §6.2, and an
-insert without an id fails); and the whole-table statements (`findAll()`, a count of
+`RoundImageJdbcSpec`'s sync saw `SyncResult(0,1)`; since V132 the column has no counter, db practices §6.2: an insert
+without an id is refused under `STRICT_TRANS_TABLES`, MariaDB's default `sql_mode`, which the tests' server keeps (the
+app and the tests set none), and is written as id 0 with a warning without it); and the whole-table statements (`findAll()`, a count of
 every row, a cleanup inside an example): scoped to the example's rows, or the spec cleans before each
 example with its reason (§2.1a). A spec
 that asserts a migration's behaviour on known ids (`FlywayUpgradeSpec`'s databases of its own,
