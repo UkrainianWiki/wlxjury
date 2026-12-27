@@ -8,6 +8,15 @@ object DbErrors {
   /** ER_LOCK_DEADLOCK: the transaction was rolled back as a deadlock's victim. */
   val DeadlockErrorCode = 1213
 
+  /** ER_AUTOINC_READ_FAILED (SQLSTATE HY000): an insert without an id could not take the table's AUTO-INC lock. At
+    * `innodb_autoinc_lock_mode` 1 an `INSERT … SELECT` holds that lock to its statement's end, also while it waits for
+    * a row lock; when the transaction that holds the row then inserts a row without an id, InnoDB rolls that
+    * transaction back whole as the deadlock's victim and reports this code, not 1213 (db practices §7.5, §11 V12).
+    * After a timeout of the same wait only the statement is rolled back, but a retry reruns the whole transaction,
+    * which rolled back on the throw: retried as a deadlock either way.
+    */
+  val AutoIncReadFailedErrorCode = 1467
+
   /** ER_LOCK_WAIT_TIMEOUT: a statement waited for a lock longer than `innodb_lock_wait_timeout`. */
   val LockWaitTimeoutErrorCode = 1205
 
@@ -26,11 +35,15 @@ object DbErrors {
       case _                 => false
     }
 
-  /** A deadlock: the whole transaction was rolled back, so it can be run again. */
+  /** A deadlock: the whole transaction was rolled back, so it can be run again (1213, or 1467 where the wait was for
+    * the AUTO-INC lock, [[AutoIncReadFailedErrorCode]]).
+    */
   def isDeadlock(e: Throwable): Boolean =
     causes(e).exists {
-      case sql: SQLException if sql.getErrorCode == LockWaitTimeoutErrorCode                        => false
-      case sql: SQLException if sql.getErrorCode == DeadlockErrorCode || sql.getSQLState == "40001" => true
+      case sql: SQLException if sql.getErrorCode == LockWaitTimeoutErrorCode => false
+      case sql: SQLException
+          if sql.getErrorCode == DeadlockErrorCode || sql.getErrorCode == AutoIncReadFailedErrorCode ||
+            sql.getSQLState == "40001" => true
       case t => message(t, "Deadlock found")
     }
 

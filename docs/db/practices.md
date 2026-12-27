@@ -854,10 +854,14 @@ readers proceed (the round row, `round_criterion` and `round_user` in a vote; th
 building vote rows, h6; the deleted files after the round, h5). A share lock later upgraded to
 X deadlocks with a second upgrader: take `FOR UPDATE` at once if the row may be written.
 
-**7.5 Retry 1213 only, idempotent bodies only.** The runner's `write` (`TxRunner.write`, `WriteTx`) reruns a deadlock victim (1213) up
-to 3 attempts: the whole transaction was rolled back. A lock wait timeout (1205) rolls back
-only the statement, after 50 s: request paths don't retry it. Job steps retry both
-(`JobScheduler.isTransient`): each attempt is a fresh transaction with a fresh after-commit
+**7.5 Retry a deadlock's victim only (1213, 1467), idempotent bodies only.** The runner's `write` (`TxRunner.write`,
+`WriteTx`) reruns a deadlock victim up to 3 attempts: the whole transaction was rolled back. The victim gets 1213, or
+1467 (`ER_AUTOINC_READ_FAILED`, SQLSTATE HY000) where its insert without an id waited for a table's AUTO-INC lock that
+the other transaction's `INSERT … SELECT` held while it waited for a row (§11 V12). After 1467 from a timeout of that
+wait only the statement was rolled back, but the rerun starts a new transaction all the same, as the failed one rolls
+back on the throw. `DbErrors.isDeadlock` matches both by vendor code. A lock wait timeout (1205) rolls back
+only the statement, after 50 s: request paths don't retry it. Job steps retry a victim and 1205 too
+(`JobScheduler.isTransient`; its line names the code retried): each attempt is a fresh transaction with a fresh after-commit
 buffer. Never retry inside a caller's transaction, nor after an unknown outcome (a connection
 lost at commit): `Round.create` without a submit token would create twice.
 

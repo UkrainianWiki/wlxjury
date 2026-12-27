@@ -9,9 +9,11 @@ import testkit.Unique
 import testkit.{CleanTablesEachExample, DbSpec, SerialGroup}
 
 import java.sql.{Connection, DriverManager}
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.util.Try
 
 /** The vote moves ([[ImageJdbc.moveVotesAsideInRound]], [[ImageJdbc.moveVotesBackInRound]], the archive of files
   * deleted on Commons and its restore) read and lock the rows of their own round and files only (db practices §7.1,
@@ -47,6 +49,11 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   * (db practices §6.2). The other examples hold the moves' own reads and writes, so the tables are emptied before
   * each ([[CleanTablesEachExample]]): an example's few entries of each unique key then go to a page with room for them,
   * and no split falls among them.
+  *
+  * A move back's `INSERT … SELECT` holds `vote`'s AUTO-INC lock to its statement's end, also while it waits for such a
+  * lock: a vote inserted without an id by the transaction it waits for closes a cycle, and InnoDB rolls that
+  * transaction back with error 1467, which [[TxRunner.retry]] runs again as a deadlock's victim (db practices §7.5,
+  * §11 V12; the group before the last).
   */
 class VoteMovesLockSpec extends DbSpec with SerialGroup with CleanTablesEachExample {
   override protected def serialReason: String =
@@ -435,6 +442,76 @@ class VoteMovesLockSpec extends DbSpec with SerialGroup with CleanTablesEachExam
           (waited must contain("waits for X,GAP on ")) and
           (waited must contain(s".`vote` vote_page_jury_round_uidx (${r.p1}, ${r.jurors.head}, ${r.c})")) and
           (moved === Seq(r.b)) and (votes(sqls"vote", r.a, r.p1) === 2) and (votes(sqls"vote", r.b, r.p1) === 2)
+      }
+  }
+
+  /** Rounds A, B and C, two jurors, the files with votes and a file with none, its page id the greatest. */
+  private final case class ManyRounds(a: Long, b: Long, c: Long, jurors: Seq[Long], files: Seq[Long], fresh: Long) {
+    def last: Long = files.last
+  }
+
+  /** `n` files with an unrated vote of both jurors in rounds B (open) and C (stopped), the last of them in round A
+    * (stopped) too, and a file with no vote ([[Unique.pageIds]], ascending).
+    */
+  private def setUpMoveBack(n: Int): ManyRounds = {
+    implicit val contest: ContestJury = newContest()
+    val jurors = createUsers("jury", 1, 2).map(_.getId)
+    val pages = Unique.pageIds(n + 1)
+    val (files, fresh) = (pages.init, pages.last)
+    TestData.insertImages(pages.map(p => Image(p, s"File:Image$p.jpg", None, None, 640, 480, None)))
+    def round(number: Int, active: Boolean, of: Seq[Long]): Long = {
+      val id = TestData.insertRound(Round(None, number, Some(s"R$number"), contest.getId, active = active)).getId
+      TestData.insertVotes(for (p <- of; j <- jurors) yield Vote(p, j, id, 0))
+      id
+    }
+    ManyRounds(round(1, active = false, Seq(files.last)), round(2, active = true, files),
+      round(3, active = false, files), jurors, files, fresh)
+  }
+
+  // db practices §11 V12: a move back's INSERT … SELECT into vote holds vote's AUTO-INC lock to its statement's end,
+  // also while it waits for a row lock; when the transaction it waits for then inserts a vote without an id, InnoDB
+  // rolls that one back whole as the deadlock's victim, with error 1467, not 1213 (the lighter of the two: here the
+  // transaction of one file's move, against the move of 30 files)
+  "a move back of a round's files that waits, holding vote's AUTO-INC lock, for a transaction that then inserts a vote" should {
+
+    "roll that transaction back as a deadlock's victim (1467) and run it again: both moves and the new vote in place" in
+      withPool { implicit ec =>
+        val r = setUpMoveBack(30)
+        // round B's votes aside, their entries of the unique key purged: its move back inserts into the gaps
+        DB.localTx { implicit s => RoundWrites.lock(Seq(r.b)); ImageJdbc.moveVotesAsideInRound(r.b, r.files) }
+        purged()
+        beforePurge {
+          // the last file's votes of round A aside: their entries marked deleted, so that its move back checks for a
+          // duplicate past them and locks the next entry, the file's vote in round C, and the gap before it
+          DB.localTx(implicit s => aside(r.a, r.last))
+          val ready = new CountDownLatch(1)
+          val go = new CountDownLatch(1)
+          val attempts = new AtomicInteger
+          val mover = new LockWaits.Connection
+          val holder = Future(PoolTxRunner.write { implicit s =>
+            attempts.incrementAndGet()
+            mover.record()
+            try back(r.a, r.last)
+            finally ready.countDown()
+            go.await(30, TimeUnit.SECONDS)
+            // a juror's add or a distribution's new vote, in the same transaction
+            VoteJdbc.create(r.fresh, rate = 0, juryId = r.jurors.head, roundId = r.a).getId
+          })
+          try {
+            ready.await(30, TimeUnit.SECONDS)
+            // round B's files back: the other files' rows first, then the last file's, into the gap the holder locks
+            val other = Future(DB.localTx { implicit s =>
+              RoundWrites.lock(Seq(r.b)); ImageJdbc.moveVotesBackInRound(r.b, r.files)
+            })
+            val waited = LockWaits.waitsFor(mover, "vote", "X", other)
+            go.countDown()
+            val created = Try(Await.result(holder, 30.seconds))
+            (waited === "LOCK WAIT") and (created must beSuccessfulTry) and (attempts.get === 2) and
+              (Await.result(other, 30.seconds) === Seq(r.b)) and (count(sqls"vote", r.b) === 60) and
+              (count(sqls"vote_aside", r.b) === 0) and (votes(sqls"vote", r.a, r.last) === 2) and
+              (votes(sqls"vote", r.a, r.fresh) === 1) and (count(sqls"vote_aside", r.a) === 0)
+          } finally go.countDown()
+        }
       }
   }
 
