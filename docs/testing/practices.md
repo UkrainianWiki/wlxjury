@@ -778,9 +778,16 @@ goes through, fails with "an example of a ScopedAppDbSpec calls the app while it
 example's thread holds one (`testkit.HeldConnectionCallSpec`), naming how many it holds and, with
 `-Dwlxjury.test.pool-peak=true`, where each was borrowed. The fix is to commit first, then call the app. The check runs
 at the call, when the request is sent, not while the example waits for the answer (`status(...)`): a connection borrowed
-on the example's thread after the call is the nesting guard's to see. Only the spec's own `route` and `call` are
-checked (a helper object's `Helpers.route` is not), and only on the converted base:
-the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
+on the example's thread after the call is the nesting guard's to see. A helper object's request is checked as the
+spec's own: its method takes the spec's `route` as an implicit `testkit.AppRequests`, which `AppDbSpecBase` gives, and
+sends with `AppRequests.route` (`VoteRatingGuardFixture`, `NavbarMenusPages`; a helper trait's self-type reaches the
+spec's `route` itself). A request through Play's `Helpers` (`Helpers.route`, `Helpers.call`, written so or imported)
+passes by every spec's `call`, so it is a compile error in the tests (enforced: the wart `warts.NoHelpersRequest`, with
+`NoHelpersRequestSpec`); a deliberate one, a spec with an app and a database of its own or a benchmark beside no spec,
+suppresses it with `@SuppressWarnings(Array("warts.NoHelpersRequest"))` and its reason. Not checked: an action applied
+to a request directly (`controller.status(id).apply(request).run()`, `action(request)`), which goes through neither
+`route` nor `call` (on this base `MutationAuthorizationSpec`, `OAuthChooserSpec`, `LoginControllerSpec`,
+`LargeImageSpec`, `ApiRouterGuardSpec`, `JobControllerSpec`, `RoundStatCountsSpec`; §12's `direct-action-calls`). The check runs only on the converted base: the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
 ids start at 1,000,000, §2.1a) or on rows another spec left or didn't: the rows of the examples before it stay (§2.1a), so it reads its own. A
@@ -2454,6 +2461,7 @@ accumulate until `target/browser-test/` is deleted.
 | 2.7a a specs2 spec says `sequential`, or why its examples may run at once; the build drops Play's `sequential true` | `testkit.ExamplesAtOnceSpec` (the compiled test classes, with its probes), `testkit.ExamplesAtOnceRunSpec` | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 2.4a no second connection inside a session of the runner or an example's transaction | `HikariTestPool` at run time (every spec on the shared pool), with `NestingGuardSpec`'s self-test; every mapper's column names read before the examples: `MapperColumnsSpec` (the list against the compiled classes) | enforced in the tests; work handed to another thread not caught |
+| 2.4a an example of a `ScopedAppDbSpec` calls the app holding no connection, also through a helper object | `ScopedAppDbSpec.call` at run time, with `HeldConnectionCallSpec`; no request through Play's `Helpers` in the tests: the wart `warts.NoHelpersRequest` (`build.sbt`, with `NoHelpersRequestSpec`) | enforced on the converted base; off with `-Dwlxjury.full-names=off` |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
@@ -2517,6 +2525,15 @@ Ids continue the dependencies doc's T1–T4.
   `v86_explicit` / `v86_implicit` keep fixed values, its own: no other spec reads them
   (`SerialGroupSpec.Beside`, §2.7). Fix: the scheduler's specs on the
   database's ids, which takes a scheduler that polls only its example's jobs.
+- **direct-action-calls (2.4a):** specs on `ScopedAppDbSpec` that apply a controller's action to a request directly
+  (`.apply(request).run()`, `action(request)`), which passes by the base's `call` and so by its check of held
+  connections, 66 call sites (counted 2026-12-27 by a compile with a throwaway wart that listed every `apply` of a
+  value of type `EssentialAction`): `MutationAuthorizationSpec` 22, `OAuthChooserSpec` 20, `LoginControllerSpec` 10,
+  `LargeImageSpec` 10, `ApiRouterGuardSpec` 2 (its `run`, which applies the router's handler for every example),
+  `JobControllerSpec` 1, `RoundStatCountsSpec` 1. Fix: send them through the spec's
+  `call(action, request)` where the request's shape stays the same (it adds `Content-Length` and the body's
+  `Content-Type`), or a check of its own around the action; then a wart can refuse an `apply` of an `EssentialAction`
+  in a class on `ScopedAppDbSpec`, as the throwaway one found them.
 - **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
   browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
   its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and

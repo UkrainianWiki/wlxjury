@@ -251,8 +251,17 @@ def fullNamesWart(p: Project): Project = fullNames match {
     )
 }
 
-// The wart itself (above) and its spec, which compiles snippets with WartRemover's compiler and the wart. Not on any
-// classpath of the app: the compiler loads it as a plugin's class.
+// The requests wart (testing practices §2.4a): warts.NoHelpersRequest, on the app's tests only, an error. A test sends
+// a request through the spec's own route or call, a helper object through the spec's (testkit.AppRequests), never
+// through Play's Helpers, whose requests a ScopedAppDbSpec's check of held connections does not see. It runs with the
+// full-names wart (from the same warts/ project): -Dwlxjury.full-names=off leaves it out too.
+def helpersRequestWart(p: Project): Project = fullNames match {
+  case None    => p
+  case Some(_) => p.settings(Test / compile / wartremoverErrors += Wart.custom("warts.NoHelpersRequest"))
+}
+
+// The warts themselves (above) and their specs, which compile snippets with WartRemover's compiler and the wart. Not on
+// any classpath of the app: the compiler loads them as a plugin's classes.
 lazy val warts =
   (project in file("warts"))
     .disablePlugins(WartRemover)
@@ -303,7 +312,7 @@ lazy val root =
   (project in file("."))
     .dependsOn(flow)
     .aggregate(flow, warts)
-    .configure(fullNamesWart)
+    .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
       PlayScala,
       PlayNettyServer,

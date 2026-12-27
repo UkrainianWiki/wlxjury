@@ -135,6 +135,8 @@ object RegionCountPairedBenchmark {
       else for (j <- jurors; (round, filter) <- roundFilters) yield Input(round, filter, Some(j))
 
     /** The region menu's JSON for the input from the controller, at the URL its page has. */
+    // the controller's action timed beside no spec: no check of the shared pool's held connections applies
+    @SuppressWarnings(Array("warts.NoHelpersRequest"))
     def menu(controller: GalleryController, in: Input): Seq[Place] = {
       val list = in.list
       val email = in.juror.fold(f.organizer._2)(_._2)

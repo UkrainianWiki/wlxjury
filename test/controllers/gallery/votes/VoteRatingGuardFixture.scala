@@ -15,6 +15,8 @@ import play.api.test.Helpers._
 import scalikejdbc._
 import services.RoundService
 import services.RoundService.{RatingChange, RatingSaved}
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.RoundPhaseFixtures
 import testkit.SignIn._
 import testkit.TestData
@@ -72,7 +74,7 @@ private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtu
 
   /** The gallery's tile vote (tile-votes.js): `rates` in the query, the token in the header. */
   def tileVote(app: Application, c: RoundPhaseFixtures#PhaseContest, juror: User, r: Round, pageId: Long, rate: Int,
-      rates: Option[String], criterion: Option[Long] = None): Future[Result] = {
+      rates: Option[String], criterion: Option[Long] = None)(implicit requests: AppRequests): Future[Result] = {
     val query = (rates.map("rates=" + _) ++ criterion.map("criteria=" + _)).mkString("&")
     val path = s"/rate/round/${r.getId}/pageid/$pageId/select/$rate" + (if (query.isEmpty) "" else "?" + query)
     route(app,
@@ -81,7 +83,7 @@ private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtu
 
   /** The large view's vote form (large-view.js): `rates` a field of the form, beside its CSRF token. */
   def largeVote(app: Application, c: RoundPhaseFixtures#PhaseContest, juror: User, r: Round, pageId: Long, rate: Int,
-      rates: Option[String], criterion: Option[Long] = None): Future[Result] = {
+      rates: Option[String], criterion: Option[Long] = None)(implicit requests: AppRequests): Future[Result] = {
     val path = s"/large/round/${r.getId}/pageid/$pageId/select/$rate" + criterion.fold("")(id => s"?criteria=$id")
     route(app,
       signed(FakeRequest(POST, path), juror, c).withFormUrlEncodedBody(rates.map("rates" -> _).toSeq: _*)
@@ -92,14 +94,16 @@ private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtu
   def error(result: Future[Result]): String = (contentAsJson(result) \ "error").as[String]
 
   /** The page at `path`, its status checked as a spec's expectation (a failure of the example). */
-  def get(app: Application, c: RoundPhaseFixtures#PhaseContest, user: User, path: String): Document = {
+  def get(app: Application, c: RoundPhaseFixtures#PhaseContest, user: User, path: String)(implicit
+      requests: AppRequests): Document = {
     import org.specs2.matcher.MustThrownMatchers._
     val result = route(app, signed(FakeRequest(GET, path), user, c).withCSRFToken).get
     status(result) aka path must_== OK
     Jsoup.parse(contentAsString(result))
   }
 
-  def gallery(app: Application, c: RoundPhaseFixtures#PhaseContest, viewer: User, r: Round, juror: User): Document =
+  def gallery(app: Application, c: RoundPhaseFixtures#PhaseContest, viewer: User, r: Round, juror: User)(implicit
+      requests: AppRequests): Document =
     get(app, c, viewer, s"/gallery/round/${r.getId}/user/${juror.getId}/page/1")
 
   def notice(page: Document): Option[Element] = Option(page.getElementById("rating-changed-notice"))

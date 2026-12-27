@@ -15,6 +15,8 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.SourcePreview
 import services.imports.{FakeCommonsSource, FakeFile}
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, member}
@@ -90,8 +92,10 @@ private[source] object RoundSourcePreviews extends TestDb {
     Previews(cast, contest, otherContest, retired, files, open, review, other)
   }
 
-  def cutList(app: Application, email: String, contest: Long, r: Long, flag: Boolean)(implicit
-      f: Previews): Future[Result] =
+  def cutList(app: Application, email: String, contest: Long, r: Long, flag: Boolean)(
+      implicit
+      f: Previews,
+      requests: AppRequests): Future[Result] =
     post(app, Some(email), "/admin/rounds/cut-list",
       Seq("contest" -> contest.toString, "id" -> r.toString) ++ (if (flag) Seq("sourcePreview" -> "true") else Nil): _*)
 
@@ -102,11 +106,14 @@ private[source] object RoundSourcePreviews extends TestDb {
     FakeRequest(method, path).withFormUrlEncodedBody(body: _*).signedInTo(f.cast, email, retired).withCSRFToken
   }
 
-  def get(app: Application, email: Option[String], path: String)(implicit f: Previews): Future[Result] =
+  def get(app: Application, email: Option[String], path: String)(implicit f: Previews,
+      requests: AppRequests): Future[Result] =
     route(app, request(GET, email, path, Nil)).get
 
-  def post(app: Application, email: Option[String], path: String, body: (String, String)*)(implicit
-      f: Previews): Future[Result] =
+  def post(app: Application, email: Option[String], path: String, body: (String, String)*)(
+      implicit
+      f: Previews,
+      requests: AppRequests): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
   /** File rules: its Which files of a round given out is the source edit page's form since task B5 of
@@ -118,7 +125,7 @@ private[source] object RoundSourcePreviews extends TestDb {
   /** Whether File rules offers `email` the round's Which files form (task B5: the source edit page's form, posting to the
     * preview): the page opens, with the preview's submit.
     */
-  def offered(app: Application, email: String, r: Long)(implicit f: Previews): Boolean = {
+  def offered(app: Application, email: String, r: Long)(implicit f: Previews, requests: AppRequests): Boolean = {
     val result = get(app, Some(email), edit(r))
     status(result) == OK && contentAsString(result).contains("round-source-preview-submit")
   }
@@ -158,7 +165,7 @@ private[source] object RoundSourcePreviews extends TestDb {
 
   /** The source edit page's POST as multipart, with its CSV file (if any), as `email` (None: signed out). */
   def postMultipart(app: Application, email: Option[String], path: String, fields: Seq[(String, String)],
-      file: Option[Array[Byte]])(implicit f: Previews): Future[Result] = {
+      file: Option[Array[Byte]])(implicit f: Previews, requests: AppRequests): Future[Result] = {
     val r = FakeRequest(POST, path).withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary")
     route(app,
       email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> f.contestId.toString))

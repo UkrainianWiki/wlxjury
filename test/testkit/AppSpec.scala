@@ -29,8 +29,15 @@ abstract class AppSpec extends PlaySpecification {
   * [[PlayTestDb]]'s `testDbApp { implicit app => }` (the shared app; the tables cleaned once per JVM, testing practices
   * §2.1a), and the DAO accessors of `TestDb`. It says neither `sequential` nor why its examples may run at once: a spec
   * extends one of the two, which say it. Not under [[AppSpec]], which says `sequential`.
+  *
+  * It gives its helper objects the spec's own `route` ([[appRequests]]), so that a helper's request is checked as the
+  * spec's are ([[ScopedAppDbSpec.call]]).
   */
-abstract class AppDbSpecBase extends PlaySpecification with PlayTestDb
+abstract class AppDbSpecBase extends PlaySpecification with PlayTestDb {
+
+  /** The spec's `route` for the helper objects that send its requests ([[AppRequests]]). */
+  protected implicit val appRequests: AppRequests = new AppRequests(this)
+}
 
 /** The base of a spec through a Play app on the shared test database ([[AppDbSpecBase]]), whose examples run one
   * after another (`sequential`) until its package's fixtures are converted (the explicit-sessions plan's

@@ -41,7 +41,7 @@ class WriteCheckSpec extends AppDbSpec with SerialGroup {
     ApiTokenJdbc.create(user.getId, "t", s"hash-t${Unique.tag()}", "pt", None)
 
   private def page(app: Application, viewer: User, path: String): Int =
-    Helpers.status(Helpers.route(app,
+    Helpers.status(route(app,
       FakeRequest(Helpers.GET, path).withSession(Secured.UserName -> viewer.email).withCSRFToken).get)
 
   private def execute(statement: SQL[Nothing, NoExtractor]): Unit = { statement.execute.apply(); () }

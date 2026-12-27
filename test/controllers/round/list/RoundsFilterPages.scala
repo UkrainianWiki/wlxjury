@@ -11,6 +11,8 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.{AuthzCast, TestData, Unique}
 
 import scala.concurrent.Future
@@ -56,10 +58,10 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     Fixture(a, b, pre, stars, criteria, comments, fin, roundB, cast.admin.get, cast.organizer, juror, cast.otherAdmin)
   }
 
-  def get(app: Application, viewer: User, path: String): Future[Result] =
+  def get(app: Application, viewer: User, path: String)(implicit requests: AppRequests): Future[Result] =
     route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email).withCSRFToken).get
 
-  def page(app: Application, viewer: User, path: String): Document = {
+  def page(app: Application, viewer: User, path: String)(implicit requests: AppRequests): Document = {
     val result = get(app, viewer, path)
     status(result) aka path must_== OK
     Jsoup.parse(contentAsString(result))
