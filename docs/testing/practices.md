@@ -977,8 +977,8 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `running` and the test server start and stop Play's global app (a port too). An app of its own on `SharedDbApp`
   (`testDbAppWith`, `testDbApp` with a config map, `OwnDbApp`, `ProductionFilters.withApp` / `withAppWith` /
   `OwnApp`) does neither: its environment's class loader hides Play's logging configurator (the tests' configuration of
-  logback, `TestLogging`, is applied before the first such app, and again after each spec of the group, by the JVM's
-  gate, `GatedFramework.AfterSerial`, since an app of Play's own builder in `Mode.Prod` leaves production's
+  logback, `TestLogging`, is applied when the fork's runner is made, before any spec, and again after each spec of
+  the group, by the JVM's gate, `GatedFramework.AfterSerial`, since an app of Play's own builder in `Mode.Prod` leaves production's
   `logback.xml` behind, its file appender included; `MigrationOrderSpec` builds its production-mode app on
   `SharedDbApp.environment` for that reason), and its Play pool is its own (one idle connection), the shared one left
   the default (§2.4); a setting of its whose effect is the JVM's or every row's (`SharedDbApp.jvmWide`: a started job
@@ -1051,8 +1051,7 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   (`SharedTestDb.resetCaches`): beside one, a write that no longer invalidates could pass; and the two caches' own
   specs, `RegionCountCacheSpec` and `RoundImageCountsSpec`, which empty them, count their loads of fixed keys and set
   `RegionCountCache`'s clock: another spec's example start empties the cache between two of their reads, a hit then
-  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `SpecGateSpec`, which
-  checks that it, a spec of the group, holds the JVM's gate alone; and `ExamplesAtOnceRunSpec`, whose two examples
+  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `ExamplesAtOnceRunSpec`, whose two examples
   meet at a barrier: they need two of specs2's threads at once, which other specs' examples in flight could hold
   past its 10 s wait. (`JobFollowUpSpec`, whose follow-ups read
   every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are

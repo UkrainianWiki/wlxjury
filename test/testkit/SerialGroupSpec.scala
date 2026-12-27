@@ -203,9 +203,6 @@ object SerialGroupSpec {
     "testkit.ExamplesAtOnceRunSpec" ->
       ("its two examples meet at a barrier: they need two of specs2's threads at once, which other specs' examples in " +
         "flight could hold past its 10 s wait"),
-    "testkit.SpecGateSpec" ->
-      ("checks that it, a spec of the serial group, holds the JVM's gate alone (SpecGate.jvm.heldAlone); its probes " +
-        "run on gates of their own, threads that wait on nothing another spec holds"),
     "db.scalikejdbc.round.files.RoundImageCountsSpec" ->
       ("counts the loads of RoundImageCounts, the JVM's, and empties it: every other example's start empties it too " +
         "(SharedTestDb.resetCaches)")

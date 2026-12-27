@@ -22,9 +22,13 @@ import scala.util.Try
 abstract class GatedFramework(delegate: Framework, gate: () => SpecGate, afterSerial: () => Unit) extends Framework {
   override def name(): String = delegate.name()
   override def fingerprints(): Array[Fingerprint] = delegate.fingerprints()
-  override def runner(args: Array[String], remoteArgs: Array[String], testClassLoader: ClassLoader): Runner =
+  override def runner(args: Array[String], remoteArgs: Array[String], testClassLoader: ClassLoader): Runner = {
+    // the tests' logging in place before any spec runs: else the first app on SharedDbApp would configure it (a reset
+    // of logback) beside the specs in flight
+    TestLogging.restore()
     new GatedFramework.GatedRunner(delegate.runner(args, remoteArgs, testClassLoader), testClassLoader, gate,
       afterSerial)
+  }
 }
 
 object GatedFramework {
@@ -60,8 +64,16 @@ object GatedFramework {
       override def execute(handler: EventHandler, loggers: Array[Logger]): Array[Task] = {
         val serial = isSerial(task.taskDef().fullyQualifiedName(), loader)
         gate().run(serial) {
-          try task.execute(handler, loggers)
-          finally if (serial) afterSerial()
+          val tasks =
+            try task.execute(handler, loggers)
+            catch {
+              case failed: Throwable =>
+                // the spec's failure is the one reported, the after-serial step's beside it
+                if (serial) Try(afterSerial()).failed.foreach(failed.addSuppressed)
+                throw failed
+            }
+          if (serial) afterSerial()
+          tasks
         }.map(gated)
       }
     }

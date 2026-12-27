@@ -1,8 +1,22 @@
 package testkit
 
+import ch.qos.logback.classic.LoggerContext
+import org.slf4j.LoggerFactory
 import org.specs2.execute.Skipped
 import org.specs2.mutable.Specification
-import sbt.testing.{Event, EventHandler, Logger, Selector, Status, SubclassFingerprint, SuiteSelector, TaskDef}
+import sbt.testing.{
+  Event,
+  EventHandler,
+  Fingerprint,
+  Logger,
+  Runner,
+  Selector,
+  Status,
+  SubclassFingerprint,
+  SuiteSelector,
+  Task,
+  TaskDef
+}
 import testkit.SpecGateProbes.Ran
 
 import java.nio.file.Files
@@ -178,6 +192,13 @@ class SpecGateSpec extends Specification with SerialGroup {
     (SpecGateProbes.runs, failures.asScala.toSeq ++ errors.map(_.toString))
   }
 
+  /** A fingerprint for a task def that no framework reads (a runner of the spec's own). */
+  private val AnyFingerprint: Fingerprint = new SubclassFingerprint {
+    def isModule: Boolean = false
+    def superclassName(): String = classOf[Specification].getName
+    def requireNoArgConstructor(): Boolean = true
+  }
+
   private def overlapping(runs: Seq[Ran]): Seq[(String, String)] =
     runs.combinations(2).collect { case Seq(a, b) if a.overlaps(b) => (a.spec, b.spec) }.toSeq
 
@@ -222,6 +243,40 @@ class SpecGateSpec extends Specification with SerialGroup {
       // the probe saw production's logback (its file appender); after it, the tests' (the console only, the mark set)
       (failures must beEmpty) and (appendersInProd must contain("ASYNCFILE")) and
         (rootAppenders === Seq("ASYNCSTDOUT")) and (TestLogging.configured must beTrue)
+    }
+
+    "report the spec's failure, the after-serial step's beside it, when both fail" in {
+      val spec = new IllegalStateException("the spec")
+      val step = new IllegalStateException("the after-serial step")
+      val failing: Task = new Task {
+        def tags(): Array[String] = Array()
+        def taskDef(): TaskDef = new TaskDef(classOf[SerialOne].getName, AnyFingerprint, true, Array(new SuiteSelector))
+        def execute(handler: EventHandler, loggers: Array[Logger]): Array[Task] = throw spec
+      }
+      val delegate: Runner = new Runner {
+        def tasks(taskDefs: Array[TaskDef]): Array[Task] = Array(failing)
+        def done(): String = ""
+        def remoteArgs(): Array[String] = Array()
+        def args(): Array[String] = Array()
+      }
+      val gate = new SpecGate(1)
+      val runner = new GatedFramework.GatedRunner(delegate, getClass.getClassLoader, () => gate, () => throw step)
+      val thrown = Try(runner.tasks(Array(failing.taskDef())).head.execute((_: Event) => (), Array())).failed.toOption
+      (thrown must beSome(beTheSameAs[Throwable](spec))) and (spec.getSuppressed.toSeq must_== Seq(step)) and
+        (gate.heldAlone must beFalse)
+    }
+  }
+
+  "the gated framework's runner" should {
+    "put the tests' logging in place when it is made, before any spec runs" in {
+      // logback as a reset leaves it (no appender, the mark gone), then a runner made (no spec run, no after-serial)
+      LoggerFactory.getILoggerFactory.asInstanceOf[LoggerContext].reset()
+      val before = (TestLogging.configured, SpecGateProbes.rootAppenders)
+      val runner =
+        new GatedSpecs2Framework(() => new SpecGate(1), () => ()).runner(Array(), Array(), getClass.getClassLoader)
+      runner.done()
+      (before must_== ((false, Nil))) and (TestLogging.configured must beTrue) and
+        (SpecGateProbes.rootAppenders must_== Seq("ASYNCSTDOUT"))
     }
   }
 
