@@ -536,8 +536,8 @@ another level it writes nothing and logs `round_counts_skipped reason=isolation`
     and waited for the AUTO-INC lock). **Fixed for `vote_aside` in V132**: its `id` has no `AUTO_INCREMENT` (a row
     aside keeps its vote's id; nothing else writes the table), so a move aside takes no table lock and the first move
     only waits. `VoteMovesLockSpec` holds it ("a move aside of the next file, held open between two rounds"; without
-    V132 it deadlocks in every run). `vote`'s counter stays: a move back's `INSERT … SELECT` holds it the same way
-    (§11, V12).
+    V132 it deadlocks in every run). `vote`'s counter stays: a move back's `INSERT … SELECT` holds it the same way,
+    and the cycle's victim, which gets error 1467, is run again as a deadlock's (§7.5, §11 V12).
   - `VoteMovesLockSpec`'s accepted-limit examples hold two typical cases (a move back in the next round and a delete
     of the next round's vote wait; a juror's vote does not), with purge held back, and the separator case (the key's
     last leaf page filled so that the file's round A vote starts the next, `INNODB_BUFFER_PAGE`; purge waited for);
@@ -1188,7 +1188,12 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   `vote_page_id_fk`. Benchmarks of 2026-11-13 on production's copy (636 statements, the write
   paths included): the intersection's statements 3–10x faster, none slower. No candidates are
   left here; `vote_aside` and `vote_orphan` keep all their copies (nothing pages them).
-- **V12 (6.2), Low: a move back's `INSERT … SELECT` into `vote` holds `vote`'s AUTO-INC lock to its statement's end**
+- **V12 (6.2, 7.5): fixed** (`autoinc-retry`, #659): 1467 is read as a deadlock's victim (`DbErrors.isDeadlock`, by
+  vendor code), so `WriteTx`, `TxRunner.write` and a job step's retry run the inserting transaction again;
+  `VoteMovesLockSpec` holds the cycle with the app's moves and `VoteJdbc.create` ("a move back of a round's files that
+  waits, holding vote's AUTO-INC lock, …": the victim's retry succeeds, every vote in place; without 1467 in the
+  match it fails with that error). The lock itself stays, a wait as before. What was open: a move back's
+  `INSERT … SELECT` into `vote` holds `vote`'s AUTO-INC lock to its statement's end
   (`ImageJdbc.moveVotesBack`: a restore of deleted files, a requalify), as `vote_aside`'s moves
   aside did before V132 (§6.2). A wait of that statement for another file's entry of `vote_page_jury_round_uidx` (the
   duplicate check past an entry not purged yet, or a page's separator) and the holder's next insert into `vote` (a
@@ -1197,7 +1202,7 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   rolls it back whole but reports error 1467 ("Failed to read auto-increment value from storage engine", SQLSTATE
   HY000), not 1213, so neither `WriteTx` nor a job step's transient retry runs it again (`DbErrors.isDeadlock`): a
   request fails, and a job fails whole (`JobScheduler`'s `job_crashed`, `job.error.crashed`), for an organizer to run
-  again. Where it picks the move back instead, that one gets 1213 and is retried as any deadlock's victim. Not seen in
-  the app's specs; production's logs not checked for it. Ways out, neither built: a move back that writes its rows with
-  `INSERT … VALUES` (a simple insert takes no table lock at mode 1 unless another statement holds it), or 1467 read
-  as a deadlock's victim where the transaction is gone (`DbErrors`).
+  again. Where it picks the move back instead, that one gets 1213 and is retried as any deadlock's victim (InnoDB
+  picks the lighter transaction). Production's logs not checked for it. The other way out, not built: a move back
+  that writes its rows with `INSERT … VALUES` (a simple insert takes no table lock at mode 1 unless another statement
+  holds it), which would take the cycle away rather than retry it.
