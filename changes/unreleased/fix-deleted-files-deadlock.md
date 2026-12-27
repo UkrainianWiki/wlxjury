@@ -4,4 +4,4 @@ section: Fixes
 
 section: Operations
 
-- Migrations: V132 (#658).
+- Migrations: V132.
