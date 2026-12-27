@@ -5,7 +5,6 @@ import db.scalikejdbc.User
 import graphql.GraphQLController
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import play.api.Application
 import play.api.http.{HttpConfiguration, SecretConfiguration}
@@ -107,7 +106,7 @@ class ApiRouterGuardSpec extends ScopedAppDbSpec {
   /** `handler`'s answer to `request`, with `body`. */
   private def run(handler: Handler, request: RequestHeader, body: ByteString = ByteString.empty)(implicit
       mat: Materializer): Answer = handler match {
-    case action: EssentialAction => answer(action(request).run(Source.single(body)))
+    case action: EssentialAction => answer(runChecked(action)(request, Some(body)))
     case other                   => throw new IllegalStateException(s"not an action: ${other.getClass.getName}")
   }
 

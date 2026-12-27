@@ -2,8 +2,10 @@ package testkit
 
 import db.scalikejdbc.{HikariTestPool, PlayTestDb, PoolPeak}
 import org.apache.pekko.stream.Materializer
+import org.apache.pekko.stream.scaladsl.Source
+import org.apache.pekko.util.ByteString
 import play.api.http.Writeable
-import play.api.mvc.{EssentialAction, RequestHeader, Result}
+import play.api.mvc.{Action, EssentialAction, Request, RequestHeader, Result}
 import play.api.test.PlaySpecification
 
 import scala.concurrent.Future
@@ -76,6 +78,27 @@ abstract class ScopedAppDbSpec extends AppDbSpecBase with ExamplesAtOnce {
       mat: Materializer): Future[Result] = {
     AppCallCheck.requireNoConnection()
     super.call(action, rh, body)
+  }
+
+  /** `action` applied to `rh` as an example applied it directly (`action(rh).run()`, or `.run(Source.single(body))`
+    * with a `body`), after [[call]]'s check: its headers as they are (no `Content-Length`, no body's `Content-Type`)
+    * and no body but the one given, where [[call]] would add them. A class on this base applies an action to a request
+    * only so, through [[applyChecked]] or through [[call]] (the wart `warts.NoDirectActionCall`).
+    */
+  @SuppressWarnings(Array("warts.NoDirectActionCall")) // the checked path itself
+  protected def runChecked(action: EssentialAction)(rh: RequestHeader, body: Option[ByteString] = None)(implicit
+      mat: Materializer): Future[Result] = {
+    AppCallCheck.requireNoConnection()
+    body.fold(action(rh).run())(b => action(rh).run(Source.single(b)))
+  }
+
+  /** `action` applied to `request` with its body as it is, not parsed (`action(request)`), after [[call]]'s check, as
+    * [[runChecked]] is.
+    */
+  @SuppressWarnings(Array("warts.NoDirectActionCall")) // the checked path itself
+  protected def applyChecked[A](action: Action[A])(request: Request[A]): Future[Result] = {
+    AppCallCheck.requireNoConnection()
+    action(request)
   }
 }
 

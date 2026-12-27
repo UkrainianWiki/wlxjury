@@ -1,9 +1,10 @@
 package testkit
 
 import db.scalikejdbc.HikariTestPool
+import org.apache.pekko.stream.Materializer
 import org.specs2.matcher.ThrownExpectations
 import play.api.Application
-import play.api.mvc.Result
+import play.api.mvc.{DefaultActionBuilder, Result, Results}
 import play.api.test.FakeRequest
 import scalikejdbc._
 
@@ -11,8 +12,8 @@ import scala.concurrent.Future
 
 /** [[ScopedAppDbSpec]]'s refusal of a call of the app while the example's thread holds a connection of the shared pool
   * (testing practices §2.4a): the count of the connections a thread holds ([[HikariTestPool.heldOnThread]]) and the
-  * refusal through Play's `route`, as the converted specs call the app, and through a helper object's
-  * ([[AppRequests]]), as their fixtures do.
+  * refusal through Play's `route`, as the converted specs call the app, through a helper object's ([[AppRequests]]),
+  * as their fixtures do, and of an action the example applies to a request itself (`runChecked`, `applyChecked`).
   */
 class HeldConnectionCallSpec extends ScopedAppDbSpec with ThrownExpectations {
   import HeldConnectionCallSpec.HelperRequests
@@ -60,6 +61,20 @@ class HeldConnectionCallSpec extends ScopedAppDbSpec with ThrownExpectations {
         DB.localTx(_ => HelperRequests.home(app)) must
           throwAn[IllegalStateException](AppCallCheck.HeldMessage.take(40))
         status(HelperRequests.home(app).get) must beOneOf(OK, SEE_OTHER)
+      }
+    }
+
+    "be refused an action it applies to a request inside its transaction, and answered outside it" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val actions = app.injector.instanceOf[DefaultActionBuilder]
+        val action = actions(Results.Ok)
+        // as the request was written (`action(request).run()`, `action(request)`), each after the check
+        (DB.localTx(_ => runChecked(action)(FakeRequest())) must
+          throwAn[IllegalStateException](AppCallCheck.HeldMessage.take(40))) and
+          (DB.localTx(_ => applyChecked(action)(FakeRequest())) must
+            throwAn[IllegalStateException](AppCallCheck.HeldMessage.take(40))) and
+          (status(runChecked(action)(FakeRequest())) === OK) and (status(applyChecked(action)(FakeRequest())) === OK)
       }
     }
   }

@@ -66,7 +66,7 @@ class JobControllerSpec extends ScopedAppDbSpec {
         }
         val reference = failed.failure.flatMap(_.reference).getOrElse("")
 
-        val result = controller.status(failed.id).apply(statusRequest(failed.id, admin)).run()
+        val result = runChecked(controller.status(failed.id))(statusRequest(failed.id, admin))
         val json = contentAsJson(result)
         val view = contentAsString(views.html.snippets.jobStatus(failed, "/admin/rounds")(
           app.injector.instanceOf[MessagesApi].preferred(Seq.empty), FakeRequest().withCSRFToken))

@@ -132,8 +132,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
       val images = createImages(1)
       createSelection(images)
 
-      val result = controller.large(user.id.get, images.head.pageId, roundId = round.id.get)
-        .apply(request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?rate=0"))
+      val result = runChecked(controller.large(user.id.get, images.head.pageId, roundId = round.id.get))(
+        request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?rate=0"))
 
       status(result) mustEqual OK
       untimed(contentAsJson(result)) mustEqual mkJson(imageJson(0))
@@ -150,8 +150,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
       val images = createImages(1)
       createSelection(images, rate = 5)
 
-      val result = controller.large(user.id.get, images.head.pageId, roundId = round.id.get)
-        .apply(request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?module=byrate"))
+      val result = runChecked(controller.large(user.id.get, images.head.pageId, roundId = round.id.get))(
+        request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?module=byrate"))
 
       status(result) mustEqual OK
       untimed(contentAsJson(result)) mustEqual mkJson(imageJson(0, rate = 5))
@@ -168,9 +168,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
       val images = createImages(2)
       createSelection(images)
 
-      val result = controller.large(user.id.get, images.head.pageId, roundId = round.id.get)
-        .apply(request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?rate=0"))
-        .run()
+      val result = runChecked(controller.large(user.id.get, images.head.pageId, roundId = round.id.get))(
+        request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?rate=0"))
 
       status(result) mustEqual OK
       untimed(contentAsJson(result)) mustEqual mkJson(imageJson(0), imageJson(1))
@@ -188,9 +187,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
       createSelection(images.init, 3)
       createSelection(images.tail, 5)
 
-      val result = controller.large(user.id.get, images.last.pageId, roundId = round.id.get)
-        .apply(request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?module=byrate"))
-        .run()
+      val result = runChecked(controller.large(user.id.get, images.last.pageId, roundId = round.id.get))(
+        request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?module=byrate"))
 
       status(result) mustEqual OK
       untimed(contentAsJson(result)) mustEqual mkJson(imageJson(1, rate = 5), imageJson(0, rate = 3))
@@ -208,9 +206,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
       createSelection(images.init, 0)
       createSelection(images.tail, 5)
 
-      val result = controller.large(user.id.get, images.head.pageId, roundId = round.id.get)
-        .apply(request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?rate=0"))
-        .run()
+      val result = runChecked(controller.large(user.id.get, images.head.pageId, roundId = round.id.get))(
+        request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?rate=0"))
 
       status(result) mustEqual OK
       untimed(contentAsJson(result)) mustEqual mkJson(imageJson(0))
@@ -228,9 +225,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
       createSelection(images.init, 5)
       createSelection(images.tail, 0)
 
-      val result = controller.large(user.id.get, images.last.pageId, roundId = round.id.get)
-        .apply(request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?rate=0"))
-        .run()
+      val result = runChecked(controller.large(user.id.get, images.last.pageId, roundId = round.id.get))(
+        request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?rate=0"))
 
       status(result) mustEqual OK
       untimed(contentAsJson(result)) mustEqual mkJson(imageJson(1))
@@ -248,9 +244,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
       createSelection(images.init, 5)
       createSelection(images.tail, 0)
 
-      val result = controller.large(user.id.get, images.head.pageId, roundId = round.id.get)
-        .apply(request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?module=byrate"))
-        .run()
+      val result = runChecked(controller.large(user.id.get, images.head.pageId, roundId = round.id.get))(
+        request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?module=byrate"))
 
       status(result) mustEqual OK
       untimed(contentAsJson(result)) mustEqual mkJson(imageJson(0, rate = 5), imageJson(1, rate = 0))
@@ -268,9 +263,8 @@ class LargeImageSpec extends ScopedAppDbSpec {
       createSelection(images.init, 0)
       createSelection(images.tail, 5)
 
-      val result = controller.large(user.id.get, images.last.pageId, roundId = round.id.get)
-        .apply(request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?module=byrate"))
-        .run()
+      val result = runChecked(controller.large(user.id.get, images.last.pageId, roundId = round.id.get))(
+        request(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?module=byrate"))
 
       status(result) mustEqual OK
       untimed(contentAsJson(result)) mustEqual mkJson(imageJson(1, rate = 5), imageJson(0, rate = 0))
@@ -1267,18 +1261,16 @@ class LargeImageSpec extends ScopedAppDbSpec {
         val order = RoundList(round, user.getId).query.list().map(_.pageId)
         TestData.rateVote(order(3), user.getId, round.getId, -1)
 
-        val result = controller.large(user.getId, order(3), "all", round.getId)
-          .apply(request(s"/large/round/${round.getId}/user/${user.getId}/pageid/${order(3)}?rate=0"))
-          .run()
+        val result = runChecked(controller.large(user.getId, order(3), "all", round.getId))(
+          request(s"/large/round/${round.getId}/user/${user.getId}/pageid/${order(3)}?rate=0"))
         status(result) mustEqual OK
         // in the juror's file order, in its place: the two files before it and the one after
         contentAsJson(result).as[Seq[JsValue]].map(f => (f \ "image" \ "pageId").as[Long]) ===
           Seq(order(1), order(2), order(3), order(4))
 
         // by rate, where its new rate puts it: after the unrated files
-        val byRate = controller.large(user.getId, order(3), "all", round.getId)
-          .apply(request(s"/large/round/${round.getId}/user/${user.getId}/pageid/${order(3)}?rate=0&sort=rate"))
-          .run()
+        val byRate = runChecked(controller.large(user.getId, order(3), "all", round.getId))(
+          request(s"/large/round/${round.getId}/user/${user.getId}/pageid/${order(3)}?rate=0&sort=rate"))
         contentAsJson(byRate).as[Seq[JsValue]].map(f => (f \ "image" \ "pageId").as[Long]) ===
           Seq(order(2), order(4), order(3))
       }

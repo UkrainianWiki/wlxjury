@@ -251,13 +251,20 @@ def fullNamesWart(p: Project): Project = fullNames match {
     )
 }
 
-// The requests wart (testing practices §2.4a): warts.NoHelpersRequest, on the app's tests only, an error. A test sends
+// The requests warts (testing practices §2.4a), on the app's tests only, errors. warts.NoHelpersRequest: a test sends
 // a request through the spec's own route or call, a helper object through the spec's (testkit.AppRequests), never
-// through Play's Helpers, whose requests a ScopedAppDbSpec's check of held connections does not see. It runs with the
-// full-names wart (from the same warts/ project): -Dwlxjury.full-names=off leaves it out too.
+// through Play's Helpers, whose requests a ScopedAppDbSpec's check of held connections does not see.
+// warts.NoDirectActionCall: a class on ScopedAppDbSpec applies an action to a request only through that check (its
+// call or runChecked), never directly. They run with the full-names wart (from the same warts/ project):
+// -Dwlxjury.full-names=off leaves them out too.
 def helpersRequestWart(p: Project): Project = fullNames match {
   case None    => p
-  case Some(_) => p.settings(Test / compile / wartremoverErrors += Wart.custom("warts.NoHelpersRequest"))
+  case Some(_) =>
+    p.settings(
+      Test / compile / wartremoverErrors ++=
+        Seq(Wart.custom("warts.NoHelpersRequest"),
+          Wart.custom("warts.NoDirectActionCall"))
+    )
 }
 
 // The warts themselves (above) and their specs, which compile snippets with WartRemover's compiler and the wart. Not on
