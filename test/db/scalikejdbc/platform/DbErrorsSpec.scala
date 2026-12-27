@@ -29,6 +29,7 @@ class DbErrorsSpec extends Specification with ExamplesAtOnce {
 
     "not take a lock wait timeout, a duplicate key or another error" in {
       (DbErrors.isDeadlock(new SQLTransactionRollbackException("x", "40001", 1205)) must beFalse) and
+        (DbErrors.isDeadlock(error(1205, "HY000")) must beFalse) and
         (DbErrors.isDeadlock(error(1062, "23000")) must beFalse) and
         (DbErrors.isDeadlock(error(1146, "42S02")) must beFalse) and
         (DbErrors.isDeadlock(new IllegalStateException("x")) must beFalse)

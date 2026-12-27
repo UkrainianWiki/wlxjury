@@ -873,7 +873,9 @@ X deadlocks with a second upgrader: take `FOR UPDATE` at once if the row may be 
 the other transaction's `INSERT … SELECT` held while it waited for a row (§11 V12). After 1467 from a timeout of that
 wait only the statement was rolled back, but the rerun starts a new transaction all the same, as the failed one rolls
 back on the throw. `DbErrors.isDeadlock` matches both by vendor code. A lock wait timeout (1205) rolls back
-only the statement, after 50 s: request paths don't retry it. Job steps retry a victim and 1205 too
+only the statement, after 50 s: request paths don't retry it. They do retry a 1467 that came from a timeout of the
+AUTO-INC lock's wait, so a juror's add could wait up to 3 × the lock wait timeout; unlikely, as it needs two such
+waits back to back. Job steps retry a victim and 1205 too
 (`JobScheduler.isTransient`; its line names the code retried): each attempt is a fresh transaction with a fresh after-commit
 buffer. Never retry inside a caller's transaction, nor after an unknown outcome (a connection
 lost at commit): `Round.create` without a submit token would create twice.
