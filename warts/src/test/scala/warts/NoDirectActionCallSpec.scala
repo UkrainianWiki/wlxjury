@@ -35,9 +35,13 @@ class NoDirectActionCallSpec extends Specification {
       |    override def apply(): Action[A] = this
       |  }
       |}
+      |package org.specs2.specification.core {
+      |  trait SpecificationStructure
+      |}
       |package testkit {
       |  import play.api.mvc._
-      |  abstract class AppDbSpecBase {
+      |  abstract class AppSpec extends org.specs2.specification.core.SpecificationStructure
+      |  abstract class AppDbSpecBase extends org.specs2.specification.core.SpecificationStructure {
       |    def call(action: EssentialAction, rh: RequestHeader): Int = 1
       |  }
       |  abstract class AppDbSpec extends AppDbSpecBase
@@ -89,6 +93,7 @@ class NoDirectActionCallSpec extends Specification {
               |  val essentialToo = essential(rh).run() // flagged
               |  def inHelper(a: EssentialAction) = a.apply(rh) // flagged
               |  object Nested { val again = essential(rh) } // flagged
+              |  class Helper { def send = essential(rh) } // flagged
               |}
               |abstract class Middle extends testkit.ScopedAppDbSpec
               |class Deeper(action: EssentialAction, rh: RequestHeader) extends Middle {
@@ -97,7 +102,7 @@ class NoDirectActionCallSpec extends Specification {
               |""".stripMargin)
     }
 
-    "leave the checked path, call, Action.apply(), other bases, and a suppressed definition and class" in {
+    "leave the checked path, call, Action.apply(), other bases, also nested, and a suppressed definition and class" in {
       check("""package app
               |import play.api.mvc._
               |class ScopedSpec(action: Action[String], rh: RequestHeader) extends testkit.ScopedAppDbSpec {
@@ -114,8 +119,14 @@ class NoDirectActionCallSpec extends Specification {
               |class SerialSpec(action: Action[String], rh: RequestHeader) extends testkit.AppDbSpec {
               |  val applied = action(rh).run()
               |}
-              |class ViewSpec(action: EssentialAction, rh: RequestHeader) {
+              |class ViewSpec(action: EssentialAction, rh: RequestHeader) extends testkit.AppSpec {
               |  val applied = action(rh).run()
+              |}
+              |class Outer(action: EssentialAction, rh: RequestHeader) extends testkit.ScopedAppDbSpec {
+              |  class NestedSerial extends testkit.AppDbSpec {
+              |    val applied = action(rh).run()
+              |  }
+              |  val afterIt = action(rh).run() // flagged
               |}
               |object Helper {
               |  def apply(action: EssentialAction, rh: RequestHeader) = action(rh).run()

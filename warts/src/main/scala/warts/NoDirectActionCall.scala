@@ -9,13 +9,16 @@ import org.wartremover.{WartTraverser, WartUniverse}
   * `Content-Length`, no body's `Content-Type`, the body not sent), through its `runChecked` (`action(request).run()`)
   * or `applyChecked` (`action(request)`), which run the same check and then apply the action as before. It reads the
   * compiler's symbols: the enclosing class's base classes, and the receiver's type and the argument's. Left alone:
-  * `Action.apply()` (the action itself, as the routes call it), a class on another base (a view spec, `AppDbSpec`),
-  * and a definition that suppresses the wart, `@SuppressWarnings(Array("warts.NoDirectActionCall"))`, with its reason.
+  * `Action.apply()` (the action itself, as the routes call it), a spec on another base (a view spec, `AppDbSpec`), also
+  * one nested in a checked spec, and a definition that suppresses the wart, `@SuppressWarnings(Array("warts.NoDirectActionCall"))`, with its reason.
   */
 object NoDirectActionCall extends WartTraverser {
 
   /** The base whose classes are checked. */
   val ScopedBase: String = "testkit.ScopedAppDbSpec"
+
+  /** What every specs2 spec extends: a spec nested in another is checked by its own base, not the enclosing one's. */
+  val SpecBase: String = "org.specs2.specification.core.SpecificationStructure"
 
   /** The type whose application to a request is refused; `play.api.mvc.Action` extends it. */
   val EssentialActionType: String = "play.api.mvc.EssentialAction"
@@ -36,6 +39,9 @@ object NoDirectActionCall extends WartTraverser {
     def isScoped(s: Symbol): Boolean =
       s != null && s != NoSymbol && s.isClass && s.asClass.baseClasses.exists(named(_, ScopedBase))
 
+    def isSpec(s: Symbol): Boolean =
+      s != null && s != NoSymbol && s.isClass && s.asClass.baseClasses.exists(named(_, SpecBase))
+
     def isA(tpe: Type, name: String): Boolean = tpe != null && tpe.baseClasses.exists(named(_, name))
 
     // `apply` of an action, whose one argument is a request (not `Action.apply()`): by the argument's type, since an
@@ -52,10 +58,13 @@ object NoDirectActionCall extends WartTraverser {
       override def traverse(tree: Tree): Unit = tree match {
         // a deliberate exception, with its reason beside it
         case t if hasWartAnnotation(u)(t)                   => ()
-        case t: ClassDef if !inScoped && isScoped(t.symbol) =>
-          inScoped = true
+        // a spec takes its own base, also one nested in another; any other class, object or def nested in a spec on
+        // ScopedAppDbSpec is checked as the spec is
+        case t: ClassDef if isSpec(t.symbol) || isScoped(t.symbol) =>
+          val outer = inScoped
+          inScoped = isScoped(t.symbol)
           try super.traverse(tree)
-          finally inScoped = false
+          finally inScoped = outer
         case Apply(sel @ Select(qual, _), List(arg)) if inScoped && appliesToRequest(sel, qual, arg) =>
           error(u)(sel.pos, Message)
           super.traverse(tree)
