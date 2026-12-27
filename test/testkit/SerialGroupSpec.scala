@@ -80,6 +80,23 @@ class SerialGroupSpec extends Specification {
           Set(Facility.Threads.label, Facility.Truncates.label))
     }
 
+    "let a listed spec's app of its own on the shared database beside it, and no other app: a probe each way" in {
+      def left(probe: Class[_], listed: Boolean) = {
+        val name = probe.getName
+        val beside =
+          if (listed) Map(name -> ((Set(Facility.SharedDbOwnApp.label), "its app keeps logback and the pool")))
+          else Map.empty[String, (Set[String], String)]
+        unlisted(name, scan.facilitiesFrom(name.replace('.', '/')), Map.empty, beside).keySet
+      }
+      (left(classOf[SerialGroupProbes.AppOfItsOwnConfig], listed = true) must beEmpty) and
+        (left(classOf[SerialGroupProbes.AppOfItsOwnConfig], listed = false) === Set(Facility.SharedDbOwnApp.label)) and
+        (left(classOf[SerialGroupProbes.AppWithOverrides], listed = true) must beEmpty) and
+        (left(classOf[SerialGroupProbes.AppWithOverrides], listed = false) === Set(Facility.SharedDbOwnApp.label)) and
+        // Play's own builder resets logback at its start: listed, it is still in the group
+        (left(classOf[SerialGroupProbes.PlaysBuilder], listed = true) === Set(Facility.OwnApp.label)) and
+        (left(classOf[SerialGroupProbes.ServedApp], listed = true) === Set(Facility.OwnApp.label))
+    }
+
     "give each marked spec its reason in one line, a string literal" in {
       val bad = specs.filter(scan.marked).flatMap(s => scan.reasonProblem(s).map(p => s"$s: $p"))
       bad.sorted must beEmpty
@@ -117,6 +134,9 @@ class SerialGroupSpec extends Specification {
         (scan.facilities("testkit.LogCaptureSpec").keySet must contain(Facility.ResetsLogging.label)) and
         (scan.facilities("controllers.round.source.RoundListCsvOwnAppSpec").keySet must contain(
           Facility.ParserPermits.label)) and
+        // its control builds in Play's own environment; its other examples' apps are on SharedDbApp
+        (scan.facilities("db.scalikejdbc.platform.SharedDbAppSpec").keySet must
+          contain(Facility.OwnApp.label, Facility.SharedDbOwnApp.label)) and
         // the scoped captures are not a hit: a spec on them alone is not in the group
         (scan.facilities("SupportErrorLogLinesSpec") must beEmpty) and
         (scan.facilities("controllers.round.header.RoundHeaderDbSpec") must beEmpty)
@@ -141,7 +161,10 @@ class SerialGroupSpec extends Specification {
         (found(classOf[SerialGroupProbes.ThreadsThroughSharedFixture]) must_== Set(Facility.Threads.label)) and
         (found(classOf[SerialGroupProbes.ThreadsThroughAppCode]) must_== Set(Facility.Threads.label)) and
         (found(classOf[SerialGroupProbes.RunsDdl]) must_== Set(Facility.Ddl.label)) and
-        (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.SharedDbOwnApp.label)) and
+        (found(classOf[SerialGroupProbes.AppWithOverrides]) must_== Set(Facility.SharedDbOwnApp.label)) and
+        (found(classOf[SerialGroupProbes.PlaysBuilder]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.ServedApp]) must_== Set(Facility.OwnApp.label)) and
         (found(classOf[SerialGroupProbes.SharedApp]) must beEmpty) and
         (found(classOf[SerialGroupProbes.SaysDropInText]) must beEmpty) and
         (found(classOf[SerialGroupProbes.ParsesDdl]) must beEmpty) and
@@ -218,6 +241,19 @@ object SerialGroupSpec {
         "example's own titles, selected in SQL by a suffix of its own (LIKE, escaped), never every row of category; " +
         "it neither swaps the default pool nor starts a Play app"
     ),
+    // the plan's own-app-spike (2026-12-27): an app of its own on SharedDbApp keeps logback and the shared pool
+    "controllers.site.assets.ThemeSwitchSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "one example's app of its own (testDbApp with play.http.session.secure) is on SharedDbApp: its start leaves " +
+        "logback as it is and its stop the shared pool, its setting is the app's alone (the session cookie's flag); " +
+        "its examples sign in and save accounts of their own (Unique emails) in contests of their own"
+    ),
+    "db.scalikejdbc.platform.SharedMessagesSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its apps of their own (testDbAppWith, testDbApp with a messages setting) are on SharedDbApp: their starts leave " +
+        "logback as it is and their stops the shared pool; they read their bindings and messages, no row; its " +
+        "refusals of a JVM-wide setting are checked before an app is built"
+    ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),
       "its DDL and root connections are on two databases of its own (v86_*) on the fork's server, which no other spec " +
@@ -263,10 +299,10 @@ object SerialGroupSpec {
         "are stubs: its threads touch no row")
   )
 
-  /** The facilities a spec found in `found` reaches that neither [[Beside]] nor `ownThreads` allows it. */
-  private def unlisted(spec: String, found: Map[String, String], ownThreads: Map[String, String])
-      : Map[String, String] =
-    found -- Beside.get(spec).map(_._1).getOrElse(Set.empty[String]) --
+  /** The facilities a spec found in `found` reaches that neither `beside` ([[Beside]]) nor `ownThreads` allows it. */
+  private def unlisted(spec: String, found: Map[String, String], ownThreads: Map[String, String],
+      beside: Map[String, (Set[String], String)] = Beside): Map[String, String] =
+    found -- beside.get(spec).map(_._1).getOrElse(Set.empty[String]) --
       (if (ownThreads.contains(spec)) Facility.OwnThreads else Set.empty[String])
 
   /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a
@@ -307,16 +343,25 @@ object SerialGroupSpec {
       case Call("scalikejdbc/ConnectionPool$", "singleton" | "add" | "set" | "close" | "closeAll", _)   => true
     }
 
-    private val ownApp = refs("") {
-      case Call(_, "running", desc)                                => desc.contains("Lplay/api/")
-      case Call(_, "testDbAppWith", _)                             => true
-      case Call("play/api/Application", "stop", _)                 => true
-      case Call("db/scalikejdbc/PlayTestDb$", "build" | "stop", _) => true
+    /** A Play app of the spec's own built or stopped some other way than on [[db.scalikejdbc.SharedDbApp]]: Play's
+      * builder (whose start resets logback, and whose production module list registers a pool of its own as the
+      * default), `running(app)` and `TestServer` (Play's global start and stop, a port), or an app's `stop` (the shared
+      * app's too).
+      */
+    val OwnApp = refs("builds or stops a Play app of its own") {
+      case Call(_, "running", desc)                                                 => desc.contains("Lplay/api/")
+      case Call("play/api/Application", "stop", _)                                  => true
+      case r if r.owner.startsWith("play/api/inject/guice/GuiceApplicationBuilder") => true
+      // made or by its companion's apply
+      case r if !r.isInstanceOf[TypeUse] && r.owner.stripSuffix("$") == "play/api/test/TestServer" => true
+    }
+
+    private val sharedDbApp = refs("") {
+      case Call(_, "testDbAppWith", _)                                                                      => true
+      case Call("db/scalikejdbc/PlayTestDb$", "build" | "stop", _)                                          => true
       case Call("security/ProductionFilters$" | "security/ProductionFilters", "withApp" | "withAppWith", _) => true
-      case r if r.owner.startsWith("play/api/inject/guice/GuiceApplicationBuilder")                         => true
       case r if r.owner == "db/scalikejdbc/OwnDbApp" || r.owner.startsWith("db/scalikejdbc/OwnDbApp$")      => true
       case r if r.owner == "security/ProductionFilters$OwnApp"                                              => true
-      case Make("play/api/test/TestServer")                                                                 => true
     }
 
     /** `testDbApp` called with a config the method passes, not its default (`testDbApp$default$2`): a fresh app for
@@ -328,8 +373,14 @@ object SerialGroupSpec {
       calls > defaults
     }
 
-    val OwnApp = Facility("builds or stops a Play app of its own",
-      info => ownApp.hits(info) ++ (if (passesConfig(info)) Seq("testDbApp with a config of its own") else Nil))
+    /** An app of the spec's own on [[db.scalikejdbc.SharedDbApp]] (`testDbAppWith`, `testDbApp` with a config,
+      * [[db.scalikejdbc.OwnDbApp]], `ProductionFilters.withApp` / `withAppWith` / `OwnApp`): its start leaves logback
+      * as it is and its stop the shared pool, and a setting whose effect is the JVM's is refused beside other specs
+      * (`SharedDbApp.requireAppScoped`). In the group, but for a spec [[Beside]] lists with it (the plan's
+      * `own-app-spike`).
+      */
+    val SharedDbOwnApp = Facility("builds or stops an app of its own on the shared database (SharedDbApp)",
+      info => sharedDbApp.hits(info) ++ (if (passesConfig(info)) Seq("testDbApp with a config of its own") else Nil))
 
     private val Cleanups = Set("db/scalikejdbc/SharedTestDb$", "db/scalikejdbc/SharedTestDb",
       "db/scalikejdbc/SharedPlayApp$", "db/scalikejdbc/SharedPlayApp")
@@ -432,9 +483,9 @@ object SerialGroupSpec {
     }
 
     val all: Seq[Facility] =
-      Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging, ParserPermits,
-        WholeTable)
+      Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, SharedDbOwnApp, Truncates,
+        Ddl, OwnServer, Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging,
+        ParserPermits, WholeTable)
 
     /** What a spec does only on the database: in a spec that never reaches it, DDL text is a parser's input, and
       * threads of its own wait on nothing another spec holds (its files, ports and executors are its own).

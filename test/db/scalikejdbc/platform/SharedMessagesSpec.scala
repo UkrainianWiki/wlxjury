@@ -4,15 +4,15 @@ package platform
 import play.api.i18n.{DefaultLangs, DefaultMessagesApi, Lang, Langs, MessagesApi}
 import play.api.inject.bind
 import play.i18n.{Lang => JavaLang, MessagesApi => JavaMessagesApi}
+import security.ProductionFilters
 import services.imports.{CommonsSource, FakeCommonsSource}
-import testkit.{AppDbSpec, SerialGroup}
+import testkit.AppDbSpec
 
 /** The per-test apps bind the shared app's `Langs` and `MessagesApi` ([[SharedMessages]]),
-  * unless their config changes them or their own overrides bind them.
+  * unless their config changes them or their own overrides bind them; beside other specs they refuse a setting whose
+  * effect is the JVM's ([[SharedDbApp.jvmWide]]).
   */
-class SharedMessagesSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own"
+class SharedMessagesSpec extends AppDbSpec {
 
   private def sharedApi: MessagesApi = { SharedPlayApp.init(); SharedPlayApp.app.injector.instanceOf[MessagesApi] }
   private def sharedLangs: Langs = { SharedPlayApp.init(); SharedPlayApp.app.injector.instanceOf[Langs] }
@@ -51,6 +51,56 @@ class SharedMessagesSpec extends AppDbSpec with SerialGroup {
           (api must not(beTheSameAs(sharedApi))) and
           (api.preferred(Seq(Lang("uk"))).lang must_== Lang("de"))
       }
+    }
+  }
+
+  "an app of its own beside other specs" should {
+    // the settings' values are the test config's, so an app that a broken check let start changes nothing
+    "be refused by testDbApp with a setting whose effect is the JVM's" in {
+      testDbApp(_ => ())(Map("wlxjury.sql.slowStatementMillis" -> "1000")) must
+        throwA[IllegalArgumentException](message = "wlxjury.sql.slowStatementMillis beside other specs")
+    }
+
+    "be refused by ProductionFilters.withAppWith with a setting whose effect is the JVM's" in {
+      ProductionFilters.withAppWith(Map("scalikejdbc.global.loggingSQLErrors" -> false))(_ => ()) must
+        throwA[IllegalArgumentException](message = "scalikejdbc.global.loggingSQLErrors beside other specs")
+    }
+  }
+
+  "SharedDbApp.jvmWide" should {
+    "name the settings whose effect at an app's start is the JVM's or every row's" in {
+      SharedDbApp.jvmWide(Map(
+        "jobs.mode" -> "background",
+        "roundCounts.mode" -> "background",
+        "wlxjury.legacyPasswords.retire" -> true,
+        "wlxjury.sql.slowStatementMillis" -> "5",
+        "scalikejdbc.global.loggingSQLAndTime.enabled" -> "false",
+        "play.filters.enabled" -> Seq("modules.SessionLifetimeFilter", "modules.RequestTimingFilter"),
+        "play.http.session.secure" -> "true"
+      )) === Seq("jobs.mode", "play.filters.enabled", "roundCounts.mode",
+        "scalikejdbc.global.loggingSQLAndTime.enabled", "wlxjury.legacyPasswords.retire",
+        "wlxjury.sql.slowStatementMillis")
+    }
+
+    "leave the app's own settings and the test config's values of the others alone" in {
+      SharedDbApp.jvmWide(Map(
+        "jobs.mode" -> "inline",
+        "roundCounts.mode" -> "manual",
+        "wlxjury.legacyPasswords.retire" -> false,
+        "play.filters.enabled" -> Seq("modules.SessionLifetimeFilter"),
+        "play.http.session.secure" -> "true",
+        "rounds.criteria.enabled" -> "false",
+        "regions.countCache" -> "false",
+        "wlxjury.setup.token" -> "a-token"
+      )) must beEmpty
+    }
+
+    "be allowed to a spec alone in its JVM, refused beside others" in {
+      val wide = Map[String, Any]("jobs.mode" -> "background")
+      (SharedDbApp.requireAppScoped(wide, besideOthers = false) must not(throwA[Throwable])) and
+        (SharedDbApp.requireAppScoped(wide, besideOthers = true) must throwA[IllegalArgumentException]) and
+        (SharedDbApp.requireAppScoped(Map("play.http.session.secure" -> "true"), besideOthers = true) must
+          not(throwA[Throwable]))
     }
   }
 

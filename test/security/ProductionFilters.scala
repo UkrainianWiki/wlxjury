@@ -130,13 +130,16 @@ object ProductionFilters {
   }
 
   /** On the shared database, whose pool stays ScalikeJDBC's default ([[SharedDbApp]]). */
-  private def build(config: Map[String, Any], overrides: Seq[GuiceableModule]): Application =
+  private def build(config: Map[String, Any], overrides: Seq[GuiceableModule]): Application = {
+    // a setting whose effect is the JVM's or every row's only when the spec runs alone (SharedDbApp.jvmWide)
+    SharedDbApp.requireAppScoped(config)
     SharedDbApp.builder()
       .configure(settings)
       .configure(config ++ SharedDbApp.dbConfig)
       // the shared app's Langs and MessagesApi, unless the config changes them; Wikimedia refused without a fake
       .overrides(SharedMessages.overrides(settings.keys ++ config.keys, SharedWikimedia.under(overrides)): _*)
       .build()
+  }
 
   /** Stops `app`; the shared database's pool stays the default (a no-op unless `body` replaced it). */
   private def stop(app: Application): Unit =
