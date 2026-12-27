@@ -412,6 +412,44 @@ class VoteMovesLockSpec extends DbSpec with SerialGroup with CleanTablesEachExam
       }
   }
 
+  "a move aside of the next file, held open between two rounds" should {
+
+    // the limit's wait inside a move aside's REPLACE … SELECT, which with vote_aside's AUTO_INCREMENT (before V132)
+    // held the table's AUTO-INC lock to its statement's end: the held move's next REPLACE then waited for it, a cycle
+    // (DeletedFilesSpec on CI, 2026-12-27; db practices §6.2)
+    "right after a file's votes were moved back (their entries aside not purged), make a move aside of that file wait for the next file's entry aside, and the held move go on to another round: no deadlock" in
+      withPool { implicit ec =>
+        val r = setUp()
+        beforePurge {
+          DB.localTx(implicit s => aside(r.c, r.p1))
+          DB.localTx(implicit s => back(r.c, r.p1))
+          val ready = new CountDownLatch(1)
+          val go = new CountDownLatch(1)
+          val mover = new LockWaits.Connection
+          // file 2's votes of round A aside, then (after the other move waits) those of round B, in one transaction
+          val holder = Future(DB.localTx { implicit s =>
+            mover.record()
+            try aside(r.a, r.p2)
+            finally ready.countDown()
+            go.await(30, TimeUnit.SECONDS)
+            aside(r.b, r.p2)
+          })
+          try {
+            ready.await(30, TimeUnit.SECONDS)
+            // file 1's votes of round C aside again: its last juror's key checked past the entry marked deleted, up
+            // to the next one present, file 2's first entry aside, which the held move inserted
+            val other = Future(DB.localTx(implicit s => aside(r.c, r.p1)))
+            val waited = LockWaits.waitsFor(mover, "vote_aside", "X", other)
+            go.countDown()
+            (waited === "LOCK WAIT") and (Await.result(holder, 30.seconds) === Seq(r.b)) and
+              (Await.result(other, 30.seconds) === Seq(r.c)) and
+              (votes(sqls"vote_aside", r.c, r.p1) === 2) and (votes(sqls"vote_aside", r.a, r.p2) === 2) and
+              (votes(sqls"vote_aside", r.b, r.p2) === 2) and (votes(sqls"vote", r.c, r.p1) === 0)
+          } finally go.countDown()
+        }
+      }
+  }
+
   "a move back of a vote whose key starts a leaf page of the unique key (its separator in the parent), held open" should {
 
     // the limit without an entry marked deleted: the separator stays when the page's first entry is moved aside and
