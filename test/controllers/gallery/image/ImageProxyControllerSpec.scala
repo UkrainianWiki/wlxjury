@@ -7,9 +7,9 @@ import org.intracer.wmua.Image
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.LocalImageCacheService
+import testkit.AppDbSpec
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}
@@ -18,9 +18,7 @@ import java.util.Comparator
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
 
-class ImageProxyControllerSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own"
+class ImageProxyControllerSpec extends AppDbSpec {
 
   // Writes a minimal valid JPEG to the given file (creates parent dirs).
   private def writeJpeg(file: File, w: Int, h: Int): Unit = {
@@ -46,6 +44,14 @@ class ImageProxyControllerSpec extends AppDbSpec with SerialGroup {
       TestData.createAccount(
         User("Juror", Unique.email("juror", "example.org"), None, Set("jury"), contestId = contest.id))
     FakeRequest("GET", path).withSession(Secured.UserName -> juror.email)
+  }
+
+  /** A file name of the example's own, `<base> <n>.<ext>`, and its form in a thumbnail's path (underscores): the proxy
+    * finds a file by its title in the shared tables, where a fixed name could be another spec's file (testing §2.1a).
+    */
+  private def ownName(base: String, ext: String): (String, String) = {
+    val name = s"${Unique.wikiName(base)}.$ext"
+    (name, name.replace(' ', '_'))
   }
 
   "ImageProxyController" should {
@@ -78,9 +84,10 @@ class ImageProxyControllerSpec extends AppDbSpec with SerialGroup {
 
     "redirect to Wikimedia when image is not in DB" in {
       testDbApp { implicit app =>
+        val (_, file) = ownName("NoSuchFile", "jpg")
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/250px-NoSuchFile.jpg"))
+            s"/wikipedia/commons/thumb/x/xx/$file/250px-$file"))
           .get
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(contain("upload.wikimedia.org"))
@@ -90,33 +97,35 @@ class ImageProxyControllerSpec extends AppDbSpec with SerialGroup {
     // Wikimedia refuses thumbnails at other widths than its own with 400 since 2026-05-13 (T414805)
     "redirect to Wikimedia at its next size up, not at a width it refuses, when image is not in DB" in {
       testDbApp { implicit app =>
+        val (_, file) = ownName("NoSuchFile", "jpg")
         val widths = Seq(167 -> 250, 333 -> 500, 824 -> 960, 1466 -> 1920, 3840 -> 3840)
         forall(widths) { case (px, step) =>
           val result = route(app,
-            thumbRequest(s"/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/${px}px-NoSuchFile.jpg")).get
+            thumbRequest(s"/wikipedia/commons/thumb/x/xx/$file/${px}px-$file")).get
           status(result) mustEqual SEE_OTHER
           header("Location", result) must beSome(
             beEqualTo(
-              s"https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/NoSuchFile.jpg/${step}px-NoSuchFile.jpg"))
+              s"https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/$file/${step}px-$file"))
         }
       }
     }
 
     // Wikimedia URLs use underscores while DB titles store spaces.
-    // e.g. URL: /My_Image.jpg  →  DB title: File:My Image.jpg
+    // e.g. URL: /My_Image_<n>.jpg  →  DB title: File:My Image <n>.jpg
     "serve cached image when URL uses underscores but DB title has spaces" in {
       val tmpDir = Files.createTempDirectory("proxy-underscore-test").toFile
+      val (name, file) = ownName("My Image", "jpg")
 
       // image.url uses underscores (as stored in DB from Wikimedia API)
-      val image = Image(pageId = Unique.pageIds(1).head, title = "File:My Image.jpg",
-        url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/My_Image.jpg"),
+      val image = Image(pageId = Unique.pageIds(1).head, title = s"File:$name",
+        url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$file"),
         width = 800, height = 600)
 
       // Pre-create the cached file at the path LocalImageCacheService.localFile would produce:
-      //   /wikipedia/commons/thumb/a/ab/My_Image.jpg/333px-My_Image.jpg
+      //   /wikipedia/commons/thumb/a/ab/My_Image_<n>.jpg/333px-My_Image_<n>.jpg
       // (333 = ImageUtil.resizeTo(800, 600, 250), the width scaled to a 250px-tall box)
       val cachedFile = new File(tmpDir,
-        "wikipedia/commons/thumb/a/ab/My_Image.jpg/333px-My_Image.jpg")
+        s"wikipedia/commons/thumb/a/ab/$file/333px-$file")
       writeJpeg(cachedFile, w = 333, h = 250)
 
       implicit val cfg: Map[String, String] =
@@ -134,7 +143,7 @@ class ImageProxyControllerSpec extends AppDbSpec with SerialGroup {
           // Request uses underscore (standard Wikimedia URL encoding)
           val result = route(app,
             thumbRequest(
-              "/wikipedia/commons/thumb/a/ab/My_Image.jpg/333px-My_Image.jpg"))
+              s"/wikipedia/commons/thumb/a/ab/$file/333px-$file"))
             .get
 
           // Consume the streamed file response before the temporary directory is deleted.
@@ -150,11 +159,12 @@ class ImageProxyControllerSpec extends AppDbSpec with SerialGroup {
 
     "redirect to Wikimedia when URL uses underscores but no matching image exists in DB" in {
       testDbApp { implicit app =>
-        // No image inserted — DB is empty.
+        // No image of the name inserted, by this example or another (a name of its own).
         // The underscore→space normalisation does not create a false match.
+        val (_, file) = ownName("No Such Image", "jpg")
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/a/ab/No_Such_Image.jpg/250px-No_Such_Image.jpg"))
+            s"/wikipedia/commons/thumb/a/ab/$file/250px-$file"))
           .get
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(contain("upload.wikimedia.org"))
@@ -163,38 +173,41 @@ class ImageProxyControllerSpec extends AppDbSpec with SerialGroup {
 
     "include /wikipedia/commons/thumb/ in the Wikimedia redirect URL" in {
       testDbApp { implicit app =>
+        val (_, file) = ownName("Missing", "jpg")
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/x/xx/Missing.jpg/120px-Missing.jpg"))
+            s"/wikipedia/commons/thumb/x/xx/$file/120px-$file"))
           .get
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(
-          beEqualTo("https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/Missing.jpg/120px-Missing.jpg"))
+          beEqualTo(s"https://upload.wikimedia.org/wikipedia/commons/thumb/x/xx/$file/120px-$file"))
       }
     }
 
     "parse px from a PDF thumbnail (page1-250px- prefix) and redirect to Wikimedia" in {
       testDbApp { implicit app =>
+        val (_, file) = ownName("Report", "pdf")
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/a/ab/Report.pdf/page1-300px-Report.pdf.jpg"))
+            s"/wikipedia/commons/thumb/a/ab/$file/page1-300px-$file.jpg"))
           .get
         // No matching image in DB → redirect to Wikimedia, at its next size up
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(
-          beEqualTo("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Report.pdf/page1-330px-Report.pdf.jpg"))
+          beEqualTo(s"https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/$file/page1-330px-$file.jpg"))
       }
     }
 
     "parse px from a TIFF thumbnail (lossy-page1-250px- prefix) and redirect to Wikimedia" in {
       testDbApp { implicit app =>
+        val (_, file) = ownName("Scan", "tif")
         val result = route(app,
           thumbRequest(
-            "/wikipedia/commons/thumb/a/ab/Scan.tif/lossy-page1-225px-Scan.tif.jpg"))
+            s"/wikipedia/commons/thumb/a/ab/$file/lossy-page1-225px-$file.jpg"))
           .get
         status(result) mustEqual SEE_OTHER
         header("Location", result) must beSome(
-          beEqualTo("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Scan.tif/lossy-page1-250px-Scan.tif.jpg"))
+          beEqualTo(s"https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/$file/lossy-page1-250px-$file.jpg"))
       }
     }
 

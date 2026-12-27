@@ -11,7 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.SignIn._
-import testkit.{AppDbSpec, RoundPhaseFixtures, SerialGroup}
+import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import java.nio.file.Files
 import scala.jdk.CollectionConverters._
@@ -23,9 +23,7 @@ import scala.jdk.CollectionConverters._
   * (`LocalImageCacheService.missWidths`, `localSourceFile`). Wikimedia is a local server ([[FakeWikimedia]]), the
   * app's cache a directory of the example's own: a Play app with a config of its own.
   */
-class ThumbSwitchBackPagesSpec extends AppDbSpec with SerialGroup with RoundPhaseFixtures with FakeWikimedia
-    with AfterAll {
-  override protected def serialReason: String = "builds a Play app of its own, with a cache directory of its own"
+class ThumbSwitchBackPagesSpec extends AppDbSpec with RoundPhaseFixtures with FakeWikimedia with AfterAll {
 
   override def afterAll(): Unit = stopWikimedia()
 
