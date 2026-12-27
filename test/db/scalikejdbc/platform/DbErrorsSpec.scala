@@ -2,6 +2,7 @@ package db.scalikejdbc
 package platform
 
 import org.specs2.mutable.Specification
+import testkit.ExamplesAtOnce
 
 import java.sql.{SQLException, SQLTransactionRollbackException}
 
@@ -9,7 +10,8 @@ import java.sql.{SQLException, SQLTransactionRollbackException}
   * victim, a job step's transient error), off the database, by the driver's vendor codes and SQLStates. The real
   * cycle that ends in 1467 is `VoteMovesLockSpec`'s.
   */
-class DbErrorsSpec extends Specification {
+class DbErrorsSpec extends Specification with ExamplesAtOnce {
+  override protected def parallelReason: String = "pure: exceptions in, answers out; its examples share nothing"
 
   private def error(code: Int, state: String) = new SQLException("x", state, code)
 
