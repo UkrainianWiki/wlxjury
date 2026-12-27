@@ -58,7 +58,6 @@ final class HeldWikimedia(work: Option[FiniteDuration] = None)(implicit system: 
   private val binding = Await.result(
     Http().newServerAt("127.0.0.1", 0).bind { request =>
       val path = request.uri.path.toString
-      arrived.add(path)
       maxSeen.accumulateAndGet(atOnce.incrementAndGet(), math.max)
       val response = work match {
         case Some(time) => after(time)(Future.successful(answer(path)))
@@ -67,6 +66,8 @@ final class HeldWikimedia(work: Option[FiniteDuration] = None)(implicit system: 
           held.add(path -> promise)
           promise.future
       }
+      // seen as arrived only once it is held: a spec that waits for an arrival, then releases it, finds it held
+      arrived.add(path)
       response.andThen { case _ => atOnce.decrementAndGet() }
     },
     5.seconds
@@ -77,7 +78,7 @@ final class HeldWikimedia(work: Option[FiniteDuration] = None)(implicit system: 
 
   /** Answers the oldest held request; its path. */
   def releaseOldest(): String = {
-    val (path, promise) = held.poll()
+    val (path, promise) = Option(held.poll()).getOrElse(throw new IllegalStateException("no request is held"))
     promise.success(answer(path))
     path
   }
