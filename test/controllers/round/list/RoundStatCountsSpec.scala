@@ -326,8 +326,9 @@ class RoundStatCountsSpec extends ScopedAppDbSpec {
           app.injector.instanceOf[ContestController], app.injector.instanceOf[RoundService], blocking,
           app.injector.instanceOf[FormFileParser], app.injector.instanceOf[CriteriaSwitch],
           app.injector.instanceOf[RoundConflictsService], tx = PoolTxRunner)
-        val result = controller.roundStatCounts(f.round.getId)
-          .apply(request(s"/roundstat/${f.round.getId}/counts", Some(f.organizer), script = true)).run()
+        val result = runChecked(controller.roundStatCounts(f.round.getId))(
+          request(s"/roundstat/${f.round.getId}/counts", Some(f.organizer), script = true)
+        )
         (status(result) === OK) and ((contentAsJson(result) \ "conflicts").as[Int] === 2) and
           (threads.asScala.toList must not(beEmpty)) and
           forall(threads.asScala.toList)(_ must contain("blocking-dispatcher"))

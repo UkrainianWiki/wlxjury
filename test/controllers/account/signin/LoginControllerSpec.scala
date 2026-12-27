@@ -43,7 +43,7 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
     "fail empty request" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val result = login.auth().apply(FakeRequest().withCSRFToken)
+        val result = applyChecked(login.auth())(FakeRequest().withCSRFToken)
         status(result) === BAD_REQUEST
       }
     }
@@ -51,15 +51,14 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
     "fail when no users" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val result = login
-          .auth()
-          .apply(
-            FakeRequest()
-              .withHeaders(
-                "login" -> "qwerty",
-                "password" -> "1234"
-              )
-              .withCSRFToken)
+        val result = applyChecked(login
+          .auth())(
+          FakeRequest()
+            .withHeaders(
+              "login" -> "qwerty",
+              "password" -> "1234"
+            )
+            .withCSRFToken)
 
         status(result) === BAD_REQUEST
       }
@@ -72,15 +71,14 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
         TestData.createAccount(
           User("name", email, password = Some(PasswordHasher.default.hash("strong"))))
 
-        val result = login
-          .auth()
-          .apply(
-            FakeRequest()
-              .withFormUrlEncodedBody(
-                "login" -> email,
-                "password" -> "1234"
-              )
-              .withCSRFToken)
+        val result = applyChecked(login
+          .auth())(
+          FakeRequest()
+            .withFormUrlEncodedBody(
+              "login" -> email,
+              "password" -> "1234"
+            )
+            .withCSRFToken)
 
         status(result) === BAD_REQUEST
         val page = contentAsString(result)
@@ -98,15 +96,14 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
         val email = Unique.email("qwerty", "dot.com")
         TestData.createAccount(
           User("name", email, password = Some(PasswordHasher.default.hash("strong"))))
-        val result = appLogin
-          .auth()
-          .apply(
-            FakeRequest()
-              .withFormUrlEncodedBody(
-                "login" -> email,
-                "password" -> "strong"
-              )
-              .withCSRFToken)
+        val result = applyChecked(appLogin
+          .auth())(
+          FakeRequest()
+            .withFormUrlEncodedBody(
+              "login" -> email,
+              "password" -> "strong"
+            )
+            .withCSRFToken)
 
         session(result).get(Secured.UserName) === Some(email)
         // the denial page, saying whom to ask, not a redirect to /error
@@ -126,15 +123,14 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
             password = Some(PasswordHasher.default.hash("strong")),
             isRoot = true)
         )
-        val result = login
-          .auth()
-          .apply(
-            FakeRequest()
-              .withFormUrlEncodedBody(
-                "login" -> email,
-                "password" -> "strong"
-              )
-              .withCSRFToken)
+        val result = applyChecked(login
+          .auth())(
+          FakeRequest()
+            .withFormUrlEncodedBody(
+              "login" -> email,
+              "password" -> "strong"
+            )
+            .withCSRFToken)
 
         status(result) === SEE_OTHER
         redirectLocation(startPage(result)) === Some("/contests")
@@ -148,7 +144,7 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
         TestData.createAccount(
           User("name", email, password = Some(PasswordHasher.default.hash("strong"))))
 
-        val result = login.auth().apply(
+        val result = applyChecked(login.auth())(
           FakeRequest()
             .withFormUrlEncodedBody(
               "login" -> email,
@@ -174,7 +170,7 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
           Some(PasswordHasher.default.hash("strong")), contest.id))
         TestData.addMembership(juror.getId, other.getId, User.NO_ROLE)
 
-        val result = appLogin.auth().apply(
+        val result = applyChecked(appLogin.auth())(
           FakeRequest().withFormUrlEncodedBody("login" -> juror.email, "password" -> "strong").withCSRFToken
         )
 
@@ -194,7 +190,7 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
           Some(PasswordHasher.default.hash("strong")), contest.id))
         TestData.addMembership(former.getId, other.getId, User.NO_ROLE)
 
-        val result = appLogin.auth().apply(
+        val result = applyChecked(appLogin.auth())(
           FakeRequest().withFormUrlEncodedBody("login" -> former.email, "password" -> "strong").withCSRFToken
         )
 
@@ -221,7 +217,7 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
           )
         )
 
-        val result = login.auth().apply(
+        val result = applyChecked(login.auth())(
           FakeRequest()
             .withFormUrlEncodedBody(
               "login" -> email,
@@ -307,7 +303,7 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
         val root = TestData.createAccount(User("root", email,
           password = Some(PasswordHasher.default.hash("strong")), isRoot = true))
         SQL("UPDATE users SET auth_version = 3 WHERE id = ?").bind(root.getId).update.apply()
-        val result = login.auth().apply(
+        val result = applyChecked(login.auth())(
           FakeRequest().withFormUrlEncodedBody("login" -> email, "password" -> "strong").withCSRFToken)
         session(result).get(Secured.AuthVersion) === Some("3")
         Secured.sessionUser(email, None, Some("3"), None) must beSome

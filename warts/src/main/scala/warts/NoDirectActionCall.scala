@@ -1,0 +1,66 @@
+package warts
+
+import org.wartremover.{WartTraverser, WartUniverse}
+
+/** Refuses a Play action applied to a request directly in a class that extends `testkit.ScopedAppDbSpec` (testing
+  * practices §2.4a): `action(request)`, `action.apply(request).run()`, of an `EssentialAction` or an `Action`. Such a
+  * spec's `route` and `call` refuse a request sent while the example's thread holds a connection of the shared pool,
+  * and a direct apply passes by them: the spec sends through its `call`, or, where the request must keep its shape (no
+  * `Content-Length`, no body's `Content-Type`, the body not sent), through its `runChecked` (`action(request).run()`)
+  * or `applyChecked` (`action(request)`), which run the same check and then apply the action as before. It reads the compiler's symbols: the enclosing class's base classes, and the
+  * receiver's type and the argument's. Left alone: `Action.apply()` (the action itself, as the routes call it), a class
+  * on another base (a view spec, `AppDbSpec`), and a definition that suppresses the wart,
+  * `@SuppressWarnings(Array("warts.NoDirectActionCall"))`, with its reason.
+  */
+object NoDirectActionCall extends WartTraverser {
+
+  /** The base whose classes are checked. */
+  val ScopedBase: String = "testkit.ScopedAppDbSpec"
+
+  /** The type whose application to a request is refused; `play.api.mvc.Action` extends it. */
+  val EssentialActionType: String = "play.api.mvc.EssentialAction"
+
+  /** What the argument is: a request's header, or a request with its body. */
+  val RequestHeaderType: String = "play.api.mvc.RequestHeader"
+
+  val Message: String =
+    "an action applied to a request directly in a ScopedAppDbSpec, which its check of held connections does not see: " +
+      "send with the spec's call, or its runChecked or applyChecked to keep the request's shape (testing practices " +
+      "§2.4a)"
+
+  def apply(u: WartUniverse): u.Traverser = {
+    import u.universe._
+
+    def named(s: Symbol, name: String): Boolean = s != null && s != NoSymbol && s.fullName == name
+
+    def isScoped(s: Symbol): Boolean =
+      s != null && s != NoSymbol && s.isClass && s.asClass.baseClasses.exists(named(_, ScopedBase))
+
+    def isA(tpe: Type, name: String): Boolean = tpe != null && tpe.baseClasses.exists(named(_, name))
+
+    // `apply` of an action, whose one argument is a request (not `Action.apply()`): by the argument's type, since an
+    // `EssentialAction`'s is `Function1`'s, whose parameter is a type parameter
+    def appliesToRequest(sel: Tree, qual: Tree, arg: Tree): Boolean = {
+      val m = sel.symbol
+      m != null && m != NoSymbol && m.isMethod && m.name == TermName("apply") && isA(qual.tpe, EssentialActionType) &&
+        isA(arg.tpe, RequestHeaderType)
+    }
+
+    new Traverser {
+      private var inScoped = false
+
+      override def traverse(tree: Tree): Unit = tree match {
+        // a deliberate exception, with its reason beside it
+        case t if hasWartAnnotation(u)(t)                   => ()
+        case t: ClassDef if !inScoped && isScoped(t.symbol) =>
+          inScoped = true
+          try super.traverse(tree)
+          finally inScoped = false
+        case Apply(sel @ Select(qual, _), List(arg)) if inScoped && appliesToRequest(sel, qual, arg) =>
+          error(u)(sel.pos, Message)
+          super.traverse(tree)
+        case _ => super.traverse(tree)
+      }
+    }
+  }
+}
