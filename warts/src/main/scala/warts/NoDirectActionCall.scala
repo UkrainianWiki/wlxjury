@@ -57,7 +57,7 @@ object NoDirectActionCall extends WartTraverser {
 
       override def traverse(tree: Tree): Unit = tree match {
         // a deliberate exception, with its reason beside it
-        case t if hasWartAnnotation(u)(t)                   => ()
+        case t if hasWartAnnotation(u)(t) => ()
         // a spec takes its own base, also one nested in another; any other class, object or def nested in a spec on
         // ScopedAppDbSpec is checked as the spec is
         case t: ClassDef if isSpec(t.symbol) || isScoped(t.symbol) =>
