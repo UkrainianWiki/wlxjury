@@ -71,6 +71,7 @@ class NoHelpersRequestSpec extends Specification {
               |  val withBody = Helpers.route("app", "POST /", "body") // flagged
               |  val called = Helpers.call("action", "GET /") // flagged
               |  val java = Helpers.jRoute("app", "GET /") // flagged
+              |  val full = play.api.test.Helpers.route("app", "GET /") // flagged
               |}
               |object Imported {
               |  import play.api.test.Helpers._
@@ -83,7 +84,7 @@ class NoHelpersRequestSpec extends Specification {
               |""".stripMargin)
     }
 
-    "leave a spec's own route and call, the rest of Helpers, another object's route and a suppressed definition" in {
+    "leave a spec's own route and call, the rest of Helpers, another object's route, a suppressed definition and class" in {
       check("""package app
               |import play.api.test.{Helpers, PlaySpecification}
               |class OwnSpec extends PlaySpecification {
@@ -100,6 +101,12 @@ class NoHelpersRequestSpec extends Specification {
               |  @SuppressWarnings(Array("warts.NoHelpersRequest"))
               |  def timed(app: String) = Helpers.call(app, "GET /")
               |  def untimed(app: String) = Helpers.call(app, "GET /") // flagged
+              |}
+              |// a spec with an app of its own, no shared pool
+              |@SuppressWarnings(Array("warts.NoHelpersRequest"))
+              |class ExceptedSpec {
+              |  val routed = Helpers.route("app", "GET /")
+              |  def called(app: String) = Helpers.call(app, "GET /")
               |}
               |""".stripMargin)
     }
