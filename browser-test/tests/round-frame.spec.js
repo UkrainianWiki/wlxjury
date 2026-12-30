@@ -403,3 +403,60 @@ test.describe('the frame under stress [Review Focus 4]', () => {
       await context.close();
     });
 });
+
+// The round's marks in media that jsdom doesn't apply (the screen's are javascript-test/round-header-menu.test.js's):
+// in forced colours, which drop the current step's filled number (its only mark there), the step underlined as the
+// current tab of a round given out (main.css); in print, where main.css (linked for the screen only) does not reach,
+// the Pages button's reserved names of the round's other tabs gone, so that it reads the page's own name alone
+// (codex-theme.css, linked for every medium).
+test.describe('the round\'s marks in forced colours and in print', () => {
+  test('forced colours: the current step underlined, as the current tab of a round given out [F5]', { tag: '@A-43' },
+    async ({ contextAs, fixture }) => {
+      const context = await contextAs('admin');
+      const page = await context.newPage();
+      const underline = (sel) => page.locator(sel).evaluate((e) => {
+        const s = getComputedStyle(e);
+        return `${s.borderBottomWidth} ${s.borderBottomStyle}`;
+      });
+      const step = '#round-header-menu [aria-current="step"]';
+      // a new round's form: File rules, its first step, current
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+      await expect(page.locator(step)).toHaveText('File rules');
+      expect(await underline(step), 'on the screen its mark is its filled number, no underline').toBe('0px none');
+      await page.emulateMedia({ forcedColors: 'active' });
+      expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches), 'forced colours emulated').toBe(true);
+      expect(await underline(step), 'in forced colours, underlined').toBe('2px solid');
+      await page.goto(`/admin/rounds/${fixture.roundBinaryId}/rules`);
+      expect(await underline('#round-header-menu [aria-current="page"]'), 'the current tab of a round given out')
+        .toBe('2px solid');
+      await context.close();
+    });
+
+  test('print: the Pages button reads the page\'s own name alone, its other names gone [N2]', { tag: '@A-43' },
+    async ({ contextAs, fixture }) => {
+      const context = await contextAs('admin');
+      const page = await context.newPage();
+      await page.goto(`/roundstat/${fixture.roundBinaryId}`);
+      // the Pages button by its role and name ("Go to: " and the page's own name: the reserved ones are aria-hidden);
+      // its names by their class, as this spec's other selectors (.page-item, .wlx-round-content): the markup gives them
+      // no role, label or data- attribute
+      const button = page.locator('#pages-menu').getByRole('button', { name: /^Go to: / });
+      await expect(button).toHaveCount(1);
+      // each name of the button: reserved (aria-hidden) or the page's own, shown (in the layout) and visible
+      const names = () => button.evaluate((b) =>
+        [...b.querySelectorAll('.wlx-nav-label-name')].map((n) => {
+          const s = getComputedStyle(n);
+          return { reserved: n.getAttribute('aria-hidden') === 'true', shown: s.display !== 'none', visible: s.visibility === 'visible' };
+        }));
+      const screen = await names();
+      expect(screen.filter((n) => n.reserved).length, 'the button reserves the room of other names').toBeGreaterThan(0);
+      expect(screen.filter((n) => !n.reserved), 'the page\'s own name, shown').toEqual([{ reserved: false, shown: true, visible: true }]);
+      expect(screen.filter((n) => n.reserved).every((n) => n.shown && !n.visible), 'on the screen the other names keep their room, unseen')
+        .toBe(true);
+      await page.emulateMedia({ media: 'print' });
+      const print = await names();
+      expect(print.filter((n) => !n.reserved), 'in print, the page\'s own name shown').toEqual([{ reserved: false, shown: true, visible: true }]);
+      expect(print.filter((n) => n.reserved && n.shown), 'in print, no other name takes room').toEqual([]);
+      await context.close();
+    });
+});
