@@ -198,7 +198,12 @@ takes:
   in ten runs (one shuffled) at a load average of 20–41 on 12 cores; one fork 10.0–13.5 s
   `-- sequential` → 5.5–6.6 s at once in three alternated pairs; three app mutations, each failing its spec;
   `OnSequentialBaseBeside` is empty (#672's two FakeOAuth specs are on `ScopedAppDbSpec`, `sequential` with their
-  reason, since #676);
+  reason, since #676). **Done 2026-12-30 in #686 (`fake-oauth-own`):** those two, `OAuthAcceptSpec` and
+  `LinkPageProvidersSpec`, run their 29 examples at once, none `sequential`: each example that signs in takes fake
+  providers and a tag of its own (`FakeOAuth.oauthApp`, an `ExampleOAuth`), not the spec's one Google, one Wikimedia
+  and a tag set before each example; `OAuthControllerSpec` and `AccountHandoverSpec` take the same and stay serial
+  (lock waits); one fork 2.1–2.7 s `-- sequential` → 0.8–1.7 s at once in three alternated pairs; three mutations
+  (a controller on other providers, one `ExampleOAuth` for the spec, providers shared by the examples), each failing;
 - **the serial specs keep their order:** `SerialGroup` says `sequential` (a self-type `SpecificationLike`, as
   `CleanTablesEachExample` has; its probes, `SerialGroupProbes`' `Reasoned` and the rest, which are no specs, get a
   spec parent), or each of the 90 says it; `ExamplesAtOnceSpec` takes the `serialReason` as the reason already;

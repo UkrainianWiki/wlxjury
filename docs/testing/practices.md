@@ -1558,6 +1558,18 @@ and every assertion is unchanged. One fork, from the specs' own times after a wa
 the serial group, and every one on `AppDbSpec` in it or a `ReadOnlyFixtureSpec`: `ExamplesAtOnceSpec`'s
 `OnSequentialBaseBeside` is empty.
 
+**Converted** (`fake-oauth-own`, the test plan of 2026-12-23, §2, `bases-end-state`; #686): `OAuthAcceptSpec`
+(19 examples) and `LinkPageProvidersSpec` (10), on `ScopedAppDbSpec` since #676 but `sequential`
+(`SequentialExamples`), now with their examples at once. What their examples shared was `FakeOAuth`'s: one fake Google
+and one fake Wikimedia, whose profile an example set before its callback read it, and the tag of the examples'
+subjects and wiki names, a `var` set before each example. An example that signs in now takes its own
+(`oauthApp { implicit app => implicit oauth => … }`, a `FakeOAuth.ExampleOAuth`: its two providers and its tag, which
+`controller`, `subj`, `wiki`, `google` and `wikimedia` read), as `OAuthRouterSpec` has a provider of each app's own.
+`OAuthControllerSpec` and `AccountHandoverSpec` take the same and stay in the serial group by their lock waits and
+threads of their own. Every assertion is unchanged. One fork, from the reports' end times after a serial spec's
+(`AccountHandoverSpec`, which runs first): 2.1–2.7 s `-- sequential` → 0.8–1.7 s at once in three alternated pairs
+(a load average of 22–29 on 12 cores).
+
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
 voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,
@@ -1866,8 +1878,9 @@ flakiness by default, and no load on Wikimedia from every run. The live group by
 `sbt -Dintegration=true "testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.images.LocalImageCacheServiceIntegrationSpec services.imports.commons.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
-**5.4 OAuth providers are faked.** `OAuthControllerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec`
-(`FakeOAuth`) and `OAuthRouterSpec` use fake providers;
+**5.4 OAuth providers are faked.** `OAuthControllerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec` and
+`AccountHandoverSpec` (`FakeOAuth`: providers of each example's own, `oauthApp`) and `OAuthRouterSpec` (each app's
+own) use fake providers;
 `ProvidersSpec` runs the real `GoogleProvider` and `WikimediaProvider` against a local fake
 server, one per spec; `GoogleIdTokensSpec` checks Google's ID tokens as a value. No spec calls Google or Wikimedia ([integrations](../integrations/practices.md) §3).
 
