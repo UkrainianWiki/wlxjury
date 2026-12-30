@@ -5,7 +5,7 @@ import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, PoolTxRunner, User, UserId
 import modules.BlockingExecutionContext
 import org.specs2.matcher.MatchResult
 import play.api.Application
-import play.api.mvc.{ControllerComponents, Result, Session}
+import play.api.mvc.{ControllerComponents, Result, Results, Session}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc.DB
@@ -26,6 +26,8 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
   private val Needed = "Confirm that it is you first, with Google or Wikimedia."
   private val OwnOff = "Passwords are switched off in your contests. You sign in with a linked account."
   private val Explain = "To change your email address or set a password, first confirm that it is you:"
+  private val ExplainEmail = "To change your email address, first confirm that it is you:"
+  private val LinkFirst = "Link a Google or Wikimedia account below first, then confirm that it is you."
   private val NonceSession = OAuthController.LinkNonceKey -> "profile-nonce"
 
   private def seconds: Long = SessionLifetime.nowSeconds()
@@ -71,6 +73,16 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
       val address = Unique.email("new")
       val result = save(user, proven(user), profiles(mail), "email" -> address)
       (status(result) === SEE_OTHER) and (mail.recipients === Seq(address)) and (stored(user).email === user.email)
+    }
+
+    "set a first password and ask for a new email address in one save, with one proof" in testDbApp { implicit app =>
+      val user = juror()
+      val mail = new RecordingMail
+      val address = Unique.email("new")
+      val result = save(user, proven(user), profiles(mail), "password" -> NewPassword, "email" -> address)
+      (status(result) === SEE_OTHER) and (User.login(user.email, NewPassword, PasswordUse.On) must beSome) and
+        (mail.recipients === Seq(address)) and (stored(user).email === user.email) and
+        (AccountTokenJdbc.findByUser(user.getId).filter(_.live).map(_.email) === Seq(address))
     }
 
     "be refused without one, with one too old, of an earlier version, of a later time or malformed" in testDbApp {
@@ -119,6 +131,17 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
           (confirmed.select("#confirm-google").size === 0) and
           (confirmed.select("input[type=password]").size === 1) and
           (confirmed.select("input#password").size === 1)
+    }
+
+    "be told to link an account first where none is linked, instead of being asked to confirm" in testDbApp {
+      implicit app =>
+        val user = juror()
+        val opened = pageOf(open(user, signedInAs(user)))
+        val refusedPage = pageOf(save(user, signedInAs(user), profiles(), "password" -> NewPassword))
+        (opened.select("#confirm-identity").text === LinkFirst) and
+          (refusedPage.select("#confirm-identity").text must contain(LinkFirst)) and
+          // nothing to link on a host that offers no provider
+          (pageOf(open(user, signedInAs(user), OAuthSettings.disabled)).select("#confirm-identity").text === Needed)
     }
 
     "see no button on a host that offers no provider, and be refused there" in testDbApp { implicit app =>
@@ -170,6 +193,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
       val page = pageOf(open(user, signedInAs(user)))
       val confirmed = pageOf(open(user, proven(user)))
       (page.select("#confirm-identity").text must contain(OwnOff)) and
+        (page.select("#confirm-explain").text === ExplainEmail) and
         (page.select("#confirm-google, #confirm-wikimedia").size === 2) and
         (page.select("input[type=password]").size === 0) and
         (confirmed.select("#confirm-identity").text must contain(OwnOff)) and
@@ -238,14 +262,17 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
       }
     }
 
-    "say so on the profile" in testDbApp { implicit app =>
-      val user = juror()
-      link(user, OAuthProviders.Google): Unit
-      val page = pageOf(call(profiles().editUser(user.getId),
-        get(s"/users/${user.getId}", session = proven(user))
-          .withFlash(OAuthController.FlashSuccess -> "profile.confirmed").withCSRFToken))
-      page.select("[role=status]").text ===
-        "Confirmed. You can change your email address or password for the next 10 minutes."
+    "say so on the profile, naming only the email address where passwords are switched off" in testDbApp {
+      implicit app =>
+        def said(user: User) = {
+          link(user, OAuthProviders.Google): Unit
+          pageOf(call(profiles().editUser(user.getId),
+            get(s"/users/${user.getId}", session = proven(user))
+              .withFlash(OAuthController.FlashSuccess -> "profile.confirmed").withCSRFToken))
+            .select("[role=status]").text
+        }
+        (said(juror()) === "Confirmed. You can change your email address or password for the next 10 minutes.") and
+          (said(juror(passwordsOn = false)) === "Confirmed. You can change your email address for the next 10 minutes.")
     }
 
     "refuse another account's identity, an unknown one and one unlinked" in testDbApp { implicit app =>
@@ -368,6 +395,14 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
         before)
       (linked(OAuthProviders.Google, google) must beFalse) and (actsAs(session) === Some(user.getId)) and
         (ProviderProof.valid(session, stored(user)) must beFalse)
+    }
+
+    "not be added to an answer that starts no session" in {
+      val user = User("Ann", "ann@example.org", id = Some(1L), authVersion = 3)
+      val started = ProviderProof.ofSignIn(Results.Redirect("/").withSession("a" -> "b"), user).newSession
+      (ProviderProof.ofSignIn(Results.Redirect("/"), user).newSession must beNone) and
+        (started.flatMap(_.get("a")) === Some("b")) and
+        (started.exists(ProviderProof.valid(_, user)) must beTrue)
     }
 
     "end after its time, or with another version, and leave with the sign-in" in {

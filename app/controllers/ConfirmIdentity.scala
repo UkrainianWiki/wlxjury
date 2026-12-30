@@ -5,6 +5,8 @@ package controllers
   * change.
   *
   * @param providers those to confirm with: offered on this host, with an identity of the account
+  * @param linkFirst whether there is none only because no account is linked that this host offers to sign in with: the
+  *                  page says to link one first
   * @param nonce     the page's, as the Link buttons' ([[OAuthController.confirm]])
   */
-final case class ConfirmIdentity(providers: Seq[String], nonce: String, confirmed: Boolean)
+final case class ConfirmIdentity(providers: Seq[String], linkFirst: Boolean, nonce: String, confirmed: Boolean)

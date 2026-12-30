@@ -298,16 +298,18 @@
                             }
                             @if(c.confirmed) {
                                 @if(flash.get(controllers.OAuthController.FlashSuccess).contains(controllers.ProviderProof.Confirmed)) {
-                                    <div class="alert alert-success" role="status">@Messages(controllers.ProviderProof.Confirmed)</div>
+                                    <div class="alert alert-success" role="status">@Messages(if (passwordOff) "profile.confirmed.email" else controllers.ProviderProof.Confirmed)</div>
                                 }
                             } else {
                                 @defining(editUserForm("currentPassword").errors.headOption) { needed =>
                                 @for(error <- needed) {<div class="alert alert-danger" role="alert" id="currentPassword_error">@Messages(error.message, error.args: _*)</div>}
                                 @if(c.providers.nonEmpty) {
-                                    <p class="mb-2" id="confirm-explain">@Messages("profile.confirm.explain")</p>
+                                    <p class="mb-2" id="confirm-explain">@Messages(if (passwordOff) "profile.confirm.explain.email" else "profile.confirm.explain")</p>
                                     @for(provider <- c.providers) {
                                         <a id="confirm-@provider" class="btn btn-outline-secondary btn-sm" href="@routes.OAuthController.confirm(provider, Some(c.nonce))" aria-describedby="confirm-explain">@Messages(s"oauth.confirm.$provider")</a>
                                     }
+                                } else if(c.linkFirst) {
+                                    <p class="form-text">@Messages("profile.confirm.link.first")</p>
                                 } else if(needed.isEmpty) {
                                     <p class="form-text">@Messages("profile.confirm.needed")</p>
                                 }
