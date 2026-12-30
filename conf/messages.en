@@ -1156,6 +1156,7 @@ account.change.field.invitation = Invitation
 account.change.field.invitation_cancelled = Invitation cancelled
 account.change.field.password_link = Password link
 account.change.field.share_link = Link to share created
+account.change.field.link_by_provider = Link accepted with Google or Wikimedia
 account.change.field.sessions_ended = Sessions ended
 user.email.changed.meanwhile = This email address was changed by someone else meanwhile. Reload the page and try again.
 role.changed.meanwhile = This person''s role in the contest, or their account, was changed meanwhile. Reload the page and try again.

@@ -6,6 +6,7 @@ import db.scalikejdbc.{AccountTokenJdbc, SeriesGrant}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.AccountTokenService
+import services.oauth.{ExternalProfile, IdentityLinker, OAuthProviders}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
@@ -358,6 +359,27 @@ class SeriesAdminsSpec extends ScopedDbSpec {
           (a.getId, Some(AccountTokenJdbc.PasswordReset)))) and
         (SeriesAdmins.confirm(r, grantIdOf(a, sid)) === Left("series.admin.refused.account.changed")) and
         (SeriesAdminJdbc.liveBySeries(sid) must beEmpty)
+    }
+
+    "refuse it too once such a link was accepted with an identity the account had before the wait" in {
+      // neither the email's verification nor the identity's created_at shows the acceptance: only its entry
+      val r = root
+      val (sid, Seq(c26)) = seriesWith(r, thisYear)
+      val a = member("a", c26)
+      val profile = ExternalProfile(OAuthProviders.Google, s"g${Unique.tag()}")
+      IdentityLinker.link(a.getId, profile) must beRight
+      SeriesAdmins.grant(r, sid, a.getId, None, None) must beRight
+      val (_, token) = TestData.createLink(a.getId, AccountTokenJdbc.PasswordReset,
+        a.email, c26.id, createdBy = r.id, shared = true)
+      ContestSeries.retireSeries(sid, r.getId, None) must beRight
+      ContestSeries.unretireSeries(sid, r.getId, None) must beRight // the grant waits
+      SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, sid)) must beFalse
+
+      AccountTokenService.acceptLinkByProvider(AccountTokenService.hash(token), wikimediaSignIn = false)((u, s) =>
+        IdentityLinker.linkAccepted(u.getId, profile)(s)) must beRight
+      SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, sid)) must beTrue
+      SeriesAdmins.confirm(r, grantIdOf(a, sid)) === Left("series.admin.refused.account.changed")
+      SeriesAdminJdbc.liveBySeries(sid) must beEmpty
     }
 
     "revoke, not move, a joined account's grant that waits or whose series is retired (M1)" in {

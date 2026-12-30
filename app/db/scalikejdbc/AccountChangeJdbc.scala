@@ -10,14 +10,15 @@ import java.time.Instant
   * the edit page).
   *
   * @param userId    whose account
-  * @param actorId   who changed it; the account itself for a password a link set
+  * @param actorId   who changed it; the account itself for the use of a set-password link
   *                  ([[services.AccountChangeLog.linkUsed]])
   * @param contestId the contest it was changed in (None: by root outside a contest)
   * @param field     what changed, one of [[AccountChangeJdbc.Fields]]
-  * @param newValue  for a password a link set, the link's kind (`invitation`, `password_reset`)
+  * @param newValue  for a password a link set, the link's kind (`invitation`, `password_reset`); for a
+  *                  link accepted with a provider's identity, the kind and [[AccountChangeJdbc.ByProvider]]
   * @param mailSent  whether the change mailed someone (None: no mail applies; for an invitation,
   *                  not known: its flag is set after the mail, and that write failed, or the mail
-  *                  is still going out); for a password a link set, whether that link was mailed
+  *                  is still going out); for the use of a set-password link, whether that link was mailed
   *                  (false: shared)
   * @param comment   the editor's optional comment for the log
   */
@@ -32,7 +33,20 @@ final case class AccountChange(
     mailSent: Option[Boolean],
     comment: Option[String],
     createdAt: Instant
-)
+) {
+
+  /** The kind of the set-password link the entry is the use of, with a password or a provider's identity. */
+  def usedLink: Option[String] =
+    if (field != AccountChangeJdbc.Password) None
+    else newValue.map(_.stripSuffix(AccountChangeJdbc.ByProvider)).filter(AccountTokenJdbc.SetsPassword.contains(_))
+
+  /** What changed, an `account.change.field.*` message key: the field, but for a link accepted with a
+    * provider's identity, which sets no password ([[AccountChangeJdbc.LinkByProvider]]).
+    */
+  def what: String =
+    if (usedLink.nonEmpty && newValue.exists(_.endsWith(AccountChangeJdbc.ByProvider))) AccountChangeJdbc.LinkByProvider
+    else field
+}
 
 /** The `account_change` table (V96). Times from the database clock. It is history for the
   * contest's admins and root to read, not a security control: no rule reads it (an admin-set
@@ -41,7 +55,22 @@ final case class AccountChange(
 object AccountChangeJdbc {
 
   val Email = "email"
+
+  /** The password was set, by an admin or root (no new_value) or by a set-password link (the link's kind); or
+    * such a link was accepted with a Google or Wikimedia identity, which clears the password: the link's kind
+    * and [[ByProvider]]. One field for both, as both hand the account to who used the link
+    * ([[SeriesAdminJdbc.accountChangedWhileWaiting]]).
+    */
   val Password = "password"
+
+  /** Ends the new_value of a [[Password]] entry of a link accepted with a provider's identity
+    * (`invitation_by_provider`, `password_reset_by_provider`): never whose identity.
+    */
+  val ByProvider = "_by_provider"
+
+  /** What the log calls such an entry ([[AccountChange.what]]): a message key's end, not a field. */
+  val LinkByProvider = "link_by_provider"
+
   val Role = "role"
   val Name = "name"
   val WikiAccount = "wiki_account"

@@ -231,13 +231,17 @@ object IdentityLinker {
 
   /** Links the identity that accepts a link ([[services.AccountTokenService.acceptLinkByProvider]]), in its
     * transaction: one the account had before too, since accepting unlinks them all. One of another account,
-    * an unlinked one included, is [[LinkError.LinkedToOther]]: checked here, as [[link]]'s `relink` moves any
-    * tombstone to the user given.
+    * an unlinked one included, is [[LinkError.LinkedToOther]] and never moved, also if the other account got
+    * it since this read: [[UserIdentityJdbc.relinkOwn]] and [[link]] without `relink` write only this account's.
     */
   def linkAccepted(userId: Long, profile: ExternalProfile)(implicit session: DBSession): Either[LinkError, Unit] =
     UserIdentityJdbc.findAny(profile.provider, profile.subject) match {
       case Some((identity, _)) if identity.userId != userId => Left(LinkError.LinkedToOther)
-      case _                                                => link(userId, profile, relink = true)
+      case Some((_, true))                                  =>
+        if (UserIdentityJdbc.relinkOwn(identityOf(profile, userId))) Right(()) else Left(LinkError.LinkedToOther)
+      case _ =>
+        // a tombstone now, none when read above: another account's
+        link(userId, profile).left.map(e => if (e == LinkError.UnlinkedBefore) LinkError.LinkedToOther else e)
     }
 
   /** A Wikimedia identity's username, as MediaWiki writes it ([[User.normalizeWikiAccount]]). */

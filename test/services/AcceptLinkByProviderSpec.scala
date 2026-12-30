@@ -1,6 +1,7 @@
 package services
 
 import db.scalikejdbc.{
+  AccountChangeJdbc,
   AccountJoinJdbc,
   AccountToken,
   AccountTokenJdbc,
@@ -61,6 +62,13 @@ class AcceptLinkByProviderSpec extends ScopedDbSpec {
 
   private def linkedTo(profile: ExternalProfile): Option[Long] =
     UserIdentityJdbc.find(profile.provider, profile.subject).map(_.userId)
+
+  /** The account's change log: who, in which contest, what, its new value and whether the link was mailed. */
+  private def changes(user: User): Seq[(Long, Option[Long], String, Option[String], Option[Boolean])] =
+    AccountChangeJdbc.findByUser(user.getId, None, 100).map { c =>
+      (c.oldValue, c.comment) === ((None, None))
+      (c.actorId, c.contestId, c.field, c.newValue, c.mailSent)
+    }
 
   private def neverLinked(profile: ExternalProfile): MatchResult[Any] =
     UserIdentityJdbc.findAny(profile.provider, profile.subject) must beNone
@@ -133,6 +141,27 @@ class AcceptLinkByProviderSpec extends ScopedDbSpec {
     }
   }
 
+  "the account change log" should {
+
+    "have the acceptance, by the account itself: the link's kind, by a provider, and whether it was mailed" in {
+      val contest = newContest()
+      def field = AccountChangeJdbc.Password
+
+      val invited = account()
+      accept(invite(invited, contest)._2, google()) must beRight
+      changes(invited) === Seq((invited.getId, contest.id, field, Some("invitation_by_provider"), Some(true)))
+
+      val shared = account()
+      accept(invite(shared, contest, shared = true)._2, google()) must beRight
+      changes(shared) === Seq((shared.getId, contest.id, field, Some("invitation_by_provider"), Some(false)))
+
+      // root's mailed reset is of no contest
+      val reset = account()
+      accept(passwordLink(reset)._2, google()) must beRight
+      changes(reset) === Seq((reset.getId, None, field, Some("password_reset_by_provider"), Some(true)))
+    }
+  }
+
   /** `profile`, another account's, accepts nothing: the account, its own identity, its API token, the link and the
     * role it would give stay as they were.
     */
@@ -151,6 +180,7 @@ class AcceptLinkByProviderSpec extends ScopedDbSpec {
     linkedTo(own) === user.id
     ApiTokenJdbc.findByUser(user.getId).map(_.revoked) === Seq(false)
     role(user, contest) must beNone
+    changes(user) must beEmpty
   }
 
   "an identity of another account" should {

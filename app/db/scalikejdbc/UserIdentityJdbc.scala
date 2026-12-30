@@ -74,6 +74,16 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
               unlinked_at = NULL, last_login_at = CURRENT_TIMESTAMP(3)
           WHERE provider = ${identity.provider} AND subject = ${identity.subject} AND unlinked_at IS NOT NULL""".update.apply() > 0
 
+  /** As [[relink]], but only the account's own tombstone: another account's stays as it is, also one made
+    * since the caller read the row. False if it is not a tombstone of `identity.userId`.
+    */
+  def relinkOwn(identity: UserIdentity)(implicit session: DBSession): Boolean =
+    sql"""UPDATE user_identity
+          SET email = ${identity.email}, username = ${identity.username},
+              unlinked_at = NULL, last_login_at = CURRENT_TIMESTAMP(3)
+          WHERE provider = ${identity.provider} AND subject = ${identity.subject} AND user_id = ${identity.userId}
+            AND unlinked_at IS NOT NULL""".update.apply() > 0
+
   /** Records a sign-in with the identity and the email and username it has now. */
   def touch(identity: UserIdentity)(implicit session: DBSession): Unit =
     sql"""UPDATE user_identity

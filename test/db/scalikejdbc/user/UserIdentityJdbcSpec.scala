@@ -72,6 +72,24 @@ class UserIdentityJdbcSpec extends ScopedRollbackDbSpec {
       UserIdentityJdbc.find("google", g1) must beNone
     }
 
+    "link an unlinked identity again for its own account only (relinkOwn)" in new AutoRollbackDb {
+      val g1 = s"g-1${Unique.tag()}"
+      val alice = insertUser("alice")
+      val bob = insertUser("bob")
+      UserIdentityJdbc.create(UserIdentity("google", g1, alice, Some("alice@gmail.com")))
+      // linked: nothing to link again
+      UserIdentityJdbc.relinkOwn(UserIdentity("google", g1, alice)) must beFalse
+      UserIdentityJdbc.deleteByUser(alice) === 1
+
+      // another account's tombstone: neither moved nor linked
+      UserIdentityJdbc.relinkOwn(UserIdentity("google", g1, bob, Some("bob@gmail.com"))) must beFalse
+      UserIdentityJdbc.findAny("google", g1) ===
+        Some(UserIdentity("google", g1, alice, Some("alice@gmail.com")) -> true)
+
+      UserIdentityJdbc.relinkOwn(UserIdentity("google", g1, alice, Some("new@gmail.com"))) must beTrue
+      UserIdentityJdbc.findAny("google", g1) === Some(UserIdentity("google", g1, alice, Some("new@gmail.com")) -> false)
+    }
+
     "go with its user" in new AutoRollbackDb {
       val g1 = s"g-1${Unique.tag()}"
       val userId = insertUser("alice")

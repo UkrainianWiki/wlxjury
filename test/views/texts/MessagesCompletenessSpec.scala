@@ -164,7 +164,8 @@ class MessagesCompletenessSpec extends Specification {
     // linkStatus.scala.html: AccountToken.Status.key, and its time's text
     "link.status." -> Seq("active", "used", "expired", "revoked").flatMap(s => Seq(s, s"$s.at")),
     "link.purpose." -> AccountTokenJdbc.SetsPassword, // editUser's set-password links
-    "account.change.field." -> AccountChangeJdbc.Fields, // accountChangeTable.scala.html
+    // accountChangeTable.scala.html: AccountChange.what
+    "account.change.field." -> (AccountChangeJdbc.Fields :+ AccountChangeJdbc.LinkByProvider),
     "round.juror.change." -> ContestChangeJdbc.RoundJurorKinds, // roundStat.scala.html, a round's juror entries
     "round.change." -> ContestChangeJdbc.RoundSettingKinds, // roundStat.scala.html, its settings entries
     "round.state.text." -> GalleryService.RoundState.All.map(_.reason), // roundState.scala.html

@@ -249,7 +249,8 @@ object AccountTokenService {
     * the identity has: `tokenHash` is [[hash]] of the link's value. In one transaction, the account's
     * row and then the link's locked: the link is checked as [[acceptPasswordLink]] checks it, what
     * accepting it proves follows ([[proveEmail]]: a mailed link proves its address, a shared one none)
-    * and the account's password is cleared, then `link` (the identity's row, in the same transaction).
+    * and the account's password is cleared, the account change log gets its entry, by the account itself
+    * ([[AccountChangeLog.linkUsed]]), then `link` (the identity's row, in the same transaction).
     * The link, and the account as stored now. Left(Left(_)): the link is refused, logged;
     * Left(Right(_)): `link` refused, for the caller to log. Either way nothing is changed. Run again on
     * a deadlock, `link` too ([[db.scalikejdbc.WriteTx.retry]]), as [[acceptByProvider]].
@@ -269,6 +270,8 @@ object AccountTokenService {
         val (_, user) = usable(t, wikimediaSignIn).fold(refuse(_, Some(t)), identity)
         val (proven, line) =
           proveEmail(t, user, NoPassword(session), emailProven = !t.shared).fold(refuse(_, Some(t)), identity)
+        // the account change log, in the same transaction, as acceptPasswordLink's
+        AccountChangeLog.linkUsed(t, user.getId, byProvider = true)
         link(proven, session).fold(e => throw new Abort(Right(e)), identity)
         (t, proven, line)
       }
@@ -307,8 +310,8 @@ object AccountTokenService {
     if (!AccountTokenJdbc.markUsed(link.id)) Left(NotLive)
     else {
       val proof = applyProof(user, Some(link.id), link.createdBy, pending, tx, emailProven)
-      // the account change log, in the same transaction: the password a link set (a provider's
-      // sign-in sets none), by the account itself
+      // the account change log, in the same transaction: the password a link set, by the account
+      // itself (a provider's identity sets none: acceptLinkByProvider writes its own entry)
       if (tx.setsPassword) AccountChangeLog.linkUsed(link, user.getId)
       val by = if (!tx.setsPassword) "provider" else if (link.shared) "shared_link" else "link"
       val line =

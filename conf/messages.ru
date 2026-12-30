@@ -1119,6 +1119,7 @@ account.change.field.invitation = Приглашение
 account.change.field.invitation_cancelled = Приглашение отменено
 account.change.field.password_link = Ссылка для пароля
 account.change.field.share_link = Создана ссылка, чтобы передать
+account.change.field.link_by_provider = Ссылка принята через Google или Wikimedia
 account.change.field.sessions_ended = Сеансы завершены
 user.email.changed.meanwhile = Этот адрес электронной почты тем временем изменил кто-то другой. Перезагрузите страницу и попробуйте ещё раз.
 role.changed.meanwhile = Роль этого человека в конкурсе или его учётную запись тем временем изменили. Перезагрузите страницу и попробуйте снова.
