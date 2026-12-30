@@ -2333,15 +2333,23 @@ against both, and a new text comes from a CI log. Which engine catches a dropped
 file's vote, so the three engines can run at once against one server and a rerun votes again.
 The jurors per engine: [browser-tests.md](browser-tests.md#jurors-and-fixture-data). A page that
 reloads itself when a background job ends (`job-status.js`: the Rounds page, a round's review and
-jurors pages) changes under a test while a spec in another worker runs a job in its contest:
-`review.spec.js`, `round-form-back.spec.js` and `round-menu.spec.js` add rounds to the fixture
-contest, whose fill and distribution are jobs. A test that works on such a page after its load
-(opens menus, measures, scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
-contest's Rounds page, as root (it lost the fixture contest's page to such a reload). One that must read the fixture
-contest's page calls `holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the
-server's answer with an ended job still running, so the page stays as loaded (`round-layout.spec.js`'s 320 px test
-lost its `page.evaluate` to such a reload, "Execution context was destroyed"; `rounds-filter.spec.js`,
-`organizer.spec.js`, `pages.spec.js` hold them too). A held answer asks for the next poll in a minute, so a held page
+jurors pages) changes under a test while a spec in another worker runs a job in its contest. So the specs that set
+rounds up, whose fills, distributions and source changes are jobs (`review`, `round-form-back`, `round-menu`'s admin
+tests, `source-apply`, `rating`, `criteria-form` and `cut-picker`), do so in a contest of their own, the **round setup
+contest** (`UiShotsServer`'s `roundSetup`, `fixture.roundSetup`: the fixture's files of two monuments; a rated round
+of every file, scored by its two jurors, a previous round for a cut and the round a new one leaves out; those two
+jurors, whom the specs give their rounds to and no spec signs in as; a rater per engine, who signs in to vote; its own
+organizer, and its own admin, the role `roundSetupAdmin`; not in the guides' screenshot mode, where these specs skip),
+never in the fixture's contest. A new spec that saves a round, gives one out or applies a change of its files does so
+there too. The fixture contest's Rounds page and its rounds' pages then change only under a test of their own, and a
+test that works on them after their load (opens menus, measures, scans: `pages.spec.js`'s tour,
+`rounds-filter.spec.js`, `organizer.spec.js`, `round-layout.spec.js`'s 320 px test, which lost its `page.evaluate` to
+such a reload, "Execution context was destroyed", while the specs set rounds up there) reads them as they are, and
+`round-frame.spec.js` reads each tab's bar of rounds once. `phone-menus.spec.js` takes the round icons contest's
+Rounds page, as root, which no spec writes to. A test that must work on the round setup contest's Rounds page after
+its load (`review.spec.js`'s A-28, which opens a row's menu, and its step 3 check, which measures a cell) calls
+`holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the server's answer with an
+ended job still running, so the page stays as loaded. A held answer asks for the next poll in a minute, so a held page
 polls once after its load, and a test waits for that poll before it leaves the page (`heldPollsIn`): WebKit reports a
 fetch the page drops by leaving it as "Fetch API cannot load … due to access control checks", a console error that
 Playwright's WebKit driver raises as a page error (`rounds-filter.spec.js`'s Rounds pages, CI, 2026-12-19). Never in a
@@ -2357,11 +2365,10 @@ no job (a juror's gallery, the statistics), or one without script (`criteria-for
 navigates nowhere by itself: a reload loop there is safe. A request a page makes after its load is the same: the
 statistics page asks for its links' counts (`roundstat-counts.js`), and a test waits for them before it opens
 another page (`statCountsIn` in `lib/actions.js`, also at the end of `signIn`, where an organizer lands on the
-statistics). What still
-opens the fixture contest's Rounds page without either: §12, T9. The fixture contest's bar of rounds grows with the rounds other specs
-add, so its round pages' header sits lower the longer a server has run: a test that reads something below the header
-in the window (`round-frame.spec.js`'s help tooltip, which ran out of a 700 px window and read as covered) first gives
-it room. Where a page lands after its load is read once (`wholeInWindow` in `gallery-back.spec.js`), not with
+statistics). A contest's bar
+of rounds grows with its rounds (the round setup contest's with every run), so its round pages' header sits lower: a
+test that reads something below the header in the window (`round-frame.spec.js`'s help tooltip, which ran out of a
+700 px window and read as covered while other specs added rounds to the fixture contest) first gives it room. Where a page lands after its load is read once (`wholeInWindow` in `gallery-back.spec.js`), not with
 `toBeInViewport`, which retries and so passes a scroll that arrives late or misses why one stopped short
 (`file-anchor.js`'s scroll inherited the root's smooth `scroll-behavior`, WebKit, CI, 2026-12-19).
 
@@ -2550,15 +2557,6 @@ Ids continue the dependencies doc's T1–T4.
   timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
-- **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
-  round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
-  worker can reload or change (their rounds are listed there). The reload is held
-  (`holdJobPolls`) in `pages.spec.js`'s tour, `rounds-filter.spec.js`'s "no item of 0" and heading tests,
-  `organizer.spec.js`'s rounds list and phone-width test and `round-layout.spec.js`'s 320 px test; their rounds
-  still change, as `pages.spec.js`'s "rounds" axe scan once failed on a review round's link. `review.spec.js`'s A-28
-  test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
-  the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
-  jurors, an admin), or point these at one no spec writes to.
 - **fixed-ids (1.9a):** the compiler refuses the fixed-id paths since the explicit-sessions plan's
   `db-assigned-ids` guard (`createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` and
   `phaseContest(plain = true)` removed, `insertContest` without an id, `AuthzCast`'s `tag` required);
