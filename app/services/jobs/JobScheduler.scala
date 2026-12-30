@@ -52,8 +52,13 @@ import scala.util.control.NonFatal
   *
   * In `inline` mode (tests, scripts) there are no threads: a job is claimed when it is
   * created and run to its end by the thread that calls [[started]].
+  *
+  * @param claimContests the contests whose jobs its poll claims; None (production) every job's. A spec's scheduler
+  *                      that runs beside other specs is given its example's contests, so that its poll reads no other
+  *                      spec's job (testing practices §2.7)
   */
-class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Settings) extends Logging {
+class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Settings,
+    claimContests: Option[Set[Long]] = None) extends Logging {
 
   import JobScheduler._
 
@@ -169,7 +174,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       try {
         // the poll's read, before its claims (each an auto-commit write of its own)
         val ids = PoolTxRunner.read(implicit s =>
-          JobJdbc.claimable(handlers.keys.toSeq, settings.lease.toSeconds, limit = 200))
+          JobJdbc.claimable(handlers.keys.toSeq, settings.lease.toSeconds, limit = 200, contests = claimContests))
         val known = lock.synchronized(held.keySet.toSet)
         ids.filterNot(known.contains).foreach { id =>
           if (PoolTxRunner.autoCommit(implicit s =>

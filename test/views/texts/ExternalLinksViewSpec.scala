@@ -10,11 +10,9 @@ import org.specs2.mutable.Specification
 import play.api.i18n.Messages
 import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import play.api.mvc.{AnyContentAsEmpty, Flash, Request}
+import security.SourceScan
 
 import java.io.File
-import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Paths}
-import scala.jdk.CollectionConverters._
 
 /** Every link that leaves the tool opens in a new tab, `target="_blank" rel="noopener"` (the
   * maintainer's browser check of 26.11.13: the full resolution and the monument's and the author's
@@ -77,14 +75,12 @@ class ExternalLinksViewSpec extends Specification {
     "give each literal https:// link a new tab with noopener" in {
       // a quoted URL, or one in an @if's branches (users.scala.html: `href= @if(...) { "https://..." }`)
       val Tag = """(?s)<a\b[^>]*?href\s*=\s*(?:@if\([^)]*\)\s*\{\s*)?["']https?://[^>]*>""".r
-      val files = Files.walk(Paths.get("app", "views")).iterator().asScala
-        .filter(p => p.toString.endsWith(".html") || p.toString.endsWith(".scala")).toSeq
+      val files = SourceScan.read("app/views", ".html", ".scala")
       val missing = for {
-        p <- files
-        text = new String(Files.readAllBytes(p), UTF_8)
-        tag <- Tag.findAllIn(text).toSeq
+        file <- files
+        tag <- Tag.findAllIn(file.text).toSeq
         if !(tag.contains("_blank") && tag.contains("noopener"))
-      } yield s"$p: $tag"
+      } yield s"${file.path}: $tag"
       (files.size must be_>(50)) and (missing must beEmpty)
     }
   }

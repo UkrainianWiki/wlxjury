@@ -11,11 +11,8 @@ import play.api.mvc.{Cookie, Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import security.SourceScan
 import testkit.AppSpec
-
-import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Paths}
-import scala.jdk.CollectionConverters._
 
 /** The colour set on every shell (layout.scala.html, docs/plans/2026-12-10-contest-themes.md):
   * `data-wlx-style="spring"` or `"autumn"`, no attribute for Wikimedia Codex. A request without a
@@ -150,11 +147,9 @@ class StyleViewSpec extends AppSpec {
 
   "layout.scala.html" should {
     "be the only template that renders <html>, so that every page gets the set" in {
-      val views = Paths.get("app/views")
-      val templates = Files.walk(views).iterator().asScala.filter(_.toString.endsWith(".scala.html")).toList
+      val templates = SourceScan.read("app/views", ".scala.html")
       templates must not(beEmpty)
-      val withRoot = templates.filter(p => new String(Files.readAllBytes(p), UTF_8).contains("<html"))
-      withRoot.map(p => views.relativize(p).toString.replace('\\', '/')) === List("layout.scala.html")
+      templates.filter(_.text.contains("<html")).map(_.path) === Seq("app/views/layout.scala.html")
     }
   }
 

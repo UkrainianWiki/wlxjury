@@ -69,6 +69,19 @@ export async function clickOnTile(button) {
 
 export const galleryPath = (round, juror, page = 1) => `/gallery/round/${round}/user/${juror}/page/${page}`;
 
+/** On a round's jurors form: the jurors chosen are `ids` and no others, each of them one the form lists (the contest's
+  * jurors, in the Tom Select over the #jurors select, multi-select.js), as if picked from its list. */
+export async function chooseJurors(page, ids) {
+  const chosen = ids.map(String);
+  const listed = await page.evaluate(() => Object.keys(document.getElementById('jurors').tomselect.options));
+  expect(listed, 'the jurors to choose are listed by the form').toEqual(expect.arrayContaining(chosen));
+  await page.evaluate((wanted) => {
+    const ts = document.getElementById('jurors').tomselect;
+    ts.clear();
+    wanted.forEach((id) => ts.addItem(id));
+  }, chosen);
+}
+
 // A held page's next poll: the longest pollMs the scripts take (job-status.js's MAX_POLL_MS,
 // JobScheduler.Settings.MaxStatusPoll), so a held page polls once after its load and then not within a test
 const HELD_POLL_MS = 60_000;

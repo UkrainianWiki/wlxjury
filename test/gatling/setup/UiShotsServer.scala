@@ -518,6 +518,64 @@ object UiShotsServer {
       }
       round.getId
     }
+    // the specs that set rounds up (review, round-form-back, round-menu, source-apply, rating, criteria-form and
+    // cut-picker .spec.js; testing practices §10.4): a contest of their own, so that their fills, distributions and
+    // source changes, background jobs that reload the Rounds page that shows them, never run in the fixture's contest,
+    // whose Rounds page other specs read as loaded. Its files are the fixture's of two monuments (a monument filter
+    // keeps fewer; existing images, linked by a category of its own, so no file's url or upload changes); a rated round
+    // of every file, rated by two jurors whom no spec signs in as (a previous round with scores for the cut, a round
+    // whose files a new round can leave out), who are also the jurors the specs give their rounds to; per engine a juror
+    // with a password who signs in to vote in their own round (rating.spec.js); and an admin and an organizer of its
+    // own (the fixture's admin keeps one contest). Not in the guides' screenshot mode
+    val roundSetup: Option[String] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
+      import org.intracer.wmua.Vote
+      val name = "UI round setup"
+      val category = TestData.findOrInsertCategory("Category:UI round setup")
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(TestData.insertContest(name, 2025, "Ukraine", categoryId = Some(category)).getId)
+      val files = sql"""SELECT page_id, monument_id FROM images
+                        WHERE monument_id IN ('73-250-0001', '21-104-0001') AND deleted_at IS NULL ORDER BY page_id"""
+        .map(r => (r.long(1), r.stringOpt(2))).list()
+      require(files.nonEmpty, "the fixture has no files of the round setup contest's two monuments")
+      files.foreach { case (p, _) =>
+        sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES ($category, $p)".update()
+      }
+      def account(fullname: String, email: String, role: String, password: Option[String]): Long =
+        User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          TestData.createAccountIn(
+            User(fullname, email, None, Set(role), password.map(p => PasswordHasher.default.hash(p)),
+              Some(contest), emailVerifiedAt = Some(ZonedDateTime.now)))
+            .getId)
+      val (adminEmail, adminPassword) = ("round-setup-admin@ui-shots.test", "round-setup-admin-pass")
+      account("Round Setup Admin", adminEmail, User.ADMIN_ROLE, Some(adminPassword))
+      val (orgEmail, orgPassword) = ("round-setup-organizer@ui-shots.test", "round-setup-organizer-pass")
+      account("Round Setup Organizer", orgEmail, "organizer", Some(orgPassword))
+      val jurors = (1 to 2).map(n =>
+        account(s"Round Setup Juror $n", s"round-setup-juror-$n@ui-shots.test", User.JURY_ROLE, None))
+      val raters = (1 to 3).map { n =>
+        val (email, password) = (s"round-setup-rater-$n@ui-shots.test", s"round-setup-rater-$n-pass")
+        (account(s"Round Setup Rater $n", email, User.JURY_ROLE, Some(password)), email, password)
+      }
+      val rated = Round.findByContest(contest).headOption.getOrElse {
+        val r = TestData.insertRound(Round(None, 1, name = Some("Setup ratings"), contestId = contest,
+          rates = Round.rateRounds(2), active = true))
+        TestData.addRoundUsers(r, jurors.map(id => RoundUser(r.getId, id, User.JURY_ROLE, active = true)))
+        // each juror's rate of each file, 1 to 5, from its page id: the files' mean scores spread over 1 to 5
+        TestData.insertVotes(for {
+          (p, monument) <- files
+          (juror, k) <- jurors.zipWithIndex
+        } yield Vote(pageId = p, juryId = juror, roundId = r.getId, rate = 1 + ((p / (1 + 4 * k)) % 5).toInt,
+          monumentId = monument))
+        r
+      }
+      val shownRaters = raters.map { case (id, email, password) =>
+        s"""{"id": $id, "login": ${q(email)}, "password": ${q(password)}}"""
+      }
+      s"""{"contestId": $contest, "ratedRoundId": ${rated.getId}, "jurors": [${jurors.mkString(", ")}], """ +
+        s""""admin": {"login": ${q(adminEmail)}, "password": ${q(adminPassword)}}, """ +
+        s""""organizer": {"login": ${q(orgEmail)}, "password": ${q(orgPassword)}}, "raters": [${shownRaters.mkString(", ")}]}"""
+    }
     // the Disqualified tab's table of people (pages.spec.js's tour; part 2 of
     // docs/plans/2026-12-06-disqualify-open-round.md): a stopped yes/no round in a contest of its own, whose files of
     // their own (new images, so no other contest's authors or files change) are by two of its members with a wiki
@@ -904,6 +962,7 @@ object UiShotsServer {
           s"""{"contestId": $c, "roundId": $r, "admins": [${shown.mkString(", ")}]}"""
         }},
          |  "addJurorRoundId": ${addJurorRound.getOrElse(0L)},
+         |  "roundSetup": ${roundSetup.getOrElse("null")},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
          |  "pauseJurors": [${pauseShown.mkString(", ")}],
          |  "screenJurors": [${screenJurors.mkString(", ")}],

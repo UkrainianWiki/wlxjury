@@ -5,15 +5,13 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import org.specs2.mutable.Specification
 
-import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Paths}
-
 /** The large views' image has its box at its loaded height before the file arrives
   * (Global.largeImageBox), so a link to #comments, below it, stays where it scrolled: `width` and
   * `height` attributes, as wide as its `sizes` in the stored proportions, the height following the
   * width (main.css), fitted into the column by `mw-100 mh-100`; large-view.js removes them once the
-  * file has loaded (javascript-test/large-view.test.js). None for a file of unknown size. The
-  * browser test (voting.spec.js, J-25) checks the box's size. No database or Play app.
+  * file has loaded (javascript-test/large-view.test.js, which also reads main.css's rule for the box
+  * in jsdom). None for a file of unknown size. The browser test (voting.spec.js, J-25) checks the
+  * box's size. No database or Play app.
   */
 class LargeViewImageBoxSpec extends Specification {
   sequential
@@ -30,12 +28,12 @@ class LargeViewImageBoxSpec extends Specification {
   private val landscape = Map(middle -> (4000, 3000)) // shown 1280 wide
   private val portrait = Map(middle -> (3300, 4400)) // 825
 
-  /** The image fitted into the column, no inline style (UI §2.1), main.css's rule for the box (its selector). */
+  /** The image fitted into the column, no inline style (UI §2.1); main.css's rule for the box: the Jest test of
+    * large-view.js and the browser test.
+    */
   private def fitted(doc: Document) =
     (img(doc).classNames.contains("mw-100") must beTrue) and (img(doc).classNames.contains("mh-100") must beTrue) and
-      (img(doc).hasAttr("style") must beFalse) and
-      (new String(Files.readAllBytes(Paths.get("public/stylesheets/main.css")), UTF_8) must
-        contain("#large_image[width][height] {"))
+      (img(doc).hasAttr("style") must beFalse)
 
   "a round's large view" should {
 

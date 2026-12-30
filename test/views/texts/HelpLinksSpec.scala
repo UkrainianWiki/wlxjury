@@ -5,6 +5,7 @@ import org.jsoup.Jsoup
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
 import play.api.i18n.Messages.{UrlMessageSource, parse}
+import security.SourceScan
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
@@ -68,10 +69,9 @@ class HelpLinksSpec extends Specification {
   private lazy val placed: Seq[(String, String)] = {
     val Call = """(?:help(?:Link|Section)\(|withHelp\([^
 ]*?,\s*|Symbol\("_helpTopic"\)\s*->\s*|helpTopic\s*=\s*Some\()"([^"]*)"(?:\))?""".r
-    Files.walk(Paths.get("app", "views")).iterator().asScala.toSeq
-      .filter(_.toString.endsWith(".scala.html"))
-      .filterNot(p => Set("helpLink.scala.html", "helpSection.scala.html").contains(p.getFileName.toString))
-      .flatMap(p => Call.findAllMatchIn(read(p)).map(m => m.group(1) -> p.toString))
+    SourceScan.read("app/views", ".scala.html")
+      .filterNot(s => Set("helpLink.scala.html", "helpSection.scala.html").contains(s.path.split('/').last))
+      .flatMap(s => Call.findAllMatchIn(s.text).map(m => m.group(1) -> s.path))
   }
 
   "the help topics" should {
