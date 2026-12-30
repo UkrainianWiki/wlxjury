@@ -375,8 +375,10 @@ showed, `rootWas`), never with a role value: a contest role change leaves it as 
 account is made root (the add row's `root` is refused for everyone, and
 `UserService.createAccount` strips it). It is decided again with the actor's and the target's
 rows locked by primary key (deadlocks retried): the actor must still be an active root other
-than the target, so a removal always leaves a root; a grant needs an active target and L2 (not
-for an account with a password and an unverified email). A role field in a form has an allowlist `verifying`. No role can grant more than
+than the target, so a removal always leaves a root; a grant needs an active target and L2
+(`User.rootUnproven`: not for an account with a password and an unverified email, nor for one that
+has, or had, a Google or Wikimedia identity while neither its email nor its wiki account is
+verified). A role field in a form has an allowlist `verifying`. No role can grant more than
 its holder has (`User.mayAssignRoles`).
 A contest's last admin (no other Admin membership, no other account's live series grant giving
 Admin there) keeps the role: only root changes it, to any role, "No role" included
@@ -441,9 +443,16 @@ other POST needs it, cookies or not (`play.filters.csrf.header.protectHeaders = 
 a cookieless API POST with no credentials gets the JSON CSRF refusal (403, with a `hint` to send
 `Authorization: Bearer <token>`), not a 401. A sign-in form left open after its session cookie
 is gone gets the CSRF page asking to reload. The OAuth sign-in (`OAuthController`, docs/oauth.md):
-its starts (`GET /oauth/<provider>/login`, `/link`) change only the session's flow keys (a POST
+its starts (`GET /oauth/<provider>/login`, `/link`, `/accept`) change only the session's flow keys (a POST
 leaving for the provider would need the providers in the CSP's `form-action`), and its callback
-(`GET`, from the provider) signs in or links only with the state of the flow this session started.
+(`GET`, from the provider) signs in, links or accepts a link only with the state of the flow this session
+started. `/accept` leaves for the provider only with the nonce of the link's page last opened in this
+browser and no cross-site `Sec-Fetch-Site`, as `/link` does with the profile's (`OAuthController.fromPage`); it
+takes the link from the session, never from the request, and uses nothing up: the callback checks and uses
+the link (§14). The link's page (`GET /invitation/<token>`) writes two session keys, only for a link
+that may be used and on a host that offers a provider (`OAuthController.offer`): the link's SHA-256 (never
+its value) and the nonce. They are in the visitor's own cookie only, nothing is stored on the server,
+and they give nothing by themselves.
 
 ## 12. Errors shown to users
 
@@ -494,8 +503,9 @@ production with the code that logs.
 
 **Rule.**
 - **Adding a person by email.** An access role (jury, organizer, admin) reaches an existing account
-  only if nobody but the email's owner can sign in to it (`User.mayTakeAccessRole`: root, a verified
-  email, or no password); otherwise the add becomes an invitation to that address.
+  directly only if it is root, its email is verified or it has no password (`User.mayTakeAccessRole`);
+  otherwise the add becomes an invitation to that address. An account without a password may still be
+  somebody's ("An account without a password" below, and the residual risks).
 - **Adding a member of another contest** ("Add people from another of your contests",
   `services.AddFromContest`; the maintainer's decision of 2026-12-10, email verification being
   optional in this tool). A member of the source contest with an access role joins with the role
@@ -557,9 +567,31 @@ production with the code that logs.
     is offered (it signs in there): refused at creation and again when the link is used.
   - Set password is written last, after the rest of the form, in its own transaction: a failure
     leaves the password unchanged.
+- **Accepting a link with Google or Wikimedia** (`OAuthController.accept` and its callback,
+  `AccountTokenService.acceptLinkByProvider`). An invitation's or a password link's page offers the
+  host's providers beside the password form. Any identity is taken, whatever its address: the link is
+  the proof, as for a password. One transaction, so a refusal at any point changes nothing and leaves
+  the link usable.
+  - It proves what the link proves, never more for the identity's address: a mailed link verifies the
+    account's email, a shared one clears the email and wiki verifications. A Wikimedia identity whose
+    username is the account's wiki account verifies that one, after the commit
+    (`IdentityLinker.verifyWikiAccount`).
+  - The stored password is cleared (its holder may be a former one), sessions end, API tokens are
+    revoked, the other identities are unlinked, the other unused links revoked, and pending
+    invitations give their roles by the same rules as with a password (`applyProof`).
+  - Another account's identity is refused, an unlinked one included (`IdentityLinker.linkAccepted`,
+    `LinkError.LinkedToOther`): by the account its row names, and again in the UPDATE, which links
+    again only the account's own (`UserIdentityJdbc.relinkOwn`).
+- **An account without a password** is not always nobody's: one a shared link and a provider accepted
+  is held by somebody who proved neither its email nor its wiki account. A rule that means "nobody
+  has ever held it" asks `User.unclaimed` (no password, no email, its wiki account never verified, no
+  identity ever linked, unlinked ones included): the first sign-in by wiki name, the chooser's choice
+  without a proof (`IdentityLinker.choosableDirectly`), both checked again under the account's lock,
+  and `UserService.isPlaceholder`. Root asks `User.rootUnproven` (§10). Never `password.isEmpty` alone.
 - **Lock order.** A transaction that locks an account and its links takes the account's row first,
   then the links' rows and memberships: `AccountTokenService.acceptPasswordLink`,
-  `acceptByProvider`, `confirmEmailChange`, `ShareLinkService.create`, `UserService.sendChooseLink`;
+  `acceptByProvider`, `acceptLinkByProvider` (the identity's row last), `confirmEmailChange`,
+  `ShareLinkService.create`, `UserService.sendChooseLink`;
   `UserService.addToContest` takes the account's row, then the membership.
 - **Mail and notices.** No mail without the admin's choice: invitations, greetings and owner notices
   are unticked boxes, sent from `UserService.systemSender`, never from the admin's address. Every add
@@ -625,8 +657,8 @@ production with the code that logs.
     retired account is a 404.
 - **Sign-in with Google or Wikimedia** (`services.oauth.IdentityLinker`) links an identity's first
   sign-in to an account by an email the provider is authoritative for, only if the account's email
-  is verified (or it has no password and a live link to that address); by wiki account only for a
-  never-linked placeholder; it never creates an account. Unlinking ends the account's other
+  is verified (or it has no password and a live link to that address); by wiki account only for an
+  account nobody has ever held (`User.unclaimed`); it never creates an account. Unlinking ends the account's other
   sessions.
 - Each of these actions is logged on `security.account` by ids only (§13); the event names are in
   [operations](../operations/practices.md) §1.3.
@@ -662,6 +694,16 @@ production with the code that logs.
 - Whoever controls an unverified account that is a juror or organizer (a shared link that reached the
   wrong person, a password an admin set) becomes an organizer or admin at once when an admin changes
   the role: no mailed link stands in between. The change log shows the change and who made it.
+- **An account claimed by a shared link and a provider has no password and an unproven address** (the
+  maintainer's decision of 2026-12-30, for contest roles only). Another contest's admin who adds a
+  person by that address gives the role to whoever used the shared link, not to the address's owner,
+  and no mailed link stands in between. Root still needs a proven email or wiki account
+  (`User.rootUnproven`).
+- **Whoever presses a provider's button on somebody else's link binds their own identity to that
+  link's account,** and can't accept a link of their own with it. The page names the link's contest, if
+  it has one; the account it names only by its wiki account, and only where that is the login (an
+  account without an email or a password). Any such link has this property: a password typed there goes
+  to that account too.
 - For an admin, a match that is only a root account keeps the "add them by email" message, which
   tells them that some account has that wiki account.
 - A join can't be undone in the tool.
@@ -673,8 +715,9 @@ transaction with the token row locked); `ShareLinkService.refusal`.
 
 **How it works.** There is no sign-up. An add of a new person creates an account without a
 password and an invitation (`services.AccountTokenService`, table `account_token`, V77).
-Accepting it (`/invitation/:token`, POST with CSRF) sets the password, sets
-`users.email_verified_at`, bumps `users.auth_version` (§15), revokes the account's API tokens and
+Accepting it (`/invitation/:token`) sets the password (a POST with CSRF) or links a Google or
+Wikimedia identity in its place (the callback, which clears a password there was), sets
+`users.email_verified_at` (a mailed link), bumps `users.auth_version` (§15), revokes the account's API tokens and
 applies pending invitations. An edit-form role change that the email rule doesn't allow becomes
 an invitation (O2), unless the member holds an access role in that contest already
 (`UserController.roleNeedsInvitation`; the maintainer's decision of 2026-12-19): it is then given at
@@ -694,7 +737,11 @@ change's transaction where there is one), and so is a set-password link's use, b
 itself, in the use's transaction and in the contest the link was made in if the account is a
 member of it then (`AccountChangeLog.linkUsed`: the link's kind and whether it was mailed, never
 the token or its hash), read only by the contest's admins and root (`AccountChangeController`,
-the edit page); the change log is history, never a control. The users page lists each person's
+the edit page). A link's use is an entry of the field `password`: **Password set**, its value the link's
+kind, or **Link accepted with Google or Wikimedia**, the kind with `_by_provider`
+(`AccountChangeJdbc.ByProvider`), never whose identity. The change log is history, not a control, but for
+one check: root can't confirm a waiting series grant if the account changed hands meanwhile, which reads
+the field and so sees both (`SeriesAdminJdbc.accountChangedWhileWaiting`). The users page lists each person's
 latest invitation and New password link only as the viewer sees that link on the person's edit
 page (`UserController.passwordLinksListed`): for an admin, the contest's members only and never a
 link of another contest (only this contest's, or root's contest-less ones); for root, as on
@@ -706,7 +753,8 @@ the same 404 page (N7). The first root of an empty database comes from `/setup` 
 `OwnAccountDbSpec`, `AccountReviewFixesSpec`, `AccountReviewFixesDbSpec`, `SetupSpec`, `db.scalikejdbc.user.AccountTokenJdbcSpec`, `MultiContestUserSpec`,
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
 `RetireAccountDbSpec`, `DuplicateAccountsSpec`, `DuplicateAccountsDbSpec`, `AccountJoinSpec`, `WikiConfirmSpec`,
-`PasswordLinksListSpec`, `RemoveMemberSpec`, `RemoveMemberDbSpec`.
+`PasswordLinksListSpec`, `RemoveMemberSpec`, `RemoveMemberDbSpec`, `AcceptLinkByProviderSpec`,
+`IdentityLinkerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec`, `RoleAssignmentDbSpec` (root).
 
 **Exceptions.** N5 (postponed): the greeting and invitation are sent "From" the inviter. Duplicate
 wiki accounts are refused at sign-in, not merged; root or an admin joins them after the preview.
