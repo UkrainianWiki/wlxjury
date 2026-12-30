@@ -1,8 +1,9 @@
 package services
 
-import db.scalikejdbc.{PasswordUse, User, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, SeriesAdminJdbc, User, UserIdentity, UserIdentityJdbc}
 import scalikejdbc._
 import services.oauth.OAuthProviders.{All, Google, Wikimedia}
+import services.series.ContestSeries
 import testkit.{CleanTablesEachExample, DbSpec, SerialGroup, TestData, TestPasswords, Unique}
 
 /** What [[SignInWays]] reads of the whole installation: the accounts its switched-off passwords would leave out, and
@@ -46,23 +47,66 @@ class SignInWaysInstallationSpec extends DbSpec with SerialGroup with CleanTable
       (SignInWays.leftOutOfInstallation(All) === 3) and (SignInWays.leftOutOfInstallation(Seq(Google)) === 5) and
         (SignInWays.leftOutOfInstallation(Nil) === 6)
     }
+
+    "be of the series admins with a live grant too, who sign in without a membership" in {
+      val root = TestData.createRoot()
+      link(root, Google)
+      def series(): Long =
+        ContestSeries.createSeriesTx(Unique.name("Series"), Some("wlm"), Some(Unique.name("Land")), None, root.getId)
+          .toOption.get
+      def holder(of: Long): (User, Long) = {
+        val user = member(Some(TestPasswords.secretHash))
+        (user, SeriesAdminJdbc.create(of, user.getId, 2024, root.getId, None))
+      }
+      val Seq(live, retired) = Seq.fill(2)(series())
+      holder(live)
+      link(holder(live)._1, Google)
+      SeriesAdminJdbc.revoke(Seq(holder(live)._2), root.getId, byRoot = true)
+      holder(retired)
+      sql"UPDATE series SET retired_at = NOW(3) WHERE id = $retired".update.apply()
+
+      SignInWays.leftOutOfInstallation(All) === 1
+    }
   }
 
   "a legacy hash" should {
+    val legacy = "0123456789abcdef0123456789abcdef0123456"
+
+    /** `answer` while the grace period runs, and after its end (put back then). */
+    def aroundItsEnd[A](answer: => A): (A, A) = {
+      def endsIn(at: SQLSyntax) =
+        sql"UPDATE legacy_password_retirement SET retire_at = NOW(3) + INTERVAL $at WHERE id = 1".update.apply()
+      val during = answer
+      endsIn(sqls"-1 DAY")
+      try (during, answer)
+      finally endsIn(sqls"3 MONTH")
+    }
+
     "be a password to sign in with only during its grace period" in {
       val Seq(contest, other) = newContests(2).map(_.getId)
-      val user = member(Some("0123456789abcdef0123456789abcdef01234567"), contest -> "jury")
-      val elsewhere = member(Some("0123456789abcdef0123456789abcdef01234568"), contest -> "jury", other -> "jury")
-      def leftOut() = SignInWays.leftOut(contest, All, PasswordUse.On).map(l => l.user.getId -> l.hasPassword)
-      def graceEnds(at: SQLSyntax) =
-        sql"UPDATE legacy_password_retirement SET retire_at = NOW(3) + INTERVAL $at WHERE id = 1".update.apply()
-      val during = leftOut()
-      graceEnds(sqls"-1 DAY")
-      val after =
-        try leftOut()
-        finally graceEnds(sqls"3 MONTH")
-      (during === Seq(user.getId -> true)) and
-        (after === Seq(user.getId -> false, elsewhere.getId -> false))
+      val user = member(Some(legacy + "7"), contest -> "jury")
+      val elsewhere = member(Some(legacy + "8"), contest -> "jury", other -> "jury")
+      aroundItsEnd(SignInWays.leftOut(contest, All, PasswordUse.On).map(l => l.user.getId -> l.hasPassword)) ===
+        ((Seq(user.getId -> true), Seq(user.getId -> false, elsewhere.getId -> false)))
+    }
+
+    "be usable just as long, asked of one account, of a list or for a sign-in" in {
+      val user = member(Some(legacy + "7"), newContests(1).head.getId -> "jury")
+      aroundItsEnd((PasswordUse.On.usable(user), PasswordUse.On.usableAmong(Seq(user)).nonEmpty,
+        User.usableHash(user, PasswordUse.On).nonEmpty)) === (((true, true, true), (false, false, false)))
+    }
+
+    "make an invitation to share needless just as long" in {
+      val contest = newContests(1).head.getId
+      val user = member(Some(legacy + "7"), contest -> "jury")
+      sql"UPDATE users SET email_verified_at = NOW(3) WHERE id = ${user.getId}".update.apply()
+      val (root, account) = (TestData.createRoot(), User.findById(user.getId).get)
+      def refusal() = ShareLinkService.mayCreate(root, account, AccountTokenJdbc.Invitation, Some(contest),
+        wikimediaSignIn = false, passwords = PasswordUse.On)
+      def listed() = ShareLinkService.mayCreateFor(root, Seq(account), AccountTokenJdbc.Invitation, Some(contest),
+        wikimediaSignIn = false, passwords = PasswordUse.On)
+      aroundItsEnd((refusal(), listed())) ===
+        (((Some(ShareLinkService.NotNeeded), Set.empty[Long]), (None, Set(user.getId))))
     }
   }
 }

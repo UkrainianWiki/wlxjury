@@ -457,8 +457,11 @@ object User extends CRUDMapper[User] {
     * may use no password ([[PasswordUse.allowed]]).
     */
   def usableHash(user: User, passwords: PasswordUse)(implicit session: DBSession): Option[String] =
-    user.password.filter(_ => user.hasUsablePassword).filterNot(h => PasswordHasher.isLegacy(h) && legacyGraceOver())
-      .filter(_ => user.id.exists(passwords.allowed(_)))
+    signingInHash(user, legacyGraceOver()).filter(_ => user.id.exists(passwords.allowed(_)))
+
+  /** [[usableHash]] without the switches; `graceOver` ([[legacyGraceOver]]) is asked for a legacy hash only. */
+  private[scalikejdbc] def signingInHash(user: User, graceOver: => Boolean): Option[String] =
+    user.password.filter(_ => user.hasUsablePassword).filterNot(h => PasswordHasher.isLegacy(h) && graceOver)
 
   /** Whether legacy hashes no longer sign in ([[LegacyPasswordRetirementJdbc.over]]): read at
     * each legacy sign-in (rare: each one replaces its hash). Never without the grace period's

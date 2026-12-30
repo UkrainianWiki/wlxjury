@@ -153,9 +153,9 @@ installation. This page only shows it: operators change the setting `wlxjury.aut
 configuration, with a restart (see the [deployment guide](../deployment.md#passwords)). Switched off,
 nobody can use a password, root included, whatever the contests' own switches say.
 
-It shows how many accounts have no way to sign in without a password. Counted are root accounts and the active
-members of any contest, retired ones too. An account with no role in any contest isn't counted. Below it are the
-contests, each with its own switch, the number of its active members left without a way to sign in, and
+It shows how many accounts have no way to sign in without a password. Counted are root accounts, series
+admins and the active members of any contest, retired ones too. An account that is none of these isn't counted.
+Below it are the contests, each with its own switch, the number of its active members left without a way to sign in, and
 a link to its page (see [Switching passwords off for a contest](signing-in.md#a-contest-passwords)).
 
 Before the operators switch passwords off, link Google or Wikimedia on your own profile, and get the

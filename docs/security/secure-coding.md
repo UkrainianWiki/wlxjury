@@ -98,8 +98,8 @@ take a `QuietSession` (from the runner's `tx.quiet`), not a plain session. A leg
 period (V81, 3 months from the S6 deploy) it no longer signs in and is replaced by an unusable
 value (`PasswordHasher.RetiredLegacy`, `LegacyPasswordRetirementJdbc.retire`), the account
 recorded in `legacy_password_retired`. A password is checked against `User.usableHash` (sign-in,
-the current password of one's own change); "has a password" for invitations means
-`User.hasUsablePassword` (a retired hash is none).
+the current password of one's own change), and "has a password that signs in" (invitations, links to share, warnings)
+gets the same answer from `PasswordUse.usable`: a retired hash is none, nor is a legacy one after the grace period.
 
 **Two questions, never one for the other.**
 - *Can this person get in with a password?* `PasswordUse` answers: the installation's switch
@@ -588,7 +588,11 @@ production with the code that logs.
   - No reset link, mailed or shared, and no Set password for an account that may use no password (`PasswordUse`,
     §3), decided under the account's row lock: an invitation is sent instead, accepted with Google or
     Wikimedia only. A link made before the switch works in the same way: the account's page has no
-    password form, and a password posted to it is refused.
+    password form, and a password posted to it is refused. It is decided again after the change's own effects, in
+    the same transaction: an invitation that allowed the password but gives no role any more (its sender is no
+    longer an admin there) would leave one that signs nobody in, so everything is rolled back and the link stays.
+  - An account with neither an email nor a linked sign-in, its password switched off, isn't signed in by its wiki
+    name (somebody has held it). An admin adds an address, then sends an invitation there.
   - Set password is written last, after the rest of the form, in its own transaction: a failure
     leaves the password unchanged.
 - **Accepting a link with Google or Wikimedia** (`OAuthController.accept` and its callback,

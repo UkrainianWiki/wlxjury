@@ -86,6 +86,14 @@ object SeriesAdminJdbc {
     sqls"""JOIN series s ON s.id = sa.series_id AND s.retired_at IS NULL AND ${liveGrantCondition(sqls"sa")}
            JOIN users u ON u.id = sa.user_id AND u.deleted_at IS NULL"""
 
+  /** That the account `user` (its id's column) holds a live grant; that it isn't deleted is the query's to ask. A
+    * series admin signs in with one, without a membership ([[services.SignInWays]]).
+    */
+  def holdsLiveGrant(user: SQLSyntax): SQLSyntax =
+    sqls"""EXISTS (SELECT 1 FROM series_admin sa
+             JOIN series s ON s.id = sa.series_id AND s.retired_at IS NULL AND ${liveGrantCondition(sqls"sa")}
+             WHERE sa.user_id = $user)"""
+
   def findById(id: Long)(implicit session: DBSession): Option[SeriesGrant] =
     sql"SELECT $columns FROM series_admin sa WHERE sa.id = $id".map(extract).single.apply()
 

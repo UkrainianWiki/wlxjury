@@ -37,13 +37,18 @@ final case class PasswordUse(installation: Boolean) {
             HAVING u.is_root OR COALESCE(MAX(c.passwords_on), 1) = 1""".map(_.long(1)).list.apply().toSet
     }
 
-  /** A usable password that may be used: [[User.hasUsablePassword]] and [[allowed]]. */
-  def usable(account: User)(implicit session: DBSession): Boolean =
-    account.hasUsablePassword && account.id.exists(allowed(_))
+  /** A password that signs in now: a sign-in's own answer ([[User.usableHash]]), so that nobody is told that a
+    * password works which a sign-in refuses (a legacy one after its grace period too).
+    */
+  def usable(account: User)(implicit session: DBSession): Boolean = User.usableHash(account, this).nonEmpty
 
-  /** The ids of those of the accounts whose password is [[usable]], in one query (none if none has a password). */
-  def usableAmong(accounts: Iterable[User])(implicit session: DBSession): Set[Long] =
-    allowedAmong(accounts.filter(_.hasUsablePassword).flatMap(_.id).toSeq)
+  /** The ids of those of the accounts whose password is [[usable]], in one query (none if none has a password), and
+    * one more, of the grace period, if any has a legacy one.
+    */
+  def usableAmong(accounts: Iterable[User])(implicit session: DBSession): Set[Long] = {
+    lazy val graceOver = User.legacyGraceOver()
+    allowedAmong(accounts.filter(User.signingInHash(_, graceOver).nonEmpty).flatMap(_.id).toSeq)
+  }
 }
 
 object PasswordUse {

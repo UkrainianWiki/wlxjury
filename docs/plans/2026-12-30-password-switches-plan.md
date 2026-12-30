@@ -64,7 +64,7 @@ The spec leaves these open.
     def allowed(accountId: Long)(implicit session: DBSession): Boolean
     /** Those of the accounts that may, in one query. */
     def allowedAmong(accountIds: Seq[Long])(implicit session: DBSession): Set[Long]
-    /** A usable password that may be used: `hasUsablePassword` and [[allowed]]. */
+    /** A password that signs in now: `User.usableHash(account, this)` is there. */
     def usable(account: User)(implicit session: DBSession): Boolean
   }
   object PasswordUse {
@@ -102,7 +102,7 @@ The spec leaves these open.
 | no membership, a live invitation into one that is off | no |
 | root, with a membership of one that is off | yes |
 
-  Also: `usable` is false for a `RetiredLegacy` hash and for no hash; `setPasswordsOn` returns false when nothing changes; the hash in `users` is byte for byte the same after off and on.
+  Also: `usable` and `usableAmong` are false for a `RetiredLegacy` hash, for no hash, and for a legacy hash once its grace period is over, retired yet or not (one answer with `User.usableHash`); `setPasswordsOn` returns false when nothing changes; the hash in `users` is byte for byte the same after off and on.
 
   `PasswordUseConfigSpec` (no database): absent → on; `on`, `off` read; `ON`, `true`, `no`, `""` throw with the key's name in the message; `wlxjury.auth.password = off` (misspelt) throws; `off` throws without a provider and is read with one.
 - [ ] **Step 3: Run them, see them fail:** `sbt.sh -- 'testOnly db.scalikejdbc.user.PasswordUse*'`; they don't compile yet.
@@ -175,6 +175,9 @@ The spec leaves these open.
 | the link's page, off, a host that offers no provider | `invitation.passwords.off.no.provider`; no form |
 | **the password sent after the switch went off** | 409, the page with `invitation.password.switched.off` and the buttons; the link still `live`; no hash |
 | a person invited into a contest that is on, in one that is off | sets a password with the link; then signs in with it |
+| the same, the invitation's sender no longer an admin there | the same 409: the role would be dropped and the password sign nobody in; the hash, the memberships and the link as they were; a Google account still accepts it |
+| Set password by root where only such an invitation allows a password | refused; nothing changed |
+| a member with only a password and a wiki account, no email, the contest switched off | no invitation, mailed or shared; once an admin adds an address, the mailed one is accepted with Google |
 | a new invitee of a contest that is off | the mail says "sign in with Google or Wikimedia", nothing of a password or a login |
 | an existing off account added directly to another contest that is off, no identity | an invitation is offered or mailed, as for an account without a password |
 | the same, into a contest that is on | the greeting says `password.existing` |
@@ -185,7 +188,7 @@ The spec leaves these open.
   - Where a rule asks "does this person need an invitation or a link to get in", `hasUsablePassword` becomes `passwords.usable(account)`. Where it asks "whose account is this", nothing changes (Global Constraints).
   - `addToContest` asks after the membership is written, in the same transaction, so the new contest counts.
   - `needRefusal` answers `PasswordsOff` for `PasswordReset` only, never for `Invitation`.
-  - `acceptPasswordLink` asks after both rows are locked and before `markUsed`; the link itself, while live, counts as the invitation it is.
+  - `acceptPasswordLink` asks after both rows are locked and before `markUsed`; the link itself, while live, counts as the invitation it is. It asks again after the proof's effects, in the same transaction: an invitation whose sender may no longer give the role allows no password once it is used. If the answer is then no, everything is rolled back and it answers `PasswordsOff`. `setPasswordByAdmin` does the same, since it uses or revokes the account's pending invitations.
   - `passwordLinksListed` and revoking stay.
   - Texts: `password.switched.off` = "This account can't use a password: passwords are switched off for it. Send an invitation from a contest's users page instead: it is accepted with Google or Wikimedia."; on the link's page `invitation.password.switched.off` = "Passwords are switched off here. Sign in with one of the buttons."; `invitation.passwords.off.no.provider` = "Passwords are switched off here, and this address offers no other way to sign in. Ask your contest admin."
   - The invitation mails and the share-link pages (`invitation.body`, `.body.tool`, `invitation.link`, `invitation.sent.role.given`, `share.link.title`, `.invitation.help`, `.warning`) get three wordings, chosen by one function `UserService.linkWording(account, passwords, providers)`: password only (today's), password or provider, provider only. Name only the providers the host offers. Two of P1's leftovers go with it: `invitation.provider.replaces.password` names only the button's providers, and `root.needs.verified.email` says "Add an email address first, then send an invitation." for an account without one.
@@ -274,7 +277,7 @@ One rule for a new password or email of one's own: with a usable password that m
 
 - [ ] **Step 1: Write the failing tests.**
 
-`SignInWaysSpec`, a member of the contest: only a password → left out, `hasPassword`, whatever the contest's own switch says now; a linked Google account and Google offered → not; the same with only Wikimedia offered → left out; a password and another contest that is on → not; another contest that is off → left out; an unlinked identity → left out; no password, never signed in → left out, not `hasPassword`, but **not left out where Wikimedia is offered and the account's first sign-in is linked by its wiki account's name** (nobody has held it, and no other account has the name); a retired legacy hash → the same; role `no`, root, a deleted account → never. `leftOutCounts` equals `leftOut`'s sizes. `leftOutOfInstallation`: another contest that is on makes no difference; accounts that are neither root nor an active member anywhere aren't counted.
+`SignInWaysSpec`, a member of the contest: only a password → left out, `hasPassword`, whatever the contest's own switch says now; a linked Google account and Google offered → not; the same with only Wikimedia offered → left out; a password and another contest that is on → not; another contest that is off → left out; an unlinked identity → left out; no password, never signed in → left out, not `hasPassword`, but **not left out where Wikimedia is offered and the account's first sign-in is linked by its wiki account's name** (nobody has held it, and no other account has the name); a retired legacy hash → the same; role `no`, root, a deleted account → never. `leftOutCounts` equals `leftOut`'s sizes. `leftOutOfInstallation`: another contest that is on makes no difference; accounts that are neither root, nor an active member anywhere, nor a series admin with a live grant (who signs in without a membership) aren't counted.
 
 `ContestSignInSwitchSpec`:
 
@@ -300,7 +303,7 @@ One rule for a new password or email of one's own: with a usable password that m
   - `contest.sign.in.explain` = "Switched off, the members sign in with Google or Wikimedia only. Nobody is signed out, no password is deleted, and you can switch it on again. A member of another contest with passwords on can still use their password here too.";
   - `contest.sign.in.left.out` = "Active members with no way to sign in without a password: {0}" and `.none` = "Every active member has another way to sign in.";
   - `contest.sign.in.only.password` = "has only a password", `.never` = "has no sign-in yet", `.you` = "you";
-  - `contest.sign.in.left.out.help` = "Ask them to link Google or Wikimedia on their profile first, or send them an invitation afterwards.";
+  - `contest.sign.in.left.out.help` = "Ask them to link Google or Wikimedia on their profile first, or send them an invitation afterwards. Someone without an email address needs one for the invitation: add it on their edit page first.";
   - `contest.sign.in.left.out.may` = "Someone whose confirmed email address belongs to a Google or Wikimedia account may still be able to sign in with it; this list can't tell.";
   - buttons `contest.sign.in.switch.off` = "Switch passwords off", `.switch.on` = "Switch passwords on";
   - `contest.sign.in.no.provider` = "Passwords can't be switched off: this address offers no other way to sign in."

@@ -179,14 +179,16 @@ object AccountTokenService {
     * proves follows ([[proveEmail]]; a shared link proves no email), and the account change log
     * gets its "Password set" entry, by the account itself ([[AccountChangeLog.linkUsed]]). The
     * account, as stored now. [[PasswordsOff]], nothing changed and the link still live, if the account may use no
-    * password (`passwords`): asked under the locks, before the link is used, so that an invitation counts itself.
+    * password (`passwords`): asked under the locks, before the link is used, so that an invitation counts itself, and
+    * again once it is, since an invitation whose sender may no longer give its role leaves the account without the
+    * contest that allowed one. A provider may still accept the link then.
     */
   def acceptPasswordLink(token: String, passwordHash: String, passwords: PasswordUse, wikimediaSignIn: Boolean = false)
       : Either[Refusal, (AccountToken, User)] =
     if (!Format.matches(token)) Left(Malformed)
     else {
       // quiet: the statements bind the password hash, which must not reach the SQL log
-      val result = PoolTxRunner.quiet.localTx { quiet =>
+      val result = undoneIfOff(PoolTxRunner.quiet.localTx { quiet =>
         implicit val session: DBSession = quiet.session
         // the account's row first, then the link's (the order of every transaction that locks
         // both: ShareLinkService.create, UserService.sendChooseLink, acceptByProvider,
@@ -202,13 +204,32 @@ object AccountTokenService {
             checked(t, wikimediaSignIn).flatMap { case (link, user) =>
               if (!passwords.allowed(user.getId)) refused(PasswordsOff, Some(link))
               else proveEmail(link, user, NewPassword(passwordHash, quiet), emailProven = !link.shared)
-                .fold(refused(_, Some(link)), { case (proven, line) => Right((link, proven, line)) })
+                .fold(refused(_, Some(link)),
+                  { case (proven, line) =>
+                    mustBeAllowed(user.getId, passwords, Some(link))
+                    Right((link, proven, line))
+                  })
             }
         }
-      }
+      })(refused(PasswordsOff, _))
       // the acceptance's line after the commit (the write-path batch's rule)
       result.map { case (link, proven, line) => logger.info(line); link -> proven }
     }
+
+  /** Thrown in the transaction of a new password, so that all of it is rolled back ([[mustBeAllowed]]). */
+  private final class SwitchedOff(val link: Option[AccountToken]) extends RuntimeException(null, null, false, false)
+
+  /** Undoes the transaction, a new password's, if the account may use no password after what it changed: the
+    * invitations that allowed one before it are used or revoked by now ([[applyProof]]), their roles given or not.
+    */
+  private def mustBeAllowed(userId: Long, passwords: PasswordUse, link: Option[AccountToken] = None)(implicit
+      session: DBSession): Unit =
+    if (!passwords.allowed(userId)) throw new SwitchedOff(link)
+
+  /** The transaction `tx`'s result, or `off` of its link once [[mustBeAllowed]] undid it. */
+  private def undoneIfOff[A](tx: => A)(off: Option[AccountToken] => A): A =
+    try tx
+    catch { case e: SwitchedOff => off(e.link) }
 
   /** Accepts the account's live invitation or password link by a Google or Wikimedia sign-in
     * whose provider verified `verifiedEmail` (the user's decision 1, review B3): for an account
@@ -453,12 +474,14 @@ object AccountTokenService {
     * goes up (every session ends), API tokens are revoked, Google and Wikimedia identities
     * unlinked, pending invitations `actor` may give give their roles, and every other unused link
     * is revoked. In one quiet transaction (the statements bind the hash), the account's row locked
-    * and the rule checked again inside; the log line after the commit. The account as stored now.
+    * and the rule checked again inside, and whether the account may use a password once more after the invitations
+    * are used or revoked, as [[acceptPasswordLink]] does ([[ShareLinkService.PasswordsOff]], nothing changed); the log
+    * line after the commit. The account as stored now.
     */
   def setPasswordByAdmin(actor: User, accountId: Long, contestId: Option[Long], passwordHash: String,
       wikimediaSignIn: Boolean, passwords: PasswordUse, comment: Option[String] = None,
       logContest: Option[Long] = None): Either[ShareLinkService.Refusal, User] = {
-    val result = PoolTxRunner.quiet.localTx { quiet =>
+    val result = undoneIfOff[Either[ShareLinkService.Refusal, Proof]](PoolTxRunner.quiet.localTx { quiet =>
       implicit val session: DBSession = quiet.session
       User.lockRow(accountId).toRight(ShareLinkService.NotInContest).flatMap { account =>
         // an account an account join holds (J-2): its pending invitations would give roles meanwhile
@@ -471,6 +494,7 @@ object AccountTokenService {
             val pending = AccountTokenJdbc.pendingInvitationsOf(accountId, account.emailLo)
             val proof =
               applyProof(account, None, actor.id, pending, NewPassword(passwordHash, quiet), emailProven = false)
+            mustBeAllowed(accountId, passwords)
             // the account change log, in the same transaction (never the hash), in the account's
             // contest (`logContest`), not the request's
             AccountChangeLog.record(actor, accountId, logContest, AccountChangeJdbc.Password,
@@ -478,7 +502,7 @@ object AccountTokenService {
             proof
           }
       }
-    }
+    })(_ => Left(ShareLinkService.PasswordsOff))
     result match {
       case Right(proof) =>
         logger.info(

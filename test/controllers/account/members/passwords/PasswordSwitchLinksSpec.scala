@@ -138,6 +138,34 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       (header(CACHE_CONTROL, result) === Some("no-store")) and (live(token) must beTrue)
   }
 
+  /** Accepts the link with a Google account of another address: signed in as `user`, the account linked to them, the
+    * link used.
+    */
+  private def acceptedWithGoogle(token: String, user: User)(implicit app: Application): MatchResult[Any] = {
+    val fake = new FakeProvider(OAuthProviders.Google)
+    val subject = s"g${Unique.tag()}"
+    fake.profile = googleProfile(subject, Unique.email("personal", "gmail.com"))
+    val oauth = controllerWith(new OAuthProviders(Seq(fake)))
+
+    val opened = await(open(token, login())).newSession.getOrElse(Session())
+    val nonce = opened.get(OAuthController.AcceptNonceKey)
+    val start = call(oauth.accept("google", nonce),
+      get(routes.OAuthController.accept("google", nonce).url, session = opened))
+    val away = sessionOf(start)
+    val back = call(oauth.callback("google"), get(s"/oauth/google/callback?${good(away.data)}", session = away))
+
+    (sessionOf(back).get(Secured.AccountId) === Some(user.getId.toString)) and
+      (UserIdentityJdbc.find("google", subject).map(_.userId) === Some(user.getId)) and (live(token) must beFalse)
+  }
+
+  /** An invitation of `user` into the contest whose sender is no longer an admin of it: accepted, it gives no role. */
+  private def invitationOfFormerAdmin(user: User, into: ContestJury): String = {
+    val token = invitation(user, into, Some("jury"))
+    AccountTokenJdbc.findByHash(AccountTokenService.hash(token)).flatMap(_.createdBy)
+      .foreach(TestData.removeMembership(_, into.getId))
+    token
+  }
+
   "Set password on an off account" should {
 
     "not be shown, and be refused with the reason when sent by hand, to its contest's admin and to root" in testDbApp {
@@ -177,6 +205,18 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       val refused = AccountTokenService.setPasswordByAdmin(actor, user.getId, Some(c), hash("late-password"),
         wikimediaSignIn = false, passwords = PasswordUse.On)
       (refused must beLeft(ShareLinkService.PasswordsOff: ShareLinkService.Refusal)) and (hashOf(user) === before)
+    }
+
+    "be refused where only an invitation that gives no role any more allowed it: nothing changed" in testDbApp { _ =>
+      val user = juror(contest(on = false).getId)
+      val before = stored(user)
+      val token = invitationOfFormerAdmin(user, contest(on = true))
+      PasswordUse.On.allowed(user.getId) must beTrue
+      val refused = AccountTokenService.setPasswordByAdmin(verifiedRoot(), user.getId, None, hash("useless-password"),
+        wikimediaSignIn = false, passwords = PasswordUse.On)
+      (refused must beLeft(ShareLinkService.PasswordsOff: ShareLinkService.Refusal)) and
+        (stored(user).password === before.password) and (stored(user).authVersion === before.authVersion) and
+        (live(token) must beTrue)
     }
   }
 
@@ -304,21 +344,7 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       val off = contest(on = false)
       val user = juror(off.getId)
       val token = invitation(user, off)
-      val fake = new FakeProvider(OAuthProviders.Google)
-      val subject = s"g${Unique.tag()}"
-      fake.profile = googleProfile(subject, Unique.email("personal", "gmail.com"))
-      val oauth = controllerWith(new OAuthProviders(Seq(fake)))
-
-      val opened = await(open(token, login())).newSession.getOrElse(Session())
-      val nonce = opened.get(OAuthController.AcceptNonceKey)
-      val start = call(oauth.accept("google", nonce),
-        get(routes.OAuthController.accept("google", nonce).url, session = opened))
-      val away = sessionOf(start)
-      val back = call(oauth.callback("google"), get(s"/oauth/google/callback?${good(away.data)}", session = away))
-
-      (sessionOf(back).get(Secured.AccountId) === Some(user.getId.toString)) and
-        (UserIdentityJdbc.find("google", subject).map(_.userId) === Some(user.getId)) and
-        (hashOf(user) must beNone) and (live(token) must beFalse)
+      acceptedWithGoogle(token, user) and (hashOf(user) must beNone)
     }
 
     "open on the buttons, no password form, its text naming no password" in testDbApp { implicit app =>
@@ -378,6 +404,35 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       (session(sent).get(Secured.AccountId) === Some(user.getId.toString)) and
         (User.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
     }
+
+    "into a contest that is on, by a former admin of it, set no password: no role comes with it" in testDbApp {
+      implicit app =>
+        val off = contest(on = false).getId
+        val user = juror(off)
+        val before = hashOf(user)
+        val token = invitationOfFormerAdmin(user, contest(on = true))
+        refusedHere(setPassword(token, "a-new-password", login()), token) and (hashOf(user) === before) and
+          (UserContestJdbc.findByUser(user.getId).map(_.contestId) === Seq(off)) and acceptedWithGoogle(token, user)
+    }
+
+    "be the way back of a member with only a password and a wiki account, once an admin adds their address" in
+      testDbApp { implicit app =>
+        val c = contest(on = true).getId
+        val user = TestData.createAccount(User("Wiki", "", password = Some(hash("secret")),
+          wikiAccount = Some(Unique.wikiName("Wiki"))))
+        TestData.addMembership(user.getId, c, "jury")
+        val (admin, mail) = (adminOf(c), new RecordingMail)
+        switch(c, on = false)
+        def mailed() = status(post(users(mail).reinvite(user.getId, c), admin, Some(c)))
+        def shared() = status(post(users(mail).shareInvitation(user.getId, c), admin, Some(c)))
+
+        ((mailed(), shared()) === ((BAD_REQUEST, BAD_REQUEST))) and {
+          val email = Unique.email("wiki")
+          status(post(users(mail).saveUser(), admin, Some(c), form(user, c, "email" -> email): _*)) === SEE_OTHER
+          (stored(user).email === email) and (mailed() === SEE_OTHER) and (mail.recipients.last === email) and
+            acceptedWithGoogle(mail.lastToken, user)
+        }
+      }
 
     "replace a retired legacy hash where the contest is on; where it is off only a provider accepts it" in testDbApp {
       implicit app =>

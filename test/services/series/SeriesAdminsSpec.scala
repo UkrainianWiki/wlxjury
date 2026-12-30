@@ -339,7 +339,7 @@ class SeriesAdminsSpec extends ScopedDbSpec {
     * live, its account not deleted).
     */
   private val LiveReaders = Set("liveBySeries", "liveInSeries", "liveByUser", "liveGrant", "seriesContests",
-    "seriesAccountContests", "liveForContest")
+    "seriesAccountContests", "liveForContest", "holdsLiveGrant")
 
   /** SeriesAdminJdbc's readers of held grants: protection (every unrevoked grant). */
   private val HeldReaders = Set("hasHeldGrant", "withHeldGrant", "holdsGrantOnContest")
@@ -415,7 +415,11 @@ class SeriesAdminsSpec extends ScopedDbSpec {
         "seriesAccountContests" -> ((SeriesAdminJdbc.seriesAccountContests(live.getId) === Set(c.getId)) and
           none(u => SeriesAdminJdbc.seriesAccountContests(u.getId))),
         "liveForContest" -> ((SeriesAdminJdbc.liveForContest(c.getId).map(_.id) === liveGrant) and
-          (SeriesAdminJdbc.liveForContest(rc.getId) must beEmpty))
+          (SeriesAdminJdbc.liveForContest(rc.getId) must beEmpty)),
+        // a condition for a query of accounts, which leaves the deleted ones out itself
+        "holdsLiveGrant" -> (sql"""SELECT u.id FROM users u WHERE u.id IN (${(live +: others).map(_.getId)})
+            AND u.deleted_at IS NULL AND ${SeriesAdminJdbc.holdsLiveGrant(sqls"u.id")}""".map(
+          _.long(1)).list() === Seq(live.getId))
       )
       // protection: every unrevoked grant, the waiting one, those of the retired series and the deleted account's
       // too (the held condition reads revoked_at alone), not the revoked one

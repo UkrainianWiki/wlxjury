@@ -268,6 +268,10 @@ The page first lists the **active members with no way to sign in without a passw
   on their profile before you switch;
 - **has no sign-in yet**: they never signed in. Send them an invitation, before or after you switch.
 
+Someone you didn't reach before the switch gets back in with an invitation. It needs an email address: a person who
+has only a wiki account and a password can't sign in with Wikimedia by that wiki account, so add their address on
+their edit page first, then send the invitation from the users page. They accept it with Google or Wikimedia.
+
 If you are on the list yourself, your row says **you**: link an account first, or you may not get
 back in. The list leaves out a person added by their wiki account whose first sign-in with Wikimedia will
 find their jury account. It can't tell whether a confirmed email address belongs to a Google or

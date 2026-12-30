@@ -1,6 +1,6 @@
 package services
 
-import db.scalikejdbc.{PasswordUse, User}
+import db.scalikejdbc.{PasswordUse, SeriesAdminJdbc, User}
 import scalikejdbc._
 import services.oauth.{IdentityLinker, OAuthProviders}
 
@@ -40,14 +40,16 @@ object SignInWays {
     contestIds.map(id => id -> counts.getOrElse(id, 0)).toMap
   }
 
-  /** Accounts with no way to sign in if the installation's passwords are off, when no password counts: root's too, and
-    * the active members' of any contest. An account that is neither has nothing to sign in to.
+  /** Accounts with no way to sign in if the installation's passwords are off, when no password counts: root's too, the
+    * active members' of any contest, and the series admins' with a live grant, who need no membership. An account that
+    * is none of these has nothing to sign in to.
     */
   def leftOutOfInstallation(providers: Seq[String])(implicit s: DBSession): Int = {
     val accounts = sql"""SELECT u.id, ${byName(providers)} FROM users u
           WHERE u.deleted_at IS NULL AND ${notLinked(providers)}
             AND (u.is_root OR EXISTS (
-              SELECT 1 FROM user_contest uc WHERE uc.user_id = u.id AND ${PasswordUse.activeMembership}))"""
+              SELECT 1 FROM user_contest uc WHERE uc.user_id = u.id AND ${PasswordUse.activeMembership})
+              OR ${SeriesAdminJdbc.holdsLiveGrant(sqls"u.id")})"""
       .map(rs => (rs.long(1), rs.stringOpt(2))).list.apply()
     withoutNamed(accounts)(identity).size
   }

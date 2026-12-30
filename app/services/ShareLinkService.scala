@@ -152,11 +152,13 @@ object ShareLinkService {
   /** The checks that are not about who asks: an invitation only for an account that needs one
     * (as a mailed one), no password for an account without an email where Wikimedia sign-in is
     * offered, a name to sign in with, and a password link only for an account that may use one
-    * (`mayUsePassword`, [[PasswordUse.allowed]]): one switched off is no way in, so its account needs an invitation.
+    * (`mayUsePassword`, [[PasswordUse.allowed]]). A password that signs nobody in (`usablePassword`,
+    * [[PasswordUse.usable]]: switched off, or a legacy one after its grace period) is no way in, so its account needs
+    * an invitation.
     */
-  private def needRefusal(account: User, purpose: String, wikimediaSignIn: Boolean, mayUsePassword: => Boolean)(implicit
-      session: DBSession): Option[Refusal] =
-    if (purpose == AccountTokenJdbc.Invitation && account.emailVerified && account.hasUsablePassword && mayUsePassword)
+  private def needRefusal(account: User, purpose: String, wikimediaSignIn: Boolean, mayUsePassword: => Boolean,
+      usablePassword: => Boolean)(implicit session: DBSession): Option[Refusal] =
+    if (purpose == AccountTokenJdbc.Invitation && account.emailVerified && usablePassword)
       Some(NotNeeded)
     else if (account.emailLo.isEmpty && wikimediaSignIn) Some(SignsInWithWikimedia)
     else if (loginName(account).isEmpty) Some(NoLogin)
@@ -190,7 +192,7 @@ object ShareLinkService {
   def mayCreate(actor: User, account: User, purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean,
       passwords: PasswordUse)(implicit session: DBSession): Option[Refusal] =
     refusal(actor, account, purpose, contestId).orElse(needRefusal(account, purpose, wikimediaSignIn,
-      passwords.allowed(account.getId)))
+      passwords.allowed(account.getId), passwords.usable(account)))
 
   /** The accounts `actor` may create a link of `purpose` for in the contest ([[mayCreate]]), in a
     * few queries for the whole list (the users page's icons; the POST checks again).
@@ -206,11 +208,14 @@ object ShareLinkService {
       lazy val adminOf = adminContests(actor)
       lazy val everLinked = UserIdentityJdbc.everLinkedOf(ids)
       lazy val mayUsePassword = passwords.allowedAmong(ids)
+      lazy val usablePassword = passwords.usableAmong(accounts)
       accounts.filter { account =>
         val ties = Ties(memberships.getOrElse(account.getId, Nil), invitations.getOrElse(account.getId, Nil),
           workedIn.getOrElse(account.getId, Nil))
         refusalOf(actor, adminOf, account, ties, purpose, contestId, everLinked.contains(account.getId))
-          .orElse(needRefusal(account, purpose, wikimediaSignIn, mayUsePassword.contains(account.getId))).isEmpty
+          .orElse(needRefusal(account, purpose, wikimediaSignIn, mayUsePassword.contains(account.getId),
+            usablePassword.contains(account.getId)))
+          .isEmpty
       }.map(_.getId).toSet
     }
 

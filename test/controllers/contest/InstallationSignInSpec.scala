@@ -65,7 +65,8 @@ class InstallationSignInSpec extends AppDbSpec with SerialGroup with CleanTables
           (page.select("#installation-state").text must startWith("Passwords are switched on for the installation")) and
           (page.select("#installation-setting").text must contain("wlxjury.auth.passwords")) and
           (accounts(page) === "Accounts with no way to sign in without a password: 2") and
-          (page.select("#installation-counted").text must contain("root accounts and the active members")) and
+          (page.select("#installation-counted").text must contain(
+            "root accounts, series admins and the active members")) and
           // "both" keeps a password through the contest that is on, were the other's off
           (cells(off) === List("Off", "1")) and (cells(on) === List("On", "1")) and
           (row(off).select("a").attr("href") === s"/admin/contests/$off/sign-in") and
