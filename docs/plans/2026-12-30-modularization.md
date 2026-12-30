@@ -260,11 +260,11 @@ M3 is the one with the most risk.
 | Step | What |
 |---|---|
 | P1 `provider-invitation` ([plan](2026-12-30-provider-invitation-plan.md)) | an invitation or shared link accepted with a provider; a security review of its own |
-| P2 `password-switches` | the two switches, the one question everywhere a password is used, the counts, the current password's replacement |
+| P2 `password-switches` ([plan](2026-12-30-password-switches-plan.md)) | the two switches, the one question everywhere a password is used, the counts, the current password's replacement |
 | P3 `setup-by-provider` | the first root without a password |
 | P4 `wikimedia-mode` | §6's setting; only if a pilot is decided |
 
-P1's state: built on `feature/provider-invitation`, the PR to follow. This plan had missed two things. A link's use
+P1's state: merged (#672), with a follow-up for accounts that change hands during a request (#683). This plan had missed two things. A link's use
 belongs in the account change log, so a link accepted with a provider has an entry there too. And "no password" no
 longer means "nobody's account": the rules that took it so now ask `User.unclaimed`, or `User.rootUnproven` for
 root, and P2, which makes such accounts common, has to check every new rule for it.
