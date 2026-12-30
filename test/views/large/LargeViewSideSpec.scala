@@ -8,6 +8,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
+import views.AccessibleText.{glyphs, shown, spoken}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
@@ -26,6 +27,13 @@ class LargeViewSideSpec extends Specification {
 
   /** Where an element is in the document, to compare two elements' order. */
   private def at(doc: Document, e: Element): Int = doc.getAllElements.indexOf(e)
+
+  /** The row of the view's buttons (Back to the gallery's among them), a group for screen readers. */
+  private def buttons(doc: Document): Element = {
+    val group = doc.selectFirst("[data-nav=gallery]").parent
+    group.attr("role") must_== "group"
+    group
+  }
 
   /** The page ids the strip of following files links, in order; empty without the strip. */
   private def strip(doc: Document): Seq[Long] =
@@ -52,10 +60,16 @@ class LargeViewSideSpec extends Specification {
            (nextToggle.text must_== "large.next.files") and
            (at(doc, info) must be_<(at(doc, nextToggle)))
        }) and
-      // the script that keeps their states, and its call after the column
-      (doc.select("head script[src*=large-sections.js]").size must_== 1) and
-      (doc.select(".large-side > script:not([src])").asScala.map(_.data().trim) must_==
-        Seq("if (window.wlxLargeSections) wlxLargeSections.restore(document);"))
+      // the script that keeps their states, and its call: one inline script in the column, after its
+      // sections (its text is InlineScriptHashesSpec's, the policy's hash)
+      (doc.select("head script[src*=large-sections.js]").size must_== 1) and {
+        val column = infoToggle.parent.parent
+        val inline = column.select("> script:not([src])").asScala.toSeq
+        val sections = column.select("section").asScala.toSeq
+        // the details' section, and the strip's where it is shown
+        (sections must haveSize(if (stripShown) 2 else 1)) and (inline must haveSize(1)) and
+          (at(doc, inline.head) must be_>(at(doc, sections.last)))
+      }
   }
 
   "a round's large view" should {
@@ -83,7 +97,7 @@ class LargeViewSideSpec extends Specification {
 
     "show its details under the buttons in a binary round" in {
       val doc = Jsoup.parse(large(binaryRound, middle))
-      (doc.selectFirst(".large-nav").nextElementSibling must_== doc.selectFirst(
+      (buttons(doc).nextElementSibling must_== doc.selectFirst(
         "button[aria-controls=large-info]").parent) and
         checkSections(doc, stripShown = true)
     }
@@ -118,10 +132,10 @@ class LargeViewSideSpec extends Specification {
           User(s"Juror $id", s"j$id@example.org", id = Some(id.toLong)))
       }
       val items = Jsoup.parse(views.html.large.juryStat(votes, list).body).select(".large-line li").asScala
-      items.map(li =>
-        (li.select(".bi-check-lg").size, li.select(".bi-x-lg").size, li.select(".visually-hidden").text)) must_==
-        Seq((1, 0, "selected"), (0, 1, "rejected"), (0, 0, "unrated"))
-      items.last.select(".wlx-vote-unrated").text must_== "·"
+      // the icon or the dot drawn, and what a screen reader reads after the juror's name
+      items.map(li => (glyphs(li), shown(li), spoken(li))) must_==
+        Seq((Seq("check-lg"), "", "Juror 1 selected"), (Seq("x-lg"), "", "Juror 2 rejected"),
+          (Nil, "·", "Juror 3 unrated"))
     }
 
     "leave the rank numbers the room they need: three digits from a hundred jurors (main.css)" in {
@@ -140,7 +154,7 @@ class LargeViewSideSpec extends Specification {
 
     "show the file's details under its buttons, then the files after it" in {
       val doc = Jsoup.parse(contestFile(middle))
-      (doc.selectFirst(".large-nav").nextElementSibling must_== doc.selectFirst(
+      (buttons(doc).nextElementSibling must_== doc.selectFirst(
         "button[aria-controls=large-info]").parent) and
         (doc.select("#large-info .file-title").size must_== 1) and
         checkSections(doc, stripShown = true) and
@@ -227,7 +241,7 @@ class LargeViewSideSpec extends Specification {
       val html = large(criteriaRound, middle, criteriaRates = Some(Map(2 -> 4)))
       val doc = Jsoup.parse(html)
       // the names: fallback texts, their keys having no messages
-      doc.select(".large-side .large-rate").size === 2
+      doc.select("[id^=rate-number]").size === 2
       html.indexOf(">Quality<") must be_>(0)
       html.indexOf(">Quality<") must be_<(html.indexOf(">Composition<"))
       criteria(html) === Seq("–" -> "0.0", "4" -> "4.0")

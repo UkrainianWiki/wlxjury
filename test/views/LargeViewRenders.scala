@@ -107,7 +107,9 @@ object LargeViewRenders {
     new DefaultMessagesApi(Map("default" -> en)).preferred(Seq(Lang("en")))
   }
 
-  /** The round's large view (LargeViewController.large) of index `index`, as `asUserId`'s. */
+  /** The round's large view (LargeViewController.large) of index `index`, as `asUserId`'s; in `texts` (stub
+    * messages, which show the keys, by default).
+    */
   def large(
       round: Round,
       index: Int,
@@ -119,12 +121,13 @@ object LargeViewRenders {
       cookies: Seq[Cookie] = Nil,
       criteriaRates: Option[Map[Int, Int]] = None,
       videos: Set[Int] = Set.empty,
-      sizes: Map[Int, (Int, Int)] = Map.empty
+      sizes: Map[Int, (Int, Int)] = Map.empty,
+      texts: Option[Messages] = None
   ): String = {
     val fs = files(rated, videos, sizes)
     implicit val req: Request[AnyContentAsEmpty.type] =
       request(s"/large/round/${round.getId}/user/$asUserId/pageid/${fs(index).pageId}", cookies)
-    implicit val msgs: Messages = messages
+    implicit val msgs: Messages = texts.getOrElse(messages)
     implicit val flash: Flash = Flash()
     val rates = criteriaRates.getOrElse(Map(1 -> 2, 2 -> 3))
     val criteria = if (round.hasCriteria) roundCriteria.map(c => c -> rates.getOrElse(c.id.toInt, 0).toDouble) else Nil
@@ -145,10 +148,12 @@ object LargeViewRenders {
     ContestJury(id = Some(1), name = "Wiki Loves Monuments", year = 2026, country = "Ukraine", images = None,
       categoryId = Some(1))
 
-  /** A contest files page's large view (GalleryController.contestFileLarge) of index `index`. */
+  /** A contest files page's large view (GalleryController.contestFileLarge) of index `index`; in `texts` (stub
+    * messages by default).
+    */
   def contestFile(index: Int, cookies: Seq[Cookie] = Nil, videos: Set[Int] = Set.empty,
       deleted: Set[Int] = Set.empty, sizes: Map[Int, (Int, Int)] = Map.empty,
-      onDisk: Map[Int, Seq[Int]] = Map.empty): String = {
+      onDisk: Map[Int, Seq[Int]] = Map.empty, texts: Option[Messages] = None): String = {
     val shown = files(videos = videos, sizes = sizes)
     // the widths on disk of the deleted files, by index (LocalImageCacheService.widthsOnDiskOfDeleted's, by page id)
     val view = ContestFilesView(contest, deletedOnly = false, round = None,
@@ -158,7 +163,7 @@ object LargeViewRenders {
         deletedAt = Option.when(deleted(i))(ZonedDateTime.parse("2026-11-01T00:00:00Z")))
     }
     implicit val req: Request[AnyContentAsEmpty.type] = request(view.largeUrl(stored(index).image.pageId), cookies)
-    implicit val msgs: Messages = messages
+    implicit val msgs: Messages = texts.getOrElse(messages)
     implicit val flash: Flash = Flash()
     views.html.large.contestFile(organizer, view, stored, index,
       following = stored.drop(index + 1).take(Neighbourhood.Following), page = 1, monument = None).body

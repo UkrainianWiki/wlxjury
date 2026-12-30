@@ -544,6 +544,7 @@
 0.0	testkit.StatementsSpec
 0.1	testkit.UniqueSpec
 3.5	testkit.WriteCheckSpec
+0.0	views.AccessibleTextSpec
 1.1	views.bs.BsFormHelpersSpec
 0.1	views.bs.CategorySuggestViewSpec
 0.2	views.bs.CollapsibleIndicatorViewSpec

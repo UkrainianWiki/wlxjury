@@ -213,6 +213,8 @@ class SeriesReachGuardSpec extends Specification {
     }
   }
 
+  // SeriesAdminJdbc's own readers, live and held, are run on the database instead: SeriesAdminsSpec's
+  // "SeriesAdminJdbc's readers" (a waiting, a revoked, a deleted account's and a retired series' grant)
   "a grant waiting for root's confirmation" should {
 
     /** The writes and lookups of unrevoked grants in SeriesAdminJdbc, which may read `revoked_at IS
@@ -222,21 +224,10 @@ class SeriesReachGuardSpec extends Specification {
       */
     val UnrevokedSites = 10
 
-    /** SeriesAdminJdbc's readers of live grants (access: through `liveJoin`, whose condition is
-      * `liveGrantCondition`) and of held grants (protection: `heldGrantCondition`).
-      */
-    val LiveReaders = Seq("liveBySeries", "liveInSeries", "liveByUser", "seriesContests", "liveForContest")
-    val HeldReaders = Seq("hasHeldGrant", "withHeldGrant", "holdsGrantOnContest")
-
     /** The SQL literals (triple-quoted) of `text` that name the `series_admin` table, any case. */
     def queries(text: String): Seq[String] =
       "(?s)\"\"\"(.*?)\"\"\"".r.findAllMatchIn(text).map(_.group(1))
         .filter(q => "(?i)\\b(?:from|join|update)\\s+series_admin\\b".r.findFirstIn(q).nonEmpty).toSeq
-
-    /** Each `def` of SeriesAdminJdbc with its body (up to the next `def`). */
-    def methods(text: String): Map[String, String] =
-      "(?s)\\bdef (\\w+)(.*?)(?=\\n\\s*(?:/\\*\\*|def |private |val |\\}\\s*$))".r.findAllMatchIn(text)
-        .map(m => m.group(1) -> m.group(2)).toMap
 
     "count exactly as a revoked one for access: every query reading grants elsewhere takes a shared condition" in {
       val sql = counts("""(?i)(?:from|join)\s+series_admin\b""".r).keySet
@@ -253,16 +244,6 @@ class SeriesReachGuardSpec extends Specification {
           "app/db/scalikejdbc/SeriesAdminJdbc.scala") must beEmpty) and
         (counts("""(?i)revoked_at\s+IS\s+NULL""".r).get("app/db/scalikejdbc/SeriesAdminJdbc.scala") must beSome(
           UnrevokedSites))
-    }
-
-    "read live grants in SeriesAdminJdbc through liveJoin, and held grants through heldGrantCondition" in {
-      val text =
-        SourceScan.files("app/db/scalikejdbc", ".scala").find(_.path.endsWith("SeriesAdminJdbc.scala")).map(_.text)
-          .getOrElse("")
-      val defs = methods(text)
-      ("(?s)private val liveJoin\\s*=\\s*sqls[^\\n]*\\n?[^\\n]*liveGrantCondition".r.findFirstIn(text) must beSome) and
-        forall(LiveReaders)(m => (m -> defs.get(m).exists(_.contains("$liveJoin"))) === (m -> true)) and
-        forall(HeldReaders)(m => (m -> defs.get(m).exists(_.contains("heldGrantCondition("))) === (m -> true))
     }
   }
 
