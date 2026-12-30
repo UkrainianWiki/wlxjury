@@ -206,12 +206,7 @@ class LoginController @Inject() (
               AccountTokenService.acceptPasswordLink(token, hash, oauthSettings.wikimediaConfigured) match {
                 case Left(_)                    => linkInvalid
                 case Right((accepted, account)) =>
-                  // to the start page by a redirect: a reload must not post the form again
-                  // no checkbox on this form: kept signed in, the sign-in form's default
-                  // an account without an email (a shared link's) signs in by its wiki account
-                  linkPage(signedIn(account, implicit s => ShareLinkService.loginName(account).getOrElse(account.emailLo),
-                    Some(routes.LoginController.index.url), keep = true,
-                    accepted.contestId))
+                  linkPage(signedInByLink(account, accepted))
               }
             } catch {
               case _: PasswordHasher.Busy =>

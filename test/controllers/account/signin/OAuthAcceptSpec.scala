@@ -94,6 +94,8 @@ class OAuthAcceptSpec extends AppDbSpec with FakeOAuth {
       refused(start(page, nonce = None), "oauth.accept.page.old")
       refused(start(page, nonce = Some("guessed")), "oauth.accept.page.old")
       refused(start(page, site = Some("cross-site")), "oauth.accept.page.old")
+      // a sibling host's, on the same registrable domain
+      refused(start(page, site = Some("same-site")), "oauth.accept.page.old")
       // a visitor who opened no link's page: another site's link to the start
       refused(start(Session(), site = Some("cross-site")), "oauth.accept.page.old")
       refused(start(Session()), "oauth.accept.page.old")
@@ -230,6 +232,19 @@ class OAuthAcceptSpec extends AppDbSpec with FakeOAuth {
       UserIdentityJdbc.findByUser(other.getId) must beEmpty
     }
 
+    "leave somebody else signed in here as they were when it is refused" in testDbApp { implicit app =>
+      val other = account(Unique.email("other"), None, "jury", verified = true)
+      val (owner, _) = invited()
+      val (_, token) = invited()
+      UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), owner.getId))
+      google.profile = googleProfile(subj("g-1"), Unique.email("personal", "gmail.com"))
+
+      val result = accept(token, from = signedInAs(other))
+
+      refused(result, "oauth.linked.other")
+      actsAs(sessionOf(result)) === Some(other.getId)
+    }
+
     "accept the link it left with, not one whose page was opened meanwhile" in testDbApp { implicit app =>
       val (user, token) = invited()
       val (_, later) = invited()
@@ -265,6 +280,21 @@ class OAuthAcceptSpec extends AppDbSpec with FakeOAuth {
       actsAs(sessionOf(accept(joans, "wikimedia"))) === Some(joan.getId)
       stored(joan).wikiAccount === Some(wiki("Joan Doe"))
       stored(joan).wikiAccountVerified must beFalse
+    }
+
+    "sign in also when the wiki account's check fails after the acceptance, logged by class and id" in testDbApp {
+      implicit app =>
+        val (user, token) = invited(wikiAccount = Some(wiki("Jane Doe")))
+        // a null username: stored as none, it breaks the check of the wiki account, the only reader of it by then
+        wikimedia.profile = ExternalProfile("wikimedia", subj("w-1"), username = Some(null))
+
+        val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(user.getId)))(await(accept(token, "wikimedia")))
+
+        actsAs(sessionOf(Future.successful(result))) === Some(user.getId)
+        live(token) must beFalse
+        stored(user).wikiAccountVerified must beFalse
+        lines must contain(
+          s"wiki_account_verify_failed accountId=${user.getId} error=${classOf[NullPointerException].getName}")
     }
 
     "sign root in by its mailed password link, logged at WARN" in testDbApp { implicit app =>

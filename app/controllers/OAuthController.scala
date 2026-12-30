@@ -6,8 +6,8 @@ import play.api.Logger
 import play.api.i18n.I18nSupport
 import play.api.mvc._
 import scalikejdbc.DBSession
+import services.AccountTokenService
 import services.oauth._
-import services.{AccountTokenService, ShareLinkService}
 
 import javax.inject.Inject
 import scala.concurrent.Future
@@ -321,9 +321,13 @@ class OAuthController @Inject() (
       case Right((link, account))          =>
         val line = s"oauth_link_accepted provider=${profile.provider} accountId=${account.getId}"
         if (account.isRoot) log.warn(s"$line root=true") else log.info(line)
-        IdentityLinker.verifyWikiAccount(account, profile)
-        signedIn(account, implicit s => ShareLinkService.loginName(account).getOrElse(account.emailLo),
-          Some(routes.LoginController.index.url), keep = true, link.contestId)
+        // the acceptance has committed: a failure here must not say that the sign-in failed. The class only (L3)
+        try IdentityLinker.verifyWikiAccount(account, profile)
+        catch {
+          case NonFatal(e) =>
+            log.error(s"wiki_account_verify_failed accountId=${account.getId} error=${e.getClass.getName}")
+        }
+        signedInByLink(account, link)
     }
 
   /** A redirect back to the sign-in page, or to the own profile for a link, with the message, so
