@@ -123,6 +123,9 @@ class SeriesReachGuardSpec extends Specification {
         "row, written for an active root only (the actor)"),
     "app/controllers/FeatureFlag.scala" -> (1, "the viewer: a trial is on for a root account only"),
     "app/db/scalikejdbc/AccountJoinRequestJdbc.scala" -> (3, "join proposals: root accounts and live grants are root's"),
+    "app/db/scalikejdbc/PasswordUse.scala" -> (2,
+      "whose password may be used: root ignores the contests' switches, to be able to undo one (the group and the " +
+        "rule of one query); no target of an action"),
     "app/db/scalikejdbc/CoiMembers.scala" -> (1, "COI: root users count in every contest"),
     "app/db/scalikejdbc/SeriesAdminJdbc.scala" -> (1, "the granter (an actor): root's notices of series admins' grants"),
     "app/services/series/SeriesAdmins.scala" -> (1, "the actor"),
