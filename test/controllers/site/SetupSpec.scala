@@ -149,7 +149,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
     "refuse a short token from the configuration" in {
       def tokenOf(value: String) =
         new UserService(new RecordingMail, Configuration("wlxjury.setup.token" -> value),
-          tx = PoolTxRunner).setupToken
+          passwords = PasswordUse.On, tx = PoolTxRunner).setupToken
       (tokenOf(SetupToken) must beSome(SetupToken)) and (tokenOf("short") must beNone) and
         (tokenOf(" " * 40) must beNone)
     }

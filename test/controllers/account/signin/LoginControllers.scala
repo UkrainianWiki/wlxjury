@@ -17,7 +17,7 @@ import testkit.AppDbSpecBase
 trait LoginControllers { this: AppDbSpecBase with Mockito =>
 
   protected def userService(implicit app: Application) =
-    new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)
+    new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner)
   protected def signIn(implicit app: Application) = app.injector.instanceOf[SignInExecutionContext]
 
   protected def login(implicit app: Application) =

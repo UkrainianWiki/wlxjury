@@ -152,22 +152,25 @@ class LoginController @Inject() (
   }
 
   /** A link [[AccountTokenService.check]] accepted, and what its page shows: the account's wiki login
-    * ([[wikiLogin]]) and the contest's name.
+    * ([[wikiLogin]]), the contest's name and whether the account may use a password ([[PasswordUse.allowed]]).
     */
-  private case class CheckedLink(link: AccountToken, user: User, wiki: Option[String], contest: Option[String])
+  private case class CheckedLink(link: AccountToken, user: User, wiki: Option[String], contest: Option[String],
+      passwords: Boolean)
 
   /** The invitation or password link `token` with what its page shows, in one read, or why it is refused. */
   private def checkedLink(token: String): Either[AccountTokenService.Refusal, CheckedLink] =
     tx.read { implicit s =>
       AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured)
         .map { case (link, user) =>
-          CheckedLink(link, user, wikiLogin(user), link.contestId.flatMap(ContestJuryJdbc.findById(_)).map(_.fullName))
+          CheckedLink(link, user, wikiLogin(user), link.contestId.flatMap(ContestJuryJdbc.findById(_)).map(_.fullName),
+            passwords.allowed(user.getId))
         }
     }
 
   /** The page of the link `token`, accepted by [[checkedLink]]. Where this host offers Google or Wikimedia, its
     * buttons accept the link too: the page puts the link's hash and a nonce of its own in the session, beside what
-    * is there, and the buttons carry the nonce, never the link ([[OAuthController.offer]]).
+    * is there, and the buttons carry the nonce, never the link ([[OAuthController.offer]]). They are all it has
+    * where the account may use no password.
     */
   private def passwordLinkPage(status: Status, form: Form[(String, String, String)], token: String,
       checked: CheckedLink)(implicit request: Request[AnyContent]): Result =
@@ -176,7 +179,7 @@ class LoginController @Inject() (
       val providers = oauthSettings.providersFor(request.host)
         .map(provider => provider -> routes.OAuthController.accept(provider, Some(nonce)).url)
       val page = status(views.html.invitation(form, checked.user.password.isDefined, checked.link.purpose,
-        checked.wiki, checked.contest, providers))
+        checked.passwords, checked.wiki, checked.contest, providers))
       if (providers.isEmpty) page else page.addingToSession(OAuthController.offer(token, nonce): _*)
     })
 
@@ -197,13 +200,15 @@ class LoginController @Inject() (
   /** Sets the password with an invitation or a password link (a POST with the CSRF token):
     * proves the email, ends the account's other sessions and API tokens, gives the roles of
     * its pending invitations ([[AccountTokenService.acceptPasswordLink]]), and signs in. The
-    * hash is computed on `signIn` before anything is written.
+    * hash is computed on `signIn` before anything is written. Where the account may use no password
+    * ([[PasswordUse]]), also since the page was opened, nothing is: the page again, 409, with the ways left.
     */
   def acceptInvitation(): Action[AnyContent] = Action.async { implicit request =>
     val deadline = PasswordHasher.default.deadline()
     val bound = setPasswordForm.bindFromRequest()
+    // the form as it was sent, no link read: whether a password may be set is decided once there is a turn
     admitted(busy(views.html.invitation(bound.withGlobalError("signin.busy"), hadPassword = false,
-      AccountTokenJdbc.Invitation)))(
+      AccountTokenJdbc.Invitation, passwords = true)))(
       acceptInvitationResult(deadline))
   }
 
@@ -211,23 +216,29 @@ class LoginController @Inject() (
     val bound = setPasswordForm.bindFromRequest()
     val token = bound("token").value.getOrElse("")
     // the link checked in one read; the password's hash outside it, its acceptance in a transaction of its own
+    def switchedOff(checked: CheckedLink) =
+      passwordLinkPage(Conflict, setPasswordForm.withGlobalError("invitation.password.switched.off"), token,
+        checked.copy(passwords = false))
     checkedLink(token) match {
-      case Left(_)        => linkInvalid
-      case Right(checked) =>
+      case Left(_)                              => linkInvalid
+      case Right(checked) if !checked.passwords => switchedOff(checked)
+      case Right(checked)                       =>
         bound.fold(
           formWithErrors => passwordLinkPage(BadRequest, formWithErrors, token, checked),
           { case (_, password, _) =>
             try {
               val hash = PasswordHasher.default.hash(password, deadline)
-              AccountTokenService.acceptPasswordLink(token, hash, oauthSettings.wikimediaConfigured) match {
-                case Left(_)                    => linkInvalid
-                case Right((accepted, account)) =>
+              AccountTokenService.acceptPasswordLink(token, hash, passwords, oauthSettings.wikimediaConfigured) match {
+                // switched off since the check above
+                case Left(AccountTokenService.PasswordsOff) => switchedOff(checked)
+                case Left(_)                                => linkInvalid
+                case Right((accepted, account))             =>
                   linkPage(signedInByLink(account, accepted))
               }
             } catch {
               case _: PasswordHasher.Busy =>
                 busy(views.html.invitation(bound.withGlobalError("signin.busy"), checked.user.password.isDefined,
-                  checked.link.purpose, checked.wiki))
+                  checked.link.purpose, checked.passwords, checked.wiki))
             }
           }
         )

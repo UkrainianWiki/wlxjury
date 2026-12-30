@@ -15,7 +15,7 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import services.oauth._
-import services.{LinkHost, UserService}
+import services.{LinkHost, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.Unique
@@ -781,7 +781,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
       val (_, token) = TestData.createLink(claimed.getId, AccountTokenJdbc.Invitation,
         claimed.email, contest.id, Some("jury"), root.id)
 
-      AccountTokenService.acceptPasswordLink(token, hash("victims-password")).isRight must beTrue
+      AccountTokenService.acceptPasswordLink(token, hash("victims-password"),
+        passwords = PasswordUse.On).isRight must beTrue
 
       UserIdentityJdbc.findByUser(claimed.getId) must beEmpty
       google.profile = googleProfile(subj("g-attacker"), Unique.email("attacker", "gmail.com"))
@@ -826,10 +827,10 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
         // held once the link is mailed and recorded (its token's and its log row's writes, which read the account's row
         // in share mode, come before): the unlink comes after
         val holder = new AccountRowHolder(alice.getId)
-        val users = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
+        val users = new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override def sendPasswordLink(root: User, account: User)(implicit messages: Messages,
-              linkHost: LinkHost): Boolean = {
+              linkHost: LinkHost): Either[ShareLinkService.Refusal, Boolean] = {
             val sent = super.sendPasswordLink(root, account)
             holder.hold()
             sent

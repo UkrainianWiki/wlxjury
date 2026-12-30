@@ -47,6 +47,10 @@ final case class PasswordUse(installation: Boolean) {
   /** A usable password that may be used: [[User.hasUsablePassword]] and [[allowed]]. */
   def usable(account: User)(implicit session: DBSession): Boolean =
     account.hasUsablePassword && account.id.exists(allowed(_))
+
+  /** The ids of those of the accounts whose password is [[usable]], in one query (none if none has a password). */
+  def usableAmong(accounts: Iterable[User])(implicit session: DBSession): Set[Long] =
+    allowedAmong(accounts.filter(_.hasUsablePassword).flatMap(_.id).toSeq)
 }
 
 object PasswordUse {

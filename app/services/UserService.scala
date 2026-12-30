@@ -7,6 +7,7 @@ import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountTokenJdbc,
   ContestJuryJdbc,
+  PasswordUse,
   TxRunner,
   User,
   UserContestJdbc,
@@ -19,7 +20,7 @@ import play.api.i18n.Messages
 import play.api.mvc.RequestHeader
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
-import services.oauth.OAuthSettings
+import services.oauth.{OAuthProviders, OAuthSettings}
 
 import java.net.URI
 import java.util.Locale
@@ -31,6 +32,7 @@ import scala.util.control.NonFatal
 
 class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     configuration: Configuration,
+    passwords: PasswordUse,
     tx: TxRunner) {
 
   import UserService._
@@ -71,9 +73,9 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     *  - an account has it that may take the role ([[User.mayTakeAccessRole]], or a role without
     *    access): it joins, its password stays, and gets the contest's greeting if it sends one
     *    and `sendInvitation` (not for a role without access, nor "No role") ([[JoinedContest]]);
-    *    for an access role, an account with an email but no usable password and no Google or
-    *    Wikimedia identity joins too, and an invitation only lets its owner set a password
-    *    (`JoinedContest`'s `invitation`); with an identity it needs none, and gets the greeting;
+    *    for an access role, an account with an email but no password it may use ([[PasswordUse.usable]], the
+    *    contest joined counted) and no Google or Wikimedia identity joins too, and an invitation only lets its
+    *    owner in (`JoinedContest`'s `invitation`); with an identity it needs none, and gets the greeting;
     *  - an unverified account with a password has the email: its owner gets an invitation (not
     *    mailed unless `sendInvitation`: it waits on the users page, to be sent or shared), and
     *    the account joins once they accept it, with a new password (O2: whoever registered an
@@ -361,31 +363,33 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
                 if (added && vouched && !locked.mayTakeAccessRole)
                   accountLogger.info(s"account_joined_unverified via=add_from_contest accountId=${locked.getId} " +
                     s"byAccountId=${creator.getId} contestId=$cId sourceContestId=${fromSource.getOrElse(0L)} role=$role")
-                // without a usable password: whether it signs in with Google or Wikimedia (a linked
+                // a password it may use, asked once the membership is written: the contest joined counts
+                val password = passwords.usable(locked)
+                // without one: whether it signs in with Google or Wikimedia (a linked
                 // identity of a provider offered on the add's host, read under the row lock that an
                 // unlinking acceptance takes too)
-                val provider = added && !locked.hasUsablePassword &&
+                val provider = added && !password &&
                   UserIdentityJdbc.findByUser(locked.getId).exists(i => offered.contains(i.provider))
-                (added, locked, provider)
+                (added, locked, password, provider)
               })
             })
           catch { case _: InJoinRefused => Left(()) }
           joinedTx.fold[Option[Added]](_ => Some(InJoin(account)),
             joined =>
               joined.map {
-                case Some((added, locked, provider)) =>
+                case Some((added, locked, usable, provider)) =>
                   // the member and whether this creator may invite it in one read, after the join's
                   // transaction has committed
                   val (member, refused) = tx.read { implicit s =>
                     val member = User.findInContest(account.getId, cId).getOrElse(account)
                     (member, invitationRefused(creator, member))
                   }
-                  // no password, or a retired legacy one (P8), and no Google or Wikimedia sign-in: only
-                  // an invitation lets its owner in
-                  val needsPassword = added && access && byEmail && !locked.hasUsablePassword && !provider &&
+                  // no password, a retired legacy one (P8) or one switched off, and no Google or Wikimedia
+                  // sign-in: only an invitation lets its owner in
+                  val needsInvitation = added && access && byEmail && !usable && !provider &&
                     !locked.isRoot && locked.emailLo.nonEmpty
-                  if (needsPassword)
-                    // it joined: the role is given now; the invitation only sets a password (none mailed
+                  if (needsInvitation)
+                    // it joined: the role is given now; the invitation only lets it in (none mailed
                     // unless asked: the member's row offers to send it, or a link to share)
                     JoinedContest(member,
                       if (refused) Mail.NotPossible
@@ -431,11 +435,18 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   /** The sign-in providers offered on the add's host (the request's, else `wlxjury.host`'s):
     * [[services.oauth.OAuthSettings.providersFor]].
     */
-  private def offeredProviders(implicit linkHost: LinkHost): Set[String] = {
-    val host = linkHost.host.orElse(Try(
-      new URI(configuration.get[String]("wlxjury.host")).getAuthority).toOption.flatMap(Option(_)))
-    host.fold(Set.empty[String])(h => oauthSettings.providersFor(h).toSet)
-  }
+  private def offeredProviders(implicit linkHost: LinkHost): Set[String] =
+    linkHost.host.orElse(authority(configuration.get[String]("wlxjury.host")))
+      .fold(Set.empty[String])(h => oauthSettings.providersFor(h).toSet)
+
+  private def authority(url: => String): Option[String] =
+    Try(new URI(url).getAuthority).toOption.flatMap(Option(_))
+
+  /** [[UserService.linkWording]] of a link of the account now: the providers are those of the host the link
+    * points at ([[linkUrl]]), where its page is opened.
+    */
+  def linkWordingOf(account: User)(implicit session: DBSession, linkHost: LinkHost): LinkWording =
+    linkWording(account, passwords, authority(linkUrl("/")).fold(Seq.empty[String])(oauthSettings.providersFor))
 
   private lazy val oauthSettings = new OAuthSettings(configuration)
 
@@ -555,7 +566,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     // acceptance. No caller holds that row in another open transaction while it calls this
     // (addToContest's join commits first), or this would wait on it until
     // innodb_lock_wait_timeout; keep it so.
-    val (tokenId, token, changeId) = tx.localTx { implicit session =>
+    val (tokenId, token, changeId, wording) = tx.localTx { implicit session =>
       // a deleted (retired, A-4) account is never invited: retired after the caller read it (an
       // add's join committed first, then this), refused with nothing written
       val locked = User.lockRow(account.getId).filter(_.deletedAt.isEmpty).getOrElse(throw new AccountNotFound)
@@ -571,14 +582,15 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
         contestId, role, creator.id, unsent = !mail, logCreated = false)
       val changeId = AccountChangeLog.record(creator, account.getId, contestId, AccountChangeJdbc.Invitation,
         newValue = role, mailSent = if (mail) None else Some(false), comment = comment)
-      (tokenId, token, changeId)
+      // once the invitation is there: it counts for the account's password as its link's page will find it
+      (tokenId, token, changeId, Option.when(mail)(linkWordingOf(account)))
     }
     // logged once it is committed: a rolled back link is never in the log
     AccountTokenService.logCreated(tokenId, account.getId, AccountTokenJdbc.Invitation, contestId, role, creator.id,
       unsent = !mail)
-    val sent = mail && {
+    val sent = wording.exists { wording =>
       val link = linkUrl(routes.LoginController.invitation(token).url)
-      val (subject, body) = invitationText(creator, account, contestOpt, link)
+      val (subject, body) = invitationText(creator, account, contestOpt, link, wording)
       mailLink(from.getOrElse(creator), account, subject, body, AccountTokenJdbc.Invitation, tokenId)
     }
     // once the mail is out (a working link) the invitation stands: a flag that can't be written
@@ -635,21 +647,35 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
 
   /** Root's "reset password" (P7): mails the account a link that sets a new password; the old
     * one works until the link is used, and nobody but the email's owner sees the new one.
-    * Whether the mail went out.
+    * Whether the mail went out; refused, nothing written or sent, for an account that may use no password
+    * ([[ShareLinkService.PasswordsOff]]).
     */
   def sendPasswordLink(root: User, account: User)(implicit messages: Messages, linkHost: LinkHost = LinkHost.None)
-      : Boolean = {
+      : Either[ShareLinkService.Refusal, Boolean] = {
     require(account.emailLo.nonEmpty, "a password link needs an email")
-    tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.PasswordReset)))
-    val (tokenId, token) = tx.autoCommit(implicit s =>
-      AccountTokenService.create(account.getId, AccountTokenJdbc.PasswordReset, account.emailLo, createdBy = root.id))
-    val link = linkUrl(routes.LoginController.invitation(token).url)
-    val days = AccountTokenService.PasswordResetValidSeconds / 86400
-    val sent = mailLink(root, account, messages("password.link.subject"), messages("password.link.body", link, days),
-      AccountTokenJdbc.PasswordReset, tokenId)
-    tx.autoCommit(implicit s =>
-      AccountChangeLog.record(root, account.getId, None, AccountChangeJdbc.PasswordLink, mailSent = Some(sent)))
-    sent
+    val made = tx.localTx { implicit s =>
+      // the account's row, then its links' (secure-coding §14's order)
+      User.lockRow(account.getId)
+      Option.when(passwords.allowed(account.getId)) {
+        AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.PasswordReset))
+        AccountTokenService.create(account.getId, AccountTokenJdbc.PasswordReset, account.emailLo, createdBy = root.id,
+          logCreated = false)
+      }
+    }
+    made.fold[Either[ShareLinkService.Refusal, Boolean]] {
+      accountLogger.info(s"password_link_refused reason=${ShareLinkService.PasswordsOff.reason} " +
+        s"accountId=${account.getId} byAccountId=${root.getId}")
+      Left(ShareLinkService.PasswordsOff)
+    } { case (tokenId, token) =>
+      AccountTokenService.logCreated(tokenId, account.getId, AccountTokenJdbc.PasswordReset, None, None, root.id)
+      val link = linkUrl(routes.LoginController.invitation(token).url)
+      val days = AccountTokenService.PasswordResetValidSeconds / 86400
+      val sent = mailLink(root, account, messages("password.link.subject"), messages("password.link.body", link, days),
+        AccountTokenJdbc.PasswordReset, tokenId)
+      tx.autoCommit(implicit s =>
+        AccountChangeLog.record(root, account.getId, None, AccountChangeJdbc.PasswordLink, mailSent = Some(sent)))
+      Right(sent)
+    }
   }
 
   /** Mails the account's verified address a short, single-use link that proves its holder is the
@@ -831,25 +857,26 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
 
   /** The invitation's subject and text: the contest's greeting, if it uses one, with a fixed
     * text in place of `{{Password}}` and the link in a paragraph of the app's own after it; else
-    * a standard text.
+    * a standard text. Each as `wording` says the link is used.
     */
-  private def invitationText(creator: User, recipient: User, contestOpt: Option[ContestJury], link: String)(implicit
-      messages: Messages
-  ): (String, String) = {
+  private def invitationText(creator: User, recipient: User, contestOpt: Option[ContestJury], link: String,
+      wording: LinkWording)(implicit messages: Messages): (String, String) = {
     val days = AccountTokenService.InvitationValidSeconds / 86400
     contestOpt match {
-      case Some(contest) if contest.greeting.use =>
+      // the tool's own greeting names a login and a password: not for an account that may use none, which gets the
+      // standard text; an admin's own text is sent as written
+      case Some(contest) if contest.greeting.use && (wording.password || contest.greeting.text.nonEmpty) =>
         // the link only in the app's own paragraph, never inside the admin's text (M2):
         // {{Password}} there says where the password comes from
         val template = getGreeting(contest).text.getOrElse("")
         val filled = fillGreeting(template, contest, creator,
-          recipient.copy(password = Some(messages("invitation.password.placeholder"))))
-        (messages("welcome.subject", contest.name), filled + "\n\n" + messages("invitation.link", link, days))
+          recipient.copy(password = Some(wording.text("invitation.password.placeholder"))))
+        (messages("welcome.subject", contest.name), filled + "\n\n" + wording.text("invitation.link", link, days))
       case Some(contest) =>
         (messages("invitation.subject", contest.name),
-          messages("invitation.body", contest.name, creator.fullname, link, days))
+          wording.text("invitation.body", contest.name, creator.fullname, link, days))
       case None =>
-        (messages("invitation.subject.tool"), messages("invitation.body.tool", link, days, creator.fullname))
+        (messages("invitation.subject.tool"), wording.text("invitation.body.tool", link, days, creator.fullname))
     }
   }
 
@@ -953,6 +980,34 @@ object LinkHost {
 
 object UserService {
 
+  /** How the texts about a link say it is used ([[linkWording]]): the person sets a password, signs in with one of
+    * `providers`, or either. Each text has a message key for each, the providers' names its last argument.
+    */
+  final case class LinkWording(password: Boolean, providers: Seq[String]) {
+
+    /** The message key of `base` in this wording. */
+    def key(base: String): String =
+      if (!password) s"$base.provider" else if (providers.nonEmpty) s"$base.or.provider" else base
+
+    def text(base: String, args: Any*)(implicit messages: Messages): String =
+      messages(key(base), args :+ providerNames(providers): _*)
+  }
+
+  /** The wording for a link of the account on a host that offers `providers`: a password only where the account
+    * may use one now. Where it may not and the host offers none, every provider is named: the text never asks for a
+    * password that would be refused.
+    */
+  def linkWording(account: User, passwords: PasswordUse, providers: Seq[String])(implicit
+      session: DBSession): LinkWording = {
+    val password = passwords.allowed(account.getId)
+    LinkWording(password, if (password || providers.nonEmpty) providers else OAuthProviders.All)
+  }
+
+  /** "Google or Wikimedia": the providers' names in a text, by name. */
+  def providerNames(providers: Seq[String])(implicit messages: Messages): String =
+    providers.sorted.map(p => messages(s"oauth.provider.$p"))
+      .reduceOption((a, b) => messages("oauth.provider.or", a, b)).getOrElse("")
+
   /** What [[UserService.addToContest]] did. */
   sealed trait Added { def user: User }
 
@@ -983,7 +1038,7 @@ object UserService {
 
   /** Joined the contest with the role. `invitation`: [[Mail.NotNeeded]] where its owner signs in
     * as before (a password, Google or Wikimedia, or no email to sign in with); otherwise the
-    * account has no usable password, and the invitation only lets its owner set one (mailed,
+    * account has no password it may use, and the invitation only lets its owner in (mailed,
     * failed, not asked for, or not possible from this creator): the role is given already.
     */
   case class JoinedContest(user: User, invitation: Mail = Mail.NotNeeded) extends Added

@@ -2,6 +2,7 @@ package controllers
 package account.signin
 
 import ch.qos.logback.classic.Level
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.jsoup.Jsoup
@@ -322,7 +323,8 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
       val root = verifiedRoot()
       DB.localTx(implicit s => handOver(root))
       def share(actor: User) =
-        ShareLinkService.create(actor, root.getId, AccountTokenJdbc.PasswordReset, None, wikimediaSignIn = false)
+        ShareLinkService.create(actor, root.getId, AccountTokenJdbc.PasswordReset, None, wikimediaSignIn = false,
+          passwords = PasswordUse.On)
 
       (share(root) must beLeft(ShareLinkService.OwnAccount: ShareLinkService.Refusal)) and
         (AccountTokenJdbc.findByUser(root.getId) must beEmpty) and (share(stored(root)) must beRight)

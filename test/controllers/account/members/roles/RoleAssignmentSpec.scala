@@ -39,7 +39,8 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
 
   private def mailer = mock[SMTPOrWikiMail]
 
-  private def userService(implicit app: Application) = new UserService(mailer, app.configuration, tx = PoolTxRunner)
+  private def userService(implicit app: Application) =
+    new UserService(mailer, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner)
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
@@ -495,7 +496,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
         val newEmail = Unique.email("new")
         val ac = adminContest(unusablePassword = true)
         val (admin, cid) = (ac.admin, ac.contest.getId)
-        val failing = new UserService(mailer, app.configuration, tx = PoolTxRunner) {
+        val failing = new UserService(mailer, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
           override def createNewUser(user: User, formUser: User, sendInvitation: Boolean)(
               implicit messages: Messages,
               linkHost: LinkHost) =

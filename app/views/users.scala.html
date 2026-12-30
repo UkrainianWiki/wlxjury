@@ -11,6 +11,7 @@
         shareable: Set[Long] = Set.empty,
         passwordShareable: Set[Long] = Set.empty,
         signInWithWikimedia: Set[Long] = Set.empty,
+        passwordOff: Set[Long] = Set.empty,
         usersBar: Option[controllers.UsersFilterBar] = None,
         commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
         seriesAdmins: Seq[String] = Nil,
@@ -157,8 +158,10 @@
                                 @user.email
                                 @* unverified: the account's owner has not proven the address; an access role for it
                                    waits for an invitation to be accepted *@
-                                @* a legacy password retired after its grace period (P8): an invitation sets a new one *@
-                                @if(user.email.nonEmpty && (!user.emailVerified || user.passwordRetired)) {
+                                @* a legacy password retired after its grace period (P8): an invitation sets a new one;
+                                   one switched off (`passwordOff`, PasswordUse): an invitation is accepted with
+                                   Google or Wikimedia *@
+                                @if(user.email.nonEmpty && (!user.emailVerified || user.passwordRetired || passwordOff.contains(user.getId))) {
                                     @if(!user.emailVerified) {
                                         <span class="badge text-bg-warning email-unverified" title="@Messages("email.unverified.hint")">@Messages("unverified")</span>
                                     }

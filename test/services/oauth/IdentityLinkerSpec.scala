@@ -1,6 +1,6 @@
 package services.oauth
 
-import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.{AccountTokenService, PasswordHasher}
@@ -42,7 +42,7 @@ class IdentityLinkerSpec extends ScopedDbSpec {
   /** The account handed over: a mailed password link of it accepted with a password. */
   private def handOver(u: User): Unit = {
     val (_, token) = TestData.createLink(u.getId, AccountTokenJdbc.PasswordReset, u.emailLo)
-    AccountTokenService.acceptPasswordLink(token, "new-holders-hash") must beRight
+    AccountTokenService.acceptPasswordLink(token, "new-holders-hash", passwords = PasswordUse.On) must beRight
     ()
   }
 
@@ -107,7 +107,7 @@ class IdentityLinkerSpec extends ScopedDbSpec {
       )
       val accounts = expected.map { case (_, (u, _)) => User.findById(u.getId).get }
 
-      val signedIn = IdentityLinker.signInWithWikimedia(accounts)
+      val signedIn = IdentityLinker.signInWithWikimedia(accounts, PasswordUse.On)
 
       forall(expected) { case (what, (u, signsIn)) =>
         // the wiki account's user: with the subject linked before, if it was their own identity

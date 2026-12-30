@@ -8,6 +8,7 @@
         mayShareLink: Boolean = false,
         signsInWithWikimedia: Option[String] = None,
         maySetPassword: Boolean = false,
+        passwordOff: Boolean = false,
         notice: Option[String] = None,
         changes: Seq[services.AccountChangeLog.Row] = Nil,
         returnTo: Option[String] = None,
@@ -285,7 +286,8 @@
 
                     @* one's own password: a new one, and the current one for it or for a new email (N2).
                        Another account's: "Set password" where a link to share would be allowed
-                       (maySetPassword, UserController.setPasswordRefusal); blank changes nothing *@
+                       (maySetPassword, UserController.setPasswordRefusal); blank changes nothing. Said instead, and
+                       root's reset left out, where the account may use none (passwordOff) *@
                     @if(ownProfile) {
                         <div class="mb-3">
                             <label for="currentPassword" class="form-label">@Messages("current.password")</label>
@@ -313,6 +315,9 @@
                             }
                         </div>
                         }
+                        @if(passwordOff) {
+                            <p class="form-text" id="passwords-off">@Messages("password.switched.off")</p>
+                        }
                         @if(user.hasRole(User.ROOT_ROLE) && !editUserForm("id").value.contains("0")) {
                             @flash.get("password-reset").map { msg =>
                                 <div class="alert alert-success" role="status">@msg</div>
@@ -324,7 +329,7 @@
 
                             @* the reset and end-sessions forms are after this one (forms do not nest): the form
                                attribute submits them *@
-                            <p><button type="submit" form="reset-password" class="btn btn-outline-secondary">@Messages("reset.password")</button>
+                            <p>@if(!passwordOff) {<button type="submit" form="reset-password" class="btn btn-outline-secondary">@Messages("reset.password")</button>}
                                <button type="submit" form="end-sessions" class="btn btn-outline-danger">@Messages("sessions.end")</button></p>
                         }
                     }

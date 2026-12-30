@@ -524,14 +524,15 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         val (admin, contestId) = (ac.admin, ac.contest.getId)
         val gone = person("Gone", Unique.email("gone", "example.org"), None, password = None)
         // the join committed, then the account was retired before its invitation (A-4)
-        val retiring = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
-          override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
-              role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
-              fromSource: Option[Long])(
-              implicit messages: Messages, linkHost: LinkHost): UserService.SearchAdded =
-            UserService.SearchAdded(UserService.JoinedContest(User.findById(accountId).get, UserService.Mail.Retired),
-              UserService.SearchNotice.NotNeeded)
-        }
+        val retiring =
+          new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
+            override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
+                role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
+                fromSource: Option[Long])(
+                implicit messages: Messages, linkHost: LinkHost): UserService.SearchAdded =
+              UserService.SearchAdded(UserService.JoinedContest(User.findById(accountId).get, UserService.Mail.Retired),
+                UserService.SearchNotice.NotNeeded)
+          }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], retiring,
           app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val r = call(controller.addExistingAccount(Some(contestId)),

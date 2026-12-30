@@ -33,7 +33,7 @@ class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
     User.findAllBy(sqls"LOWER(${User.u.email}) REGEXP ${s"\\Q${email.takeWhile(_ != '@').toLowerCase}\\E([^0-9]|$$)"}")
 
   private def userService(mail: SMTPOrWikiMail)(implicit app: Application) =
-    new UserService(mail, app.configuration, tx = PoolTxRunner)
+    new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner)
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mailer),

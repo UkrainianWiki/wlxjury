@@ -1,5 +1,6 @@
 package controllers
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
@@ -425,7 +426,7 @@ class CoiAuthorizationSpec extends ScopedAppDbSpec with Mockito {
         val t = Unique.tag() // wiki accounts no other example imports
         val mail = mock[SMTPOrWikiMail]
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mail, app.configuration, tx = PoolTxRunner),
+          new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner),
           app.injector.instanceOf[BlockingExecutionContext],
           passwords = PasswordUse.On, tx = PoolTxRunner)
 
@@ -451,7 +452,7 @@ class CoiAuthorizationSpec extends ScopedAppDbSpec with Mockito {
         val admin = member(Unique.email("admin"), "admin", contestId)
         val someone = Unique.wikiName("Someone")
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
+          new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner),
           app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")

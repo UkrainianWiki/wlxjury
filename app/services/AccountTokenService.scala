@@ -5,6 +5,7 @@ import db.scalikejdbc.{
   AccountToken,
   AccountTokenJdbc,
   ApiTokenJdbc,
+  PasswordUse,
   PoolTxRunner,
   QuietSession,
   User,
@@ -116,6 +117,9 @@ object AccountTokenService {
   /** The account is in an account join (J-2): no link of it is accepted meanwhile (no role it would give). */
   case object InJoin extends Refusal("account_in_join")
 
+  /** The account may use no password ([[db.scalikejdbc.PasswordUse]]): the link, unused, still takes a provider. */
+  case object PasswordsOff extends Refusal("passwords_off")
+
   private def refused(refusal: Refusal, token: Option[AccountToken]): Left[Refusal, Nothing] = {
     val line =
       s"account_token_refused reason=${refusal.reason}" + token.fold("")(t => s" tokenId=${t.id} accountId=${t.userId}")
@@ -174,9 +178,10 @@ object AccountTokenService {
     * the password becomes `passwordHash` (the old one stops working), and what accepting a link
     * proves follows ([[proveEmail]]; a shared link proves no email), and the account change log
     * gets its "Password set" entry, by the account itself ([[AccountChangeLog.linkUsed]]). The
-    * account, as stored now.
+    * account, as stored now. [[PasswordsOff]], nothing changed and the link still live, if the account may use no
+    * password (`passwords`): asked under the locks, before the link is used, so that an invitation counts itself.
     */
-  def acceptPasswordLink(token: String, passwordHash: String, wikimediaSignIn: Boolean = false)
+  def acceptPasswordLink(token: String, passwordHash: String, passwords: PasswordUse, wikimediaSignIn: Boolean = false)
       : Either[Refusal, (AccountToken, User)] =
     if (!Format.matches(token)) Left(Malformed)
     else {
@@ -195,7 +200,8 @@ object AccountTokenService {
           case Some(t) if !AccountTokenJdbc.SetsPassword.contains(t.purpose) => refused(WrongPurpose, Some(t))
           case Some(t)                                                       =>
             checked(t, wikimediaSignIn).flatMap { case (link, user) =>
-              proveEmail(link, user, NewPassword(passwordHash, quiet), emailProven = !link.shared)
+              if (!passwords.allowed(user.getId)) refused(PasswordsOff, Some(link))
+              else proveEmail(link, user, NewPassword(passwordHash, quiet), emailProven = !link.shared)
                 .fold(refused(_, Some(link)), { case (proven, line) => Right((link, proven, line)) })
             }
         }
@@ -450,14 +456,15 @@ object AccountTokenService {
     * and the rule checked again inside; the log line after the commit. The account as stored now.
     */
   def setPasswordByAdmin(actor: User, accountId: Long, contestId: Option[Long], passwordHash: String,
-      wikimediaSignIn: Boolean, comment: Option[String] = None,
+      wikimediaSignIn: Boolean, passwords: PasswordUse, comment: Option[String] = None,
       logContest: Option[Long] = None): Either[ShareLinkService.Refusal, User] = {
     val result = PoolTxRunner.quiet.localTx { quiet =>
       implicit val session: DBSession = quiet.session
       User.lockRow(accountId).toRight(ShareLinkService.NotInContest).flatMap { account =>
         // an account an account join holds (J-2): its pending invitations would give roles meanwhile
         (if (AccountJoinJdbc.joining(Seq(accountId)).nonEmpty) Some(ShareLinkService.InJoin)
-         else ShareLinkService.mayCreate(actor, account, AccountTokenJdbc.PasswordReset, contestId, wikimediaSignIn))
+         else ShareLinkService.mayCreate(actor, account, AccountTokenJdbc.PasswordReset, contestId, wikimediaSignIn,
+           passwords))
           .toLeft(())
           .map { _ =>
             // the invitations a shared link sent to the account's address would find

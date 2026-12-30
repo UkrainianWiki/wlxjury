@@ -956,15 +956,16 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         implicit val mat: Materializer = app.materializer
         val ac = adminContest()
         val (contestId, admin) = (ac.contest.getId, ac.admin)
-        val failing = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
-          override protected def mailInBackground(send: => Unit): Unit = send
-          override def addToContest(creator: User, formUser: User, contestOpt: Option[ContestJury],
-              sendInvitation: Boolean)(
-              implicit messages: Messages, linkHost: LinkHost): UserService.Added =
-            if (formUser.email == brokenEmail)
-              throw new SQLException(s"Duplicate entry '$brokenEmail' for key 'email'")
-            else super.addToContest(creator, formUser, contestOpt, sendInvitation)
-        }
+        val failing =
+          new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
+            override protected def mailInBackground(send: => Unit): Unit = send
+            override def addToContest(creator: User, formUser: User, contestOpt: Option[ContestJury],
+                sendInvitation: Boolean)(
+                implicit messages: Messages, linkHost: LinkHost): UserService.Added =
+              if (formUser.email == brokenEmail)
+                throw new SQLException(s"Duplicate entry '$brokenEmail' for key 'email'")
+              else super.addToContest(creator, formUser, contestOpt, sendInvitation)
+          }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
           app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val (result, entries) = accountLogWithThrowables(LogCapture.everyThread) {

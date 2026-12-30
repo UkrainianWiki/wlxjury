@@ -1,6 +1,7 @@
 package controllers
 package account.duplicates
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import org.intracer.wmua.ScreenProfile
 import org.jsoup.Jsoup
@@ -703,11 +704,12 @@ class AccountJoinSpec extends ScopedAppDbSpec with AccountTestSupport with Accou
         contentAsString(edit) must contain("is being joined with another account")
         UserContestJdbc.find(k.getId, contestId).map(_.role) === Some("jury")
         // an invitation's acceptance
-        AccountTokenService.acceptPasswordLink(token, hash("new-pass")) ===
+        AccountTokenService.acceptPasswordLink(token, hash("new-pass"), passwords = PasswordUse.On) ===
           Left(AccountTokenService.InJoin)
         UserContestJdbc.find(j.getId, otherId) must beNone
         // a password set by root
-        AccountTokenService.setPasswordByAdmin(root, k.getId, Some(contestId), hash("x"), wikimediaSignIn = false) ===
+        AccountTokenService.setPasswordByAdmin(root, k.getId, Some(contestId), hash("x"), wikimediaSignIn = false,
+          passwords = PasswordUse.On) ===
           Left(ShareLinkService.InJoin)
         // an API token
         ApiTokenService.createOnce(stored(k), "t", None, "nonce-1") ===

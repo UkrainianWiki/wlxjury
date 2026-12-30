@@ -95,16 +95,18 @@ class UserController @Inject() (cc: ControllerComponents,
               .flatMap(id => User.findById(id).map(id -> _))
             // a link to share only where this admin may create one (checked again on the POST), in a
             // few queries for the whole list
+            // the members with a password they may use: one switched off needs an invitation, as none does
+            val usable = passwords.usableAmong(members.values)
             val candidates =
-              (members.values.filter(u => !u.isRoot && !(u.emailVerified && u.hasUsablePassword)).map(_.getId) ++
+              (members.values.filter(u => !u.isRoot && !(u.emailVerified && usable(u.getId))).map(_.getId) ++
                 invitations.filter(_.live).map(_.userId)).toSeq.distinct.flatMap(accounts.get)
             val shareable = ShareLinkService.mayCreateFor(user, candidates, AccountTokenJdbc.Invitation,
-              Some(contestId), oauthSettings.wikimediaConfigured)
+              Some(contestId), oauthSettings.wikimediaConfigured, passwords)
             val passwordLinks = passwordLinksListed(user, contestId, members.keySet, accounts.keySet)
             // a new password link to share on a live one's row, where the edit page offers it
             val passwordShareable = ShareLinkService.mayCreateFor(user,
               passwordLinks.filter(_.live).map(_.userId).distinct.flatMap(accounts.get),
-              AccountTokenJdbc.PasswordReset, Some(contestId), oauthSettings.wikimediaConfigured)
+              AccountTokenJdbc.PasswordReset, Some(contestId), oauthSettings.wikimediaConfigured, passwords)
             // the series grants and their holders' names
             val grants = SeriesAdminJdbc.liveForContest(contestId)
             val names = SeriesAdmins.names(grants.map(_.userId))
@@ -113,13 +115,15 @@ class UserController @Inject() (cc: ControllerComponents,
             val addFromSources = AddFromContest.hasSources(user, contestId)
             // said of them in place of a link to share
             val signInWithWikimedia =
-              if (oauthSettings.wikimediaConfigured) IdentityLinker.signInWithWikimedia(users) else Set.empty[Long]
+              if (oauthSettings.wikimediaConfigured) IdentityLinker.signInWithWikimedia(users, passwords)
+              else Set.empty[Long]
+            val passwordOff = members.values.filter(u => u.hasUsablePassword && !usable(u.getId)).map(_.getId).toSet
             (contest, users, (invitations ++ passwordLinks).sortBy(-_.id), accounts, shareable, passwordShareable,
-              seriesAdmins, addFromSources, signInWithWikimedia)
+              seriesAdmins, addFromSources, signInWithWikimedia, passwordOff)
           }
         }.fold(Redirect(routes.LoginController.index)) { // TODO message
           case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources,
-                signInWithWikimedia) =>
+                signInWithWikimedia, passwordOff) =>
             Ok(
               views.html.users(user,
                 wikiAccountInfo(users),
@@ -130,6 +134,7 @@ class UserController @Inject() (cc: ControllerComponents,
                 shareable = shareable,
                 passwordShareable = passwordShareable,
                 signInWithWikimedia = signInWithWikimedia,
+                passwordOff = passwordOff,
                 commonsLinks = commonsLinks,
                 seriesAdmins = seriesAdmins,
                 addFromSources = addFromSources))
@@ -451,11 +456,11 @@ class UserController @Inject() (cc: ControllerComponents,
           editableUser(user, userId, contestId).map { editedUser =>
             val pageContest = editedUser.contestId.orElse(user.currentContest)
             val refusal = ShareLinkService.mayCreate(user, editedUser, AccountTokenJdbc.PasswordReset, pageContest,
-              oauthSettings.wikimediaConfigured)
+              oauthSettings.wikimediaConfigured, passwords)
             // an account without an email signs in with Wikimedia where it is offered: said instead, if it does
             val wikimedia = editedUser.wikiAccount.filter(_ =>
               refusal.contains(ShareLinkService.SignsInWithWikimedia) &&
-                IdentityLinker.signInWithWikimedia(Seq(editedUser)).nonEmpty)
+                IdentityLinker.signInWithWikimedia(Seq(editedUser), passwords).nonEmpty)
             (editedUser, pageContest, refusal, wikimedia, passwordLinksShown(user, userId),
               changesShown(user, userId, pageContest))
           }
@@ -465,6 +470,7 @@ class UserController @Inject() (cc: ControllerComponents,
             Ok(views.html.editUser(user, editUserForm.fill(editedUser), pageContest,
               passwordLinks = links, mayShareLink = refusal.isEmpty,
               signsInWithWikimedia = wikimedia, maySetPassword = refusal.isEmpty,
+              passwordOff = refusal.contains(ShareLinkService.PasswordsOff),
               changes = changes,
               removeFrom = editedUser.contestId.filter(_ => editedUser.contestRole.nonEmpty)))
         }
@@ -483,7 +489,7 @@ class UserController @Inject() (cc: ControllerComponents,
   private def setPasswordRefusal(user: User, editedUser: User)(implicit
       session: DBSession): Option[ShareLinkService.Refusal] =
     ShareLinkService.mayCreate(user, editedUser, AccountTokenJdbc.PasswordReset, pageContestOf(user, editedUser),
-      oauthSettings.wikimediaConfigured)
+      oauthSettings.wikimediaConfigured, passwords)
 
   /** The account's latest links that set the password, with their status, for its edit page:
     * root sees them all; an admin, password links and invitations into contests they are an
@@ -924,6 +930,8 @@ class UserController @Inject() (cc: ControllerComponents,
           notice)
       case ShareLinkService.SignsInWithWikimedia | ShareLinkService.NoLogin =>
         refused(None, "password.set.no.login", maySetPassword = false, notice)
+      case ShareLinkService.PasswordsOff =>
+        refused(None, "password.switched.off", maySetPassword = false, notice)
       case ShareLinkService.InJoin => refused(None, "account.join.in.progress", maySetPassword = false, notice)
       case _                       => refused(None, "password.others.not.allowed", maySetPassword = false, notice)
     }
@@ -968,7 +976,7 @@ class UserController @Inject() (cc: ControllerComponents,
       // L2: root only for an account whose holder proved its email (an invitation, a password link), or
       // its wiki account if it has no email, or that nobody has ever signed in to ([[User.rootUnproven]]);
       // checked again as root is written ([[User.setRootLocked]])
-      refused(Some("root"), "root.needs.verified.email")
+      refused(Some("root"), UserController.rootUnprovenKey(editedUser))
     } else if (emailTaken) {
       refused(Some("email"), "error.email.already.exist")
     } else if (roleNeedsInvitation && (editedUser.emailLo.isEmpty || editedUser.isRoot)) {
@@ -1007,7 +1015,8 @@ class UserController @Inject() (cc: ControllerComponents,
               emailWas = Some(stored)))
           case Left(key) =>
             rolesLogger.warn(s"refused a root change accountId=${user.getId} targetId=$userId reason=$key")
-            Some(refused(Some("root"), key))
+            Some(refused(Some("root"),
+              if (key == "root.needs.verified.email") UserController.rootUnprovenKey(editedUser) else key))
           case Right(changed) =>
             if (changed) rolesLogger.info(s"root_changed accountId=$userId root=$root byAccountId=${user.getId}")
             None
@@ -1031,7 +1040,7 @@ class UserController @Inject() (cc: ControllerComponents,
           // account's row lock; refused meanwhile, the password stays and the refusal is shown
           val setPassword = (othersSaved: Boolean) =>
             AccountTokenService.setPasswordByAdmin(user, userId, pageContestOf(user, editedUser), hash,
-              oauthSettings.wikimediaConfigured, extras.comment, logContest = editedUser.contestId).left.map(
+              oauthSettings.wikimediaConfigured, passwords, extras.comment, logContest = editedUser.contestId).left.map(
               passwordRefused(_,
                 Option.when(othersSaved)(Messages("password.set.others.saved"))))
               .map(_ => ())
@@ -1220,11 +1229,11 @@ class UserController @Inject() (cc: ControllerComponents,
 
     // the account as it is now, for the mails and an invitation, and whether this editor may invite
     // it: read after the save's transactions have committed
-    val (updated, invitationRefused, protectedTarget) = tx.read { implicit s =>
+    val (updated, usablePassword, invitationRefused, protectedTarget) = tx.read { implicit s =>
       val updated = User.findById(userId).map(u =>
         editedUser.copy(email = u.email, emailVerifiedAt = u.emailVerifiedAt,
           password = u.password)).getOrElse(editedUser)
-      (updated, userService.invitationRefused(user, updated), User.isProtectedTarget(updated))
+      (updated, passwords.usable(updated), userService.invitationRefused(user, updated), User.isProtectedTarget(updated))
     }
     for (change <- emailChange if change.changed) {
       Logger("security.account").info(
@@ -1233,7 +1242,7 @@ class UserController @Inject() (cc: ControllerComponents,
           s" formerNotified=${change.notifyFormer} identitiesUnlinked=${change.unlinked} sessionsEnded=true")
       notices += Messages("email.changed.by.admin.done",
         if (updated.emailLo.isEmpty) Messages("email.none") else updated.emailLo)
-      if (updated.hasUsablePassword) notices += Messages("email.changed.by.admin.password")
+      if (usablePassword) notices += Messages("email.changed.by.admin.password")
       // the former, verified address hears of it (the maintainer's decision): whatever the checkbox
       if (change.notifyFormer) {
         userService.notifyEmailChangedByAdmin(updated, change.oldEmail, user)
@@ -1244,12 +1253,13 @@ class UserController @Inject() (cc: ControllerComponents,
     // an invitation, mailed only if asked for ("Send an invitation email"): one that gives a role
     // the account can't take directly (O2, kept unsent otherwise, to send or share from the users
     // page), else one to sign in with, for a member with an access role who has no password
-    // to use (or an unverified address)
+    // to use, one switched off included (or an unverified address)
     val invitable = !own && updated.emailLo.nonEmpty && !updated.isRoot &&
       (user.hasRole(User.ROOT_ROLE) || !protectedTarget) && updated.contestRole.exists(
         User.ACCESS_ROLES.contains) &&
-      !(updated.emailVerified && updated.hasUsablePassword) && !invitationRefused
-    def outcome(sent: Boolean, key: String = "invitation.sent") = Messages(if (sent) key else "invitation.not.sent")
+      !(updated.emailVerified && usablePassword) && !invitationRefused
+    def outcome(sent: Boolean, text: => String = Messages("invitation.sent")) =
+      if (sent) text else Messages("invitation.not.sent")
     // the account retired (A-4) after this save committed: no invitation, said rather than a 404
     def unlessRetired(notice: => String): String =
       try notice
@@ -1268,9 +1278,9 @@ class UserController @Inject() (cc: ControllerComponents,
       case None if extras.sendInvitation && !own =>
         notices += (if (invitable)
                       unlessRetired(outcome(userService.invite(user, updated, contest, None, comment = comment),
-                        "invitation.sent.role.given"))
+                        tx.read(implicit s => userService.linkWordingOf(updated)).text("invitation.sent.role.given")))
                     else Messages("invitation.not.possible"))
-      case None if emailChange.exists(_.changed) && invitable && !updated.hasUsablePassword =>
+      case None if emailChange.exists(_.changed) && invitable && !usablePassword =>
         notices += Messages("invitation.not.mailed")
       case None =>
     }
@@ -1693,9 +1703,11 @@ class UserController @Inject() (cc: ControllerComponents,
         // sign-in methods, and root can try again.
         val (message, version) =
           if (found.emailLo.isEmpty) ("password.link.no.email", None)
-          else if (userService.sendPasswordLink(user, found))
-            ("password.link.sent", unlinkIdentities(user, id))
-          else ("password.link.not.sent", None)
+          else userService.sendPasswordLink(user, found) match {
+            case Right(true)  => ("password.link.sent", unlinkIdentities(user, id))
+            case Right(false) => ("password.link.not.sent", None)
+            case Left(_)      => ("password.switched.off", None)
+          }
         val result = Redirect(routes.UserController.editUser(id)).flashing("password-reset" -> Messages(message))
         // root's own account: this session keeps the new version, as an own unlink's does
         version.fold(result)(v => result.addingToSession(Secured.AuthVersion -> v.toString))
@@ -1809,8 +1821,9 @@ class UserController @Inject() (cc: ControllerComponents,
     }
 
   /** Sends a member (or a pending invitee) of the contest a new invitation: an admin of that
-    * contest (root too), for an account whose email is unverified; never a root account, nor
-    * one without an email. A person not in the contest, or invited into it, is not found.
+    * contest (root too), for an account whose email is unverified or whose password signs nobody in
+    * ([[PasswordUse.usable]]); never a root account, nor one without an email. A
+    * person not in the contest, or invited into it, is not found.
     */
   def reinvite(id: Long, contestId: Long): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(Some(contestId))) { user => implicit request =>
@@ -1823,12 +1836,13 @@ class UserController @Inject() (cc: ControllerComponents,
         }.filter(_.deletedAt.isEmpty)
         for (account <- inContest; contest <- ContestJuryJdbc.findById(contestId)) yield {
           // a verified account without a password (none set yet) may still need its invitation
-          // nor one with a usable password: a retired legacy one (P8) needs the invitation to set one
+          // nor one with a password it may use: a retired legacy one (P8) needs the invitation to set one, one
+          // switched off to sign in with Google or Wikimedia
           // nor one that would hand an account with a password to an address an admin set, unless
           // this admin may hand it a set-password link ([[UserService.invitationRefused]])
           // a protected account (a series admin, contest series plan §3.3) is invited by root only
           val notPossible = account.isRoot || !user.hasRole(User.ROOT_ROLE) && User.isProtectedTarget(account) ||
-            account.emailVerified && account.hasUsablePassword || account.emailLo.isEmpty ||
+            account.emailVerified && passwords.usable(account) || account.emailLo.isEmpty ||
             userService.invitationRefused(user, account)
           (account, contest, notPossible)
         }
@@ -1868,19 +1882,22 @@ class UserController @Inject() (cc: ControllerComponents,
   private def shareLink(user: User, id: Long, purpose: String, contestId: Option[Long])(implicit
       request: Request[AnyContent]
   ): Result =
-    ShareLinkService.create(user, id, purpose, contestId, oauthSettings.wikimediaConfigured) match {
+    ShareLinkService.create(user, id, purpose, contestId, oauthSettings.wikimediaConfigured, passwords) match {
       case Right((link, token, account)) =>
         val back =
           if (purpose == AccountTokenJdbc.Invitation) routes.UserController.users(contestId).url
           else routes.UserController.editUser(id, contestId).url
+        val wording = tx.read(implicit s => userService.linkWordingOf(account))
         // the link in this response only: never cached, never sent on as a referrer
-        Ok(views.html.shareLink(user, account, userService.invitationUrl(token), link, back, contestId))
+        Ok(views.html.shareLink(user, account, userService.invitationUrl(token), link, wording, back, contestId))
           .withHeaders(CACHE_CONTROL -> "no-store", "Referrer-Policy" -> "no-referrer")
       case Left(refused) if refused.forbidden =>
         onUnAuthorized(user, request,
           Secured.Denial(contestId, Some(s"account:$id"), Set(User.ADMIN_ROLE), Some(refused.reason)))
       case Left(ShareLinkService.NotNeeded) =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "invitation.not.possible"))
+      case Left(ShareLinkService.PasswordsOff) =>
+        BadRequest(views.html.errorPage(Some(user), "error.title", "password.switched.off"))
       case Left(ShareLinkService.NoLogin) =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "share.link.no.login"))
       case Left(ShareLinkService.SignsInWithWikimedia) =>
@@ -1890,6 +1907,12 @@ class UserController @Inject() (cc: ControllerComponents,
 }
 
 object UserController {
+
+  /** Why root isn't given to `account` ([[User.rootUnproven]]), and what to do first: without an email there is
+    * nothing to send a link to.
+    */
+  private def rootUnprovenKey(account: User): String =
+    if (account.emailLo.isEmpty) "root.needs.verified.email.no.email" else "root.needs.verified.email"
 
   /** What a save of the edit form changes, from the form and the account as read: plain values. */
   private final case class SaveChanges(own: Boolean, userId: Long, wikiChanged: Boolean,

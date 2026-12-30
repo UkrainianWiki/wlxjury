@@ -324,7 +324,7 @@ class ThemeSwitchSpec extends ScopedAppDbSpec with Mockito {
         implicit val mat: Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
+          new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner),
           app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")

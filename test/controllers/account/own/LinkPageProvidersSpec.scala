@@ -201,7 +201,8 @@ class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth with Sequenti
 
     "say nothing of a refused link, and offer nothing for it" in testDbApp { implicit app =>
       val (_, used) = withLink(Some(newContest()))
-      AccountTokenService.acceptPasswordLink(used, hash("their-password")).isRight must beTrue
+      AccountTokenService.acceptPasswordLink(used, hash("their-password"),
+        passwords = PasswordUse.On).isRight must beTrue
 
       forall(Seq(used, AccountTokenService.generate(), "not-a-token")) { token =>
         val result = open(token)

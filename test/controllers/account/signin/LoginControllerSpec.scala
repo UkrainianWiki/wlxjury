@@ -344,7 +344,8 @@ class LoginControllerSpec extends ScopedAppDbSpec with Results with Mockito with
           val suffix = messages("application.brand.suffix")
           val pages = Seq(
             "sign-in" -> views.html.login(lc.loginForm),
-            "invitation" -> views.html.invitation(lc.setPasswordForm, hadPassword = false, purpose = "invitation"),
+            "invitation" -> views.html.invitation(lc.setPasswordForm, hadPassword = false, purpose = "invitation",
+              passwords = true),
             "setup" -> views.html.setup(lc.setupForm),
             "invalid link" -> views.html.accountLinkInvalid(),
             "email change" -> views.html.emailConfirm(Some("t"), "a@example.org"))

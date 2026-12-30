@@ -355,7 +355,7 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
         TestData.addMembership(juror.getId, otherId, "jury")
         val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(juror.getId))) {
           AccountTokenService.setPasswordByAdmin(actor, juror.getId, Some(contestId), hash("late-password"),
-            wikimediaSignIn = false)
+            wikimediaSignIn = false, passwords = PasswordUse.On)
         }
         result must beLeft(ShareLinkService.OtherContest: ShareLinkService.Refusal)
         lines must contain(s"password_set_by_admin_refused reason=share_link_other_contest accountId=${juror.getId} " +

@@ -1,7 +1,15 @@
 package services.series
 
 import controllers.SeriesController
-import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{
+  AccountChangeJdbc,
+  CoiMembers,
+  ContestJuryJdbc,
+  PasswordUse,
+  SeriesAdminJdbc,
+  User,
+  UserContestJdbc
+}
 import db.scalikejdbc.{AccountTokenJdbc, SeriesGrant}
 import org.intracer.wmua.ContestJury
 import org.specs2.matcher.MatchResult
@@ -466,7 +474,7 @@ class SeriesAdminsSpec extends ScopedDbSpec {
       ContestSeries.retireSeries(sid, r.getId, None) must beRight
       ContestSeries.unretireSeries(sid, r.getId, None) must beRight // the grant waits
       val before = SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, sid))
-      val accepted = AccountTokenService.acceptPasswordLink(token, "new-hash")
+      val accepted = AccountTokenService.acceptPasswordLink(token, "new-hash", passwords = PasswordUse.On)
       (before must beFalse) and (accepted must beRight) and
         (AccountChangeJdbc.findByUser(a.getId, None, 10).filter(_.field == AccountChangeJdbc.Password)
           .map(e => (e.actorId, e.newValue)) === Seq(

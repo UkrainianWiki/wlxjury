@@ -56,8 +56,9 @@ trait AccountTestSupport {
   def userService(mail: RecordingMail)(implicit app: Application): UserService =
     userServiceWith(mail, app.configuration)
 
-  def userServiceWith(mail: RecordingMail, configuration: Configuration): UserService =
-    new UserService(mail, configuration, tx = PoolTxRunner) {
+  def userServiceWith(mail: RecordingMail, configuration: Configuration,
+      passwords: PasswordUse = PasswordUse.On): UserService =
+    new UserService(mail, configuration, passwords = passwords, tx = PoolTxRunner) {
       override protected def mailInBackground(send: => Unit): Unit = send
     }
 
