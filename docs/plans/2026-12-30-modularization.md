@@ -269,6 +269,13 @@ belongs in the account change log, so a link accepted with a provider has an ent
 longer means "nobody's account": the rules that took it so now ask `User.unclaimed`, or `User.rootUnproven` for
 root, and P2, which makes such accounts common, has to check every new rule for it.
 
+Left for P2, both on the own profile:
+
+- A holder without a password can neither set a first password nor change the email there: both ask for the
+  current password.
+- Unlinking the last Google or Wikimedia account of an account without a password has no warning, though it is the
+  last way in.
+
 **Order:** P1 and M0 can start now, in parallel. P1 is useful alone: invitees with another address no longer need a
 password. P1 and P2 come before M6, so that the code that moves is final. When a contest or the installation is
 switched off is decided each time from the counts.

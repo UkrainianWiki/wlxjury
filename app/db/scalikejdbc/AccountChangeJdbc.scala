@@ -49,8 +49,11 @@ final case class AccountChange(
 }
 
 /** The `account_change` table (V96). Times from the database clock. It is history for the
-  * contest's admins and root to read, not a security control: no rule reads it (an admin-set
-  * address is `users.email_set_by_admin_at`, [[User.emailSetByAdmin]]).
+  * contest's admins and root to read, and the source of the owner's notices ([[services.AccountNotices]]). One rule
+  * reads it: root can't confirm a series admin's grant while the log has an entry that could have handed the account
+  * to someone else since the grant began to wait ([[SeriesAdminJdbc.accountChangedWhileWaiting]], which names the
+  * fields: a writer of one of them must keep writing it). An admin-set address is a column of its own,
+  * `users.email_set_by_admin_at` ([[User.emailSetByAdmin]]).
   */
 object AccountChangeJdbc {
 
