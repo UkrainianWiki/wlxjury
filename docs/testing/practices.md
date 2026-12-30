@@ -72,7 +72,7 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `testkit.AppDbSpec` | `PlaySpecification` with `PlayTestDb` (`testkit.AppDbSpecBase`), `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1), of the serial group (§2.7) since `last-specs-scoped`, and `ReadOnlyFixtureSpec`'s (on it, its specs in the group or not): a spec outside them extends `ScopedAppDbSpec` (`ExamplesAtOnceSpec`) |
 | `testkit.ScopedAppDbSpec` | `AppDbSpec` without `sequential` (both on `testkit.AppDbSpecBase`), with a `parallelReason`; its `route` and `call` refused while the example's thread holds a connection (§2.4a) | a converted `AppDbSpec` spec, whose examples' rows, Commons keys and log lines are their own: its examples run at once (§2.7a) |
 | `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (`buildFixture` once, its roots `fixtureRows`) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
-| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1), of the serial group (§2.7) since `last-specs-scoped`, but three beside it not yet converted (§2.7a): a new spec outside it extends `ScopedDbSpec` (`ExamplesAtOnceSpec`) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1), of the serial group (§2.7), alone since `three-beside` (§2.7a): a spec outside it extends `ScopedDbSpec` (`ExamplesAtOnceSpec`) |
 | `testkit.ScopedDbSpec` | `DbSpec` without `sequential` (both on `testkit.DbSpecBase`), with a `parallelReason` | a converted `DbSpec` spec, whose examples' rows are their own: its examples run at once (§2.7a) |
 | `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 | `testkit.ScopedRollbackDbSpec` | `RollbackDbSpec` without `sequential` (both on `testkit.RollbackDbSpecBase`), with a `parallelReason` | a converted `RollbackDbSpec` spec, whose examples' keys are their own: its examples run at once (§2.7a) |
@@ -1537,6 +1537,21 @@ alternated pairs (a host at a load average of 22–28 on 12 cores). With this, e
 `DbSpec`, whose examples share state of the spec's (`VoteGalleryIndexSpec`'s scratch database, `TxRunnerSpec`'s title
 suffix, `JobSchedulerSpec`'s schedulers); `ExamplesAtOnceSpec` lists the three and fails any other spec on either base
 outside the group. What the end state above still takes is the plan's (§2, `bases-end-state`).
+
+**Converted** (`three-beside`, the test plan of 2026-12-23, §2, `bases-end-state`; #NNN): the three, on `ScopedDbSpec`,
+56 examples at once, none of them `sequential`. What their examples shared is each example's own now:
+`VoteGalleryIndexSpec`'s scratch database, one the spec's that each example dropped and made again, is one an example
+(`newScratch()`, the names kept to be dropped after the spec), the DDL of examples at once on databases apart, each
+`CREATE TABLE ... LIKE` of the shared tables as before; `TxRunnerSpec`'s title suffix, a `var` set before each
+example, is a value the example makes (`TxRunnerTitles()`, a class now, with no self-type on a base;
+`TxRunnerQuietLogSpec`, in the group, makes its own too); and `JobSchedulerSpec`'s background schedulers, in one
+buffer the spec stopped after each example, are stopped by the example that made them (`ownSchedulers`, whose
+`Started` the spec's `background` takes, so an example can't make one without it). Its examples wait on their jobs
+(`await`, `eventually`) and a few on timing (a big job still running when a small one ends); they passed at 4 in
+flight in six runs, one shuffled, at a load average of 35–41 on 12 cores. No example moved, none needs a lock spec,
+and every assertion is unchanged. One fork, from the specs' own times after a warm-up spec in the same JVM:
+10.0–13.5 s `-- sequential` → 5.5–6.6 s at once in three alternated pairs. With this, every spec on `DbSpec` is in
+the serial group; `ExamplesAtOnceSpec`'s `OnSequentialBaseBeside` lists the specs beside it on `AppDbSpec` (#677).
 
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just

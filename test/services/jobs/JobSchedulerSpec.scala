@@ -1,15 +1,14 @@
 package services.jobs
 
-import org.specs2.specification.AfterEach
+import org.specs2.execute.{AsResult, Result}
 import play.api.Configuration
 import play.api.libs.json.{JsObject, JsValue, Json}
 import scalikejdbc._
-import testkit.{DbSpec, Unique}
+import testkit.{ScopedDbSpec, Unique}
 
 import java.sql.{SQLException, SQLTransactionRollbackException}
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.{ConcurrentHashMap, CopyOnWriteArrayList, CountDownLatch, TimeUnit}
-import scala.collection.mutable
+import java.util.concurrent.{ConcurrentHashMap, ConcurrentLinkedQueue, CopyOnWriteArrayList, CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
 
@@ -18,12 +17,26 @@ import scala.jdk.CollectionConverters._
   *
   * Beside the other specs (testing practices §2.7): each example's jobs are of contests of its own (the ids the
   * database assigns) under dedupe keys of those contests, and its background schedulers claim only those contests'
-  * jobs (`claimContests`), so their polls read no other spec's job.
+  * jobs (`claimContests`), so their polls read no other spec's job, nor another example's: its examples run at once
+  * (testing practices §2.7a), each stopping the schedulers it made ([[ownSchedulers]]).
   */
-class JobSchedulerSpec extends DbSpec with AfterEach {
+class JobSchedulerSpec extends ScopedDbSpec {
 
-  private val schedulers = mutable.Buffer.empty[JobScheduler]
-  override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
+  /** The background schedulers of one example, stopped when it ends ([[ownSchedulers]]): each example's own, so the
+    * examples at once stop none of another's.
+    */
+  private final class Started {
+    private val made = new ConcurrentLinkedQueue[JobScheduler]()
+    def add(s: JobScheduler): JobScheduler = { made.add(s); s }
+    def stopAll(): Unit = made.forEach(_.stop())
+  }
+
+  /** An example that makes background schedulers: they are stopped at its end, whether it passed or not. */
+  private def ownSchedulers[R: AsResult](body: Started => R): Result = {
+    val started = new Started
+    try AsResult(body(started))
+    finally started.stopAll()
+  }
 
   /** Counts to `params.steps`, one per step, sleeping `params.sleepMs` in each; records
     * the steps running at once per kind, the order steps ran in, and its hooks' calls.
@@ -112,14 +125,13 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
     */
   private def background(handlers: Seq[JobHandler], contests: Set[Long], workers: Int = 3,
       limits: Map[String, Int] = Map.empty, lease: FiniteDuration = 60.seconds, maxAttempts: Int = 5,
-      heartbeat: FiniteDuration = 200.millis): JobScheduler = {
+      heartbeat: FiniteDuration = 200.millis)(implicit started: Started): JobScheduler = {
     val s = new JobScheduler(handlers,
       JobScheduler.Settings(
         workers = workers, kindLimits = limits, defaultKindLimit = 3,
         pollInterval = 50.millis, heartbeatInterval = heartbeat, lease = lease, maxAttempts = maxAttempts),
       claimContests = Some(contests))
-    schedulers += s
-    s
+    started.add(s)
   }
 
   /** An inline scheduler: it never polls (a job runs in `started`), so it claims no contest's jobs. */
@@ -153,7 +165,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
 
   "the active dedupe key" should {
 
-    "admit one active job per subject; the second request gets the active one" in {
+    "admit one active job per subject; the second request gets the active one" in ownSchedulers { implicit started =>
       val c = contest()
       val h = new CountingHandler("count")
       val s = background(Seq(h), Set(c)) // not started: the jobs stay queued
@@ -164,7 +176,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       DB.localTx(implicit session => s.enqueue(newJob("count", 1, c, subject = Some(43)))) must beRight
     }
 
-    "admit a new job once the subject's job has finished or failed" in {
+    "admit a new job once the subject's job has finished or failed" in ownSchedulers { implicit started =>
       val c = contest()
       val h = new CountingHandler("count")
       val s = background(Seq(h), Set(c))
@@ -176,7 +188,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       DB.localTx(implicit session => s.enqueue(newJob("count", 1, c, subject = Some(42)))) must beRight
     }
 
-    "refuse a retry while another job of the subject is active" in {
+    "refuse a retry while another job of the subject is active" in ownSchedulers { implicit started =>
       val c = contest()
       val h = new CountingHandler("count")
       val s = background(Seq(h), Set(c))
@@ -187,22 +199,23 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       status(failed.id) === JobStatus.Failed // its onRetry's writes rolled back with the requeue
     }
 
-    "give the second request the active job committed after its transaction first read" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val s = background(Seq(h), Set(c))
-      val (first, second) = DB.localTx { implicit session =>
-        sql"SELECT COUNT(*) FROM job WHERE contest_id = $c".map(_.long(1)).single() // the transaction's snapshot: no job yet
-        val first = enqueue(s, newJob("count", 1, c, subject = Some(42))) // another request, committed
-        (first, s.enqueue(newJob("count", 1, c, subject = Some(42))))
-      }
-      second must beLeft(first)
+    "give the second request the active job committed after its transaction first read" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val s = background(Seq(h), Set(c))
+        val (first, second) = DB.localTx { implicit session =>
+          sql"SELECT COUNT(*) FROM job WHERE contest_id = $c".map(_.long(1)).single() // the transaction's snapshot: no job yet
+          val first = enqueue(s, newJob("count", 1, c, subject = Some(42))) // another request, committed
+          (first, s.enqueue(newJob("count", 1, c, subject = Some(42))))
+        }
+        second must beLeft(first)
     }
   }
 
   "a background scheduler" should {
 
-    "run queued jobs to their end, recording state and progress" in {
+    "run queued jobs to their end, recording state and progress" in ownSchedulers { implicit started =>
       val c = contest()
       val h = new CountingHandler("count")
       val s = background(Seq(h), Set(c))
@@ -218,7 +231,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       done.owner must beNone
     }
 
-    "keep each kind under its concurrency limit, and all steps under the workers" in {
+    "keep each kind under its concurrency limit, and all steps under the workers" in ownSchedulers { implicit started =>
       val cs = contests(3)
       val a = new CountingHandler("kind_a")
       val b = new CountingHandler("kind_b")
@@ -232,33 +245,35 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       b.maxRunning.get === 2
     }
 
-    "claim a priority kind's steps before the others' turns (a rebalance holding its round paused)" in {
-      val c = contest()
-      val order = new CopyOnWriteArrayList[String]()
-      class Recording(k: String, urgent: Boolean) extends CountingHandler(k) {
-        override def priority: Boolean = urgent
-        override def step(job: Job, ctx: StepContext): StepResult = { order.add(kind); super.step(job, ctx) }
-      }
-      val slow = new Recording("slow", urgent = false)
-      val urgent = new Recording("urgent", urgent = true)
-      val s = background(Seq(slow, urgent), Set(c), workers = 1)
-      s.start()
-      val big = enqueue(s, newJob("slow", 30, c, sleepMs = 20))
-      s.started(big.id)
-      val deadline = System.currentTimeMillis() + 10000
-      while (slow.stepsRun.size < 3 && System.currentTimeMillis() < deadline) Thread.sleep(10)
-      val small = enqueue(s, newJob("urgent", 4, c))
-      s.started(small.id)
-      s.await(small.id, 30.seconds)
-      s.await(big.id, 30.seconds)
-      val seq = order.asScala.toSeq
-      val (first, last) = (seq.indexOf("urgent"), seq.lastIndexOf("urgent"))
-      // its 4 steps one after another, the big job's turns resumed after them
-      (seq.count(_ == "urgent") === 4) and (seq.slice(first, last + 1).forall(_ == "urgent") must beTrue) and
-        (last must be_<(seq.size - 1)) and (status(small.id) === JobStatus.Done) and (status(big.id) === JobStatus.Done)
+    "claim a priority kind's steps before the others' turns (a rebalance holding its round paused)" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val order = new CopyOnWriteArrayList[String]()
+        class Recording(k: String, urgent: Boolean) extends CountingHandler(k) {
+          override def priority: Boolean = urgent
+          override def step(job: Job, ctx: StepContext): StepResult = { order.add(kind); super.step(job, ctx) }
+        }
+        val slow = new Recording("slow", urgent = false)
+        val urgent = new Recording("urgent", urgent = true)
+        val s = background(Seq(slow, urgent), Set(c), workers = 1)
+        s.start()
+        val big = enqueue(s, newJob("slow", 30, c, sleepMs = 20))
+        s.started(big.id)
+        val deadline = System.currentTimeMillis() + 10000
+        while (slow.stepsRun.size < 3 && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        val small = enqueue(s, newJob("urgent", 4, c))
+        s.started(small.id)
+        s.await(small.id, 30.seconds)
+        s.await(big.id, 30.seconds)
+        val seq = order.asScala.toSeq
+        val (first, last) = (seq.indexOf("urgent"), seq.lastIndexOf("urgent"))
+        // its 4 steps one after another, the big job's turns resumed after them
+        (seq.count(_ == "urgent") === 4) and (seq.slice(first, last + 1).forall(_ == "urgent") must beTrue) and
+          (last must be_<(seq.size - 1)) and (status(small.id) === JobStatus.Done) and (status(
+            big.id) === JobStatus.Done)
     }
 
-    "give a small job of another contest turns while a big one runs" in {
+    "give a small job of another contest turns while a big one runs" in ownSchedulers { implicit started =>
       val Seq(c, other) = contests(2)
       val h = new CountingHandler("count")
       val s = background(Seq(h), Set(c, other), workers = 1)
@@ -273,49 +288,53 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       s.await(big.id, 20.seconds).status === JobStatus.Done
     }
 
-    "cancel a running job between steps: no further steps, its handler's cleanup runs" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val sch = background(Seq(h), Set(c), workers = 1)
-      sch.start()
-      val job = enqueue(sch, newJob("count", 1000, c, sleepMs = 10))
-      sch.wake()
-      eventually(500, 20.millis)(h.stepsRun.asScala.count(_ == job.id) must beGreaterThanOrEqualTo(3)) // it runs
-      val cancelled = sch.cancel(job.id).get
-      cancelled.status === JobStatus.Cancelled
-      h.cancelled.asScala.toSeq === Seq(job.id)
-      val stepsAtCancel = (cancelled.state \ "done").as[Int]
-      // let go once its next step finds it cancelled; then a poll, which doesn't claim it again
-      eventually(500, 20.millis)(sch.heldJobs must not(contain(job.id)))
-      sch.poll()
-      // a re-claim would hold it until its step ran: once let go, the count holds every step
-      eventually(500, 20.millis)(sch.heldJobs must not(contain(job.id)))
-      h.stepsRun.asScala.count(_ == job.id) must beLessThanOrEqualTo(stepsAtCancel + 1)
-      (JobJdbc.findById(job.id).get.state \ "done").as[Int] === stepsAtCancel
-      sch.heldJobs must not(contain(job.id))
+    "cancel a running job between steps: no further steps, its handler's cleanup runs" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val sch = background(Seq(h), Set(c), workers = 1)
+        sch.start()
+        val job = enqueue(sch, newJob("count", 1000, c, sleepMs = 10))
+        sch.wake()
+        eventually(500, 20.millis)(h.stepsRun.asScala.count(_ == job.id) must beGreaterThanOrEqualTo(3)) // it runs
+        val cancelled = sch.cancel(job.id).get
+        cancelled.status === JobStatus.Cancelled
+        h.cancelled.asScala.toSeq === Seq(job.id)
+        val stepsAtCancel = (cancelled.state \ "done").as[Int]
+        // let go once its next step finds it cancelled; then a poll, which doesn't claim it again
+        eventually(500, 20.millis)(sch.heldJobs must not(contain(job.id)))
+        sch.poll()
+        // a re-claim would hold it until its step ran: once let go, the count holds every step
+        eventually(500, 20.millis)(sch.heldJobs must not(contain(job.id)))
+        h.stepsRun.asScala.count(_ == job.id) must beLessThanOrEqualTo(stepsAtCancel + 1)
+        (JobJdbc.findById(job.id).get.state \ "done").as[Int] === stepsAtCancel
+        sch.heldJobs must not(contain(job.id))
     }
 
-    "fail a job whose step throws, keep its committed state, and resume it on retry" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val s = background(Seq(h), Set(c))
-      s.start()
-      val job = enqueue(s, newJob("count", 6, c))
-      h.failAt.put(job.id, 4)
-      s.started(job.id)
-      val failed = s.await(job.id, 10.seconds)
-      failed.status === JobStatus.Failed
-      (failed.failure.map(_.key) must beSome(_root_.services.jobs.JobError.CrashedKey)) and
-        (failed.failure.flatMap(_.reference) must beSome) and (failed.error must not(beSome(contain("simulated failure"))))
-      (failed.state \ "done").as[Int] === 3 // the failed step rolled back
-      h.failed.asScala.toSeq === Seq(job.id)
+    "fail a job whose step throws, keep its committed state, and resume it on retry" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val s = background(Seq(h), Set(c))
+        s.start()
+        val job = enqueue(s, newJob("count", 6, c))
+        h.failAt.put(job.id, 4)
+        s.started(job.id)
+        val failed = s.await(job.id, 10.seconds)
+        failed.status === JobStatus.Failed
+        (failed.failure.map(_.key) must beSome(_root_.services.jobs.JobError.CrashedKey)) and
+          (failed.failure.flatMap(_.reference) must beSome) and (failed.error must not(
+            beSome(contain("simulated failure"))
+          ))
+        (failed.state \ "done").as[Int] === 3 // the failed step rolled back
+        h.failed.asScala.toSeq === Seq(job.id)
 
-      s.retry(job.id) must beRight
-      h.retried.asScala.toSeq === Seq(job.id)
-      val done = s.await(job.id, 10.seconds)
-      done.status === JobStatus.Done
-      (done.state \ "done").as[Int] === 6
-      done.error must beNone
+        s.retry(job.id) must beRight
+        h.retried.asScala.toSeq === Seq(job.id)
+        val done = s.await(job.id, 10.seconds)
+        done.status === JobStatus.Done
+        (done.state \ "done").as[Int] === 6
+        done.error must beNone
     }
 
     "fail a job whose step's own check fails (StepCheckFailed): its writes and state rolled back, onFailed once with the key and a reference, no after-commit action, no transient retry, its claim given back [final review Y2]" in {
@@ -352,93 +371,96 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
         (job.owner must beNone) and (job.attempts === math.max(queued.attempts - 1, 0))
     }
 
-    "take over a running job whose lease expired (its instance died), but not a live one" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val dead = enqueue(background(Seq(h), Set(c)), newJob("count", 3, c))
-      val live = enqueue(background(Seq(h), Set(c)), newJob("count", 3, c))
-      sql"""UPDATE job SET status = 'running', owner = 'dead-instance', state = '{"done": 1}',
+    "take over a running job whose lease expired (its instance died), but not a live one" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val dead = enqueue(background(Seq(h), Set(c)), newJob("count", 3, c))
+        val live = enqueue(background(Seq(h), Set(c)), newJob("count", 3, c))
+        sql"""UPDATE job SET status = 'running', owner = 'dead-instance', state = '{"done": 1}',
               heartbeat_at = NOW(3) - INTERVAL 120 SECOND WHERE id = ${dead.id}""".update()(AutoSession)
-      sql"""UPDATE job SET status = 'running', owner = 'live-instance', heartbeat_at = NOW(3)
+        sql"""UPDATE job SET status = 'running', owner = 'live-instance', heartbeat_at = NOW(3)
               WHERE id = ${live.id}""".update()(AutoSession)
 
-      val sch = background(Seq(h), Set(c), lease = 60.seconds)
-      sch.start()
-      val recovered = sch.await(dead.id, 10.seconds)
-      recovered.status === JobStatus.Done
-      (recovered.state \ "done").as[Int] === 3 // resumed from its committed state
-      h.stepsRun.asScala.count(_ == dead.id) === 2
-      JobJdbc.findById(live.id).get.owner === Some("live-instance")
-      status(live.id) === JobStatus.Running
+        val sch = background(Seq(h), Set(c), lease = 60.seconds)
+        sch.start()
+        val recovered = sch.await(dead.id, 10.seconds)
+        recovered.status === JobStatus.Done
+        (recovered.state \ "done").as[Int] === 3 // resumed from its committed state
+        h.stepsRun.asScala.count(_ == dead.id) === 2
+        JobJdbc.findById(live.id).get.owner === Some("live-instance")
+        status(live.id) === JobStatus.Running
     }
 
-    "not renew the lease of its job that it dropped, and take it over when the lease expires" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val paging = new PagingHandler("paging")
-      paging.gate = new CountDownLatch(1) // its job held on the fetch lane: no step renews its lease, the heartbeat does
-      val sch = background(Seq(h, paging), Set(c), heartbeat = 50.millis)
-      // its own, but not held: as after a step crashed on a database error it couldn't record; 30 s into its 60 s
-      // lease, so not claimable for 30 s, far more than the heartbeat below takes
-      val dropped = enqueue(sch, newJob("count", 2, c))
-      sql"""UPDATE job SET status = 'running', owner = ${sch.instanceId}, heartbeat_at = NOW(3) - INTERVAL 30 SECOND
+    "not renew the lease of its job that it dropped, and take it over when the lease expires" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val paging = new PagingHandler("paging")
+        paging.gate = new CountDownLatch(1) // its job held on the fetch lane: no step renews its lease, the heartbeat does
+        val sch = background(Seq(h, paging), Set(c), heartbeat = 50.millis)
+        // its own, but not held: as after a step crashed on a database error it couldn't record; 30 s into its 60 s
+        // lease, so not claimable for 30 s, far more than the heartbeat below takes
+        val dropped = enqueue(sch, newJob("count", 2, c))
+        sql"""UPDATE job SET status = 'running', owner = ${sch.instanceId}, heartbeat_at = NOW(3) - INTERVAL 30 SECOND
               WHERE id = ${dropped.id}""".update()(AutoSession)
-      val leaseBefore = heartbeatAt(dropped.id)
-      val held = enqueue(sch, newJob("paging", 1, c))
-      sch.start()
-      eventually(500, 20.millis)(sch.heldJobs must contain(held.id))
-      val claimed = heartbeatAt(held.id)
-      // a heartbeat renewed the lease of the job it holds, and not the dropped one's
-      eventually(500, 20.millis)(heartbeatAt(held.id) must beGreaterThan(claimed))
-      heartbeatAt(dropped.id) === leaseBefore
-      lapse(dropped.id) // as its lease later
-      sch.await(dropped.id, 10.seconds).status === JobStatus.Done
-      paging.gate.countDown()
-      sch.await(held.id, 10.seconds).status === JobStatus.Done
+        val leaseBefore = heartbeatAt(dropped.id)
+        val held = enqueue(sch, newJob("paging", 1, c))
+        sch.start()
+        eventually(500, 20.millis)(sch.heldJobs must contain(held.id))
+        val claimed = heartbeatAt(held.id)
+        // a heartbeat renewed the lease of the job it holds, and not the dropped one's
+        eventually(500, 20.millis)(heartbeatAt(held.id) must beGreaterThan(claimed))
+        heartbeatAt(dropped.id) === leaseBefore
+        lapse(dropped.id) // as its lease later
+        sch.await(dropped.id, 10.seconds).status === JobStatus.Done
+        paging.gate.countDown()
+        sch.await(held.id, 10.seconds).status === JobStatus.Done
     }
 
-    "fail a job whose runs keep crashing without recording it after jobs.maxAttempts claims; a Retry starts again" in {
-      val c = contest()
-      val h = new CrashingHandler("count")
-      // no heartbeat while it runs: one that read the held jobs just before a crashed run was let go would renew the
-      // lease after the lapse below
-      val s = background(Seq(h), Set(c), maxAttempts = 3, heartbeat = 1.hour)
-      val job = enqueue(s, newJob("count", 2, c))
-      s.start()
-      s.wake()
-      (1 to 3).foreach { run =>
-        // its run crashed without recording it, and the scheduler let it go: still running, its lease set back as a
-        // lease later
-        eventually(500, 20.millis)(
-          (h.stepsRun.asScala.count(_ == job.id) === run) and (s.heldJobs must not(contain(job.id))))
-        status(job.id) === JobStatus.Running
+    "fail a job whose runs keep crashing without recording it after jobs.maxAttempts claims; a Retry starts again" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CrashingHandler("count")
+        // no heartbeat while it runs: one that read the held jobs just before a crashed run was let go would renew the
+        // lease after the lapse below
+        val s = background(Seq(h), Set(c), maxAttempts = 3, heartbeat = 1.hour)
+        val job = enqueue(s, newJob("count", 2, c))
+        s.start()
+        s.wake()
+        (1 to 3).foreach { run =>
+          // its run crashed without recording it, and the scheduler let it go: still running, its lease set back as a
+          // lease later
+          eventually(500, 20.millis)(
+            (h.stepsRun.asScala.count(_ == job.id) === run) and (s.heldJobs must not(contain(job.id))))
+          status(job.id) === JobStatus.Running
+          lapse(job.id)
+        }
+        val failed = s.await(job.id, 10.seconds)
+        failed.status === JobStatus.Failed
+        failed.attempts === 3
+        failed.failure.map(_.key) must beSome(JobError.AttemptsKey)
+        failed.failure.map(_.args) must beSome(Seq("3"))
+        failed.failure.flatMap(_.reference) must beSome
+        failed.owner must beNone
+        h.stepsRun.asScala.count(_ == job.id) === 3 // one run per claim, none after the cap
+        h.cleanups.get === 4 // each crash's, and the give-up's (which then fails the job without it)
+        // its lease long expired (as more than a lease later), a poll: not claimed again
         lapse(job.id)
-      }
-      val failed = s.await(job.id, 10.seconds)
-      failed.status === JobStatus.Failed
-      failed.attempts === 3
-      failed.failure.map(_.key) must beSome(JobError.AttemptsKey)
-      failed.failure.map(_.args) must beSome(Seq("3"))
-      failed.failure.flatMap(_.reference) must beSome
-      failed.owner must beNone
-      h.stepsRun.asScala.count(_ == job.id) === 3 // one run per claim, none after the cap
-      h.cleanups.get === 4 // each crash's, and the give-up's (which then fails the job without it)
-      // its lease long expired (as more than a lease later), a poll: not claimed again
-      lapse(job.id)
-      s.poll()
-      // a re-claim would hold it until its step ran: once let go, the count holds every step
-      eventually(500, 20.millis)(s.heldJobs must not(contain(job.id)))
-      h.stepsRun.asScala.count(_ == job.id) === 3
-      status(job.id) === JobStatus.Failed
+        s.poll()
+        // a re-claim would hold it until its step ran: once let go, the count holds every step
+        eventually(500, 20.millis)(s.heldJobs must not(contain(job.id)))
+        h.stepsRun.asScala.count(_ == job.id) === 3
+        status(job.id) === JobStatus.Failed
 
-      h.crash = false
-      s.retry(job.id) must beRight
-      val done = s.await(job.id, 10.seconds)
-      done.status === JobStatus.Done
-      done.attempts === 1 // the Retry's claim: the count started again
+        h.crash = false
+        s.retry(job.id) must beRight
+        val done = s.await(job.id, 10.seconds)
+        done.status === JobStatus.Done
+        done.attempts === 1 // the Retry's claim: the count started again
     }
 
-    "give up an exhausted job with its handler's cleanup when that works" in {
+    "give up an exhausted job with its handler's cleanup when that works" in ownSchedulers { implicit started =>
       val c = contest()
       val h = new CountingHandler("count")
       val s = background(Seq(h), Set(c), maxAttempts = 2)
@@ -459,30 +481,31 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       JobScheduler.Settings.from(Configuration("jobs.maxAttempts" -> 2)).maxAttempts === 2
     }
 
-    "hand its running jobs back to the queue when stopped, for the next instance to resume" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val first = background(Seq(h), Set(c), workers = 1)
-      first.start()
-      val job = enqueue(first, newJob("count", 1000, c, sleepMs = 10))
-      first.wake()
-      eventually(500, 20.millis)((JobJdbc.findById(job.id).get.state \ "done").asOpt[Int] must beSome(be_>(0)))
-      first.stop()
-      val stopped = JobJdbc.findById(job.id).get
-      stopped.status === JobStatus.Queued
-      stopped.owner must beNone
-      stopped.attempts === 0 // the handed-back claim doesn't count toward jobs.maxAttempts
-      val doneBefore = (stopped.state \ "done").as[Int]
-      doneBefore must beGreaterThan(0)
+    "hand its running jobs back to the queue when stopped, for the next instance to resume" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val first = background(Seq(h), Set(c), workers = 1)
+        first.start()
+        val job = enqueue(first, newJob("count", 1000, c, sleepMs = 10))
+        first.wake()
+        eventually(500, 20.millis)((JobJdbc.findById(job.id).get.state \ "done").asOpt[Int] must beSome(be_>(0)))
+        first.stop()
+        val stopped = JobJdbc.findById(job.id).get
+        stopped.status === JobStatus.Queued
+        stopped.owner must beNone
+        stopped.attempts === 0 // the handed-back claim doesn't count toward jobs.maxAttempts
+        val doneBefore = (stopped.state \ "done").as[Int]
+        doneBefore must beGreaterThan(0)
 
-      val next = background(Seq(h), Set(c), workers = 1)
-      next.start()
-      eventually(10, 100.millis)((JobJdbc.findById(job.id).get.state \ "done").as[Int] must beGreaterThan(doneBefore))
-      JobJdbc.findById(job.id).get.owner === Some(next.instanceId)
-      JobJdbc.findById(job.id).get.attempts === 1
+        val next = background(Seq(h), Set(c), workers = 1)
+        next.start()
+        eventually(10, 100.millis)((JobJdbc.findById(job.id).get.state \ "done").as[Int] must beGreaterThan(doneBefore))
+        JobJdbc.findById(job.id).get.owner === Some(next.instanceId)
+        JobJdbc.findById(job.id).get.attempts === 1
     }
 
-    "not fail a job on its first crash after it lived through graceful restarts" in {
+    "not fail a job on its first crash after it lived through graceful restarts" in ownSchedulers { implicit started =>
       val c = contest()
       val h = new CountingHandler("count")
       val job = enqueue(background(Seq(h), Set(c)), newJob("count", 2, c))
@@ -502,96 +525,100 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       done.attempts === 2
     }
 
-    "not give up a job after ordinary failures resumed implicitly, then one lease lapse" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val sch = background(Seq(h), Set(c), maxAttempts = 2)
-      val job = enqueue(sch, newJob("count", 40, c, sleepMs = 50))
-      h.failAt.put(job.id, 2)
-      sch.start()
-      sch.wake()
-      sch.await(job.id, 10.seconds).status === JobStatus.Failed
-      JobJdbc.findById(job.id).get.attempts === 0 // the recorded failure gave its claim back
-      // two more ordinary failures, each resumed as the round form or "Distribute new files" do
-      Seq(4, 6).foreach { at =>
-        h.failAt.put(job.id, at)
-        sch.retry(job.id, explicit = false) must beRight
+    "not give up a job after ordinary failures resumed implicitly, then one lease lapse" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val sch = background(Seq(h), Set(c), maxAttempts = 2)
+        val job = enqueue(sch, newJob("count", 40, c, sleepMs = 50))
+        h.failAt.put(job.id, 2)
+        sch.start()
+        sch.wake()
         sch.await(job.id, 10.seconds).status === JobStatus.Failed
-        JobJdbc.findById(job.id).get.attempts === 0
-      }
-      sch.retry(job.id, explicit = false) must beRight
-      // then its instance stops renewing the lease mid-run: a claim that ended without an outcome
-      eventually(50, 100.millis)((JobJdbc.findById(job.id).get.state \ "done").as[Int] must beGreaterThan(6))
-      sch.stop()
-      status(job.id) === JobStatus.Queued
-      sql"""UPDATE job SET status = 'running', owner = 'lapsed', attempts = attempts + 1,
+        JobJdbc.findById(job.id).get.attempts === 0 // the recorded failure gave its claim back
+        // two more ordinary failures, each resumed as the round form or "Distribute new files" do
+        Seq(4, 6).foreach { at =>
+          h.failAt.put(job.id, at)
+          sch.retry(job.id, explicit = false) must beRight
+          sch.await(job.id, 10.seconds).status === JobStatus.Failed
+          JobJdbc.findById(job.id).get.attempts === 0
+        }
+        sch.retry(job.id, explicit = false) must beRight
+        // then its instance stops renewing the lease mid-run: a claim that ended without an outcome
+        eventually(50, 100.millis)((JobJdbc.findById(job.id).get.state \ "done").as[Int] must beGreaterThan(6))
+        sch.stop()
+        status(job.id) === JobStatus.Queued
+        sql"""UPDATE job SET status = 'running', owner = 'lapsed', attempts = attempts + 1,
               heartbeat_at = NOW(3) - INTERVAL 120 SECOND WHERE id = ${job.id}""".update()(AutoSession)
-      JobJdbc.findById(job.id).get.attempts === 1
-      val next = background(Seq(h), Set(c), maxAttempts = 2)
-      next.start()
-      val done = next.await(job.id, 10.seconds)
-      done.status === JobStatus.Done // taken over (attempts 1 < 2), not given up
+        JobJdbc.findById(job.id).get.attempts === 1
+        val next = background(Seq(h), Set(c), maxAttempts = 2)
+        next.start()
+        val done = next.await(job.id, 10.seconds)
+        done.status === JobStatus.Done // taken over (attempts 1 < 2), not given up
     }
 
-    "hand back on stop only the jobs it still holds: a dropped one's unrecorded crash counts" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val sch = background(Seq(h), Set(c), workers = 1)
-      sch.start()
-      val held = enqueue(sch, newJob("count", 1000, c, sleepMs = 10))
-      sch.wake()
-      eventually(50, 100.millis)(sch.heldJobs must contain(held.id))
-      // its own, but not held: as after a step crashed and fail() couldn't record it
-      // inserted running for it (claimed, attempts 1), so its poll never holds it
-      val dropped = DB.localTx(implicit s => JobJdbc.insert(newJob("count", 2, c), Some(sch.instanceId)))
-      sch.stop()
-      val handedBack = JobJdbc.findById(held.id).get
-      handedBack.status === JobStatus.Queued
-      handedBack.attempts === 0
-      val left = JobJdbc.findById(dropped).get
-      left.status === JobStatus.Running // to its lease: not forgiven
-      left.owner === Some(sch.instanceId)
-      left.attempts === 1
+    "hand back on stop only the jobs it still holds: a dropped one's unrecorded crash counts" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val sch = background(Seq(h), Set(c), workers = 1)
+        sch.start()
+        val held = enqueue(sch, newJob("count", 1000, c, sleepMs = 10))
+        sch.wake()
+        eventually(50, 100.millis)(sch.heldJobs must contain(held.id))
+        // its own, but not held: as after a step crashed and fail() couldn't record it
+        // inserted running for it (claimed, attempts 1), so its poll never holds it
+        val dropped = DB.localTx(implicit s => JobJdbc.insert(newJob("count", 2, c), Some(sch.instanceId)))
+        sch.stop()
+        val handedBack = JobJdbc.findById(held.id).get
+        handedBack.status === JobStatus.Queued
+        handedBack.attempts === 0
+        val left = JobJdbc.findById(dropped).get
+        left.status === JobStatus.Running // to its lease: not forgiven
+        left.owner === Some(sch.instanceId)
+        left.attempts === 1
     }
 
-    "give up the other exhausted jobs and claim the rest when one can't be given up" in {
-      val c = contest()
-      val h = new CountingHandler("count")
-      val s = background(Seq(h), Set(c), maxAttempts = 2)
-      val broken = enqueue(s, newJob("count", 2, c))
-      val exhausted = enqueue(s, newJob("count", 2, c))
-      val queued = enqueue(s, newJob("count", 2, c))
-      // both ran out of attempts; the first's row can't be read (its params aren't an object)
-      sql"""UPDATE job SET status = 'running', owner = 'dead-instance', attempts = 2,
+    "give up the other exhausted jobs and claim the rest when one can't be given up" in ownSchedulers {
+      implicit started =>
+        val c = contest()
+        val h = new CountingHandler("count")
+        val s = background(Seq(h), Set(c), maxAttempts = 2)
+        val broken = enqueue(s, newJob("count", 2, c))
+        val exhausted = enqueue(s, newJob("count", 2, c))
+        val queued = enqueue(s, newJob("count", 2, c))
+        // both ran out of attempts; the first's row can't be read (its params aren't an object)
+        sql"""UPDATE job SET status = 'running', owner = 'dead-instance', attempts = 2,
               heartbeat_at = NOW(3) - INTERVAL 120 SECOND WHERE id IN (${broken.id}, ${exhausted.id})"""
-        .update()(AutoSession)
-      sql"UPDATE job SET params = '[]' WHERE id = ${broken.id}".update()(AutoSession)
-      s.start()
-      s.await(queued.id, 10.seconds).status === JobStatus.Done
-      s.await(exhausted.id, 10.seconds).status === JobStatus.Failed
-      // the local `s` (the scheduler) hides the spec's session
-      DB.readOnly(implicit s => sql"SELECT status FROM job WHERE id = ${broken.id}".map(_.string(1)).single()) ===
-        Some(JobStatus.Running)
+          .update()(AutoSession)
+        sql"UPDATE job SET params = '[]' WHERE id = ${broken.id}".update()(AutoSession)
+        s.start()
+        s.await(queued.id, 10.seconds).status === JobStatus.Done
+        s.await(exhausted.id, 10.seconds).status === JobStatus.Failed
+        // the local `s` (the scheduler) hides the spec's session
+        DB.readOnly(implicit s => sql"SELECT status FROM job WHERE id = ${broken.id}".map(_.string(1)).single()) ===
+          Some(JobStatus.Running)
     }
 
-    "claim only the jobs of its contests when it is given them (the spec's schedulers, beside the other specs)" in {
-      val Seq(c, other) = contests(2)
-      val kind = s"scoped_${Unique.next()}" // the example's own: no other job has it
-      val h = new CountingHandler(kind)
-      val idle = background(Seq(h), Set(c)) // not started: the jobs stay queued
-      val own = enqueue(idle, newJob(kind, 1, c))
-      val others = enqueue(idle, newJob(kind, 1, other))
-      // without contests, as in production, every contest's
-      (JobJdbc.claimable(Seq(kind), 60, limit = 10) === Seq(own.id, others.id)) and
-        (JobJdbc.claimable(Seq(kind), 60, limit = 10, contests = Some(Set(c))) === Seq(own.id))
-      val sch = background(Seq(h), Set(c))
-      sch.start()
-      sch.await(own.id, 10.seconds).status === JobStatus.Done
-      sch.poll() // a claim, as every pollInterval
-      (status(others.id) === JobStatus.Queued) and (h.stepsRun.asScala.toSeq === Seq(own.id))
+    "claim only the jobs of its contests when it is given them (the spec's schedulers, beside the other specs)" in ownSchedulers {
+      implicit started =>
+        val Seq(c, other) = contests(2)
+        val kind = s"scoped_${Unique.next()}" // the example's own: no other job has it
+        val h = new CountingHandler(kind)
+        val idle = background(Seq(h), Set(c)) // not started: the jobs stay queued
+        val own = enqueue(idle, newJob(kind, 1, c))
+        val others = enqueue(idle, newJob(kind, 1, other))
+        // without contests, as in production, every contest's
+        (JobJdbc.claimable(Seq(kind), 60, limit = 10) === Seq(own.id, others.id)) and
+          (JobJdbc.claimable(Seq(kind), 60, limit = 10, contests = Some(Set(c))) === Seq(own.id))
+        val sch = background(Seq(h), Set(c))
+        sch.start()
+        sch.await(own.id, 10.seconds).status === JobStatus.Done
+        sch.poll() // a claim, as every pollInterval
+        (status(others.id) === JobStatus.Queued) and (h.stepsRun.asScala.toSeq === Seq(own.id))
     }
 
-    "not touch the jobs of kinds it has no handler for" in {
+    "not touch the jobs of kinds it has no handler for" in ownSchedulers { implicit started =>
       val c = contest()
       val h = new CountingHandler("count")
       val other = enqueue(background(Seq(new CountingHandler("other")), Set(c)), newJob("other", 1, c))
@@ -604,7 +631,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
 
   "the fetch lane" should {
 
-    "fetch off the workers: a waiting fetch doesn't hold up another kind's steps" in {
+    "fetch off the workers: a waiting fetch doesn't hold up another kind's steps" in ownSchedulers { implicit started =>
       val Seq(pc, cc) = contests(2)
       val paging = new PagingHandler("paging")
       paging.gate = new CountDownLatch(1)
@@ -624,7 +651,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       paging.writes.asScala.toSeq === Seq(0, 1, 2)
     }
 
-    "fail a job whose fetch fails, and resume it from that page on retry" in {
+    "fail a job whose fetch fails, and resume it from that page on retry" in ownSchedulers { implicit started =>
       val c = contest()
       val paging = new PagingHandler("paging")
       val s = background(Seq(paging), Set(c))
@@ -644,7 +671,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       paging.writes.asScala.toSeq === Seq(0, 1, 2, 3)
     }
 
-    "write nothing when the job's cursor moved since its fetch" in {
+    "write nothing when the job's cursor moved since its fetch" in ownSchedulers { implicit started =>
       val c = contest()
       val paging = new PagingHandler("paging")
       val job = enqueue(background(Seq(paging), Set(c)), newJob("paging", 3, c))
@@ -668,10 +695,11 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
   }
 
   "a job run by its id (JobById, the tests' runner)" should {
-    "be refused on a started scheduler: its poll would take the job over once the lease ran out" in {
-      val s = background(Seq(new CountingHandler("count")), Set.empty) // its poll claims nothing
-      s.start()
-      JobById.claim(s, Long.MaxValue) must throwA[IllegalArgumentException]
+    "be refused on a started scheduler: its poll would take the job over once the lease ran out" in ownSchedulers {
+      implicit started =>
+        val s = background(Seq(new CountingHandler("count")), Set.empty) // its poll claims nothing
+        s.start()
+        JobById.claim(s, Long.MaxValue) must throwA[IllegalArgumentException]
     }
   }
 

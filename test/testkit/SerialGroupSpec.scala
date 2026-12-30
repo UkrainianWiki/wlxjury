@@ -242,8 +242,8 @@ object SerialGroupSpec {
     ),
     "db.migrations.VoteGalleryIndexSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),
-      "its DDL and root connections are on a scratch database of its own (v85_rerun<tag>) on the fork's server, " +
-        "which no other spec reads; its vote and images tables are copied by CREATE TABLE ... LIKE, which waits on no " +
+      "its DDL and root connections are on scratch databases of its own, one an example's (v85_rerun<tag>), on the " +
+        "fork's server, which no other spec reads; its vote and images tables are copied by CREATE TABLE ... LIKE, which waits on no " +
         "transaction open on the shared tables (checked on MariaDB 10.6 and 10.11, 2026-12-26). On the shared " +
         "database it reads information_schema, writes images of its own page ids (insertImagesFor, Unique.pageIds) and " +
         "writes and reads votes of those page ids and a juror and round numbers of its own. " +
@@ -329,8 +329,8 @@ object SerialGroupSpec {
         "poll's claimable reads contest_id IN those, the ids the database assigned), of kinds only its handlers " +
         "have; their heartbeats, handbacks and claims are by those jobs' ids, and its dedupe keys name the " +
         "example's contest. Every scheduler it makes names its contests (its background and inline helpers; an " +
-        "unscoped one is a facility the guard puts back in the group). Its latch holds a fetch of its own handler, " +
-        "no database"
+        "unscoped one is a facility the guard puts back in the group), and each example stops the ones it made. Its " +
+        "latch holds a fetch of its own handler, no database"
     ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),

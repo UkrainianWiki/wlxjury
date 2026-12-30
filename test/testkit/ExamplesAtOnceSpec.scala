@@ -81,8 +81,8 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
 
     "be on DbSpec or AppDbSpec only in the serial group, as a ReadOnlyFixtureSpec or listed: one outside them is scoped" in {
       // since last-specs-scoped (testing practices §2.7a) the two sequential bases are the serial group's and
-      // ReadOnlyFixtureSpec's, and three listed specs' beside the group; a new spec outside it goes on ScopedDbSpec or
-      // ScopedAppDbSpec
+      // ReadOnlyFixtureSpec's, and the listed specs' beside the group (three-beside converted its three); a new spec
+      // outside it goes on ScopedDbSpec or ScopedAppDbSpec
       val onBases = scan.specs.filter(scan.onSequentialDbBase)
       val outside = onBases.filterNot(scan.serialOrReadOnly)
       (outside.filterNot(OnSequentialBaseBeside.contains) must beEmpty) and
@@ -129,11 +129,7 @@ object ExamplesAtOnceSpec {
   /** The specs beside the serial group still on a sequential base, each with what its examples share: they say
     * `sequential` through the base until they are converted (the test plan of 2026-12-23, §2, `bases-end-state`).
     */
-  private val OnSequentialBaseBeside: Map[String, String] = Map(
-    "db.migrations.VoteGalleryIndexSpec" -> "its examples run their DDL in turn on one scratch database of the spec's",
-    "db.scalikejdbc.platform.TxRunnerSpec" -> "its examples' titles take a suffix the spec keeps in a var set before each",
-    "services.jobs.JobSchedulerSpec" -> "its examples' schedulers are in one buffer of the spec's, stopped after each"
-  )
+  private val OnSequentialBaseBeside: Map[String, String] = Map()
 
   /** What may stand on them: a spec of the serial group, or a read-only fixture spec (on `AppDbSpec`). */
   private val SerialOrReadOnly = Set("testkit.SerialGroup", "testkit.ReadOnlyFixtureSpec")

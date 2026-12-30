@@ -2,8 +2,7 @@ package db.scalikejdbc
 package platform
 
 import scalikejdbc._
-import testkit.DbSpec
-import testkit.Unique
+import testkit.ScopedDbSpec
 
 import java.sql.SQLException
 import java.sql.SQLTransactionRollbackException
@@ -12,21 +11,13 @@ import java.sql.SQLTransactionRollbackException
   * rolls back, the retry of a deadlock's victim, the auto-commit and the read-only sessions, and its quiet
   * sessions' commits (that they log neither statements nor failures, every thread's statement lines read, is
   * [[TxRunnerQuietLogSpec]]'s, in the serial group). Its transactions commit on the shared pool, where the rows of
-  * other examples stay (testing practices §2.1a): each example's titles carry a suffix of its own ([[suffix]]), and
-  * it reads only those, on a connection outside the pools that only reads (`SerialGroupSpec.Beside`).
+  * other examples stay (testing practices §2.1a): each example's titles are its own ([[TxRunnerTitles]], a suffix of
+  * the example's), and it reads only those, on a connection outside the pools that only reads
+  * (`SerialGroupSpec.Beside`); its examples run at once.
   */
-class TxRunnerSpec extends DbSpec with TxRunnerTitles {
+class TxRunnerSpec extends ScopedDbSpec {
 
   private val tx: TxRunner = PoolTxRunner
-
-  @volatile private var tag: String = ""
-
-  protected def suffix: String = tag
-
-  override protected def before: Any = {
-    super.before
-    tag = Unique.tag()
-  }
 
   private def deadlock = new SQLException("Deadlock found when trying to get lock", "40001", DbErrors.DeadlockErrorCode)
   private def lockWaitTimeout =
@@ -36,71 +27,80 @@ class TxRunnerSpec extends DbSpec with TxRunnerTitles {
   "write" should {
 
     "commit what its body wrote" in {
-      tx.write(implicit s => add("written")) === 1
-      titles() === Set("written")
+      val t = TxRunnerTitles()
+      tx.write(implicit s => t.add("written")) === 1
+      t.titles() === Set("written")
     }
 
     "roll back everything its body wrote when it throws" in {
-      tx.write[Int] { implicit s => add("first"); add("second"); throw new IllegalStateException("refused") } must
+      val t = TxRunnerTitles()
+      tx.write[Int] { implicit s => t.add("first"); t.add("second"); throw new IllegalStateException("refused") } must
         throwAn[IllegalStateException]
-      titles() must beEmpty
+      t.titles() must beEmpty
     }
 
     "run its body again from the start when it is a deadlock's victim, the first attempt's writes rolled back" in {
+      val t = TxRunnerTitles()
       var calls = 0
       tx.write { implicit s =>
         calls += 1
-        add(s"attempt $calls")
+        t.add(s"attempt $calls")
         if (calls == 1) throw deadlock
         calls
       } === 2
-      titles() === Set("attempt 2")
+      t.titles() === Set("attempt 2")
     }
 
     "give up after TxRunner.Attempts deadlocks, and not retry a lock wait timeout" in {
+      val t = TxRunnerTitles()
       var calls = 0
-      tx.write[Int] { implicit s => calls += 1; add(s"attempt $calls"); throw deadlock } must throwA[SQLException]
+      tx.write[Int] { implicit s => calls += 1; t.add(s"attempt $calls"); throw deadlock } must throwA[SQLException]
       val deadlocked = calls
       calls = 0
-      tx.write[Int] { implicit s => calls += 1; add("timed out"); throw lockWaitTimeout } must throwA[SQLException]
-      (deadlocked === TxRunner.Attempts) and (calls === 1) and (titles() must beEmpty)
+      tx.write[Int] { implicit s => calls += 1; t.add("timed out"); throw lockWaitTimeout } must throwA[SQLException]
+      (deadlocked === TxRunner.Attempts) and (calls === 1) and (t.titles() must beEmpty)
     }
 
     "be what WriteTx.write runs" in {
+      val t = TxRunnerTitles()
       var calls = 0
-      WriteTx.write { implicit s => calls += 1; add(s"attempt $calls"); if (calls == 1) throw deadlock } must not(
+      WriteTx.write { implicit s => calls += 1; t.add(s"attempt $calls"); if (calls == 1) throw deadlock } must not(
         throwA[Throwable]
       )
-      (calls === 2) and (titles() === Set("attempt 2")) and (WriteTx.Attempts === TxRunner.Attempts)
+      (calls === 2) and (t.titles() === Set("attempt 2")) and (WriteTx.Attempts === TxRunner.Attempts)
     }
   }
 
   "localTx" should {
 
     "commit what its body wrote" in {
-      tx.localTx(implicit s => add("plain")) === 1
-      titles() === Set("plain")
+      val t = TxRunnerTitles()
+      tx.localTx(implicit s => t.add("plain")) === 1
+      t.titles() === Set("plain")
     }
 
     "roll back on an exception, and not retry a deadlock's victim" in {
+      val t = TxRunnerTitles()
       var calls = 0
-      tx.localTx[Int] { implicit s => calls += 1; add("victim"); throw deadlock } must throwA[SQLException]
-      tx.localTx[Int] { implicit s => add("kept"); throw new IllegalStateException("refused") } must throwAn[
+      tx.localTx[Int] { implicit s => calls += 1; t.add("victim"); throw deadlock } must throwA[SQLException]
+      tx.localTx[Int] { implicit s => t.add("kept"); throw new IllegalStateException("refused") } must throwAn[
         IllegalStateException
       ]
-      (calls === 1) and (titles() must beEmpty)
+      (calls === 1) and (t.titles() must beEmpty)
     }
   }
 
   "autoCommit" should {
 
     "commit each statement at once: visible to another connection before its body ends" in {
-      tx.autoCommit { implicit s => add("at once"); titles() } === Set("at once")
+      val t = TxRunnerTitles()
+      tx.autoCommit { implicit s => t.add("at once"); t.titles() } === Set("at once")
     }
 
     "open no transaction: a failing second statement leaves the first committed" in {
-      tx.autoCommit[Int] { implicit s => add("first"); add("first") } must throwA[SQLException]
-      titles() === Set("first")
+      val t = TxRunnerTitles()
+      tx.autoCommit[Int] { implicit s => t.add("first"); t.add("first") } must throwA[SQLException]
+      t.titles() === Set("first")
     }
   }
 
@@ -111,8 +111,9 @@ class TxRunnerSpec extends DbSpec with TxRunnerTitles {
   private def quietContract(runner: TxRunner) = {
 
     "commit as the runner does, in a transaction and in auto-commit" in {
-      runner.quiet.localTx(q => add("in a transaction")(q.session))
-      runner.quiet.autoCommit { q => add("at once")(q.session); titles() } === Set("in a transaction", "at once")
+      val t = TxRunnerTitles()
+      runner.quiet.localTx(q => t.add("in a transaction")(q.session))
+      runner.quiet.autoCommit { q => t.add("at once")(q.session); t.titles() } === Set("in a transaction", "at once")
     }
   }
 
@@ -123,13 +124,15 @@ class TxRunnerSpec extends DbSpec with TxRunnerTitles {
   "read" should {
 
     "read what was committed" in {
-      tx.localTx(implicit s => add("seen"))
-      tx.read(implicit s => ownTitles()) === List("seen")
+      val t = TxRunnerTitles()
+      tx.localTx(implicit s => t.add("seen"))
+      tx.read(implicit s => t.ownTitles()) === List("seen")
     }
 
     "refuse a write" in {
-      tx.read(implicit s => add("refused")) must throwA[SQLException]
-      titles() must beEmpty
+      val t = TxRunnerTitles()
+      tx.read(implicit s => t.add("refused")) must throwA[SQLException]
+      t.titles() must beEmpty
     }
   }
 }
