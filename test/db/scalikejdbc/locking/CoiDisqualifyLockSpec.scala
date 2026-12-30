@@ -142,7 +142,7 @@ class CoiDisqualifyLockSpec extends DbSpec with SerialGroup {
         (LockWaits.rowLockWaits("round", round, Seq("S"), vote) === "LOCK WAIT") and {
           go.countDown()
           // Paused once the freeze has committed, or Busy if that commit came after the gate's own wait
-          // (Round.VoteGateWaitSeconds): both answered round_paused to the juror, nothing written. The lock order is the
+          // (Round.VoteGateWait): both answered round_paused to the juror, nothing written. The lock order is the
           // LOCK WAIT above, not this answer's timing (CodeRabbit, PR #352)
           (Await.result(vote, 30.seconds) must beOneOf(Left(Round.VoteGate.Paused), Left(Round.VoteGate.Busy))) and {
             handler.hold = None

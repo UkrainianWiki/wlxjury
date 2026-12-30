@@ -1,5 +1,6 @@
 package db.scalikejdbc
 
+import com.typesafe.config.Config
 import db.RoundRepo
 import org.intracer.wmua.UploadWindow
 import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryRule, HasId, RejectedMode, ThumbSizes, Vote}
@@ -689,7 +690,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     /** Stopped, being created, frozen as a distribution's previous round, or gone: `round_closed`. */
     case object Closed extends VoteGate
 
-    /** Held for update longer than the gate waits ([[VoteGateWaitSeconds]]: an import's step, say): answered as
+    /** Held for update longer than the gate waits ([[VoteGateWait]]: an import's step, say): answered as
       * paused (`round_paused`: the gallery's script alerts "being updated, reload the page shortly"; the large view
       * shows the same file again, saying the vote wasn't saved); never a server error. Nothing retries it by itself.
       */
@@ -705,12 +706,53 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   }
 
   /** How long a vote's gate waits for the round's shared lock (`innodb_lock_wait_timeout` of that one statement):
-    * a few seconds, so that a long `FOR UPDATE` holder never stalls the jurors' requests.
+    * a few seconds, so that a long `FOR UPDATE` holder never stalls the jurors' requests. The setting [[Key]]
+    * (production's 3 s, [[DefaultSeconds]]), validated and set at the app's start (`modules.AppModule`); the tests'
+    * config sets a short one (testing practices §7.2a). The JVM's, as [[SqlLogging]]'s threshold.
     */
-  val VoteGateWaitSeconds = 3
+  object VoteGateWait {
 
-  /** [[VoteGateWaitSeconds]] as SQL text (an integer constant, never input). */
-  private val GateWait: SQLSyntax = SQLSyntax.createUnsafely(VoteGateWaitSeconds.toString)
+    /** `wlxjury.votes.gateWaitSeconds`: whole seconds. */
+    val Key = "wlxjury.votes.gateWaitSeconds"
+
+    /** Production's wait, also when the setting is absent (conf/application.conf sets it). */
+    val DefaultSeconds = 3
+
+    /** At least 1: at 0 MariaDB's statement doesn't wait at all, and every vote that meets a job's short step
+      * would be refused.
+      */
+    val MinSeconds = 1
+
+    /** At most 10: each waiting vote holds one of the votes' 4 threads (`modules.VoteExecutionContext`) and a
+      * connection that long, and the other votes queue behind them.
+      */
+    val MaxSeconds = 10
+
+    @volatile private var current: Int = DefaultSeconds
+
+    /** The wait the gate's statement takes now ([[install]]'s). */
+    def seconds: Int = current
+
+    /** [[Key]] of `config`, [[DefaultSeconds]] if absent; a value that is not a whole number of seconds from
+      * [[MinSeconds]] to [[MaxSeconds]] fails (at the app's start).
+      */
+    def from(config: Config): Int =
+      if (!config.hasPath(Key)) DefaultSeconds
+      else {
+        // a value that is no number fails here (Typesafe's getInt would also take 1.5 as 1)
+        val n = config.getNumber(Key)
+        require(n.doubleValue == n.intValue.toDouble, s"$Key must be a whole number of seconds, not $n")
+        valid(n.intValue)
+      }
+
+    def install(seconds: Int): Unit = current = valid(seconds)
+
+    private def valid(seconds: Int): Int = {
+      require(seconds >= MinSeconds && seconds <= MaxSeconds,
+        s"$Key must be from $MinSeconds to $MaxSeconds seconds, not $seconds")
+      seconds
+    }
+  }
 
   /** The airtight pause (the maintainer's decision of 2026-12-01): a juror's vote or rating clear reads its round
     * row first in its transaction, `LOCK IN SHARE MODE`, and is written only if the round is open to jurors as
@@ -734,9 +776,9 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     */
   def voteGate(roundId: Long, shown: Int)(implicit session: DBSession): VoteGate =
     try {
-      // its wait bounded ([[VoteGateWaitSeconds]], a constant integer, so written into the statement: SET STATEMENT
-      // takes no bound value); a timeout (1205) rolls back this statement only
-      sql"""SET STATEMENT innodb_lock_wait_timeout = $GateWait FOR
+      // its wait bounded ([[VoteGateWait]]: an integer from 1 to 10, checked when set, so written into the
+      // statement: SET STATEMENT takes no bound value); a timeout (1205) rolls back this statement only
+      sql"""SET STATEMENT innodb_lock_wait_timeout = ${SQLSyntax.createUnsafely(VoteGateWait.seconds.toString)} FOR
             SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0, rates FROM round WHERE id = $roundId
             LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(rs =>
         (rs.boolean(1), rs.int(2))).single() match {

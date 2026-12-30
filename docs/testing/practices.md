@@ -1876,12 +1876,20 @@ request, `LocalImageCacheServiceSpec`'s `GatedEc`, which holds the service's tas
 image between a write's start and its move), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
 (`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
 direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
-for an order by time (`CommentsFilterDbSpec`). That nothing happened is shown once the work that
+for an order by time (`CommentsFilterDbSpec`, `RoundJobHoldDbSpec`, `SourcePreviewSpec`'s fill signal). That nothing happened is shown once the work that
 could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s `TrackingEc`),
 the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
 lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
 doesn't test it, and waited out once where it does; two requests that each wait it out go at once
-(`RoundCountsVoteSpec`). The job lease is set back by SQL where the example tests it too (`JobSchedulerSpec`): once
+(`RoundCountsVoteSpec`). The vote gate's wait is a setting (`wlxjury.votes.gateWaitSeconds`,
+`Round.VoteGateWait`), 1 s in the tests' config (set for the JVM by an app's start and by
+`SharedTestDb.init`; another value in a spec's app is JVM-wide, `SharedDbApp.jvmWide`): the examples that
+wait it out take a second, and production's 3 s is waited out once (`VotePauseLockSpec`), its value read
+from conf/application.conf (`VoteGateWaitSpec`). An example whose vote waits at the gate for a holder it
+then releases, and must be answered paused rather than busy, runs at production's wait
+(`testkit.GateWait.withGateWait`, serial specs only: `VotePauseLockSpec`, `RoundQuorumJobLockSpec`), so a
+slow runner doesn't turn its answer into a timeout.
+The job lease is set back by SQL where the example tests it too (`JobSchedulerSpec`): once
 the scheduler has let the job go (`heldJobs`), so that the next poll's claim is the event, and a lease left alone
 (a dropped job's, not renewed) is read after a heartbeat seen on a job the scheduler holds with no step running.
 A sleep in a test handler stands for work, never for a wait.
@@ -2581,12 +2589,12 @@ accumulate until `target/browser-test/` is deleted.
 
 Ids continue the dependencies doc's T1–T4.
 
-- **T7 (7.2, 7.2a):** fixed waits on the database's clock:
-  `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
-  (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
-  would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
-  a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
-  timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
+- **T7 (7.2, 7.2a):** fixed waits on the database's clock.
+  *Done 2026-12-30 (scheduler-own-jobs):* `JobSchedulerSpec`'s lease set back by SQL, not waited out.
+  *Done 2026-12-30 (vote-gate-wait):* the vote gate's wait a setting, 1 s in the tests' config
+  (`RoundCountsVoteSpec`, `RoundRatingChangeSpec`), production's 3 s waited out once
+  (`VotePauseLockSpec`); `SourcePreviewSpec`'s fill-signal examples set their timestamps back by SQL
+  instead of sleeping.
 - **T8 (4.2):** guards without a full self-test. `CategoryOwnershipGuardSpec`: "be found or
   added only by a contest's own title" checks `forall(found)`, which passes on an empty `found`,
   and its `counts(...) must beEmpty` checks pass the same way on a pattern that matches nothing.

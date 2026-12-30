@@ -1,6 +1,7 @@
 package services
 package round
 
+import com.typesafe.config.ConfigFactory
 import controllers.EditRound
 import controllers.RoundController
 import db.scalikejdbc._
@@ -71,6 +72,9 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures with SerialGr
 
   /** The rating a vote's page showed: the round's rates id when it was rendered. */
   private def shown(rates: Rates): Int = rates.id
+
+  /** The vote gate's wait in the tests' config (test/resources/application.conf), in milliseconds. */
+  private val TestsGateWaitMs = ConfigFactory.load().getInt(Round.VoteGateWait.Key) * 1000L
 
   private def refusedFor(key: String, args: String*): RatingSaved =
     RatingSaved.Refused(RoundController.RatesLockedKey, key +: args)
@@ -310,13 +314,17 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures with SerialGr
         ready.await(30, TimeUnit.SECONDS) must beTrue
         val change = Future(save(c, round, RatingChange(rates = Some(Rated5))))
         (changeWaits(round, change) === "LOCK WAIT") and {
-          // behind the waiting change for longer than Round.VoteGateWaitSeconds: the gallery's and the large view's
-          // round_paused ("reload shortly")
+          // behind the waiting change for longer than the gate waits (the tests' config: 1 s, Round.VoteGateWait):
+          // the gallery's and the large view's round_paused ("reload shortly"), within the configured wait
+          val t0 = System.nanoTime()
           val during = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, shown(Round.binaryRound))
+          val tookMs = (System.nanoTime() - t0) / 1000000L
           val storedDuring = VoteJdbc.findBy(row.pageId, row.juryId, round.getId).map(_.rate)
           go.countDown()
           Await.result(inProgress, 30.seconds)
           (during === Left(Round.VoteGate.Busy)) and (storedDuring === Some(0)) and
+            (tookMs must beGreaterThanOrEqualTo(TestsGateWaitMs - 500L)) and
+            (tookMs must beLessThan(TestsGateWaitMs + 1500L)) and
             (Await.result(change, 30.seconds) === RatingSaved.Saved(ratingChanged = true)) and
             (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 4, shown(Rated5)) === Right(1)) and
             (stored(round).active must beTrue)

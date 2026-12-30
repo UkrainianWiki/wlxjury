@@ -1,6 +1,7 @@
 package db.scalikejdbc
 
 import com.dimafeng.testcontainers.MariaDBContainer
+import com.typesafe.config.ConfigFactory
 import db.{Migrations, TestDbAddress, TestDocker}
 import org.intracer.wmua.Criterion
 import org.testcontainers.utility.DockerImageName
@@ -407,10 +408,12 @@ object SharedTestDb {
   }
 
   /** Call from spec `beforeAll()` to trigger lazy initialisation: the container, started once per JVM, and,
-    * before any test app, the bots that refuse the live Wikimedia ([[LiveWikimedia.guardBots]]).
+    * before any test app, the bots that refuse the live Wikimedia ([[LiveWikimedia.guardBots]]), and the vote gate's
+    * wait of the tests' config ([[Round.VoteGateWait]], as an app's start sets it) for the specs that vote without one.
     */
   def init(): Unit = {
     LiveWikimedia.guardBots()
+    Round.VoteGateWait.install(Round.VoteGateWait.from(ConfigFactory.load()))
     val _ = initialized
   }
 }

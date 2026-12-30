@@ -364,8 +364,9 @@ class RoundCountsLockSpec extends DbSpec with SerialGroup {
             s"${windows.get}, rounds busy ${busyRounds.get}, slowest vote ${slowest.get} ms, server deadlocks " +
             s"$serverDeadlocks, failures ${failures.size}")
           (failures.asScala.toList must beEmpty) and (votesCast.get === 800) and (during must be_>(0)) and
-            // the recompute made progress while the jurors voted, and no vote waited long for it
-            (windows.get must be_>(0)) and (slowest.get must beLessThan(Round.VoteGateWaitSeconds * 1000L)) and
+            // the recompute made progress while the jurors voted, and no vote waited long for it: less than
+            // production's gate wait (the tests' gate refuses one that waits its 1 s, a failure above)
+            (windows.get must be_>(0)) and (slowest.get must beLessThan(Round.VoteGateWait.DefaultSeconds * 1000L)) and
             forall(Seq(binary, criteriaRound)) { r =>
               (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
                 (RoundImageInvariants.violations(r) must beEmpty)

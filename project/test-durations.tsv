@@ -364,6 +364,7 @@
 0.1	db.scalikejdbc.vote.SelectionQuerySpec
 0.0	db.scalikejdbc.vote.SelectionSpec
 0.1	db.scalikejdbc.vote.VoteCastSpec
+0.8	db.scalikejdbc.vote.VoteGateWaitSpec
 0.0	db.scalikejdbc.vote.VoteMoveIndexesSpec
 0.1	db.scalikejdbc.vote.VoteTableSpec
 0.3	db.scalikejdbc.vote.VoteVotedAtSpec
