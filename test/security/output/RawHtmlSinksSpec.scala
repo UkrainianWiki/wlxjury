@@ -41,8 +41,11 @@ class RawHtmlSinksSpec extends Specification {
     "public/javascripts/tile-loader.js" -> TileLoaderSink
   )
 
-  /** `Html(` not preceded by a name part or a dot (`Accepts.Html()`, `setHtml(`), and `HtmlFormat.raw`. */
-  private val TwirlRaw = """(?<![\w.])Html\(|HtmlFormat\.raw""".r
+  /** `Html(` not preceded by a name part or a dot (`Accepts.Html()`, `setHtml(`), its full name
+    * `play.twirl.api.Html(` (the generated Twirl sources are outside the full-names wart, and
+    * templates do write full names), `Html.apply` (or infix) and `HtmlFormat.raw`.
+    */
+  private val TwirlRaw = """(?<![\w.])Html\(|\btwirl\.api\.Html\s*\(|\bHtml(?:\s*\.\s*|\s+)apply\b|HtmlFormat\.raw""".r
   private val DomRaw =
     """\.innerHTML\b|\.outerHTML\b|\.html\(|insertAdjacentHTML|document\.write|parseFromString|createContextualFragment""".r
 
@@ -70,7 +73,8 @@ class RawHtmlSinksSpec extends Specification {
     }
 
     "be flagged in each form, and not in a name that only ends in Html (it is not vacuous)" in {
-      val twirl = Seq("@Html(text)", "HtmlFormat.raw(text)")
+      val twirl = Seq("@Html(text)", "HtmlFormat.raw(text)", "@play.twirl.api.Html(text)",
+        "_root_.play.twirl.api.Html(text)", "Html.apply(text)", "@{ Html apply text }")
       val dom = Seq(
         "el.innerHTML = text", "el.outerHTML = text", "$(el).html(text)", "el.insertAdjacentHTML('beforeend', text)",
         "document.write(text)", "new DOMParser().parseFromString(text, 'text/html')",

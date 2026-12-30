@@ -1572,8 +1572,9 @@ listed files).
 
 **4.2 A guard must not pass vacuously** (partly enforced). Each guard needs a self-test that its
 scan finds the thing it guards: a known good match in the real sources, and a bad example it
-flags. An allowlist guard finds a hit in every file it lists, so an entry the scan no longer
-sees fails, and plants a sample of each form its pattern names, each of which must be flagged.
+flags. Several guards don't have one yet (§12, T8). An allowlist guard finds a hit in every file
+it lists, so an entry the scan no longer sees fails, and plants a sample of each form its pattern
+names, each of which must be flagged.
 *Examples:* `RouteAuthSpec` "be classified by the scan as built (it is not vacuous)",
 `LogHygieneSpec` "be found by the scan", `VoteRowLockSpec` (sees `VoteJdbc.rateIn`'s lock by id),
 `TestConfigAnonymousSpec` (`env -u NAME` allowed, `-u NAME=x` flagged), `RawHtmlSinksSpec` (a sink
@@ -2509,7 +2510,7 @@ accumulate until `target/browser-test/` is deleted.
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`, and in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (a hit in every listed file, a planted sample of each form flagged); `StructuralWritesSpec` checks its list for stale entries | partly enforced: in the guards listed; a new guard by review (the checklist's line) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`, and in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (a hit in every listed file, a planted sample of each form flagged); `StructuralWritesSpec` checks its list for stale entries | partly enforced: not yet in `CategoryOwnershipGuardSpec`, partly in `RoundArgIdsSpec` and `JurorVoteWritesSpec` (§12, T8); a new guard by review (the checklist's line) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
@@ -2547,6 +2548,13 @@ Ids continue the dependencies doc's T1–T4.
   would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
   a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
   timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
+- **T8 (4.2):** guards without a full self-test. `CategoryOwnershipGuardSpec`: "be found or
+  added only by a contest's own title" checks `forall(found)`, which passes on an empty `found`,
+  and its `counts(...) must beEmpty` checks pass the same way on a pattern that matches nothing.
+  `RoundArgIdsSpec` and `JurorVoteWritesSpec` are partly covered: `JurorVoteWritesSpec` plants
+  the ways around the gated writers but doesn't check that each listed file is still a hit. Fix:
+  a hit in every listed file and a planted sample of each form, as `RawHtmlSinksSpec`,
+  `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
   round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
   worker can reload or change (their rounds are listed there). The reload is held
