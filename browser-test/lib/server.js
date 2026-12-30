@@ -53,6 +53,8 @@ export function fixtureFor(browserName) {
       admin: { ...s.organizer, id: null }, // the fixture's organizer is the contest's admin
       organizer: s.organizerRole,
       root: s.root,
+      // the round setup contest's admin (roundSetup below); null in the guides' screenshot mode
+      roundSetupAdmin: s.roundSetup ? s.roundSetup.admin : null,
     },
     // signs in and out, and switches the theme, in its own session
     freshJuror: s.jurors[3 + i],
@@ -142,10 +144,21 @@ export function fixtureFor(browserName) {
     // a running round of one juror in a contest of its own, whose fifty other jurors can be added (organizer.spec.js:
     // "Juror to add"); null in the guides' screenshot mode
     addJurorRoundId: s.addJurorRoundId || null,
+    // the contest where the specs that set rounds up do so (review, round-form-back, round-menu, source-apply, rating,
+    // criteria-form and cut-picker), so that no round job of theirs reloads the fixture contest's pages (testing
+    // practices §10.4): its id, its rated round of every file (scored by its two jurors), those two jurors' ids (whom
+    // no spec signs in as: the specs give their rounds to them), its organizer's sign-in and this engine's rater, a
+    // juror who signs in to vote in a round of their own (rating.spec.js); its admin is the role roundSetupAdmin. Null
+    // in the guides' screenshot mode
+    roundSetup: s.roundSetup
+      ? { contestId: s.roundSetup.contestId, ratedRoundId: s.roundSetup.ratedRoundId, jurors: s.roundSetup.jurors,
+        organizer: s.roundSetup.organizer, rater: s.roundSetup.raters[i] }
+      : null,
   };
 }
 
-export const ROLES = ['juror', 'organizer', 'admin', 'root'];
+// roundSetupAdmin: the admin of the round setup contest (fixtureFor's roundSetup), whom the specs that set rounds up take
+export const ROLES = ['juror', 'organizer', 'admin', 'root', 'roundSetupAdmin'];
 
 export function authFile(browserName, role) {
   return path.join(OUT, 'auth', `${browserName}-${role}.json`);

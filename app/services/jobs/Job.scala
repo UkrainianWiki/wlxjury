@@ -313,18 +313,21 @@ object JobJdbc {
 
   /** Jobs this instance may claim: queued ones, and running ones whose lease (heartbeat)
     * has expired, e.g. after the instance running them crashed.
+    * @param contests only these contests' jobs (a spec's scheduler beside other specs); None, every job's
     */
-  def claimable(kinds: Seq[String], leaseSeconds: Long, limit: Int)(implicit
+  def claimable(kinds: Seq[String], leaseSeconds: Long, limit: Int, contests: Option[Set[Long]] = None)(implicit
       session: DBSession
   ): Seq[Long] =
-    if (kinds.isEmpty) Nil
-    else
-      sql"""SELECT id FROM job WHERE kind IN ($kinds) AND (status = ${JobStatus.Queued}
+    if (kinds.isEmpty || contests.exists(_.isEmpty)) Nil
+    else {
+      val ofContests = contests.fold(sqls"")(ids => sqls"AND contest_id IN (${ids.toSeq})")
+      sql"""SELECT id FROM job WHERE kind IN ($kinds) $ofContests AND (status = ${JobStatus.Queued}
               OR (status = ${JobStatus.Running}
                   AND (heartbeat_at IS NULL OR heartbeat_at < NOW(3) - INTERVAL $leaseSeconds SECOND)))
             ORDER BY id LIMIT $limit"""
         .map(_.long(1))
         .list()
+    }
 
   /** Takes the job for `owner` if it is still claimable: true if this call got it. A running
     * job whose lease expired is taken over only while it has had fewer than `maxAttempts`

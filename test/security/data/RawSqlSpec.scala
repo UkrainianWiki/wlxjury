@@ -3,6 +3,8 @@ package data
 
 import org.specs2.mutable.Specification
 
+import scala.util.matching.Regex
+
 /** G4 (Vuln 1): request values are bound. `SQLSyntax.createUnsafely` and `SQL(s"…")` put text
   * into a statement unbound, so they are used only in the files listed here, with constants,
   * enumerated orders or numbers (a reviewer checks a new use in a listed file too).
@@ -34,21 +36,52 @@ class RawSqlSpec extends Specification {
       "SHA-256 of a round's canonical settings, the source preview's fingerprint (R2b plan §5); not a secret"
   )
 
+  private val Unbound = """createUnsafely\(|SQL\(s"""".r
+  private val Digest = """MessageDigest""".r
+  private val Sha1 = """(?i)"sha-?1"|sha1Hex|DigestUtils""".r
+
+  private def hitsIn(sources: Seq[SourceScan.Source], pattern: Regex): Set[String] =
+    SourceScan.hits(sources, pattern).keySet
+
+  private lazy val app = SourceScan.files("app", ".scala")
+
+  /** One planted file per text, each a sink the scan must flag. */
+  private def planted(texts: String*) =
+    texts.zipWithIndex.map { case (t, i) => SourceScan.Source(s"app/db/scalikejdbc/T$i.scala", t) }
+
   "unbound SQL text" should {
     "be built only in the reviewed files" in {
-      (SourceScan.hits(SourceScan.files("app", ".scala"),
-        """createUnsafely\(|SQL\(s"""".r).keySet -- Allowed.keySet) must
-        beEmpty
+      (hitsIn(app, Unbound) -- Allowed.keySet) must beEmpty
+    }
+
+    "be found by the scan in every reviewed file (it is not vacuous)" in {
+      (Allowed.keySet -- hitsIn(app, Unbound)) aka "reviewed files where the scan finds no unbound SQL" must beEmpty
+    }
+
+    "be flagged in each form, and not in a constant SQL(\"…\") (it is not vacuous)" in {
+      val sinks = planted("SQLSyntax.createUnsafely(column)", "SQL(s\"SELECT * FROM t WHERE c = $value\")")
+      (hitsIn(sinks, Unbound) === sinks.map(_.path).toSet) and
+        (hitsIn(planted("SQL(\"SELECT 1\")", "sql\"SELECT * FROM t WHERE c = $value\""), Unbound) must beEmpty)
     }
   }
 
   "hashing" should {
     "use MessageDigest only in PasswordHasher, for tokens and for the settings fingerprint, and SHA-1 only in PasswordHasher" in {
-      val sources = SourceScan.files("app", ".scala")
-      ((SourceScan.hits(sources, """MessageDigest""".r).keySet -- Digests.keySet) must beEmpty) and
-        ((SourceScan.hits(sources,
-          """(?i)"sha-?1"|sha1Hex|DigestUtils""".r).keySet - "app/services/PasswordHasher.scala") must
-          beEmpty)
+      ((hitsIn(app, Digest) -- Digests.keySet) must beEmpty) and
+        ((hitsIn(app, Sha1) - "app/services/PasswordHasher.scala") must beEmpty)
+    }
+
+    "be found by the scan in every reviewed file (it is not vacuous)" in {
+      val digests = hitsIn(app, Digest)
+      ((Digests.keySet -- digests) aka "reviewed files where the scan finds no MessageDigest" must beEmpty) and
+        (hitsIn(app, Sha1) must contain("app/services/PasswordHasher.scala"))
+    }
+
+    "be flagged as a digest, and in each form of SHA-1 (it is not vacuous)" in {
+      val sha1 = planted("MessageDigest.getInstance(\"SHA-1\")", "digest(\"sha1\")", "Hex.sha1Hex(text)",
+        "DigestUtils.md5Hex(text)")
+      (hitsIn(planted("MessageDigest.getInstance(\"SHA-256\")"), Digest) must haveSize(1)) and
+        (hitsIn(sha1, Sha1) === sha1.map(_.path).toSet)
     }
   }
 }

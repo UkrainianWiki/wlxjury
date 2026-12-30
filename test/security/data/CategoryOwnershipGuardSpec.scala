@@ -32,7 +32,7 @@ class CategoryOwnershipGuardSpec extends Specification {
   private lazy val sources = SourceScan.files("app", ".scala")
 
   private def counts(pattern: Regex): Map[String, Int] =
-    SourceScan.hits(sources, pattern).map { case (file, lines) => file.replaceFirst("^.*?(app/)", "$1") -> lines.size }
+    SourceScan.hits(sources, pattern).map { case (file, lines) => file -> lines.size }
 
   /** References to `name` other than its definition that are not calls: a method value
     * (`images.map(CategoryJdbc.findOrInsert)`), an eta-expansion; by file and line.
@@ -44,7 +44,7 @@ class CategoryOwnershipGuardSpec extends Specification {
   private def calls(name: String): Seq[(String, String)] =
     sources.flatMap { s =>
       s"""(?<!def )\\b$name\\s*\\(""".r.findAllMatchIn(s.text)
-        .map(m => s.path.replaceFirst("^.*?(app/)", "$1") -> SourceScan.callText(s.text, m.end).trim).toList
+        .map(m => s.path -> SourceScan.callText(s.text, m.end).trim).toList
     }
 
   "a contest's category" should {

@@ -280,8 +280,8 @@ jQuery's `.append`, `.prepend`, `.before`, `.after` or `jQuery("<…")`, so it w
 data inserted through them in any script. The spec isn't changed yet.
 
 **Guards.** `security.output.RawHtmlSinksSpec` (G5), `views.texts.WikiLinksSpec`,
-`views.gallery.BinaryTileViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-alt.test.js` and
-`unitegallery-patches.test.js` (hostile titles, urls and marks through the running gallery).
+`views.gallery.BinaryTileViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-patches.test.js`
+(hostile titles, urls and marks through the running gallery).
 
 **Exceptions** (`RawHtmlSinksSpec.Allowed`, each with what it inserts): `bs/FieldView`,
 `JsTexts`, `WikiLinks`, `contestFiles`, `large/contestFile`,
@@ -922,6 +922,9 @@ G14 `ProductionConfigParitySpec` (S8: B5's keys in the infra template), infra
 deploy (register). `useSSL=false` for a local DB (S8).
 
 ## 21. Guards
+
+A guard that scans the sources reads those of every module the build lists, through
+`security.SourceScan` ([testing practices](../testing/practices.md) §1.8d): `app/` below means all of them.
 
 | Rule | Enforced by | State |
 |---|---|---|

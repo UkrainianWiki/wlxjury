@@ -5,14 +5,14 @@ import org.specs2.mutable.Specification
 import play.api.http.{DefaultFileMimeTypes, DefaultHttpErrorHandler, FileMimeTypesConfiguration}
 import play.api.test.FakeRequest
 import play.api.{Environment, Mode}
+import security.SourceScan
 import views.AppRoutes
 
 import java.net.URL
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path, Paths}
+import java.nio.file.{Files, Path}
 import scala.concurrent.Await
 import scala.concurrent.duration._
-import scala.jdk.CollectionConverters._
 
 /** Asset URLs change with every deploy that changes the file: sbt-digest packages a
   * `<name>.md5` beside each asset (only in `sbt dist`/`stage`, so not on the test classpath),
@@ -86,13 +86,11 @@ class AssetDigestSpec extends Specification {
 
   "the templates" should {
     "link assets by the versioned route only" in {
-      val templates = Files.walk(Paths.get("app", "views")).iterator().asScala
-        .filter(_.toString.endsWith(".scala.html")).toSeq
+      val templates = SourceScan.read("app/views", ".scala.html")
       templates must not(beEmpty)
       val offending = templates.filter { t =>
-        val source = new String(Files.readAllBytes(t), UTF_8)
-        source.contains("Assets.at(") || source.contains("\"/assets/") || source.contains("{/assets/")
-      }
+        t.text.contains("Assets.at(") || t.text.contains("\"/assets/") || t.text.contains("{/assets/")
+      }.map(_.path)
       offending must beEmpty
     }
   }

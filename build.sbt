@@ -666,6 +666,17 @@ routesGenerator := InjectedRoutesGenerator
 
 Test / javaOptions += "-Dconfig.file=test/resources/application.conf"
 Test / javaOptions += "-Djna.nosys=true"
+// The source folders of the application and of every project it depends on, for the specs that read the
+// sources (test/security/SourceScan.scala): a new module is scanned because the application depends on it.
+Test / javaOptions += {
+  val base = (LocalRootProject / baseDirectory).value
+  // each existing one: a src/main/java or scala-2.13 beside the first would be listed too, and refused by
+  // SourceScanSpec until the guards read it
+  val folders = (Compile / unmanagedSourceDirectories)
+    .all(ScopeFilter(inDependencies(ThisProject), inConfigurations(Compile))).value.flatten.filter(_.isDirectory)
+  val roots = folders.map(f => IO.relativize(base, f).getOrElse(sys.error(s"$f is outside $base")).replace('\\', '/'))
+  s"-Dwlxjury.source-roots=${roots.distinct.sorted.mkString(",")}"
+}
 Test / fork := true
 // A private member of a test source that nothing reads is an error, not a warning: a spec's own helpers are
 // private (testing practices §1.4a, testkit.SpecMembersSpec), so scalac finds the dead ones. Test sources only:

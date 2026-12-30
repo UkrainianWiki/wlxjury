@@ -17,11 +17,27 @@ class ExportsSpec extends Specification {
       "the CSV writer; every non-numeric cell through Csv.text (Csv.cell); Csv.download serves the rows as text/csv"
   )
 
+  // FastCSV's writer (#258), and scala-csv's (no longer used by app/, still on the classpath through scalawiki-wlx)
+  private val CsvWriting = """CsvWriter|CSVWriter|text/csv""".r
+
+  private def writersIn(sources: Seq[SourceScan.Source]): Set[String] = SourceScan.hits(sources, CsvWriting).keySet
+
+  private lazy val writers: Set[String] = writersIn(SourceScan.files("app", ".scala", ".html"))
+
   "CSV writing" should {
     "happen only in Csv" in {
-      // FastCSV's writer (#258), and scala-csv's (no longer used by app/, still on the classpath through scalawiki-wlx)
-      val hits = SourceScan.hits(SourceScan.files("app", ".scala", ".html"), """CsvWriter|CSVWriter|text/csv""".r)
-      (hits.keySet -- Allowed.keySet) must beEmpty
+      (writers -- Allowed.keySet) must beEmpty
+    }
+
+    "be found by the scan in every reviewed file (it is not vacuous)" in {
+      (Allowed.keySet -- writers) aka "reviewed files where the scan finds no CSV writing" must beEmpty
+    }
+
+    "be flagged in each form (it is not vacuous)" in {
+      val planted = Seq(
+        "CsvWriter.builder().build(out)", "CSVWriter.open(out)", "Ok(rows).as(\"text/csv\")"
+      ).zipWithIndex.map { case (t, i) => SourceScan.Source(s"app/controllers/T$i.scala", t) }
+      writersIn(planted) === planted.map(_.path).toSet
     }
   }
 }

@@ -60,20 +60,17 @@ async function sameOnEveryTab(contextAs, role, tabs, id, width, lang) {
   const context = await contextAs(role, { viewport: { width, height: 900 },
     ...(lang ? { locale: lang, extraHTTPHeaders: { 'Accept-Language': lang } } : {}) });
   const page = await context.newPage();
-  // other tests add rounds to the fixture's contest as they run: read all the tabs again until their bars list the
-  // same rounds, then compare
-  let seen;
-  await expect(async () => {
-    seen = {};
-    for (const [tab, url] of Object.entries(tabs)) {
-      await page.goto(url);
-      // the statistics' counts in before the next tab is opened (lib/actions.js), and the page loaded
-      await statCountsIn(page);
-      seen[tab] = await read(page);
-    }
-    const lists = Object.values(seen).map((s) => JSON.stringify(s.rounds));
-    expect(new Set(lists).size, 'the same rounds in every tab\'s bar').toBe(1);
-  }).toPass({ timeout: 60_000, intervals: [1_000, 3_000] });
+  // each tab read once: no spec adds rounds to the fixture's contest (the specs that set rounds up do so in the round
+  // setup contest, testing practices §10.4), so every tab's bar lists the same rounds
+  const seen = {};
+  for (const [tab, url] of Object.entries(tabs)) {
+    await page.goto(url);
+    // the statistics' counts in before the next tab is opened (lib/actions.js), and the page loaded
+    await statCountsIn(page);
+    seen[tab] = await read(page);
+  }
+  const lists = Object.values(seen).map((s) => JSON.stringify(s.rounds));
+  expect(new Set(lists).size, 'the same rounds in every tab\'s bar').toBe(1);
   const [first, ...rest] = Object.entries(seen);
   // in the language asked for: in English that width was the same on every tab before the Pages button kept one box
   if (lang) for (const [tab, s] of Object.entries(seen)) expect(s.lang, `${tab}: the page in ${lang}`).toBe(lang);
@@ -236,7 +233,7 @@ test.describe('the frame under stress [Review Focus 4]', () => {
   test("Matching files' place menu, opened at the page's top on a desktop (the row on screen, not stuck yet), ends inside the window and scrolls inside itself",
     { tag: '@A-43' }, async ({ contextAs, fixture }) => {
       // The window's height is set from where the place menu's button really is, so that the case holds however many
-      // rounds other specs have added to the fixture contest (its row of rounds wraps above the tools row): the row on
+      // rounds the fixture contest has (its row of rounds wraps above the tools row): the row on
       // screen at the page's top, not stuck, with 320 px under the button: more room than menu-fit.js asks before it
       // caps (12rem), less than the stylesheet's cap (70% of the window) would give the menu
       const ROOM = 320;
@@ -352,10 +349,11 @@ test.describe('the frame under stress [Review Focus 4]', () => {
           }
           return n;
         });
-        // room for the tooltip in the window: the fixture contest's bar of rounds above the header grows with the rounds
-        // other specs add, and pushed the link to the window's foot, where the tooltip's last pixels lay outside the
-        // window (elementFromPoint gives null there, counted as covered: 3 points, Chromium, 2026-12-18). Scrolled up
-        // by what it lacks (6 rem: the tooltip's lines and more), the link stays below the header, above the tools row
+        // room for the tooltip in the window: the fixture contest's bar of rounds above the header grew with the rounds
+        // other specs added there (before they set their rounds up in the round setup contest, testing practices §10.4),
+        // and pushed the link to the window's foot, where the tooltip's last pixels lay outside the window
+        // (elementFromPoint gives null there, counted as covered: 3 points, Chromium, 2026-12-18). Scrolled up by what it
+        // lacks (6 rem: the tooltip's lines and more), the link stays below the header, above the tools row
         await link.evaluate((a) => {
           const lack = a.getBoundingClientRect().bottom + 6 * 16 - window.innerHeight;
           if (lack > 0) window.scrollBy({ top: lack, behavior: 'instant' });
@@ -402,6 +400,63 @@ test.describe('the frame under stress [Review Focus 4]', () => {
         const tools = document.querySelector('#round-tools').getBoundingClientRect();
         return Math.round(document.activeElement.getBoundingClientRect().top - tools.bottom);
       }), 'the focused element starts below the tools row').toBeGreaterThanOrEqual(0);
+      await context.close();
+    });
+});
+
+// The round's marks in media that jsdom doesn't apply (the screen's are javascript-test/round-header-menu.test.js's):
+// in forced colours, which drop the current step's filled number (its only mark there), the step underlined as the
+// current tab of a round given out (main.css); in print, where main.css (linked for the screen only) does not reach,
+// the Pages button's reserved names of the round's other tabs gone, so that it reads the page's own name alone
+// (codex-theme.css, linked for every medium).
+test.describe('the round\'s marks in forced colours and in print', () => {
+  test('forced colours: the current step underlined, as the current tab of a round given out [F5]', { tag: '@A-43' },
+    async ({ contextAs, fixture }) => {
+      const context = await contextAs('admin');
+      const page = await context.newPage();
+      const underline = (sel) => page.locator(sel).evaluate((e) => {
+        const s = getComputedStyle(e);
+        return `${s.borderBottomWidth} ${s.borderBottomStyle}`;
+      });
+      const step = '#round-header-menu [aria-current="step"]';
+      // a new round's form: File rules, its first step, current
+      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+      await expect(page.locator(step)).toHaveText('File rules');
+      expect(await underline(step), 'on the screen its mark is its filled number, no underline').toBe('0px none');
+      await page.emulateMedia({ forcedColors: 'active' });
+      expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches), 'forced colours emulated').toBe(true);
+      expect(await underline(step), 'in forced colours, underlined').toBe('2px solid');
+      await page.goto(`/admin/rounds/${fixture.roundBinaryId}/rules`);
+      expect(await underline('#round-header-menu [aria-current="page"]'), 'the current tab of a round given out')
+        .toBe('2px solid');
+      await context.close();
+    });
+
+  test('print: the Pages button reads the page\'s own name alone, its other names gone [N2]', { tag: '@A-43' },
+    async ({ contextAs, fixture }) => {
+      const context = await contextAs('admin');
+      const page = await context.newPage();
+      await page.goto(`/roundstat/${fixture.roundBinaryId}`);
+      // the Pages button by its role and name ("Go to: " and the page's own name: the reserved ones are aria-hidden);
+      // its names by their class, as this spec's other selectors (.page-item, .wlx-round-content): the markup gives them
+      // no role, label or data- attribute
+      const button = page.locator('#pages-menu').getByRole('button', { name: /^Go to: / });
+      await expect(button).toHaveCount(1);
+      // each name of the button: reserved (aria-hidden) or the page's own, shown (in the layout) and visible
+      const names = () => button.evaluate((b) =>
+        [...b.querySelectorAll('.wlx-nav-label-name')].map((n) => {
+          const s = getComputedStyle(n);
+          return { reserved: n.getAttribute('aria-hidden') === 'true', shown: s.display !== 'none', visible: s.visibility === 'visible' };
+        }));
+      const screen = await names();
+      expect(screen.filter((n) => n.reserved).length, 'the button reserves the room of other names').toBeGreaterThan(0);
+      expect(screen.filter((n) => !n.reserved), 'the page\'s own name, shown').toEqual([{ reserved: false, shown: true, visible: true }]);
+      expect(screen.filter((n) => n.reserved).every((n) => n.shown && !n.visible), 'on the screen the other names keep their room, unseen')
+        .toBe(true);
+      await page.emulateMedia({ media: 'print' });
+      const print = await names();
+      expect(print.filter((n) => !n.reserved), 'in print, the page\'s own name shown').toEqual([{ reserved: false, shown: true, visible: true }]);
+      expect(print.filter((n) => n.reserved && n.shown), 'in print, no other name takes room').toEqual([]);
       await context.close();
     });
 });
