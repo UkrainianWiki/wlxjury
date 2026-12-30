@@ -91,6 +91,8 @@ Rules for all of them:
 
 - **Packages keep their names.** A file moves to another folder and nothing else, so git follows it, an open PR
   merges, and imports stay.
+- **Sources are in `<module>/app/`,** with the tests' guards reading every module the build lists
+  (`security.SourceScan`, M0): a guard's allowlist names `app/…` whichever module holds the file.
 - **One schema.** The migrations stay together in `core` with one Flyway history, whatever an installation uses.
   `users.email` is nullable since V67, so an installation without emails needs no other schema. `users.fullname` is
   not null: there it holds the wiki username. Moving emails to a table of their own is possible later and not
@@ -238,6 +240,12 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 | M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
 | M5 `web` | The Twirl pages and controllers leave the root | the root holds wiring, configuration and the `/api` mount |
 | M6 `accounts` | `accounts-password` and `accounts-email` split off. Their interfaces are made in M1 (the hash check leaves `User`) and M2 (`Mailer`) | the application starts with neither bound, and offers Wikimedia sign-in and shared links |
+
+M0's result: a violation planted in `flow` was found by each of `RawSqlSpec`, `LogHygieneSpec`, `ErrorTextSpec`,
+`ExportsSpec`, `RawHtmlSinksSpec` and `AnonymousBotsSpec`, and `flow` itself had no hit in any guard.
+
+Left for M5: `conf/routes` is read by path in `RetiredRoundPagesSpec`, `ApiRouterGuardSpec`, `SecurityHeadersSpec`
+and `AppRoutes`, and `flow.ViewScan` reads `app/views` by path. M5 moves both.
 
 M3 is the one with the most risk.
 
