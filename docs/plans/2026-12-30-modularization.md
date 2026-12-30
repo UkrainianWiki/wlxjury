@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683); P2 is built, its PR to follow (§7).
+P1 (#672, #683); P2 is built, in review (#688, §7).
 
 ## 1. Why, and what is decided
 
