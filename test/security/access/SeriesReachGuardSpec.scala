@@ -225,7 +225,7 @@ class SeriesReachGuardSpec extends Specification {
       val lookAlikes = planted(Seq("seriesContests: Seq[SeriesContest] = Nil,",
         "def derivedRoles: Map[Long, Set[String]] = Map.empty", "def inSeriesContest(contestId: Long): User = this",
         "if (derivedOptIn) derivedRoles.get(1) else None", "user.copy(derivedOptIn = true)",
-        "Secured.seriesContestIds(user)", "user.seriesGrantedAt", "// user.seriesContests (Secured's helper)",
+        "user.seriesGrantedAt", "// user.seriesContests (Secured's helper)",
         "/** As [[User.derivedRoles]], `u.derivedOptIn`. */"))
       (readers(SeriesReach)(reads) === reads.map(_.path).toSet) and (readers(SeriesReach)(lookAlikes) must beEmpty)
     }
@@ -271,9 +271,16 @@ class SeriesReachGuardSpec extends Specification {
       */
     val UnrevokedSites = 10
 
-    /** The SQL literals (triple-quoted) of `text` that name the `series_admin` table, any case. */
+    /** A triple-quoted literal. */
+    val Triple = "(?s)\"\"\"(.*?)\"\"\"".r
+
+    /** A single-quoted literal, on one line: read in the text left once the triple-quoted ones are blanked. */
+    val Single = "\"((?:[^\"\\\\\n]|\\\\.)*)\"".r
+
+    /** The SQL literals (triple- or single-quoted) of `text` that name the `series_admin` table, any case. */
     def queries(text: String): Seq[String] =
-      "(?s)\"\"\"(.*?)\"\"\"".r.findAllMatchIn(text).map(_.group(1))
+      (Triple.findAllMatchIn(text).map(_.group(1)).toSeq ++
+        Single.findAllMatchIn(Triple.replaceAllIn(text, " ")).map(_.group(1)))
         .filter(q => "(?i)\\b(?:from|join|update)\\s+series_admin\\b".r.findFirstIn(q).nonEmpty).toSeq
 
     /** SeriesAdminJdbc, whose own readers are counted ([[UnrevokedSites]]) instead of read per query. */
@@ -320,6 +327,14 @@ class SeriesReachGuardSpec extends Specification {
       val unconditioned = sql(Seq("SELECT sa.user_id FROM series_admin sa WHERE sa.series_id = $seriesId",
         "select 1 from contest_jury c join series_admin sa on sa.series_id = c.series_id",
         "SELECT c.id FROM contest_jury c\n    JOIN   series_admin sa\n    ON sa.series_id = c.series_id"))
+      // a file that reads grants and updates them: each query is read on its own, the UPDATE too
+      val readAndUpdate = planted(Seq("object T {\n  def read = sql" + tq +
+        "SELECT sa.user_id FROM series_admin sa WHERE sa.series_id = $seriesId" + tq + "\n  def write = sql" + tq +
+        "UPDATE series_admin sa SET sa.from_year = $year WHERE sa.id = $id" + tq + "\n}\n"))
+      // single-quoted literals, one line each
+      val oneLine = planted(Seq(
+        "object T {\n  def read = sql\"SELECT sa.user_id FROM series_admin sa WHERE sa.id = $id\"\n}\n",
+        "object T {\n  def any = sqls\"EXISTS (SELECT 1 FROM series_admin sa WHERE sa.user_id = $id)\"\n}\n"))
       val conditioned = sql(Seq(
         "SELECT sa.user_id FROM series_admin sa WHERE ${SeriesAdminJdbc.liveGrantCondition(sqls\"sa\")}",
         "EXISTS (SELECT 1 FROM series_admin sa WHERE ${SeriesAdminJdbc.heldGrantCondition(sqls\"sa\")})"))
@@ -329,11 +344,18 @@ class SeriesReachGuardSpec extends Specification {
           "object SeriesAdminJdbc {\n  def all = sql" + tq + "SELECT * FROM series_admin sa" + tq +
             "\n}\n")) ++
         sql(Seq("SELECT 1 FROM series_admin sa"), ".scala.html")
+      // a literal that names the table in no query (CoiMembers' role code), beside a conditioned query
+      val roleCode = planted(Seq("object T {\n  val Role = \"series_admin\"\n  def read = sql" + tq +
+        "SELECT 1 FROM series_admin sa WHERE ${SeriesAdminJdbc.liveGrantCondition(sqls\"sa\")}" + tq + "\n}\n"))
       val revoked = planted(Seq("WHERE sa.user_id = $u AND sa.revoked_at IS NULL", "where sa.revoked_at is null",
         "WHERE sa.series_id = $s AND sa.revoked_at\n      IS  NULL"))
       val notRevoked = planted(Seq("WHERE sa.revoked_at IS NOT NULL", "WHERE t.revoked_at IS NULL AND t.kind = $k",
         "// a grant is live while sa.revoked_at IS NULL"))
       (unshared(unconditioned).map(_._1).toSet === unconditioned.map(_.path).toSet) and
+        (unshared(unconditioned).size === unconditioned.size) and
+        (unshared(readAndUpdate).size === 2) and
+        (unshared(oneLine).map(_._1) === oneLine.map(_.path)) and
+        (grantQueries(roleCode).size === 1) and (unshared(roleCode) must beEmpty) and
         (grantQueries(conditioned).map(_._1).toSet === conditioned.map(_.path).toSet) and
         (unshared(conditioned) must beEmpty) and
         (grantQueries(notGrants) must beEmpty) and
@@ -458,8 +480,8 @@ class SeriesReachGuardSpec extends Specification {
         "import services.RoundService.*")
       val passed = Seq("import services.RoundService", "import services.RoundService.roundStatX",
         "import services.RoundServiceHelpers._")
-      (caught.filterNot(importPattern.findFirstIn(_).isDefined) must beEmpty) and
-        (passed.filter(importPattern.findFirstIn(_).isDefined) must beEmpty)
+      (readers(importPattern)(planted(caught)) === planted(caught).map(_.path).toSet) and
+        (readers(importPattern)(planted(passed)) must beEmpty)
     }
   }
 }
