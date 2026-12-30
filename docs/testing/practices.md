@@ -1837,12 +1837,16 @@ request, `LocalImageCacheServiceSpec`'s `GatedEc`, which holds the service's tas
 image between a write's start and its move), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
 (`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
 direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
-for an order by time (`CommentsFilterDbSpec`). That nothing happened is shown once the work that
+for an order by time (`CommentsFilterDbSpec`, `RoundJobHoldDbSpec`, `SourcePreviewSpec`'s fill signal). That nothing happened is shown once the work that
 could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s `TrackingEc`),
 the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
 lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
 doesn't test it, and waited out once where it does; two requests that each wait it out go at once
-(`RoundCountsVoteSpec`). A sleep in a test handler stands for work, never for a wait.
+(`RoundCountsVoteSpec`). The vote gate's wait is a setting (`wlxjury.votes.gateWaitSeconds`,
+`Round.VoteGateWait`), 1 s in the tests' config (set for the JVM by an app's start and by
+`SharedTestDb.init`; another value in a spec's app is JVM-wide, `SharedDbApp.jvmWide`): the examples that
+wait it out take a second, and production's 3 s is waited out once (`VotePauseLockSpec`), its value read
+from conf/application.conf (`VoteGateWaitSpec`). A sleep in a test handler stands for work, never for a wait.
 *Why:* the fixed waits were about 29 s of a run in one fork (plan
 [2026-11-30](../plans/2026-11-30-test-framework-evaluation.md) §12), and a sleep long enough for a
 slow runner proves nothing a condition doesn't.
@@ -2538,12 +2542,11 @@ Ids continue the dependencies doc's T1–T4.
   `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
   `if (…) page must not(contain(value))`.
 - **T7 (7.2, 7.2a):** fixed waits on the database's clock: `JobSchedulerSpec`'s examples with a
-  1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims);
-  `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
-  (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
-  would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
-  a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
-  timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
+  1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims).
+  *Done 2026-12-30 (vote-gate-wait):* the vote gate's wait a setting, 1 s in the tests' config
+  (`RoundCountsVoteSpec`, `RoundRatingChangeSpec`), production's 3 s waited out once
+  (`VotePauseLockSpec`); `SourcePreviewSpec`'s fill-signal examples set their timestamps back by SQL
+  instead of sleeping.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a

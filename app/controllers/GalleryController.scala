@@ -723,7 +723,7 @@ class GalleryController @Inject() (
     // and is a 404. Only a
     // juror of the round's contest votes (Secured.VotePermission): an organizer, admin or root
     // without that role is a 403. On the votes' own dispatcher (modules.VoteExecutionContext): the vote's gate may wait
-    // (Round.VoteGateWaitSeconds at most) for a structural writer of the round, never holding the default
+    // (Round.VoteGateWait at most) for a structural writer of the round, never holding the default
     // dispatcher's threads nor the blocking one's (galleries, form saves).
     withAuthJsonOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
       // Votes only in a round open to its jurors: not in a stopped round, a previous round

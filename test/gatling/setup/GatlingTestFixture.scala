@@ -2,7 +2,7 @@ package gatling.setup
 
 import com.dimafeng.testcontainers.MariaDBContainer
 import com.sun.net.httpserver.HttpServer
-import db.scalikejdbc.SharedTestDb
+import db.scalikejdbc.{Round, SharedTestDb}
 import db.{TestDbAddress, TestDocker}
 import modules.{CspReportOnlyFilter, RoundCountsTask}
 import org.intracer.wmua.cmd.DistributeImages
@@ -117,6 +117,9 @@ object GatlingTestFixture {
         "jobs.concurrency.round_distribution" -> GatlingConfig.Jobs.distributionConcurrency,
         "jobs.roundDistribution.chunkRows" -> GatlingConfig.Jobs.chunkRows,
         "jobs.pollInterval" -> "2 seconds",
+        // the test config's short vote gate wait is for the specs; the benchmark and the browser tests vote as
+        // production does
+        Round.VoteGateWait.Key -> Round.VoteGateWait.DefaultSeconds,
         // round_image's counts recounted in the background, as production does (P2a);
         // -Dgatling.roundCounts.mode=manual for a benchmark that runs the recompute itself
         "roundCounts.mode" -> sys.props.getOrElse("gatling.roundCounts.mode", "background"),

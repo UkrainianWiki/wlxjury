@@ -91,7 +91,8 @@ object SharedDbApp {
     * a job scheduler started (`jobs.mode` other than inline: its poll claims every queued job), the round counts'
     * timer (`roundCounts.mode` other than manual: it recounts every round), the legacy passwords' timer
     * (`wlxjury.legacyPasswords.retire`: every account), the slow-statement threshold
-    * ([[SqlLogging.SlowMillisKey]], the JVM's) and ScalikeJDBC's settings (`scalikejdbc.global.*`, the JVM's), and the
+    * ([[SqlLogging.SlowMillisKey]], the JVM's), the vote gate's wait ([[Round.VoteGateWait.Key]], the JVM's) and
+    * ScalikeJDBC's settings (`scalikejdbc.global.*`, the JVM's), and the
     * timing filter (`modules.RequestTimingFilter`, which wraps ScalikeJDBC's JVM-wide statement listener and puts
     * back, at its stop, the one it found).
     */
@@ -100,6 +101,7 @@ object SharedDbApp {
     case (k @ "roundCounts.mode", v) if String.valueOf(v) != "manual"                         => k
     case (k @ "wlxjury.legacyPasswords.retire", v) if String.valueOf(v) != "false"            => k
     case (k, _) if k == SqlLogging.SlowMillisKey || k.startsWith("scalikejdbc.global")        => k
+    case (k, _) if k == Round.VoteGateWait.Key                                                => k
     case (k @ "play.filters.enabled", v) if String.valueOf(v).contains("RequestTimingFilter") => k
   }.sorted
 

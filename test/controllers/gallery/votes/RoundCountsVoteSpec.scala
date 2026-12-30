@@ -190,7 +190,7 @@ class RoundCountsVoteSpec extends ScopedAppDbSpec {
         val ready = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         val pool = Executors.newSingleThreadExecutor()
-        // an import's step, say: the round for update for longer than Round.VoteGateWaitSeconds
+        // an import's step, say: the round for update for longer than the gate waits (Round.VoteGateWait)
         val holder = pool.submit(new Runnable {
           def run(): Unit = DB.localTx { implicit s =>
             RoundWrites.lock(Seq(r)); ready.countDown(); go.await(60, TimeUnit.SECONDS); ()
@@ -209,7 +209,7 @@ class RoundCountsVoteSpec extends ScopedAppDbSpec {
           go.countDown()
           holder.get(30, TimeUnit.SECONDS)
           (tileStatus === CONFLICT) and (tileBody must contain("round_paused")) and
-            (tileMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 3000L)) and
+            (tileMs must beLessThan(Round.VoteGateWait.seconds * 1000L + 3000L)) and
             // the same file's large view (page 2), saying the vote wasn't saved
             (viewStatus === SEE_OTHER) and (viewTo.exists(_.contains(s"/pageid/${f.p(2)}")) must beTrue) and
             (viewTo.exists(_.startsWith("/large/")) must beTrue) and (viewFlash === Some("1")) and

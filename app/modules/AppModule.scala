@@ -58,6 +58,10 @@ class AppModule(environment: Environment, configuration: Configuration)
       configuration.getOptional[Long](SqlLogging.SlowMillisKey)
         .getOrElse(SqlLogging.DefaultSlowMillis))
 
+    // how long a vote's gate waits for its round (wlxjury.votes.gateWaitSeconds, 3 s): a value out of its bounds
+    // (1 to 10 whole seconds) fails the start
+    Round.VoteGateWait.install(Round.VoteGateWait.from(configuration.underlying))
+
     // an invalid jobs.* setting (jobs.statusPollInterval's bounds) fails the start before the migrations run, not
     // only when the scheduler is made (JobSchedulerProvider reads the same settings again)
     JobScheduler.Settings.from(configuration)

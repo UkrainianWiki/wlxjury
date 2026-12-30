@@ -1,6 +1,7 @@
 package db.scalikejdbc
 package locking
 
+import com.typesafe.config.{Config, ConfigFactory}
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
@@ -8,6 +9,7 @@ import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
 
+import java.io.File
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -72,6 +74,23 @@ class VotePauseLockSpec extends DbSpec with SerialGroup {
           VALUES (${RoundRebalanceHandler.Kind}, 'round', $round, ${RoundDistributionHandler.dedupeKey(round)}, 'running',
             '{}', '{}')""".update()
     Round.freeze(Seq(round))
+  }
+
+  /** The vote gate's setting of production's conf/application.conf. */
+  private lazy val ProductionConfig: Config =
+    ConfigFactory.parseFile(new File("conf/application.conf")).withOnlyPath("wlxjury.votes").resolve()
+
+  /** Production's gate wait (conf/application.conf's `wlxjury.votes.gateWaitSeconds`), in milliseconds. */
+  private val ProductionWaitMs = 3000L
+
+  /** `body` with the JVM's gate at production's wait (`VoteGateWaitSpec` reads it from conf/application.conf), then
+    * the tests' again: the spec runs alone in its JVM (the serial group).
+    */
+  private def atProductionWait[A](body: => A): A = {
+    val configured = Round.VoteGateWait.seconds
+    Round.VoteGateWait.install(Round.VoteGateWait.from(ProductionConfig))
+    try body
+    finally Round.VoteGateWait.install(configured)
   }
 
   private def rateOf(round: Long, juror: Long, page: Long): Option[Int] =
@@ -233,20 +252,24 @@ class VotePauseLockSpec extends DbSpec with SerialGroup {
 
   "a juror's vote and a long holder of the round" should {
 
-    "answer busy within the gate's bound, writing nothing, never an error" in withPool() { implicit ec =>
+    // production's wait (conf/application.conf), which the tests' config shortens to 1 s for the other examples that
+    // wait it out (testing practices §7.2a): waited out here once
+    "answer busy within production's 3 s gate, writing nothing, never an error" in withPool() { implicit ec =>
       val (round, juror, pages) = fixture()
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // a structural writer holding the round for update longer than the gate waits (an import's step, say)
       val holder = held(s => RoundWrites.lock(Seq(round))(s), go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val t0 = System.nanoTime()
-      val answer = VoteJdbc.rateIfOpen(pages.head, juror, round, 1, PageRates)
-      val tookMs = (System.nanoTime() - t0) / 1000000L
+      val (answer, tookMs) = atProductionWait {
+        val t0 = System.nanoTime()
+        val answer = VoteJdbc.rateIfOpen(pages.head, juror, round, 1, PageRates)
+        (answer, (System.nanoTime() - t0) / 1000000L)
+      }
       go.countDown()
       Await.result(holder, 30.seconds)
-      (answer === Left(Round.VoteGate.Busy)) and (tookMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 2000L)) and
-        (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and
+      (answer === Left(Round.VoteGate.Busy)) and (tookMs must beLessThan(ProductionWaitMs + 2000L)) and
+        (tookMs must beGreaterThanOrEqualTo(ProductionWaitMs - 500L)) and
         (rateOf(round, juror, pages.head) === Some(0)) and
         // once the holder is gone, the vote goes in
         (VoteJdbc.rateIfOpen(pages.head, juror, round, 1, PageRates) === Right(1))

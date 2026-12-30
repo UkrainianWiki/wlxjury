@@ -422,7 +422,7 @@ Tests run jobs inline (testing §1.3).
 run on the blocking dispatcher (`Secured.withAuthOn(blocking)`, `blocking-dispatcher` 8
 threads; `vote-dispatcher` 4; `sign-in-dispatcher` 4; job workers 2 + fetch workers 2), never on
 Play's default pool. The votes have their own dispatcher since the airtight pause (§7.1): their
-gate may wait up to `Round.VoteGateWaitSeconds` for a structural writer of the round, and on the
+gate may wait up to `Round.VoteGateWait` (`wlxjury.votes.gateWaitSeconds`, 3 s) for a structural writer of the round, and on the
 blocking dispatcher a few such waits would stall every gallery, form save and statistics page.
 The trade-off: at most 4 votes run at once, the others queue behind them (a busy round's waits
 delay the other rounds' votes, never the other pages). Together they stay well under Hikari's 30 connections, so a thread waits for a lock, not
@@ -733,7 +733,8 @@ The DAO's structural writers `require` the recorded locks at run time (`requireR
 and never lock the round for update; they share-lock it (the airtight pause, §7.1), so a
 structural writer's `FOR UPDATE` waits for the votes in progress and blocks new ones until its
 commit: keep structural transactions on an open round short (one window a step). A vote's gate
-waits `Round.VoteGateWaitSeconds` at most, then answers "paused, reload shortly"
+waits `Round.VoteGateWait` at most (`wlxjury.votes.gateWaitSeconds`: 3 s in production, from 1 to 10
+whole seconds, checked at start; the tests' config 1 s), then answers "paused, reload shortly"
 (`VoteGate.Busy`), and the vote endpoints run on the blocking dispatcher. The counts' file
 window shares the round too (`LOCK IN SHARE MODE NOWAIT`); only the full recount takes it for
 update. The rare deadlock stays possible where a writer locks a round out of order
