@@ -50,9 +50,15 @@ three rows are their real times now (1.7, 0.3 and 0.7 s), and the run's own warm
   both on older bases.
 - **The serial group's share:** 155 specs, 262.1 of 652.6 s (40.2 %); without the warm-up row of
   `AuthorNormalizeAuthorizationSpec`, about 241 of 631 s (38 %). By the refreshed file (#585): 256.7 of 629.3 s
-  (40.8 %); at 3 forks 64, 94 and 99 s of serial specs in the three groups. By the file of #678 (2026-12-30): 113 specs, 238.1 of 1,298.4 s (18.3 %), but 32.8 % of the forks' wall time in that run, since the rows overweight the specs whose examples run at once (testing §8.5, "A row is not a spec's wall time"); at 3 forks one spec at a time 101, 67 and 71 s of serial specs by the rows. It runs alone in each fork whatever N: at 3 forks that
-  is about 87 s a fork in CI's seconds, against about 130 s of the rest, which specs in flight can shorten. Once the rest
+  (40.8 %); at 3 forks 64, 94 and 99 s of serial specs in the three groups. It runs alone in each fork whatever N: at 3 forks that
+  is about 87 s a fork in CI's seconds by #585's file, against about 130 s of the rest, which specs in flight can shorten. Once the rest
   runs at 4 in flight, the serial group is most of a fork's time, which is why §3 matters for the A/B's outcome.
+  By the file of #678 (2026-12-30): 113 specs, 238.1 of 1,298.4 s (18.3 %); at 3 forks one spec at a time 101, 67 and
+  71 s of serial specs in the three groups. At 3 forks and 4 in flight that is about 79 s of serial specs a fork
+  against 88 s for the rest (353 s over 4), so by the rows the serial group is no longer most of a fork's time. But the
+  rows overweight the specs whose examples run at once (testing §8.5, "A row is not a spec's wall time"): by the
+  specs' wall times in that run the serial group is 32.8 % of the forks' time, about 105 s a fork against 54 s for
+  the rest by the same model (215 s over 4), still most of it.
 
 ### The run
 

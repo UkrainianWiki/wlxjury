@@ -2057,8 +2057,9 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   21–22 s, which left the 3 forks 201, 201 and 227 s of the run's times). **A row is not a spec's wall time:** the
   sum of its examples counts the examples run at once one after another and leaves out what the spec does outside
   them. In the 2026-12-30 run the specs whose examples run at once had 1.75–1.84 times their wall time in their
-  rows, the others 0.75–0.93 times (their fixtures built outside the examples; `GatlingSmokeSpec` 2.4–3.3 s of 36–60 s
-  in the run's two jobs), so the balance overweights the first and underweights the second, and the serial group, mostly of the
+  rows, the others 0.75–0.93 times (each group's rows against its wall time, in the run's two jobs; what they set
+  up outside the examples is in no row), and one spec far less: `GatlingSmokeSpec`, 2.4–3.3 s of 36–60 s (its Gatling
+  fixture outside the examples). So the balance overweights the first and underweights the second, and the serial group, mostly of the
   second, was 18 % of the file's seconds against 33 % of the forks' wall time (#678; a spec's wall time there is
   the gap between its report's `timestamp` and the one before it in its fork, as sbt stamps a forked spec's report
   when the spec has ended). A stale file only unbalances the forks. The build names no spec but
