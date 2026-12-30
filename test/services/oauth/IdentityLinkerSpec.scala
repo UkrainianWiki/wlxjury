@@ -3,7 +3,7 @@ package services.oauth
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
-import services.AccountTokenService
+import services.{AccountTokenService, PasswordHasher}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
@@ -62,6 +62,55 @@ class IdentityLinkerSpec extends ScopedDbSpec {
 
   private def softDelete(u: User): Unit =
     sql"UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id = ${u.getId}".update.apply()
+
+  "signInWithWikimedia" should {
+    "name the accounts that a Wikimedia sign-in by their wiki account signs in to, as resolve decides" in {
+      val t = Unique.tag()
+      def named(name: String) = Some(name + t)
+      def placeholder(name: String) = invitee("", named(name))
+      def linked(name: String, provider: String, username: Option[String] = None): User = {
+        val u = placeholder(name)
+        UserIdentityJdbc.create(
+          UserIdentity(provider, s"$name$t", u.getId, username = username.orElse(u.wikiAccount)))
+        u
+      }
+      def unlinked(u: User): User = { UserIdentityJdbc.deleteByUser(u.getId) === 1; u }
+      def retired(u: User): User = {
+        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${u.getId}".update.apply()
+        u
+      }
+      val both = linked("Both", OAuthProviders.Google)
+      UserIdentityJdbc.create(UserIdentity(OAuthProviders.Wikimedia, s"Both$t", both.getId, username = both.wikiAccount))
+
+      val expected = Seq(
+        "never linked" -> (placeholder("Never") -> true),
+        "a live Wikimedia identity" -> (linked("Wikimedia", OAuthProviders.Wikimedia) -> true),
+        "and a verified wiki account" -> (verifyWiki(linked("Proven", OAuthProviders.Wikimedia)) -> true),
+        "a live identity of each" -> (both -> true),
+        "a retired password, a live Wikimedia identity" ->
+          (retired(linked("Retired", OAuthProviders.Wikimedia)) -> true),
+        "a root account, never linked" ->
+          (TestData.createAccount(User("root", "", password = None, wikiAccount = named("Root"), isRoot = true)) -> true),
+        "a live Google identity" -> (linked("Google", OAuthProviders.Google) -> false),
+        "a Wikimedia identity unlinked" -> (unlinked(linked("Unlinked", OAuthProviders.Wikimedia)) -> false),
+        "a live Wikimedia identity of another name" ->
+          (linked("Other", OAuthProviders.Wikimedia, named("Someone")) -> false),
+        "a verified wiki account, no identity" -> (verifyWiki(placeholder("Verified")) -> false),
+        "a retired password, never linked" -> (retired(placeholder("Legacy")) -> false)
+      )
+      val accounts = expected.map { case (_, (u, _)) => User.findById(u.getId).get }
+
+      val signedIn = IdentityLinker.signInWithWikimedia(accounts)
+
+      forall(expected) { case (what, (u, signsIn)) =>
+        // the wiki account's user: with the subject linked before, if it was their own identity
+        val subject = if (what.endsWith("another name")) s"new$t" else u.wikiAccount.get
+        (signedIn.contains(u.getId) aka what must_== signsIn) and
+          (IdentityLinker.resolve(wikimedia(subject, u.wikiAccount.get)).toOption.flatMap(_.id)
+            .contains(u.getId) aka s"$what, resolved" must_== signsIn)
+      }
+    }
+  }
 
   "resolve" should {
     "link a verified Google email to its verified account, then find it by subject" in {

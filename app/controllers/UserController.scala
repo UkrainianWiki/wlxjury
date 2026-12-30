@@ -29,7 +29,7 @@ import play.api.libs.json.Json
 import play.api.mvc.RequestHeader
 import play.api.mvc.{Action, AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import scalikejdbc.DBSession
-import services.oauth.{OAuthProviders, OAuthSettings}
+import services.oauth.{IdentityLinker, OAuthProviders, OAuthSettings}
 import services.series.SeriesAdmins
 import services.{
   AccountChangeLog,
@@ -109,15 +109,15 @@ class UserController @Inject() (cc: ControllerComponents,
             val seriesAdmins = grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
             // only where the admin has another contest to add people from (root: any)
             val addFromSources = AddFromContest.hasSources(user, contestId)
-            // whom Wikimedia signs in by the wiki name alone, as a first sign-in's rule has it (IdentityLinker)
-            val signInByWikiName =
-              if (oauthSettings.wikimediaConfigured) User.unclaimedOf(users) else Set.empty[Long]
+            // said of them in place of a link to share
+            val signInWithWikimedia =
+              if (oauthSettings.wikimediaConfigured) IdentityLinker.signInWithWikimedia(users) else Set.empty[Long]
             (contest, users, (invitations ++ passwordLinks).sortBy(-_.id), accounts, shareable, passwordShareable,
-              seriesAdmins, addFromSources, signInByWikiName)
+              seriesAdmins, addFromSources, signInWithWikimedia)
           }
         }.fold(Redirect(routes.LoginController.index)) { // TODO message
           case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources,
-                signInByWikiName) =>
+                signInWithWikimedia) =>
             Ok(
               views.html.users(user,
                 wikiAccountInfo(users),
@@ -127,7 +127,7 @@ class UserController @Inject() (cc: ControllerComponents,
                 accounts = accounts,
                 shareable = shareable,
                 passwordShareable = passwordShareable,
-                signInByWikiName = signInByWikiName,
+                signInWithWikimedia = signInWithWikimedia,
                 commonsLinks = commonsLinks,
                 seriesAdmins = seriesAdmins,
                 addFromSources = addFromSources))
@@ -450,19 +450,21 @@ class UserController @Inject() (cc: ControllerComponents,
             val pageContest = editedUser.contestId.orElse(user.currentContest)
             val refusal = ShareLinkService.mayCreate(user, editedUser, AccountTokenJdbc.PasswordReset, pageContest,
               oauthSettings.wikimediaConfigured)
-            (editedUser, pageContest, refusal, passwordLinksShown(user, userId),
+            // an account without an email signs in with Wikimedia where it is offered: said instead, if it does
+            val wikimedia = editedUser.wikiAccount.filter(_ =>
+              refusal.contains(ShareLinkService.SignsInWithWikimedia) &&
+                IdentityLinker.signInWithWikimedia(Seq(editedUser)).nonEmpty)
+            (editedUser, pageContest, refusal, wikimedia, passwordLinksShown(user, userId),
               changesShown(user, userId, pageContest))
           }
-        }.fold(Redirect(routes.LoginController.index)) { case (editedUser, pageContest, refusal, links, changes) =>
-          // an account without an email signs in with Wikimedia where it is offered: said instead
-          val wikimedia =
-            refusal.filter(_ == ShareLinkService.SignsInWithWikimedia).flatMap(_ => editedUser.wikiAccount)
-          // "Set password" where a link to share would be allowed: the same rule (updateUser)
-          Ok(views.html.editUser(user, editUserForm.fill(editedUser), pageContest,
-            passwordLinks = links, mayShareLink = refusal.isEmpty,
-            signsInWithWikimedia = wikimedia, maySetPassword = refusal.isEmpty,
-            changes = changes,
-            removeFrom = editedUser.contestId.filter(_ => editedUser.contestRole.nonEmpty)))
+        }.fold(Redirect(routes.LoginController.index)) {
+          case (editedUser, pageContest, refusal, wikimedia, links, changes) =>
+            // "Set password" where a link to share would be allowed: the same rule (updateUser)
+            Ok(views.html.editUser(user, editUserForm.fill(editedUser), pageContest,
+              passwordLinks = links, mayShareLink = refusal.isEmpty,
+              signsInWithWikimedia = wikimedia, maySetPassword = refusal.isEmpty,
+              changes = changes,
+              removeFrom = editedUser.contestId.filter(_ => editedUser.contestRole.nonEmpty)))
         }
     }
 

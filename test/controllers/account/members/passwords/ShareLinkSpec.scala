@@ -757,37 +757,40 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
       }
     }
 
-    "say that an account signs in with Wikimedia by its wiki name only while nobody has held it" in {
+    "say on the users page and the edit page that an account signs in with Wikimedia, only if it does" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         val ac = adminContest()
         val contestId = ac.contest.getId
-        def wikiOnly(name: String) = TestData.createAccount(
-          User(name, "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(Unique.wikiName(name))))
-        val unheld = wikiOnly("Unheld")
-        val verified = wikiOnly("Verified")
-        User.verifyWikiAccount(verified.getId, verified.wikiAccount.get)
-        // a shared link accepted with Google, and one unlinked since
-        val Seq(linked, unlinked) = Seq("Linked", "Unlinked").map { name =>
-          val user = wikiOnly(name)
-          UserIdentityJdbc.create(UserIdentity("google", Unique.name("subject"), user.getId))
+        def wikiOnly(name: String, provider: Option[String] = None): User = {
+          val user = TestData.createAccount(
+            User(name, "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(Unique.wikiName(name))))
+          provider.foreach(p =>
+            UserIdentityJdbc.create(UserIdentity(p, Unique.name("subject"), user.getId, username = user.wikiAccount)))
           user
         }
+        val neverLinked = wikiOnly("Never linked")
+        val wikimedia = wikiOnly("Wikimedia", Some("wikimedia"))
+        val google = wikiOnly("Google", Some("google"))
+        val unlinked = wikiOnly("Unlinked", Some("wikimedia"))
         UserIdentityJdbc.deleteByUser(unlinked.getId) === 1
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           userService(new RecordingMail), app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default,
           settings, tx = PoolTxRunner) with OfflineWikiAccounts
-
-        val page = contentAsString(call(controller.users(Some(contestId)),
-          FakeRequest(GET, s"/admin/users?contestId=$contestId").signedInAs(ac.admin, Some(contestId)).withCSRFToken))
-
+        def request(path: String) = FakeRequest(GET, path).signedInAs(ac.admin, Some(contestId)).withCSRFToken
         def note(user: User) = s"Signs in with Wikimedia, as ${user.wikiAccount.get}"
-        page must contain(note(unheld))
-        forall(Seq(verified, linked, unlinked)) { user =>
-          (page must contain(routes.UserController.removeFromContestPage(user.getId, contestId).url)) and (page must not(
-            contain(note(user))))
+
+        val users = contentAsString(call(controller.users(Some(contestId)), request(s"/admin/users?contestId=$contestId")))
+        forall(Seq(neverLinked -> true, wikimedia -> true, google -> false, unlinked -> false)) {
+          case (user, signsIn) =>
+            val edit = contentAsString(call(controller.editUser(user.getId, Some(contestId)),
+              request(s"/users/edit/${user.getId}")))
+            (users must contain(routes.UserController.removeFromContestPage(user.getId, contestId).url)) and
+              (users.contains(note(user)) aka s"${user.fullname} on the users page" must_== signsIn) and
+              (edit must contain(user.wikiAccount.get)) and
+              (edit.contains(note(user)) aka s"${user.fullname} on the edit page" must_== signsIn)
         }
       }
     }

@@ -158,6 +158,23 @@ object IdentityLinker {
   private[oauth] def linkByName(user: User, profile: ExternalProfile): Either[LinkError, User] =
     linkLocked(user, profile)(implicit s => unheldOrOwn(_, profile))
 
+  /** Those of the accounts without an email or a usable password that a Wikimedia sign-in by their wiki account
+    * signs in to, as [[resolve]] decides: by a linked Wikimedia identity of that name, or, for an account nobody has
+    * ever held ([[User.unclaimed]]), by the name alone. Not one that has, or had, other identities only, one linked
+    * to a Wikimedia account of another name, nor one whose wiki account is verified though no identity is left. In one
+    * query at most. What the users page and the edit page tell of the account.
+    */
+  def signInWithWikimedia(accounts: Seq[User])(implicit session: DBSession): Set[Long] = {
+    val asked = accounts.filter(u => u.emailLo.isEmpty && !u.hasUsablePassword && u.wikiAccount.exists(_.trim.nonEmpty))
+    val identities = UserIdentityJdbc.findAnyOf(asked.map(_.getId))
+    asked.filter { u =>
+      identities.getOrElse(u.getId, Nil) match {
+        case Nil => User.nothingHeld(u)
+        case ids => ids.exists { case (identity, unlinked) => !unlinked && sameWikiAccount(u, profileOf(identity)) }
+      }
+    }.map(_.getId).toSet
+  }
+
   /** Whether the chooser may link the account without a proof: the same rule as a by-name first
     * sign-in ([[User.unclaimed]]), never root.
     */
@@ -306,6 +323,10 @@ object IdentityLinker {
         )
         .filter(_.wikiAccount.flatMap(User.normalizeWikiAccount(_).toOption.flatten).contains(name))
     }
+
+  /** The identity as a sign-in last had it. */
+  private def profileOf(identity: UserIdentity): ExternalProfile =
+    ExternalProfile(identity.provider, identity.subject, username = identity.username)
 
   private def identityOf(profile: ExternalProfile, userId: Long): UserIdentity =
     UserIdentity(

@@ -113,6 +113,13 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
     if (userIds.isEmpty) Set.empty
     else sql"SELECT DISTINCT user_id FROM user_identity WHERE user_id IN ($userIds)".map(_.long(1)).list().toSet
 
+  /** The accounts' identities, linked and unlinked (`true`), by account, in one query. */
+  def findAnyOf(userIds: Seq[Long])(implicit session: DBSession): Map[Long, Seq[(UserIdentity, Boolean)]] =
+    if (userIds.isEmpty) Map.empty
+    else
+      sql"SELECT $identityColumns FROM user_identity WHERE user_id IN ($userIds)".map(row).list()
+        .groupBy { case (identity, _) => identity.userId }
+
   /** Unlinks the identity, if it is the user's, leaving a tombstone; false if it is not. */
   def delete(userId: Long, provider: String, subject: String)(implicit session: DBSession): Boolean =
     sql"""UPDATE user_identity SET unlinked_at = NOW(3)
