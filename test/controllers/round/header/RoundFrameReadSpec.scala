@@ -29,15 +29,13 @@ import testkit.ReadOnlyFixtureSpec
 import testkit.SerialGroup
 import views.HelpLinksCheck
 
-import java.nio.charset.StandardCharsets
-import java.nio.file.Paths
-import java.nio.file.{Files => NioFiles}
 import scala.jdk.CollectionConverters._
 
 /** The round's four tabs as one page, read ([[RoundFrameSpec]]'s plan and tasks): the bar of rounds and its filter, the
   * help line, the same frame on each tab, the Pages button's names, the pages' root mark, the frame's container, the
-  * print rule and the statements a GET reads, for an admin and an organizer of a contest of three rounds. Its examples
-  * only read: the contest is built once ([[testkit.ReadOnlyFixtureSpec]]); those that write stay in [[RoundFrameSpec]].
+  * stylesheets' media (the print rule itself: browser-test/tests/round-frame.spec.js) and the statements a GET reads,
+  * for an admin and an organizer of a contest of three rounds. Its examples only read: the contest is built once
+  * ([[testkit.ReadOnlyFixtureSpec]]); those that write stay in [[RoundFrameSpec]].
   */
 class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] with SerialGroup {
   override protected def serialReason: String =
@@ -292,21 +290,16 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] with SerialGroup {
       }
     }
 
-    "hide the Pages button's reserved names in print too, where main.css (screen only) does not reach: by a print rule in a stylesheet linked for every medium [N2]" in {
+    "link the stylesheet of the Pages button's print rule for every medium, main.css for the screen only [N2]" in {
+      // the rule itself, the reserved names gone on paper: browser-test/tests/round-frame.spec.js
       readApp { app =>
         val t = fixture
         val d = page(app, t.c.admin, url(Stat, t.open))
         def links(media: String => Boolean) = d.select("head link[rel=stylesheet]").asScala.toSeq
           .filter(l => media(l.attr("media"))).map(_.attr("href"))
         val everyMedium = links(m => m.isEmpty || m == "all")
-        val codex =
-          new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/codex-theme.css")),
-            StandardCharsets.UTF_8)
-        val start = codex.indexOf("@media print")
-        val print = if (start < 0) "" else codex.substring(start)
         (everyMedium.exists(_.contains("codex-theme.css")) must beTrue) and
-          (links(_ == "screen").exists(_.contains("main.css")) must beTrue) and
-          (print must contain(".wlx-nav-label-name[aria-hidden=\"true\"] { display: none; }"))
+          (links(_ == "screen").exists(_.contains("main.css")) must beTrue)
       }
     }
 

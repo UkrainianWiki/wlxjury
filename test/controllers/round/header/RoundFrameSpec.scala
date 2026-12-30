@@ -16,9 +16,6 @@ import org.jsoup.nodes.Element
 import scalikejdbc.SQL
 import testkit.ScopedAppDbSpec
 
-import java.nio.charset.StandardCharsets
-import java.nio.file.Paths
-import java.nio.file.{Files => NioFiles}
 import scala.jdk.CollectionConverters._
 
 /** The round's four tabs as one page (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A, tasks A1 and
@@ -29,7 +26,8 @@ import scala.jdk.CollectionConverters._
   * no longer in the top bar. The acceptance test in HTML terms: for an admin the four tabs of one round render the same
   * frame markup, the same `body` classes and the same top bar, but what the plan's task A3 moves. The examples that
   * only read, the acceptance test among them, are [[RoundFrameReadSpec]]'s; here those that write (a preview, a list
-  * version, a contest of monuments, the rounds' tracks) and the stylesheets' rules.
+  * version, a contest of monuments, the rounds' tracks); the stylesheets' rules for the tabs are
+  * javascript-test/round-header-menu.test.js's and browser-test/tests/round-frame.spec.js's.
   */
 class RoundFrameSpec extends ScopedAppDbSpec {
 
@@ -101,13 +99,6 @@ class RoundFrameSpec extends ScopedAppDbSpec {
       }
     }
 
-    "mark the current tab by its underline and aria-current, not by a bolder weight, which would change its width [task A2]" in {
-      val css = new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/main.css")),
-        StandardCharsets.UTF_8)
-      val rule = "\\.wlx-setup-current\\s*\\{([^}]*)\\}".r.findAllMatchIn(css).map(_.group(1)).toSeq
-      (rule must not(beEmpty)) and (rule.exists(_.contains("font-weight")) must beFalse)
-    }
-
     "put Matching files' place menu and pager in a tools row under its tabs, sticky with the top bar on all four tabs; none on a tab without tools; the contest's files page as it was [task A3]" in {
       testDbApp { app =>
         val t = three()
@@ -167,14 +158,6 @@ class RoundFrameSpec extends ScopedAppDbSpec {
         }
         seen.flatten must beEmpty
       }
-    }
-
-    "mark the current step in forced colours too, where its number's filled background is dropped: underlined, as the other tabs [F5]" in {
-      val css = new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/main.css")),
-        StandardCharsets.UTF_8)
-      val start = css.indexOf("@media (forced-colors: active)")
-      val block = if (start < 0) "" else css.substring(start, css.indexOf("\n}", start))
-      (block must contain("[aria-current=\"step\"]")) and (block must contain("border-block-end: 2px solid currentColor"))
     }
   }
 }

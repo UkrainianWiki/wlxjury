@@ -1574,7 +1574,11 @@ beside it, an equal bypass written differently). *Bad:* `must contain("private l
 guardedRoutes: Routes = callerRoutes.map(...)")` on `app/api/ApiRouter.scala`. *Good:*
 `ApiRouterGuardSpec` sends every method of a set of paths through the router and compares each
 answer with the guarded group's or Tapir's; `RawSqlSpec`'s pattern (`createUnsafely(` only in
-listed files).
+listed files). A stylesheet's rule is checked by its effect: a computed style in Jest with the
+stylesheet loaded (`round-header-menu.test.js`, `large-view.test.js`), where jsdom applies only
+the `screen` and `all` media and lays nothing out; otherwise a browser test, `emulateMedia` for
+forced colours and print (`round-frame.spec.js`), a box's size for layout (`voting.spec.js`'s
+J-25).
 
 **4.2 A guard must not pass vacuously** (partly enforced). Each guard needs a self-test that its
 scan finds the thing it guards: a known good match in the real sources, and a bad example it
@@ -2514,7 +2518,7 @@ accumulate until `target/browser-test/` is deleted.
 | 2.4a an example of a `ScopedAppDbSpec` calls the app holding no connection, also through a helper object or an action it applies itself | `ScopedAppDbSpec.call`, `runChecked` and `applyChecked` at run time, with `HeldConnectionCallSpec`; no request through Play's `Helpers` in the tests: the wart `warts.NoHelpersRequest` (`build.sbt`, with `NoHelpersRequestSpec`); no action applied to a request directly in a class on `ScopedAppDbSpec`: the wart `warts.NoDirectActionCall` (with `NoDirectActionCallSpec`) | enforced on the converted base; off with `-Dwlxjury.full-names=off` |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
-| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
+| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (series-grant-text, restore-script-text) |
 | 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
@@ -2572,13 +2576,6 @@ Ids continue the dependencies doc's T1–T4.
   `TimestampDefaultsMigrationSpec`'s scratch databases `v86_explicit` / `v86_implicit` keep fixed values, its own: no
   other spec reads them (`SerialGroupSpec.Beside`, §2.7). (The job scheduler's specs are on the database's ids since
   `scheduler-own-jobs`: their jobs' contests and dedupe keys are the example's own, §2.7.)
-- **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
-  browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
-  its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and
-  the Pages button's names hidden in print (`codex-theme.css`'s `@media print`); `LargeViewImageBoxSpec`'s
-  `fitted` (`#large_image[width][height] {` in `main.css`). Fix: a computed style in Jest with the
-  stylesheet loaded (as `large-view.test.js` does) where jsdom applies the media, otherwise a browser
-  test with `emulateMedia` (forced colours, print).
 - **series-grant-text (4.1a):** `SeriesReachGuardSpec`'s "read live grants in SeriesAdminJdbc through
   liveJoin, and held grants through heldGrantCondition" matches `private val liveJoin = sqls…` and
   each listed method's body for `$liveJoin` or `heldGrantCondition(`. Fix: a DB spec with a grant
@@ -2588,7 +2585,3 @@ Ids continue the dependencies doc's T1–T4.
 - **restore-script-text (4.1a):** `NoInlineScriptsSpec` recognises the large views' restore script
   by its exact body (`Restore`). Fix: classify by file only and leave the body to
   `InlineScriptHashesSpec`, which hashes the rendered scripts.
-- **vendor-patch-text (4.1a):** Jest specs that assert the text of `public/javascripts/unitegallery.js`:
-  `unitegallery-alt.test.js` (the `escapeAttr(…)` lines and their count) and
-  `unitegallery-patches.test.js` (`tile_as_link: false,` and the other defaults). Fix: run the
-  patched gallery in jsdom and read the defaults and the rendered `alt` from it.
