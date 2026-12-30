@@ -4,6 +4,7 @@ import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, User, Use
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.SignInWays.LeftOut
+import services.oauth.IdentityLinker
 import services.oauth.OAuthProviders.{All, Google, Wikimedia}
 import testkit.{ScopedDbSpec, TestData, TestPasswords, Unique}
 
@@ -28,6 +29,13 @@ class SignInWaysSpec extends ScopedDbSpec {
     val created = account(password)
     memberships.foreach { case (id, role) => TestData.addMembership(created.getId, id, role) }
     created
+  }
+
+  /** A juror of the contest added by a wiki account only: no email, no password, never linked. */
+  private def byWikiAccount(contestId: Long, name: String = Unique.wikiName("Added")): User = {
+    val user = TestData.createAccount(User(Unique.name("Added"), "", wikiAccount = Some(name)))
+    TestData.addMembership(user.getId, contestId, "jury")
+    user
   }
 
   private def link(user: User, provider: String): String = {
@@ -142,6 +150,73 @@ class SignInWaysSpec extends ScopedDbSpec {
     }
   }
 
+  "a member added by a wiki account only" should {
+
+    "not be left out where Wikimedia is offered: a first sign-in by that name is linked to them" in {
+      val id = contest()
+      val user = byWikiAccount(id)
+      (leftOut(id) must beEmpty) and (leftOut(id, Seq(Wikimedia)) must beEmpty) and
+        (leftOut(id, Seq(Google)) === Seq(user.getId -> false))
+    }
+
+    "be left out once they had an account linked, or another live account has the name" in {
+      val (first, second) = (contest(), contest())
+      val unlinked = byWikiAccount(first)
+      UserIdentityJdbc.delete(unlinked.getId, Wikimedia, link(unlinked, Wikimedia))
+      val name = Unique.wikiName("Two")
+      val Seq(a, b) = Seq.fill(2)(byWikiAccount(second, name))
+      val both = leftOut(second)
+      sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${b.getId}".update.apply()
+      neverIn(first, unlinked) and (both === Seq(a.getId -> false, b.getId -> false)) and notLeftOut(second)
+    }
+
+    "share the name only with an account of the same name, however it was typed" in {
+      val (typed, near) = (contest(), contest())
+      val (one, other) = (Unique.wikiName("Same"), Unique.wikiName("Near"))
+      val first = byWikiAccount(typed, one)
+      val second = byWikiAccount(typed, s"User:${one.head.toLower}${one.tail}")
+      // the column's collation calls these two equal, MediaWiki doesn't
+      byWikiAccount(near, other)
+      byWikiAccount(near, other.head.toString + other.tail.toUpperCase)
+      (leftOut(typed) === Seq(first.getId -> false, second.getId -> false)) and notLeftOut(near)
+    }
+
+    "be told as the users page tells who signs in with Wikimedia" in {
+      val id = contest()
+      def withWiki(change: User => Unit): Unit = change(byWikiAccount(id))
+      withWiki(_ => ())
+      withWiki(u =>
+        UserIdentityJdbc.create(
+          UserIdentity(Wikimedia, s"w${Unique.tag()}", u.getId, username = u.wikiAccount)))
+      withWiki(u => link(u, Google): Unit)
+      withWiki(u => UserIdentityJdbc.delete(u.getId, Wikimedia, link(u, Wikimedia)): Unit)
+      withWiki(u => User.verifyWikiAccount(u.getId, u.wikiAccount.get))
+      withWiki(u =>
+        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${u.getId}".update.apply(): Unit)
+      withWiki(u => User.setEmail(u.getId, Unique.email("added"), verified = false))
+      member(None, id -> "jury")
+      val members = User.findByContest(id)
+      val signsIn = IdentityLinker.signInWithWikimedia(members, PasswordUse.On)
+      (signsIn.size === 2) and
+        (leftOut(id, Seq(Wikimedia)).map(_._1) === members.map(_.getId).filterNot(signsIn.contains))
+    }
+  }
+
+  "the list" should {
+    "be of those who may use no password once the contest's are really off, and the same before" in {
+      val (id, on, off) = (contest(), contest(), contest(on = false))
+      val invited = member(Password, id -> "jury")
+      TestData.createLink(invited.getId, AccountTokenJdbc.Invitation, invited.email, Some(on), Some("jury"))
+      val members = Seq(invited, member(Password, id -> "jury"), member(Password, id -> "admin", on -> "jury"),
+        member(Password, id -> "jury", off -> "jury"), member(Password, id -> "jury", on -> "no")).map(_.getId)
+      val before = leftOut(id)
+      ContestJuryJdbc.setPasswordsOn(id, on = false)
+      val allowed = PasswordUse.On.allowedAmong(members)
+      (allowed.size === 2) and (leftOut(id).map(_._1) === members.filterNot(allowed.contains)) and
+        (leftOut(id) === before)
+    }
+  }
+
   "the counts" should {
     "be the lists' sizes, none for a contest with nobody left out or not found, and empty for no contest" in {
       val Seq(a, b, off, empty) = Seq(contest(), contest(), contest(on = false), contest())
@@ -150,6 +225,7 @@ class SignInWaysSpec extends ScopedDbSpec {
       member(Password, a -> "jury", b -> "jury")
       member(Password, b -> "admin", off -> "jury")
       link(member(None, a -> "jury", b -> "jury", off -> "jury"), Wikimedia)
+      byWikiAccount(a)
       val ids = Seq(a, b, off, empty)
       def same(providers: Seq[String], passwords: PasswordUse) =
         SignInWays.leftOutCounts(ids, providers, passwords) ===

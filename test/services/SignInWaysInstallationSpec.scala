@@ -34,14 +34,17 @@ class SignInWaysInstallationSpec extends DbSpec with SerialGroup with CleanTable
       TestData.createRoot()
       link(member(password, a -> "jury"), Google)
       link(TestData.createRoot(), Wikimedia)
+      // signs in with Wikimedia by their wiki account
+      val added = TestData.createAccount(User("Added", "", wikiAccount = Some(Unique.wikiName("Added"))))
+      TestData.addMembership(added.getId, a, "jury")
       // neither root nor an active member anywhere, or deleted
       member(password)
       User.INACTIVE_ROLES.foreach(role => member(password, a -> role))
       val deleted = member(password, a -> "jury")
       sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${deleted.getId}".update.apply()
 
-      (SignInWays.leftOutOfInstallation(All) === 3) and (SignInWays.leftOutOfInstallation(Seq(Google)) === 4) and
-        (SignInWays.leftOutOfInstallation(Nil) === 5)
+      (SignInWays.leftOutOfInstallation(All) === 3) and (SignInWays.leftOutOfInstallation(Seq(Google)) === 5) and
+        (SignInWays.leftOutOfInstallation(Nil) === 6)
     }
   }
 

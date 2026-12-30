@@ -85,6 +85,9 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
             (html.select(
               "#sign-in-left-out").text === "Active members with no way to sign in without a password: 3") and
             (rows.size === 3) and
+            (html.select("#sign-in-left-out-may").text ===
+              "Someone whose confirmed email address belongs to a Google or Wikimedia account may still be able to " +
+              "sign in with it; this list can't tell.") and
             (row(password).text must contain("has only a password")) and
             (row(never).text must contain("has no sign-in yet")) and
             (row(never).select("a").attr("href") === routes.UserController.editUser(never.getId, Some(id)).url) and
@@ -100,7 +103,7 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
       link(by, OAuthProviders.Wikimedia): Unit
       val html = pageOf(page(id, session(by, Some(id))))
       (html.select("#sign-in-left-out").text === "Every active member has another way to sign in.") and
-        (html.select("#sign-in-left-out-list, #sign-in-left-out-help").size === 0)
+        (html.select("#sign-in-left-out-list, #sign-in-left-out-help, #sign-in-left-out-may").size === 0)
     }
 
     "mark the admin's own row, who stays signed in and can switch it on again" in testDbApp { implicit app =>
@@ -196,6 +199,12 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
           (status(send(id, by, On, offered = none)) === SEE_OTHER) and (isOn(id) must beTrue)
     }
 
+    "be done already for off where the host offers no provider but the contest is off" in testDbApp { implicit app =>
+      val id = contestWith(passwordsOn = false)
+      val result = send(id, session(admin(id), Some(id)), Off, offered = OAuthSettings.disabled)
+      (redirectLocation(result) === Some(path(id))) and (isOn(id) must beFalse) and (changes(id) must beEmpty)
+    }
+
     "be refused for another value, or none" in testDbApp { implicit app =>
       val id = contestWith(passwordsOn = true)
       val by = session(admin(id), Some(id))
@@ -210,7 +219,9 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
       val batch = ContestSeries.confirm(
         Seq(ContestSeries.Choice(None, Unique.name("Series"), None, None, None, Seq(contest.getId))),
         root.getId).toOption.get
-      (status(send(contest.getId, session(root, None), Off)) === SEE_OTHER) and
+      val series = ContestJuryJdbc.findById(contest.getId).flatMap(_.seriesId)
+      (status(send(contest.getId, session(root, None), Off)) === SEE_OTHER) and (series must beSome) and
+        (changes(contest.getId).map(_.seriesId) === Seq(series)) and
         (ContestSeries.undoBatch(batch, root.getId) === Right((Seq(contest.getId), Nil))) and
         (ContestJuryJdbc.findById(contest.getId).flatMap(_.seriesId) must beNone)
     }

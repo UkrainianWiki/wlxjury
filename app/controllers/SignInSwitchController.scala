@@ -30,20 +30,24 @@ class SignInSwitchController @Inject() (cc: ControllerComponents, blocking: Bloc
     }
 
   /** The form: `passwords`, `on` or `off`; anything else is a 400. Off is refused (409, the page with the reason) on a
-    * host that offers no provider, where the admin would switch off the only way in; on is always allowed. The column
-    * and its change-log entry are one transaction, with none for the state the contest already has.
+    * host that offers no provider, where the admin would switch off the only way in, unless they are off
+    * already; on is always allowed. The column and its change-log entry are one transaction, with none for the state
+    * the contest already has.
     */
   def saveContest(id: Long): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(id), derived = true)) { user => implicit request =>
       val sent = request.body.asFormUrlEncoded.flatMap(_.get("passwords")).flatMap(_.headOption)
       SignInSwitchController.Values.get(sent.getOrElse("")) match {
         case None => BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
-        case Some(false) if oauthSettings.providersFor(request.host).isEmpty => page(id, user, Conflict)
-        case Some(on)                                                        =>
+        case Some(false) if oauthSettings.providersFor(request.host).isEmpty =>
+          tx.read(implicit s => ContestJuryJdbc.passwordsOn(id))
+            .fold(notFound(user))(on => if (on) page(id, user, Conflict) else done(id, on = false))
+        case Some(on) =>
           val changed = tx.write { implicit s =>
+            // the update locks the row and changes it only from the other value: that is the "from". The contest is read
+            // after it, so its series is the one it has as this commits
+            val changed = ContestJuryJdbc.setPasswordsOn(id, on)
             ContestJuryJdbc.findById(id).map { contest =>
-              // the update locks the row and changes it only from the other value: that is the "from"
-              val changed = ContestJuryJdbc.setPasswordsOn(id, on)
               if (changed)
                 ContestChangeJdbc.create(Some(id), contest.seriesId, user.getId, ContestChangeJdbc.Passwords,
                   detail = Json.obj("from" -> !on, "to" -> on)): Unit
@@ -52,11 +56,13 @@ class SignInSwitchController @Inject() (cc: ControllerComponents, blocking: Bloc
           }
           if (changed.contains(true))
             accountLogger.info(s"contest_passwords contestId=$id by=${user.getId} on=$on")
-          changed.fold(notFound(user))(_ =>
-            Redirect(routes.SignInSwitchController.contest(id))
-              .flashing(SignInSwitchController.DoneFlash -> (if (on) "on" else "off")))
+          changed.fold(notFound(user))(_ => done(id, on))
       }
     }
+
+  private def done(contestId: Long, on: Boolean): Result =
+    Redirect(routes.SignInSwitchController.contest(contestId))
+      .flashing(SignInSwitchController.DoneFlash -> (if (on) "on" else "off"))
 
   private def page(contestId: Long, user: User, status: Status)(implicit request: Request[_]): Result = {
     val offered = oauthSettings.providersFor(request.host)

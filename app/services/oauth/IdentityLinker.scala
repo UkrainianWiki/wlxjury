@@ -212,6 +212,27 @@ object IdentityLinker {
     }.map(_.getId).toSet
   }
 
+  /** The wiki account of the account `u` if nobody has ever held it, else NULL: [[User.unclaimed]] in SQL, for a list or
+    * a count of many accounts ([[services.SignInWays]]). Whether a first Wikimedia sign-in by the name is then linked
+    * to it: [[soleByName]].
+    */
+  val unclaimedWikiAccount: SQLSyntax =
+    sqls"""IF(u.password IS NULL AND COALESCE(u.email, '') = '' AND u.wiki_account_verified_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM user_identity held WHERE held.user_id = u.id), u.wiki_account, NULL)"""
+
+  /** Those of the accounts, each with its wiki account, whose name no other live account has, as [[wikiAccountUsers]]
+    * reads one name; in one query. A first sign-in by a name that several have offers a choice, or is refused.
+    */
+  def soleByName(accounts: Seq[(Long, String)])(implicit session: DBSession): Set[Long] = {
+    val named = accounts.flatMap { case (id, account) => normalized(account).map(id -> _) }
+    if (named.isEmpty) Set.empty
+    else {
+      val holders = accountsNamed(named.map(_._2).distinct).flatMap(u => u.wikiAccount.flatMap(normalized))
+        .groupBy(identity).view.mapValues(_.size).toMap
+      named.collect { case (id, name) if holders.get(name).contains(1) => id }.toSet
+    }
+  }
+
   /** Whether the chooser may link the account without a proof: the same rule as a by-name first
     * sign-in ([[User.unclaimed]]), never root.
     */
@@ -364,15 +385,17 @@ object IdentityLinker {
     * only narrows the rows down.
     */
   def wikiAccountUsers(username: String)(implicit session: DBSession): Seq[User] =
-    User.normalizeWikiAccount(username).toOption.flatten.fold(Seq.empty[User]) { name =>
-      val u = User.u
-      User
-        .findAllBy(
-          sqls"REPLACE(TRIM(${u.wikiAccount}), '_', ' ') IN (${name}, ${"User:" + name})"
-            .and(User.isNotDeleted)
-        )
-        .filter(_.wikiAccount.flatMap(User.normalizeWikiAccount(_).toOption.flatten).contains(name))
-    }
+    normalized(username).fold(Seq.empty[User])(name =>
+      accountsNamed(Seq(name)).filter(_.wikiAccount.flatMap(normalized).contains(name)))
+
+  private def normalized(name: String): Option[String] = User.normalizeWikiAccount(name).toOption.flatten
+
+  /** The rows [[wikiAccountUsers]] narrows down to for these normalized names: a name must still be compared. */
+  private def accountsNamed(names: Seq[String])(implicit session: DBSession): Seq[User] = {
+    val u = User.u
+    User.findAllBy(
+      sqls"REPLACE(TRIM(${u.wikiAccount}), '_', ' ') IN (${names ++ names.map("User:" + _)})".and(User.isNotDeleted))
+  }
 
   /** The identity as a sign-in last had it. */
   private def profileOf(identity: UserIdentity): ExternalProfile =
