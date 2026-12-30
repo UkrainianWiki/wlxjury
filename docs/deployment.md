@@ -454,6 +454,30 @@ A new, empty database has no account. To create the first one (root), set a setu
 `runtime.env`, restart, open `/setup`, enter the token, an email and a password, then remove the
 variable and restart. `/setup` is a 404 whenever an account exists or no token is set.
 
+While passwords are switched off (below), `/setup` answers 409 and makes nothing, since the root it made couldn't
+sign in: set up the first account with passwords on.
+
+### Passwords
+
+`WLXJURY_AUTH_PASSWORDS` in `runtime.env` (`wlxjury.auth.passwords`, `on` by default) switches passwords for the whole
+installation; a change needs a restart. `off`: nobody can use a password, root included, and everybody signs in with Google or
+Wikimedia ([oauth.md](oauth.md)). No password is deleted and nobody is signed out; back on, the passwords work as before.
+The start fails on a value other than `on` and `off`, on another key under `wlxjury.auth`, and on `off` with neither provider
+configured. While it is on, a contest's admins can switch passwords off for their contest on its users page.
+
+Before `off`:
+
+1. Sign in with each provider on each host, in a browser.
+2. As root, link a Google or Wikimedia account on your own profile.
+3. Read **Passwords** in root's pages menu, or the start's log line `password_use … accountsWithoutSignIn=<n>`: the accounts that would
+   have no way to sign in. Get the number down first (they link an account, or get an invitation).
+
+**When a provider is down,** those who use only it can't sign in; open sessions go on. With the installation's passwords off,
+set `WLXJURY_AUTH_PASSWORDS=on` and restart: everybody with a stored password can use it again, unless every contest of
+theirs is switched off. Root's works then, and root can switch a contest back on. A person without a password gets a
+link once passwords are on. If the providers' configuration is removed, the start with `off` fails; with contests switched
+off it goes on and logs `password_use_no_provider`.
+
 ### Sessions and the signing key
 
 A session lasts at most a year from sign-in and a month without a request

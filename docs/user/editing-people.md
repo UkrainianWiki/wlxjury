@@ -40,7 +40,8 @@ contest:
   example, can't; ask root. This stops once the person uses a link sent to the address, or root
   sets the address;
 - the **Password**, with **Set password**, where you may: see [Setting another person's
-  password](signing-in.md#a-passwords). Set it and change the email in separate saves;
+  password](signing-in.md#a-passwords). It is not shown for a person whose passwords are [switched
+  off](signing-in.md#a-contest-passwords). Set it and change the email in separate saves;
 - <a id="a-change-comment"></a>a **Comment for the log**, optional: it is shown with this save's changes under
   [Account changes](#a-account-changes).
 

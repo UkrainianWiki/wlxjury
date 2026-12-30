@@ -62,6 +62,7 @@ On [Signing in](signing-in.md):
 
 - <a id="a-password"></a><a id="password"></a>[Password](signing-in.md#a-password)
 - <a id="a-wikimedia-google"></a><a id="a-passwords"></a><a id="passwords-setting-another-persons"></a>[Setting another person's password](signing-in.md#a-passwords)
+- <a id="a-contest-passwords"></a>[Switching passwords off for a contest](signing-in.md#a-contest-passwords)
 - <a id="a-sessions"></a><a id="sessions"></a>[How long a session lasts](signing-in.md#a-sessions)
 - <a id="a-api-tokens"></a><a id="api-tokens"></a>[API tokens](signing-in.md#a-api-tokens)
 
@@ -137,6 +138,7 @@ Their sections:
 
 On [What only root can do](root.md):
 
+- <a id="a-installation-passwords"></a>[Passwords in the whole installation](root.md#a-installation-passwords)
 - <a id="a-normalize-authors"></a><a id="normalizing-stored-authors"></a>[Normalizing stored authors](root.md#a-normalize-authors)
 
 ## Pages shared with the organizers

@@ -10,7 +10,7 @@
    a password and what the number counts, and each contest with its state, its number and a link to its own page.
    Read only: no form, no script *@
 @mainAdmin("installation.sign.in.title", user, user.getId) {
-    <h1 class="h3">@Messages("installation.sign.in.title")</h1>
+    <h1 class="h3">@Messages("installation.sign.in.title") @snippets.helpLink("installation-passwords")</h1>
     <p id="installation-state"><strong>@Messages(if (installationOn) "installation.sign.in.state.on" else "installation.sign.in.state.off")</strong></p>
     <p id="installation-setting">@Messages("installation.sign.in.setting", db.scalikejdbc.PasswordUse.Key)</p>
 

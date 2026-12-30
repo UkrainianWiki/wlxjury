@@ -113,6 +113,7 @@ object HelpLinks {
     "contest-upload-period" -> HelpTopic("contest-files.md", "a-upload-period"),
     "contest-health" -> HelpTopic("contest-files.md", "a-contest-health"),
     "series-admins" -> HelpTopic("contest.md", "a-series-admins"),
+    "contest-passwords" -> HelpTopic("signing-in.md", "a-contest-passwords"),
     // organizers (and admins)
     "statistics" -> HelpTopic("statistics.md", "o-statistics"),
     "round-changes" -> HelpTopic("statistics.md", "o-round-changes"),
@@ -147,6 +148,7 @@ object HelpLinks {
     "reuse-check" -> HelpTopic("root.md", "a-reuse-check"),
     "make-root" -> field("root.md", "a-make-root", "root.flag"),
     "api-tokens" -> HelpTopic("signing-in.md", "a-api-tokens"),
+    "installation-passwords" -> HelpTopic("root.md", "a-installation-passwords"),
     "normalize-authors" -> HelpTopic("root.md", "a-normalize-authors"),
     "first-uploads" -> HelpTopic("root.md", "a-first-uploads")
   )

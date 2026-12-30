@@ -101,6 +101,19 @@ recorded in `legacy_password_retired`. A password is checked against `User.usabl
 the current password of one's own change); "has a password" for invitations means
 `User.hasUsablePassword` (a retired hash is none).
 
+**Two questions, never one for the other.**
+- *Can this person get in with a password?* `PasswordUse` answers: the installation's switch
+  (`wlxjury.auth.passwords`) and the contests' (`contest_jury.passwords_on`). Every check of a password, every
+  offer to set one and every "has no way to sign in" asks it (`allowed`, `usable`, `usableAmong`), and takes the
+  `PasswordUse` as a parameter without a default, so that a new caller can't forget it: `User.login`,
+  `User.usableHash`, `ShareLinkService`, `AccountTokenService`, `UserService`. Root ignores the contests' switches. A refused
+  password that would be right gets the words, the status and the hashing time of a wrong one.
+- *Whose account is this?* The stored hash answers, whatever the switches say: a role given directly
+  (`User.mayTakeAccessRole`), linking a sign-in, `User.unclaimed`, `User.rootUnproven`. A switch never changes who is
+  trusted: these rules never ask `PasswordUse`.
+
+A switch deletes no hash and ends no session, so that it can be undone.
+
 **Example.** `PasswordHasher.hash` / `PasswordHasher.check` (constant time, a dummy hash for
 unknown accounts, `bcrypt.maxConcurrent` turns). The cost is 12 (`bcrypt.*` in
 `application.conf`), never below 10 outside the tests' cost 4. A password is set only by
@@ -117,7 +130,7 @@ session; and, for specs only, `SpecSessions.asQuiet` on a spec's own session
 
 **Guards.** `PasswordHasherSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
 retirement; no hash in the SQL log with ScalikeJDBC's logs on), `SetupSpec` (the same for the first
-root), `UserPasswordSpec` and `TxRunnerSpec` (the quiet sessions' contract),
+root), `PasswordUseSpec`, `PasswordUseConfigSpec` and `PasswordSwitchSignInSpec` (the switches), `UserPasswordSpec` and `TxRunnerSpec` (the quiet sessions' contract),
 `security.data.SessionDefaultsSpec` (a `QuietSession` is made only in `TxRunner.scala` and the
 test-only `SpecSessions.scala`, and `asQuiet` is called only by `TestData`);
 `security.data.RawSqlSpec` G4b (`MessageDigest` only in listed files, SHA-1 only in `PasswordHasher`).
@@ -550,7 +563,9 @@ production with the code that logs.
 - **Links.** 32 random bytes, stored as SHA-256, single use, expiring, bound to the account and the
   address. A refused link always gives the same page (no account enumeration). A new link of a
   purpose revokes the account's unused ones.
-- **Passwords.** One's own password or email change needs the current password. Another account's
+- **Passwords.** One's own password or email change needs the current password, or, for an account that has none it
+  may use, a sign-in with a linked Google or Wikimedia account in the last 10 minutes (`ProviderProof`, §15).
+  Another account's
   password changes only through a single-use link, mailed (an invitation, root's reset) or shared
   ("Create a link to share": shown once in the POST's response, `no-store`, never stored, logged or
   flashed), or typed by root or an admin (**Set password**). Who may (`ShareLinkService.refusal`):
@@ -570,6 +585,10 @@ production with the code that logs.
   save.
   - Neither a shared link nor Set password for an account without an email while Wikimedia sign-in
     is offered (it signs in there): refused at creation and again when the link is used.
+  - No reset link, mailed or shared, and no Set password for an account that may use no password (`PasswordUse`,
+    §3), decided under the account's row lock: an invitation is sent instead, accepted with Google or
+    Wikimedia only. A link made before the switch works in the same way: the account's page has no
+    password form, and a password posted to it is refused.
   - Set password is written last, after the rest of the form, in its own transaction: a failure
     leaves the password unchanged.
 - **Accepting a link with Google or Wikimedia** (`OAuthController.accept` and its callback,
@@ -716,6 +735,11 @@ production with the code that logs.
   The link stays unused. The person accepts it with a password or another provider account, then links
   this one on their profile, which takes an unlinked identity over (after a password set by a shared
   link, only once the email is verified).
+- **A holder of an account with an unverified email who sets its first password** comes under the rule for accounts
+  with a password: no further sign-in can be linked, and roles come by invitation, until a mailed link verifies the
+  address. The holder of an account without an email may set one as well.
+- **Linking a sign-in asks for no proof but the session,** and a linked sign-in is the proof for a new email address where
+  the account may use no password (register PS1, accepted). The old address, if verified, is told of a change.
 - For an admin, a match that is only a root account keeps the "add them by email" message, which
   tells them that some account has that wiki account.
 - A join can't be undone in the tool.
@@ -766,7 +790,9 @@ the same 404 page (N7). The first root of an empty database comes from `/setup` 
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
 `RetireAccountDbSpec`, `DuplicateAccountsSpec`, `DuplicateAccountsDbSpec`, `AccountJoinSpec`, `WikiConfirmSpec`,
 `PasswordLinksListSpec`, `RemoveMemberSpec`, `RemoveMemberDbSpec`, `AcceptLinkByProviderSpec`,
-`IdentityLinkerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec`, `RoleAssignmentDbSpec` (root).
+`IdentityLinkerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec`, `RoleAssignmentDbSpec` (root),
+`PasswordSwitchLinksSpec`, `PasswordSwitchLinkLockSpec`, `ProviderProofSpec`, `UnlinkLastSpec`, `ContestSignInSwitchSpec`,
+`InstallationSignInSpec`.
 
 **Exceptions.** N5 (postponed): the greeting and invitation are sent "From" the inviter. Duplicate
 wiki accounts are refused at sign-in, not merged; root or an admin joins them after the preview.
@@ -793,6 +819,13 @@ no session is issued or gets the new version. So:
   (`IdentityLinker.known`); a first one by a verified address on that address (`linkByEmail`);
 - root's action on their own account is such a write too: a link to share for it (`ShareLinkService.create`), the
   unlinking with its password link (`UserController.unlinkIdentities`).
+
+**A proof by a provider** (`controllers.ProviderProof`, session key `provider_proof`) stands in for the current
+password on one's own profile where the account has none it may use. A sign-in at a provider by an identity of the session's own
+account gives it: a normal sign-in, or the profile's "Confirm with …" (`OAuthController.confirm`, which starts only from the
+profile, as `/link` does, and changes nothing else). It holds for 10 minutes and for the account's present `auth_version`, so
+every credential change ends it. A password sign-in gives none, nor does linking an identity. The save
+goes ahead only while that version is unchanged, under the account's row lock, as with any proof.
 
 **Example.** `User.setPasswordHash`, `IdentityLinker.linkOwn` and `linkChosen`, `OAuthController.unlink` and
 `setWikiAccount`, `UserService.requestEmailChange`, `ShareLinkService.create`, `ApiTokenService.createOnce` (the proof's version under the lock);
@@ -823,7 +856,7 @@ session ([deployment.md](../deployment.md)).
 
 **Guards.** `AccountHandoverSpec` and `IdentityLinkerSpec` (a handover between the proof and the write),
 `SecuredSpec`, `AccountReviewFixesSpec` and `AccountReviewFixesDbSpec` (H2: old cookies, re-addressed accounts),
-`PasswordStorageSpec`, `ApiTokenPageSpec`. Planned: G7 `SessionConfigSpec` (S3: `maxAge` set,
+`PasswordStorageSpec`, `ApiTokenPageSpec`, `ProviderProofSpec`. Planned: G7 `SessionConfigSpec` (S3: `maxAge` set,
 `httpOnly`, production `secure`).
 
 **Exceptions.** Old cookies without an id resolve by name to version-0 accounts only (upgraded

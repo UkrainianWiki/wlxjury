@@ -44,7 +44,8 @@ or Українська) and press **Save**.
 
 Your profile page is headed **Edit user**; open it from the person icon. There you change your
 **Full name**, your **Email**, your password, your **Language** and your **Appearance**. To change your
-password or email, type your **Current password** too.
+password or email, type your **Current password** too. Where passwords are [switched
+off](signing-in.md#a-contest-passwords) for you, there is no password to change.
 
 A new email address takes effect once you follow the link sent to it.
 

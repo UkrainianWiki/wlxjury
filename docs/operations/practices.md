@@ -57,8 +57,12 @@ placeholder), `account_retire_refused`,
 `membership_remove_refused accountId= byAccountId= contestId=
 reason=not_allowed|invitee|protected|join|last_admin|work|round_job`, `duplicates_report`,
 `accounts_kept_apart`, `account_join_queued`, `account_join_refused`, `account_joined`,
-`account_join_abandoned`, `sign_in_refused reason=account_join` (`LoginResults`); WARN:
-`account_added_notice_failed`),
+`account_join_abandoned`, `sign_in_refused reason=account_join` (`LoginResults`),
+`oauth_confirmed provider= accountId=`, `password_link_refused reason=share_link_passwords_off accountId= byAccountId=`,
+`contest_passwords contestId= by= on=true|false` (a contest's passwords switched), and once per start
+`password_use installation=on|off contestsOff= accountsWithoutSignIn=` (`modules.PasswordUseStartupReport`; WARN while the
+installation's are off and the count isn't 0); WARN: `account_added_notice_failed`, `password_use_no_provider
+contestsOff=` (contests are switched off and no provider is configured), `password_use_report_failed error=<class>`),
 `security.auth` (today one line:
 `oauth_choose_proof_failed accountId=… proof=password ip=…`, a wrong password in the OAuth
 account chooser, `OAuthChooserController`; the password sign-in form, `LoginController`, logs no

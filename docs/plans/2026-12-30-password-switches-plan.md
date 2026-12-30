@@ -10,7 +10,7 @@
 
 **Spec:** [2026-12-30-modularization.md](2026-12-30-modularization.md) §5, §7 ("Left for P2"), §8 and §9.
 
-**State:** approved by the maintainer on 2026-12-30, to be built subagent-driven.
+**State:** approved by the maintainer on 2026-12-30; built on `feature/password-switches` (V133). The security review and the PR follow.
 
 ## Decided here (approved by the maintainer, 2026-12-30)
 
@@ -28,7 +28,7 @@ The spec leaves these open.
 
 - Branch `feature/password-switches` from `origin/master`, a worktree of its own; one PR, opened ready, with a security review before the merge.
 - `wlxjury.auth.passwords = on | off`, default `on`; a contest's switch, default on.
-- The question: installation off → no. On → yes if at least one contest the account is an active member of, or is being invited to, has passwords on; an account in no contest: yes.
+- The question: installation off → no. On → yes if at least one contest the account is an active member of, or is being invited to, has passwords on; an account in no contest: yes. "Is being invited to": a live invitation that would give a role; one without a role went to a member already.
 - No switch changes or deletes a hash, or ends a session.
 - `User.mayTakeAccessRole`, `unclaimed`, `nothingHeld` and `rootUnproven` don't change: a switched-off password still counts as one there. So do `UserService.invitationRefused` and `ShareLinkService.neverSignedIn`.
 - A refused password looks exactly like a wrong one: same status, same message, a hash checked all the same.
@@ -83,7 +83,7 @@ The spec leaves these open.
   ```
 - `PasswordUse` is bound in `AppModule` with `toInstance`, made before the database is touched, as the other settings are; `providerConfigured` is `googleConfigured || wikimediaConfigured` (a value, so that `db` gets no new reference to `services.oauth`, which M1 would have to cut).
 
-- [ ] **Step 1: Write the migration.** `contest_jury.passwords_on TINYINT(1) NOT NULL DEFAULT 1`, added only if absent, and `contest_change_kind_chk` with V114's values and `passwords`. V114 is the model: rerunnable, `lock_wait_timeout = 60`, the undo in a comment.
+- [ ] **Step 1: Write the migration.** `contest_jury.passwords_on TINYINT(1) NOT NULL DEFAULT 1`, added only if absent, and `contest_change_kind_chk` with V115's 17 values and `passwords`. V114 is the model: rerunnable, `lock_wait_timeout = 60`, the undo in a comment.
 - [ ] **Step 2: Write the failing tests.** `PasswordUseSpec`, for `PasswordUse.On`, each row for `allowed` and for `allowedAmong`; every row is false for `PasswordUse.Off`:
 
 | The account | Allowed |
@@ -96,7 +96,8 @@ The spec leaves these open.
 | active in one that is off, role `no` in one that is on | no |
 | role `no` only, in one that is off | yes: it is in no contest |
 | active in one that is off, and one that is on but retired | yes |
-| active in one that is off, a live invitation into one that is on | yes |
+| active in one that is off, a live invitation with a role into one that is on | yes |
+| the same, the invitation without a role | no |
 | the same, the invitation used, revoked, expired or sent to a former address | no |
 | no membership, a live invitation into one that is off | no |
 | root, with a membership of one that is off | yes |
@@ -258,11 +259,11 @@ One rule for a new password or email of one's own: with a usable password that m
 - Produces:
   ```scala
   object SignInWays {
-    /** `losesPassword`: signs in with a password now; else never had a way in yet. */
-    final case class LeftOut(user: User, losesPassword: Boolean)
+    /** `hasPassword`: has a password that would sign in if the switches allowed it; else has no way in yet. */
+    final case class LeftOut(user: User, hasPassword: Boolean)
     /** The contest's active members with no way to sign in if its passwords are off. */
     def leftOut(contestId: Long, providers: Seq[String], passwords: PasswordUse)(implicit s: DBSession): Seq[LeftOut]
-    /** Per contest, how many; in one query for all. */
+    /** Per contest, how many `leftOut` lists; in the same queries for all. */
     def leftOutCounts(contestIds: Seq[Long], providers: Seq[String], passwords: PasswordUse)(
         implicit s: DBSession): Map[Long, Int]
     /** Accounts with no way to sign in if the installation's passwords are off. */
@@ -273,7 +274,7 @@ One rule for a new password or email of one's own: with a usable password that m
 
 - [ ] **Step 1: Write the failing tests.**
 
-`SignInWaysSpec`, a member of the contest: only a password → left out, `losesPassword`; a linked Google account and Google offered → not; the same with only Wikimedia offered → left out; a password and another contest that is on → not; another contest that is off → left out; an unlinked identity → left out; no password, never signed in → left out, not `losesPassword`; a retired legacy hash → the same; role `no`, root, a deleted account → never. `leftOutCounts` equals `leftOut`'s sizes. `leftOutOfInstallation`: another contest that is on makes no difference; accounts that are neither root nor an active member anywhere aren't counted.
+`SignInWaysSpec`, a member of the contest: only a password → left out, `hasPassword`, whatever the contest's own switch says now; a linked Google account and Google offered → not; the same with only Wikimedia offered → left out; a password and another contest that is on → not; another contest that is off → left out; an unlinked identity → left out; no password, never signed in → left out, not `hasPassword`, but **not left out where Wikimedia is offered and the account's first sign-in is linked by its wiki account's name** (nobody has held it, and no other account has the name); a retired legacy hash → the same; role `no`, root, a deleted account → never. `leftOutCounts` equals `leftOut`'s sizes. `leftOutOfInstallation`: another contest that is on makes no difference; accounts that are neither root nor an active member anywhere aren't counted.
 
 `ContestSignInSwitchSpec`:
 
@@ -297,9 +298,10 @@ One rule for a new password or email of one's own: with a usable password that m
 - [ ] **Step 3: Implement.** The column and the change-log row are written in one transaction, the contest's row locked for the "from" value. One log line on `security.account`: `contest_passwords contestId=… by=… on=…`. The page is `Cache-Control: no-store`. Texts:
   - title `contest.sign.in.title` = "Passwords in this contest";
   - `contest.sign.in.explain` = "Switched off, the members sign in with Google or Wikimedia only. Nobody is signed out, no password is deleted, and you can switch it on again. A member of another contest with passwords on can still use their password here too.";
-  - `contest.sign.in.left.out` = "{0} active members would have no way to sign in." and `.none` = "Every active member has another way to sign in.";
-  - `.loses` = "signs in with a password only", `.never` = "has no sign-in yet", `.you` = "you";
+  - `contest.sign.in.left.out` = "Active members with no way to sign in without a password: {0}" and `.none` = "Every active member has another way to sign in.";
+  - `contest.sign.in.only.password` = "has only a password", `.never` = "has no sign-in yet", `.you` = "you";
   - `contest.sign.in.left.out.help` = "Ask them to link Google or Wikimedia on their profile first, or send them an invitation afterwards.";
+  - `contest.sign.in.left.out.may` = "Someone whose confirmed email address belongs to a Google or Wikimedia account may still be able to sign in with it; this list can't tell.";
   - buttons `contest.sign.in.switch.off` = "Switch passwords off", `.switch.on` = "Switch passwords on";
   - `contest.sign.in.no.provider` = "Passwords can't be switched off: this address offers no other way to sign in."
 - [ ] **Step 4: Run them, `security.*`, `controllers.contest.*`, `services.series.*`:** pass.

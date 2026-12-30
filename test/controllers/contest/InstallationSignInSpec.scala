@@ -44,7 +44,7 @@ class InstallationSignInSpec extends AppDbSpec with SerialGroup with CleanTables
 
   private def accounts(page: Document): String = page.select("#installation-left-out").text
 
-  "root's page of the installation's passwords" should {
+  "root's page of the installation's passwords [R-07]" should {
 
     "show the state, the setting, the number of accounts, and each contest's state, number and link" in testDbApp {
       implicit app =>

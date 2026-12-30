@@ -64,7 +64,7 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
   private def button(page: Document): Option[String] =
     Option(page.selectFirst("form#sign-in-switch input[name=passwords]")).map(_.attr("value"))
 
-  "the page of a contest's passwords" should {
+  "the page of a contest's passwords [A-46]" should {
 
     "show its admin and root the state, and who would be left out, told apart, with a link to each" in testDbApp {
       implicit app =>
@@ -143,7 +143,7 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
     }
   }
 
-  "switching a contest's passwords" should {
+  "switching a contest's passwords [A-46]" should {
 
     "write the column, a change-log entry and a log line each way, and say so" in testDbApp { implicit app =>
       val id = contestWith(passwordsOn = true)

@@ -50,7 +50,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
       (AccountTokenJdbc.findByUser(user.getId) must beEmpty) and (mail.sent must beEmpty)
   }
 
-  "a holder without a usable password, passwords allowed [J-32]" should {
+  "a holder without a usable password, passwords allowed [J-42]" should {
 
     "set a first password with a fresh proof, which counts no more" in testDbApp { implicit app =>
       forall(Seq(juror(), retired(PasswordHasher.RetiredLegacy))) { user =>
@@ -155,7 +155,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
     }
   }
 
-  "a holder whose passwords are switched off [J-32]" should {
+  "a holder whose passwords are switched off [J-42]" should {
 
     "ask for a new email address with a fresh proof, whatever password is stored" in testDbApp { implicit app =>
       forall(Seq(None, Some(Secret))) { password =>
@@ -243,7 +243,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
       (actsAs(session) === acts)
   }
 
-  "confirming from the profile [J-32]" should {
+  "confirming from the profile [J-42]" should {
 
     "stamp the session with an identity of the account: no new session" in testDbApp { implicit app =>
       forall(Seq(OAuthProviders.Google, OAuthProviders.Wikimedia)) { provider =>
