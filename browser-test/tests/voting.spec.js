@@ -1027,6 +1027,15 @@ test.describe('the large view\'s comments link', () => {
     stored = { width: Number(await image.getAttribute('width')), height: Number(await image.getAttribute('height')) };
     expect(stored.width, "the fixture's file has a stored size: its box has a width").toBeGreaterThan(0);
     expect(stored.height).toBeGreaterThan(0);
+    // its height follows its width in the stored proportions (main.css: auto over the height attribute's) where the
+    // column's width caps it, before the file arrives: in a narrow, tall window
+    await page.setViewportSize({ width: 400, height: 900 });
+    await open(url);
+    const narrow = await box();
+    expect(narrow.width, 'the box narrower than the file').toBeLessThan(stored.width);
+    expect(Math.abs(narrow.height - narrow.width * stored.height / stored.width), `the box ${narrow.width} × ${narrow.height} in the stored proportions`)
+      .toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 700, height: 500 });
 
     // a file of the stored proportions: its box as tall before it arrives as the file after, so the
     // comments below don't move (where the engine scrolls to #comments before the file arrives is

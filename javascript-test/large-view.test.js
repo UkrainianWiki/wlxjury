@@ -108,6 +108,22 @@ describe("a failed image", () => {
 });
 
 describe("the large image's box until it loads", () => {
+    test("draws a file of other proportions inside it, at its start, only while it has the box (main.css)", () => {
+        // the box's height following its width (main.css's height: auto over the height attribute) takes a layout,
+        // which jsdom has not: voting.spec.js's "keeps the comments in view while the file loads" (J-25) measures it
+        const css = require("fs").readFileSync(require("path").join(__dirname, "../public/stylesheets/main.css"), "utf8");
+        document.head.innerHTML = `<style>${css}</style>`;
+        document.body.innerHTML = '<a><img id="large_image" src="https://upload.wikimedia.org/a.jpg" class="mw-100 mh-100" ' +
+            'width="1280" height="960" data-failed-mark="large"></a>';
+        const img = document.getElementById("large_image");
+        const fit = () => ["object-fit", "object-position"].map((p) => getComputedStyle(img).getPropertyValue(p));
+        expect(fit()).toEqual(["contain", "left top"]);
+        // loaded: the box gone (large-view.js), the file drawn as the browser draws an image
+        img.dispatchEvent(new Event("load", { bubbles: false }));
+        expect(fit()).toEqual(["fill", "50% 50%"]);
+        document.head.innerHTML = "";
+    });
+
     test("goes once the file has loaded, from the document's capture-phase listener", () => {
         document.body.innerHTML = '<a><img id="large_image" src="https://upload.wikimedia.org/a.jpg" class="mw-100 mh-100" ' +
             'width="1280" height="960" data-fallback="/wikipedia/commons/a.jpg" data-failed-mark="large"></a>';
