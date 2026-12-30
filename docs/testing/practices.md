@@ -1514,7 +1514,7 @@ reads of a round's conflicts jobs name the subject type. Every refusal case and 
 (104 refusal assertions before and after). One fork, from the reports' end times: 9–13 s `-- sequential` → 5–6 s at
 once in three alternated pairs.
 
-**Converted** (`last-specs-scoped`, the test plan of 2026-12-23, §2): the last 19 specs on `DbSpec` and `AppDbSpec`
+**Converted** (`last-specs-scoped`, the test plan of 2026-12-23, §2; #671): the last 19 specs on `DbSpec` and `AppDbSpec`
 outside the serial group, 145 examples, among them the ten that left the group with an app of their own on `SharedDbApp`
 (`own-app-spike`, `own-app-beside`, §2.7): on `ScopedAppDbSpec` `OAuthRouterSpec`, `GalleryRegionsSpec`,
 `DeletedFilePagesSpec`, `ImageProxyControllerSpec`, `ThumbSwitchBackPagesSpec`, `CriteriaOffSpec`,
