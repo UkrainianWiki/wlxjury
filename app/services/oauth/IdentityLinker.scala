@@ -51,6 +51,11 @@ object LinkError {
     */
   case object UnlinkedBefore extends LinkError("oauth.unlinked.before", "unlinked_before")
 
+  /** The account changed hands, or its sessions ended, since the proof (a session, a password, a mailed link) that the
+    * link rests on was checked: nothing is linked (docs/security/secure-coding.md §15).
+    */
+  case object AccountChanged extends LinkError("oauth.failed", "account_changed")
+
   /** Linking it to an account: it is linked to another one already. */
   case object LinkedToOther extends LinkError("oauth.linked.other", "linked_to_other")
 }
@@ -112,10 +117,7 @@ object IdentityLinker {
             val email = byEmail.exists(_.id == user.id)
             val name = byAccount.exists(_.id == user.id)
             if (email && user.emailVerified)
-              PoolTxRunner.autoCommit(implicit s => link(user.getId, profile)).map { _ =>
-                verifyWikiAccount(user, profile)
-                user
-              }
+              linkByEmail(user, profile)
             else if (email && user.password.isEmpty) byInvitation(user, profile)
             else if (name && user.id.exists(hadIdentity)) Left(LinkError.OtherWikimediaIdentity)
             else if (name && user.id.exists(unclaimed)) linkByName(user, profile)
@@ -125,23 +127,40 @@ object IdentityLinker {
     }
   }
 
-  /** An identity signed in with before. */
-  private def known(identity: UserIdentity, profile: ExternalProfile): Either[LinkError, User] =
-    User.findById(identity.userId).filter(_.deletedAt.isEmpty) match {
-      case None       => Left(LinkError.NoAccount)
-      case Some(user) =>
-        renamedAway(user, identity, profile)
-        PoolTxRunner.autoCommit(implicit s => UserIdentityJdbc.touch(identityOf(profile, user.getId)))
-        verifyWikiAccount(user, profile)
-        // an invitee's own address, proven by the provider, with a live link: accepted as the
-        // link would be (B3); the identity, which that unlinks, is linked again in its transaction
-        val proven =
-          if (!user.emailVerified && user.password.isEmpty && profile.verifiedEmail.contains(user.emailLo))
-            AccountTokenService.acceptByProvider[LinkError](user.getId, user.emailLo) { (_, s) =>
-              link(user.getId, profile, relink = true)(s)
-            }.toOption
-          else None
-        Right(proven.orElse(User.findById(user.getId)).getOrElse(user))
+  /** A first sign-in by the verified address of `user` as [[resolve]] read it: only while the address is still the
+    * account's and verified, checked again under its lock ([[linkLocked]]).
+    */
+  private[oauth] def linkByEmail(user: User, profile: ExternalProfile): Either[LinkError, User] =
+    linkLocked(user, profile)(_ =>
+      locked =>
+        Either.cond(locked.emailVerified && profile.verifiedEmail.contains(locked.emailLo), (), LinkError.Unverified))
+
+  /** An identity signed in with before, as [[resolve]] read it. Decided in one transaction on the account's row,
+    * locked, and the identity read again under that lock (whoever unlinks it holds the row): one unlinked or moved since signs
+    * in to nothing. The account returned is as that transaction read it, its session version too, so that a handover
+    * after it ends this sign-in as any other session.
+    */
+  private[oauth] def known(identity: UserIdentity, profile: ExternalProfile): Either[LinkError, User] =
+    PoolTxRunner.write { implicit s =>
+      User.lockRow(identity.userId).filter(_.deletedAt.isEmpty).toRight(LinkError.NoAccount).flatMap { user =>
+        UserIdentityJdbc.find(profile.provider, profile.subject).filter(_.userId == user.getId)
+          .toRight(LinkError.UnlinkedBefore).map { linked =>
+            val renamed = renamedAway(user, linked, profile)
+            if (renamed) User.unverifyWikiAccount(user.getId)
+            UserIdentityJdbc.touch(identityOf(profile, user.getId))
+            verifyWikiAccount(user, profile)
+            User.findById(user.getId).getOrElse(user) -> renamed
+          }
+      }
+    }.map { case (user, renamed) =>
+      if (renamed) log.warn(s"wiki_account_unverified reason=wikimedia_renamed accountId=${user.getId}")
+      // an invitee's own address, proven by the provider, with a live link: accepted as the
+      // link would be (B3); the identity, which that unlinks, is linked again in its transaction
+      if (!user.emailVerified && user.password.isEmpty && profile.verifiedEmail.contains(user.emailLo))
+        AccountTokenService.acceptByProvider[LinkError](user.getId, user.emailLo) { (_, s) =>
+          link(user.getId, profile, relink = true)(s)
+        }.getOrElse(user)
+      else user
     }
 
   /** A first sign-in by an invitee's own address (B3): only with a live invitation or password
@@ -156,7 +175,9 @@ object IdentityLinker {
     * account, checked again under its lock ([[linkLocked]]).
     */
   private[oauth] def linkByName(user: User, profile: ExternalProfile): Either[LinkError, User] =
-    linkLocked(user, profile)(implicit s => unheldOrOwn(_, profile))
+    linkLocked(user, profile) { implicit s => locked =>
+      if (sameWikiAccount(locked, profile)) unheldOrOwn(locked, profile) else Left(LinkError.NoAccount)
+    }
 
   /** Those of the accounts without an email or a usable password that a Wikimedia sign-in by their wiki account
     * signs in to, as [[resolve]] decides: by a linked Wikimedia identity of that name, or, for an account nobody has
@@ -185,31 +206,46 @@ object IdentityLinker {
     !User.isProtectedTarget(user) && User.unclaimed(user)
 
   /** Links the identity to the account chosen and marks its wiki account, the identity's username,
-    * verified. `proven`: after a proof of control; else directly, only while nobody has ever held
-    * the account. Root or a series admin is never linked so ([[LinkError.NoAccount]]), also one made
-    * so since the choice was offered. Checked under the account's lock ([[linkLocked]]).
+    * verified. `proven`: after a proof of control, only while the account is as `user`, read with the
+    * proof ([[User.unchangedSince]]); else directly, only while nobody has ever held the account.
+    * Root or a series admin is never linked so ([[LinkError.NoAccount]]), also one made so since the choice was
+    * offered. Checked under the account's lock ([[linkLocked]]).
     */
   def linkChosen(user: User, profile: ExternalProfile, proven: Boolean): Either[LinkError, User] =
     linkLocked(user, profile) { implicit s => locked =>
-      if (User.isProtectedTarget(locked)) Left(LinkError.NoAccount)
-      else if (proven) Right(())
+      if (!sameWikiAccount(locked, profile) || User.isProtectedTarget(locked)) Left(LinkError.NoAccount)
+      else if (proven) unchanged(user, locked)
       else unheldOrOwn(locked, profile)
     }
 
-  /** Links the identity to the account with its username as wiki account, and marks that verified, if `allowed`
-    * says so of the account's row read again under its lock, in the link's transaction (users for update, then the
-    * grants and the identity: db §7.1): the account may have been claimed (a link's acceptance takes the same lock),
-    * changed or deleted since `user` was read.
+  /** Links the identity to the account of `user`, the session's as read when it was checked: only while the account is
+    * unchanged since ([[User.unchangedSince]]). One unlinked before is linked again (F2). A Wikimedia identity by the
+    * account's own wiki account verifies that. The account as stored now.
     */
-  private def linkLocked(user: User, profile: ExternalProfile)(
+  def linkOwn(user: User, profile: ExternalProfile): Either[LinkError, User] =
+    linkLocked(user, profile, relink = true)(_ => unchanged(user, _))
+
+  /** Whether the locked account is still as `proven`, read with the proof the link rests on. */
+  private def unchanged(proven: User, locked: User): Either[LinkError, Unit] =
+    Either.cond(locked.unchangedSince(proven), (), LinkError.AccountChanged)
+
+  /** Links the identity to the account, and marks its wiki account verified if that is the identity's username, if
+    * `allowed` says so of the account's row read again under its lock, in the link's transaction (users for update,
+    * then the grants and the identity: db §7.1): the account may have been claimed (a link's acceptance takes the same
+    * lock), changed or deleted since `user` was read. The account as that transaction leaves it: a session of it made
+    * from what is returned ends with any handover after.
+    */
+  private def linkLocked(user: User, profile: ExternalProfile, relink: Boolean = false)(
       allowed: DBSession => User => Either[LinkError, Unit]): Either[LinkError, User] =
-    PoolTxRunner.localTx { implicit s =>
-      User.lockRow(user.getId).filter(u => u.deletedAt.isEmpty && sameWikiAccount(u, profile))
-        .toRight(LinkError.NoAccount)
-        .flatMap(locked => allowed(s)(locked).flatMap(_ => link(locked.getId, profile)).map(_ => locked))
-    }.map { locked =>
-      verifyWikiAccount(locked, profile)
-      User.findById(locked.getId).getOrElse(locked)
+    PoolTxRunner.write { implicit s =>
+      for {
+        locked <- User.lockRow(user.getId).filter(_.deletedAt.isEmpty).toRight(LinkError.NoAccount)
+        _ <- allowed(s)(locked)
+        _ <- link(locked.getId, profile, relink)
+      } yield {
+        verifyWikiAccount(locked, profile)
+        User.findById(locked.getId).getOrElse(locked)
+      }
     }
 
   /** Whether the identity may be linked to the locked account without a proof: nobody has ever held it
@@ -228,22 +264,20 @@ object IdentityLinker {
   private[oauth] def hadWikimediaIdentity(user: User)(implicit session: DBSession): Boolean =
     user.wikiAccountVerified || UserIdentityJdbc.hasProvider(user.getId, OAuthProviders.Wikimedia)
 
-  /** M1: the linked Wikimedia account was renamed away from the verified wiki account: the name
+  /** M1: whether the linked Wikimedia account was renamed away from the verified wiki account: the name
     * is no longer proven (someone else may register it).
     */
-  private def renamedAway(user: User, identity: UserIdentity, profile: ExternalProfile): Unit =
-    if (profile.provider == OAuthProviders.Wikimedia && user.wikiAccountVerified) {
+  private def renamedAway(user: User, identity: UserIdentity, profile: ExternalProfile): Boolean =
+    profile.provider == OAuthProviders.Wikimedia && user.wikiAccountVerified && {
       def norm(n: Option[String]) = n.flatMap(User.normalizeWikiAccount(_).toOption.flatten)
       val account = norm(user.wikiAccount)
-      if (account.nonEmpty && norm(identity.username) == account && wikiName(profile) != account) {
-        PoolTxRunner.autoCommit(implicit s => User.unverifyWikiAccount(user.getId))
-        log.warn(s"wiki_account_unverified reason=wikimedia_renamed accountId=${user.getId}")
-      }
+      account.nonEmpty && norm(identity.username) == account && wikiName(profile) != account
     }
 
   /** Links the identity to the user (who signed in and asked to, or [[resolve]]'s match), or
     * records a sign-in if it is theirs already. An unlinked one (a tombstone) is linked again only
-    * if `relink`: from the user's own profile, or the identity signing in itself (F2).
+    * if `relink`: from the user's own profile, or the identity signing in itself (F2). The caller holds
+    * the account's row lock and has decided under it that the link may be made.
     */
   def link(userId: Long, profile: ExternalProfile, relink: Boolean = false)(implicit
       session: DBSession
@@ -296,10 +330,10 @@ object IdentityLinker {
     wikiName(profile).exists(name =>
       user.wikiAccount.flatMap(User.normalizeWikiAccount(_).toOption.flatten).contains(name))
 
-  /** A Wikimedia sign-in by the account's own wiki account proves it. */
-  def verifyWikiAccount(user: User, profile: ExternalProfile): Unit =
+  /** A Wikimedia sign-in by the account's own wiki account proves it: `user`, its row locked by the caller. */
+  def verifyWikiAccount(user: User, profile: ExternalProfile)(implicit session: DBSession): Unit =
     if (!user.wikiAccountVerified && sameWikiAccount(user, profile))
-      user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))
+      user.wikiAccount.foreach(User.verifyWikiAccount(user.getId, _))
 
   /** Accounts with the provider-verified email, not deleted. */
   private def emailUsers(profile: ExternalProfile)(implicit session: DBSession): Seq[User] =

@@ -69,6 +69,17 @@ class RoleAssignmentDbSpec extends ScopedDbSpec {
         (User.setRootLocked(boss.getId, verified.getId, root = true) === Right(false))
     }
 
+    "change nothing once the account's email is no longer the one the page showed" in {
+      val boss = root(Unique.email("boss"))
+      val (shown, moved) = (Unique.email("shown"), Unique.email("moved"))
+      val invitee = TestData.createAccount(User(shown, shown, None, Set.empty, None))
+      sql"UPDATE users SET email = $moved WHERE id = ${invitee.getId}".update.apply()
+      (User.setRootLocked(boss.getId, invitee.getId, root = true, shownEmail = Some(shown)) ===
+        Left("user.email.changed.meanwhile")) and
+        (User.findById(invitee.getId).map(_.isRoot) === Some(false)) and
+        (User.setRootLocked(boss.getId, invitee.getId, root = true, shownEmail = Some(moved)) === Right(true))
+    }
+
     "grant none to an account held through a provider with nothing verified, until its email is" in {
       val boss = root(Unique.email("boss"))
       // as a shared link accepted with Google leaves it: no password, the address and the wiki account unproven

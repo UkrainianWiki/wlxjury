@@ -18,6 +18,7 @@ import play.api.libs.json.Json
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.LinkHost
 import services.{SMTPOrWikiMail, UserService}
 import testkit.Fixtures.adminContest
@@ -325,6 +326,30 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
           (page.select("input[type=hidden][name=rootWas]").attr("value") === "true") and
           (page.select("input#root[type=checkbox]").hasAttr("checked") must beTrue) and
           (User.findById(chief.getId).map(_.isRoot) === Some(false))
+      }
+    }
+
+    "refuse a Root change from a page whose email has changed since, then save it from the page shown again" in {
+      testDbApp { implicit app =>
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        val bob = member(Unique.email("bob"), cid -> "jury")
+        val moved = Unique.email("moved")
+        sql"UPDATE users SET email = $moved WHERE id = ${bob.getId}".update.apply()
+        val stale = save(boss, cid,
+          form(bob.getId, bob.email, cid, "jury") ++ rootTicked ++
+            Seq("rootWas" -> "false", "emailWas" -> bob.email): _*)
+        val page = Jsoup.parse(contentAsString(stale))
+        def shown(field: String) = page.select(s"input[name=$field]").attr("value")
+        (status(stale) === BAD_REQUEST) and
+          (contentAsString(stale) must contain("changed by someone else meanwhile")) and
+          (User.findById(bob.getId).map(u => u.isRoot -> u.email) === Some(false -> moved)) and
+          // shown again with the address as it is now, in the field too: a resubmit doesn't change it back
+          ((shown("email"), shown("emailWas")) === ((moved, moved))) and
+          (status(save(boss, cid,
+            form(bob.getId, moved, cid, "jury") ++ rootTicked ++
+              Seq("rootWas" -> "false", "emailWas" -> moved): _*)) === SEE_OTHER) and
+          (User.findById(bob.getId).map(u => u.isRoot -> u.email) === Some(true -> moved))
       }
     }
 

@@ -85,6 +85,12 @@ case class User(
 
   def emailVerified: Boolean = emailVerifiedAt.isDefined
 
+  /** Whether this row, read under its lock, is still the account as `proven` was read: not deleted, and its sessions
+    * not ended since, as every change of hands ends them ([[User.lockUnchanged]]).
+    */
+  def unchangedSince(proven: User): Boolean =
+    deletedAt.isEmpty && id == proven.id && authVersion == proven.authVersion
+
   def wikiAccountVerified: Boolean = wikiAccountVerifiedAt.isDefined
 
   /** Whether an access role ([[User.ACCESS_ROLES]]) may be given to this account directly:
@@ -1072,9 +1078,11 @@ object User extends CRUDMapper[User] {
     * form was checked). Right(false): the account
     * already was as asked (another root's change came first), nothing written. A removal always
     * leaves a root: the actor, an active root other than the target, re-read under its lock.
+    * `shownEmail`: the account's address as the page showed it, by which root chose the account;
+    * another one now is refused (`user.email.changed.meanwhile`).
     */
   def setRootLocked(actorId: Long, targetId: Long, root: Boolean,
-      onChanged: DBSession => Unit = _ => ()): Either[String, Boolean] =
+      onChanged: DBSession => Unit = _ => (), shownEmail: Option[String] = None): Either[String, Boolean] =
     WriteTx.write { implicit session =>
       val rows = sql"""SELECT id, is_root, deleted_at IS NULL AS active
                        FROM users WHERE id IN ($actorId, $targetId) ORDER BY id FOR UPDATE"""
@@ -1088,6 +1096,8 @@ object User extends CRUDMapper[User] {
         case None                                         => Left("root.changed.meanwhile")
         case Some((isRoot, _)) if isRoot == root          => Right(false)
         case Some((_, active)) if root && !active         => Left("root.changed.meanwhile")
+        case Some(_) if shownEmail.exists(shown => !findById(targetId).exists(_.emailLo == shown)) =>
+          Left("user.email.changed.meanwhile")
         // the account as stored, read after its lock: an acceptance and a password set take it too
         case Some(_) if root && findById(targetId).exists(rootUnproven(_)) =>
           Left("root.needs.verified.email")
@@ -1101,18 +1111,23 @@ object User extends CRUDMapper[User] {
       }
     }
 
-  /** Stores a hash made by [[PasswordHasher.hash]] (to hash before writing anything else);
-    * [[setPassword]] hashes and stores. A new password ends every session of the account
-    * (auth_version + 1, S3); the new version (None: no such account), for the session that
-    * changed it to stay signed in with. API tokens stay (the user's decision: like MediaWiki's
+  /** Stores a hash made by [[PasswordHasher.hash]] (to hash before writing anything else), one's own
+    * change: only while the account is as `proven`, read with the session and the current password
+    * checked ([[lockUnchanged]]), in the caller's transaction. A new password ends every session of the account
+    * (auth_version + 1, S3); the new version (None: nothing stored, the account changed
+    * hands meanwhile), for the session that changed it to stay signed in with. API tokens stay (the user's decision:
+    * like MediaWiki's
     * bot passwords). A hash upgrade of the same password ([[replaceHash]]) ends none. In the
     * caller's quiet session ([[TxRunner.quiet]]): the statement binds the hash.
     */
-  def setPasswordHash(id: Long, hash: String)(implicit q: QuietSession): Option[Int] = {
+  def setPasswordHash(proven: User, hash: String)(implicit q: QuietSession): Option[Int] = {
     // the quiet session, for the statements below
     implicit val session: DBSession = q.session
-    sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
-    authVersionOf(id)
+    lockUnchanged(proven).flatMap { account =>
+      val id = account.getId
+      sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
+      authVersionOf(id)
+    }
   }
 
   /** Ends every session of the account (auth_version + 1), in the caller's transaction, with the
@@ -1233,6 +1248,13 @@ object User extends CRUDMapper[User] {
   /** The account's row, locked until the transaction ends. */
   def lockRow(id: Long)(implicit session: DBSession): Option[User] =
     sql"SELECT ${u.result.*} FROM ${User as u} WHERE ${u.id} = $id FOR UPDATE".map(User(u.resultName)).single.apply()
+
+  /** [[lockRow]] of the account a proof (a session, a password, a mailed link) was checked for, `proven` as read with
+    * it, if it is unchanged since ([[User.unchangedSince]]); None: it was handed over or its sessions ended meanwhile,
+    * and whatever rests on that proof writes nothing and gives no session (docs/security/secure-coding.md §15).
+    */
+  def lockUnchanged(proven: User)(implicit session: DBSession): Option[User] =
+    lockRow(proven.getId).filter(_.unchangedSince(proven))
 
   private def authVersionOf(id: Long)(implicit session: DBSession): Option[Int] =
     sql"SELECT auth_version FROM users WHERE id = $id".map(_.int(1)).single.apply()

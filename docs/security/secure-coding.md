@@ -371,7 +371,7 @@ juror, an inactive membership, signed out.
 exact match, no splitting, trimming or case folding. Root comes only from `users.is_root`, set
 by root through `User.setRootLocked`, never from `user_contest`, and only with the edit page's
 own **Root** field (`root`, root's only, never for oneself, only a toggle of the state the page
-showed, `rootWas`), never with a role value: a contest role change leaves it as it is. No new
+showed, `rootWas`, and only while the account's email is the one it showed, `emailWas`), never with a role value: a contest role change leaves it as it is. No new
 account is made root (the add row's `root` is refused for everyone, and
 `UserService.createAccount` strips it). It is decided again with the actor's and the target's
 rows locked by primary key (deadlocks retried): the actor must still be an active root other
@@ -579,8 +579,8 @@ production with the code that logs.
   the link usable.
   - It proves what the link proves, never more for the identity's address: a mailed link verifies the
     account's email, a shared one clears the email and wiki verifications. A Wikimedia identity whose
-    username is the account's wiki account verifies that one, after the commit
-    (`IdentityLinker.verifyWikiAccount`).
+    username is the account's wiki account verifies that one, after the commit and only while the account is
+    unchanged since (`IdentityLinker.verifyWikiAccount`, §15).
   - The stored password is cleared (its holder may be a former one), sessions end, API tokens are
     revoked, the other identities are unlinked, the other unused links revoked, and pending
     invitations give their roles by the same rules as with a password (`applyProof`).
@@ -664,8 +664,8 @@ production with the code that logs.
 - **Sign-in with Google or Wikimedia** (`services.oauth.IdentityLinker`) links an identity's first
   sign-in to an account by an email the provider is authoritative for, only if the account's email
   is verified (or it has no password and a live link to that address); by wiki account only for an
-  account nobody has ever held (`User.unclaimed`); it never creates an account. Unlinking ends the account's other
-  sessions.
+  account nobody has ever held (`User.unclaimed`); it never creates an account. Each is decided under the account's
+  lock (§15). Unlinking ends the account's other sessions.
 - Each of these actions is logged on `security.account` by ids only (§13); the event names are in
   [operations](../operations/practices.md) §1.3.
 
@@ -779,7 +779,22 @@ password or email change, invitation acceptance, "sign out everywhere" and an ad
 `users.auth_version` (`User.BumpAuthVersion`), as does every other credential change. A session
 also carries its sign-in time, with an absolute lifetime (1 year) and an idle timeout (1 month).
 
-**Example.** `Secured.sessionUserOf` (used by `ErrorHandler` and `CsrfErrorHandler` too);
+**A write rests on its proof until it commits.** An account can change hands while a request is under way: its
+version is then another. A write to an account's credentials (its password, identities, wiki account, links to a new
+address, API tokens) that rests on a proof checked before it (a session, the current password, a mailed link) takes the
+account's row lock in the write's own transaction (`users` first, db §7.1) and goes ahead only if the account isn't
+deleted and its `auth_version` is the one read with the proof (`User.lockUnchanged`). Otherwise nothing is written, and
+no session is issued or gets the new version. So:
+- check again in each transaction, not once per request: hashing, a provider's answer or a mail takes seconds;
+- a session gets a new version (`AuthVersion ->`) only from the transaction that locked the row, found the session's
+  version and raised it;
+- a sign-in's session carries the version read with its proof, or read under the lock with the decision, never one read
+  again after it. A sign-in by an identity rests on the identity's row, read again under the lock
+  (`IdentityLinker.known`); a first one by a verified address on that address (`linkByEmail`).
+
+**Example.** `User.setPasswordHash`, `IdentityLinker.linkOwn` and `linkChosen`, `OAuthController.unlink` and
+`setWikiAccount`, `UserService.requestEmailChange`, `ApiTokenService.createOnce` (the proof's version under the lock);
+`Secured.sessionUserOf` (used by `ErrorHandler` and `CsrfErrorHandler` too);
 `ImageProxyController.viewerKey` keys its cache by name, version and id.
 
 **How it works.** The Play session cookie holds the user name (`"username"`), the account's id
@@ -804,7 +819,8 @@ the new version), accepted links and email changes. API tokens survive one's own
 change; `POST /users/tokens/revoke-all` revokes them. Rotating `PLAY_HTTP_SECRET_KEY` ends every
 session ([deployment.md](../deployment.md)).
 
-**Guards.** `SecuredSpec`, `AccountReviewFixesSpec` and `AccountReviewFixesDbSpec` (H2: old cookies, re-addressed accounts),
+**Guards.** `AccountHandoverSpec` and `IdentityLinkerSpec` (a handover between the proof and the write),
+`SecuredSpec`, `AccountReviewFixesSpec` and `AccountReviewFixesDbSpec` (H2: old cookies, re-addressed accounts),
 `PasswordStorageSpec`, `ApiTokenPageSpec`. Planned: G7 `SessionConfigSpec` (S3: `maxAge` set,
 `httpOnly`, production `secure`).
 

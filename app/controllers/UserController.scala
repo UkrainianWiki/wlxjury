@@ -745,9 +745,12 @@ class UserController @Inject() (cc: ControllerComponents,
                     case Left(refusal @ UserController.EditRefusal.RootOwnUnchanged) =>
                       formErrors(bound.withError("root", refusal.key))
                     case Left(refusal @ UserController.EditRefusal.EmailChangedMeanwhile) =>
-                      // shown again with the stored address as the one the page showed: a resubmit is current
-                      formErrors(bound.copy(data = bound.data + ("emailWas" -> editedUser.emailLo))
-                        .withError("email", refusal.key))
+                      // shown again with the stored address as the one the page showed: a resubmit is current; in
+                      // the field too unless it was edited, so that it doesn't change the address back
+                      val untouched = bound.data.get("emailWas").map(LoginText.email).contains(formUser.emailLo)
+                      val shown = Seq("emailWas" -> editedUser.emailLo) ++
+                        Option.when(untouched)("email" -> editedUser.emailLo)
+                      formErrors(bound.copy(data = bound.data ++ shown).withError("email", refusal.key))
                   }
               }
             }
@@ -772,7 +775,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val toggle = rootGiven.filter(_ != rootWas.getOrElse(editedRoot))
     // another account's address as the page showed it (`emailWas`): changed meanwhile by
     // someone else, an untouched field keeps the stored one (no revert), an edited one is
-    // refused (reload the page)
+    // refused (reload the page), and so is a Root change: root chose the account by that address
     val emailWas = if (own) None else bound.data.get("emailWas").map(LoginText.email)
     val staleEmail = emailWas.exists(_ != editedUser.emailLo)
     val emailEdited = !emailWas.contains(LoginText.email(formUser.email))
@@ -781,6 +784,7 @@ class UserController @Inject() (cc: ControllerComponents,
       // only a crafted request: nobody else's page has the field
       else if (toggle.nonEmpty && !user.hasRole(User.ROOT_ROLE)) Some(UserController.EditRefusal.RootChange)
       else if (toggle.nonEmpty && own) Some(UserController.EditRefusal.RootOwnUnchanged)
+      else if (toggle.nonEmpty && staleEmail) Some(UserController.EditRefusal.EmailChangedMeanwhile)
       else None
     // the role is of the contest the page showed: none is written if that isn't the account's here
     // (one's own profile after leaving the contest; an account shown in none that has joined one)
@@ -990,7 +994,14 @@ class UserController @Inject() (cc: ControllerComponents,
           onChanged = s =>
             // logged in the account's contest only (None: root's log), never the page's fallback
             AccountChangeLog.record(user, userId, editedUser.contestId, AccountChangeJdbc.Root,
-              Some((!root).toString), Some(root.toString), comment = extras.comment)(s)) match {
+              Some((!root).toString), Some(root.toString), comment = extras.comment)(s),
+          // the address the page showed (editSave refuses another one), read again under the lock
+          shownEmail = Some(editedUser.emailLo)) match {
+          case Left(key) if key == UserController.EditRefusal.EmailChangedMeanwhile.key =>
+            rolesLogger.warn(s"refused a root change accountId=${user.getId} targetId=$userId reason=$key")
+            val stored = tx.read(implicit s => User.findById(userId)).map(_.emailLo).getOrElse("")
+            Some(badRequest(editUserForm.fill(formUser.copy(password = None, email = stored)).withError("email", key),
+              emailWas = Some(stored)))
           case Left(key) =>
             rolesLogger.warn(s"refused a root change accountId=${user.getId} targetId=$userId reason=$key")
             Some(refused(Some("root"), key))
@@ -1001,7 +1012,8 @@ class UserController @Inject() (cc: ControllerComponents,
       }
       // a save refused inside its transaction: the address's, or the account no longer the editor's
       def refusedInside(key: String): Result =
-        refused(
+        if (key == UserController.SessionEnded) ownSessionEnded(user)
+        else refused(
           if (key == "user.in.other.contests" || key == "account.retired.meanwhile" ||
               key == "series.admin.protected.role") None
           else if (key == LastAdminGuard.RefusedKey || key == "role.changed.meanwhile") Some("roles")
@@ -1030,22 +1042,31 @@ class UserController @Inject() (cc: ControllerComponents,
     }
   }
 
-  /** Unlinks the account's Google and Wikimedia identities (or one provider's), which may have
-    * been linked by a former holder ([[resetPassword]]). With `endSessions`, the account's
-    * sessions end in the same transaction if any was unlinked: the new session version, if they
-    * ended.
+  /** The answer to a save of one's own profile whose session ended meanwhile (the account may have changed hands):
+    * nothing saved, nothing of the account shown and the session as it was. Back to the profile, which an ended
+    * session leaves for the sign-in page; one still live (the form sent twice) sees why.
     */
-  private def unlinkIdentities(userId: Long, provider: Option[String], endSessions: Boolean = false): Option[Int] = {
+  private def ownSessionEnded(user: User)(implicit request: RequestHeader): Result =
+    Redirect(routes.UserController.editUser(user.getId))
+      .flashing("account-notice" -> Messages("role.changed.meanwhile"))
+
+  /** Unlinks the account's Google and Wikimedia identities, which may have been linked by a former
+    * holder ([[resetPassword]]), and ends its sessions in the same transaction if any was unlinked.
+    * The new session version for `actor`'s own session, if it is their account: only while the
+    * account is as that session found it ([[User.unchangedSince]]), else nothing is done to it.
+    */
+  private def unlinkIdentities(actor: User, userId: Long): Option[Int] = {
+    val own = actor.id.contains(userId)
     val (unlinked, version) = tx.localTx { implicit s =>
       // the account's row first, as every writer of users and user_identity (db §7.1)
-      val _ = User.lockRow(userId)
-      val unlinked = UserIdentityJdbc.deleteByUser(userId, provider)
-      (unlinked, if (endSessions && unlinked > 0) User.endSessionsIn(userId) else None)
+      val locked = User.lockRow(userId)
+      val unlinked = if (own && !locked.exists(_.unchangedSince(actor))) 0 else UserIdentityJdbc.deleteByUser(userId)
+      (unlinked, if (unlinked > 0) User.endSessionsIn(userId) else None)
     }
     if (unlinked > 0)
-      Logger("security.account").info(s"oauth_unlinked_by_admin accountId=$userId count=$unlinked" +
-        (if (endSessions) s" sessionsEnded=${version.isDefined}" else ""))
-    version
+      Logger("security.account").info(
+        s"oauth_unlinked_by_admin accountId=$userId count=$unlinked sessionsEnded=${version.isDefined}")
+    version.filter(_ => own)
   }
 
   /** 503 with the form: no turn to hash the password came in time. One's own profile (`own`) is
@@ -1100,6 +1121,9 @@ class UserController @Inject() (cc: ControllerComponents,
     val written: Either[String, (Option[UserService.EmailChanged], Int)] =
       try tx.localTx { implicit session =>
           val locked = User.lockRow(userId)
+          // one's own, by a session (and a current password) checked before: ended meanwhile, nothing is written
+          if (own && !locked.exists(_.unchangedSince(user)))
+            throw new UserController.Refused(UserController.SessionEnded)
           // retired (A-4) since the page was read: nothing of the form is written
           if (locked.exists(_.deletedAt.nonEmpty)) throw new UserController.Refused("account.retired.meanwhile")
           // the account may have joined another contest since the checks: decided again under its lock
@@ -1171,12 +1195,15 @@ class UserController @Inject() (cc: ControllerComponents,
 
     if (mayEdit) {
       // a new password ends the account's other sessions; this one stays, with the new version
-      newVersion = newHash.flatMap(h => tx.quiet.localTx(implicit s => User.setPasswordHash(userId, h)))
+      newVersion = newHash.flatMap(h => tx.quiet.localTx(implicit s => User.setPasswordHash(user, h)))
+      // the account changed hands since the transaction above
+      if (newHash.nonEmpty && newVersion.isEmpty) return ownSessionEnded(user)
       for (_ <- newVersion)
         Logger("security.account").info(s"password_changed accountId=$userId by=self sessionsEnded=true")
       if (own && formUser.email != editedUser.emailLo) {
         // confirmed by a link mailed to the new address; the same answer if it is taken (N7)
-        userService.requestEmailChange(user, editedUser, formUser.email)
+        val owner = newVersion.fold(user)(v => user.copy(authVersion = v))
+        if (!userService.requestEmailChange(owner, formUser.email)) return ownSessionEnded(user)
         notices += Messages("email.change.sent")
       }
     }
@@ -1657,11 +1684,11 @@ class UserController @Inject() (cc: ControllerComponents,
         val (message, version) =
           if (found.emailLo.isEmpty) ("password.link.no.email", None)
           else if (userService.sendPasswordLink(user, found))
-            ("password.link.sent", unlinkIdentities(id, None, endSessions = true))
+            ("password.link.sent", unlinkIdentities(user, id))
           else ("password.link.not.sent", None)
         val result = Redirect(routes.UserController.editUser(id)).flashing("password-reset" -> Messages(message))
         // root's own account: this session keeps the new version, as an own unlink's does
-        version.filter(_ => id == user.getId).fold(result)(v => result.addingToSession(Secured.AuthVersion -> v.toString))
+        version.fold(result)(v => result.addingToSession(Secured.AuthVersion -> v.toString))
       }
     }
 
@@ -2076,6 +2103,11 @@ object UserController {
     * page, where each is confirmed in the add row (accounts plan A-3).
     */
   val WikiConfirmFlash = "users-wiki-confirm"
+
+  /** [[Refused]]'s key for one's own save whose session ended meanwhile: no message key, but
+    * [[UserController.ownSessionEnded]]'s answer.
+    */
+  private val SessionEnded = "session_ended"
 
   /** A save refused inside its transaction (a message key): nothing of it is written. */
   final class Refused(val key: String) extends RuntimeException(key, null, false, false)

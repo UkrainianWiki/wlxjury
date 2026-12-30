@@ -656,15 +656,16 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     * one choosing it in the OAuth account chooser ([[controllers.OAuthChooserController]]) for the
     * Wikimedia account `wikimediaName`; `path` makes the link's path of its token. False, sending
     * nothing, without a verified address, within a minute of the previous one, or after
-    * [[ChooseLinksPerDay]] in a day: checked and created under the account's row lock (F5).
+    * [[ChooseLinksPerDay]] in a day: checked and created under the account's row lock (F5), the account
+    * still as `account` was read, its address verified ([[User.lockUnchanged]]).
     */
   def sendChooseLink(account: User, wikimediaName: String, path: String => String)(implicit messages: Messages,
       linkHost: LinkHost = LinkHost.None): Boolean =
     if (!account.emailVerified || account.emailLo.isEmpty) false
     else {
       val created = tx.localTx { implicit session =>
-        User.lockRow(account.getId)
-        if (AccountTokenJdbc.createdSince(account.getId, AccountTokenJdbc.OAuthChoose, 60) ||
+        if (User.lockUnchanged(account).isEmpty ||
+            AccountTokenJdbc.createdSince(account.getId, AccountTokenJdbc.OAuthChoose, 60) ||
             AccountTokenJdbc.countSince(account.getId, AccountTokenJdbc.OAuthChoose, 86400) >= ChooseLinksPerDay) None
         else {
           AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.OAuthChoose))
@@ -680,38 +681,49 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       }
     }
 
-  /** Mails `newEmail` a link that makes it the account's email once followed. If another account
-    * has that address, nothing is sent; the caller answers the same either way (N7).
+  /** Mails `newEmail` a link that makes it the email of `owner`'s own account once followed. If another
+    * account has that address, nothing is sent; the caller answers the same either way (N7). `owner`, as read
+    * with the session and the current password checked: false, no link made, if the account changed hands
+    * since ([[User.lockUnchanged]]).
     */
-  def requestEmailChange(actor: User, account: User, newEmail: String)(implicit messages: Messages,
-      linkHost: LinkHost = LinkHost.None): Unit = {
+  def requestEmailChange(owner: User, newEmail: String)(implicit messages: Messages,
+      linkHost: LinkHost = LinkHost.None): Boolean = {
     val email = LoginText.email(newEmail)
-    // one live link at a time, and a new one at most every EmailChangeInterval (L5); whether another account has
-    // the address, read with it
-    val (throttled, taken) = tx.read { implicit s =>
-      (AccountTokenJdbc.createdSince(account.getId, AccountTokenJdbc.EmailChange, EmailChangeIntervalSeconds),
-        User.countByEmail(account.getId, email) > 0)
-    }
-    if (throttled)
-      accountLogger.info(s"email_change_requested accountId=${account.getId} byAccountId=${actor.getId} throttled=true")
-    else {
-      // the same work whether the address is free or not; the mail goes out after the answer
-      // (N7: neither the answer nor its timing tells whether another account has the address).
-      // A link to a taken address is created but never sent, and could not be confirmed.
-      tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.EmailChange)))
-      val (tokenId, token) = tx.autoCommit(implicit s =>
-        AccountTokenService.create(account.getId, AccountTokenJdbc.EmailChange, email, createdBy = actor.id))
-      val link = linkUrl(routes.LoginController.emailConfirmPage(token).url)
-      val hours = AccountTokenService.EmailChangeValidSeconds / 3600
-      val subject = messages("email.change.subject")
-      // what it is about (the maintainer, 2026-11-12): the account, the site, asked from its profile
-      val body = messages("email.change.body", link, hours, siteName)
-      accountLogger.info(
-        s"email_change_requested accountId=${account.getId} byAccountId=${actor.getId} tokenId=$tokenId")
-      mailInBackground {
-        if (!taken) mailLink(actor, account.copy(email = email), subject, body, AccountTokenJdbc.EmailChange, tokenId)
+    val requested = s"email_change_requested accountId=${owner.getId} byAccountId=${owner.getId}"
+    // None: the account changed hands; Some(None): throttled
+    val made = tx.localTx { implicit session =>
+      // the account's row, then its links' (secure-coding §14's order)
+      User.lockUnchanged(owner).map { _ =>
+        // one live link at a time, and a new one at most every EmailChangeInterval (L5)
+        if (AccountTokenJdbc.createdSince(owner.getId, AccountTokenJdbc.EmailChange, EmailChangeIntervalSeconds)) None
+        else {
+          // the same work whether the address is free or not; the mail goes out after the answer
+          // (N7: neither the answer nor its timing tells whether another account has the address).
+          // A link to a taken address is created but never sent, and could not be confirmed.
+          val taken = User.countByEmail(owner.getId, email) > 0
+          AccountTokenJdbc.revokeUnused(owner.getId, Seq(AccountTokenJdbc.EmailChange))
+          val (tokenId, token) = AccountTokenService.create(owner.getId, AccountTokenJdbc.EmailChange, email,
+            createdBy = owner.id, logCreated = false)
+          Some((tokenId, token, taken))
+        }
       }
     }
+    made match {
+      case None                                => accountLogger.info(s"$requested sessionEnded=true")
+      case Some(None)                          => accountLogger.info(s"$requested throttled=true")
+      case Some(Some((tokenId, token, taken))) =>
+        AccountTokenService.logCreated(tokenId, owner.getId, AccountTokenJdbc.EmailChange, None, None, owner.id)
+        val link = linkUrl(routes.LoginController.emailConfirmPage(token).url)
+        val hours = AccountTokenService.EmailChangeValidSeconds / 3600
+        val subject = messages("email.change.subject")
+        // what it is about (the maintainer, 2026-11-12): the account, the site, asked from its profile
+        val body = messages("email.change.body", link, hours, siteName)
+        accountLogger.info(s"$requested tokenId=$tokenId")
+        mailInBackground {
+          if (!taken) mailLink(owner, owner.copy(email = email), subject, body, AccountTokenJdbc.EmailChange, tokenId)
+        }
+    }
+    made.nonEmpty
   }
 
   /** Tells the account's former address that its email was changed (user decision): no link,
