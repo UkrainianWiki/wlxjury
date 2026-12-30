@@ -1,6 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
-**State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). Nothing is built yet.
+**State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670); P1 is
+built, its PR to follow (§7).
 
 ## 1. Why, and what is decided
 
@@ -262,6 +263,18 @@ M3 is the one with the most risk.
 | P2 `password-switches` | the two switches, the one question everywhere a password is used, the counts, the current password's replacement |
 | P3 `setup-by-provider` | the first root without a password |
 | P4 `wikimedia-mode` | §6's setting; only if a pilot is decided |
+
+P1's state: built on `feature/provider-invitation`, the PR to follow. This plan had missed two things. A link's use
+belongs in the account change log, so a link accepted with a provider has an entry there too. And "no password" no
+longer means "nobody's account": the rules that took it so now ask `User.unclaimed`, or `User.rootUnproven` for
+root, and P2, which makes such accounts common, has to check every new rule for it.
+
+Left for P2, both on the own profile:
+
+- A holder without a password can neither set a first password nor change the email there: both ask for the
+  current password.
+- Unlinking the last Google or Wikimedia account of an account without a password has no warning, though it is the
+  last way in.
 
 **Order:** P1 and M0 can start now, in parallel. P1 is useful alone: invitees with another address no longer need a
 password. P1 and P2 come before M6, so that the code that moves is final. When a contest or the installation is

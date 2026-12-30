@@ -16,7 +16,7 @@ import scalikejdbc.sqls
 /** The account change log (V96, the maintainer's decision of 2026-11-12): what an admin or root
   * changed in another person's account, written in the transaction of the change where there is
   * one, never for a refused change. One's own changes are not logged here, but for one: the
-  * password a set-password link set ([[linkUsed]], the maintainer, 2026-12-05: whether a person
+  * use of a set-password link ([[linkUsed]], the maintainer, 2026-12-05: whether a person
   * used their link). The `security.account` lines stay as they are (ids only); this log is for the
   * contest's admins and root, and holds addresses.
   */
@@ -47,12 +47,15 @@ object AccountChangeLog {
     * and that contest's admins see both; but the membership is read after [[AccountTokenService]]'s
     * proof, which may just have given a pending invitation's role: a password link root made naming
     * a contest the account was only invited into is created without a contest and used in it. In the
-    * caller's transaction (the link's use); the entry's id.
+    * caller's transaction (the link's use); the entry's id. `byProvider`: accepted with a Google or
+    * Wikimedia identity in place of a password ([[AccountTokenService.acceptLinkByProvider]]), which the new
+    * value tells ([[AccountChangeJdbc.ByProvider]]; never whose identity).
     */
-  def linkUsed(link: AccountToken, accountId: Long)(implicit session: DBSession): Long = {
+  def linkUsed(link: AccountToken, accountId: Long, byProvider: Boolean = false)(implicit session: DBSession): Long = {
     val invitation = link.purpose == AccountTokenJdbc.Invitation
     val logContest = link.contestId.filter(c => invitation || UserContestJdbc.find(accountId, c).nonEmpty)
-    AccountChangeJdbc.create(accountId, accountId, logContest, AccountChangeJdbc.Password, newValue = Some(link.purpose),
+    AccountChangeJdbc.create(accountId, accountId, logContest, AccountChangeJdbc.Password,
+      newValue = Some(if (byProvider) link.purpose + AccountChangeJdbc.ByProvider else link.purpose),
       mailSent = Some(!link.shared))
   }
 

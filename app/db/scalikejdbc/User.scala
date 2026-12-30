@@ -88,11 +88,13 @@ case class User(
   def wikiAccountVerified: Boolean = wikiAccountVerifiedAt.isDefined
 
   /** Whether an access role ([[User.ACCESS_ROLES]]) may be given to this account directly:
-    * only if nobody but its email's owner can sign in to it. Root; a proven email; or no
-    * password at all (an invitee who hasn't accepted yet, a wiki-only placeholder), which only
-    * an accepted link sets. Otherwise whoever registered the email, or set the wiki account,
-    * without owning it would get the role: the role goes through an invitation instead
-    * ([[services.UserService.addToContest]]).
+    * Root; a proven email; or no password at all: an invitee who hasn't accepted yet, a wiki-only
+    * placeholder, but also a person who accepted a shared link with a Google or Wikimedia identity
+    * ([[services.AccountTokenService.acceptLinkByProvider]]), whose address nobody proved. The
+    * maintainer accepted that for contest roles on 2026-12-30; for root see [[User.rootUnproven]],
+    * and for whether nobody holds the account [[User.unclaimed]]. Otherwise whoever registered the
+    * email, or set the wiki account, without owning it would get the role: the role goes through
+    * an invitation instead ([[services.UserService.addToContest]]).
     */
   def mayTakeAccessRole: Boolean = isRoot || hasRole(User.ROOT_ROLE) || emailVerified || password.isEmpty
 
@@ -1035,34 +1037,59 @@ object User extends CRUDMapper[User] {
     }
   }
 
+  /** Whether nobody has ever held the account: no password, no email, its wiki account never verified and no
+    * Google or Wikimedia identity ever linked, tombstones included. Its wiki account's user may then have it by
+    * name ([[services.oauth.IdentityLinker]]), and no one loses it when it is retired
+    * ([[services.UserService.isPlaceholder]]). No password and nothing verified alone don't say so: a shared link
+    * accepted with an identity leaves both ([[services.AccountTokenService.acceptLinkByProvider]]).
+    */
+  def unclaimed(account: User)(implicit session: DBSession): Boolean =
+    nothingHeld(account) && !UserIdentityJdbc.everLinked(account.getId)
+
+  /** [[unclaimed]]'s part in the account's own row; its identities are the other. */
+  def nothingHeld(account: User): Boolean =
+    account.password.isEmpty && account.emailLo.isEmpty && !account.wikiAccountVerified
+
+  /** Whether someone who didn't prove the account's email may hold it (L2): root isn't given to it. The email is
+    * unverified, and there is a password, or an identity (a shared link accepted with it): one unlinked since too,
+    * as its holder may still be signed in, and a grant ends no session. A verified wiki account is proof only for an
+    * account without an email (and a password): the holder of a shared link may link a Wikimedia account of their
+    * own and take its name ([[setVerifiedWikiAccount]]), which says nothing about the address on the account. So a
+    * person who only signs in with Wikimedia, and whose email an admin typed in, accepts one mailed link first.
+    * An invitee nobody has ever signed in as is not unproven.
+    */
+  def rootUnproven(account: User)(implicit session: DBSession): Boolean =
+    !account.emailVerified && (account.password.nonEmpty ||
+      !(account.emailLo.isEmpty && account.wikiAccountVerified) && UserIdentityJdbc.everLinked(account.getId))
+
   /** Root's change of another account's users.is_root (the edit page's Root field), decided and
     * written in one transaction with the actor's and the target's rows locked by primary key, in
     * id order, retried on a deadlock ([[WriteTx.write]]). Refused (a message key, nothing
     * written) if the actor is no longer an active root, or is the target, or the target is gone
-    * (`root.changed.meanwhile`); a grant to a deleted account (the same), or to one with a
-    * password but no verified email (L2, `root.needs.verified.email`: an admin's password set,
-    * which unverifies it, may have landed since the form was checked). Right(false): the account
+    * (`root.changed.meanwhile`); a grant to a deleted account (the same), or to one
+    * whose holder may be someone else ([[rootUnproven]], `root.needs.verified.email`: an admin's
+    * password set, which unverifies the email, or a shared link's use may have landed since the
+    * form was checked). Right(false): the account
     * already was as asked (another root's change came first), nothing written. A removal always
     * leaves a root: the actor, an active root other than the target, re-read under its lock.
     */
   def setRootLocked(actorId: Long, targetId: Long, root: Boolean,
       onChanged: DBSession => Unit = _ => ()): Either[String, Boolean] =
     WriteTx.write { implicit session =>
-      val rows = sql"""SELECT id, is_root, deleted_at IS NULL AS active, password IS NOT NULL AS has_password,
-                         email_verified_at IS NOT NULL AS verified
+      val rows = sql"""SELECT id, is_root, deleted_at IS NULL AS active
                        FROM users WHERE id IN ($actorId, $targetId) ORDER BY id FOR UPDATE"""
         .map(rs =>
-          rs.long("id") -> ((rs.boolean("is_root"), rs.boolean("active"), rs.boolean("has_password"),
-            rs.boolean("verified"))))
+          rs.long("id") -> ((rs.boolean("is_root"), rs.boolean("active"))))
         .list()
         .toMap
-      val actorActiveRoot = rows.get(actorId).exists { case (isRoot, active, _, _) => isRoot && active }
+      val actorActiveRoot = rows.get(actorId).exists { case (isRoot, active) => isRoot && active }
       rows.get(targetId) match {
-        case _ if actorId == targetId || !actorActiveRoot                            => Left("root.changed.meanwhile")
-        case None                                                                    => Left("root.changed.meanwhile")
-        case Some((isRoot, _, _, _)) if isRoot == root                               => Right(false)
-        case Some((_, active, _, _)) if root && !active                              => Left("root.changed.meanwhile")
-        case Some((_, _, hasPassword, verified)) if root && hasPassword && !verified =>
+        case _ if actorId == targetId || !actorActiveRoot => Left("root.changed.meanwhile")
+        case None                                         => Left("root.changed.meanwhile")
+        case Some((isRoot, _)) if isRoot == root          => Right(false)
+        case Some((_, active)) if root && !active         => Left("root.changed.meanwhile")
+        // the account as stored, read after its lock: an acceptance and a password set take it too
+        case Some(_) if root && findById(targetId).exists(rootUnproven(_)) =>
           Left("root.needs.verified.email")
         case Some(_) =>
           // a root taken away takes its trials with it (controllers.FeatureFlag): granted again, it starts with none

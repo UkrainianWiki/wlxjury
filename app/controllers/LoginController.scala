@@ -1,7 +1,7 @@
 package controllers
 
 import db.scalikejdbc.AccountToken
-import db.scalikejdbc.{AccountTokenJdbc, TxRunner, User}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, TxRunner, User}
 import modules.SignInExecutionContext
 import org.intracer.wmua.LoginText
 import play.api.Logger
@@ -139,23 +139,45 @@ class LoginController @Inject() (
       .orElse(OAuthController.loginName(user))
       .getOrElse(login)
 
-  /** An invitation's or a password link's page: the form that sets the password, if the link
-    * is live; else the same "invalid link" page for any reason (N7).
+  /** An invitation's or a password link's page: the form that sets the password and the Google and
+    * Wikimedia sign-ins this host offers, if the link is live; else the same "invalid link" page
+    * for any reason (N7).
     */
   def invitation(token: String): Action[AnyContent] = Action { implicit request =>
-    // the link and the account's wiki login in one read
-    tx.read { implicit s =>
-      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured)
-        .map { case (link, user) => (link, user, wikiLogin(user)) }
-    } match {
-      case Right((link, user, wiki)) =>
-        linkPage(inLinkContestStyle(link) { implicit request =>
-          Ok(views.html.invitation(setPasswordForm.fill((token, "", "")), user.password.isDefined, link.purpose,
-            wiki))
-        })
-      case Left(_) => linkInvalid
+    checkedLink(token) match {
+      case Right(checked) => passwordLinkPage(Ok, setPasswordForm.fill((token, "", "")), token, checked)
+      case Left(_)        => linkInvalid
     }
   }
+
+  /** A link [[AccountTokenService.check]] accepted, and what its page shows: the account's wiki login
+    * ([[wikiLogin]]) and the contest's name.
+    */
+  private case class CheckedLink(link: AccountToken, user: User, wiki: Option[String], contest: Option[String])
+
+  /** The invitation or password link `token` with what its page shows, in one read, or why it is refused. */
+  private def checkedLink(token: String): Either[AccountTokenService.Refusal, CheckedLink] =
+    tx.read { implicit s =>
+      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured)
+        .map { case (link, user) =>
+          CheckedLink(link, user, wikiLogin(user), link.contestId.flatMap(ContestJuryJdbc.findById(_)).map(_.fullName))
+        }
+    }
+
+  /** The page of the link `token`, accepted by [[checkedLink]]. Where this host offers Google or Wikimedia, its
+    * buttons accept the link too: the page puts the link's hash and a nonce of its own in the session, beside what
+    * is there, and the buttons carry the nonce, never the link ([[OAuthController.offer]]).
+    */
+  private def passwordLinkPage(status: Status, form: Form[(String, String, String)], token: String,
+      checked: CheckedLink)(implicit request: Request[AnyContent]): Result =
+    linkPage(inLinkContestStyle(checked.link) { implicit request =>
+      val nonce = ApiTokensCard.newNonce()
+      val providers = oauthSettings.providersFor(request.host)
+        .map(provider => provider -> routes.OAuthController.accept(provider, Some(nonce)).url)
+      val page = status(views.html.invitation(form, checked.user.password.isDefined, checked.link.purpose,
+        checked.wiki, checked.contest, providers))
+      if (providers.isEmpty) page else page.addingToSession(OAuthController.offer(token, nonce): _*)
+    })
 
   /** `page` in the colours of the link's contest (an invitation's, a shared link's: D10 of
     * docs/plans/2026-12-10-contest-themes.md), its default "As the contest", for a link
@@ -187,36 +209,24 @@ class LoginController @Inject() (
   private[controllers] def acceptInvitationResult(deadline: Long)(implicit request: Request[AnyContent]): Result = {
     val bound = setPasswordForm.bindFromRequest()
     val token = bound("token").value.getOrElse("")
-    // the link checked in one read, with the account's wiki login; the password's hash outside it, its
-    // acceptance in a transaction of its own
-    tx.read { implicit s =>
-      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured)
-        .map { case (link, user) => (link, user, wikiLogin(user)) }
-    } match {
-      case Left(_)                   => linkInvalid
-      case Right((link, user, wiki)) =>
+    // the link checked in one read; the password's hash outside it, its acceptance in a transaction of its own
+    checkedLink(token) match {
+      case Left(_)        => linkInvalid
+      case Right(checked) =>
         bound.fold(
-          formWithErrors =>
-            linkPage(inLinkContestStyle(link) { implicit request =>
-              BadRequest(views.html.invitation(formWithErrors, user.password.isDefined, link.purpose, wiki))
-            }),
+          formWithErrors => passwordLinkPage(BadRequest, formWithErrors, token, checked),
           { case (_, password, _) =>
             try {
               val hash = PasswordHasher.default.hash(password, deadline)
               AccountTokenService.acceptPasswordLink(token, hash, oauthSettings.wikimediaConfigured) match {
                 case Left(_)                    => linkInvalid
                 case Right((accepted, account)) =>
-                  // to the start page by a redirect: a reload must not post the form again
-                  // no checkbox on this form: kept signed in, the sign-in form's default
-                  // an account without an email (a shared link's) signs in by its wiki account
-                  linkPage(signedIn(account, implicit s => ShareLinkService.loginName(account).getOrElse(account.emailLo),
-                    Some(routes.LoginController.index.url), keep = true,
-                    accepted.contestId))
+                  linkPage(signedInByLink(account, accepted))
               }
             } catch {
               case _: PasswordHasher.Busy =>
-                busy(views.html.invitation(bound.withGlobalError("signin.busy"), user.password.isDefined, link.purpose,
-                  wiki))
+                busy(views.html.invitation(bound.withGlobalError("signin.busy"), checked.user.password.isDefined,
+                  checked.link.purpose, checked.wiki))
             }
           }
         )

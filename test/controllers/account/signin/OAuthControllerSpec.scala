@@ -6,14 +6,12 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{LockWaits, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import modules.SignInExecutionContext
-import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
-import org.specs2.specification.BeforeEach
+import play.api.Application
 import play.api.i18n.Messages
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
-import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.AccountTokenService
 import services.oauth._
@@ -21,10 +19,9 @@ import services.{LinkHost, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.Unique
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AppDbSpec, RecordingMail}
 import testkit.{SerialGroup, TestData}
 
-import java.net.URI
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -32,66 +29,11 @@ import scala.util.Try
 
 /** The original's OAuthControllerSpec (oauth-login, 97cf9d07 + 405f6a7e), ported to S2/S3, with
   * the negative cases of the port: no account for an uninvited person, a forged state, an open
-  * redirect, a deleted or deactivated account, an auth version bump. The providers are fakes:
-  * no call leaves the JVM (the real ones are tested against a local fake, ProvidersSpec).
+  * redirect, a deleted or deactivated account, an auth version bump. The providers are fakes ([[FakeOAuth]]).
   */
-class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport with BeforeEach with SerialGroup {
+class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with SerialGroup {
   override protected def serialReason: String =
     "waits on another transaction's locks, seen as root and runs its work on threads of its own"
-
-  // the sign-ins' subjects ((provider, subject) is user_identity's key) and the wiki accounts of the example's own
-  // (testing practices §1.9a): other examples' identities and accounts stay (§2.1a)
-  @volatile private var tag = ""
-  override protected def before: Any = tag = Unique.tag()
-  private def subj(subject: String): String = subject + tag
-  private def wiki(name: String): String = name + tag
-
-  private implicit def materializer(implicit app: Application): Materializer = app.materializer
-
-  private val Host = "jury.example.org"
-  private val Other = "jury.other.example"
-
-  /** Signs in whoever `profile` says, for the code "good-code". */
-  private class FakeProvider(val id: String) extends OAuthProvider {
-    @volatile var profile: ExternalProfile = ExternalProfile(id, "nobody")
-    @volatile var exchanges = 0
-
-    def authorizationUri(client: OAuthClient, redirectUri: URI, flow: OAuthFlow): URI =
-      URI.create(s"https://$id.example/authorize?client_id=${client.clientId}&state=${flow.state.getValue}&redirect_uri=$redirectUri")
-
-    def exchange(client: OAuthClient, redirectUri: URI, code: String, flow: OAuthFlow): ExternalProfile = {
-      exchanges += 1
-      if (code == "good-code") profile
-      else if (code == "boom-code") throw new IllegalStateException("database down")
-      else throw new OAuthException("token error: invalid_grant")
-    }
-  }
-
-  private val google = new FakeProvider(OAuthProviders.Google)
-  private val wikimedia = new FakeProvider(OAuthProviders.Wikimedia)
-
-  private val settings = new OAuthSettings(
-    Configuration.from(
-      Map(
-        "oauth.google.clientId" -> "google-client",
-        "oauth.google.clientSecret" -> "google-secret",
-        "oauth.google.hosts" -> Seq(Host),
-        "oauth.wikimedia.clients" -> Seq(Map("host" -> Host, "clientId" -> "wm-client", "clientSecret" -> "wm-secret"))
-      )
-    )
-  )
-
-  private def controller(
-      implicit app: Application): OAuthController = controllerWith(new OAuthProviders(Seq(google, wikimedia)))
-
-  private def controllerWith(providers: OAuthProviders)(implicit app: Application): OAuthController =
-    new OAuthController(
-      settings,
-      providers,
-      app.injector.instanceOf[BlockingExecutionContext],
-      app.injector.instanceOf[ControllerComponents],
-      ThemeCookies.default, tx = PoolTxRunner
-    )
 
   private def loginPageController(implicit app: Application) =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
@@ -100,23 +42,6 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
   private def profileController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
       app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
-
-  private def get(path: String, host: String = Host, session: Session = Session()) =
-    FakeRequest(GET, path).withHeaders(HOST -> host).withSession(session.data.toSeq: _*)
-
-  /** Leaves for the provider and comes back with `query`; the callback's result. */
-  private def signIn(provider: String, query: Map[String, String] => String, session: Session = Session(),
-      returnTo: Option[String] = None)(implicit app: Application): Future[Result] = {
-    val started = controller.login(provider, returnTo)(get(s"/oauth/$provider/login", session = session))
-    status(started) === SEE_OTHER
-    val flowSession = Session(session.data ++ sessionOf(started).data)
-    val callback = s"/oauth/$provider/callback?${query(flowSession.data)}"
-    controller.callback(provider)(get(callback, session = flowSession))
-  }
-
-  private def sessionOf(result: Future[Result]): Session = session(result)
-
-  private def good(flow: Map[String, String]): String = s"code=good-code&state=${flow(OAuthController.StateKey)}"
 
   /** Another transaction that holds an account's `users` row for update (a chooser's link, say:
     * `IdentityLinker.linkChosen`), from [[hold]] until [[release]].
@@ -162,9 +87,6 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     }
   }
 
-  /** A signed-in session of `user`, as a password sign-in makes it. */
-  private def signedInAs(user: User): Session = Session(Secured.signedInSession(user, user.emailLo, keep = false).toMap)
-
   /** Leaves for the provider to link, from `user`'s own profile (its link nonce, M3). */
   private def linkStart(provider: String, user: User, from: Session = Session())(
       implicit app: Application): Future[Result] =
@@ -179,10 +101,6 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     val ps = sessionOf(linkStart(provider, user, from))
     controller.callback(provider)(get(s"/oauth/$provider/callback?${good(ps.data)}", session = ps))
   }
-
-  /** The account the session acts as, if any (Secured.sessionUserOf: id, version, S3's limits). */
-  private def actsAs(
-      s: Session): Option[Long] = Secured.sessionUserOf(FakeRequest().withSession(s.data.toSeq: _*)).flatMap(_.id)
 
   /** An account whose holder proved its email, a member of the contest with `role`. */
   private def verified(email: String, role: String = "organizer", wikiAccount: Option[String] = None)(
@@ -200,13 +118,6 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${u.getId}".update.apply()
     User.findById(u.getId).get
   }
-
-  /** A Google profile with a verified email Google is authoritative for (M4): a Gmail address, or
-    * here a Workspace account's (an `hd` claim).
-    */
-  private def googleProfile(sub: String, email: String) =
-    ExternalProfile("google", sub, Some(email), emailVerified = true,
-      hostedDomain = Option.when(!email.endsWith("@gmail.com"))(email.substring(email.indexOf('@') + 1)))
 
   "login [J-04]" should {
     "send the user to the provider, keeping the sign-in in the session" in testDbApp { implicit app =>

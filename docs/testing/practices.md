@@ -1841,7 +1841,8 @@ flakiness by default, and no load on Wikimedia from every run. The live group by
 `sbt -Dintegration=true "testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.images.LocalImageCacheServiceIntegrationSpec services.imports.commons.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
-**5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
+**5.4 OAuth providers are faked.** `OAuthControllerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec`
+(`FakeOAuth`) and `OAuthRouterSpec` use fake providers;
 `ProvidersSpec` runs the real `GoogleProvider` and `WikimediaProvider` against a local fake
 server, one per spec; `GoogleIdTokensSpec` checks Google's ID tokens as a value. No spec calls Google or Wikimedia ([integrations](../integrations/practices.md) §3).
 

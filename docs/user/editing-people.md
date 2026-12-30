@@ -140,6 +140,10 @@ that sets a password:
   or a **New password** link. The person's own entry says the kind of link under **To**, and how
   it was given, **By email** or **Link to share**, under **Email**: so you see whether the person
   used their link;
+  <!-- not offered yet (built, providers not set up): the entry of a link accepted with either.
+  If they used Google or Wikimedia instead of a password, the entry is **Link accepted with Google or
+  Wikimedia**, with the same details;
+  -->
 - a role change;
 - the name and the wiki account;
 - accounts created;

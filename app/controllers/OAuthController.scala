@@ -6,15 +6,16 @@ import play.api.Logger
 import play.api.i18n.I18nSupport
 import play.api.mvc._
 import scalikejdbc.DBSession
+import services.AccountTokenService
 import services.oauth._
 
 import javax.inject.Inject
 import scala.concurrent.Future
 import scala.util.control.NonFatal
 
-/** Sign-in with a Google or Wikimedia account (docs/oauth.md), and linking one to the signed-in
-  * user's own account. Ported from the oauth-login branch onto S2/S3
-  * (docs/plans/2026-11-03-oauth-login-port.md).
+/** Sign-in with a Google or Wikimedia account (docs/oauth.md), linking one to the signed-in
+  * user's own account, and accepting an invitation or a password link with one. Ported from the
+  * oauth-login branch onto S2/S3 (docs/plans/2026-11-03-oauth-login-port.md).
   *
   * Between leaving for the provider and its callback, the sign-in's state, PKCE verifier and
   * nonce wait in the (signed) session; the callback always drops them. A sign-in only signs in to
@@ -56,18 +57,33 @@ class OAuthController @Inject() (
   def link(provider: String, n: Option[String] = None): EssentialAction = withAuthOn(blocking)(_ => true) {
     user => implicit request =>
       val flowData = Map(Mode -> LinkMode, LinkUser -> user.getId.toString)
-      if (!fromOwnProfile(n)) failure(provider, flowData, "oauth.failed", "link_not_from_profile", None)
+      if (!fromPage(LinkNonceKey, n)) failure(provider, flowData, "oauth.failed", "link_not_from_profile", None)
       else
         linkRefusal(user).fold(start(provider, flowData)) { case (key, reason) =>
           failure(provider, flowData, key, reason, None)
         }
   }
 
-  /** Whether a link start came from the own profile page: its nonce, and a browser that, if it
-    * says, says the request is not another site's (M3).
+  /** Leaves for the provider, to accept an invitation or a password link with the account signed in with there: only
+    * from the link's own page, the last one opened in this browser (its nonce `n`, and no cross-site
+    * `Sec-Fetch-Site`), and with the link that page put in the session ([[OAuthController.offer]]), never one of the
+    * request's. The link itself is checked at the callback ([[accepted]]).
     */
-  private def fromOwnProfile(n: Option[String])(implicit request: RequestHeader): Boolean =
-    n.exists(v => request.session.get(LinkNonceKey).contains(v)) &&
+  def accept(provider: String, n: Option[String] = None): Action[AnyContent] = Action.async { implicit request =>
+    Future {
+      request.session.get(OfferedLink).filter(_ => fromPage(AcceptNonceKey, n)) match {
+        case Some(link) => start(provider, Map(Mode -> AcceptMode, AcceptedLink -> link))
+        case None       =>
+          failure(provider, Map(Mode -> AcceptMode), "oauth.accept.page.old", "accept_not_from_page", None)
+      }
+    }(blocking)
+  }
+
+  /** Whether a start came from the page that put its nonce in the session at `nonceKey` (the own profile's, a link's):
+    * that nonce, and a browser that, if it says, says the request is not another site's (M3).
+    */
+  private def fromPage(nonceKey: String, n: Option[String])(implicit request: RequestHeader): Boolean =
+    n.exists(v => request.session.get(nonceKey).contains(v)) &&
       request.headers.get("Sec-Fetch-Site").forall(site => site == "same-origin" || site == "none")
 
   /** Why the session's user may not link an identity now, if they may not (B1). */
@@ -173,8 +189,9 @@ class OAuthController @Inject() (
     val session = request.session
     val flowData = FlowKeys.flatMap(k => session.get(k).map(k -> _)).toMap
 
-    def fail(messageKey: String, reason: String, cause: Option[Throwable] = None): Result =
-      failure(providerId, flowData, messageKey, reason, cause)
+    def fail(messageKey: String, reason: String, cause: Option[Throwable] = None,
+        accountId: Option[Long] = None): Result =
+      failure(providerId, flowData, messageKey, reason, cause, accountId)
 
     val started = for {
       p <- session.get(Provider) if p == providerId
@@ -206,8 +223,10 @@ class OAuthController @Inject() (
                 case None          => fail("oauth.busy", "busy")
                 case Some(profile) =>
                   flowData.get(Mode) match {
-                    case Some(LinkMode) => linked(profile, flowData, fail(_, _))
-                    case _              => signedInWith(profile, flowData, fail(_, _))
+                    case Some(LinkMode)   => linked(profile, flowData, fail(_, _))
+                    case Some(AcceptMode) =>
+                      accepted(profile, flowData, (key, reason, accountId) => fail(key, reason, accountId = accountId))
+                    case _ => signedInWith(profile, flowData, fail(_, _))
                   }
               }
             } catch {
@@ -283,21 +302,51 @@ class OAuthController @Inject() (
         }
     }
 
+  /** Accepts the invitation or password link the flow left with ([[accept]]), for the link's account, whoever is
+    * signed in in this browser, and signs in to it as accepting it with a password does
+    * ([[LoginController.acceptInvitation]]): in the invitation's contest, a new session that keeps nothing of this
+    * one. The link is checked and used, and the identity linked, in one transaction
+    * ([[AccountTokenService.acceptLinkByProvider]]); a refusal changes nothing, and a refused link's
+    * message never says why. A Wikimedia sign-in by the account's own wiki account then verifies that. Root's
+    * acceptance is logged at WARN (B2).
+    */
+  private def accepted(profile: ExternalProfile, flowData: Map[String, String],
+      fail: (String, String, Option[Long]) => Result)(implicit request: RequestHeader): Result =
+    AccountTokenService.acceptLinkByProvider[(Long, LinkError)](flowData.getOrElse(AcceptedLink, ""),
+      oauthSettings.wikimediaConfigured) { (user, session) =>
+      IdentityLinker.linkAccepted(user.getId, profile)(session).left.map(user.getId -> _)
+    } match {
+      case Left(Left(refusal))             => fail("oauth.accept.link.invalid", refusal.reason, None)
+      case Left(Right((accountId, error))) => fail(error.messageKey, error.reason, Some(accountId))
+      case Right((link, account))          =>
+        val line = s"oauth_link_accepted provider=${profile.provider} accountId=${account.getId}"
+        if (account.isRoot) log.warn(s"$line root=true") else log.info(line)
+        // the acceptance has committed: a failure here must not say that the sign-in failed. The class only (L3)
+        try IdentityLinker.verifyWikiAccount(account, profile)
+        catch {
+          case NonFatal(e) =>
+            log.error(s"wiki_account_verify_failed accountId=${account.getId} error=${e.getClass.getName}")
+        }
+        signedInByLink(account, link)
+    }
+
   /** A redirect back to the sign-in page, or to the own profile for a link, with the message, so
     * that the callback's code does not stay in the address bar; logs why (ids and our own codes
-    * only; a provider's error text never).
+    * only; a provider's error text never): `accountId`, the account of the link that was not accepted.
     */
   private def failure(
       providerId: String,
       flowData: Map[String, String],
       messageKey: String,
       reason: String,
-      cause: Option[Throwable]
+      cause: Option[Throwable],
+      accountId: Option[Long] = None
   )(implicit request: RequestHeader): Result = {
-    val mode = flowData.get(Mode).filter(m => m == LoginMode || m == LinkMode).getOrElse("none")
+    val mode = flowData.get(Mode).filter(Modes.contains).getOrElse("none")
     // an OAuthException's text is ours (a step, and the provider's error code at most); its
     // cause, a library's, only by class
     log.warn(s"oauth_refused provider=${Secured.logValue(providerId)} mode=$mode reason=${Secured.logValue(reason)}" +
+      accountId.fold("")(id => s" accountId=$id") +
       cause.fold("")(e =>
         s" detail=${Secured.logValue(e.getMessage)} cause=${Option(e.getCause).fold("none")(_.getClass.getName)}"))
     val session = request.session -- FlowKeys
@@ -331,13 +380,30 @@ object OAuthController {
   val LinkUser = "oauth.uid"
   val ReturnTo = "oauth.returnTo"
 
-  val FlowKeys: Seq[String] = Seq(Provider, StateKey, Verifier, NonceKey, StartedAt, Mode, LinkUser, ReturnTo)
+  /** The link an `accept` flow accepts: the hash of its value ([[AccountTokenService.hash]]), never the value. */
+  val AcceptedLink = "oauth.accepted"
+
+  val FlowKeys: Seq[String] =
+    Seq(Provider, StateKey, Verifier, NonceKey, StartedAt, Mode, LinkUser, ReturnTo, AcceptedLink)
 
   /** The own profile's nonce for its Link buttons (M3), set by each rendering of the profile. */
   val LinkNonceKey = "oauth.link.nonce"
 
+  /** The link whose page was opened last in this browser, by its value's hash, and that page's nonce for its Google
+    * and Wikimedia buttons: set together by each rendering of the page ([[offer]]).
+    */
+  val OfferedLink = "oauth.accept.link"
+  val AcceptNonceKey = "oauth.accept.nonce"
+
+  /** The session entries of the page of the link `token`, whose buttons carry `nonce` ([[OAuthController.accept]]). */
+  def offer(token: String, nonce: String): Seq[(String, String)] =
+    Seq(OfferedLink -> AccountTokenService.hash(token), AcceptNonceKey -> nonce)
+
   val LoginMode = "login"
   val LinkMode = "link"
+  val AcceptMode = "accept"
+
+  private val Modes = Set(LoginMode, LinkMode, AcceptMode)
 
   /** The flash keys the sign-in and profile pages show the outcome of a sign-in or link with. */
   val FlashSuccess = "oauth-success"
@@ -351,6 +417,6 @@ object OAuthController {
     "oauth.wiki.other.identity", "oauth.wiki.ask.organizer", "oauth.linked.wiki.other",
     "oauth.choose.expired", "oauth.choose.password.wrong", "oauth.choose.mail.sent", "oauth.choose.mail.not.sent",
     "oauth.choose.proof.needed", "oauth.choose.link.invalid", "oauth.unlinked.before", "oauth.choose.ask.organizer",
-    "oauth.choose.too.many"
+    "oauth.choose.too.many", "oauth.accept.link.invalid", "oauth.accept.page.old"
   )
 }

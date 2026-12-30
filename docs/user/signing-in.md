@@ -24,6 +24,33 @@ If you already have an account in the tool, for example from an earlier contest,
 contest admin may add you to the new contest directly. You then sign in as before and find the
 new contest in the contest menu at the top of the page.
 
+<!-- not offered yet (built, providers not set up): the section "Accepting it with Google or Wikimedia".
+
+<a id="j-invitation-provider"></a>
+### Accepting it with Google or Wikimedia
+
+If the page also shows **Sign in with Google** or **Sign in with Wikimedia**, you can press one of
+them instead of choosing a password. Go on only if the link was meant for you, because the account you
+sign in with is then tied to this jury account. The page names the contest the link was made in, if
+there is one.
+
+- Use any Google or Wikimedia account you have. Its address doesn't have to be the one you were
+  invited at.
+- You are signed in, and you stay signed in, as if **Keep me signed in** were ticked. From then on
+  you sign in with the same button.
+- If your jury account already had a password, it stops working, and your other sessions are signed
+  out. The page says so before you press the button.
+- If you cancel at Google or Wikimedia, the tool says **Sign-in was cancelled.** Nothing has changed:
+  open your link again, and use another account or a password.
+- If the tool says **This account is already linked to another jury account.**, open your link again
+  and use another account or a password.
+
+The same goes for a link to set a new password.
+
+If you can't use that Google or Wikimedia account any more, ask your contest admin for a new link. If
+your jury account has no email address, the admin may have to add one first.
+-->
+
 <a id="j-password"></a>
 ## Signing in with your password
 
@@ -77,8 +104,8 @@ To link an account, open your **Profile** from the person icon at the top right.
 again and signs out your other sessions.
 
 Setting a new password from a link (or accepting an invitation) unlinks your Google and
-Wikimedia accounts. To use them again, sign in with the new password and link them again on
-your profile.
+Wikimedia accounts, except the one you accept the link with. To use the others again, sign in and
+link them again on your profile.
 
 When you link a Wikimedia account and your jury account has no wiki account yet, a page
 **Set your wiki account** asks whether to use that Wikimedia user name. Press **Use it** to
@@ -203,7 +230,7 @@ person's confirmed email there; for Google, only a Gmail or Google Workspace add
 account's email must be verified (an accepted invitation or link), or the account has no
 password and a live invitation or password link to that address, which the sign-in then
 accepts. Wikimedia also finds an account by its wiki account, but only one with no email and no
-password that no Wikimedia account was ever linked to. A person can also **Link** the provider on
+password that nobody has ever signed in to. A person can also **Link** the provider on
 their own profile under **Linked accounts**, and **Unlink** it, which signs out the account's
 other sessions.
 
@@ -218,7 +245,7 @@ Some changes unlink accounts, as the account may be changing hands:
 - changing the email of an invitee who has not set a password yet unlinks both, and sends a new
   invitation;
 - **Reset password** (root), setting a person's password, and the person accepting an
-  invitation or a password link unlink both.
+  invitation or a password link unlink both, except the account a link is accepted with.
 
 Changing the email of a person who has a password unlinks nothing: the new address takes effect
 when they follow the link sent to it.

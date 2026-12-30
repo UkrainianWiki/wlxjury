@@ -1,13 +1,31 @@
-@(setPasswordForm: Form[(String, String, String)], hadPassword: Boolean, purpose: String, wikiLogin: Option[String] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(setPasswordForm: Form[(String, String, String)], hadPassword: Boolean, purpose: String, wikiLogin: Option[String] = None, contest: Option[String] = None, providers: Seq[(String, String)] = Nil)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* an invitation's or a password link's page: the new password, twice; the token in a hidden
    field (the POST carries the CSRF token too). `wikiLogin`: an account without an email (a
-   shared link's) signs in by its wiki account *@
+   shared link's) signs in by its wiki account. `contest`: the name of the link's contest, if it
+   has one. `providers`: the Google and Wikimedia sign-ins that accept the link too, each with its start's address
+   (OAuthController.accept): links, as the sign-in page's *@
 @mainAdmin("application.title") {
 @snippets.brandHeading()
 <div class="row">
 <fieldset class="col-md-6 offset-md-3">
 
     <legend>@Messages(if (purpose == "password_reset") "invitation.reset.title" else "invitation.title")</legend>
+    @for(name <- contest) {
+        <p>@Messages("invitation.for.contest", name)</p>
+    }
+
+    @if(providers.nonEmpty) {
+        @if(hadPassword) {
+            <p id="provider-replaces-password">@Messages("invitation.provider.replaces.password")</p>
+        }
+        <div class="oauth-signin d-grid gap-2 mb-3">
+        @for((provider, start) <- providers) {
+            <a id="oauth-@provider" class="btn btn-lg btn-outline-secondary" href="@start"@if(hadPassword) { aria-describedby="provider-replaces-password"}>@Messages(s"oauth.signin.$provider")</a>
+        }
+        </div>
+        <p class="text-center text-body-secondary">@Messages("invitation.or.password")</p>
+    }
+
     @wikiLogin match {
         case Some(name) => {
             <p>@Messages(if (hadPassword) "invitation.replaces.password" else "invitation.set.password.wiki", name)</p>

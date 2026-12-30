@@ -462,6 +462,28 @@ class RemoveMemberSpec extends ScopedAppDbSpec with AccountTestSupport {
     }
   }
 
+  "a member without a password or an email who accepted a shared link with Google" should {
+
+    "keep the account when removed from their only contest, also once Google is unlinked" in {
+      testDbApp { implicit app =>
+        implicit val contest: ContestJury = newContests(1).head
+        val a = admin(Unique.email("a"))
+        val (linked, unlinked) = (placeholder("Linked Wiki"), placeholder("Unlinked Wiki"))
+        for (u <- Seq(linked, unlinked))
+          UserIdentityJdbc.create(UserIdentity("google", s"g${Unique.tag()}", u.getId))
+        UserIdentityJdbc.deleteByUser(unlinked.getId) === 1
+
+        for (u <- Seq(linked, unlinked)) {
+          contentAsString(page(a, u.getId)) must not(contain("closed too"))
+          status(post(a, u.getId)) === SEE_OTHER
+          role(u) must beNone
+          retired(u) must beFalse
+        }
+        ok
+      }
+    }
+  }
+
   "a placeholder with work elsewhere, and a round job queued during the removal" should {
 
     "remove a placeholder with votes in another contest's round, without closing the account" in {
