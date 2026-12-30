@@ -2039,18 +2039,28 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   neighbours' load, and the balance divides the others' times by N again. Or take a master push's CI run instead of
   a local one (CI runs one spec at a time): its `sbt test` job uploads the
   reports (the artifact `test-reports-0-attempt-1`, MariaDB 10.6; `gh run download <run> -n <artifact>`); copy its
-  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-23
-  from CI run 51410343507 of master `40205f7f`, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs).
+  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-30
+  from CI run 52754693154 of master `be219f36`, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs).
   **A fork's start in a row:** a report's time is the sum of the spec's examples (for a spec whose examples run
   at once, more than its wall time), so the first examples in a fork carry the fork's start: the JVM's warm-up and
-  the database's first statements on its first spec, the shared app's start on its first app spec, 5–15 s each in
-  CI. Before committing, look at the first specs of each group in the run (`sbt -Dwlxjury.test.forks=3 "show
-  Test/testGrouping"` with the file the run had) against their times in earlier master runs where they ran later,
+  the database's first statements on its first spec, the shared app's start on its first app spec, 5–30 s each in
+  CI. Before committing, look at the first specs of each group in the run (`sbt -Dwlxjury.test.forks=3
+  -Dwlxjury.test.specs-in-flight=1 "show Test/testGrouping"` with the file the run had: CI's groups, one spec at a
+  time, which a local run's default of 4 in flight would balance otherwise) against their times in earlier master runs where they ran later,
   and give a row the start inflated its time from those runs (the median; for a spec with no such run, its time
   after another app spec in one fork locally), naming the rows in the PR. Left in, such a row counts as a long
-  spec and its fork gets less of the rest (2026-12-23: `ConnectionPoolConfigSpec` 15.5 → 2.3 s, `GraphQLApiSpec`
-  10.3 → 3.8 s, `SeriesAssignSpec` 8.4 → 1.4 s; the refresh before kept three such rows at 21–22 s, which left
-  the 3 forks 201, 201 and 227 s of the run's times). A stale file only unbalances the forks. The build names no spec but
+  spec and its fork gets less of the rest (2026-12-30: `AuthorNormalizeAuthorizationSpec` 30.2 → 1.8 s,
+  `ConnectionPoolConfigSpec` 22.3 → 2.3 s, `RoundFilesStatementsSpec` 13.7 → 1.6 s, `SessionUpgradeWindowSpec` 7.4 →
+  2.2 s, `RoundRebalanceJobLockSpec` 6.8 → 4.7 s; 2026-12-23: `ConnectionPoolConfigSpec` 15.5 → 2.3 s,
+  `GraphQLApiSpec` 10.3 → 3.8 s, `SeriesAssignSpec` 8.4 → 1.4 s; the refresh before kept three such rows at
+  21–22 s, which left the 3 forks 201, 201 and 227 s of the run's times). **A row is not a spec's wall time:** the
+  sum of its examples counts the examples run at once one after another and leaves out what the spec does outside
+  them. In the 2026-12-30 run the specs whose examples run at once had 1.75–1.84 times their wall time in their
+  rows, the others 0.75–0.93 times (their fixtures built outside the examples; `GatlingSmokeSpec` 2.4–3.3 s of 36–60 s
+  in the run's two jobs), so the balance overweights the first and underweights the second, and the serial group, mostly of the
+  second, was 18 % of the file's seconds against 33 % of the forks' wall time (#NNN; a spec's wall time there is
+  the gap between its report's `timestamp` and the one before it in its fork, as sbt stamps a forked spec's report
+  when the spec has ended). A stale file only unbalances the forks. The build names no spec but
   `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
   `testOnly`'s filter.
 - **The serial group first:** each group runs its specs of the serial group (§2.7) first, one after another,
