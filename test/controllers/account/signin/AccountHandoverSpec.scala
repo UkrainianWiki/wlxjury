@@ -1,17 +1,19 @@
 package controllers
 package account.signin
 
+import ch.qos.logback.classic.Level
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import services.UserService
 import services.oauth.{ExternalProfile, OAuthProviders}
+import services.{ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AppDbSpec, RecordingMail, SerialGroup, TestData, Unique}
+import testkit.{AppDbSpec, LogCapture, RecordingMail, SerialGroup, TestData, Unique}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -40,12 +42,17 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
   /** `request` while a transaction hands `u` over, committed once the request waits for the account's row: whether it
     * waited ("LOCK WAIT"), and its result.
     */
-  private def during(u: User, unlink: Boolean = true)(request: => Future[Result]): (String, Future[Result]) = {
+  private def during(u: User, unlink: Boolean = true)(request: => Future[Result]): (String, Future[Result]) =
+    whileLocked(u)(s => handOver(u, unlink)(s))(request)
+
+  /** `request` while a transaction holds the row of `u` and makes `change`, committed once the request waits for it. */
+  private def whileLocked(u: User)(change: DBSession => Unit)(
+      request: => Future[Result]): (String, Future[Result]) = {
     val pool = Executors.newFixedThreadPool(1)
     val (held, go) = (new CountDownLatch(1), new CountDownLatch(1))
     val handover = Future(DB.localTx { implicit s =>
       User.lockRow(u.getId)
-      handOver(u, unlink)
+      change(s)
       held.countDown()
       go.await(30, TimeUnit.SECONDS): Unit
     })(ExecutionContext.fromExecutor(pool))
@@ -78,6 +85,22 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
     }
   }
 
+  /** A runner that runs `handover` once its first quiet transaction (the password's) has committed. */
+  private final class HandedOverAfterPassword(handover: () => Unit) extends PoolTxRunner {
+    override val quiet: QuietTxRunner = new QuietTxRunner {
+      override def localTx[A](f: QuietSession => A): A = {
+        val result = PoolTxRunner.quiet.localTx(f)
+        handover()
+        result
+      }
+      override def autoCommit[A](f: QuietSession => A): A = PoolTxRunner.quiet.autoCommit(f)
+    }
+  }
+
+  /** The lines on `security.account` about `u` while `request` runs. */
+  private def accountLines[A](u: User)(request: => A): (A, Seq[String]) =
+    LogCapture.ids(accounts = Seq(u.getId)).lines("security.account", Level.INFO)(request)
+
   private def holder(name: String, wikiAccount: Option[String] = None): User =
     account(Unique.email(name), newContest().id, "jury", password = Some("old-password"), verified = true,
       wikiAccount = wikiAccount)
@@ -109,11 +132,13 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
 
     "keep the new holder's password and the other fields" in testDbApp { implicit app =>
       val alice = holder("alice")
-      val (waited, result) = during(alice)(saveOwn(profiles(userService(new RecordingMail)), alice,
-        "fullname" -> "Former", "password" -> "former-password", "currentPassword" -> "old-password"))
+      val ((waited, result), lines) =
+        accountLines(alice)(during(alice)(saveOwn(profiles(userService(new RecordingMail)), alice,
+          "fullname" -> "Former", "password" -> "former-password", "currentPassword" -> "old-password")))
 
       (status(result) === SEE_OTHER) and (stored(alice).password === Some(NewHash)) and
-        (stored(alice).fullname === alice.fullname) and signedOut(alice, result) and (waited === "LOCK WAIT")
+        (stored(alice).fullname === alice.fullname) and signedOut(alice, result) and (waited === "LOCK WAIT") and
+        (lines must contain(exactly(s"own_save_refused accountId=${alice.getId} reason=account_changed")))
     }
 
     "keep the new holder's password, the handover coming between the save's two transactions" in testDbApp {
@@ -144,6 +169,47 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
         val requested = userService(mail).requestEmailChange(alice, Unique.email("former"))(messagesOf)
 
         (requested must beFalse) and (AccountTokenJdbc.findByUser(alice.getId) must beEmpty) and (mail.sent must beEmpty)
+    }
+
+    "make no link to a new address, the handover coming between the password's transaction and the link's" in testDbApp {
+      implicit app =>
+        val alice = holder("alice")
+        val mail = new RecordingMail
+        val tx = new HandedOverAfterPassword(() => DB.localTx(implicit s => handOver(alice)))
+        val (result, lines) = accountLines(alice) {
+          val saved = saveOwn(profiles(userService(mail), tx), alice, "email" -> Unique.email("former"),
+            "password" -> "former-password", "currentPassword" -> "old-password")
+          Await.ready(saved, 30.seconds)
+        }
+
+        (status(result) === SEE_OTHER) and (stored(alice).password === Some(NewHash)) and
+          (AccountTokenJdbc.findByUser(alice.getId) must beEmpty) and (mail.sent must beEmpty) and
+          signedOut(alice, result) and
+          (lines must contain(exactly(s"password_changed accountId=${alice.getId} by=self sessionsEnded=true",
+            s"own_save_refused accountId=${alice.getId} reason=account_changed")))
+    }
+
+    "say on the profile, to the holder who sent the form twice, that not everything was saved" in testDbApp {
+      implicit app =>
+        val alice = holder("alice")
+        val fields =
+          Seq("fullname" -> "Alice", "password" -> "next-password", "currentPassword" -> "old-password")
+        // the first sending is saved between the second's checks and its write
+        lazy val first = {
+          val saved = saveOwn(profiles(userService(new RecordingMail)), alice, fields: _*)
+          Await.ready(saved, 30.seconds)
+        }
+        val tx = new HandedOverFirst(() => first: Unit, quietly = false)
+        val second = saveOwn(profiles(userService(new RecordingMail), tx), alice, fields: _*)
+
+        val notice = messagesOf(app)("own.account.changed.meanwhile")
+        val own = Session(signedInAs(alice).data ++ sessionOf(first).data)
+        (status(first) === SEE_OTHER) and (status(second) === SEE_OTHER) and
+          (flash(second).get("account-notice") === Some(notice)) and
+          (User.login(alice.email, "next-password").flatMap(_.id) === alice.id) and (actsAs(own) === alice.id) and
+          (contentAsString(call(profiles(userService(new RecordingMail)).editUser(alice.getId, None),
+            FakeRequest(GET, s"/users/edit/${alice.getId}").withSession(own.data.toSeq: _*)
+              .withFlash(flash(second).data.toSeq: _*).withCSRFToken)) must contain(notice))
     }
 
     "be saved with a new password and address where nothing else happened" in testDbApp { implicit app =>
@@ -180,13 +246,14 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
       val alice = holder("alice")
       UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), alice.getId))
 
-      val (waited, result) = during(alice, unlink = false)(
+      val ((waited, result), lines) = accountLines(alice)(during(alice, unlink = false)(
         call(controller.unlink("google"), post("/oauth/google/unlink", alice, "subject" -> subj("g-1")))
-      )
+      ))
 
       (flash(result).get(OAuthController.FlashError) === Some("oauth.failed")) and
         (UserIdentityJdbc.find("google", subj("g-1")) must beSome) and signedOut(alice, result) and
-        (waited === "LOCK WAIT")
+        (waited === "LOCK WAIT") and
+        (lines must contain(exactly(s"oauth_unlink_refused accountId=${alice.getId} reason=account_changed")))
     }
 
     "not set the wiki account, nor give the browser the account's new version" in testDbApp { implicit app =>
@@ -194,12 +261,13 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
       UserIdentityJdbc.create(
         UserIdentity("wikimedia", subj("w-1"), alice.getId, username = Some(wiki("Alice W"))))
 
-      val (waited, result) = during(alice)(
+      val ((waited, result), lines) = accountLines(alice)(during(alice)(
         call(controller.setWikiAccount(), post("/oauth/wiki-account", alice, "subject" -> subj("w-1")))
-      )
+      ))
 
       (flash(result).get(OAuthController.FlashError) === Some("oauth.failed")) and
-        (stored(alice).wikiAccount must beNone) and signedOut(alice, result) and (waited === "LOCK WAIT")
+        (stored(alice).wikiAccount must beNone) and signedOut(alice, result) and (waited === "LOCK WAIT") and
+        (lines must contain(exactly(s"wiki_account_set_refused accountId=${alice.getId} reason=account_changed")))
     }
   }
 
@@ -215,10 +283,12 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
       val page = Session(OAuthController.offer(token, "n1").toMap)
       val flow = sessionOf(call(accepting.accept("wikimedia", Some("n1")), get("/oauth/wikimedia/accept", session = page)))
 
-      val result = call(accepting.callback("wikimedia"),
-        get(s"/oauth/wikimedia/callback?${good(flow.data)}", session = flow))
+      val (result, lines) = accountLines(juror)(Await.ready(
+        call(accepting.callback("wikimedia"), get(s"/oauth/wikimedia/callback?${good(flow.data)}", session = flow)),
+        30.seconds))
 
       (status(result) === SEE_OTHER) and (stored(juror).wikiAccountVerified must beFalse) and
+        (lines must contain(s"wiki_account_verify_skipped accountId=${juror.getId} reason=account_changed")) and
         (actsAs(sessionOf(result)) must beNone)
     }
   }
@@ -234,11 +304,48 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
         }
       }
 
-      val result = call(profiles(userService(mail)).resetPassword(root.getId),
-        post(s"/users/${root.getId}/password", root))
+      val (result, lines) = accountLines(root)(Await.ready(
+        call(profiles(userService(mail)).resetPassword(root.getId), post(s"/users/${root.getId}/password", root)),
+        30.seconds))
 
       (status(result) === SEE_OTHER) and (mail.sent must haveSize(1)) and signedOut(root, result) and
-        (UserIdentityJdbc.find("google", subj("g-1")) must beSome)
+        (UserIdentityJdbc.find("google", subj("g-1")) must beSome) and
+        (lines must contain(s"oauth_unlink_refused accountId=${root.getId} reason=account_changed"))
+    }
+  }
+
+  "root's link to share for their own account" should {
+    "not be made by a request begun before the account was handed over" in testDbApp { _ =>
+      val root = verifiedRoot()
+      DB.localTx(implicit s => handOver(root))
+      def share(actor: User) =
+        ShareLinkService.create(actor, root.getId, AccountTokenJdbc.PasswordReset, None, wikimediaSignIn = false)
+
+      (share(root) must beLeft(ShareLinkService.OwnAccount: ShareLinkService.Refusal)) and
+        (AccountTokenJdbc.findByUser(root.getId) must beEmpty) and (share(stored(root)) must beRight)
+    }
+  }
+
+  "a Root change of an account whose email changes while it is saved" should {
+    "be refused, the page shown again with the address as it is now" in testDbApp { implicit app =>
+      val (boss, bob) = (verifiedRoot(), holder("bob"))
+      val moved = Unique.email("moved")
+      val cid = UserContestJdbc.findByUser(bob.getId).head.contestId.toString
+      val (waited, result) = whileLocked(bob) { implicit s =>
+        sql"UPDATE users SET email = $moved WHERE id = ${bob.getId}".update(): Unit
+      }(call(profiles(userService(new RecordingMail)).saveUser(),
+        FakeRequest(POST, "/users/save")
+          .withSession((signedInAs(boss).data + (Secured.CurrentContestId -> cid)).toSeq: _*)
+          .withFormUrlEncodedBody("id" -> bob.getId.toString, "contest" -> cid, "fullname" -> bob.fullname,
+            "email" -> bob.email, "emailWas" -> bob.email, "roles" -> "jury", "root" -> "true", "rootWas" -> "false")
+          .withCSRFToken))
+
+      val page = Jsoup.parse(contentAsString(result))
+      def shown(field: String) = page.select(s"input[name=$field]").attr("value")
+      (status(result) === BAD_REQUEST) and (waited === "LOCK WAIT") and
+        (stored(bob).isRoot must beFalse) and (stored(bob).email === moved) and
+        (page.text must contain(messagesOf(app)("user.email.changed.meanwhile"))) and
+        ((shown("email"), shown("emailWas")) === ((moved, moved)))
     }
   }
 

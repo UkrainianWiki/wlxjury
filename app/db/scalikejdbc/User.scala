@@ -1071,7 +1071,8 @@ object User extends CRUDMapper[User] {
   /** Root's change of another account's users.is_root (the edit page's Root field), decided and
     * written in one transaction with the actor's and the target's rows locked by primary key, in
     * id order, retried on a deadlock ([[WriteTx.write]]). Refused (a message key, nothing
-    * written) if the actor is no longer an active root, or is the target, or the target is gone
+    * written) if `actor`, as read with the session, is no longer an active root or that session has
+    * ended since (another `auth_version`), or is the target, or the target is gone
     * (`root.changed.meanwhile`); a grant to a deleted account (the same), or to one
     * whose holder may be someone else ([[rootUnproven]], `root.needs.verified.email`: an admin's
     * password set, which unverifies the email, or a shared link's use may have landed since the
@@ -1081,21 +1082,24 @@ object User extends CRUDMapper[User] {
     * `shownEmail`: the account's address as the page showed it, by which root chose the account;
     * another one now is refused (`user.email.changed.meanwhile`).
     */
-  def setRootLocked(actorId: Long, targetId: Long, root: Boolean,
+  def setRootLocked(actor: User, targetId: Long, root: Boolean,
       onChanged: DBSession => Unit = _ => (), shownEmail: Option[String] = None): Either[String, Boolean] =
     WriteTx.write { implicit session =>
-      val rows = sql"""SELECT id, is_root, deleted_at IS NULL AS active
+      val actorId = actor.getId
+      val rows = sql"""SELECT id, is_root, deleted_at IS NULL AS active, auth_version
                        FROM users WHERE id IN ($actorId, $targetId) ORDER BY id FOR UPDATE"""
         .map(rs =>
-          rs.long("id") -> ((rs.boolean("is_root"), rs.boolean("active"))))
+          rs.long("id") -> ((rs.boolean("is_root"), rs.boolean("active"), rs.int("auth_version"))))
         .list()
         .toMap
-      val actorActiveRoot = rows.get(actorId).exists { case (isRoot, active) => isRoot && active }
+      val actorActiveRoot = rows.get(actorId).exists { case (isRoot, active, version) =>
+        isRoot && active && version == actor.authVersion
+      }
       rows.get(targetId) match {
         case _ if actorId == targetId || !actorActiveRoot => Left("root.changed.meanwhile")
         case None                                         => Left("root.changed.meanwhile")
-        case Some((isRoot, _)) if isRoot == root          => Right(false)
-        case Some((_, active)) if root && !active         => Left("root.changed.meanwhile")
+        case Some((isRoot, _, _)) if isRoot == root       => Right(false)
+        case Some((_, active, _)) if root && !active      => Left("root.changed.meanwhile")
         case Some(_) if shownEmail.exists(shown => !findById(targetId).exists(_.emailLo == shown)) =>
           Left("user.email.changed.meanwhile")
         // the account as stored, read after its lock: an acceptance and a password set take it too
@@ -1152,10 +1156,10 @@ object User extends CRUDMapper[User] {
   def unverifyWikiAccount(id: Long)(implicit session: DBSession): Unit =
     sql"UPDATE users SET wiki_account_verified_at = NULL WHERE id = $id".update.apply()
 
-  /** Why [[setVerifiedWikiAccount]] set nothing. */
-  sealed abstract class WikiAccountRefusal(val messageKey: String)
-  case object WikiAccountTaken extends WikiAccountRefusal("oauth.linked.wiki.taken")
-  case object WikiAccountOther extends WikiAccountRefusal("oauth.wiki.ask.organizer")
+  /** Why [[setVerifiedWikiAccount]] set nothing: `reason` for the log. */
+  sealed abstract class WikiAccountRefusal(val messageKey: String, val reason: String)
+  case object WikiAccountTaken extends WikiAccountRefusal("oauth.linked.wiki.taken", "wiki_account_taken")
+  case object WikiAccountOther extends WikiAccountRefusal("oauth.wiki.ask.organizer", "other_wiki_account")
 
   /** Sets the account's wiki account to `wikiAccount` (normalised, [[normalizeWikiAccount]]),
     * verified now: its holder linked that Wikimedia account from their own profile and confirmed

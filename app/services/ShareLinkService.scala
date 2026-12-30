@@ -226,14 +226,19 @@ object ShareLinkService {
     * give. The account's identities are unlinked only when the link is used
     * ([[AccountTokenService.acceptPasswordLink]]): creating one and never handing it over cuts
     * nobody's sign-in. In one transaction, the account's row locked, checked again inside
-    * ([[mayCreate]]). The link, its token and the account, or why not.
+    * ([[mayCreate]]); root's link for their own account only while it is as `actor`, read with the
+    * session, was ([[User.unchangedSince]]). The link, its token and the account, or why not.
     */
   def create(actor: User, accountId: Long, purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean)
       : Either[Refusal, (AccountToken, String, User)] = {
     require(AccountTokenJdbc.SetsPassword.contains(purpose), "a link that sets the password")
     val result = PoolTxRunner.localTx { implicit session =>
       User.lockRow(accountId).toRight(NotInContest).flatMap { account =>
-        mayCreate(actor, account, purpose, contestId, wikimediaSignIn).toLeft(()).flatMap { _ =>
+        // one's own account handed over, or its sessions ended, since the session was checked
+        val stale = actor.id.contains(accountId) && !account.unchangedSince(actor)
+        val refused =
+          if (stale) Some(OwnAccount) else mayCreate(actor, account, purpose, contestId, wikimediaSignIn)
+        refused.toLeft(()).flatMap { _ =>
           val invitation = purpose == AccountTokenJdbc.Invitation
           val pendingRole =
             if (!invitation) None

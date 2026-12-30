@@ -514,6 +514,27 @@ class IdentityLinkerSpec extends ScopedDbSpec {
         Right(User.findById(alice.getId).get.authVersion)
     }
 
+    "sign in with the version as it is now where the invitation was accepted by another sign-in meanwhile" in {
+      val t = Unique.tag()
+      val bob = invitee(s"bob$t@example.com")
+      val identity = UserIdentity("google", s"g-2$t", bob.getId)
+      val profile = google(s"g-2$t", s"bob$t@example.com")
+      UserIdentityJdbc.create(identity)
+      invite(bob, s"bob$t@example.com", newContest())
+
+      // two tabs: both read the account, then one accepts the invitation
+      val second = IdentityLinker.knownLocked(identity, profile).toOption.get
+      IdentityLinker.known(identity, profile) must beRight
+      val now = User.findById(bob.getId).get
+      now.authVersion !== bob.authVersion
+
+      IdentityLinker.invitationAccepted(second, identity, profile).map(_.authVersion) === Right(now.authVersion)
+
+      // handed over meanwhile instead, the identity unlinked: no sign-in
+      UserIdentityJdbc.deleteByUser(bob.getId)
+      IdentityLinker.invitationAccepted(second, identity, profile) === Left(LinkError.UnlinkedBefore)
+    }
+
     "not be linked by an address unverified, or changed, since the account was read" in {
       val t = Unique.tag()
       val alice = user(s"alice$t@example.com")

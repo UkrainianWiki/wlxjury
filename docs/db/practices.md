@@ -712,9 +712,10 @@ takes the account's `users` row for update, then, only away from a stored Admin 
 writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. Every transaction that writes
 both `users` and `user_identity` takes the account's `users` row first (`User.lockRow`, or the join's and the
 invitation's own locks), then `user_identity`: a sign-in by a linked identity (`IdentityLinker.known`: the identity read
-again under the lock, then touched), its link to the account chosen or found by its wiki name or verified email
-(`linkChosen`, `linkByName`, `linkByEmail`: the account read again under the lock, for the chosen one root and a held
-series grant checked on it, and without a proof that nobody has ever held it, `User.unclaimed`), a link from the own
+again under the lock, then touched), a sign-in's link to the account chosen or found by its wiki name or verified email
+(`linkChosen`, `linkByName`: the account read again under the lock, for the chosen one root and a held
+series grant checked on it, and without a proof that nobody has ever held it, `User.unclaimed`; `linkByEmail`: that
+the address is still the account's and verified), a link from the own
 profile (`linkOwn`), root's unlink of an account's
 identities with its password reset (`UserController.unlinkIdentities`) and one's own unlink (`OAuthController.unlink`),
 both of which end the account's sessions (`users`) after the unlink, an edit's change of the wiki account, an admin's

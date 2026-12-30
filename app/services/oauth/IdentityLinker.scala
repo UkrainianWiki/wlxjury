@@ -135,12 +135,16 @@ object IdentityLinker {
       locked =>
         Either.cond(locked.emailVerified && profile.verifiedEmail.contains(locked.emailLo), (), LinkError.Unverified))
 
-  /** An identity signed in with before, as [[resolve]] read it. Decided in one transaction on the account's row,
+  /** An identity signed in with before, as [[resolve]] read it: [[knownLocked]], then [[invitationAccepted]]. */
+  private[oauth] def known(identity: UserIdentity, profile: ExternalProfile): Either[LinkError, User] =
+    knownLocked(identity, profile).flatMap(invitationAccepted(_, identity, profile))
+
+  /** The account of an identity signed in with before. Decided in one transaction on the account's row,
     * locked, and the identity read again under that lock (whoever unlinks it holds the row): one unlinked or moved
     * since signs in to nothing. The account returned is as that transaction read it, its session version too, so that
     * a handover after it ends this sign-in as any other session.
     */
-  private[oauth] def known(identity: UserIdentity, profile: ExternalProfile): Either[LinkError, User] =
+  private[oauth] def knownLocked(identity: UserIdentity, profile: ExternalProfile): Either[LinkError, User] =
     PoolTxRunner.write { implicit s =>
       User.lockRow(identity.userId).filter(_.deletedAt.isEmpty).toRight(LinkError.NoAccount).flatMap { user =>
         UserIdentityJdbc.find(profile.provider, profile.subject).filter(_.userId == user.getId)
@@ -154,14 +158,21 @@ object IdentityLinker {
       }
     }.map { case (user, renamed) =>
       if (renamed) log.warn(s"wiki_account_unverified reason=wikimedia_renamed accountId=${user.getId}")
-      // an invitee's own address, proven by the provider, with a live link: accepted as the
-      // link would be (B3); the identity, which that unlinks, is linked again in its transaction
-      if (!user.emailVerified && user.password.isEmpty && profile.verifiedEmail.contains(user.emailLo))
-        AccountTokenService.acceptByProvider[LinkError](user.getId, user.emailLo) { (_, s) =>
-          link(user.getId, profile, relink = true)(s)
-        }.getOrElse(user)
-      else user
+      user
     }
+
+  /** `user`, as [[knownLocked]] left it, signing in by the invitee's own address, proven by the provider, with a live
+    * link: accepted as the link would be (B3); the identity, which that unlinks, is linked again in its transaction.
+    * Refused (no live link, or another sign-in accepted it since), the account may have changed since `user` was read:
+    * decided once more by the identity, under the lock ([[knownLocked]]), never by reading the account again alone.
+    */
+  private[oauth] def invitationAccepted(user: User, identity: UserIdentity,
+      profile: ExternalProfile): Either[LinkError, User] =
+    if (!user.emailVerified && user.password.isEmpty && profile.verifiedEmail.contains(user.emailLo))
+      AccountTokenService.acceptByProvider[LinkError](user.getId, user.emailLo) { (_, s) =>
+        link(user.getId, profile, relink = true)(s)
+      }.left.flatMap(_ => knownLocked(identity, profile))
+    else Right(user)
 
   /** A first sign-in by an invitee's own address (B3): only with a live invitation or password
     * link to it, which it accepts; the identity is linked in that transaction.

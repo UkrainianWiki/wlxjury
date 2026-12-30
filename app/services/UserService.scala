@@ -709,7 +709,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       }
     }
     made match {
-      case None                                => accountLogger.info(s"$requested sessionEnded=true")
+      case None                                => () // the caller logs the save's refusal
       case Some(None)                          => accountLogger.info(s"$requested throttled=true")
       case Some(Some((tokenId, token, taken))) =>
         AccountTokenService.logCreated(tokenId, owner.getId, AccountTokenJdbc.EmailChange, None, None, owner.id)

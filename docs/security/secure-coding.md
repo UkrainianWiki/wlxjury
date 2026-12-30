@@ -374,7 +374,7 @@ own **Root** field (`root`, root's only, never for oneself, only a toggle of the
 showed, `rootWas`, and only while the account's email is the one it showed, `emailWas`), never with a role value: a contest role change leaves it as it is. No new
 account is made root (the add row's `root` is refused for everyone, and
 `UserService.createAccount` strips it). It is decided again with the actor's and the target's
-rows locked by primary key (deadlocks retried): the actor must still be an active root other
+rows locked by primary key (deadlocks retried): the actor must still be an active root at the session's version (§15), other
 than the target, so a removal always leaves a root; a grant needs an active target and L2
 (`User.rootUnproven`: not for an account whose email is unverified while it has a password, or has,
 or had, a Google or Wikimedia identity. A verified wiki account is proof only for an account with
@@ -790,10 +790,12 @@ no session is issued or gets the new version. So:
   version and raised it;
 - a sign-in's session carries the version read with its proof, or read under the lock with the decision, never one read
   again after it. A sign-in by an identity rests on the identity's row, read again under the lock
-  (`IdentityLinker.known`); a first one by a verified address on that address (`linkByEmail`).
+  (`IdentityLinker.known`); a first one by a verified address on that address (`linkByEmail`);
+- root's action on their own account is such a write too: a link to share for it (`ShareLinkService.create`), the
+  unlinking with its password link (`UserController.unlinkIdentities`).
 
 **Example.** `User.setPasswordHash`, `IdentityLinker.linkOwn` and `linkChosen`, `OAuthController.unlink` and
-`setWikiAccount`, `UserService.requestEmailChange`, `ApiTokenService.createOnce` (the proof's version under the lock);
+`setWikiAccount`, `UserService.requestEmailChange`, `ShareLinkService.create`, `ApiTokenService.createOnce` (the proof's version under the lock);
 `Secured.sessionUserOf` (used by `ErrorHandler` and `CsrfErrorHandler` too);
 `ImageProxyController.viewerKey` keys its cache by name, version and id.
 
@@ -825,7 +827,11 @@ session ([deployment.md](../deployment.md)).
 `httpOnly`, production `secure`).
 
 **Exceptions.** Old cookies without an id resolve by name to version-0 accounts only (upgraded
-in place within V80's window); key rotation (P16) ends every session.
+in place within V80's window); key rotation (P16) ends every session. Without the version check under the lock, on
+purpose: "sign out everywhere" and the revocation of API tokens, which a session ended meanwhile still completes: they
+only end access and give none. Residual, accepted (register AH1): an admin's or root's action on *another* account,
+already under way when their own session ends, completes; root's grant and removal of Root is refused
+(`User.setRootLocked` checks the actor's version too).
 
 ## 16. Exports
 

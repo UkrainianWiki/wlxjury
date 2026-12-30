@@ -990,7 +990,7 @@ class UserController @Inject() (cc: ControllerComponents,
       // root first, decided again under the rows' locks ([[User.setRootLocked]]): refused, nothing
       // of the form is written
       def writeRoot(): Option[Result] = rootChange.flatMap { root =>
-        User.setRootLocked(user.getId, userId, root,
+        User.setRootLocked(user, userId, root,
           onChanged = s =>
             // logged in the account's contest only (None: root's log), never the page's fallback
             AccountChangeLog.record(user, userId, editedUser.contestId, AccountChangeJdbc.Root,
@@ -1043,12 +1043,16 @@ class UserController @Inject() (cc: ControllerComponents,
   }
 
   /** The answer to a save of one's own profile whose session ended meanwhile (the account may have changed hands):
-    * nothing saved, nothing of the account shown and the session as it was. Back to the profile, which an ended
-    * session leaves for the sign-in page; one still live (the form sent twice) sees why.
+    * the step that found it out, and those after it, write nothing. The save's steps before it, committed while the
+    * session was still good, stay: none, the profile's fields, or those and the password. Nothing of the account is
+    * shown and the session is left as it was. Back to the profile, which an ended session leaves for the sign-in
+    * page; one still live (the form sent twice) sees why.
     */
-  private def ownSessionEnded(user: User)(implicit request: RequestHeader): Result =
+  private def ownSessionEnded(user: User)(implicit request: RequestHeader): Result = {
+    Logger("security.account").info(s"own_save_refused accountId=${user.getId} reason=account_changed")
     Redirect(routes.UserController.editUser(user.getId))
-      .flashing("account-notice" -> Messages("role.changed.meanwhile"))
+      .flashing("account-notice" -> Messages("own.account.changed.meanwhile"))
+  }
 
   /** Unlinks the account's Google and Wikimedia identities, which may have been linked by a former
     * holder ([[resetPassword]]), and ends its sessions in the same transaction if any was unlinked.
@@ -1057,12 +1061,15 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   private def unlinkIdentities(actor: User, userId: Long): Option[Int] = {
     val own = actor.id.contains(userId)
-    val (unlinked, version) = tx.localTx { implicit s =>
+    val (stale, unlinked, version) = tx.localTx { implicit s =>
       // the account's row first, as every writer of users and user_identity (db §7.1)
       val locked = User.lockRow(userId)
-      val unlinked = if (own && !locked.exists(_.unchangedSince(actor))) 0 else UserIdentityJdbc.deleteByUser(userId)
-      (unlinked, if (unlinked > 0) User.endSessionsIn(userId) else None)
+      val stale = own && !locked.exists(_.unchangedSince(actor))
+      val unlinked = if (stale) 0 else UserIdentityJdbc.deleteByUser(userId)
+      (stale, unlinked, if (unlinked > 0) User.endSessionsIn(userId) else None)
     }
+    if (stale)
+      Logger("security.account").info(s"oauth_unlink_refused accountId=$userId reason=account_changed")
     if (unlinked > 0)
       Logger("security.account").info(
         s"oauth_unlinked_by_admin accountId=$userId count=$unlinked sessionsEnded=${version.isDefined}")
