@@ -1,6 +1,6 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
-**State:** design, waiting for the maintainer's approval (§9 has the open questions). Nothing is built.
+**State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). Nothing is built yet.
 
 ## 1. Why, and what is decided
 
@@ -110,7 +110,7 @@ Rules for all of them:
 A module of Twirl pages doesn't make Vue easier by itself. What does is that a rule is in a service that returns
 values, which a page and an API can both call. So the rules leave the controllers in the `services` step, and `web`
 is split off afterwards. The decision of 2026-11-24 stands: components inside Twirl pages, no single-page
-application ([UI approach](../investigations/2026-11-24-ui-approach.md) §8). Whether the framework is Vue is Q4.
+application ([UI approach](../investigations/2026-11-24-ui-approach.md) §8). The framework is Vue (§9).
 
 ### The shared monuments and images module
 
@@ -146,7 +146,7 @@ The same answer holds for signing in, setting a first password, changing it, a r
 password**. So one contest never takes away the password somebody needs in another, and there is no third state.
 
 What follows from the "some on, some off" row: a contest that is off can still be entered by a member who signed in
-with a password they have through another contest. The stricter reading is Q1.
+with a password they have through another contest. The maintainer chose this over the stricter reading (§9).
 
 **Going gradually:** switch a contest off when its people have linked a sign-in, begin new contests off, then switch
 off the old ones, whose members would otherwise keep their passwords through them. Last, the installation.
@@ -184,22 +184,21 @@ New: the invitation's page starts a provider sign-in, and the link is the proof,
 - A shared link to an account without an email stays refused while Wikimedia sign-in is offered: it signs in by its
   wiki account.
 
-**The trust rule that has to change with it.** `password.isEmpty` means today "nobody but the email's owner can hold
-this account" (`User.mayTakeAccessRole`, `IdentityLinker`, `ShareLinkService`, `AccountTokenService`). Somebody who
-came by a shared link and a provider holds an account without a password and with an unproven address, and would be
-taken for nobody: another contest's admin could give the account a role directly, and the address's owner take it
-over. The rule becomes one named function, in the same PR:
+**The trust rule stays as it is.** `password.isEmpty` lets an account take an access role directly
+(`User.mayTakeAccessRole`), and it goes on doing so for somebody who came by a shared link and a provider: they need
+not confirm their address first (the maintainer, 2026-12-30). So:
 
 | Account | May take an access role directly |
 |---|---|
 | root, or a verified email | yes, as today |
-| nobody ever had a way in: no password stored, no identity ever linked | yes, as today |
-| no email, and a verified wiki account | yes; today it passes because it has no password |
-| an unverified email, and a password (usable or switched off) or an identity | no: it proves the address first, by a mailed invitation |
+| no password: never used, a Wikimedia sign-in only, or claimed by a shared link and a provider | yes, as today's rule says |
+| a password (usable or switched off) and an unverified email | no, as today: by an invitation |
 
-The third row matters: without it, jurors who only have a Wikimedia sign-in could take no role and link no second
-sign-in, and they are the ones this plan makes more of. A switched-off password still counts as one here. Q2 asks to
-confirm the table.
+A switched-off password still counts as one here, so a switch never changes who may take a role.
+
+**The risk accepted with it:** another contest's admin who adds a person by an address nobody proved may give the role
+to whoever used the shared link, not to the address's owner. P1 adds it to the security register and to secure-coding
+§14's residual risks.
 
 **Other places that ask for a password:** the current password for an own email change (a provider sign-in of the last
 few minutes instead, where the account may use none), and `/setup` for the first root (its token, then a provider
@@ -246,7 +245,7 @@ M3 is the one with the most risk.
 
 | Step | What |
 |---|---|
-| P1 `provider-invitation` | an invitation or shared link accepted with a provider, and the trust rule; a security review of its own |
+| P1 `provider-invitation` | an invitation or shared link accepted with a provider; a security review of its own |
 | P2 `password-switches` | the two switches, the one question everywhere a password is used, the counts, the current password's replacement |
 | P3 `setup-by-provider` | the first root without a password |
 | P4 `wikimedia-mode` | §6's setting; only if a pilot is decided |
@@ -272,7 +271,8 @@ changes nothing else. Neither waits for the other; an M step is merged into the 
   allowed.
 - P2: on again after off, the old password signs in; a refused password looks like a wrong one.
 - P2: the contest's switch by an admin of another contest, an organizer, a juror, an inactive admin, signed out.
-- P1: each row of the trust table, for a direct role, linking a second sign-in and the address's owner signing in.
+- P1: each row of the trust table, for a direct role and for linking a second sign-in; a password switched off is
+  still in the last row.
 - P1: a mailed and a shared link, each with the invited and with another address; an account with an old password.
 - P1: another account's identity, an unlinked one, a used, expired and revoked link, a link used twice at once, an
   account in a join.
@@ -280,15 +280,15 @@ changes nothing else. Neither waits for the other; an M step is merged into the 
 
 Secure-coding §3 and §14, the register and [oauth.md](../oauth.md) are updated in the PRs that change them.
 
-## 9. Open questions
+## 9. Decisions (the maintainer, 2026-12-30)
 
-1. **A person in two contests, one on and one off:** may they enter the one that is off with their password?
-   *Recommended: yes (§5).* The strict reading would record in the session how the person signed in and check it
-   at every change of contest, in the pages and both APIs, and ask people to sign in again in the middle of their
-   work. The way to be strict without that is to switch the old contests off too.
-2. **The trust table of §5:** is it right that an account with only a verified wiki account may take a role directly,
-   and one that came by a shared link proves its address first? *Recommended: yes to both.*
-3. **May a contest's admins change its switch,** or root only? *Recommended: the admins too; the installation's switch
-   stays the operator's.*
-4. **Vue for the new components?** Open since 2026-11-24, when React was the default until the UI developer answered.
-   *Recommended: Vue, if the other programs use it.* Nothing in this plan waits for it.
+1. **A person in two contests, one on and one off,** may enter the one that is off with their password. To be strict,
+   switch the old contests off too.
+2. **Direct roles:** an account with only a verified wiki account may take one. **One that came by a shared link and a
+   provider may too, without confirming its email first** (the design had proposed to ask for it).
+3. **A contest's switch** is changed by root and the contest's admins; the installation's by the operator.
+4. **Vue** for the new interactive components, as in the other programs. This settles the choice left open on
+   2026-11-24. Nothing in this plan waits for it.
+
+Nothing is open. The accounts that have a password and an unverified email keep today's rule, since decision 2 was
+asked about provider sign-ins.
