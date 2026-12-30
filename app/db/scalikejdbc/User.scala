@@ -1114,9 +1114,8 @@ object User extends CRUDMapper[User] {
   /** Stores a hash made by [[PasswordHasher.hash]] (to hash before writing anything else), one's own
     * change: only while the account is as `proven`, read with the session and the current password
     * checked ([[lockUnchanged]]), in the caller's transaction. A new password ends every session of the account
-    * (auth_version + 1, S3); the new version (None: nothing stored, the account changed
-    * hands meanwhile), for the session that changed it to stay signed in with. API tokens stay (the user's decision:
-    * like MediaWiki's
+    * (auth_version + 1, S3); the new version (None: nothing stored, the account changed hands meanwhile), for the
+    * session that changed it to stay signed in with. API tokens stay (the user's decision: like MediaWiki's
     * bot passwords). A hash upgrade of the same password ([[replaceHash]]) ends none. In the
     * caller's quiet session ([[TxRunner.quiet]]): the statement binds the hash.
     */

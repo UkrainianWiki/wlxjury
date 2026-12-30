@@ -136,9 +136,9 @@ object IdentityLinker {
         Either.cond(locked.emailVerified && profile.verifiedEmail.contains(locked.emailLo), (), LinkError.Unverified))
 
   /** An identity signed in with before, as [[resolve]] read it. Decided in one transaction on the account's row,
-    * locked, and the identity read again under that lock (whoever unlinks it holds the row): one unlinked or moved since signs
-    * in to nothing. The account returned is as that transaction read it, its session version too, so that a handover
-    * after it ends this sign-in as any other session.
+    * locked, and the identity read again under that lock (whoever unlinks it holds the row): one unlinked or moved
+    * since signs in to nothing. The account returned is as that transaction read it, its session version too, so that
+    * a handover after it ends this sign-in as any other session.
     */
   private[oauth] def known(identity: UserIdentity, profile: ExternalProfile): Either[LinkError, User] =
     PoolTxRunner.write { implicit s =>
