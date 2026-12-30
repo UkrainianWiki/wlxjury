@@ -187,8 +187,9 @@ takes:
   (`three-beside`):** all three on `ScopedDbSpec`, 56 examples at once, none `sequential`: a scratch database an example
   (`VoteGalleryIndexSpec`, dropped after the spec), the titles a value an example makes (`TxRunnerTitles()`, no
   self-type; `TxRunnerQuietLogSpec`, serial, makes its own too) and the background schedulers stopped by the example
-  that made them (`JobSchedulerSpec`'s `ownSchedulers`, which a scheduler needs to be made at all); its timed examples
-  passed at 4 in flight in six runs (one shuffled) at a load average of 35–41 on 12 cores; one fork 10.0–13.5 s
+  that made them (`JobSchedulerSpec`'s `ownSchedulers`, which a scheduler needs to be made at all); its two examples
+  timed by a big job's length hold its last step on a latch, and the hand-back's wait is 10 s; it passed at 4 in flight
+  in ten runs (one shuffled) at a load average of 20–41 on 12 cores; one fork 10.0–13.5 s
   `-- sequential` → 5.5–6.6 s at once in three alternated pairs; three app mutations, each failing its spec;
   `OnSequentialBaseBeside` is empty (#672's two FakeOAuth specs are on `ScopedAppDbSpec`, `sequential` with their
   reason, since #676);

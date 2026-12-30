@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{ConcurrentHashMap, ConcurrentLinkedQueue, CopyOnWriteArrayList, CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
+import scala.util.Try
 
 /** The generic job machinery, with a test handler: dedupe, lease and restart recovery,
   * per-kind limits, turns between contests, cancel, failure and retry.
@@ -28,7 +29,14 @@ class JobSchedulerSpec extends ScopedDbSpec {
   private final class Started {
     private val made = new ConcurrentLinkedQueue[JobScheduler]()
     def add(s: JobScheduler): JobScheduler = { made.add(s); s }
-    def stopAll(): Unit = made.forEach(_.stop())
+
+    /** Stops each, also after one fails to stop (a non-fatal failure, `Try`'s); the first is thrown once all are
+      * stopped.
+      */
+    def stopAll(): Unit = {
+      val failures = made.asScala.toSeq.flatMap(s => Try(s.stop()).failed.toOption)
+      failures.headOption.foreach(throw _)
+    }
   }
 
   /** An example that makes background schedulers: they are stopped at its end, whether it passed or not. */
@@ -39,7 +47,9 @@ class JobSchedulerSpec extends ScopedDbSpec {
   }
 
   /** Counts to `params.steps`, one per step, sleeping `params.sleepMs` in each; records
-    * the steps running at once per kind, the order steps ran in, and its hooks' calls.
+    * the steps running at once per kind, the order steps ran in, and its hooks' calls. A job given a latch in
+    * [[holdLast]] doesn't take its last step until the latch is open: its turns go on, each leaving its count as it
+    * was, so an example orders the job's end after another's by the latch, not by how long its steps take.
     */
   private class CountingHandler(val kind: String) extends JobHandler {
     val running = new AtomicInteger()
@@ -49,6 +59,7 @@ class JobSchedulerSpec extends ScopedDbSpec {
     val cancelled = new CopyOnWriteArrayList[Long]()
     val retried = new CopyOnWriteArrayList[Long]()
     val failAt = new ConcurrentHashMap[Long, Int]()
+    val holdLast = new ConcurrentHashMap[Long, CountDownLatch]()
 
     def step(job: Job, ctx: StepContext): StepResult = {
       val now = running.incrementAndGet()
@@ -62,9 +73,13 @@ class JobSchedulerSpec extends ScopedDbSpec {
           throw new RuntimeException(s"simulated failure at step $done")
         }
         val steps = (job.params \ "steps").as[Int]
-        val state = Json.obj("done" -> done)
-        val progress = Progress(Some(done.toLong), Some(steps.toLong), Some("steps"))
-        if (done >= steps) StepResult.Done(state, progress) else StepResult.Continue(state, progress)
+        val held = done >= steps && Option(holdLast.get(job.id)).exists(_.getCount > 0)
+        if (held) StepResult.Continue(job.state, Progress(Some(done - 1L), Some(steps.toLong), Some("steps")))
+        else {
+          val state = Json.obj("done" -> done)
+          val progress = Progress(Some(done.toLong), Some(steps.toLong), Some("steps"))
+          if (done >= steps) StepResult.Done(state, progress) else StepResult.Continue(state, progress)
+        }
       } finally running.decrementAndGet()
     }
 
@@ -258,12 +273,18 @@ class JobSchedulerSpec extends ScopedDbSpec {
         val s = background(Seq(slow, urgent), Set(c), workers = 1)
         s.start()
         val big = enqueue(s, newJob("slow", 30, c, sleepMs = 20))
+        // its last step held until the urgent job is done: however long the urgent job's enqueue waits (for a
+        // connection, beside other examples), the big one is still running when it comes; a scheduler that made the
+        // urgent job wait for the big one's end never ends it (the await below times out)
+        val urgentDone = new CountDownLatch(1)
+        slow.holdLast.put(big.id, urgentDone)
         s.started(big.id)
         val deadline = System.currentTimeMillis() + 10000
         while (slow.stepsRun.size < 3 && System.currentTimeMillis() < deadline) Thread.sleep(10)
         val small = enqueue(s, newJob("urgent", 4, c))
         s.started(small.id)
         s.await(small.id, 30.seconds)
+        urgentDone.countDown()
         s.await(big.id, 30.seconds)
         val seq = order.asScala.toSeq
         val (first, last) = (seq.indexOf("urgent"), seq.lastIndexOf("urgent"))
@@ -279,12 +300,17 @@ class JobSchedulerSpec extends ScopedDbSpec {
       val s = background(Seq(h), Set(c, other), workers = 1)
       s.start()
       val big = enqueue(s, newJob("count", 40, c, sleepMs = 20))
+      // its last step held until the small job is done: the big one is still running when the small one comes,
+      // however long its enqueue waits; a scheduler that made the small job wait for the big one's end never ends it
+      val smallDone = new CountDownLatch(1)
+      h.holdLast.put(big.id, smallDone)
       s.wake()
       eventually(500, 20.millis)(h.stepsRun.contains(big.id) must beTrue) // it runs
       val small = enqueue(s, newJob("count", 3, other, sleepMs = 20))
       s.wake()
       s.await(small.id, 10.seconds).status === JobStatus.Done
       status(big.id) === JobStatus.Running // still going: the small one didn't wait for it
+      smallDone.countDown()
       s.await(big.id, 20.seconds).status === JobStatus.Done
     }
 
@@ -500,7 +526,9 @@ class JobSchedulerSpec extends ScopedDbSpec {
 
         val next = background(Seq(h), Set(c), workers = 1)
         next.start()
-        eventually(10, 100.millis)((JobJdbc.findById(job.id).get.state \ "done").as[Int] must beGreaterThan(doneBefore))
+        // a start, a poll, a claim and a step committed: up to 10 s beside other examples' schedulers
+        eventually(100, 100.millis)((JobJdbc.findById(job.id).get.state \ "done").as[Int] must
+          beGreaterThan(doneBefore))
         JobJdbc.findById(job.id).get.owner === Some(next.instanceId)
         JobJdbc.findById(job.id).get.attempts === 1
     }
