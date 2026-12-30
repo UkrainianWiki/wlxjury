@@ -9,8 +9,9 @@ import scalikejdbc._
   * passwords on ([[ContestJuryJdbc.passwordsOn]]); an account in no contest may too. A retired contest counts as the
   * others do. Root ignores the contests' switches, so that it can always sign in to undo one.
   *
-  * An invitation counts while it can be accepted: live by the database clock, and sent to the account's present
-  * address (or neither has one).
+  * An invitation counts while it can be accepted and would give a role: live by the database clock, sent to the
+  * account's present address (or neither has one), and with a role waiting. One without a role went to a member
+  * already, and gives no membership.
   *
   * It answers only the question: no switch changes a hash or ends a session.
   *
@@ -33,7 +34,7 @@ final case class PasswordUse(installation: Boolean) {
               WHERE uc.user_id IN ($ids) AND BINARY uc.role IN (${User.ACCESS_ROLES.toSeq})
               UNION ALL
               SELECT t.user_id, t.contest_id FROM account_token t JOIN users a ON a.id = t.user_id
-              WHERE t.user_id IN ($ids) AND t.purpose = ${AccountTokenJdbc.Invitation}
+              WHERE t.user_id IN ($ids) AND t.purpose = ${AccountTokenJdbc.Invitation} AND t.role IS NOT NULL
                 AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > NOW(3)
                 AND t.email = COALESCE(a.email, '')
             ) m ON m.user_id = u.id

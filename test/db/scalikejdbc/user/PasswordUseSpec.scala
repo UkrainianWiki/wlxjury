@@ -20,9 +20,11 @@ class PasswordUseSpec extends ScopedDbSpec {
   /** A member of each contest with its role. */
   private def member(memberships: (Long, String)*): User = TestData.memberOf(Unique.email("member"), memberships: _*)
 
-  /** Invites the account to its present address; the invitation's id. */
-  private def invite(account: User, contestId: Long): Long =
-    TestData.createLink(account.getId, AccountTokenJdbc.Invitation, account.email, Some(contestId), Some("jury"))._1
+  /** Invites the account to its present address; the invitation's id. Without a role it goes to somebody who is a
+    * member already, and gives no membership.
+    */
+  private def invite(account: User, contestId: Long, role: Option[String] = Some("jury")): Long =
+    TestData.createLink(account.getId, AccountTokenJdbc.Invitation, account.email, Some(contestId), role)._1
 
   /** `allowed` and `allowedAmong` both answer `expected` for the account, and no while the installation is off. */
   private def answers(account: User, expected: Boolean): MatchResult[Any] = {
@@ -101,10 +103,21 @@ class PasswordUseSpec extends ScopedDbSpec {
       answers(account, expected = false)
     }
 
+    "not be allowed in one that is off by an invitation without a role into one that is on" in {
+      val account = member(contest(on = false) -> "jury")
+      invite(account, contest(on = true), role = None)
+      answers(account, expected = false)
+    }
+
+    "be allowed in no contest with an invitation without a role into one that is off" in {
+      val account = member()
+      invite(account, contest(on = false), role = None)
+      answers(account, expected = true)
+    }
+
     "count a live invitation when neither it nor the account has an address" in {
-      val account = TestData.createAccount(User(Unique.name("No address"), "",
-        wikiAccount =
-          Some(Unique.wikiName("NoAddress"))))
+      val wikiAccount = Some(Unique.wikiName("NoAddress"))
+      val account = TestData.createAccount(User(Unique.name("No address"), "", wikiAccount = wikiAccount))
       invite(account, contest(on = false))
       answers(account, expected = false)
     }
