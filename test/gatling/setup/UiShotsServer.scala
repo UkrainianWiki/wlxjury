@@ -580,9 +580,13 @@ object UiShotsServer {
     // docs/plans/2026-12-06-disqualify-open-round.md): a stopped yes/no round in a contest of its own, whose files of
     // their own (new images, so no other contest's authors or files change) are by two of its members with a wiki
     // account, a juror with two and an organizer with one: conflicts of interest of no other contest, round or spec.
-    // Root opens it. Not in the guides' screenshot mode, whose tab is the fixture round's (above)
+    // The organizer's file is disqualified, by root, with the writes of the tab's Disqualify
+    // (RoundConflicts.disqualifyLocked in one transaction, the round locked; not its round_conflicts job), so that the
+    // tab shows all three of its tables: the juror's conflicts and their person, the disqualified file with Requalify,
+    // and the history's event. Root opens it. Not in the guides' screenshot mode, whose tab is the fixture round's
+    // (above)
     val conflictsRound: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
-      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundConflicts, RoundUser, User, VoteJdbc}
       val name = "UI conflicts of interest"
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
         .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
@@ -592,18 +596,26 @@ object UiShotsServer {
             User(fullname, email, None, Set(role), None, Some(contest), wikiAccount = Some(wiki))).getId)
       val juror = member("Conflicts Juror", "conflicts-juror@ui-shots.test", User.JURY_ROLE, "Conflicts tour juror")
       member("Conflicts Organizer", "conflicts-organizer@ui-shots.test", "organizer", "Conflicts tour organizer")
+      val rootId = User.findByEmail(rootEmail).headOption.map(_.getId).getOrElse(sys.error(s"No account $rootEmail"))
       val round = Round.findByContest(contest).headOption.getOrElse {
         val r = TestData.insertRound(
           Round(None, 1, name = Some("Conflicts of interest"), contestId = contest, distribution = 1,
             active = false))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
+        val organizerFile = 990000003L
         val files = Seq(990000001L -> "Conflicts tour juror", 990000002L -> "Conflicts tour juror",
-          990000003L -> "Conflicts tour organizer")
+          organizerFile -> "Conflicts tour organizer")
         files.foreach { case (p, author) =>
           sql"""INSERT IGNORE INTO images (page_id, title, width, height, author)
                 VALUES ($p, ${s"File:Conflicts tour $p.jpg"}, 640, 480, $author)""".update()
           TestData.insertVote(p, 0, juror, r.getId)
         }
+        val disqualified = DB.localTx { tx =>
+          RoundConflicts.disqualifyLocked(r.getId, contest, rootId, only = Some(Seq(organizerFile)))(tx)
+        }
+        if (disqualified.map(_._1) != Seq(organizerFile))
+          sys.error(s"The conflicts round disqualified ${disqualified.size} files, not its organizer's one")
+        RoundConflicts.logDisqualified(r.getId, rootId, disqualified)
         r
       }
       round.getId

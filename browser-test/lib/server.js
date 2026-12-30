@@ -81,6 +81,10 @@ export function fixtureFor(browserName) {
     // a contest of its own whose files are deleted on Commons (a photo, a narrow portrait, a video) and one a conflict
     // of interest, by a board member (gallery-tiles.spec.js); null in the guides' screenshot mode
     marksContest: s.marksContest || null,
+    // a stopped yes/no round in a contest of its own whose files are conflicts of interest, by a juror and an
+    // organizer of it, the organizer's disqualified (pages.spec.js's tour of its Disqualified tab); null in the guides'
+    // screenshot mode (the server writes 0)
+    conflictsRoundId: s.conflictsRoundId || null,
     // a contest of its own with more files than the Continuous cap, a running round with all of them on Matching files'
     // In tab, and this engine's admin of it, who chooses Continuous in a session of their own (files-loading.spec.js);
     // null in the guides' screenshot mode
