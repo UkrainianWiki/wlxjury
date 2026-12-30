@@ -69,7 +69,7 @@ class RoleAssignmentDbSpec extends ScopedDbSpec {
         (User.setRootLocked(boss.getId, verified.getId, root = true) === Right(false))
     }
 
-    "grant none to an account held through a provider with nothing verified, until its wiki account is" in {
+    "grant none to an account held through a provider with nothing verified, until its email is" in {
       val boss = root(Unique.email("boss"))
       // as a shared link accepted with Google leaves it: no password, the address and the wiki account unproven
       val email = Unique.email("held")
@@ -84,7 +84,24 @@ class RoleAssignmentDbSpec extends ScopedDbSpec {
       User.setRootLocked(boss.getId, held.getId, root = true) === Left("root.needs.verified.email")
       User.findById(held.getId).map(_.isRoot) === Some(false)
 
-      // a Wikimedia sign-in by that name proved it
+      // a verified wiki account may be the holder's own: it says nothing about the address on the account
+      held.wikiAccount.foreach(User.verifyWikiAccount(held.getId, _))
+      User.setRootLocked(boss.getId, held.getId, root = true) === Left("root.needs.verified.email")
+      User.findById(held.getId).map(_.isRoot) === Some(false)
+
+      // a mailed link accepted
+      sql"UPDATE users SET email_verified_at = NOW(3) WHERE id = ${held.getId}".update.apply()
+      User.setRootLocked(boss.getId, held.getId, root = true) === Right(true)
+      User.findById(held.getId).map(_.isRoot) === Some(true)
+    }
+
+    "grant root to an account without an email held through a provider, once its wiki account is verified" in {
+      val boss = root(Unique.email("boss"))
+      val held = TestData.createAccount(User("Held", "", None, Set.empty, None,
+        wikiAccount = Some(Unique.wikiName("Held"))))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", s"w${Unique.tag()}", held.getId))
+      User.setRootLocked(boss.getId, held.getId, root = true) === Left("root.needs.verified.email")
+
       held.wikiAccount.foreach(User.verifyWikiAccount(held.getId, _))
       User.setRootLocked(boss.getId, held.getId, root = true) === Right(true)
       User.findById(held.getId).map(_.isRoot) === Some(true)

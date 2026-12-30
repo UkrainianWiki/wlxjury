@@ -50,8 +50,9 @@ Root is the tool's own administrator account, not a role in a contest. Only root
   account, and the last root can't be taken away. Change **Root (every contest)** and the email in
   separate saves. Changing the person's role in a contest leaves root as it is.
   <!-- not offered yet (built, providers not set up): who else can't be made root.
-  Nor can an account that has only signed in with Google or Wikimedia be made root, while neither its
-  email nor its wiki account is verified.
+  Nor can an account that has only signed in with Google or Wikimedia be made root while its email is
+  not verified: mail the person a link and let them accept it first. An account without an email needs a
+  verified wiki account instead.
   -->
 
   <img src="images/admin-user-edit-root.png" alt="The checkbox Root (every contest) on the Edit user page, above the role and its help" width="426">

@@ -65,9 +65,10 @@ trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpec =>
   protected def controller(
       implicit app: Application): OAuthController = controllerWith(new OAuthProviders(Seq(google, wikimedia)))
 
-  protected def controllerWith(providers: OAuthProviders)(implicit app: Application): OAuthController =
+  protected def controllerWith(providers: OAuthProviders, offered: OAuthSettings = settings)(
+      implicit app: Application): OAuthController =
     new OAuthController(
-      settings,
+      offered,
       providers,
       app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents],

@@ -376,10 +376,13 @@ account is made root (the add row's `root` is refused for everyone, and
 `UserService.createAccount` strips it). It is decided again with the actor's and the target's
 rows locked by primary key (deadlocks retried): the actor must still be an active root other
 than the target, so a removal always leaves a root; a grant needs an active target and L2
-(`User.rootUnproven`: not for an account with a password and an unverified email, nor for one that
-has, or had, a Google or Wikimedia identity while neither its email nor its wiki account is
-verified). A role field in a form has an allowlist `verifying`. No role can grant more than
-its holder has (`User.mayAssignRoles`).
+(`User.rootUnproven`: not for an account whose email is unverified while it has a password, or has,
+or had, a Google or Wikimedia identity. A verified wiki account is proof only for an account with
+neither an email nor a password: the holder of a shared link can link a Wikimedia account of their
+own, which says nothing about the address on the account. The cost: a person who only signs in with
+Wikimedia, and whose email an admin typed in, accepts one mailed link before becoming root). A role
+field in a form has an allowlist `verifying`. No role can grant more than its holder has
+(`User.mayAssignRoles`).
 A contest's last admin (no other Admin membership, no other account's live series grant giving
 Admin there) keeps the role: only root changes it, to any role, "No role" included
 (`services.LastAdminGuard`: Edit user's save, a role that would wait for an invitation included,
@@ -451,8 +454,10 @@ browser and no cross-site `Sec-Fetch-Site`, as `/link` does with the profile's (
 takes the link from the session, never from the request, and uses nothing up: the callback checks and uses
 the link (§14). The link's page (`GET /invitation/<token>`) writes two session keys, only for a link
 that may be used and on a host that offers a provider (`OAuthController.offer`): the link's SHA-256 (never
-its value) and the nonce. They are in the visitor's own cookie only, nothing is stored on the server,
-and they give nothing by themselves.
+its value) and the nonce. They are in the visitor's own cookie only, and nothing is stored on the
+server. Together they are enough to accept the link while it is live, with any Google or Wikimedia
+account: whoever gets that cookie can take the account as somebody with the link can, though not
+set a password. Once the link is used, expired or revoked, they give nothing.
 
 ## 12. Errors shown to users
 
@@ -587,7 +592,8 @@ production with the code that logs.
   has ever held it" asks `User.unclaimed` (no password, no email, its wiki account never verified, no
   identity ever linked, unlinked ones included): the first sign-in by wiki name, the chooser's choice
   without a proof (`IdentityLinker.choosableDirectly`), both checked again under the account's lock,
-  and `UserService.isPlaceholder`. Root asks `User.rootUnproven` (§10). Never `password.isEmpty` alone.
+  and `UserService.isPlaceholder`. Root asks `User.rootUnproven` (§10): a wiki account its holder
+  verified later doesn't make the email on the account theirs. Never `password.isEmpty` alone.
 - **Lock order.** A transaction that locks an account and its links takes the account's row first,
   then the links' rows and memberships: `AccountTokenService.acceptPasswordLink`,
   `acceptByProvider`, `acceptLinkByProvider` (the identity's row last), `confirmEmailChange`,
@@ -697,13 +703,19 @@ production with the code that logs.
 - **An account claimed by a shared link and a provider has no password and an unproven address** (the
   maintainer's decision of 2026-12-30, for contest roles only). Another contest's admin who adds a
   person by that address gives the role to whoever used the shared link, not to the address's owner,
-  and no mailed link stands in between. Root still needs a proven email or wiki account
-  (`User.rootUnproven`).
+  and no mailed link stands in between. Root still needs the proven email, or, for an account without
+  one, the verified wiki account (`User.rootUnproven`, §10).
 - **Whoever presses a provider's button on somebody else's link binds their own identity to that
   link's account,** and can't accept a link of their own with it. The page names the link's contest, if
   it has one; the account it names only by its wiki account, and only where that is the login (an
   account without an email or a password). Any such link has this property: a password typed there goes
   to that account too.
+- **After an account join, the person's own Google or Wikimedia account can be refused on a link of the
+  account kept** (`oauth.linked.other`): the join unlinks the joined account's identities and moves none,
+  so their rows still name the retired account (`AccountJoinHandler`, `IdentityLinker.linkAccepted`).
+  The link stays unused. The person accepts it with a password or another provider account, then links
+  this one on their profile, which takes an unlinked identity over (after a password set by a shared
+  link, only once the email is verified).
 - For an admin, a match that is only a root account keeps the "add them by email" message, which
   tells them that some account has that wiki account.
 - A join can't be undone in the tool.

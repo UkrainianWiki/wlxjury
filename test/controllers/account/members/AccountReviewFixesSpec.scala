@@ -219,8 +219,12 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
         UserIdentityJdbc.deleteByUser(held.getId) === 1
         mustBeRefused()
 
-        // verified by a Wikimedia sign-in; and an invitee nobody can sign in as
+        // a verified wiki account proves nothing about the address on the account
         held.wikiAccount.foreach(User.verifyWikiAccount(held.getId, _))
+        mustBeRefused()
+
+        // its email verified; and an invitee nobody has ever signed in as
+        sql"UPDATE users SET email_verified_at = NOW(3) WHERE id = ${held.getId}".update.apply()
         val invitee = person("invitee")
         for (eligible <- Seq(held, invitee)) {
           status(makeRoot(eligible)._1) === SEE_OTHER

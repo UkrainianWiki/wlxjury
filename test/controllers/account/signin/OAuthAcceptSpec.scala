@@ -4,13 +4,15 @@ package account.signin
 import db.scalikejdbc.{AccountTokenJdbc, User, UserIdentity, UserIdentityJdbc}
 import org.intracer.wmua.ContestJury
 import org.specs2.matcher.MatchResult
-import play.api.Application
 import play.api.mvc.{Result, Session}
+import play.api.test.CSRFTokenHelper._
+import play.api.test.FakeRequest
+import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.AccountTokenService
-import services.oauth.ExternalProfile
+import services.oauth.{ExternalProfile, OAuthProviders, OAuthSettings}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AppDbSpec, LogCapture, TestData, Unique}
+import testkit.{AppDbSpec, LogCapture, RecordingMail, TestData, Unique}
 
 import scala.concurrent.Future
 
@@ -295,6 +297,73 @@ class OAuthAcceptSpec extends AppDbSpec with FakeOAuth {
         stored(user).wikiAccountVerified must beFalse
         lines must contain(
           s"wiki_account_verify_failed accountId=${user.getId} error=${classOf[NullPointerException].getName}")
+    }
+
+    "refuse a shared link of an account without an email once Wikimedia sign-in is offered" in testDbApp {
+      implicit app =>
+        // Google alone, on the same host
+        val googleOnly = new OAuthSettings(Configuration.from(Map("oauth.google.clientId" -> "google-client",
+          "oauth.google.clientSecret" -> "google-secret", "oauth.google.hosts" -> Seq(Host))))
+        val contest = newContest()
+        val user = TestData.createAccount(User("Ivy", "", None, Set("jury"), None, contest.id,
+          wikiAccount = Some(wiki("Ivy"))))
+        val (_, token) = TestData.createLink(user.getId, AccountTokenJdbc.Invitation, "", contest.id, Some("jury"),
+          verifiedRoot().id, shared = true)
+        google.profile = googleProfile(subj("g-1"), Unique.email("personal", "gmail.com"))
+        def acceptOn(c: OAuthController): Future[Result] = {
+          val flow = sessionOf(c.accept("google", Some("n1"))(
+            get(routes.OAuthController.accept("google", Some("n1")).url, session = pageOf(token))))
+          c.callback("google")(get(s"/oauth/google/callback?${good(flow.data)}", session = flow))
+        }
+
+        val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(user.getId)))(await(acceptOn(controller)))
+        refused(Future.successful(result), "oauth.accept.link.invalid")
+        lines.filter(_.contains(s"reason=${AccountTokenService.SignsInWithWikimedia.reason} ")) must haveSize(1)
+        live(token) must beTrue
+
+        // the same link, where the account can't sign in with Wikimedia
+        actsAs(sessionOf(acceptOn(controllerWith(new OAuthProviders(Seq(google, wikimedia)), googleOnly)))) ===
+          Some(user.getId)
+        live(token) must beFalse
+    }
+
+    "make no root of a shared link's holder who gave the account a wiki account of their own" in testDbApp {
+      implicit app =>
+        val contest = newContest()
+        val root = verifiedRoot()
+        val juror = TestData.createAccount(User("Ivy", Unique.email("ivy"), None, Set("jury"), None, contest.id))
+        val (_, token) = TestData.createLink(juror.getId, AccountTokenJdbc.Invitation, juror.email, contest.id,
+          Some("jury"), root.id, shared = true)
+        google.profile = googleProfile(subj("g-1"), Unique.email("personal", "gmail.com"))
+        wikimedia.profile = ExternalProfile("wikimedia", subj("w-1"), username = Some(wiki("Holder")))
+
+        // the link accepted with Google, then the holder's own Wikimedia account linked on the profile
+        val holder = sessionOf(accept(token))
+        actsAs(holder) === Some(juror.getId)
+        val flow = sessionOf(call(controller.link("wikimedia", Some("p1")),
+          get("/oauth/wikimedia/link", session = Session(holder.data + (OAuthController.LinkNonceKey -> "p1")))))
+        val linked = back(flow, provider = "wikimedia")
+        redirectLocation(linked) === Some(routes.OAuthController.wikiAccountPage(subj("w-1")).url)
+        // and its name made the account's ("Use it")
+        val set = call(controller.setWikiAccount(),
+          FakeRequest(POST, "/oauth/wiki-account")
+            .withSession(sessionOf(linked).data.toSeq: _*).withFormUrlEncodedBody("subject" -> subj("w-1")))
+        flash(set).get(OAuthController.FlashSuccess) === Some("oauth.linked.wiki.set")
+        val held = stored(juror)
+        (held.wikiAccount, held.wikiAccountVerified, held.emailVerified) === ((Some(wiki("Holder")), true, false))
+
+        // the address on the account is still nobody's proven one: the form's check, and the one under the lock
+        val rootSession = signedInAs(root).data + (Secured.CurrentContestId -> contest.getId.toString)
+        val saved = call(userController(new RecordingMail).saveUser(),
+          FakeRequest(POST, "/users/save")
+            .withSession(rootSession.toSeq: _*)
+            .withFormUrlEncodedBody("contest" -> contest.getId.toString, "id" -> juror.getId.toString,
+              "fullname" -> held.fullname, "email" -> held.email, "wikiAccount" -> wiki("Holder"), "roles" -> "jury",
+              "root" -> "true", "rootWas" -> "false").withCSRFToken)
+        status(saved) === BAD_REQUEST
+        contentAsString(saved) must contain("Root only for an account whose owner has verified its email")
+        User.setRootLocked(root.getId, juror.getId, root = true) === Left("root.needs.verified.email")
+        stored(juror).isRoot must beFalse
     }
 
     "sign root in by its mailed password link, logged at WARN" in testDbApp { implicit app =>

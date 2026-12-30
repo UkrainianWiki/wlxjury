@@ -1050,14 +1050,17 @@ object User extends CRUDMapper[User] {
   def nothingHeld(account: User): Boolean =
     account.password.isEmpty && account.emailLo.isEmpty && !account.wikiAccountVerified
 
-  /** Whether someone who proved neither the account's email nor its wiki account may hold it (L2): root isn't
-    * given to it. By a password with the email unverified, or by an identity with neither verified (a shared link
-    * accepted with it): one unlinked since too, as its holder may still be signed in, and a grant ends no session.
-    * An invitee nobody has ever signed in as is none.
+  /** Whether someone who didn't prove the account's email may hold it (L2): root isn't given to it. The email is
+    * unverified, and there is a password, or an identity (a shared link accepted with it): one unlinked since too,
+    * as its holder may still be signed in, and a grant ends no session. A verified wiki account is proof only for an
+    * account without an email (and a password): the holder of a shared link may link a Wikimedia account of their
+    * own and take its name ([[setVerifiedWikiAccount]]), which says nothing about the address on the account. So a
+    * person who only signs in with Wikimedia, and whose email an admin typed in, accepts one mailed link first.
+    * An invitee nobody has ever signed in as is not unproven.
     */
   def rootUnproven(account: User)(implicit session: DBSession): Boolean =
     !account.emailVerified && (account.password.nonEmpty ||
-      !account.wikiAccountVerified && UserIdentityJdbc.everLinked(account.getId))
+      !(account.emailLo.isEmpty && account.wikiAccountVerified) && UserIdentityJdbc.everLinked(account.getId))
 
   /** Root's change of another account's users.is_root (the edit page's Root field), decided and
     * written in one transaction with the actor's and the target's rows locked by primary key, in
