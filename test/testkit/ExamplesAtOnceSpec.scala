@@ -130,10 +130,6 @@ object ExamplesAtOnceSpec {
     * `sequential` through the base until they are converted (the test plan of 2026-12-23, §2, `bases-end-state`).
     */
   private val OnSequentialBaseBeside: Map[String, String] = Map(
-    "controllers.account.own.LinkPageProvidersSpec" ->
-      "its examples share FakeOAuth's sign-in tag, a var set before each, and the spec's two fake providers",
-    "controllers.account.signin.OAuthAcceptSpec" ->
-      "its examples share FakeOAuth's sign-in tag, a var set before each, and the spec's two fake providers",
     "db.migrations.VoteGalleryIndexSpec" -> "its examples run their DDL in turn on one scratch database of the spec's",
     "db.scalikejdbc.platform.TxRunnerSpec" -> "its examples' titles take a suffix the spec keeps in a var set before each",
     "services.jobs.JobSchedulerSpec" -> "its examples' schedulers are in one buffer of the spec's, stopped after each"
