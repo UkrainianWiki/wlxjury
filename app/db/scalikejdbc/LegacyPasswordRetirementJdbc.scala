@@ -12,7 +12,7 @@ import scala.util.control.NonFatal
 object LegacyPasswordRetirementJdbc {
 
   /** A legacy hash as stored ([[PasswordHasher.isLegacy]]; any case, as MariaDB compares here). */
-  private val LegacyPattern = "^[0-9a-f]{40}$"
+  private[scalikejdbc] val LegacyPattern = "^[0-9a-f]{40}$"
 
   /** A chunk of [[retire]] failed after `replaced` hashes were replaced (and recorded) by the
     * chunks before it; the cause is the chunk's error.

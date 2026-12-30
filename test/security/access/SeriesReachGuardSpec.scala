@@ -75,6 +75,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/ImageDiscussionController.scala" -> (1, "comments (an Organizer comments)"),
     "app/controllers/AuthorsController.scala" -> (1, "authors (statistics)"),
     "app/controllers/ContestHealthController.scala" -> (1, "the contest's health (statistics)"),
+    "app/controllers/SignInSwitchController.scala" -> (2,
+      "a contest's passwords switched off or on: its page and its POST (a contest setting, as the upload period)"),
     "app/controllers/UserController.scala" -> (3,
       "the greeting (settings, twice); saveUser, whose body runs the account rules"),
     "app/controllers/JobController.scala" -> (2, "a coarse gate: adminOf decides, by a real row or account reach"),
@@ -126,6 +128,9 @@ class SeriesReachGuardSpec extends Specification {
     "app/db/scalikejdbc/PasswordUse.scala" -> (2,
       "whose password may be used: root ignores the contests' switches, to be able to undo one (the group and the " +
         "rule of one query); no target of an action"),
+    "app/services/SignInWays.scala" -> (2,
+      "who would be left without a way to sign in: never root by a contest's switch, root too by the installation's; a " +
+        "list and a count, no target of an action"),
     "app/db/scalikejdbc/CoiMembers.scala" -> (1, "COI: root users count in every contest"),
     "app/db/scalikejdbc/SeriesAdminJdbc.scala" -> (1, "the granter (an actor): root's notices of series admins' grants"),
     "app/services/series/SeriesAdmins.scala" -> (1, "the actor"),

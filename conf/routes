@@ -261,6 +261,9 @@ POST        /admin/contests/reuse/scan                                          
 GET         /admin/contests/:id/reuse                                               @controllers.ReuseReportController.contest(id: Long)
 # a contest's health report (support diagnostics plan, D-1a): its admins and root only
 GET         /admin/contests/:id/health                                              @controllers.ContestHealthController.page(id: Long)
+# a contest's passwords, switched off or on (docs/plans/2026-12-30-password-switches-plan.md): its admins and root only
+GET         /admin/contests/:id/sign-in                                             @controllers.SignInSwitchController.contest(id: Long)
+POST        /admin/contests/:id/sign-in                                             @controllers.SignInSwitchController.saveContest(id: Long)
 # Contest series (root; contest series plan, CY-1)
 GET         /admin/series                                                           @controllers.SeriesController.list()
 POST        /admin/series                                                           @controllers.SeriesController.create()

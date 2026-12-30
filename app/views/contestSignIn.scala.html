@@ -1,0 +1,55 @@
+@import org.intracer.wmua.ContestJury
+@(
+        user: db.scalikejdbc.User,
+        contest: ContestJury,
+        contestId: Long,
+        on: Boolean,
+        installationOn: Boolean,
+        providerOffered: Boolean,
+        leftOut: Seq[services.SignInWays.LeftOut]
+)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@* A contest's passwords, switched off or on (docs/plans/2026-12-30-password-switches-plan.md; SignInSwitchController):
+   the state, the active members who would be left without a way to sign in while they are off, each with a link to
+   their edit page, and the one button. The reader's own row is marked: they stay signed in, but may not get back in.
+   No button to switch off where the host offers no other way to sign in. A plain page without script *@
+@mainAdmin("contest.sign.in.title", user, user.getId, contestId = Some(contestId)) {
+    <div class="row">
+        <div class="col-lg-8">
+            <h1 class="h3">@Messages("contest.sign.in.title")</h1>
+            <p class="text-body-secondary">@Messages("contest") @contest.fullName</p>
+
+            @for(done <- flash.get(controllers.SignInSwitchController.DoneFlash)) {
+                <div class="alert alert-success" role="status" id="sign-in-notice">@Messages(if (done == "on") "contest.sign.in.done.on" else "contest.sign.in.done.off")</div>
+            }
+            @if(!installationOn) {
+                <div class="alert alert-info" id="sign-in-installation-off">@Messages("contest.sign.in.installation.off")</div>
+            }
+
+            <p id="sign-in-state"><strong>@Messages(if (on) "contest.sign.in.state.on" else "contest.sign.in.state.off")</strong></p>
+            <p id="sign-in-explain">@Messages("contest.sign.in.explain")</p>
+
+            @if(leftOut.isEmpty) {
+                <p id="sign-in-left-out">@Messages("contest.sign.in.left.out.none")</p>
+            } else {
+                <p class="mb-1" id="sign-in-left-out">@Messages("contest.sign.in.left.out", leftOut.size)</p>
+                <ul id="sign-in-left-out-list" aria-labelledby="sign-in-left-out">
+                @for(l <- leftOut) {
+                    <li><a href="@routes.UserController.editUser(l.user.getId, Some(contestId))">@controllers.UserController.shownName(l.user)</a>@if(l.user.id == user.id) { <span class="badge text-bg-secondary sign-in-you">@Messages("contest.sign.in.you")</span>} <span class="text-body-secondary">— @Messages(if (l.losesPassword) "contest.sign.in.loses" else "contest.sign.in.never")</span></li>
+                }
+                </ul>
+                <p id="sign-in-left-out-help">@Messages("contest.sign.in.left.out.help")</p>
+            }
+
+            @if(on && !providerOffered) {
+                <p id="sign-in-no-provider">@Messages("contest.sign.in.no.provider")</p>
+            } else {
+                <form method="post" action="@routes.SignInSwitchController.saveContest(contestId)" id="sign-in-switch" class="mb-3">
+                    @csrfField()
+                    <input type="hidden" name="passwords" value="@if(on) {off} else {on}">
+                    <button type="submit" class="btn btn-primary"@if(on) { aria-describedby="sign-in-left-out"}>@Messages(if (on) "contest.sign.in.switch.off" else "contest.sign.in.switch.on")</button>
+                </form>
+            }
+            <p><a href="@routes.UserController.users(Some(contestId))">@Messages("account.changes.back")</a></p>
+        </div>
+    </div>
+}

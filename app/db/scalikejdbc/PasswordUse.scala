@@ -2,6 +2,7 @@ package db.scalikejdbc
 
 import play.api.Configuration
 import scalikejdbc._
+import services.PasswordHasher
 
 /** The installation's switch, and whether an account may use a password (modularization P2,
   * docs/plans/2026-12-30-password-switches-plan.md). While the installation's is off, nobody may. While it is on, an
@@ -29,15 +30,7 @@ final case class PasswordUse(installation: Boolean) {
       val ids = accountIds.distinct
       // an account without a contest has no row in `m`: its MAX is NULL, and the installation's switch counts
       sql"""SELECT u.id FROM users u
-            LEFT JOIN (
-              SELECT uc.user_id, uc.contest_id FROM user_contest uc
-              WHERE uc.user_id IN ($ids) AND BINARY uc.role IN (${User.ACCESS_ROLES.toSeq})
-              UNION ALL
-              SELECT t.user_id, t.contest_id FROM account_token t JOIN users a ON a.id = t.user_id
-              WHERE t.user_id IN ($ids) AND t.purpose = ${AccountTokenJdbc.Invitation} AND t.role IS NOT NULL
-                AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > NOW(3)
-                AND t.email = COALESCE(a.email, '')
-            ) m ON m.user_id = u.id
+            LEFT JOIN (${PasswordUse.countedContests(sqls"$ids")}) m ON m.user_id = u.id
             LEFT JOIN contest_jury c ON c.id = m.contest_id
             WHERE u.id IN ($ids)
             GROUP BY u.id, u.is_root
@@ -59,6 +52,34 @@ object PasswordUse {
 
   val On: PasswordUse = PasswordUse(installation = true)
   val Off: PasswordUse = PasswordUse(installation = false)
+
+  /** That the membership `uc` is active ([[UserContest.active]]). */
+  val activeMembership: SQLSyntax = sqls"BINARY uc.role IN (${User.ACCESS_ROLES.toSeq})"
+
+  /** The contests whose switches count for the accounts, a query of `(user_id, contest_id)`: their active memberships
+    * and the live invitations that would give them a role. One rule for what an account may do now
+    * ([[PasswordUse.allowedAmong]]) and for whom a contest's switch would leave out ([[services.SignInWays]]).
+    *
+    * @param accounts what `IN (…)` takes: the accounts' ids, or a query of them
+    */
+  def countedContests(accounts: SQLSyntax): SQLSyntax =
+    sqls"""SELECT uc.user_id, uc.contest_id FROM user_contest uc
+           WHERE uc.user_id IN ($accounts) AND $activeMembership
+           UNION ALL
+           SELECT t.user_id, t.contest_id FROM account_token t JOIN users a ON a.id = t.user_id
+           WHERE t.user_id IN ($accounts) AND t.purpose = ${AccountTokenJdbc.Invitation} AND t.role IS NOT NULL
+             AND t.used_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > NOW(3)
+             AND t.email = COALESCE(a.email, '')"""
+
+  /** That the account `u` has a stored hash that signs in, as [[User.usableHash]] decides it, whether or not the
+    * account may use it: not none, not retired, and not a legacy one after its grace period. The hash stays in the
+    * database.
+    */
+  def storedUsable()(implicit session: DBSession): SQLSyntax = {
+    val stored = sqls"u.password IS NOT NULL AND u.password <> ${PasswordHasher.RetiredLegacy}"
+    if (User.legacyGraceOver()) sqls"($stored AND u.password NOT REGEXP ${LegacyPasswordRetirementJdbc.LegacyPattern})"
+    else sqls"($stored)"
+  }
 
   /** `wlxjury.auth.passwords`, on when absent. Throws, failing the start, on a value other than `on` and `off`; on
     * another key under `wlxjury.auth` (a misspelling that would silently leave passwords on); and on `off` while

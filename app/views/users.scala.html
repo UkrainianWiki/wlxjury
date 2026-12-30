@@ -86,7 +86,8 @@
                     <a href="@routes.UserController.editGreeting(contest.id)" class="btn btn-outline-secondary me-1">@Messages("edit.greeting.message")</a>
                     @for(id <- contest.id) {
                         <a href="@routes.AccountChangeController.changes(id)" class="btn btn-outline-secondary me-1 account-changes-link">@Messages("account.changes.title")</a>
-                        <a href="@routes.DuplicateAccountsController.report(id)" class="btn btn-outline-secondary duplicates-link">@Messages("duplicates.link")</a>
+                        <a href="@routes.DuplicateAccountsController.report(id)" class="btn btn-outline-secondary me-1 duplicates-link">@Messages("duplicates.link")</a>
+                        <a href="@routes.SignInSwitchController.contest(id)" class="btn btn-outline-secondary contest-sign-in-link">@Messages("contest.sign.in.title")</a>
                     }
                 </div>
             }
