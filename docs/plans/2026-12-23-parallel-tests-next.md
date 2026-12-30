@@ -189,8 +189,9 @@ takes:
   self-type; `TxRunnerQuietLogSpec`, serial, makes its own too) and the background schedulers stopped by the example
   that made them (`JobSchedulerSpec`'s `ownSchedulers`, which a scheduler needs to be made at all); its timed examples
   passed at 4 in flight in six runs (one shuffled) at a load average of 35–41 on 12 cores; one fork 10.0–13.5 s
-  `-- sequential` → 5.5–6.6 s at once in three alternated pairs; three app mutations, each failing its spec. Left on
-  the list: the two FakeOAuth specs on `AppDbSpec` of #672 (#677), a follow-up;
+  `-- sequential` → 5.5–6.6 s at once in three alternated pairs; three app mutations, each failing its spec;
+  `OnSequentialBaseBeside` is empty (#672's two FakeOAuth specs are on `ScopedAppDbSpec`, `sequential` with their
+  reason, since #676);
 - **the serial specs keep their order:** `SerialGroup` says `sequential` (a self-type `SpecificationLike`, as
   `CleanTablesEachExample` has; its probes, `SerialGroupProbes`' `Reasoned` and the rest, which are no specs, get a
   spec parent), or each of the 90 says it; `ExamplesAtOnceSpec` takes the `serialReason` as the reason already;

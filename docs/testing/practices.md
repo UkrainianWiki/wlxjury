@@ -1551,7 +1551,8 @@ buffer the spec stopped after each example, are stopped by the example that made
 flight in six runs, one shuffled, at a load average of 35–41 on 12 cores. No example moved, none needs a lock spec,
 and every assertion is unchanged. One fork, from the specs' own times after a warm-up spec in the same JVM:
 10.0–13.5 s `-- sequential` → 5.5–6.6 s at once in three alternated pairs. With this, every spec on `DbSpec` is in
-the serial group; `ExamplesAtOnceSpec`'s `OnSequentialBaseBeside` lists the specs beside it on `AppDbSpec` (#677).
+the serial group, and every one on `AppDbSpec` in it or a `ReadOnlyFixtureSpec`: `ExamplesAtOnceSpec`'s
+`OnSequentialBaseBeside` is empty.
 
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just

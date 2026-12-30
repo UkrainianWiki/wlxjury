@@ -129,12 +129,7 @@ object ExamplesAtOnceSpec {
   /** The specs beside the serial group still on a sequential base, each with what its examples share: they say
     * `sequential` through the base until they are converted (the test plan of 2026-12-23, §2, `bases-end-state`).
     */
-  private val OnSequentialBaseBeside: Map[String, String] = Map(
-    "controllers.account.own.LinkPageProvidersSpec" ->
-      "its examples share FakeOAuth's sign-in tag, a var set before each, and the spec's two fake providers",
-    "controllers.account.signin.OAuthAcceptSpec" ->
-      "its examples share FakeOAuth's sign-in tag, a var set before each, and the spec's two fake providers"
-  )
+  private val OnSequentialBaseBeside: Map[String, String] = Map()
 
   /** What may stand on them: a spec of the serial group, or a read-only fixture spec (on `AppDbSpec`). */
   private val SerialOrReadOnly = Set("testkit.SerialGroup", "testkit.ReadOnlyFixtureSpec")
