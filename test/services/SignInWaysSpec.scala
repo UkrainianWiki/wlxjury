@@ -170,6 +170,14 @@ class SignInWaysSpec extends ScopedDbSpec {
       neverIn(first, unlinked) and (both === Seq(a.getId -> false, b.getId -> false)) and notLeftOut(second)
     }
 
+    "be left out, and counted, where they had a legacy password, retired since: somebody has held the account" in {
+      val id = contest()
+      val user = byWikiAccount(id)
+      sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${user.getId}".update.apply()
+      (leftOut(id, Seq(Wikimedia)) === Seq(user.getId -> false)) and
+        (SignInWays.leftOutCounts(Seq(id), Seq(Wikimedia), PasswordUse.On) === Map(id -> 1))
+    }
+
     "share the name only with an account of the same name, however it was typed" in {
       val (typed, near) = (contest(), contest())
       val (one, other) = (Unique.wikiName("Same"), Unique.wikiName("Near"))

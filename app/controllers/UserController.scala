@@ -569,7 +569,8 @@ class UserController @Inject() (cc: ControllerComponents,
     val linked = LinkedAccountsCard(identities, offered, linkNonce, usablePassword, user.isRoot)
     val confirmWith = offered.filter(p => identities.exists(_.provider == p))
     val confirm = Option.unless(usablePassword)(ConfirmIdentity(confirmWith,
-      linkFirst = confirmWith.isEmpty && offered.nonEmpty, linkNonce, ProviderProof.valid(request.session, user)))
+      linkFirst = Option.when(confirmWith.isEmpty && offered.nonEmpty)(ConfirmIdentity.linkFirst(user)), linkNonce,
+      ProviderProof.valid(request.session, user)))
     // the session's changes on one session: the nonces, and the bar's flag gone once nothing is
     // left to see (dismissed in another tab, or past ShownDays)
     val withNonces = request.session + (ApiTokensCard.NonceKey -> nonce) + (OAuthController.LinkNonceKey -> linkNonce)

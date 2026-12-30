@@ -308,8 +308,8 @@
                                     @for(provider <- c.providers) {
                                         <a id="confirm-@provider" class="btn btn-outline-secondary btn-sm" href="@routes.OAuthController.confirm(provider, Some(c.nonce))" aria-describedby="confirm-explain">@Messages(s"oauth.confirm.$provider")</a>
                                     }
-                                } else if(c.linkFirst) {
-                                    <p class="form-text">@Messages("profile.confirm.link.first")</p>
+                                } else if(c.linkFirst.nonEmpty) {
+                                    <p class="form-text">@Messages(c.linkFirst.get)</p>
                                 } else if(needed.isEmpty) {
                                     <p class="form-text">@Messages("profile.confirm.needed")</p>
                                 }

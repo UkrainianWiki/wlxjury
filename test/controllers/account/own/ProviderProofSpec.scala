@@ -33,7 +33,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
 
   private val NewPassword = "a-first-password"
   private val Needed = "Confirm that it is you first, with Google or Wikimedia."
-  private val OwnOff = "Passwords are switched off in your contests. You sign in with a linked account."
+  private val OwnOff = "Your account can't use a password: passwords are switched off for it."
   private val OthersSaved = "Your other changes were saved; the password was not set."
   private val Explain = "To change your email address or set a password, first confirm that it is you:"
   private val ExplainEmail = "To change your email address, first confirm that it is you:"
@@ -153,6 +153,14 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
           (refusedPage.select("#confirm-identity").text must contain(LinkFirst)) and
           // nothing to link on a host that offers no provider
           (pageOf(open(user, signedInAs(user), OAuthSettings.disabled)).select("#confirm-identity").text === Needed)
+    }
+
+    "be told why they can't link one, where linking would be refused" in testDbApp { implicit app =>
+      val c = contestWith(passwordsOn = false)
+      val user = account(Unique.email("juror"), Some(c), "jury", Some(Secret))
+      val shown = pageOf(open(user, signedInAs(user))).select("#confirm-identity").text
+      (shown must contain("Your email isn't confirmed yet. Ask your contest admin to send you an invitation")) and
+        (shown must not(contain(LinkFirst)))
     }
 
     "see no button on a host that offers no provider, and be refused there" in testDbApp { implicit app =>

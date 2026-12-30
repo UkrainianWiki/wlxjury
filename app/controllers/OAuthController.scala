@@ -97,11 +97,6 @@ class OAuthController @Inject() (
     n.exists(v => request.session.get(nonceKey).contains(v)) &&
       request.headers.get("Sec-Fetch-Site").forall(site => site == "same-origin" || site == "none")
 
-  /** Why the session's user may not link an identity now, if they may not (B1). */
-  private def linkRefusal(user: User): Option[(String, String)] =
-    if (!user.mayTakeAccessRole) Some("oauth.link.unverified" -> "link_account_unverified")
-    else None
-
   /** Where the provider sends the user back to. */
   def callback(provider: String): Action[AnyContent] = Action.async { implicit request =>
     Future(callbackPage(finish(provider)))(blocking)
@@ -434,6 +429,13 @@ class OAuthController @Inject() (
 }
 
 object OAuthController {
+
+  /** Why the user may not link an identity to their account now, if they may not (B1): the message's key and the log's
+    * reason.
+    */
+  def linkRefusal(user: User): Option[(String, String)] =
+    if (!user.mayTakeAccessRole) Some("oauth.link.unverified" -> "link_account_unverified")
+    else None
 
   /** The session's login name: one that names this account alone ([[User.byUserName]], as
     * [[Secured.sessionUser]] reads it), its email first, else its wiki account; None if neither

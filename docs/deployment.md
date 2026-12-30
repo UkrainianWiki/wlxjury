@@ -470,7 +470,8 @@ Before `off`:
 1. Sign in with each provider on each host, in a browser.
 2. As root, link a Google or Wikimedia account on your own profile.
 3. Read **Passwords** in root's pages menu, or the start's log line `password_use … accountsWithoutSignIn=<n>`: the accounts that would
-   have no way to sign in. Get the number down first (they link an account, or get an invitation).
+   have no way to sign in. Get the number down first (they link an account, or get an invitation). The two may differ:
+   the page counts with the providers of the host it is opened on, the log line with those of any host.
 
 **When a provider is down,** those who use only it can't sign in; open sessions go on. With the installation's passwords off,
 set `WLXJURY_AUTH_PASSWORDS=on` and restart: everybody with a stored password can use it again, unless every contest of

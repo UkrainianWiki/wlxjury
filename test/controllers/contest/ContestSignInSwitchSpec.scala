@@ -102,7 +102,7 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
       val by = admin(id)
       link(by, OAuthProviders.Wikimedia): Unit
       val html = pageOf(page(id, session(by, Some(id))))
-      (html.select("#sign-in-left-out").text === "Every active member has another way to sign in.") and
+      (html.select("#sign-in-left-out").text === "Nobody would be left without a way to sign in.") and
         (html.select("#sign-in-left-out-list, #sign-in-left-out-help, #sign-in-left-out-may").size === 0)
     }
 
@@ -193,6 +193,9 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
         val unchanged = isOn(id) && changes(id).isEmpty
         ContestJuryJdbc.setPasswordsOn(id, on = false): Unit
         (opened.select("#sign-in-no-provider").text === NoProvider) and (button(opened) must beNone) and
+          // somebody is listed, but no advice to use what the host doesn't offer
+          (opened.select("#sign-in-left-out-list li").size === 1) and
+          (opened.select("#sign-in-left-out-help, #sign-in-left-out-may").size === 0) and
           (status(refused) === CONFLICT) and (refusedPage.select("#sign-in-no-provider").text === NoProvider) and
           (unchanged must beTrue) and
           (button(pageOf(page(id, by, offered = none))) === Some("on")) and

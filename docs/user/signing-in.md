@@ -94,7 +94,7 @@ password form. If you don't see these buttons, only the password works there.
 
 These buttons sign you in to the jury account you already have. They never create one. If the
 tool says **No jury account matches this account**, ask your contest admin to invite you, or sign
-in with your password and link the account on your profile, as the next paragraphs describe.
+in the way you did before and link the account on your profile, as the next paragraphs describe.
 They keep you signed in, whether **Keep me signed in** is ticked or not: on a shared computer,
 choose **Logout** before you leave.
 
@@ -105,7 +105,7 @@ can sign in with it.
 To link an account, open your **Profile** from the person icon at the top right. Under
 **Linked accounts**, press **Link** next to Google or Wikimedia. **Unlink** removes the link
 again and signs out your other sessions. If it is your only way to sign in, the page says so next to
-the button: after unlinking it, you need a new invitation from your contest admin.
+the button: after unlinking it, you need a new invitation from your contest admin. Root can't unlink their only one.
 
 Setting a new password from a link (or accepting an invitation) unlinks your Google and
 Wikimedia accounts, except the one you accept the link with. To use the others again, sign in and
@@ -265,12 +265,19 @@ Google or Wikimedia sign-in; otherwise the page says so and has no button.
 The page first lists the **active members with no way to sign in without a password**:
 
 - **has only a password**: they signed in with a password so far. Ask them to link Google or Wikimedia
-  on their profile before you switch;
-- **has no sign-in yet**: they never signed in. Send them an invitation, before or after you switch.
+  on their profile before you switch. A person whose email address isn't confirmed can't link one: send them an
+  invitation instead;
+- **has no sign-in yet**: they never signed in, or have no way in any more: their old password expired, their accounts
+  were unlinked, or the account they linked is at a provider this address doesn't offer. Send them an invitation,
+  before or after you switch.
+
+Ask the people you invite before the switch to accept with Google or Wikimedia, not with a password, which would stop
+working when you switch.
 
 Someone you didn't reach before the switch gets back in with an invitation. It needs an email address: a person who
 has only a wiki account and a password can't sign in with Wikimedia by that wiki account, so add their address on
-their edit page first, then send the invitation from the users page. They accept it with Google or Wikimedia.
+their edit page first, then send the invitation from the users page. They accept it with Google or Wikimedia. If you
+can't send it, ask root.
 
 If you are on the list yourself, your row says **you**: link an account first, or you may not get
 back in. The list leaves out a person added by their wiki account whose first sign-in with Wikimedia will
