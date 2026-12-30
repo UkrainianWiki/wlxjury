@@ -25,8 +25,10 @@ import scala.util.control.NonFatal
   * password link set the password and prove the email; an email change's link proves the new
   * address. A link holds 32 random bytes; only their SHA-256 is stored. Single use, revocable,
   * expiring, bound to the account and to the address it was sent to. An invitation or a password
-  * link may instead be shared (V94, [[ShareLinkService]]): shown once to the admin or root who
-  * created it, to pass on; accepting one proves no email.
+  * link may be accepted with a Google or Wikimedia identity in place of a password
+  * ([[AccountTokenService.acceptLinkByProvider]]). It may instead be shared (V94,
+  * [[ShareLinkService]]): shown once to the admin or root who created it, to pass on; accepting
+  * one proves no email.
   *
   * Log lines (`security.account`) name accounts and links by id only: never an email, a name
   * or a token.
@@ -140,25 +142,31 @@ object AccountTokenService {
         case Some(t)                                  => checked(t, wikimediaSignIn)
       }
 
+  /** [[usable]], a refusal logged at once. */
   private def checked(t: AccountToken, wikimediaSignIn: Boolean = false)(implicit
       session: DBSession): Either[Refusal, (AccountToken, User)] =
-    if (!t.live) refused(NotLive, Some(t))
+    usable(t, wikimediaSignIn).left.flatMap(refused(_, Some(t)))
+
+  /** The link and its account, if it is live and may be used now, or why not, for the caller to log. */
+  private def usable(t: AccountToken, wikimediaSignIn: Boolean)(implicit
+      session: DBSession): Either[Refusal, (AccountToken, User)] =
+    if (!t.live) Left(NotLive)
     else
       User.findById(t.userId)(session).filter(_.deletedAt.isEmpty) match {
-        case None => refused(AccountGone, Some(t))
+        case None => Left(AccountGone)
         case Some(user) if AccountTokenJdbc.BoundToEmail.contains(t.purpose) && user.emailLo != t.email =>
-          refused(OtherAddress, Some(t))
+          Left(OtherAddress)
         // a shared link only while its creator could still create it for the account: a root
         // account, an admin, or a member of another contest since is no longer theirs to give
         case Some(user) if t.shared && !ShareLinkService.creatorMayStillShare(t, user) =>
-          refused(CreatorNotAllowed, Some(t))
+          Left(CreatorNotAllowed)
         // nor, without an email, once Wikimedia sign-in is offered (configured since it was created)
         case Some(user) if t.shared && wikimediaSignIn && user.emailLo.isEmpty =>
-          refused(SignsInWithWikimedia, Some(t))
+          Left(SignsInWithWikimedia)
         // held by an account join (J-2): an acceptance (under the account's row lock, which the
         // join's start takes too) would give roles and a password to an account being joined
         case Some(user) if AccountJoinJdbc.joining(Seq(user.getId)).nonEmpty =>
-          refused(InJoin, Some(t))
+          Left(InJoin)
         case Some(user) => Right(t -> user)
       }
 
@@ -177,7 +185,7 @@ object AccountTokenService {
         implicit val session: DBSession = quiet.session
         // the account's row first, then the link's (the order of every transaction that locks
         // both: ShareLinkService.create, UserService.sendChooseLink, acceptByProvider,
-        // confirmEmailChange; UserService.addToContest's the account's row alone), before
+        // acceptLinkByProvider, confirmEmailChange; UserService.addToContest's the account's row alone), before
         // the checks read its memberships: an add into another contest (UserService.addToContest,
         // which takes the account's lock too) commits before them, and READ COMMITTED reads it,
         // or waits for this acceptance
@@ -188,7 +196,7 @@ object AccountTokenService {
           case Some(t)                                                       =>
             checked(t, wikimediaSignIn).flatMap { case (link, user) =>
               proveEmail(link, user, NewPassword(passwordHash, quiet), emailProven = !link.shared)
-                .map { case (proven, line) => (link, proven, line) }
+                .fold(refused(_, Some(link)), { case (proven, line) => Right((link, proven, line)) })
             }
         }
       }
@@ -237,30 +245,66 @@ object AccountTokenService {
     }
   }
 
-  /** What accepting `link` proves, shared by [[acceptPasswordLink]] and [[acceptByProvider]] (and
-    * its writes, [[applyProof]], by [[setPasswordByAdmin]]) so that they can't drift, in the caller's transaction with the link's row locked: the email is
-    * verified, the password becomes `passwordHash` if given, `auth_version` goes up (every
+  /** Accepts an invitation or a password link with a Google or Wikimedia identity, whatever address
+    * the identity has: `tokenHash` is [[hash]] of the link's value. In one transaction, the account's
+    * row and then the link's locked: the link is checked as [[acceptPasswordLink]] checks it, what
+    * accepting it proves follows ([[proveEmail]]: a mailed link proves its address, a shared one none)
+    * and the account's password is cleared, then `link` (the identity's row, in the same transaction).
+    * The link, and the account as stored now. Left(Left(_)): the link is refused, logged;
+    * Left(Right(_)): `link` refused, for the caller to log. Either way nothing is changed. Run again on
+    * a deadlock, `link` too ([[db.scalikejdbc.WriteTx.retry]]), as [[acceptByProvider]].
+    */
+  def acceptLinkByProvider[A](tokenHash: String, wikimediaSignIn: Boolean)(
+      link: (User, DBSession) => Either[A, Unit]): Either[Either[Refusal, A], (AccountToken, User)] = {
+    // thrown in the transaction, so that a refusal at any point rolls all of it back
+    final class Abort(val why: Either[(Refusal, Option[AccountToken]), A])
+        extends RuntimeException(null, null, false, false)
+    def refuse(refusal: Refusal, token: Option[AccountToken]): Nothing = throw new Abort(Left(refusal -> token))
+    try {
+      val (used, proven, line) = WriteTx.write { implicit session =>
+        // the account's row first, then the link's (acceptPasswordLink's order)
+        AccountTokenJdbc.findByHash(tokenHash).foreach(t => User.lockRow(t.userId))
+        val t = AccountTokenJdbc.lockByHash(tokenHash).getOrElse(refuse(Unknown, None))
+        if (!AccountTokenJdbc.SetsPassword.contains(t.purpose)) refuse(WrongPurpose, Some(t))
+        val (_, user) = usable(t, wikimediaSignIn).fold(refuse(_, Some(t)), identity)
+        val (proven, line) =
+          proveEmail(t, user, NoPassword(session), emailProven = !t.shared).fold(refuse(_, Some(t)), identity)
+        link(proven, session).fold(e => throw new Abort(Right(e)), identity)
+        (t, proven, line)
+      }
+      logger.info(line)
+      Right(used -> proven)
+    } catch {
+      case a: Abort => Left(a.why.left.map { case (refusal, token) => refused(refusal, token).value })
+    }
+  }
+
+  /** What accepting `link` proves, shared by [[acceptPasswordLink]], [[acceptByProvider]] and
+    * [[acceptLinkByProvider]] (and its writes, [[applyProof]], by [[setPasswordByAdmin]]) so that they
+    * can't drift, in the caller's transaction with the link's row locked: the email is
+    * verified, the password becomes the one given, or none (a provider's identity), `auth_version` goes up (every
     * session of the account ends), every API token of the account is revoked, its Google and
     * Wikimedia identities are unlinked (B1: the account may have changed hands; a provider's
     * sign-in links its own after this), the account's pending invitations sent to this address
     * give their roles if whoever sent each may still give it in that contest ([[mayStillGrant]]),
     * and every other unused link of the account, of any purpose (an email change a former holder
     * of the password asked for included, M1), is revoked. The account, as stored now, and the
-    * acceptance's log line, for the caller to write after the commit.
+    * acceptance's log line, for the caller to write after the commit; a refusal is the caller's to log.
     *
-    * `emailProven` false (a shared link set the password: its holder got it from the link's
+    * `emailProven` false (a shared link: its holder got it from the link's
     * creator, not from the address): the email and the wiki account become unverified, since
-    * the password's holder proved neither (otherwise another contest's admin could add the
+    * the link's holder proved neither (otherwise another contest's admin could add the
     * account directly, [[User.mayTakeAccessRole]], and the address's owner link a Google sign-in
     * to it): a later add from another contest mails an invitation, whose acceptance sets the
-    * password again and verifies the email. A pending invitation gives its role only if the
+    * password again and verifies the email. (Not so once a provider's identity accepted the shared link: an
+    * account without a password may take a role directly.) A pending invitation gives its role only if the
     * link's creator may give it in that contest too (the others are revoked with the rest).
     */
   private def proveEmail(link: AccountToken, user: User, tx: ProofTx, emailProven: Boolean)
       : Either[Refusal, (User, String)] = {
     implicit val session: DBSession = tx.session
     val pending = AccountTokenJdbc.pendingInvitationsOf(user.getId, link.email)
-    if (!AccountTokenJdbc.markUsed(link.id)) refused(NotLive, Some(link))
+    if (!AccountTokenJdbc.markUsed(link.id)) Left(NotLive)
     else {
       val proof = applyProof(user, Some(link.id), link.createdBy, pending, tx, emailProven)
       // the account change log, in the same transaction: the password a link set (a provider's
@@ -283,7 +327,7 @@ object AccountTokenService {
     def setsPassword: Boolean
   }
 
-  /** A proof that sets no password (a provider's sign-in), in `session`'s transaction. */
+  /** A proof by a provider's identity, which clears the password if there is one, in `session`'s transaction. */
   private final case class NoPassword(session: DBSession) extends ProofTx {
     def setsPassword: Boolean = false
   }
@@ -314,10 +358,7 @@ object AccountTokenService {
     implicit val session: DBSession = tx.session
     tx match {
       case NewPassword(h, quiet) => storeProvenHash(user.getId, h, emailProven)(quiet)
-      case NoPassword(_)         =>
-        sql"""UPDATE users SET email_verified_at = NOW(3), email_set_by_admin_at = NULL,
-                auth_version = ${User.BumpAuthVersion}
-              WHERE id = ${user.getId}""".update.apply()
+      case NoPassword(_)         => clearPassword(user.getId, emailProven)
     }
     val revokedApiCount = ApiTokenJdbc.revokeAll(user.getId)
     val unlinked = UserIdentityJdbc.deleteByUser(user.getId)
@@ -373,6 +414,21 @@ object AccountTokenService {
             WHERE id = $userId""".update.apply()
     else
       sql"""UPDATE users SET password = $hash, email_verified_at = NULL, wiki_account_verified_at = NULL,
+              auth_version = ${User.BumpAuthVersion}
+            WHERE id = $userId""".update.apply()
+    ()
+  }
+
+  /** [[applyProof]] without a password: the one stored is cleared (its holder may be a former one), the
+    * verifications and the sessions as [[storeProvenHash]]'s.
+    */
+  private def clearPassword(userId: Long, emailProven: Boolean)(implicit session: DBSession): Unit = {
+    if (emailProven)
+      sql"""UPDATE users SET password = NULL, email_verified_at = NOW(3), email_set_by_admin_at = NULL,
+              auth_version = ${User.BumpAuthVersion}
+            WHERE id = $userId""".update.apply()
+    else
+      sql"""UPDATE users SET password = NULL, email_verified_at = NULL, wiki_account_verified_at = NULL,
               auth_version = ${User.BumpAuthVersion}
             WHERE id = $userId""".update.apply()
     ()
