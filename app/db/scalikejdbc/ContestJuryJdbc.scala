@@ -97,6 +97,12 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
   def passwordsOn(contestId: Long)(implicit session: DBSession): Option[Boolean] =
     sql"SELECT passwords_on FROM contest_jury WHERE id = $contestId".map(_.boolean(1)).single()
 
+  /** The contests with passwords off (V133), retired ones too: their switches count as the others' do
+    * ([[PasswordUse]]).
+    */
+  def passwordsOff()(implicit session: DBSession): Set[Long] =
+    sql"SELECT id FROM contest_jury WHERE NOT passwords_on".map(_.long(1)).list().toSet
+
   /** Switches the contest's passwords on or off (V133), in the caller's session: no hash changes, no session ends.
     *
     * @return whether it changed

@@ -2,6 +2,7 @@ package controllers
 
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, PasswordUse, TxRunner, User}
 import modules.BlockingExecutionContext
+import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.i18n.I18nSupport
 import play.api.libs.json.Json
@@ -11,8 +12,9 @@ import services.oauth.OAuthSettings
 
 import javax.inject.Inject
 
-/** Switching a contest's passwords off and on (modularization P2, docs/plans/2026-12-30-password-switches-plan.md): a page
-  * with the members who would be left without a way to sign in ([[SignInWays]]), and its form. For the contest's admins
+/** The password switches' pages: root's of the installation ([[installation]]), and a contest's, to switch its passwords
+  * off and on (modularization P2, docs/plans/2026-12-30-password-switches-plan.md): a page with
+  * the members who would be left without a way to sign in ([[SignInWays]]), and its form. For the contest's admins
   * and root, as its other settings; organizers, jurors, inactive members and other contests' admins are denied (403,
   * logged on `security.authz`); signed out, the login page. The page GET switches the session's contest as every admin
   * page does; the POST never does.
@@ -60,6 +62,24 @@ class SignInSwitchController @Inject() (cc: ControllerComponents, blocking: Bloc
       }
     }
 
+  /** Root's page of the installation's switch (`wlxjury.auth.passwords`, changed in the configuration only): its state,
+    * how many accounts depend on a password, and each contest's state and count, with a link to its page. Read only.
+    */
+  def installation(): EssentialAction =
+    withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
+      val offered = oauthSettings.providersFor(request.host)
+      val (accounts, contests) = tx.read { implicit s =>
+        val all = ContestJuryJdbc.findAll().sortBy(c => (-c.year, c.fullName, c.getId))
+        val off = ContestJuryJdbc.passwordsOff()
+        val counts = SignInWays.leftOutCounts(all.map(_.getId), offered, passwords)
+        (SignInWays.leftOutOfInstallation(offered),
+          all.map(c => SignInSwitchController.ContestState(c, on = !off(c.getId), leftOut = counts(c.getId))))
+      }
+      Ok(views.html.installationSignIn(user, passwords.installation, accounts, contests,
+        providerOffered = offered.nonEmpty))
+        .withHeaders(CACHE_CONTROL -> "no-store")
+    }
+
   private def done(contestId: Long, on: Boolean): Result =
     Redirect(routes.SignInSwitchController.contest(contestId))
       .flashing(SignInSwitchController.DoneFlash -> (if (on) "on" else "off"))
@@ -82,6 +102,9 @@ class SignInSwitchController @Inject() (cc: ControllerComponents, blocking: Bloc
 }
 
 object SignInSwitchController {
+
+  /** A contest on root's page: whether its passwords are on, and how many [[SignInWays.leftOut]] would list. */
+  final case class ContestState(contest: ContestJury, on: Boolean, leftOut: Int)
 
   /** What the form's `passwords` may say. */
   private val Values = Map("on" -> true, "off" -> false)

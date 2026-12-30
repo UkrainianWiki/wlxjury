@@ -54,6 +54,8 @@ class AppModule(environment: Environment, configuration: Configuration)
     bind(classOf[RoundCountsTask]).asEagerSingleton()
     // eager: checks the Commons login once in the background, for /health/ready's "commons"
     bind(classOf[CommonsLoginStartupCheck]).asEagerSingleton()
+    // eager: logs once, in the background, how many accounts depend on a password (modularization P2)
+    bind(classOf[PasswordUseStartupReport]).asEagerSingleton()
     // eager: a misspelt or mistyped rounds.criteria setting fails the start (services.CriteriaSwitch)
     bind(classOf[CriteriaSwitch]).asEagerSingleton()
 

@@ -409,9 +409,9 @@ class NavbarMenusViewSpec extends AppSpec {
       }
     }
 
-    "list root's contests and all users outside a contest" in {
+    "list root's contests, all users and passwords outside a contest" in {
       items(render(root, None, contestId = None, pageRounds = Nil, path = Some("/x"))) ===
-        Seq("/contests", "/admin/allUsers")
+        Seq("/contests", "/admin/allUsers", "/admin/sign-in")
     }
 
     "open the round's statistics, else the current round's where the contest has a round" in {
