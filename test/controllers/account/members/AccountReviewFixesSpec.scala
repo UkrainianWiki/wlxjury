@@ -2,7 +2,15 @@ package controllers
 package account.members
 
 import db.scalikejdbc.SharedTestDb
-import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{
+  AccountTokenJdbc,
+  ContestJuryJdbc,
+  User,
+  UserContest,
+  UserContestJdbc,
+  UserIdentity,
+  UserIdentityJdbc
+}
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -13,7 +21,7 @@ import services.{AccountTokenService, LinkHost, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, SerialGroup}
 import testkit.{TestData, Unique}
 
 import java.util.regex.Pattern
@@ -177,6 +185,42 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
         status(result) === BAD_REQUEST
         contentAsString(result) must contain("Root only for an account whose owner has verified its email")
         User.findById(unverified.getId).map(_.isRoot) === Some(false)
+      }
+    }
+
+    "not make root an account held through a provider with nothing verified, as the form is checked" in {
+      testDbApp { implicit app =>
+        val contest = newContest()
+        val root = verifiedRoot()
+        def person(name: String) =
+          account(Unique.email(name), contest.id, "jury", password = None, wikiAccount = Some(Unique.wikiName("Member")))
+        def makeRoot(u: User) = LogCapture.ids(accounts = Seq(root.getId)).lines("security.roles") {
+          val result = save(new RecordingMail, root, contest.getId, "id" -> u.getId.toString, "fullname" -> u.fullname,
+            "email" -> u.email, "wikiAccount" -> u.wikiAccount.get, "roles" -> "jury", "root" -> "true",
+            "root" -> "false")
+          status(result)
+          result
+        }
+        def isRoot(u: User) = User.findById(u.getId).exists(_.isRoot)
+
+        // as a shared link accepted with Google leaves it
+        val held = person("held")
+        UserIdentityJdbc.create(UserIdentity("google", s"g${Unique.tag()}", held.getId))
+        val (refused, lines) = makeRoot(held)
+        status(refused) === BAD_REQUEST
+        contentAsString(refused) must contain("Root only for an account whose owner has verified its email")
+        // by the form's check, not first as root is written, which logs its refusal
+        lines.filter(_.contains("refused a root change")) must beEmpty
+        isRoot(held) must beFalse
+
+        // verified by a Wikimedia sign-in; and an invitee nobody can sign in as
+        held.wikiAccount.foreach(User.verifyWikiAccount(held.getId, _))
+        val invitee = person("invitee")
+        for (eligible <- Seq(held, invitee)) {
+          status(makeRoot(eligible)._1) === SEE_OTHER
+          isRoot(eligible) must beTrue
+        }
+        ok
       }
     }
 

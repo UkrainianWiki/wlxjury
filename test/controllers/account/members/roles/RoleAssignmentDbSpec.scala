@@ -2,7 +2,7 @@ package controllers
 package account.members.roles
 
 import RoleAssignmentFixture.{member, root, setRootRaw, state}
-import db.scalikejdbc.{User, UserContestJdbc}
+import db.scalikejdbc.{User, UserIdentity, UserIdentityJdbc}
 import scalikejdbc._
 import testkit.{ScopedDbSpec, TestData, Unique}
 
@@ -67,6 +67,22 @@ class RoleAssignmentDbSpec extends ScopedDbSpec {
         (User.setRootLocked(boss.getId, invitee.getId, root = true) === Right(true)) and
         // already as asked: nothing written
         (User.setRootLocked(boss.getId, verified.getId, root = true) === Right(false))
+    }
+
+    "grant none to an account held through a provider with nothing verified, until its wiki account is" in {
+      val boss = root(Unique.email("boss"))
+      // as a shared link accepted with Google leaves it: no password, the address and the wiki account unproven
+      val email = Unique.email("held")
+      val held = TestData.createAccount(User(email, email, None, Set.empty, None,
+        wikiAccount = Some(Unique.wikiName("Held"))))
+      UserIdentityJdbc.create(UserIdentity("google", s"g${Unique.tag()}", held.getId))
+      User.setRootLocked(boss.getId, held.getId, root = true) === Left("root.needs.verified.email")
+      User.findById(held.getId).map(_.isRoot) === Some(false)
+
+      // a Wikimedia sign-in by that name proved it
+      held.wikiAccount.foreach(User.verifyWikiAccount(held.getId, _))
+      User.setRootLocked(boss.getId, held.getId, root = true) === Right(true)
+      User.findById(held.getId).map(_.isRoot) === Some(true)
     }
 
     "grant no root to a deleted account" in {

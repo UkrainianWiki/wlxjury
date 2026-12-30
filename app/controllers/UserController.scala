@@ -781,17 +781,19 @@ class UserController @Inject() (cc: ControllerComponents,
     val roles = if (shownContest.forall(_ == editedUser.contestId)) formUser.roles else Set.empty[String]
     val saved = formUser.copy(roles = roles, isRoot = rootGiven.getOrElse(editedRoot),
       email = if (staleEmail) Option(editedUser.email).getOrElse("") else formUser.email)
-    UserController.EditSave(editedUser, saved, toggle.filter(_ != editedRoot),
-      refusal.toLeft(saveReads(user, editedUser, saved)))
+    val rootChange = toggle.filter(_ != editedRoot)
+    UserController.EditSave(editedUser, saved, rootChange,
+      refusal.toLeft(saveReads(user, editedUser, saved, rootChange)))
   }
 
   /** What [[updateUser]]'s checks read, before anything is written: another account's password
     * rule, the other accounts with the new wiki account, the role written (an access role the
     * account can't take directly becomes an invitation), the account's contest, whether the
-    * editor may change the account ([[canEditAccount]]) and whether the new address is taken
-    * (checked again as it is written, [[UserService.changeEmailByAdmin]]).
+    * editor may change the account ([[canEditAccount]]), whether the new address is taken
+    * (checked again as it is written, [[UserService.changeEmailByAdmin]]) and, for a form that makes
+    * it root, whether that is refused ([[User.rootUnproven]]).
     */
-  private def saveReads(user: User, editedUser: User, formUser: User)(implicit
+  private def saveReads(user: User, editedUser: User, formUser: User, rootChange: Option[Boolean])(implicit
       session: DBSession): UserController.SaveReads = {
     val UserController.SaveChanges(own, userId, wikiChanged, newWiki, emailChanged, _) =
       UserController.changesOf(user, editedUser, formUser)
@@ -809,7 +811,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val currentHash = if (own) User.usableHash(user) else None
     UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole,
       editedUser.contestId.flatMap(ContestJuryJdbc.findById), canEditAccount(user, editedUser), emailTaken,
-      currentHash)
+      currentHash, rootUnproven = rootChange.contains(true) && User.rootUnproven(editedUser))
   }
 
   /** The form shown again with the submitted `rootWas` (the account's root as the page first
@@ -871,7 +873,7 @@ class UserController @Inject() (cc: ControllerComponents,
       UserController.changesOf(user, editedUser, formUser)
     // what the checks below read ([[saveReads]]), read by saveUser with the account
     val UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole, contest, mayEdit, emailTaken,
-      currentHash) = reads
+      currentHash, rootUnproven) = reads
     // the "Set password" field on a page shown again: where the rule passed (false once it was
     // refused under the account's lock)
     // `emailWas`: the address the page shows again as the one it showed (an address changed
@@ -949,9 +951,10 @@ class UserController @Inject() (cc: ControllerComponents,
     } else if (!own && emailChanged && editedUser.password.nonEmpty && formUser.email.trim.isEmpty) {
       // an account with a password keeps an address to sign in with
       refused(Some("email"), "error.required")
-    } else if (rootChange.contains(true) && editedUser.password.nonEmpty && !editedUser.emailVerified) {
+    } else if (rootUnproven) {
       // L2: root only for an account whose holder proved its email (an invitation, a password link)
-      // L2, checked again as root is written ([[User.setRootLocked]])
+      // or its wiki account, or that nobody can sign in to ([[User.rootUnproven]]); checked again as
+      // root is written ([[User.setRootLocked]])
       refused(Some("root"), "root.needs.verified.email")
     } else if (emailTaken) {
       refused(Some("email"), "error.email.already.exist")
@@ -1867,7 +1870,7 @@ object UserController {
   /** What the edit form's checks read ([[UserController.saveReads]]). */
   private final case class SaveReads(passwordRefusal: Option[ShareLinkService.Refusal],
       wikiTakenBy: Option[(String, Seq[User])], newRole: Option[String], contest: Option[ContestJury],
-      mayEdit: Boolean, emailTaken: Boolean, currentHash: Option[String])
+      mayEdit: Boolean, emailTaken: Boolean, currentHash: Option[String], rootUnproven: Boolean)
 
   /** What saving the edit form of `account` does ([[UserController.editSave]]): the account as saved, root's change of
     * it, and why it is refused ([[EditRefusal]]) or what [[UserController.updateUser]] checks with.

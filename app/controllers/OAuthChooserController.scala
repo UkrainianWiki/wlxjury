@@ -84,14 +84,14 @@ class OAuthChooserController @Inject() (
             // F1: an account without a login name of its own can't be signed in to: nothing is linked
             case _ if !signable =>
               back.flashing(OAuthController.FlashError -> "oauth.choose.ask.organizer")
-            case "direct" if direct                => linkAndSignIn(c, user, name)
+            case "direct" if direct                => linkAndSignIn(c, user, name, proven = false)
             case "password" if passwordProof(user) =>
               if (Failures.count(flow) >= MaxPasswordFailures)
                 back.flashing(OAuthController.FlashError -> "oauth.choose.too.many")
               else
                 try {
                   if (PasswordHasher.default.check(hash, form.getOrElse("password", "")) != PasswordHasher.Rejected)
-                    linkAndSignIn(c, user, name)
+                    linkAndSignIn(c, user, name, proven = true)
                   else {
                     Failures.add(flow)
                     authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=password " +
@@ -142,7 +142,7 @@ class OAuthChooserController @Inject() (
               .fold {
                 authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=mail reason=not_this_choice")
                 linkPage(refused("oauth.choose.expired"))
-              }(name => linkPage(linkAndSignIn(c, user, name)))
+              }(name => linkPage(linkAndSignIn(c, user, name, proven = true)))
           case Right(user) =>
             authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=mail reason=not_this_choice")
             linkPage(refused("oauth.choose.expired"))
@@ -162,12 +162,13 @@ class OAuthChooserController @Inject() (
   private def passwordProof(user: User): Boolean = user.hasUsablePassword && user.mayTakeAccessRole
 
   /** The session's login name (`name`, read by the caller) first (F1: a refusal links nothing), then
-    * the link and sign-in.
+    * the link and sign-in. `proven`: the account's password, or its mailed link, was given.
     */
-  private def linkAndSignIn(c: Choice, user: User, name: Option[String])(implicit request: RequestHeader): Result =
+  private def linkAndSignIn(c: Choice, user: User, name: Option[String], proven: Boolean)(implicit
+      request: RequestHeader): Result =
     try
       name.fold(refused("oauth.choose.ask.organizer")) { name =>
-        IdentityLinker.linkChosen(user, c.profile) match {
+        IdentityLinker.linkChosen(user, c.profile, proven) match {
           case Left(error)   => refused(error.messageKey)
           case Right(linked) =>
             if (linked.isRoot)

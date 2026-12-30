@@ -67,8 +67,9 @@ object LinkError {
   *    password and a live invitation or password link to that same address, which the sign-in
   *    then accepts as following the link would, without a password
   *    ([[AccountTokenService.acceptByProvider]]: the user's decision 1, review B3);
-  *  - by wiki account (the Wikimedia username): only a placeholder (no password, no email) whose
-  *    wiki account no Wikimedia identity has or had (none linked, never verified: M1).
+  *  - by wiki account (the Wikimedia username): only an account nobody has ever held
+  *    ([[User.unclaimed]]: no password, no email, its wiki account never verified, M1, and no identity
+  *    of any provider now or before, as a shared link accepted with Google leaves).
   *
   * Otherwise a [[LinkError]]: the holder signs in with the password and links from their profile.
   * A sign-in never creates an account.
@@ -78,10 +79,11 @@ object IdentityLinker {
   private val log = Logger("security.account")
 
   /** The accounts a first sign-in's address and name find, read together ([[resolve]]): `hadIdentity`, those of
-    * `byAccount` a Wikimedia identity has or had ([[hadWikimediaIdentity]]).
+    * `byAccount` a Wikimedia identity has or had ([[hadWikimediaIdentity]]); `unclaimed`, those nobody has ever
+    * held ([[User.unclaimed]]).
     */
   private final case class Candidates(byEmail: Seq[User], byAccount: Seq[User], choosable: Seq[User],
-      hadIdentity: Set[Long])
+      hadIdentity: Set[Long], unclaimed: Set[Long])
 
   def resolve(profile: ExternalProfile): Either[LinkError, User] = {
     // the identity, else the accounts its address and name find, in one read; the writes after it
@@ -92,7 +94,8 @@ object IdentityLinker {
           // a protected account (root, a series admin: contest series plan §3.3) is never linked here
           (None,
             Some(Candidates(emailUsers(profile), byAccount, byAccount.filterNot(User.isProtectedTarget(_)),
-              byAccount.filter(hadWikimediaIdentity(_)).flatMap(_.id).toSet)))
+              byAccount.filter(hadWikimediaIdentity(_)).flatMap(_.id).toSet,
+              byAccount.filter(User.unclaimed(_)).flatMap(_.id).toSet)))
         case some => (some, None)
       }
     }
@@ -100,7 +103,7 @@ object IdentityLinker {
       case Some((identity, false)) => known(identity, profile)
       case Some((_, true))         => Left(LinkError.UnlinkedBefore)
       case None                    =>
-        val Candidates(byEmail, byAccount, choosable, hadIdentity) = candidates.get
+        val Candidates(byEmail, byAccount, choosable, hadIdentity, unclaimed) = candidates.get
         if (byAccount.size > 1 && choosable.nonEmpty) Left(LinkError.Choose(choosable))
         else (byAccount ++ byEmail).distinctBy(_.id) match {
           case Seq() if profile.emailNotAuthoritative => Left(LinkError.EmailNotAuthoritative)
@@ -115,7 +118,7 @@ object IdentityLinker {
               }
             else if (email && user.password.isEmpty) byInvitation(user, profile)
             else if (name && user.id.exists(hadIdentity)) Left(LinkError.OtherWikimediaIdentity)
-            else if (name && wikiPlaceholder(user))
+            else if (name && user.id.exists(unclaimed))
               PoolTxRunner.autoCommit(implicit s => link(user.getId, profile)).map { _ =>
                 verifyWikiAccount(user, profile)
                 user
@@ -154,15 +157,17 @@ object IdentityLinker {
     }.left.map(_.getOrElse(LinkError.Unverified))
 
   /** Whether the chooser may link the account without a proof: the same rule as a by-name first
-    * sign-in (a never-linked placeholder, M1), never root.
+    * sign-in ([[User.unclaimed]]), never root.
     */
   def choosableDirectly(user: User)(implicit session: DBSession): Boolean =
-    !User.isProtectedTarget(user) && wikiPlaceholder(user) && !hadWikimediaIdentity(user)
+    !User.isProtectedTarget(user) && User.unclaimed(user)
 
-  /** Links the identity to the account chosen (directly, or after a proof of control) and marks
-    * its wiki account, the identity's username, verified.
+  /** Links the identity to the account chosen and marks its wiki account, the identity's username,
+    * verified. `proven`: after a proof of control; else directly, only while nobody has ever held
+    * the account ([[User.unclaimed]]), checked under its lock: one accepted by a link since the
+    * choice was offered is [[LinkError.Unverified]].
     */
-  def linkChosen(user: User, profile: ExternalProfile): Either[LinkError, User] =
+  def linkChosen(user: User, profile: ExternalProfile, proven: Boolean): Either[LinkError, User] =
     if (!sameWikiAccount(user, profile)) Left(LinkError.NoAccount)
     else
       // root or a series admin is never linked so: checked in the link's transaction, on the account's row read again
@@ -170,17 +175,15 @@ object IdentityLinker {
       // given since the choice was offered, or meanwhile, refuses it
       PoolTxRunner.localTx { implicit s =>
         User.lockRow(user.getId).filter(_.deletedAt.isEmpty) match {
-          case Some(locked) if !User.isProtectedTarget(locked) => link(user.getId, profile)
-          case _                                               => Left(LinkError.NoAccount)
+          case Some(locked) if !User.isProtectedTarget(locked) =>
+            if (proven || User.unclaimed(locked)) link(user.getId, profile) else Left(LinkError.Unverified)
+          case _ => Left(LinkError.NoAccount)
         }
       }.map { _ =>
         if (!user.wikiAccountVerified)
           user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))
         User.findById(user.getId).getOrElse(user)
       }
-
-  /** A wiki-only placeholder: nobody can sign in to it and no invitation can reach anyone (H1). */
-  private[oauth] def wikiPlaceholder(user: User): Boolean = user.password.isEmpty && user.emailLo.isEmpty
 
   /** Whether a Wikimedia identity has (one linked) or had (its wiki account verified: only a
     * Wikimedia identity verifies one) this account's wiki account (M1).

@@ -591,6 +591,24 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
       }
     }
 
+    "ask no link for a member without an email or a password who signs in with Google, only for a placeholder" in {
+      testDbApp { implicit app =>
+        val ac = adminContest(contests = 2, alsoAdminOf = Seq(1))
+        val Seq(contestId, otherId) = ac.contests.map(_.getId)
+        def wikiOnly(name: String) =
+          person(name, "", Some(otherId), password = None, verified = false, wiki = Some(Unique.wikiName(name)))
+        val (held, placeholder) = (wikiOnly("Held"), wikiOnly("Placeholder"))
+        UserIdentityJdbc.create(UserIdentity("google", s"g${Unique.tag()}", held.getId))
+
+        val r = add(ac.admin, contestId, otherId.toString,
+          Seq(held, placeholder).map(u => u.getId.toString -> "jury"))
+        status(r) === SEE_OTHER
+        val message = flash(r).get("users-added").get
+        message must contain("Joined the contest: 2.")
+        message must contain("Joined without an email or a password: 1.")
+      }
+    }
+
     "count a member without a password as joined, need no password for Google sign-in, and tell nobody added with No role" in {
       testDbApp { implicit app =>
         val nopassEmail = Unique.email("nopass", "example.org")
