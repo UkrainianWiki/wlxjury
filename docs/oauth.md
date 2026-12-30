@@ -90,7 +90,7 @@ Put the `oauth` settings in `/etc/wlxjury-runtime/production.conf` and the varia
 
 ## Local testing
 
-Run the app with `-Doauth.scheme=http`, use `localhost:9000` as the host and list it for the provider. Google accepts `http://localhost:9000/oauth/google/callback` as a redirect URI. For Wikimedia, propose an owner-only consumer with that callback. The specs never call the providers: `OAuthControllerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec` and `OAuthRouterSpec` use fakes, `ProvidersSpec` runs the real providers against a local fake server.
+Run the app with `-Doauth.scheme=http`, use `localhost:9000` as the host and list it for the provider. Google accepts `http://localhost:9000/oauth/google/callback` as a redirect URI. For Wikimedia, propose an owner-only consumer with that callback. The specs never call the providers: `OAuthControllerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec`, `AccountHandoverSpec` and `OAuthRouterSpec` use fakes, `ProvidersSpec` runs the real providers against a local fake server.
 
 ## Implementation
 

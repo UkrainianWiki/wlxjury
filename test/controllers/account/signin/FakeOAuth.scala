@@ -29,7 +29,7 @@ trait FakeOAuth extends AccountTestSupport { this: AppDbSpecBase =>
     val tag: String = Unique.tag()
   }
 
-  /** `body` with the shared app ([[testDbApp]]) and the example's own [[ExampleOAuth]]. */
+  /** `body` with the example's app ([[testDbApp]]) and the example's own [[ExampleOAuth]]. */
   protected def oauthApp[T](body: Application => ExampleOAuth => T): T = {
     val oauth = new ExampleOAuth
     testDbApp(app => body(app)(oauth))
