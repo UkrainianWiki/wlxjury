@@ -314,7 +314,7 @@ the kind of rule its specs check:
 | `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach |
 | `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
-| `security` | no spec: the helpers that guards and other specs share, `SourceScan` (a scan of the sources) and `ProductionFilters` (an app with the release's filters and policy) |
+| `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
 
 A spec opens with chained clauses, `package security` and then `package access`, so `SourceScan` and
 `ProductionFilters` stay in scope without imports; other specs keep naming them
@@ -322,6 +322,16 @@ A spec opens with chained clauses, `package security` and then `package access`,
 `SecurityHeadersSpec` start the test app (Docker), the others scan the sources. A new guard goes in
 the row that names its rule (secure-coding §21 lists them). *Why:* a guard is found beside the
 guards of the same kind of rule, and 17 files in one package are not read at a glance.
+
+**1.8d A spec that reads the application's sources reads them through `SourceScan`.** `"app"` there is
+the sources of every module: `build.sbt` gives the test JVMs the source folders of the application and
+of each project it depends on (`-Dwlxjury.source-roots`), so a new module is scanned without being
+named in a spec. A new module keeps its sources in `<module>/app/`, whose files the guards see as
+`app/…`, so an allowlist stays right when a file moves between modules; `flow`'s are seen as
+`flow/src/main/scala/…`. A missing list, a listed folder without a Scala file and one `app/` path in
+two modules are errors. `files` blanks the comments, `read` keeps the text as it is. *Why:* a guard
+that walks `app/` itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
+which also refuses a walk of `app/` in another spec.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
@@ -2496,6 +2506,7 @@ accumulate until `target/browser-test/` is deleted.
 |---|---|---|
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
+| 1.8d the sources read through `SourceScan`, from the build's list of modules | `security.SourceScanSpec` | enforced |
 | 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
 | 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds the specs with what the scan can't see) | enforced |
 | 2.7 a spec of the serial group runs alone in its JVM with specs in flight | `testkit.SpecGateSpec` (the gate's rules; probe specs through specs2's runner and the gated framework, at once) | enforced |

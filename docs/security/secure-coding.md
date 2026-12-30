@@ -923,6 +923,9 @@ deploy (register). `useSSL=false` for a local DB (S8).
 
 ## 21. Guards
 
+A guard that scans the sources reads those of every module the build lists, through
+`security.SourceScan` ([testing practices](../testing/practices.md) §1.8d): `app/` below means all of them.
+
 | Rule | Enforced by | State |
 |---|---|---|
 | G1 §10 roles: no split of a role value; role form fields allowlisted | `security.access.RoleValuesSpec` | built (S1) |
