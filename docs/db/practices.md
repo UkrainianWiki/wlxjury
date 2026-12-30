@@ -735,7 +735,8 @@ structural writer's `FOR UPDATE` waits for the votes in progress and blocks new 
 commit: keep structural transactions on an open round short (one window a step). A vote's gate
 waits `Round.VoteGateWait` at most (`wlxjury.votes.gateWaitSeconds`: 3 s in production, from 1 to 10
 whole seconds, checked at start; the tests' config 1 s), then answers "paused, reload shortly"
-(`VoteGate.Busy`), and the vote endpoints run on the blocking dispatcher. The counts' file
+(`VoteGate.Busy`), and the votes run on their own `vote-dispatcher` (§5.6). An example whose vote waits
+at the gate for a holder it then releases runs at production's wait (`testkit.GateWait`), not the tests' 1 s. The counts' file
 window shares the round too (`LOCK IN SHARE MODE NOWAIT`); only the full recount takes it for
 update. The rare deadlock stays possible where a writer locks a round out of order
 (`lockMissing`, a restore's `moveVotesBack` that finds a round the lookup missed) while a vote

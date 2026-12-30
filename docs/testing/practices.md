@@ -1846,7 +1846,10 @@ doesn't test it, and waited out once where it does; two requests that each wait 
 `Round.VoteGateWait`), 1 s in the tests' config (set for the JVM by an app's start and by
 `SharedTestDb.init`; another value in a spec's app is JVM-wide, `SharedDbApp.jvmWide`): the examples that
 wait it out take a second, and production's 3 s is waited out once (`VotePauseLockSpec`), its value read
-from conf/application.conf (`VoteGateWaitSpec`). A sleep in a test handler stands for work, never for a wait.
+from conf/application.conf (`VoteGateWaitSpec`). An example whose vote waits at the gate for a holder it
+then releases, and must be answered paused rather than busy, runs at production's wait
+(`testkit.GateWait.withGateWait`, serial specs only: `VotePauseLockSpec`, `RoundQuorumJobLockSpec`), so a
+slow runner doesn't turn its answer into a timeout. A sleep in a test handler stands for work, never for a wait.
 *Why:* the fixed waits were about 29 s of a run in one fork (plan
 [2026-11-30](../plans/2026-11-30-test-framework-evaluation.md) §12), and a sleep long enough for a
 slow runner proves nothing a condition doesn't.
