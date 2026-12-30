@@ -53,11 +53,12 @@ follow-ups B3 and B5 (`249ddc76`, `c5c6e881`) and security batch S5 (`eb7f706b`)
 
 Every patch carries a `wlxjury:` comment at its place. *Was marked* says whether it had one
 before this inventory: the unmarked ones were found by diffing against the tag (§5) and are
-marked now. *Test* names the test in `javascript-test/unitegallery-patches.test.js`
-(`unitegallery-alt.test.js` where it says so) that fails when the patch is reverted.
+marked now. *Test* names the test in `javascript-test/unitegallery-patches.test.js` that fails
+when the patch is reverted (`unitegallery-alt.test.js`'s tests moved there on 2026-12-30, run
+through the gallery instead of its source text).
 
 **What the revert proof showed (2026-11-04).** It is a local script, not committed. It applied
-33 mutations, one at a time, then ran this file and `unitegallery-alt.test.js`, and every
+33 mutations, one at a time, then ran this file and the then `unitegallery-alt.test.js`, and every
 mutation failed at least one test. The mutations were:
 - **P1 and P2:** each alone, P1 returning its input as it is and P2 not escaping.
 - **P3, P4, P13:** each restored to upstream's code.
@@ -84,10 +85,10 @@ The run's output lists each mutation with the tests it failed.
 
 | ID | Where | What and why | Commits | Was marked | Test |
 |---|---|---|---|---|---|
-| P1 | `UGFunctions.htmlToText` | An item's title (the tile's `alt`) is HTML: the caption link that `gallery.scala.html` writes. This returns its text, parsed inert with `DOMParser` (no scripts, no image loads), entities decoded once. **Security.** | `eb7f706b` (S5) | yes | alt: "htmlToText runs nothing"; patches: "the caption's markup is text" |
+| P1 | `UGFunctions.htmlToText` | An item's title (the tile's `alt`) is HTML: the caption link that `gallery.scala.html` writes. This returns its text, parsed inert with `DOMParser` (no scripts, no image loads), entities decoded once. **Security.** | `eb7f706b` (S5) | yes | "htmlToText runs nothing", "the caption's markup is text", "the thumbnail's alt is the caption's text, in both sinks" |
 | P2 | `UGFunctions.escapeAttr` | Escapes text for a single- or double-quoted attribute (`& < > " '`). Upstream's `htmlentitles` left `'` alone, and the tile's attributes are single-quoted. **Security.** | `eb7f706b` | yes | every escaping test below |
-| P3 | `UGTileDesign` `setHtmlThumb`: the thumbnail `<img>` | `alt` is `escapeAttr(htmlToText(title))` (was `htmlentitles(stripTags(title))`), and `src` is `escapeAttr(urlThumb)` (was unescaped). **Security.** | `eb7f706b` | yes | "an alt that would close the attribute stays its text", "a src with quotes stays the src", "the caption's markup is text"; alt: "both thumbnail sinks" |
-| P4 | `setHtmlThumb`: the image effect's overlay `<img>` | The same for the copy that `tile_enable_image_effect` adds. Upstream put the raw title in `alt`. wlxjury doesn't turn the effect on (gallery-init.js), but the sink is fixed anyway. **Security.** | `eb7f706b` | yes | "the image effect's overlay copy too" |
+| P3 | `UGTileDesign` `setHtmlThumb`: the thumbnail `<img>` | `alt` is `escapeAttr(htmlToText(title))` (was `htmlentitles(stripTags(title))`), and `src` is `escapeAttr(urlThumb)` (was unescaped). **Security.** | `eb7f706b` | yes | "an alt that would close the attribute stays its text", "a src with quotes stays the src", "the caption's markup is text", "the thumbnail's alt is the caption's text, in both sinks" |
+| P4 | `setHtmlThumb`: the image effect's overlay `<img>` | The same for the copy that `tile_enable_image_effect` adds. Upstream put the raw title in `alt`. wlxjury doesn't turn the effect on (gallery-init.js), but the sink is fixed anyway. **Security.** | `eb7f706b` | yes | "the image effect's overlay copy too", "the thumbnail's alt is the caption's text, in both sinks" |
 | P5 | `ismouseover` (minified, after `UGFunctions`) | `.on("load", e)` in place of `.load(e)`. jQuery 3 removed the event method, and `.load` is now the ajax method, which threw "a.indexOf is not a function" on document ready on every gallery page. | `249ddc76` (B3) | yes | "runs on document ready without an error" |
 | P6 | `UGThumbsGeneral` `onThumbImageLoaded` | A thumbnail that failed to load (a file deleted or renamed on Commons) has no natural size, and its 0/0 ratio left every tile of the justified layout unplaced. This keeps the `data-width`/`data-height` size (else 4:3) and adds the class `wlx-thumb-failed` (main.css draws the grey box). | `feba8519` | yes | "is marked and keeps a size" |
 | P7 | `setHtmlThumb`: the deleted-file mark | A file deleted on Commons (`data-deleted`) gets the tile class `wlx-deleted` (a red frame) and a badge, which links to the file's Commons page (`data-commonsUrl`) in a new tab with `rel=noopener`. The badge's text and title are set with `.text()` / `.attr()`. Bootstrap 5 classes since `5fc320ba`. | `52ad411b`, `5fc320ba` | yes | "its tile is marked…", "the mark's text is text" |
@@ -129,8 +130,8 @@ could reach:
 | Sink | What reaches it | State |
 |---|---|---|
 | The lightbox and text panel's title and description, `UGTextPanel.setTextPlain` (and `UniteGalleryMain.setTextContainers`), `.html()` | The tile's `alt` and `data-description` | Safe only because the templates escaped the text once more (`gallery.scala.html` until G-3, `contestFiles.scala.html` until G-2; register N8; `ContestFilesPageSpec`; no page reaches it since G-3). Jest: "the lightbox's title (upstream, not patched)". |
-| The link icon's `href` in `setHtmlThumb` | `objItem.link`, the `href` of an `<a>` that wraps a tile's `<img>` | Unescaped and not reachable: `tile_show_link_icon` and `tile_as_link` are off, and no template wraps a tile in a link. Register N15 (Info). Escape it before turning either option on. |
-| The thumbnail wrapper's `<a href='objItem.link'>` in `UGThumbsGeneral` | The same `objItem.link` | Unescaped and not reachable: `thumb_wrapper_as_link` is off, and `tile_as_link` (which turns it on) is off too. Part of N15. Jest asserts that gallery-init.js leaves all three options at their defaults, which are off. |
+| The link icon's `href` in `setHtmlThumb` | `objItem.link`, the `href` of an `<a>` that wraps a tile's `<img>` | Unescaped and not reachable: `tile_show_link_icon` and `tile_as_link` are off, and no template wraps a tile in a link. Register N15 (Info). Escape it before turning either option on. Jest: "a tile whose `<img>` is in a link … shows no link and opens the file's large view" (no `.ug-icon-link` on the tile). |
+| The thumbnail wrapper's `<a href='objItem.link'>` in `UGThumbsGeneral` | The same `objItem.link` | Unescaped and not reachable: `thumb_wrapper_as_link` is off, and `tile_as_link` (which turns it on) is off too. Part of N15. Jest asserts that gallery-init.js leaves all three options at their defaults, that the gallery's defaults are off (read from `UGTileDesign` and `UGThumbsGeneral`), and that a tile whose `<img>` is in a link shows the link nowhere and opens the large view. |
 | The video players' HTML and urls (YouTube, Vimeo, HTML5, SoundCloud, Wistia) | `data-videoid` and the other video fields | Not reachable: an item is a video only by `data-type`, and no template sets it. |
 | The gallery's error box, `innerHTML` | The message of an error thrown while starting the gallery, e.g. P10's theme name | The name is the constant `tiles` from gallery-init.js. |
 | `placeImageInsideParent` | The lightbox slide's url | Escaped now (P13, N14). |
@@ -145,8 +146,9 @@ them out, so two fakes stand in: an image's natural size comes from a table keye
 the tiles, the lightbox and their events run unchanged. `tile-votes.js` is replaced by a
 recording stub, since its own tests cover it. The options come from gallery-init.js's
 `options(el)`, built from `#gallery`'s `data-jury`, `data-binary` and `data-stars`, so the
-tests run what the pages run. The test file has 28 tests. The older
-`unitegallery-alt.test.js` checks the two thumbnail sinks.
+tests run what the pages run. The test file has 45 tests (2026-12-30), the two thumbnail sinks'
+`alt` among them, which the older `unitegallery-alt.test.js` checked by the source's text until
+then.
 
 **What the image fake leaves out.** A thumbnail that hasn't loaded yet when the gallery checks
 it (`checkImagesLoaded`, natural width 0) is loaded again through a proxy `<img>`, and the

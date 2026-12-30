@@ -280,8 +280,8 @@ jQuery's `.append`, `.prepend`, `.before`, `.after` or `jQuery("<…")`, so it w
 data inserted through them in any script. The spec isn't changed yet.
 
 **Guards.** `security.output.RawHtmlSinksSpec` (G5), `views.texts.WikiLinksSpec`,
-`views.gallery.BinaryTileViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-alt.test.js` and
-`unitegallery-patches.test.js` (hostile titles, urls and marks through the running gallery).
+`views.gallery.BinaryTileViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-patches.test.js`
+(hostile titles, urls and marks through the running gallery).
 
 **Exceptions** (`RawHtmlSinksSpec.Allowed`, each with what it inserts): `bs/FieldView`,
 `JsTexts`, `WikiLinks`, `contestFiles`, `large/contestFile`,
