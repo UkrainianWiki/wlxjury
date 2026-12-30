@@ -1621,7 +1621,8 @@ the `screen` and `all` media and lays nothing out; otherwise a browser test, `em
 forced colours and print (`round-frame.spec.js`), a box's size for layout (`voting.spec.js`'s
 J-25).
 
-**4.2 A guard must not pass vacuously** (enforced). Each guard needs a self-test that its
+**4.2 A guard must not pass vacuously** (enforced in the guards §11 names; `SeriesReachGuardSpec`
+in part, §12 T8). Each guard needs a self-test that its
 scan finds the thing it guards: a known good match in the real sources, and a bad example it
 flags. An allowlist guard finds a hit in every file it lists, so an entry the scan no longer sees
 fails, and plants a sample of each form its pattern names, each of which must be flagged. A check
@@ -2594,7 +2595,7 @@ accumulate until `target/browser-test/` is deleted.
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; no spec in §12 asserts it now |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`, and in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec`, `CategoryOwnershipGuardSpec`, `RoundArgIdsSpec`, `JurorVoteWritesSpec` (a hit in every listed file, a planted sample of each form flagged); `StructuralWritesSpec` checks its list for stale entries | enforced in the guards named; a new guard by review (the checklist's line) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`, and in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec`, `CategoryOwnershipGuardSpec`, `RoundArgIdsSpec`, `StructuralWritesSpec` (a hit in every listed file, a planted sample of each form flagged); `JurorVoteWritesSpec` (its list is empty: the scan sees the voting pages' gated calls, each ungated form planted) | enforced in the guards named; `SeriesReachGuardSpec` in part (§12, T8); a new guard by review (the checklist's line) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
@@ -2625,6 +2626,13 @@ Ids continue the dependencies doc's T1–T4.
   (`RoundCountsVoteSpec`, `RoundRatingChangeSpec`), production's 3 s waited out once
   (`VotePauseLockSpec`); `SourcePreviewSpec`'s fill-signal examples set their timestamps back by SQL
   instead of sleeping.
+- **T8 (4.2):** `SeriesReachGuardSpec` has no full self-test yet. Its exact counts (`=== Map(…)`) can't
+  pass on an empty scan, but three checks can: "be read only by Secured and JurorContests" and
+  "seriesAccountContests … be read only by the account rules" (`keySet -- Set(…) must beEmpty`, with no
+  check that each listed file is still a hit), and the `sa.revoked_at IS NULL` check of "count exactly
+  as a revoked one". "be found when read" plants three of the five accessors, and it calls the
+  pattern itself, not the scan. Fix: as `StructuralWritesSpec`, the scan a function of its sources,
+  a hit in every listed file and a planted sample of each form.
 - **fixed-ids (1.9a):** the compiler refuses the fixed-id paths since the explicit-sessions plan's
   `db-assigned-ids` guard (`createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` and
   `phaseContest(plain = true)` removed, `insertContest` without an id, `AuthzCast`'s `tag` required);

@@ -155,7 +155,8 @@ class CategoryOwnershipGuardSpec extends Specification {
     "be flagged when inserted in each form, and not in another table (it is not vacuous)" in {
       val inserts = planted("sql\"INSERT IGNORE INTO category (title) VALUES ($title)\"",
         "sql\"insert into category (title) values ($title)\"")
-      // the mapper's name put in, so that SessionDefaultsSpec's scan of test/ doesn't read the samples as calls
+      // the mapper's name put in, so that SessionDefaultsSpec's scan of test/ doesn't read the createWithAttributes
+      // sample as a call of an inherited writer
       val dao = "CategoryJdbc"
       val creates = planted(s"$dao.create(title)", s"$dao . create(title)", s"$dao.createWithAttributes(t -> title)")
       (counts(inserts, InsertCategory).keySet === paths(inserts)) and

@@ -326,6 +326,10 @@ class RoundArgIdsSpec extends Specification {
       (titlesOf("""def t = JobTitle.Plain("job.title.import", Seq(p.source))""").map(_._2) === Seq("Plain")) and
         (titlesOf("""def t(job: Job) = JobTitle.OfRound("job.title.round.distribute", job.subjectId)""").map(_._2) ===
           Seq("OfRound")) and
+        // built in a case's body: only the pattern's own `case JobTitle.…(` is a title taken apart
+        (titlesOf(
+          """def t(p: Option[String]) = p match { case Some(p) => JobTitle.Plain("job.title.import", Seq(p)) }""")
+          .map(_._2) === Seq("Plain")) and
         (titlesOf(
           """def k(t: JobTitle) = t match { case JobTitle.Plain(key, _) => key; case JobTitle.OfRound(key, _, _) => key }""") must beEmpty)
     }
