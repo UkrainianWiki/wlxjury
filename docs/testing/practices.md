@@ -1588,11 +1588,15 @@ J-25).
 
 **4.2 A guard must not pass vacuously** (partly enforced). Each guard needs a self-test that its
 scan finds the thing it guards: a known good match in the real sources, and a bad example it
-flags. Several guards don't have one yet (§12, T8). *Examples:*
-`RouteAuthSpec` "be classified by the scan as built (it is not vacuous)", `LogHygieneSpec` "be found
-by the scan", `VoteRowLockSpec` (sees `VoteJdbc.rateIn`'s lock by id), `TestConfigAnonymousSpec`
-(`env -u NAME` allowed, `-u NAME=x` flagged). *Why:* a scan whose pattern no longer matches
-anything (a renamed method, a moved file) passes forever.
+flags. Several guards don't have one yet (§12, T8). An allowlist guard finds a hit in every file
+it lists, so an entry the scan no longer sees fails, and plants a sample of each form its pattern
+names, each of which must be flagged.
+*Examples:* `RouteAuthSpec` "be classified by the scan as built (it is not vacuous)",
+`LogHygieneSpec` "be found by the scan", `VoteRowLockSpec` (sees `VoteJdbc.rateIn`'s lock by id),
+`TestConfigAnonymousSpec` (`env -u NAME` allowed, `-u NAME=x` flagged), `RawHtmlSinksSpec` (a sink
+in every reviewed file; each Twirl and DOM form flagged, a vendored file and `Accepts.Html()` not).
+*Why:* a scan whose pattern no longer matches anything (a renamed method, a moved file) passes
+forever.
 
 **4.3 Parity specs for rewritten reads.** A rewritten query passes the old one's spec on the same
 data, checked against the old code once, over juror and organizer, binary and rated, with and
@@ -2530,7 +2534,7 @@ accumulate until `target/browser-test/` is deleted.
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (series-grant-text, restore-script-text) |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`, and in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (a hit in every listed file, a planted sample of each form flagged); `StructuralWritesSpec` checks its list for stale entries | partly enforced: not yet in `CategoryOwnershipGuardSpec`, partly in `RoundArgIdsSpec` and `JurorVoteWritesSpec` (§12, T8); a new guard by review (the checklist's line) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
@@ -2568,8 +2572,13 @@ Ids continue the dependencies doc's T1–T4.
   would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
   a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
   timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
-- **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
-  self-test that their scan still matches anything.
+- **T8 (4.2):** guards without a full self-test. `CategoryOwnershipGuardSpec`: "be found or
+  added only by a contest's own title" checks `forall(found)`, which passes on an empty `found`,
+  and its `counts(...) must beEmpty` checks pass the same way on a pattern that matches nothing.
+  `RoundArgIdsSpec` and `JurorVoteWritesSpec` are partly covered: `JurorVoteWritesSpec` plants
+  the ways around the gated writers but doesn't check that each listed file is still a hit. Fix:
+  a hit in every listed file and a planted sample of each form, as `RawHtmlSinksSpec`,
+  `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have.
 - **fixed-ids (1.9a):** the compiler refuses the fixed-id paths since the explicit-sessions plan's
   `db-assigned-ids` guard (`createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` and
   `phaseContest(plain = true)` removed, `insertContest` without an id, `AuthzCast`'s `tag` required);
