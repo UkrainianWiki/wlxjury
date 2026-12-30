@@ -9,7 +9,7 @@ import play.api.mvc._
 import play.api.test._
 import play.api.{Application, Configuration}
 import services.oauth._
-import testkit.{AccountTestSupport, AppDbSpec, Unique}
+import testkit.{AccountTestSupport, AppDbSpecBase, Unique}
 
 import java.net.URI
 import scala.concurrent.Future
@@ -18,7 +18,7 @@ import scala.concurrent.Future
   * specs of [[OAuthController]]'s flows: no call leaves the JVM (the real ones are tested against a local fake,
   * ProvidersSpec).
   */
-trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpec =>
+trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpecBase =>
 
   // the sign-ins' subjects ((provider, subject) is user_identity's key) and the wiki accounts of the example's own
   // (testing practices §1.9a): other examples' identities and accounts stay (§2.1a)
@@ -81,11 +81,11 @@ trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpec =>
   /** Leaves for the provider and comes back with `query`; the callback's result. */
   protected def signIn(provider: String, query: Map[String, String] => String, session: Session = Session(),
       returnTo: Option[String] = None)(implicit app: Application): Future[Result] = {
-    val started = controller.login(provider, returnTo)(get(s"/oauth/$provider/login", session = session))
+    val started = call(controller.login(provider, returnTo), get(s"/oauth/$provider/login", session = session))
     status(started) === SEE_OTHER
     val flowSession = Session(session.data ++ sessionOf(started).data)
     val callback = s"/oauth/$provider/callback?${query(flowSession.data)}"
-    controller.callback(provider)(get(callback, session = flowSession))
+    call(controller.callback(provider), get(callback, session = flowSession))
   }
 
   protected def sessionOf(result: Future[Result]): Session = session(result)
