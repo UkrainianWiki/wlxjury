@@ -8,11 +8,12 @@ import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.matcher.MatchResult
-import play.api.Application
 import play.api.mvc.{ControllerComponents, Result, Session}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import play.api.{Application, Configuration}
 import services.AccountTokenService
+import services.oauth.OAuthSettings
 import testkit.Fixtures.verifiedRoot
 import testkit.{AppDbSpec, RecordingMail, TestData, Unique}
 
@@ -29,9 +30,11 @@ class LinkPageProvidersSpec extends AppDbSpec with FakeOAuth {
   private val ReplacesPassword =
     "Signing in with Google or Wikimedia here removes this account's password and signs out its other sessions."
 
-  private def login(implicit app: Application): LoginController =
+  private def login(implicit app: Application): LoginController = loginWith(settings)
+
+  private def loginWith(offered: OAuthSettings)(implicit app: Application): LoginController =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, offered, tx = PoolTxRunner)
 
   /** An account and a mailed link of it, an invitation into the contest if one is given. */
   private def withLink(contest: Option[ContestJury] = None, password: Option[String] = None): (User, String) = {
@@ -93,7 +96,7 @@ class LinkPageProvidersSpec extends AppDbSpec with FakeOAuth {
       (await(result).newSession must beNone)
   }
 
-  "a link's page [J-04]" should {
+  "a link's page [J-01, J-04]" should {
     "offer Google and Wikimedia above the password form" in testDbApp { implicit app =>
       val (user, token) = withLink(Some(newContest()))
 
@@ -158,6 +161,38 @@ class LinkPageProvidersSpec extends AppDbSpec with FakeOAuth {
       parsed(post(invitation, "one-password", "another-password", Session())).text must contain(line)
       parsed(open(reset)).text must not(contain("This link is for the jury of"))
     }
+
+    "write the contest's name as text, whatever characters it has" in testDbApp { implicit app =>
+      val contest = TestData.createContest("A & <b>B</b>")
+      val (_, token) = withLink(Some(contest))
+
+      val result = open(token)
+
+      status(result) === OK
+      contentAsString(result) must contain("This link is for the jury of A &amp; &lt;b&gt;B&lt;/b&gt; ")
+      val page = parsed(result)
+      page.text must contain(s"This link is for the jury of ${contest.fullName}.")
+      page.select("p b").size === 0
+    }
+
+    "offer Google alone where only Google is set up, to an account without an email: its wiki account is its login" in
+      testDbApp { implicit app =>
+        val onlyGoogle = new OAuthSettings(Configuration.from(Map(
+          "oauth.google.clientId" -> "google-client",
+          "oauth.google.clientSecret" -> "google-secret",
+          "oauth.google.hosts" -> Seq(Host))))
+        val name = wiki("Ivy")
+        val user = TestData.createAccount(User(Unique.name("Ivy"), "", password = None, wikiAccount = Some(name)))
+        val (_, token) = TestData.createLink(user.getId, AccountTokenJdbc.Invitation, "", newContest().id, Some("jury"),
+          Some(verifiedRoot().getId), shared = true)
+
+        val result = call(loginWith(onlyGoogle).invitation(token), get(s"/invitation/$token").withCSRFToken)
+
+        status(result) === OK
+        val page = parsed(result)
+        buttons(page).keySet === Set("Sign in with Google")
+        page.text must contain(s"Choose a password to sign in to WLX Jury. Your wiki account, $name, is your login.")
+      }
 
     "say nothing of a refused link, and offer nothing for it" in testDbApp { implicit app =>
       val (_, used) = withLink(Some(newContest()))

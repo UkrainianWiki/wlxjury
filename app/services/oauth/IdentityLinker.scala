@@ -162,7 +162,10 @@ object IdentityLinker {
     * signs in to, as [[resolve]] decides: by a linked Wikimedia identity of that name, or, for an account nobody has
     * ever held ([[User.unclaimed]]), by the name alone. Not one that has, or had, other identities only, one linked
     * to a Wikimedia account of another name, nor one whose wiki account is verified though no identity is left. In one
-    * query at most. What the users page and the edit page tell of the account.
+    * query at most. What the users page and the edit page tell of the account. A wiki name that more than one account
+    * has isn't covered: a first sign-in by it offers the choice of an account ([[LinkError.Choose]]) or is refused, and
+    * a linked identity's sign-in is refused as [[LinkError.Ambiguous]], as the name is no login of one account
+    * ([[controllers.OAuthController.loginName]]).
     */
   def signInWithWikimedia(accounts: Seq[User])(implicit session: DBSession): Set[Long] = {
     val asked = accounts.filter(u => u.emailLo.isEmpty && !u.hasUsablePassword && u.wikiAccount.exists(_.trim.nonEmpty))

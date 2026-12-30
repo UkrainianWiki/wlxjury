@@ -2,13 +2,17 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.User
-import db.scalikejdbc.{AccountTokenJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PoolTxRunner, UserIdentity, UserIdentityJdbc}
+import modules.SignInExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
+import play.api.Configuration
+import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.AccountTokenService
 import services.PasswordHasher
+import services.oauth.OAuthSettings
 import testkit.{AppDbSpec, SerialGroup, TestData, Unique}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -76,6 +80,44 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
         }
         stored(invitee.getId) must beNone
         AccountTokenService.check(token, AccountTokenJdbc.SetsPassword) must beRight
+      }
+    }
+
+    "a link's page say so without Google and Wikimedia, which its page offers otherwise" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val host = "jury.example.org"
+        val offering = new LoginController(userService, app.injector.instanceOf[ControllerComponents],
+          app.injector.instanceOf[SignInExecutionContext],
+          oauthSettings = new OAuthSettings(Configuration.from(Map(
+            "oauth.google.clientId" -> "google-client",
+            "oauth.google.clientSecret" -> "google-secret",
+            "oauth.google.hosts" -> Seq(host)))),
+          tx = PoolTxRunner)
+        val invitee = TestData.createAccount(User("Late", Unique.email("late")))
+        val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email)
+        val request = FakeRequest(POST, "/invitation").withHeaders(HOST -> host).withFormUrlEncodedBody(
+          "token" -> token, "password" -> "late-password", "repeat.password" -> "late-password").withCSRFToken
+        contentAsString(offering.invitation(token)(
+          FakeRequest(GET, s"/invitation/$token").withHeaders(HOST -> host).withCSRFToken)) must contain(
+          "/oauth/google/accept")
+
+        def offersNone(result: Future[Result]) =
+          (status(result) === SERVICE_UNAVAILABLE) and
+            (contentAsString(result) must contain("Too many sign-ins at once")) and
+            (contentAsString(result) must contain("name=\"repeat.password\"")) and
+            (contentAsString(result) must not(contain("/oauth/"))) and
+            (await(result).newSession must beNone)
+
+        // no turn to hash the password in time
+        withEveryTurnTaken(
+          offersNone(Future.successful(offering.acceptInvitationResult(System.nanoTime() - 1)(request))))
+        // too many in flight
+        val hasher = PasswordHasher.default
+        val limit = hasher.settings.maxQueued
+        (1 to limit).map(_ => hasher.admit()).forall(identity) must beTrue
+        try offersNone(call(offering.acceptInvitation(), request))
+        finally (1 to limit).foreach(_ => hasher.leave())
       }
     }
 
