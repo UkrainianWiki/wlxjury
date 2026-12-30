@@ -12,7 +12,7 @@ A new member gets an email, **Invitation to the … jury**, with a link that is 
 When the contest uses its own greeting message, the email is **Welcome to … jury** instead, with
 the greeting's text and the link (see [The greeting](#a-greeting)).
 
-The person opens the link, chooses a password on the page **Set your password**, and is signed
+The person opens the link, chooses a password on the page **Accept your invitation**, and is signed
 in. The email address is their login. The role applies once the invitation is accepted. See
 [Accepting your invitation](signing-in.md#j-invitation).
 
