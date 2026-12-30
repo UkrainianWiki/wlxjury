@@ -55,18 +55,28 @@ object SourceScan {
       throw new IllegalStateException(s"No Scala file in the source folder $r (-D$RootsProperty)")
     }
     val folder = root.stripPrefix(App)
-    val (apps, others) = roots.partition(r => r == App || r.endsWith("/" + App))
+    val (apps, others) = roots.partition(isApp)
     val having = apps.filter(r => Files.isDirectory(Paths.get(r + folder)))
     if (having.isEmpty) throw new IllegalStateException(s"No module has the folder $root")
+    // each source as the guards see it, with the file it is
     val inApps = having.flatMap { r =>
-      readFolder(r + folder, extensions).map(s => s.copy(path = s.path.stripPrefix(r.stripSuffix(App))))
+      readFolder(r + folder, extensions).map(s => s.copy(path = s.path.stripPrefix(r.stripSuffix(App))) -> s.path)
     }
-    val sources = if (folder.isEmpty) inApps ++ others.flatMap(readFolder(_, extensions)) else inApps
-    val twice = sources.groupBy(_.path).collect { case (path, same) if same.size > 1 => path }.toSeq.sorted
+    val elsewhere = if (folder.isEmpty) others.flatMap(readFolder(_, extensions)).map(s => s -> s.path) else Nil
+    val sources = inApps ++ elsewhere
+    val twice = sources.groupBy(_._1.path).values.filter(_.size > 1).map(_.map(_._2).mkString(" and ")).toSeq.sorted
     if (twice.nonEmpty)
-      throw new IllegalStateException(s"The same path in two modules: ${twice.mkString(", ")}")
-    sources.sortBy(_.path)
+      throw new IllegalStateException(s"The same path in two modules: ${twice.mkString("; ")}")
+    sources.map(_._1).sortBy(_.path)
   }
+
+  private def isApp(root: String): Boolean = root == App || root.endsWith("/" + App)
+
+  /** Folders outside a module's `app`: a read of `app/controllers` or `app/views` leaves them out, so only `flow`,
+    * which has neither, may be one.
+    */
+  private[security] def outsideApp(roots: Seq[String]): Seq[String] =
+    roots.filterNot(r => isApp(r) || r == "flow/src/main/scala")
 
   private def readFolder(folder: String, extensions: Seq[String]): Seq[Source] = {
     val walk = Files.walk(Paths.get(folder))

@@ -670,7 +670,10 @@ Test / javaOptions += "-Djna.nosys=true"
 // sources (test/security/SourceScan.scala): a new module is scanned because the application depends on it.
 Test / javaOptions += {
   val base = (LocalRootProject / baseDirectory).value
-  val folders = (Compile / scalaSource).all(ScopeFilter(inDependencies(ThisProject), inConfigurations(Compile))).value
+  // each existing one: a src/main/java or scala-2.13 beside the first would be listed too, and refused by
+  // SourceScanSpec until the guards read it
+  val folders = (Compile / unmanagedSourceDirectories)
+    .all(ScopeFilter(inDependencies(ThisProject), inConfigurations(Compile))).value.flatten.filter(_.isDirectory)
   val roots = folders.map(f => IO.relativize(base, f).getOrElse(sys.error(s"$f is outside $base")).replace('\\', '/'))
   s"-Dwlxjury.source-roots=${roots.distinct.sorted.mkString(",")}"
 }

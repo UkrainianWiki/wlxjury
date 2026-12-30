@@ -52,15 +52,24 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
       }
     }
 
-    "be refused for the same app/ path in two modules, naming it" in {
+    "be refused for the same app/ path in two modules, naming both files" in {
       val same = rootsWith("app" -> Seq("a/A.scala"), "core/app" -> Seq("a/A.scala"))
-      readIn(same, "app", Seq(".scala")) must throwAn[IllegalStateException](message = "app/a/A.scala")
+      readIn(same, "app", Seq(".scala")) must throwAn[IllegalStateException].like {
+        case e => forall(same)(r => e.getMessage must contain(r + "/a/A.scala"))
+      }
     }
 
     "be refused without the build's list" in {
       forall(Seq(None, Some(""), Some(" "))) { property =>
         rootsOf(property) must throwAn[IllegalStateException](message = "wlxjury.source-roots")
       }
+    }
+
+    "be in each module's app folder, or a read of app/controllers or app/views would leave the module out" in {
+      (outsideApp(Seq("app", "core/app", "flow/src/main/scala")) must beEmpty) and
+        (outsideApp(Seq("web/src/main/scala", "myapp", "core/app-2.13")) ===
+          Seq("web/src/main/scala", "myapp", "core/app-2.13")) and
+        (outsideApp(roots) must beEmpty)
     }
 
     "include the application's and flow's folders in this build" in {

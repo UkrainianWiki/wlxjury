@@ -331,7 +331,9 @@ named in a spec. A new module keeps its sources in `<module>/app/`, whose files 
 `flow/src/main/scala/…`. A missing list, a listed folder without a Scala file and one `app/` path in
 two modules are errors. `files` blanks the comments, `read` keeps the text as it is. *Why:* a guard
 that walks `app/` itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
-which also refuses a walk of `app/` in another spec.
+which also refuses a module's folder that isn't its `app`, and a walk of `app/` in another spec of
+`test/`. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
+module can't use a helper of the application's tests.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
