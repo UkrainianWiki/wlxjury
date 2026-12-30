@@ -314,7 +314,7 @@ the kind of rule its specs check:
 | `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach |
 | `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
-| `security` | no spec: the helpers that guards and other specs share, `SourceScan` (a scan of the sources) and `ProductionFilters` (an app with the release's filters and policy) |
+| `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
 
 A spec opens with chained clauses, `package security` and then `package access`, so `SourceScan` and
 `ProductionFilters` stay in scope without imports; other specs keep naming them
@@ -322,6 +322,18 @@ A spec opens with chained clauses, `package security` and then `package access`,
 `SecurityHeadersSpec` start the test app (Docker), the others scan the sources. A new guard goes in
 the row that names its rule (secure-coding §21 lists them). *Why:* a guard is found beside the
 guards of the same kind of rule, and 17 files in one package are not read at a glance.
+
+**1.8d A spec that reads the application's sources reads them through `SourceScan`.** `"app"` there is
+the sources of every module: `build.sbt` gives the test JVMs the source folders of the application and
+of each project it depends on (`-Dwlxjury.source-roots`), so a new module is scanned without being
+named in a spec. A new module keeps its sources in `<module>/app/`, whose files the guards see as
+`app/…`, so an allowlist stays right when a file moves between modules; `flow`'s are seen as
+`flow/src/main/scala/…`. A missing list, a listed folder without a Scala file and one `app/` path in
+two modules are errors. `files` blanks the comments, `read` keeps the text as it is. *Why:* a guard
+that walks `app/` itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
+which also refuses a module's folder that isn't its `app`, and a walk of `app/` in another spec of
+`test/`. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
+module can't use a helper of the application's tests.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
@@ -1052,7 +1064,14 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   claimed this way once the lease ran out (no heartbeat holds it). A follow-up a step queues stays queued (nothing
   wakes a poll): the spec runs it by its id too. `JobByIdSpec` holds its rules (another queued job left queued, a
   job of a kind without a handler left alone, a stop between steps on Cancel, a stale lease taken over and a live
-  one not), and `JobSchedulerSpec` the refusal of a started scheduler;
+  one not), and `JobSchedulerSpec` the refusal of a started scheduler. A scheduler given the contests whose jobs it
+  claims (`claimContests`, a constructor parameter production leaves unset; its poll's `JobJdbc.claimable` then reads
+  `contest_id IN` those) reads no other job: `JobSchedulerSpec`'s schedulers claim only their example's contests' jobs,
+  of kinds only its handlers have, under dedupe keys of those contests, and it is beside the group
+  (`SerialGroupSpec.Beside`, with its latch's threads; `scheduler-own-jobs`, 2026-12-30). The scan can't tell which
+  scheduler a spec starts, so in a spec that starts or polls one, a scheduler made without its contests (the
+  constructor's default) is a facility of its own, which `Beside` doesn't allow: every scheduler `JobSchedulerSpec`
+  makes names its contests (its inline ones none);
 - **the form parser's permits** (`FormFileParser.inFlight`, a semaphore of the app's singleton): on the shared app
   another spec's large upload holds one while it is read, and a permit a spec takes is the others' too. The examples
   that take or count them are on an app of their own (`RoundListCsvOwnAppSpec`). The scan sees this parser's
@@ -1081,8 +1100,7 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `RegionCountCache`'s clock: another spec's example start empties the cache between two of their reads, a hit then
   a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `ExamplesAtOnceRunSpec`, whose two examples
   meet at a barrier: they need two of specs2's threads at once, which other specs' examples in flight could hold
-  past its 10 s wait. (`JobFollowUpSpec`, whose follow-ups read
-  every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
+  past its 10 s wait. Whole-table assertions that can be scoped to the example's own rows are
   scoped instead (§2.1a; a search that reads every account searches for a word of the example's own, in its
   accounts' names: `AccountSearchSpec`; a page that lists every account reads the example's own names among them, and
   counts by its menus on a contest type of the example's own, which only its accounts have: `UsersFilterSpec`; a
@@ -1580,11 +1598,15 @@ J-25).
 
 **4.2 A guard must not pass vacuously** (partly enforced). Each guard needs a self-test that its
 scan finds the thing it guards: a known good match in the real sources, and a bad example it
-flags. Several guards don't have one yet (§12, T8). *Examples:*
-`RouteAuthSpec` "be classified by the scan as built (it is not vacuous)", `LogHygieneSpec` "be found
-by the scan", `VoteRowLockSpec` (sees `VoteJdbc.rateIn`'s lock by id), `TestConfigAnonymousSpec`
-(`env -u NAME` allowed, `-u NAME=x` flagged). *Why:* a scan whose pattern no longer matches
-anything (a renamed method, a moved file) passes forever.
+flags. Several guards don't have one yet (§12, T8). An allowlist guard finds a hit in every file
+it lists, so an entry the scan no longer sees fails, and plants a sample of each form its pattern
+names, each of which must be flagged.
+*Examples:* `RouteAuthSpec` "be classified by the scan as built (it is not vacuous)",
+`LogHygieneSpec` "be found by the scan", `VoteRowLockSpec` (sees `VoteJdbc.rateIn`'s lock by id),
+`TestConfigAnonymousSpec` (`env -u NAME` allowed, `-u NAME=x` flagged), `RawHtmlSinksSpec` (a sink
+in every reviewed file; each Twirl and DOM form flagged, a vendored file and `Accepts.Html()` not).
+*Why:* a scan whose pattern no longer matches anything (a renamed method, a moved file) passes
+forever.
 
 **4.3 Parity specs for rewritten reads.** A rewritten query passes the old one's spec on the same
 data, checked against the old code once, over juror and organizer, binary and rated, with and
@@ -1859,7 +1881,10 @@ could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s
 the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
 lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
 doesn't test it, and waited out once where it does; two requests that each wait it out go at once
-(`RoundCountsVoteSpec`). A sleep in a test handler stands for work, never for a wait.
+(`RoundCountsVoteSpec`). The job lease is set back by SQL where the example tests it too (`JobSchedulerSpec`): once
+the scheduler has let the job go (`heldJobs`), so that the next poll's claim is the event, and a lease left alone
+(a dropped job's, not renewed) is read after a heartbeat seen on a job the scheduler holds with no step running.
+A sleep in a test handler stands for work, never for a wait.
 *Why:* the fixed waits were about 29 s of a run in one fork (plan
 [2026-11-30](../plans/2026-11-30-test-framework-evaluation.md) §12), and a sleep long enough for a
 slow runner proves nothing a condition doesn't.
@@ -2346,15 +2371,23 @@ against both, and a new text comes from a CI log. Which engine catches a dropped
 file's vote, so the three engines can run at once against one server and a rerun votes again.
 The jurors per engine: [browser-tests.md](browser-tests.md#jurors-and-fixture-data). A page that
 reloads itself when a background job ends (`job-status.js`: the Rounds page, a round's review and
-jurors pages) changes under a test while a spec in another worker runs a job in its contest:
-`review.spec.js`, `round-form-back.spec.js` and `round-menu.spec.js` add rounds to the fixture
-contest, whose fill and distribution are jobs. A test that works on such a page after its load
-(opens menus, measures, scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
-contest's Rounds page, as root (it lost the fixture contest's page to such a reload). One that must read the fixture
-contest's page calls `holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the
-server's answer with an ended job still running, so the page stays as loaded (`round-layout.spec.js`'s 320 px test
-lost its `page.evaluate` to such a reload, "Execution context was destroyed"; `rounds-filter.spec.js`,
-`organizer.spec.js`, `pages.spec.js` hold them too). A held answer asks for the next poll in a minute, so a held page
+jurors pages) changes under a test while a spec in another worker runs a job in its contest. So the specs that set
+rounds up, whose fills, distributions and source changes are jobs (`review`, `round-form-back`, `round-menu`'s admin
+tests, `source-apply`, `rating`, `criteria-form` and `cut-picker`), do so in a contest of their own, the **round setup
+contest** (`UiShotsServer`'s `roundSetup`, `fixture.roundSetup`: the fixture's files of two monuments; a rated round
+of every file, scored by its two jurors, a previous round for a cut and the round a new one leaves out; those two
+jurors, whom the specs give their rounds to and no spec signs in as; a rater per engine, who signs in to vote; its own
+organizer, and its own admin, the role `roundSetupAdmin`; not in the guides' screenshot mode, where these specs skip),
+never in the fixture's contest. A new spec that saves a round, gives one out or applies a change of its files does so
+there too. The fixture contest's Rounds page and its rounds' pages then change only under a test of their own, and a
+test that works on them after their load (opens menus, measures, scans: `pages.spec.js`'s tour,
+`rounds-filter.spec.js`, `organizer.spec.js`, `round-layout.spec.js`'s 320 px test, which lost its `page.evaluate` to
+such a reload, "Execution context was destroyed", while the specs set rounds up there) reads them as they are, and
+`round-frame.spec.js` reads each tab's bar of rounds once. `phone-menus.spec.js` takes the round icons contest's
+Rounds page, as root, which no spec writes to. A test that must work on the round setup contest's Rounds page after
+its load (`review.spec.js`'s A-28, which opens a row's menu, and its step 3 check, which measures a cell) calls
+`holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the server's answer with an
+ended job still running, so the page stays as loaded. A held answer asks for the next poll in a minute, so a held page
 polls once after its load, and a test waits for that poll before it leaves the page (`heldPollsIn`): WebKit reports a
 fetch the page drops by leaving it as "Fetch API cannot load … due to access control checks", a console error that
 Playwright's WebKit driver raises as a page error (`rounds-filter.spec.js`'s Rounds pages, CI, 2026-12-19). Never in a
@@ -2370,11 +2403,10 @@ no job (a juror's gallery, the statistics), or one without script (`criteria-for
 navigates nowhere by itself: a reload loop there is safe. A request a page makes after its load is the same: the
 statistics page asks for its links' counts (`roundstat-counts.js`), and a test waits for them before it opens
 another page (`statCountsIn` in `lib/actions.js`, also at the end of `signIn`, where an organizer lands on the
-statistics). What still
-opens the fixture contest's Rounds page without either: §12, T9. The fixture contest's bar of rounds grows with the rounds other specs
-add, so its round pages' header sits lower the longer a server has run: a test that reads something below the header
-in the window (`round-frame.spec.js`'s help tooltip, which ran out of a 700 px window and read as covered) first gives
-it room. Where a page lands after its load is read once (`wholeInWindow` in `gallery-back.spec.js`), not with
+statistics). A contest's bar
+of rounds grows with its rounds (the round setup contest's with every run), so its round pages' header sits lower: a
+test that reads something below the header in the window (`round-frame.spec.js`'s help tooltip, which ran out of a
+700 px window and read as covered while other specs added rounds to the fixture contest) first gives it room. Where a page lands after its load is read once (`wholeInWindow` in `gallery-back.spec.js`), not with
 `toBeInViewport`, which retries and so passes a scroll that arrives late or misses why one stopped short
 (`file-anchor.js`'s scroll inherited the root's smooth `scroll-behavior`, WebKit, CI, 2026-12-19).
 
@@ -2513,6 +2545,7 @@ accumulate until `target/browser-test/` is deleted.
 |---|---|---|
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
+| 1.8d the sources read through `SourceScan`, from the build's list of modules | `security.SourceScanSpec` | enforced |
 | 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
 | 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds the specs with what the scan can't see) | enforced |
 | 2.7 a spec of the serial group runs alone in its JVM with specs in flight | `testkit.SpecGateSpec` (the gate's rules; probe specs through specs2's runner and the gated framework, at once) | enforced |
@@ -2523,7 +2556,7 @@ accumulate until `target/browser-test/` is deleted.
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
 | 4.1a no assertion on the text of code | review (the checklist's line) | review; no spec in §12 asserts it now |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`, and in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (a hit in every listed file, a planted sample of each form flagged); `StructuralWritesSpec` checks its list for stale entries | partly enforced: not yet in `CategoryOwnershipGuardSpec`, partly in `RoundArgIdsSpec` and `JurorVoteWritesSpec` (§12, T8); a new guard by review (the checklist's line) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
@@ -2548,32 +2581,25 @@ accumulate until `target/browser-test/` is deleted.
 
 Ids continue the dependencies doc's T1–T4.
 
-- **T7 (7.2, 7.2a):** fixed waits on the database's clock: `JobSchedulerSpec`'s examples with a
-  1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims);
+- **T7 (7.2, 7.2a):** fixed waits on the database's clock:
   `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
   (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
   would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
   a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
   timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
-- **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
-  self-test that their scan still matches anything.
-- **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
-  round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
-  worker can reload or change (their rounds are listed there). The reload is held
-  (`holdJobPolls`) in `pages.spec.js`'s tour, `rounds-filter.spec.js`'s "no item of 0" and heading tests,
-  `organizer.spec.js`'s rounds list and phone-width test and `round-layout.spec.js`'s 320 px test; their rounds
-  still change, as `pages.spec.js`'s "rounds" axe scan once failed on a review round's link. `review.spec.js`'s A-28
-  test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
-  the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
-  jurors, an admin), or point these at one no spec writes to.
+- **T8 (4.2):** guards without a full self-test. `CategoryOwnershipGuardSpec`: "be found or
+  added only by a contest's own title" checks `forall(found)`, which passes on an empty `found`,
+  and its `counts(...) must beEmpty` checks pass the same way on a pattern that matches nothing.
+  `RoundArgIdsSpec` and `JurorVoteWritesSpec` are partly covered: `JurorVoteWritesSpec` plants
+  the ways around the gated writers but doesn't check that each listed file is still a hit. Fix:
+  a hit in every listed file and a planted sample of each form, as `RawHtmlSinksSpec`,
+  `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have.
 - **fixed-ids (1.9a):** the compiler refuses the fixed-id paths since the explicit-sessions plan's
   `db-assigned-ids` guard (`createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` and
   `phaseContest(plain = true)` removed, `insertContest` without an id, `AuthzCast`'s `tag` required);
   review still checks literal emails and unique keys written to the database, "no such" ids below
   1,000,000, direct DAO calls with an id and the whole-table statements (§2.1a: scoped since
-  `cleanup-per-fork`, or the spec cleans before each example, `CleanTablesEachExample`). The job
-  scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest ids 1–3, fixed dedupe keys)
-  clean before each example, and `TimestampDefaultsMigrationSpec`'s scratch databases
-  `v86_explicit` / `v86_implicit` keep fixed values, its own: no other spec reads them
-  (`SerialGroupSpec.Beside`, §2.7). Fix: the scheduler's specs on the
-  database's ids, which takes a scheduler that polls only its example's jobs.
+  `cleanup-per-fork`, or the spec cleans before each example, `CleanTablesEachExample`).
+  `TimestampDefaultsMigrationSpec`'s scratch databases `v86_explicit` / `v86_implicit` keep fixed values, its own: no
+  other spec reads them (`SerialGroupSpec.Beside`, §2.7). (The job scheduler's specs are on the database's ids since
+  `scheduler-own-jobs`: their jobs' contests and dedupe keys are the example's own, §2.7.)

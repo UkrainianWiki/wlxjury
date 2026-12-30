@@ -28,7 +28,7 @@ class SeriesReachGuardSpec extends Specification {
   private lazy val sources = SourceScan.files("app", ".scala", ".html")
 
   private def counts(pattern: Regex): Map[String, Int] =
-    SourceScan.hits(sources, pattern).map { case (file, lines) => file.replaceFirst("^.*?(app/)", "$1") -> lines.size }
+    SourceScan.hits(sources, pattern).map { case (file, lines) => file -> lines.size }
 
   /** Each action that opts in to derived roles, by file: the count of `derived = true`. */
   private val DerivedOptIns: Map[String, (Int, String)] = Map(
@@ -232,7 +232,7 @@ class SeriesReachGuardSpec extends Specification {
     "count exactly as a revoked one for access: every query reading grants elsewhere takes a shared condition" in {
       val sql = counts("""(?i)(?:from|join)\s+series_admin\b""".r).keySet
       val others = SourceScan.files("app", ".scala").filter(f =>
-        sql(f.path.replaceFirst("^.*?(app/)", "$1")) &&
+        sql(f.path) &&
           !f.path.endsWith("SeriesAdminJdbc.scala"))
       (sql === Set("app/db/scalikejdbc/SeriesAdminJdbc.scala", "app/db/scalikejdbc/CoiMembers.scala",
         "app/db/scalikejdbc/AccountJoinRequestJdbc.scala")) and

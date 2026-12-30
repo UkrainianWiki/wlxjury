@@ -97,6 +97,19 @@ class SerialGroupSpec extends Specification {
         (left(classOf[SerialGroupProbes.ServedApp], listed = true) === Set(Facility.OwnApp.label))
     }
 
+    "let a listed spec's scheduler beside it only when every scheduler it makes names its contests: a probe each way" in {
+      def found(probe: Class[_]) = scan.facilitiesFrom(probe.getName.replace('.', '/'))
+      def left(probe: Class[_]) = {
+        val name = probe.getName
+        val beside = Map(name -> ((Set(Facility.Scheduler.label), "its scheduler claims only its contests' jobs")))
+        unlisted(name, found(probe), Map.empty, beside).keySet
+      }
+      (left(classOf[SerialGroupProbes.StartsScopedScheduler]) must beEmpty) and
+        (left(classOf[SerialGroupProbes.StartsUnscopedScheduler]) === Set(Facility.UnscopedScheduler.label)) and
+        // made and never started: it reads no job
+        (found(classOf[SerialGroupProbes.MakesUnscopedScheduler]) must beEmpty)
+    }
+
     "give each marked spec its reason in one line, a string literal" in {
       val bad = specs.filter(scan.marked).flatMap(s => scan.reasonProblem(s).map(p => s"$s: $p"))
       bad.sorted must beEmpty
@@ -309,6 +322,16 @@ object SerialGroupSpec {
         "is and its stop the shared pool, its binding the app's alone; its contest, round, accounts (Unique emails) " +
         "and files (Unique page ids) are its own"
     ),
+    // scheduler-own-jobs (2026-12-30): a scheduler that claims only its example's contests' jobs
+    "services.jobs.JobSchedulerSpec" -> (
+      Set(Facility.Scheduler.label, Facility.Threads.label),
+      "its started and polled schedulers claim only the jobs of the example's own contests (claimContests: the " +
+        "poll's claimable reads contest_id IN those, the ids the database assigned), of kinds only its handlers " +
+        "have; their heartbeats, handbacks and claims are by those jobs' ids, and its dedupe keys name the " +
+        "example's contest. Every scheduler it makes names its contests (its background and inline helpers; an " +
+        "unscoped one is a facility the guard puts back in the group). Its latch holds a fetch of its own handler, " +
+        "no database"
+    ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),
       "its DDL and root connections are on two databases of its own (v86_*) on the fork's server, which no other spec " +
@@ -457,10 +480,21 @@ object SerialGroupSpec {
     val OwnServer = anyOf("a container or a database of its own", "org/testcontainers", "org/flywaydb")
 
     /** A job scheduler started (its threads poll the whole `job` table), or polled by hand. One made and not started
-      * only queues: the tests' apps run their jobs inline, on the caller's thread.
+      * only queues: the tests' apps run their jobs inline, on the caller's thread. One given its example's contests
+      * (`claimContests`) polls only their jobs: its spec is [[Beside]] the group with it (`JobSchedulerSpec`), as long
+      * as it makes no scheduler without them ([[UnscopedScheduler]]).
       */
     val Scheduler = refs("a job scheduler's poll of every job") {
       case Call("services/jobs/JobScheduler", "start" | "poll", _) => true
+    }
+
+    /** A job scheduler made without the contests whose jobs it claims (`claimContests` left to its default, every
+      * job's: the call of the constructor's default getter), in a spec that starts or polls a scheduler: the scan
+      * can't tell which one it starts, so a spec beside the group with [[Scheduler]] names the contests of every
+      * scheduler it makes. Without a scheduler started or polled it is no facility (dropped in `facilitiesFrom`).
+      */
+    val UnscopedScheduler = refs("a job scheduler made without its contests, beside one started or polled") {
+      case Call("services/jobs/JobScheduler$", "$lessinit$greater$default$3", _) => true
     }
 
     /** A root-wide job, over every contest's files under one global dedupe key, queued, run or read by that key: by
@@ -546,7 +580,8 @@ object SerialGroupSpec {
 
     val all: Seq[Facility] =
       Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, SharedDbOwnApp, Truncates,
-        Ddl, OwnServer, Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging,
+        Ddl, OwnServer, Scheduler, UnscopedScheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings,
+        ResetsLogging,
         ParserPermits, WholeTable)
 
     /** What a spec does only on the database: in a spec that never reaches it, DDL text is a parser's input, and
@@ -679,11 +714,13 @@ object SerialGroupSpec {
         .groupMapReduce(_._1)(_._2)((first, _) => first)
       // DDL and threads count only on the database (read only when the spec has one of them), which their hit names
       lazy val onDatabase = onDatabaseFrom(internal, reached)
-      firstHits.flatMap { case (label, (info, what)) =>
+      val all = firstHits.flatMap { case (label, (info, what)) =>
         val hit = pathOf(reach, reached, info, what)
         if (!Facility.OnDatabaseOnly.exists(_.label == label)) Some(label -> hit)
         else onDatabase.map(why => label -> s"$hit; on the database: $why")
       }
+      // a scheduler made without its contests counts only where one is started or polled
+      if (all.contains(Facility.Scheduler.label)) all else all - Facility.UnscopedScheduler.label
     }
 
     /** Whether the spec is on the database: it extends a shared base (the database's, an app's), or its code refers

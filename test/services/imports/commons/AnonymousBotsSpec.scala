@@ -5,9 +5,7 @@ package commons
 import db.scalikejdbc.SharedPlayApp
 import org.scalawiki.MwBot
 import org.specs2.mutable.Specification
-
-import java.io.File
-import scala.io.Source
+import security.SourceScan
 
 /** scalawiki's default bots (`MwBot.fromHost(host)`, as `MonumentQuery.create`,
   * `SpecialNomination.getNominationMonuments` and `CampaignList` take them) log in from the
@@ -33,19 +31,15 @@ class AnonymousBotsSpec extends Specification {
   "the app's sources" should {
 
     "create bots and monument queries only without a login" in {
-      def scalaFiles(dir: File): Seq[File] =
-        Option(dir.listFiles()).toSeq.flatten.flatMap { f =>
-          if (f.isDirectory) scalaFiles(f) else if (f.getName.endsWith(".scala")) Seq(f) else Nil
-        }
       val offending = for {
-        file <- scalaFiles(new File("app")) if file.getName != "AnonymousBots.scala"
-        (line, number) <- Source.fromFile(file, "UTF-8").getLines().toSeq.zipWithIndex
+        file <- SourceScan.read("app", ".scala") if !file.path.endsWith("/AnonymousBots.scala")
+        (line, number) <- file.text.linesIterator.toSeq.zipWithIndex
         code = line.replaceFirst("//.*$", "")
         if code.matches(".*MwBot\\.(fromHost|fromSite|create)\\(.*") ||
           // MonumentQuery.create(contest) without an explicit bot takes scalawiki's default one
           (code.contains("MonumentQuery.create(") && !code.matches(".*MonumentQuery\\.create\\([^)]*\\)\\(.*")) ||
           code.contains("ImageQuery.create(")
-      } yield s"${file.getPath}:${number + 1}: ${line.trim}"
+      } yield s"${file.path}:${number + 1}: ${line.trim}"
       offending must beEmpty
     }
   }

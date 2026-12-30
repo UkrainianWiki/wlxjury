@@ -8,7 +8,7 @@ import { signIn } from '../lib/actions.js';
 import { authFile, ROLES } from '../lib/server.js';
 
 // every role of lib/server.js has its setup below
-if (ROLES.join() !== 'juror,organizer,admin,root') throw new Error(`a setup per role: ${ROLES.join()}`);
+if (ROLES.join() !== 'juror,organizer,admin,root,roundSetupAdmin') throw new Error(`a setup per role: ${ROLES.join()}`);
 
 async function signInAs(role, page, fixture, browserName) {
   await signIn(page, fixture.accounts[role]);
@@ -21,3 +21,7 @@ setup('sign in as juror', { tag: '@J-02' }, async ({ page, fixture, browserName 
 setup('sign in as organizer', { tag: '@O-06' }, async ({ page, fixture, browserName }) => signInAs('organizer', page, fixture, browserName));
 setup('sign in as admin', { tag: '@A-18' }, async ({ page, fixture, browserName }) => signInAs('admin', page, fixture, browserName));
 setup('sign in as root', { tag: '@R-04' }, async ({ page, fixture, browserName }) => signInAs('root', page, fixture, browserName));
+setup('sign in as the round setup contest\'s admin', { tag: '@A-18' }, async ({ page, fixture, browserName }) => {
+  setup.skip(!fixture.accounts.roundSetupAdmin, 'no round setup contest in the guides\' screenshot mode');
+  await signInAs('roundSetupAdmin', page, fixture, browserName);
+});
