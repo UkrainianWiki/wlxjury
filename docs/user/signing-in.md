@@ -11,11 +11,11 @@ person's password, and root's API tokens. The parts only admins or root use are 
 You don't sign up yourself. An admin of your contest adds you, and you get an email,
 **Invitation to the … jury**, with a link.
 
-Open the link within the number of days the email says. A page, **Set your password**, asks
+Open the link within the number of days the email says. A page, **Accept your invitation**, asks
 you to choose a password. Type it in **New password** and again in **Repeat your password**, then
 press **Set password and sign in**. Your email address is your login from then on.
 
-<img src="images/juror-set-password.png" alt="The page Set your password: New password, Repeat your password and Set password and sign in" width="664">
+<img src="images/juror-set-password.png" alt="The page Accept your invitation: New password, Repeat your password and Set password and sign in" width="664">
 
 If the page says **This link cannot be used**, the link has expired or has been used
 already. Ask your contest admin to send you a new one.
