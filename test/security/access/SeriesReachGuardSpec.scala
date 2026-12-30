@@ -2,6 +2,7 @@ package security
 package access
 
 import org.specs2.mutable.Specification
+import security.SourceScan.Source
 
 import scala.util.matching.Regex
 
@@ -29,6 +30,43 @@ class SeriesReachGuardSpec extends Specification {
 
   private def counts(pattern: Regex): Map[String, Int] =
     SourceScan.hits(sources, pattern).map { case (file, lines) => file -> lines.size }
+
+  /** The files of `in` where `pattern` matches: each scan below is a function of its sources, so the planted samples
+    * go through the same function as the real sources.
+    */
+  private def readers(pattern: Regex)(in: Seq[Source]): Set[String] = SourceScan.hits(in, pattern).keySet
+
+  /** One planted file per text, its comments blanked as the real sources' are (so a comment is no hit). */
+  private def planted(texts: Seq[String], suffix: String = ".scala"): Seq[Source] =
+    texts.zipWithIndex.map { case (t, i) => Source(s"app/services/T$i$suffix", SourceScan.stripComments(t)) }
+
+  /** A read of the session's series reach: one of `User`'s five accessors after a dot (`User`'s own definitions and
+    * fields, and a named argument of `copy`, are none).
+    */
+  private val SeriesReach = """\.(seriesContests|derivedRoles|seriesGranted|inSeriesContest|derivedOptIn)\b""".r
+
+  /** The files that may read it (`User` defines it; the series controller and GraphQL's context read it through
+    * Secured's helpers).
+    */
+  private val SeriesReachReaders = Set("app/controllers/Secured.scala", "app/controllers/JurorContests.scala")
+
+  /** A read of `seriesAccountContests`: a call, a reference, an import, its definition. */
+  private val AccountContests = """\bseriesAccountContests\b""".r
+
+  /** The account rules (CA17) that may read it. */
+  private val AccountRules = Set(
+    "app/db/scalikejdbc/SeriesAdminJdbc.scala", "app/controllers/Secured.scala",
+    "app/controllers/UserController.scala",
+    "app/services/AccountSearch.scala", "app/services/ShareLinkService.scala",
+    "app/services/AccountTokenService.scala",
+    "app/services/AccountJoin.scala",
+    // whether another account's grant administers a contest whose last Admin membership changes (LastAdminGuard)
+    "app/services/LastAdminGuard.scala",
+    // whether the actor, read again under the removed account's lock, administers the contest (the remove-member plan)
+    "app/services/MembershipRemoval.scala",
+    // a series admin grants only members of the contests their grant reaches (review of #140, L5)
+    "app/services/series/SeriesAdmins.scala"
+  )
 
   /** Each action that opts in to derived roles, by file: the count of `derived = true`. */
   private val DerivedOptIns: Map[String, (Int, String)] = Map(
@@ -174,32 +212,41 @@ class SeriesReachGuardSpec extends Specification {
         (callers must not(contain("app/controllers/UserController.scala")))
     }
 
-    "be read only by Secured and JurorContests (User defines it)" in {
-      (counts("""\.(seriesContests|derivedRoles|seriesGranted|inSeriesContest|derivedOptIn)\b""".r).keySet --
-        Set("app/controllers/Secured.scala", "app/controllers/JurorContests.scala")) must beEmpty
+    "be read only by Secured and JurorContests (User defines it), each of them still read by the scan" in {
+      val found = readers(SeriesReach)(sources)
+      ((found -- SeriesReachReaders) must beEmpty) and
+        ((SeriesReachReaders -- found) aka "listed files where the scan finds no read" must beEmpty)
     }
 
-    "be found when read (the scan is not vacuous)" in {
-      val pattern = """\.(seriesContests|derivedRoles|seriesGranted|inSeriesContest|derivedOptIn)\b""".r
-      Seq("user.seriesContests.map(_.contestId)", "u.derivedRoles.get(1)", "user.seriesGranted.nonEmpty")
-        .forall(pattern.findFirstIn(_).nonEmpty) must beTrue
+    "be found when read, by each accessor, in Scala and in a view, and not where User defines it (it is not vacuous)" in {
+      val reads = planted(Seq("user.seriesContests.map(_.contestId)", "u.derivedRoles.get(contestId)",
+        "if (user.seriesGranted.nonEmpty) 1 else 2", "user.inSeriesContest(contestId)", "u.derivedOptIn && admin")) ++
+        planted(Seq("@if(user.seriesGranted.nonEmpty) { <a href=\"#\">series</a> }"), ".scala.html")
+      val lookAlikes = planted(Seq("seriesContests: Seq[SeriesContest] = Nil,",
+        "def derivedRoles: Map[Long, Set[String]] = Map.empty", "def inSeriesContest(contestId: Long): User = this",
+        "if (derivedOptIn) derivedRoles.get(1) else None", "user.copy(derivedOptIn = true)",
+        "Secured.seriesContestIds(user)", "user.seriesGrantedAt", "// user.seriesContests (Secured's helper)",
+        "/** As [[User.derivedRoles]], `u.derivedOptIn`. */"))
+      (readers(SeriesReach)(reads) === reads.map(_.path).toSet) and (readers(SeriesReach)(lookAlikes) must beEmpty)
     }
   }
 
   "seriesAccountContests" should {
-    "be read only by the account rules" in {
-      (counts("""\bseriesAccountContests\b""".r).keySet -- Set(
-        "app/db/scalikejdbc/SeriesAdminJdbc.scala", "app/controllers/Secured.scala",
-        "app/controllers/UserController.scala",
-        "app/services/AccountSearch.scala", "app/services/ShareLinkService.scala",
-        "app/services/AccountTokenService.scala",
-        "app/services/AccountJoin.scala",
-        // whether another account's grant administers a contest whose last Admin membership changes (LastAdminGuard)
-        "app/services/LastAdminGuard.scala",
-        // whether the actor, read again under the removed account's lock, administers the contest (the remove-member plan)
-        "app/services/MembershipRemoval.scala",
-        // a series admin grants only members of the contests their grant reaches (review of #140, L5)
-        "app/services/series/SeriesAdmins.scala")) must beEmpty
+    "be read only by the account rules, each of them still read by the scan" in {
+      val found = readers(AccountContests)(sources)
+      ((found -- AccountRules) must beEmpty) and
+        ((AccountRules -- found) aka "listed files where the scan finds no read" must beEmpty)
+    }
+
+    "be found when read, in each form, and not in a look-alike (it is not vacuous)" in {
+      val reads = planted(Seq("SeriesAdminJdbc.seriesAccountContests(user.id)", "seriesAccountContests(actor.id)",
+        "import db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests",
+        "import db.scalikejdbc.SeriesAdminJdbc.{seriesAccountContests => reach}", "ids.flatMap(seriesAccountContests)",
+        "def seriesAccountContests(userId: Long): Seq[Long] = Nil"))
+      val lookAlikes = planted(Seq("seriesAccountContestsOf(user)", "mySeriesAccountContests(user)",
+        "SeriesAdminJdbc.seriesContests(user.id)", "// as SeriesAdminJdbc.seriesAccountContests(user.id)"))
+      (readers(AccountContests)(reads) === reads.map(_.path).toSet) and
+        (readers(AccountContests)(lookAlikes) must beEmpty)
     }
   }
 
@@ -229,21 +276,69 @@ class SeriesReachGuardSpec extends Specification {
       "(?s)\"\"\"(.*?)\"\"\"".r.findAllMatchIn(text).map(_.group(1))
         .filter(q => "(?i)\\b(?:from|join|update)\\s+series_admin\\b".r.findFirstIn(q).nonEmpty).toSeq
 
+    /** SeriesAdminJdbc, whose own readers are counted ([[UnrevokedSites]]) instead of read per query. */
+    val GrantsOwn = "app/db/scalikejdbc/SeriesAdminJdbc.scala"
+
+    /** The files that read grants: SeriesAdminJdbc, COI (access: live grants), join proposals (protection: held grants). */
+    val GrantReaders = Set(GrantsOwn, "app/db/scalikejdbc/CoiMembers.scala",
+      "app/db/scalikejdbc/AccountJoinRequestJdbc.scala")
+
+    /** A read of grants in SQL. */
+    val GrantRead = """(?i)(?:from|join)\s+series_admin\b""".r
+
+    /** The shared conditions a query of grants outside SeriesAdminJdbc takes. */
+    val SharedCondition = "(liveGrantCondition|heldGrantCondition)\\(".r
+
+    /** A grant read as unrevoked by its own condition, not a shared one. */
+    val RevokedAlone = """(?i)sa\.revoked_at\s+IS\s+NULL""".r
+
+    /** The queries of `in` that read grants outside SeriesAdminJdbc, each with its file. */
+    def grantQueries(in: Seq[Source]): Seq[(String, String)] = {
+      val grantReaders = readers(GrantRead)(in)
+      in.filter(f => f.path.endsWith(".scala") && grantReaders(f.path) && f.path != GrantsOwn)
+        .flatMap(f => queries(f.text).map(f.path -> _))
+    }
+
+    /** Those of [[grantQueries]] that take no shared condition. */
+    def unshared(in: Seq[Source]): Seq[(String, String)] =
+      grantQueries(in).filterNot { case (_, q) => SharedCondition.findFirstIn(q).nonEmpty }
+
     "count exactly as a revoked one for access: every query reading grants elsewhere takes a shared condition" in {
-      val sql = counts("""(?i)(?:from|join)\s+series_admin\b""".r).keySet
-      val others = SourceScan.files("app", ".scala").filter(f =>
-        sql(f.path) &&
-          !f.path.endsWith("SeriesAdminJdbc.scala"))
-      (sql === Set("app/db/scalikejdbc/SeriesAdminJdbc.scala", "app/db/scalikejdbc/CoiMembers.scala",
-        "app/db/scalikejdbc/AccountJoinRequestJdbc.scala")) and
+      (readers(GrantRead)(sources) === GrantReaders) and
         // per query: COI reads access (live grants), join proposals read protection (held grants)
-        forall(others.flatMap(f => queries(f.text).map(f.path -> _))) { case (file, q) =>
-          (file -> ("(liveGrantCondition|heldGrantCondition)\\(".r.findFirstIn(q).nonEmpty)) === (file -> true)
-        } and
-        (counts("""(?i)sa\.revoked_at\s+IS\s+NULL""".r).keySet -- Set(
-          "app/db/scalikejdbc/SeriesAdminJdbc.scala") must beEmpty) and
-        (counts("""(?i)revoked_at\s+IS\s+NULL""".r).get("app/db/scalikejdbc/SeriesAdminJdbc.scala") must beSome(
-          UnrevokedSites))
+        (unshared(sources) must beEmpty) and
+        (grantQueries(sources).map(_._1).toSet aka "the files whose queries of grants the scan reads" must
+          beEqualTo(GrantReaders - GrantsOwn)) and
+        (readers(RevokedAlone)(sources) === Set(GrantsOwn)) and
+        (counts("""(?i)revoked_at\s+IS\s+NULL""".r).get(GrantsOwn) must beSome(UnrevokedSites))
+    }
+
+    "be flagged in a query of grants without a shared condition, and in a read of sa.revoked_at IS NULL (it is not vacuous)" in {
+      val tq = "\"\"\""
+      def sql(queries: Seq[String], suffix: String = ".scala") =
+        planted(queries.map(q => "object T {\n  def read = sql" + tq + q + tq + "\n}\n"), suffix)
+      val unconditioned = sql(Seq("SELECT sa.user_id FROM series_admin sa WHERE sa.series_id = $seriesId",
+        "select 1 from contest_jury c join series_admin sa on sa.series_id = c.series_id",
+        "SELECT c.id FROM contest_jury c\n    JOIN   series_admin sa\n    ON sa.series_id = c.series_id"))
+      val conditioned = sql(Seq(
+        "SELECT sa.user_id FROM series_admin sa WHERE ${SeriesAdminJdbc.liveGrantCondition(sqls\"sa\")}",
+        "EXISTS (SELECT 1 FROM series_admin sa WHERE ${SeriesAdminJdbc.heldGrantCondition(sqls\"sa\")})"))
+      // another table; SeriesAdminJdbc's own (counted instead); a view (no query)
+      val notGrants = sql(Seq("SELECT n.id FROM series_admin_notice n WHERE n.user_id = $userId")) ++
+        Seq(Source(GrantsOwn,
+          "object SeriesAdminJdbc {\n  def all = sql" + tq + "SELECT * FROM series_admin sa" + tq +
+            "\n}\n")) ++
+        sql(Seq("SELECT 1 FROM series_admin sa"), ".scala.html")
+      val revoked = planted(Seq("WHERE sa.user_id = $u AND sa.revoked_at IS NULL", "where sa.revoked_at is null",
+        "WHERE sa.series_id = $s AND sa.revoked_at\n      IS  NULL"))
+      val notRevoked = planted(Seq("WHERE sa.revoked_at IS NOT NULL", "WHERE t.revoked_at IS NULL AND t.kind = $k",
+        "// a grant is live while sa.revoked_at IS NULL"))
+      (unshared(unconditioned).map(_._1).toSet === unconditioned.map(_.path).toSet) and
+        (grantQueries(conditioned).map(_._1).toSet === conditioned.map(_.path).toSet) and
+        (unshared(conditioned) must beEmpty) and
+        (grantQueries(notGrants) must beEmpty) and
+        (readers(RevokedAlone)(revoked) === revoked.map(_.path).toSet) and
+        (readers(RevokedAlone)(notRevoked) must beEmpty)
     }
   }
 
