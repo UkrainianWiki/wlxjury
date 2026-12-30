@@ -1056,7 +1056,10 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   claims (`claimContests`, a constructor parameter production leaves unset; its poll's `JobJdbc.claimable` then reads
   `contest_id IN` those) reads no other job: `JobSchedulerSpec`'s schedulers claim only their example's contests' jobs,
   of kinds only its handlers have, under dedupe keys of those contests, and it is beside the group
-  (`SerialGroupSpec.Beside`, with its latch's threads; `scheduler-own-jobs`, 2026-12-30);
+  (`SerialGroupSpec.Beside`, with its latch's threads; `scheduler-own-jobs`, 2026-12-30). The scan can't tell which
+  scheduler a spec starts, so in a spec that starts or polls one, a scheduler made without its contests (the
+  constructor's default) is a facility of its own, which `Beside` doesn't allow: every scheduler `JobSchedulerSpec`
+  makes names its contests (its inline ones none);
 - **the form parser's permits** (`FormFileParser.inFlight`, a semaphore of the app's singleton): on the shared app
   another spec's large upload holds one while it is read, and a permit a spec takes is the others' too. The examples
   that take or count them are on an app of their own (`RoundListCsvOwnAppSpec`). The scan sees this parser's

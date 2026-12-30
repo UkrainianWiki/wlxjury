@@ -106,7 +106,10 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
     }
   }
 
-  /** A background scheduler that claims only the jobs of `contests`, the example's own. */
+  /** A background scheduler that claims only the jobs of `contests`, the example's own. With [[inline]], the only way
+    * the spec makes a scheduler: each names its contests, which `SerialGroupSpec` checks of a spec beside the group
+    * that starts or polls one.
+    */
   private def background(handlers: Seq[JobHandler], contests: Set[Long], workers: Int = 3,
       limits: Map[String, Int] = Map.empty, lease: FiniteDuration = 60.seconds, maxAttempts: Int = 5,
       heartbeat: FiniteDuration = 200.millis): JobScheduler = {
@@ -118,6 +121,10 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
     schedulers += s
     s
   }
+
+  /** An inline scheduler: it never polls (a job runs in `started`), so it claims no contest's jobs. */
+  private def inline(handlers: Seq[JobHandler]): JobScheduler =
+    new JobScheduler(handlers, JobScheduler.Settings(mode = JobScheduler.Mode.Inline), claimContests = Some(Set.empty))
 
   /** A contest of the example's own, for its jobs: the id the database assigns. */
   private def contest(): Long = newContest().getId
@@ -331,7 +338,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
         }
         override def onFailed(job: Job, ctx: StepContext): JsObject = { failedWith.add(job.failure); job.state }
       }
-      val sch = new JobScheduler(Seq(h), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+      val sch = inline(Seq(h))
       val queued = DB.localTx(implicit s => sch.enqueue(newJob("checking", 3, c))).toOption.get
       sch.started(queued.id)
       val job = JobJdbc.findById(queued.id).get
@@ -371,7 +378,8 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       val paging = new PagingHandler("paging")
       paging.gate = new CountDownLatch(1) // its job held on the fetch lane: no step renews its lease, the heartbeat does
       val sch = background(Seq(h, paging), Set(c), heartbeat = 50.millis)
-      // its own, but not held: as after a step crashed on a database error it couldn't record; within its lease
+      // its own, but not held: as after a step crashed on a database error it couldn't record; 30 s into its 60 s
+      // lease, so not claimable for 30 s, far more than the heartbeat below takes
       val dropped = enqueue(sch, newJob("count", 2, c))
       sql"""UPDATE job SET status = 'running', owner = ${sch.instanceId}, heartbeat_at = NOW(3) - INTERVAL 30 SECOND
               WHERE id = ${dropped.id}""".update()(AutoSession)
@@ -392,7 +400,9 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
     "fail a job whose runs keep crashing without recording it after jobs.maxAttempts claims; a Retry starts again" in {
       val c = contest()
       val h = new CrashingHandler("count")
-      val s = background(Seq(h), Set(c), maxAttempts = 3)
+      // no heartbeat while it runs: one that read the held jobs just before a crashed run was let go would renew the
+      // lease after the lapse below
+      val s = background(Seq(h), Set(c), maxAttempts = 3, heartbeat = 1.hour)
       val job = enqueue(s, newJob("count", 2, c))
       s.start()
       s.wake()
@@ -649,7 +659,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
     "fetch and write in the starting call when inline" in {
       val c = contest()
       val paging = new PagingHandler("paging")
-      val s = new JobScheduler(Seq(paging), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+      val s = inline(Seq(paging))
       val job = DB.localTx(implicit session => s.enqueue(newJob("paging", 3, c))).toOption.get
       s.started(job.id)
       status(job.id) === JobStatus.Done
@@ -669,7 +679,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
     "claim a job when it is created and run it to its end in the starting call" in {
       val c = contest()
       val h = new CountingHandler("count")
-      val s = new JobScheduler(Seq(h), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
+      val s = inline(Seq(h))
       val job = DB.localTx(implicit session => s.enqueue(newJob("count", 4, c))).toOption.get
       job.status === JobStatus.Running
       job.owner === Some(s.instanceId)
