@@ -1538,7 +1538,7 @@ alternated pairs (a host at a load average of 22–28 on 12 cores). With this, e
 suffix, `JobSchedulerSpec`'s schedulers); `ExamplesAtOnceSpec` lists the three and fails any other spec on either base
 outside the group. What the end state above still takes is the plan's (§2, `bases-end-state`).
 
-**Converted** (`three-beside`, the test plan of 2026-12-23, §2, `bases-end-state`; #NNN): the three, on `ScopedDbSpec`,
+**Converted** (`three-beside`, the test plan of 2026-12-23, §2, `bases-end-state`; #681): the three, on `ScopedDbSpec`,
 56 examples at once, none of them `sequential`. What their examples shared is each example's own now:
 `VoteGalleryIndexSpec`'s scratch database, one the spec's that each example dropped and made again, is one an example
 (`newScratch()`, the names kept to be dropped after the spec), the DDL of examples at once on databases apart, each

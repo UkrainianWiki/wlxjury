@@ -183,7 +183,7 @@ takes:
   database of the spec's), `TxRunnerSpec` (its titles' suffix, a `var` the spec sets before each example, and
   `TxRunnerTitles`' self-type on `DbSpec`) and `JobSchedulerSpec` (its schedulers in one buffer of the spec's, stopped
   after each example, #669), each on `ScopedDbSpec` with that state made the example's own, or saying `sequential` with
-  its reason; `ExamplesAtOnceSpec` lists them (`OnSequentialBaseBeside`) until then. **Done 2026-12-30 in #NNN
+  its reason; `ExamplesAtOnceSpec` lists them (`OnSequentialBaseBeside`) until then. **Done 2026-12-30 in #681
   (`three-beside`):** all three on `ScopedDbSpec`, 56 examples at once, none `sequential`: a scratch database an example
   (`VoteGalleryIndexSpec`, dropped after the spec), the titles a value an example makes (`TxRunnerTitles()`, no
   self-type; `TxRunnerQuietLogSpec`, serial, makes its own too) and the background schedulers stopped by the example
