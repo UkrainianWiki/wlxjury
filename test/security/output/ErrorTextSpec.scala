@@ -35,14 +35,22 @@ class ErrorTextSpec extends Specification {
     Message.findAllMatchIn(text).count(m => !spans.exists { case (from, to) => m.start >= from && m.start < to })
   }
 
+  /** The files of `app/` with a read of a message outside a log call, and how many. */
+  private lazy val counts: Map[String, Int] = (for {
+    source <- SourceScan.files("app", ".scala", ".html")
+    outside = outsideLogCalls(source.text)
+    if outside > 0
+  } yield source.path -> outside).toMap
+
+  private val JobError = """JobJdbc\.update\([^)]*getMessage""".r
+
   "a throwable's message" should {
     "be read only in a log call or at a reviewed site" in {
-      val counts = for {
-        source <- SourceScan.files("app", ".scala", ".html")
-        outside = outsideLogCalls(source.text)
-        if outside > 0
-      } yield source.path -> outside
       counts.filterNot { case (path, n) => Allowed.get(path).exists(_._1 >= n) } must beEmpty
+    }
+
+    "be found by the scan in every reviewed file (it is not vacuous)" in {
+      (Allowed.keySet -- counts.keySet) aka "reviewed files where the scan finds no read of a message" must beEmpty
     }
 
     "count a read as logged only inside the log call's arguments (R227-2)" in {
@@ -54,7 +62,14 @@ class ErrorTextSpec extends Specification {
 
     "never be stored as a job's error" in {
       val scheduler = SourceScan.files("app/services/jobs", ".scala")
-      SourceScan.hits(scheduler, """JobJdbc\.update\([^)]*getMessage""".r) must beEmpty
+      SourceScan.hits(scheduler, JobError) must beEmpty
+    }
+
+    "be flagged when stored as a job's error, where the scan sees the scheduler's updates (it is not vacuous)" in {
+      val stored = SourceScan.Source("app/services/jobs/T.scala",
+        "JobJdbc.update(jobId, JobStatus.Failed, state, p, Some(e.getMessage))")
+      (SourceScan.hits(Seq(stored), JobError).keySet === Set(stored.path)) and
+        (SourceScan.hits(SourceScan.files("app/services/jobs", ".scala"), """JobJdbc\.update\(""".r) must not(beEmpty))
     }
   }
 }

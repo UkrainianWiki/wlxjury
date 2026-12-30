@@ -46,17 +46,40 @@ class RawHtmlSinksSpec extends Specification {
   private val DomRaw =
     """\.innerHTML\b|\.outerHTML\b|\.html\(|insertAdjacentHTML|document\.write|parseFromString|createContextualFragment""".r
 
-  private def sinks: Set[String] = {
-    val app = SourceScan.hits(SourceScan.files("app", ".scala", ".html"), TwirlRaw)
-    val js = SourceScan.hits(
-      SourceScan.files("public/javascripts", ".js").filterNot(s => Vendored.exists(v => s.path.endsWith("/" + v))),
-      DomRaw)
-    (app ++ js).keySet
-  }
+  private def sinksIn(app: Seq[SourceScan.Source], js: Seq[SourceScan.Source]): Set[String] =
+    (SourceScan.hits(app, TwirlRaw) ++
+      SourceScan.hits(js.filterNot(s => Vendored.exists(v => s.path.endsWith("/" + v))), DomRaw)).keySet
+
+  /** One planted file per text, under `folder` with `suffix`. */
+  private def planted(folder: String, suffix: String)(texts: Seq[String]): Seq[SourceScan.Source] =
+    texts.zipWithIndex.map { case (t, i) => SourceScan.Source(s"$folder/t$i$suffix", t) }
+
+  private def app(texts: Seq[String]) = planted("app/views", ".scala.html")(texts)
+  private def js(texts: Seq[String]) = planted("public/javascripts", ".js")(texts)
+
+  private lazy val sinks: Set[String] =
+    sinksIn(SourceScan.files("app", ".scala", ".html"), SourceScan.files("public/javascripts", ".js"))
 
   "raw HTML sinks" should {
     "be only in the reviewed files" in {
       (sinks -- Allowed.keySet) must beEmpty
+    }
+
+    "be found by the scan in every reviewed file (it is not vacuous)" in {
+      (Allowed.keySet -- sinks) aka "reviewed files where the scan finds no sink" must beEmpty
+    }
+
+    "be flagged in each form, and not in a name that only ends in Html (it is not vacuous)" in {
+      val twirl = Seq("@Html(text)", "HtmlFormat.raw(text)")
+      val dom = Seq(
+        "el.innerHTML = text", "el.outerHTML = text", "$(el).html(text)", "el.insertAdjacentHTML('beforeend', text)",
+        "document.write(text)", "new DOMParser().parseFromString(text, 'text/html')",
+        "range.createContextualFragment(text)")
+      (sinksIn(app(twirl), Nil) === app(twirl).map(_.path).toSet) and
+        (sinksIn(Nil, js(dom)) === js(dom).map(_.path).toSet) and
+        (sinksIn(app(Seq("Accepts.Html()", "builder.setHtml(text)")), Nil) must beEmpty) and
+        (sinksIn(Nil,
+          Vendored.toSeq.map(v => SourceScan.Source(s"public/javascripts/$v", "el.innerHTML = text"))) must beEmpty)
     }
   }
 }
