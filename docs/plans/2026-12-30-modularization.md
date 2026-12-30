@@ -231,7 +231,7 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 
 | Step | What | Done when |
 |---|---|---|
-| M0 `source-roots` | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files, and what reads `conf/routes`, are gone through; a planted violation in `flow` is found by each guard that applies to it |
+| M0 `source-roots` ([plan](2026-12-30-source-roots-plan.md)) | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files, and what reads `conf/routes`, are gone through; a planted violation in `flow` is found by each guard that applies to it |
 | M1 `core` | Cut the 19 references of `db` and the domain; move both and the migrations | `core/compile` passes without Play's server on its classpath |
 | M2 `services` | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
 | M3 `web-auth` | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec`, `SeriesReachGuardSpec` and the negative tests pass unchanged |
@@ -245,7 +245,7 @@ M3 is the one with the most risk.
 
 | Step | What |
 |---|---|
-| P1 `provider-invitation` | an invitation or shared link accepted with a provider; a security review of its own |
+| P1 `provider-invitation` ([plan](2026-12-30-provider-invitation-plan.md)) | an invitation or shared link accepted with a provider; a security review of its own |
 | P2 `password-switches` | the two switches, the one question everywhere a password is used, the counts, the current password's replacement |
 | P3 `setup-by-provider` | the first root without a password |
 | P4 `wikimedia-mode` | §6's setting; only if a pilot is decided |
