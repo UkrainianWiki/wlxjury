@@ -9,7 +9,7 @@ import play.api.libs.json.JsObject
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -18,7 +18,7 @@ import java.net.URLEncoder
 /** A round's gallery's regions (its region menu, read when opened: GalleryController.regions):
   * named by the contest's kind, and each region's link listing the files the region has.
   */
-class GalleryRegionsSpec extends AppDbSpec with AfterAll {
+class GalleryRegionsSpec extends ScopedAppDbSpec with AfterAll {
 
   private case class Fixture(contest: ContestJury, admin: User, juror: User, round: Round, pageIds: Seq[Long])
 

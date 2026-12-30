@@ -7,7 +7,7 @@ import org.intracer.wmua.Image
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.LocalImageCacheService
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -18,7 +18,7 @@ import java.util.Comparator
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
 
-class ImageProxyControllerSpec extends AppDbSpec {
+class ImageProxyControllerSpec extends ScopedAppDbSpec {
 
   // Writes a minimal valid JPEG to the given file (creates parent dirs).
   private def writeJpeg(file: File, w: Int, h: Int): Unit = {

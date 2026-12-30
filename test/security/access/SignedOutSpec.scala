@@ -3,14 +3,14 @@ package access
 
 import play.api.Application
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import views.AppRoutes
 
 /** G2b: every route that is not public (`RouteAuthSpec.Public`), sent without a session
   * through the router with placeholder ids, is refused: a page request gets the login
   * redirect or a 401, a script request (`X-Requested-With`) a 401. No action runs signed out.
   */
-class SignedOutSpec extends AppDbSpec {
+class SignedOutSpec extends ScopedAppDbSpec {
 
   private val PathParam = """\$\w+<[^>]+>""".r
 

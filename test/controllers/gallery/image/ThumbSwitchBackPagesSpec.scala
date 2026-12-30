@@ -11,7 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.SignIn._
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 
 import java.nio.file.Files
 import scala.jdk.CollectionConverters._
@@ -23,9 +23,21 @@ import scala.jdk.CollectionConverters._
   * (`LocalImageCacheService.missWidths`, `localSourceFile`). Wikimedia is a local server ([[FakeWikimedia]]), the
   * app's cache a directory of the example's own: a Play app with a config of its own.
   */
-class ThumbSwitchBackPagesSpec extends AppDbSpec with RoundPhaseFixtures with FakeWikimedia with AfterAll {
+class ThumbSwitchBackPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures with FakeWikimedia with AfterAll {
 
   override def afterAll(): Unit = stopWikimedia()
+
+  /** The paths Wikimedia was asked for that name a file of `c` by its contest's tag, under any title: a phase contest's
+    * files are titled `<tag> <n>.jpg` (the switched one `New <tag> 1.jpg`, once `<tag> 1.jpg`), the tag no other
+    * example's, and in a path followed by the underscore before the file's number (so `wlm-ukraine-12_` is not
+    * `wlm-ukraine-123_`'s). The spec's examples run at once, so the requests of the others are beside them.
+    */
+  private def asked(c: PhaseContest): Seq[String] = {
+    val tagged = imageDao.findByContest(c.contest).map(_.title.stripPrefix("File:")).filterNot(_.startsWith("New "))
+      .map(title => title.substring(0, title.lastIndexOf(' ')).replace(' ', '_') + "_").distinct
+    require(tagged.size == 1, s"the contest's files of one tag: $tagged")
+    wikimediaRequests.toArray.toSeq.map(_.toString).filter(_.contains(tagged.head))
+  }
 
   private val pxInName = """/(\d+)px-""".r
 
@@ -86,7 +98,6 @@ class ThumbSwitchBackPagesSpec extends AppDbSpec with RoundPhaseFixtures with Fa
   "a contest switched back to the legacy sizes" should {
 
     "ask for its thumbnails at the legacy widths, each served from disk without asking Wikimedia" in {
-      wikimediaRequests.clear()
       testDbApp { app =>
         val cache = app.injector.instanceOf[LocalImageCacheService]
         // switched to standard after its legacy widths were cached: both schemes' widths on disk
@@ -104,23 +115,22 @@ class ThumbSwitchBackPagesSpec extends AppDbSpec with RoundPhaseFixtures with Fa
           (after.flatMap(width).toSet -- legacy must beEmpty) and
           (after.flatMap(width).toSet -- standard must not(beEmpty)) and
           (served.map(_._1).distinct === Seq(OK)) and (served.forall(_._2) must beTrue) and
-          (wikimediaRequests.isEmpty must beTrue)
+          (asked(c) must beEmpty)
       }(cacheConfig())
     }
 
     "fetch a file with only its standard set on disk from Wikimedia once, on its first view, its legacy widths filled" in {
-      wikimediaRequests.clear()
       testDbApp { app =>
         // imported after the switch, or never shown before it: only what the switch fills, all narrower than the
         // legacy set's widest, which a miss fills with the rest
         val (c, _, _, tiles, backStatus) =
           switchedBack(app, i => LocalImageCacheService.filledWidths(i, ThumbSizes.Standard))
         val first = tiles.distinct.map(url => proxied(app, c, url)._1)
-        val askedFirst = wikimediaRequests.size
+        val askedFirst = asked(c).size
         val again = tiles.distinct.map(url => proxied(app, c, url)._1)
         (backStatus === SEE_OTHER) and (tiles must not(beEmpty)) and
           (first.distinct === Seq(OK)) and (askedFirst === 1) and
-          (again.distinct === Seq(OK)) and (wikimediaRequests.size === askedFirst)
+          (again.distinct === Seq(OK)) and (asked(c).size === askedFirst)
       }(cacheConfig())
     }
   }

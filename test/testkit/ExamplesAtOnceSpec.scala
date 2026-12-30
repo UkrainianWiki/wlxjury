@@ -38,7 +38,10 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
           .filterNot(scan.saysSequential) must beEmpty) and
         (scan.sequential("db.scalikejdbc.round.files.RoundImageCountsDbSpec") must beSome("testkit.DbSpec")) and
         (scan.sequential("db.ColumnLengthSpec") must beSome("testkit.RollbackDbSpec")) and
-        (scan.sequential("ErrorHandlerSpec") must beSome("testkit.AppDbSpec")) and
+        (scan.sequential("controllers.contest.ContestFilesPageSpec") must beSome("testkit.AppDbSpec")) and
+        // a spec of the default package, converted
+        (scan.sequential("ErrorHandlerSpec") must beNone) and
+        (scan.parallelReason("ErrorHandlerSpec") must beSome("testkit.ScopedAppDbSpec")) and
         (scan.sequential("controllers.round.edit.form.MinJurorsChoiceSpec") must beSome("testkit.AppSpec")) and
         (scan.sequential("controllers.gallery.PagerSpec") must beNone) and
         // a converted package's spec: its base gives the reason, and nothing in its lineage says sequential
@@ -76,6 +79,20 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
         (problem(classOf[SequentialOnlyInAMethod]) must beSome(startWith("runs its examples at once with no reason")))
     }
 
+    "be on DbSpec or AppDbSpec only in the serial group, as a ReadOnlyFixtureSpec or listed: one outside them is scoped" in {
+      // since last-specs-scoped (testing practices §2.7a) the two sequential bases are the serial group's and
+      // ReadOnlyFixtureSpec's, and three listed specs' beside the group; a new spec outside it goes on ScopedDbSpec or
+      // ScopedAppDbSpec
+      val onBases = scan.specs.filter(scan.onSequentialDbBase)
+      val outside = onBases.filterNot(scan.serialOrReadOnly)
+      (outside.filterNot(OnSequentialBaseBeside.contains) must beEmpty) and
+        (OnSequentialBaseBeside.keySet.filterNot(outside.contains) must beEmpty) and
+        (onBases must contain(allOf("controllers.contest.ContestFilesPageSpec",
+          "db.scalikejdbc.round.files.RoundImageCountsDbSpec",
+          "controllers.round.edit.form.CutPickerFormReadSpec"))) and
+        (onBases.size must beGreaterThan(50))
+    }
+
     "take a spec written as an object, and no nested class" in {
       (Seq("a/BSpec", "a/b/CSpec$", "CSpec").filterNot(topLevel) must beEmpty) and
         (Seq("a/BSpec$Inner", "a/BSpec$Inner$", "a/BSpec$$anon$1", "a/BSpec$$anonfun$1").filter(topLevel) must
@@ -105,6 +122,21 @@ object ExamplesAtOnceSpec {
 
   /** The reasons a spec that says `sequential` may give for it under a converted base. */
   private val SequentialReasons = Seq("sequentialReason", "serialReason", "cleanTablesReason")
+
+  /** The database bases that say `sequential`, the serial group's since `last-specs-scoped`. */
+  private val SequentialDbBases = Set("testkit.DbSpec", "testkit.AppDbSpec")
+
+  /** The specs beside the serial group still on a sequential base, each with what its examples share: they say
+    * `sequential` through the base until they are converted (the test plan of 2026-12-23, §2, `bases-end-state`).
+    */
+  private val OnSequentialBaseBeside: Map[String, String] = Map(
+    "db.migrations.VoteGalleryIndexSpec" -> "its examples run their DDL in turn on one scratch database of the spec's",
+    "db.scalikejdbc.platform.TxRunnerSpec" -> "its examples' titles take a suffix the spec keeps in a var set before each",
+    "services.jobs.JobSchedulerSpec" -> "its examples' schedulers are in one buffer of the spec's, stopped after each"
+  )
+
+  /** What may stand on them: a spec of the serial group, or a read-only fixture spec (on `AppDbSpec`). */
+  private val SerialOrReadOnly = Set("testkit.SerialGroup", "testkit.ReadOnlyFixtureSpec")
 
   private final class Scan(classes: Map[String, ClassInfo]) {
     private val loader = getClass.getClassLoader
@@ -143,6 +175,14 @@ object ExamplesAtOnceSpec {
         .find(m => !m.isAbstract && !forwarder(m))
 
     def parallelReason(spec: String): Option[String] = reason(spec, "parallelReason").map(m => external(m.method.owner))
+
+    private def lineageOf(spec: String): Set[String] = reach.lineage(internal(spec)).map(external).toSet
+
+    /** Whether the spec is on `DbSpec` or `AppDbSpec`, the bases that say `sequential`. */
+    def onSequentialDbBase(spec: String): Boolean = lineageOf(spec).exists(SequentialDbBases)
+
+    /** Whether the spec is of the serial group or a [[ReadOnlyFixtureSpec]]. */
+    def serialOrReadOnly(spec: String): Boolean = lineageOf(spec).exists(SerialOrReadOnly)
 
     private def literalProblem(name: String, m: MethodInfo): Option[String] = m.refs match {
       case Seq(Text(r)) if r.trim.isEmpty   => Some(s"an empty $name")

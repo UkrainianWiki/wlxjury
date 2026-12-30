@@ -11,7 +11,7 @@ import security.ProductionFilters
 import services.oauth._
 import testkit.TestData
 import testkit.Unique
-import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
+import testkit.{AccountTestSupport, CsrfTestApp, ScopedAppDbSpec}
 
 import java.net.URI
 import scala.concurrent.Future
@@ -21,11 +21,14 @@ import scala.concurrent.Future
   * the start leaves under the unchanged policy, the callback's session is S3's persistent one and
   * an auth version bump ends it; unlinking needs the CSRF token.
   */
-class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
+class OAuthRouterSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private val Host = "jury.example.org"
 
-  private object FakeGoogle extends OAuthProvider {
+  /** A Google that signs in as the `profile` its example sets: one for each app ([[withOAuthApp]]), so for each
+    * example, as examples at once sign in as accounts of their own.
+    */
+  private final class FakeGoogle extends OAuthProvider {
     @volatile var profile: ExternalProfile = ExternalProfile(OAuthProviders.Google, "nobody")
     val id: String = OAuthProviders.Google
     def authorizationUri(client: OAuthClient, redirectUri: URI, flow: OAuthFlow): URI =
@@ -34,10 +37,11 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
       if (code == "good-code") profile else throw new OAuthException("token error: invalid_grant")
   }
 
-  /** An app with the release's filters, Google offered on [[Host]], and the fake provider bound
-    * in place of the real ones (whose first use would fetch Google's discovery document).
+  /** An app with the release's filters, Google offered on [[Host]], and a fake provider of its own bound
+    * in place of the real ones (whose first use would fetch Google's discovery document), given to `body`.
     */
-  private def withOAuthApp[T](body: Application => T): T =
+  private def withOAuthApp[T](body: (Application, FakeGoogle) => T): T = {
+    val google = new FakeGoogle
     ProductionFilters.withAppWith(
       Map(
         "wlxjury.allowedHosts" -> Host,
@@ -45,8 +49,9 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
         "oauth.google.clientSecret" -> "google-secret",
         "oauth.google.hosts" -> Seq(Host)
       ),
-      bind[OAuthProviders].toInstance(new OAuthProviders(Seq(FakeGoogle)))
-    )(body)
+      bind[OAuthProviders].toInstance(new OAuthProviders(Seq(google)))
+    )(app => body(app, google))
+  }
 
   private def request(method: String, path: String, s: Session = Session()) =
     FakeRequest(method, path).withHeaders(HOST -> Host, ACCEPT -> "text/html").withSession(s.data.toSeq: _*)
@@ -59,11 +64,12 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
 
   "a Google sign-in through the release's filters" should {
     "leave under the release's CSP, sign in with a persistent S3 session, and end with an auth version bump" in {
-      withOAuthApp { implicit app =>
+      withOAuthApp { (a, google) =>
+        implicit val app: Application = a
         val contest = newContest()
         val alice = account(Unique.email("alice"), None, "jury", verified = true)
         TestData.addMembership(alice.getId, contest.getId, "organizer")
-        FakeGoogle.profile = ExternalProfile("google", s"g${Unique.tag()}", Some(alice.email), emailVerified = true,
+        google.profile = ExternalProfile("google", s"g${Unique.tag()}", Some(alice.email), emailVerified = true,
           hostedDomain = Some("example.com"))
 
         val started = route(app, request(GET, "/oauth/google/login")).get
@@ -91,7 +97,8 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
     }
 
     "refuse a forged state, an unconfigured provider or host, and an unlink without the CSRF token" in withOAuthApp {
-      implicit app =>
+      (a, _) =>
+        implicit val app: Application = a
         val contest = newContest()
         val alice = account(Unique.email("alice"), contest.id, "organizer", verified = true)
         val subject = s"g${Unique.tag()}"

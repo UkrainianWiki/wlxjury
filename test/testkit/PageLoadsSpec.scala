@@ -8,7 +8,7 @@ import play.api.test.FakeRequest
 /** [[PageLoads]]: the same GET loaded once, another session loaded again, and a request its key can't tell apart
   * refused (a POST, a flash, cookies, Wikimedia faked) before it is routed.
   */
-class PageLoadsSpec extends AppDbSpec {
+class PageLoadsSpec extends ScopedAppDbSpec {
 
   private val Login = "/auth"
 

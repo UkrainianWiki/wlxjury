@@ -4,7 +4,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import play.api.Configuration
 import services.counts.RoundCountsRecompute
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -15,7 +15,7 @@ import scala.concurrent.duration._
   * counts in line; a tick that throws, also an error beyond NonFatal, doesn't stop the next
   * one; and `roundCounts.window` must be at least 1.
   */
-class RoundCountsTaskSpec extends DbSpec {
+class RoundCountsTaskSpec extends ScopedDbSpec {
 
   /** Polls `done` every 50 ms, `timeout` at most. */
   private def eventually(timeout: FiniteDuration)(done: => Boolean): Boolean = {

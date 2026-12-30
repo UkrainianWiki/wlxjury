@@ -4,7 +4,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -14,7 +14,7 @@ import testkit.Unique
   * max_allowed_packet of 1M, where that happens between 20k and 30k rows (production's
   * 16M: roughly 400k rows, e.g. 40k images x 10 jurors).
   */
-class DistributeImagesBatchSpec extends DbSpec {
+class DistributeImagesBatchSpec extends ScopedDbSpec {
 
   private lazy val distributor = new DistributeImages(ImageJdbc)
 

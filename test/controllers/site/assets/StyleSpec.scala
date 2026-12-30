@@ -17,8 +17,8 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.AccountTokenService
 import services.{SMTPOrWikiMail, UserService}
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -34,7 +34,7 @@ import scala.concurrent.Future
   * value). The signed-out pages show the cookie's set, Codex with none; an invitation its contest's.
   * The rules without the router: [[PageStyleSpec]].
   */
-class StyleSpec extends AppDbSpec with Mockito {
+class StyleSpec extends ScopedAppDbSpec with Mockito {
 
   /** What [[setUp]] built: the contests' ids and the accounts' emails, each the example's own. */
   private final case class World(wlm: Long, wle: Long, photo: Long, seriesPhoto: Long, email: String,
@@ -211,7 +211,7 @@ class StyleSpec extends AppDbSpec with Mockito {
           Accumulator.done(
             Results.Ok("page").withHeaders(headers: _*).addAttr(Style.Shown, Style.Autumn: Style)))
         def run(headers: (String, String)*): Future[Result] =
-          filter(pageWith(headers: _*))(FakeRequest(GET, "/x")).run()(app.materializer)
+          runChecked(filter(pageWith(headers: _*)))(FakeRequest(GET, "/x"))(app.materializer)
         styleCookie(run(CACHE_CONTROL -> "public, max-age=60")) must beNone
         styleCookie(run(CACHE_CONTROL -> "max-age=60")) must beNone
         // the same page, private or not to be stored, gets it
