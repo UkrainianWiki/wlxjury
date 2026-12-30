@@ -3,7 +3,7 @@ package services.oauth
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
-import services.AccountTokenService
+import services.{AccountTokenService, PasswordHasher}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
@@ -41,6 +41,18 @@ class IdentityLinkerSpec extends ScopedDbSpec {
 
   private def wikiVerified(u: User): Boolean = User.findById(u.getId).exists(_.wikiAccountVerified)
 
+  /** A placeholder's shared link accepted with a Google account, Wikimedia sign-in not offered: the account has a
+    * holder, but no password, email or verified wiki account. The Google identity's subject.
+    */
+  private def acceptSharedWithGoogle(u: User, t: String): String = {
+    val (_, token) = TestData.createLink(u.getId, AccountTokenJdbc.Invitation, "", newContest().id, Some("jury"),
+      TestData.createRoot().id, shared = true)
+    val profile = google(s"holder$t", s"holder$t@example.com")
+    AccountTokenService.acceptLinkByProvider(AccountTokenService.hash(token), wikimediaSignIn = false)((a, s) =>
+      IdentityLinker.linkAccepted(a.getId, profile)(s)) must beRight
+    profile.subject
+  }
+
   /** A Google profile; a Workspace account's (an `hd` claim) unless `hd` says otherwise (M4). */
   private def google(sub: String, email: String, verified: Boolean = true, hd: Option[String] = Some("example.com")) =
     ExternalProfile(OAuthProviders.Google, sub, Some(email), verified, hostedDomain = hd)
@@ -50,6 +62,55 @@ class IdentityLinkerSpec extends ScopedDbSpec {
 
   private def softDelete(u: User): Unit =
     sql"UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id = ${u.getId}".update.apply()
+
+  "signInWithWikimedia" should {
+    "name the accounts that a Wikimedia sign-in by their wiki account signs in to, as resolve decides" in {
+      val t = Unique.tag()
+      def named(name: String) = Some(name + t)
+      def placeholder(name: String) = invitee("", named(name))
+      def linked(name: String, provider: String, username: Option[String] = None): User = {
+        val u = placeholder(name)
+        UserIdentityJdbc.create(
+          UserIdentity(provider, s"$name$t", u.getId, username = username.orElse(u.wikiAccount)))
+        u
+      }
+      def unlinked(u: User): User = { UserIdentityJdbc.deleteByUser(u.getId) === 1; u }
+      def retired(u: User): User = {
+        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${u.getId}".update.apply()
+        u
+      }
+      val both = linked("Both", OAuthProviders.Google)
+      UserIdentityJdbc.create(UserIdentity(OAuthProviders.Wikimedia, s"Both$t", both.getId, username = both.wikiAccount))
+
+      val expected = Seq(
+        "never linked" -> (placeholder("Never") -> true),
+        "a live Wikimedia identity" -> (linked("Wikimedia", OAuthProviders.Wikimedia) -> true),
+        "and a verified wiki account" -> (verifyWiki(linked("Proven", OAuthProviders.Wikimedia)) -> true),
+        "a live identity of each" -> (both -> true),
+        "a retired password, a live Wikimedia identity" ->
+          (retired(linked("Retired", OAuthProviders.Wikimedia)) -> true),
+        "a root account, never linked" ->
+          (TestData.createAccount(User("root", "", password = None, wikiAccount = named("Root"), isRoot = true)) -> true),
+        "a live Google identity" -> (linked("Google", OAuthProviders.Google) -> false),
+        "a Wikimedia identity unlinked" -> (unlinked(linked("Unlinked", OAuthProviders.Wikimedia)) -> false),
+        "a live Wikimedia identity of another name" ->
+          (linked("Other", OAuthProviders.Wikimedia, named("Someone")) -> false),
+        "a verified wiki account, no identity" -> (verifyWiki(placeholder("Verified")) -> false),
+        "a retired password, never linked" -> (retired(placeholder("Legacy")) -> false)
+      )
+      val accounts = expected.map { case (_, (u, _)) => User.findById(u.getId).get }
+
+      val signedIn = IdentityLinker.signInWithWikimedia(accounts)
+
+      forall(expected) { case (what, (u, signsIn)) =>
+        // the wiki account's user: with the subject linked before, if it was their own identity
+        val subject = if (what.endsWith("another name")) s"new$t" else u.wikiAccount.get
+        (signedIn.contains(u.getId) aka what must_== signsIn) and
+          (IdentityLinker.resolve(wikimedia(subject, u.wikiAccount.get)).toOption.flatMap(_.id)
+            .contains(u.getId) aka s"$what, resolved" must_== signsIn)
+      }
+    }
+  }
 
   "resolve" should {
     "link a verified Google email to its verified account, then find it by subject" in {
@@ -193,6 +254,48 @@ class IdentityLinkerSpec extends ScopedDbSpec {
       wikiVerified(board) must beTrue
     }
 
+    "not link by name an account held through Google, or held so before: a shared link accepted with it" in {
+      val t = Unique.tag()
+      val juror = invitee("", Some(s"Juror Name$t"))
+      val subject = acceptSharedWithGoogle(juror, t)
+
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Juror Name$t")) === Left(LinkError.Unverified)
+      UserIdentityJdbc.findAny("wikimedia", s"1$t") must beNone
+      UserIdentityJdbc.findByUser(juror.getId).map(_.subject) === Seq(subject)
+      wikiVerified(juror) must beFalse
+
+      // unlinked since: its holder's still
+      UserIdentityJdbc.deleteByUser(juror.getId) === 1
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Juror Name$t")) === Left(LinkError.Unverified)
+      UserIdentityJdbc.findAny("wikimedia", s"1$t") must beNone
+    }
+
+    "not link by name an account claimed since it was read, nor one with another wiki account since" in {
+      val t = Unique.tag()
+      // `juror`, `renamed`: the accounts as a sign-in read them, before
+      val juror = invitee("", Some(s"Juror Name$t"))
+      acceptSharedWithGoogle(juror, t)
+      IdentityLinker.linkByName(juror, wikimedia(s"1$t", s"Juror Name$t")) === Left(LinkError.Unverified)
+      UserIdentityJdbc.findAny("wikimedia", s"1$t") must beNone
+      wikiVerified(juror) must beFalse
+
+      val renamed = invitee("", Some(s"Old Name$t"))
+      sql"UPDATE users SET wiki_account = ${s"New Name$t"} WHERE id = ${renamed.getId}".update.apply()
+      IdentityLinker.linkByName(renamed, wikimedia(s"2$t", s"Old Name$t")) === Left(LinkError.NoAccount)
+      UserIdentityJdbc.findAny("wikimedia", s"2$t") must beNone
+    }
+
+    "sign in by name the same identity linked since the account was read: its two first sign-ins at once" in {
+      val t = Unique.tag()
+      val juror = invitee("", Some(s"Juror Name$t"))
+      val profile = wikimedia(s"1$t", s"Juror Name$t")
+      IdentityLinker.linkByName(juror, profile).map(_.id) === Right(juror.id)
+      IdentityLinker.linkByName(juror, profile).map(_.id) === Right(juror.id)
+      IdentityLinker.linkChosen(juror, profile, proven = false).map(_.id) === Right(juror.id)
+      UserIdentityJdbc.findByUser(juror.getId).map(_.subject) === Seq(s"1$t")
+      wikiVerified(juror) must beTrue
+    }
+
     "verify the wiki account when its own Wikimedia account signs in by email" in {
       val t = Unique.tag()
       val alice = user(s"alice$t@example.com", Some(s"Alice W$t"))
@@ -316,9 +419,25 @@ class IdentityLinkerSpec extends ScopedDbSpec {
       val t = Unique.tag()
       val jane = invitee("", Some(s"Jane Doe$t"))
 
-      IdentityLinker.linkChosen(jane, wikimedia(s"1$t", s"Jane Doe$t")).map(_.id) === Right(jane.id)
+      IdentityLinker.linkChosen(jane, wikimedia(s"1$t", s"Jane Doe$t"), proven = false).map(_.id) === Right(jane.id)
       UserIdentityJdbc.find("wikimedia", s"1$t").map(_.userId) === jane.id
       wikiVerified(jane) must beTrue
+    }
+
+    "refuse an account held through Google since the choice was offered, unless its control was proven" in {
+      val t = Unique.tag()
+      val jane = invitee("", Some(s"Jane Doe$t"))
+      IdentityLinker.choosableDirectly(jane) must beTrue
+      acceptSharedWithGoogle(jane, t)
+
+      IdentityLinker.choosableDirectly(User.findById(jane.getId).get) must beFalse
+      // `jane`: the account as the chooser read it, before
+      IdentityLinker.linkChosen(jane, wikimedia(s"4$t", s"Jane Doe$t"), proven = false) === Left(LinkError.Unverified)
+      UserIdentityJdbc.findAny("wikimedia", s"4$t") must beNone
+      wikiVerified(jane) must beFalse
+
+      IdentityLinker.linkChosen(jane, wikimedia(s"4$t", s"Jane Doe$t"), proven = true).map(_.id) === Right(jane.id)
+      UserIdentityJdbc.find("wikimedia", s"4$t").map(_.userId) === jane.id
     }
 
     "never link root so: nothing linked, its wiki account not verified" in {
@@ -327,7 +446,7 @@ class IdentityLinkerSpec extends ScopedDbSpec {
         TestData.createAccount(User("root", s"root$t@example.com", isRoot = true, wikiAccount = Some(s"Root Wiki$t"),
           emailVerifiedAt = Some(ZonedDateTime.now)))
 
-      IdentityLinker.linkChosen(root, wikimedia(s"2$t", s"Root Wiki$t")) === Left(LinkError.NoAccount)
+      IdentityLinker.linkChosen(root, wikimedia(s"2$t", s"Root Wiki$t"), proven = false) === Left(LinkError.NoAccount)
       UserIdentityJdbc.find("wikimedia", s"2$t") must beNone
       wikiVerified(root) must beFalse
     }
@@ -338,7 +457,7 @@ class IdentityLinkerSpec extends ScopedDbSpec {
       // the chooser's copy of the account (not root) is stale: the link reads the account's row under its lock
       sql"UPDATE users SET is_root = 1 WHERE id = ${jane.getId}".update.apply()
 
-      IdentityLinker.linkChosen(jane, wikimedia(s"3$t", s"Jane Doe$t")) === Left(LinkError.NoAccount)
+      IdentityLinker.linkChosen(jane, wikimedia(s"3$t", s"Jane Doe$t"), proven = false) === Left(LinkError.NoAccount)
       UserIdentityJdbc.find("wikimedia", s"3$t") must beNone
       wikiVerified(jane) must beFalse
     }

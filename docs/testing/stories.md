@@ -32,7 +32,7 @@ a guide or a test needs them.
 
 | ID | Story | Guide section | Notes |
 |---|---|---|---|
-| J-01 | A juror accepts an invitation and sets a password | [Accepting your invitation](../user/signing-in.md#accepting-your-invitation) | |
+| J-01 | A juror accepts an invitation, with a password or a Google or Wikimedia account | [Accepting your invitation](../user/signing-in.md#accepting-your-invitation) | |
 | J-02 | A juror signs in with login and password | [Signing in with your password](../user/signing-in.md#signing-in-with-your-password) | |
 | J-03 | A wrong password keeps the login page, with its error | [Signing in with your password](../user/signing-in.md#signing-in-with-your-password) | |
 | J-04 | A juror signs in with Wikimedia or Google | [Signing in with Wikimedia or Google](../user/signing-in.md#signing-in-with-wikimedia-or-google) | |

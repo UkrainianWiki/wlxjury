@@ -10,7 +10,7 @@
         accounts: Map[Long, db.scalikejdbc.User] = Map.empty,
         shareable: Set[Long] = Set.empty,
         passwordShareable: Set[Long] = Set.empty,
-        wikimediaSignIn: Boolean = false,
+        signInWithWikimedia: Set[Long] = Set.empty,
         usersBar: Option[controllers.UsersFilterBar] = None,
         commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
         seriesAdmins: Seq[String] = Nil,
@@ -183,8 +183,9 @@
                                         </button>
                                     </form>
                                 }
-                                @* without an email, where Wikimedia sign-in is offered: no password link, it signs in there *@
-                                @for(name <- user.wikiAccount; if wikimediaSignIn && contestOpt.nonEmpty && user.email.isEmpty && !user.isRoot && !user.hasUsablePassword) {
+                                @* without an email, where Wikimedia sign-in is offered: no password link, it signs in there
+                                   (IdentityLinker.signInWithWikimedia) *@
+                                @for(name <- user.wikiAccount; if signInWithWikimedia.contains(user.getId) && !user.isRoot) {
                                     <span class="form-text signs-in-wikimedia">@Messages("share.link.wikimedia.note", name)</span>
                                 }
                             </td>

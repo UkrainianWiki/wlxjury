@@ -11,8 +11,6 @@
             case AccountChangeJdbc.Role | AccountChangeJdbc.Invitation | AccountChangeJdbc.MembershipRemoved => Messages("role." + s)
             case AccountChangeJdbc.Root => Messages(if (s == "true") "yes" else "no")
             case AccountChangeJdbc.ShareLink => Messages("link.purpose." + s)
-            // a password a link set: the link's kind (AccountChangeLog.linkUsed)
-            case AccountChangeJdbc.Password if db.scalikejdbc.AccountTokenJdbc.SetsPassword.contains(s) => Messages("link.purpose." + s)
             case _ => s
         }
     }
@@ -45,12 +43,13 @@
                 @if(showAccount) {
                     <td>@name(row.account, row.change.userId)</td>
                 }
-                <td>@Messages("account.change.field." + row.change.field)</td>
+                <td>@Messages("account.change.field." + row.change.what)</td>
                 <td>@value(row.change.field, row.change.oldValue).getOrElse("")</td>
-                <td>@value(row.change.field, row.change.newValue).getOrElse("")</td>
+                @* a set-password link's use: the link's kind (AccountChangeLog.linkUsed) *@
+                <td>@row.change.usedLink.map(kind => Messages("link.purpose." + kind)).orElse(value(row.change.field, row.change.newValue)).getOrElse("")</td>
                 @* an email change's notice to the former address goes out after the save: queued *@
                 @* an invitation's flag is set after its mail: none there is not known (UserService.invite) *@
-                @* a password a link set: how that link was given, mailed or shared *@
+                @* a set-password link's use: how that link was given, mailed or shared *@
                 <td>@if(row.change.field == AccountChangeJdbc.Password && row.change.newValue.nonEmpty) {@row.change.mailSent.map(s => Messages(if (s) "link.sent.mail" else "link.sent.shared")).getOrElse("")} else {@row.change.mailSent.map(s => Messages(if (!s) "account.change.mail.not.sent" else if (row.change.field == AccountChangeJdbc.Email) "account.change.mail.notice.queued" else "account.change.mail.sent")).getOrElse(if (row.change.field == AccountChangeJdbc.Invitation) Messages("account.change.mail.unknown") else "")}</td>
                 @* an add from another contest: that contest, a link to its users page (opened as
                    any page is: its admins and root only, others get the usual refusal) *@

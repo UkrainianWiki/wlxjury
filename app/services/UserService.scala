@@ -19,7 +19,6 @@ import play.api.i18n.Messages
 import play.api.mvc.RequestHeader
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
-import services.oauth.OAuthProviders
 import services.oauth.OAuthSettings
 
 import java.net.URI
@@ -1058,13 +1057,13 @@ object UserService {
     case _: WikiAccountUnverified       => "unverified"
   }
 
-  /** A placeholder (accounts plan A-3): no password, no email, no Wikimedia identity now or before
-    * (none linked, its wiki account never verified), not root. Nobody can sign in to it until
-    * root (or an admin who may) shares a link, or Wikimedia sign-in is on.
+  /** A placeholder (accounts plan A-3): an account nobody has ever held ([[User.unclaimed]]: no
+    * password, no email, no Google or Wikimedia identity now or before, its wiki account never
+    * verified), not root. Nobody can sign in to it until root (or an admin who may) shares a link,
+    * or Wikimedia sign-in is on.
     */
   def isPlaceholder(account: User)(implicit session: DBSession): Boolean =
-    !account.isRoot && account.password.isEmpty && account.emailLo.isEmpty && !account.wikiAccountVerified &&
-      !UserIdentityJdbc.hasProvider(account.getId, OAuthProviders.Wikimedia)
+    !account.isRoot && User.unclaimed(account)
 
   /** An account an account join holds (J-2): no membership or invitation meanwhile. */
   case class InJoin(user: User) extends Added

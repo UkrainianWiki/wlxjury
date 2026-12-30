@@ -29,7 +29,7 @@ import play.api.libs.json.Json
 import play.api.mvc.RequestHeader
 import play.api.mvc.{Action, AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import scalikejdbc.DBSession
-import services.oauth.{OAuthProviders, OAuthSettings}
+import services.oauth.{IdentityLinker, OAuthProviders, OAuthSettings}
 import services.series.SeriesAdmins
 import services.{
   AccountChangeLog,
@@ -109,11 +109,15 @@ class UserController @Inject() (cc: ControllerComponents,
             val seriesAdmins = grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
             // only where the admin has another contest to add people from (root: any)
             val addFromSources = AddFromContest.hasSources(user, contestId)
+            // said of them in place of a link to share
+            val signInWithWikimedia =
+              if (oauthSettings.wikimediaConfigured) IdentityLinker.signInWithWikimedia(users) else Set.empty[Long]
             (contest, users, (invitations ++ passwordLinks).sortBy(-_.id), accounts, shareable, passwordShareable,
-              seriesAdmins, addFromSources)
+              seriesAdmins, addFromSources, signInWithWikimedia)
           }
         }.fold(Redirect(routes.LoginController.index)) { // TODO message
-          case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources) =>
+          case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources,
+                signInWithWikimedia) =>
             Ok(
               views.html.users(user,
                 wikiAccountInfo(users),
@@ -123,7 +127,7 @@ class UserController @Inject() (cc: ControllerComponents,
                 accounts = accounts,
                 shareable = shareable,
                 passwordShareable = passwordShareable,
-                wikimediaSignIn = oauthSettings.wikimediaConfigured,
+                signInWithWikimedia = signInWithWikimedia,
                 commonsLinks = commonsLinks,
                 seriesAdmins = seriesAdmins,
                 addFromSources = addFromSources))
@@ -446,19 +450,21 @@ class UserController @Inject() (cc: ControllerComponents,
             val pageContest = editedUser.contestId.orElse(user.currentContest)
             val refusal = ShareLinkService.mayCreate(user, editedUser, AccountTokenJdbc.PasswordReset, pageContest,
               oauthSettings.wikimediaConfigured)
-            (editedUser, pageContest, refusal, passwordLinksShown(user, userId),
+            // an account without an email signs in with Wikimedia where it is offered: said instead, if it does
+            val wikimedia = editedUser.wikiAccount.filter(_ =>
+              refusal.contains(ShareLinkService.SignsInWithWikimedia) &&
+                IdentityLinker.signInWithWikimedia(Seq(editedUser)).nonEmpty)
+            (editedUser, pageContest, refusal, wikimedia, passwordLinksShown(user, userId),
               changesShown(user, userId, pageContest))
           }
-        }.fold(Redirect(routes.LoginController.index)) { case (editedUser, pageContest, refusal, links, changes) =>
-          // an account without an email signs in with Wikimedia where it is offered: said instead
-          val wikimedia =
-            refusal.filter(_ == ShareLinkService.SignsInWithWikimedia).flatMap(_ => editedUser.wikiAccount)
-          // "Set password" where a link to share would be allowed: the same rule (updateUser)
-          Ok(views.html.editUser(user, editUserForm.fill(editedUser), pageContest,
-            passwordLinks = links, mayShareLink = refusal.isEmpty,
-            signsInWithWikimedia = wikimedia, maySetPassword = refusal.isEmpty,
-            changes = changes,
-            removeFrom = editedUser.contestId.filter(_ => editedUser.contestRole.nonEmpty)))
+        }.fold(Redirect(routes.LoginController.index)) {
+          case (editedUser, pageContest, refusal, wikimedia, links, changes) =>
+            // "Set password" where a link to share would be allowed: the same rule (updateUser)
+            Ok(views.html.editUser(user, editUserForm.fill(editedUser), pageContest,
+              passwordLinks = links, mayShareLink = refusal.isEmpty,
+              signsInWithWikimedia = wikimedia, maySetPassword = refusal.isEmpty,
+              changes = changes,
+              removeFrom = editedUser.contestId.filter(_ => editedUser.contestRole.nonEmpty)))
         }
     }
 
@@ -781,17 +787,19 @@ class UserController @Inject() (cc: ControllerComponents,
     val roles = if (shownContest.forall(_ == editedUser.contestId)) formUser.roles else Set.empty[String]
     val saved = formUser.copy(roles = roles, isRoot = rootGiven.getOrElse(editedRoot),
       email = if (staleEmail) Option(editedUser.email).getOrElse("") else formUser.email)
-    UserController.EditSave(editedUser, saved, toggle.filter(_ != editedRoot),
-      refusal.toLeft(saveReads(user, editedUser, saved)))
+    val rootChange = toggle.filter(_ != editedRoot)
+    UserController.EditSave(editedUser, saved, rootChange,
+      refusal.toLeft(saveReads(user, editedUser, saved, rootChange)))
   }
 
   /** What [[updateUser]]'s checks read, before anything is written: another account's password
     * rule, the other accounts with the new wiki account, the role written (an access role the
     * account can't take directly becomes an invitation), the account's contest, whether the
-    * editor may change the account ([[canEditAccount]]) and whether the new address is taken
-    * (checked again as it is written, [[UserService.changeEmailByAdmin]]).
+    * editor may change the account ([[canEditAccount]]), whether the new address is taken
+    * (checked again as it is written, [[UserService.changeEmailByAdmin]]) and, for a form that makes
+    * it root, whether that is refused ([[User.rootUnproven]]).
     */
-  private def saveReads(user: User, editedUser: User, formUser: User)(implicit
+  private def saveReads(user: User, editedUser: User, formUser: User, rootChange: Option[Boolean])(implicit
       session: DBSession): UserController.SaveReads = {
     val UserController.SaveChanges(own, userId, wikiChanged, newWiki, emailChanged, _) =
       UserController.changesOf(user, editedUser, formUser)
@@ -809,7 +817,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val currentHash = if (own) User.usableHash(user) else None
     UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole,
       editedUser.contestId.flatMap(ContestJuryJdbc.findById), canEditAccount(user, editedUser), emailTaken,
-      currentHash)
+      currentHash, rootUnproven = rootChange.contains(true) && User.rootUnproven(editedUser))
   }
 
   /** The form shown again with the submitted `rootWas` (the account's root as the page first
@@ -871,7 +879,7 @@ class UserController @Inject() (cc: ControllerComponents,
       UserController.changesOf(user, editedUser, formUser)
     // what the checks below read ([[saveReads]]), read by saveUser with the account
     val UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole, contest, mayEdit, emailTaken,
-      currentHash) = reads
+      currentHash, rootUnproven) = reads
     // the "Set password" field on a page shown again: where the rule passed (false once it was
     // refused under the account's lock)
     // `emailWas`: the address the page shows again as the one it showed (an address changed
@@ -949,9 +957,10 @@ class UserController @Inject() (cc: ControllerComponents,
     } else if (!own && emailChanged && editedUser.password.nonEmpty && formUser.email.trim.isEmpty) {
       // an account with a password keeps an address to sign in with
       refused(Some("email"), "error.required")
-    } else if (rootChange.contains(true) && editedUser.password.nonEmpty && !editedUser.emailVerified) {
-      // L2: root only for an account whose holder proved its email (an invitation, a password link)
-      // L2, checked again as root is written ([[User.setRootLocked]])
+    } else if (rootUnproven) {
+      // L2: root only for an account whose holder proved its email (an invitation, a password link), or
+      // its wiki account if it has no email, or that nobody has ever signed in to ([[User.rootUnproven]]);
+      // checked again as root is written ([[User.setRootLocked]])
       refused(Some("root"), "root.needs.verified.email")
     } else if (emailTaken) {
       refused(Some("email"), "error.email.already.exist")
@@ -1867,7 +1876,7 @@ object UserController {
   /** What the edit form's checks read ([[UserController.saveReads]]). */
   private final case class SaveReads(passwordRefusal: Option[ShareLinkService.Refusal],
       wikiTakenBy: Option[(String, Seq[User])], newRole: Option[String], contest: Option[ContestJury],
-      mayEdit: Boolean, emailTaken: Boolean, currentHash: Option[String])
+      mayEdit: Boolean, emailTaken: Boolean, currentHash: Option[String], rootUnproven: Boolean)
 
   /** What saving the edit form of `account` does ([[UserController.editSave]]): the account as saved, root's change of
     * it, and why it is refused ([[EditRefusal]]) or what [[UserController.updateUser]] checks with.

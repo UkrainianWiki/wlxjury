@@ -1,11 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{AccountJoinJdbc, TxRunner, User}
+import db.scalikejdbc.{AccountJoinJdbc, AccountToken, TxRunner, User}
 import play.api.Logger
 import play.api.i18n.{I18nSupport, Lang}
 import play.api.mvc._
 import scalikejdbc.DBSession
-import services.AccountNotices
+import services.{AccountNotices, ShareLinkService}
 
 /** Where a sign-in leads, for the password ([[LoginController]]) and the Google and Wikimedia
   * sign-ins ([[OAuthController]]): one session model (S2/S3) for both.
@@ -84,6 +84,15 @@ trait LoginResults { this: Secured with I18nSupport =>
           messagesApi.preferred(request), request)))
       case Some((notices, (latest, name))) => startSession(user, name, returnTo, keep, latest, notices)
     }
+
+  /** [[signedIn]] for an account that has just accepted `link`, with a password or a provider's identity: to the
+    * start page (a redirect: a reload must not post the form again), in the link's contest if it has one. Kept
+    * signed in, the sign-in form's default, as there is no checkbox; an account without an email (a shared link's)
+    * signs in by its wiki account.
+    */
+  def signedInByLink(account: User, link: AccountToken)(implicit request: RequestHeader): Result =
+    signedIn(account, implicit s => ShareLinkService.loginName(account).getOrElse(account.emailLo),
+      Some(routes.LoginController.index.url), keep = true, link.contestId)
 
   private def startSession(user: User, login: String, returnTo: Option[String], keep: Boolean,
       latest: User, notices: Boolean)(implicit request: RequestHeader): Result = {
