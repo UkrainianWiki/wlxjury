@@ -11,7 +11,7 @@ import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
 import { galleryPath, largePath } from '../lib/actions.js';
-import { OUT } from '../lib/server.js';
+import { OUT, readServer } from '../lib/server.js';
 import { triage, unknownPages } from '../lib/a11y-triage.js';
 
 // page -> rule -> its triage entry (UI practices §9), e.g. `login: { 'color-contrast': 'U19: contrast
@@ -27,7 +27,7 @@ const A11Y_DIR = path.join(OUT, 'a11y');
   * fixture (null: the fixture has none, skipped); menu, a navbar menu opened before the scan (its
   * expanded items scanned too); follow, a link followed first if the page has one (a comment author's funnel: the list filtered by them,
   * its funnel filled; without a comment yet, voting.spec.js writes it, the page as it is); shows, what
-  * must be on the page before the scan. */
+  * must be on the page before the scan (a selector, or several). */
 const TOUR = [
   ['login', null, () => '/auth'],
   ['gallery, binary', 'juror', (f) => galleryPath(f.roundBinaryId, f.accounts.juror.id)],
@@ -51,11 +51,13 @@ const TOUR = [
   // Disqualified files, Matching files' Disqualified tab (design D, step 4, part 2): its tables under the page's header
   ['round disqualified files', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/files?tab=dq`],
   // its table of people whose files are conflicts of interest (part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
-  // with their checkboxes and Disqualify: the conflicts round's, a stopped round of a contest of its own (UiShotsServer:
-  // the fixture's main contest has no conflict, which would take the round form's cut its link), as root
+  // with their checkboxes and Disqualify, the disqualified file with Requalify and the history's event: the conflicts
+  // round's, a stopped round of a contest of its own (UiShotsServer: the fixture's main contest has no conflict, which
+  // would take the round form's cut its link), as root
   ['round disqualified files, people', 'root',
     (f) => (f.conflictsRoundId ? `/admin/rounds/${f.conflictsRoundId}/files?tab=dq` : null), null, null,
-    '#coi-people tbody tr[data-coi-person] input[name="person[]"]'],
+    ['#coi-people tbody tr[data-coi-person] input[name="person[]"]', '#coi-disqualified tbody tr[data-dq] input[name="pageId[]"]',
+      '#coi-history tbody tr[data-event-action="disqualify"]']],
   ['by rate, all jurors', 'organizer', (f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`],
   ['contest files', 'admin', (f) => `/contest/${f.contestId}/files`],
   ['contest file', 'admin', (f) => `/contest/${f.contestId}/files/${f.accounts.juror.pageId}`],
@@ -111,7 +113,10 @@ const summarize = (violations) => violations.map((v) => ({
   * only. */
 async function tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, [name, role, pathOf, menu, follow, shows], set) {
   const target = pathOf(fixture);
-  test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
+  // a page the fixture has only outside the guides' screenshot mode: skipped there, a failure in any other run (its id
+  // not passed on by fixtureFor skipped the conflicts round's tab in every run until 2026-12-30)
+  test.skip(!target && readServer().images === 'docs', "the fixture has no such page (the guides' screenshot mode)");
+  expect(target, 'the fixture has this page (UiShotsServer, lib/server.js fixtureFor)').toBeTruthy();
   const context = await contextAs(role);
   if (set) {
     await context.addCookies([{ name: 'wlx-fixture-style', value: set.style, url: baseURL },
@@ -126,7 +131,7 @@ async function tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, 
     await expect(page.locator('html')).toHaveAttribute('data-bs-theme', set.mode);
   }
   await expect(page.locator('h1'), 'one h1 (UI §4.2)').toHaveCount(1);
-  if (shows) await expect(page.locator(shows).first(), `the page shows ${shows}`).toBeVisible();
+  for (const shown of [shows ?? []].flat()) await expect(page.locator(shown).first(), `the page shows ${shown}`).toBeVisible();
   if (follow && await page.locator(follow).count() > 0) {
     await Promise.all([page.waitForNavigation(), page.locator(follow).first().click()]);
     await expect(page.locator('a.wlx-comment-filter-link.active[aria-current="true"]').first()).toBeVisible();

@@ -15,11 +15,11 @@ import org.specs2.mutable.Specification
 class JurorVoteWritesSpec extends Specification {
   sequential
 
-  /** file -> why it may name an ungated vote writer. */
-  private val Allowed: Map[String, String] = Map(
-    "app/db/scalikejdbc/VoteJdbc.scala" -> "the writers themselves (rateIfOpen gates, then calls the shared body)",
-    "app/org/intracer/wmua/CriteriaRate.scala" -> "the writers themselves (rateCriterionIfOpen gates, then calls rateCriterionIn)"
-  )
+  /** file -> why it may name an ungated vote writer. None: the writers' own objects (`VoteJdbc`, `CriteriaRate`)
+    * call them by their plain names (`rateIn(`), which the scan doesn't read as a reference, and name them only in
+    * comments, which it drops; an entry the scan no longer finds fails.
+    */
+  private val Allowed: Map[String, String] = Map.empty
 
   /** A reference of an ungated writer: `\b` after the name, so `rateIfOpen` and `rateCriterionIfOpen` don't match. */
   private val ungated =
@@ -29,27 +29,47 @@ class JurorVoteWritesSpec extends Specification {
   private val memberImport =
     """\bimport\s+[\w.]*\b(VoteJdbc|CriteriaRate)\s*\.\s*(_|\{[^}]*\}|rate\b|rateIn\b|updateRate\w*|rateCriterion\b|rateCriterionIn\b)""".r
 
-  private def callers: Set[String] =
-    SourceScan.files("app", ".scala")
+  /** A call of a gated writer, the way the voting pages write a juror's vote. */
+  private val gated = """\bVoteJdbc\s*\.\s*rateIfOpen\b|\bCriteriaRate\s*\.\s*rateCriterionIfOpen\b""".r
+
+  /** The files of `sources` that name an ungated writer or import the objects' members. */
+  private def callers(sources: Seq[SourceScan.Source]): Set[String] =
+    sources
       .filter(s => ungated.findFirstIn(s.text).isDefined || memberImport.findFirstIn(s.text).isDefined)
       .map(_.path).toSet
 
+  private lazy val app = SourceScan.files("app", ".scala")
+
+  /** One planted file per text. */
+  private def planted(texts: Seq[String]): Seq[SourceScan.Source] =
+    texts.zipWithIndex.map { case (t, i) => SourceScan.Source(s"app/controllers/T$i.scala", t) }
+
   "a juror's vote in app/" should {
     "be written only through the gated writers" in {
-      (callers -- Allowed.keySet) must beEmpty
+      val found = callers(app)
+      ((found -- Allowed.keySet) must beEmpty) and
+        ((Allowed.keySet -- found) aka "allowed files where the scan finds no ungated writer" must beEmpty)
     }
-    "catch the ways around the plain call" in {
-      val evasions = Seq("VoteJdbc.rate(1, 2, 3, 1)", "VoteJdbc . rate (1, 2, 3)", "val f = VoteJdbc.rate _",
-        "CriteriaRate.updateRateIn(v, c, r)", "CriteriaRate.rateCriterionIn(v, c, r)",
-        "CriteriaRate.rateCriterion(v, c, r)")
-      val imports =
-        Seq("import db.scalikejdbc.VoteJdbc._", "import org.intracer.wmua.CriteriaRate.{rateCriterion => rc}",
-          "import db.scalikejdbc.VoteJdbc.rate")
-      val gated = Seq("VoteJdbc.rateIfOpen(1, 2, 3, 1)", "CriteriaRate.rateCriterionIfOpen(r, v, c, 1)",
-        "import db.scalikejdbc.VoteJdbc")
-      (evasions.filterNot(e => ungated.findFirstIn(e).isDefined) must beEmpty) and
-        (imports.filterNot(i => memberImport.findFirstIn(i).isDefined) must beEmpty) and
-        (gated.filter(g => ungated.findFirstIn(g).isDefined || memberImport.findFirstIn(g).isDefined) must beEmpty)
+
+    "be seen by the scan where the voting pages write it, through the gated writers (it is not vacuous)" in {
+      SourceScan.hits(app, gated).keySet must contain(
+        allOf("app/controllers/GalleryController.scala", "app/controllers/LargeViewController.scala"))
+    }
+
+    "be flagged in each way around the gated writers, and not in a gated call (it is not vacuous)" in {
+      val evasions = planted(Seq("VoteJdbc.rate(1, 2, 3, 1)", "VoteJdbc . rate (1, 2, 3)", "val f = VoteJdbc.rate _",
+        "VoteJdbc.rateIn(1, 2, 3, 1)", "CriteriaRate.updateRate(v, c, r)", "CriteriaRate.updateRateIn(v, c, r)",
+        "CriteriaRate.rateCriterionIn(v, c, r)", "CriteriaRate.rateCriterion(v, c, r)"))
+      val imports = planted(Seq("import db.scalikejdbc.VoteJdbc._", "import org.intracer.wmua.CriteriaRate._",
+        "import org.intracer.wmua.CriteriaRate.{rateCriterion => rc}", "import db.scalikejdbc.VoteJdbc.rate",
+        "import db.scalikejdbc.VoteJdbc.rateIn", "import org.intracer.wmua.CriteriaRate.updateRate",
+        "import org.intracer.wmua.CriteriaRate.updateRateIn", "import org.intracer.wmua.CriteriaRate.rateCriterionIn"))
+      val gatedCalls = planted(Seq("VoteJdbc.rateIfOpen(1, 2, 3, 1)", "CriteriaRate.rateCriterionIfOpen(r, v, c, 1)",
+        "import db.scalikejdbc.VoteJdbc"))
+      (callers(evasions) === evasions.map(_.path).toSet) and
+        (callers(imports) === imports.map(_.path).toSet) and
+        (callers(gatedCalls) must beEmpty) and
+        (SourceScan.hits(gatedCalls, gated).keySet === gatedCalls.take(2).map(_.path).toSet)
     }
   }
 }
