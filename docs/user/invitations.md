@@ -16,10 +16,12 @@ The person opens the link, chooses a password on the page **Set your password**,
 in. The email address is their login. The role applies once the invitation is accepted. See
 [Accepting your invitation](signing-in.md#j-invitation).
 
-If Google or Wikimedia sign-in is set up for the tool, the page also has **Sign in with Google** or
-**Sign in with Wikimedia**. The person can accept the invitation with either, without choosing a
-password. Any account of theirs will do, whatever its address: it doesn't have to be the address
-you invited.
+<!-- not offered yet (built, providers not set up): accepting the invitation with either.
+
+The page also has **Sign in with Google** and **Sign in with Wikimedia**. The person can accept the
+invitation with either, without choosing a password. Any account of theirs will do, whatever its
+address: it doesn't have to be the address you invited.
+-->
 
 <a id="a-pending"></a>
 ## The invitations and password links list
@@ -50,9 +52,14 @@ contest, or by root outside any contest: the same links as on their edit page, w
 other contests. Root sees the latest **New password** link of every member and invited person.
 
 When the person uses a link, their [Account changes](editing-people.md#a-account-changes) show
-**Password set**, or **Link accepted with Google or Wikimedia** if they used one of
-those, except for root's mailed **Reset password** and a link root made in a contest the person is
-not a member of: only root sees those.
+**Password set**, except for root's mailed **Reset password** and a link root made in a contest the
+person is not a member of: only root sees those.
+
+<!-- not offered yet (built, providers not set up): what the log shows then.
+
+If the person accepted the link with Google or Wikimedia, it is **Link accepted with Google or
+Wikimedia** instead, seen by the same people.
+-->
 
 If a person's invitation expired, send it again with **Send the invitation again**, the envelope
 button next to the person in the users table. That button doesn't renew a **New password** link:
@@ -113,12 +120,17 @@ stops working. A person with neither an email nor a wiki account of their own ca
 <a id="a-share-link-use"></a>
 ### What using the link does
 
-The person chooses a password and is signed in, or signs in with Google or Wikimedia instead if the
-page offers it. For a reset, it signs out every other session of the account, and the old password
-works until the link is used. After that it stops working, also when the person used Google or
-Wikimedia: the account then has no password. The person's [Account
-changes](editing-people.md#a-account-changes) then show **Password set** or **Link accepted with
-Google or Wikimedia**, by the person, with the kind of link (for root's mailed reset, to root only).
+The person chooses a password and is signed in. For a reset, it signs out every other session of
+the account, and the old password works until the link is used. The person's [Account
+changes](editing-people.md#a-account-changes) then show **Password set**, by the person, with the
+kind of link (for root's mailed reset, to root only).
+
+<!-- not offered yet (built, providers not set up): using the link with either.
+
+The person can also sign in with Google or Wikimedia there instead of choosing a password. An old
+password then stops working too: the account has none. The Account changes show **Link accepted with
+Google or Wikimedia** instead.
+-->
 
 A shared link doesn't prove that the person owns the email, because anyone who has it could use
 it. So using it **marks the email and the wiki account unverified**: if another contest then adds
@@ -127,15 +139,20 @@ link verifies the address again. An admin who adds them with [Add people from an
 contests](people.md#a-add-from-contest), from a contest where they are a Juror, Organizer or Admin,
 adds them at once all the same.
 
+<!-- not offered yet (built, providers not set up): a shared link used with either.
+
 If the person used a shared link with Google or Wikimedia, the account has no password, and another
 contest that adds them by their email adds them at once, without an invitation. Nobody has
-confirmed that address, so check that the link reached the right person.
+confirmed that address, so check that the link reached the right person. Until the link is used,
+anyone who has it can take the account with their own Google or Wikimedia account.
+-->
 
-Treat the link like a password: until it is used, anyone who has it can set the account's password,
-or take the account with their own Google or Wikimedia account. Pass it on to the person only, and
-not in a public place.
+Treat the link like a password: anyone who has it can set the account's password until it is
+used. Pass it on to the person only, and not in a public place.
 
 <img src="images/admin-share-link.png" alt="The page that shows a link to share once, with its Copy button" width="770">
+
+<!-- not offered yet (built, providers not set up): the section "When a person can't use their Google or Wikimedia account any more".
 
 <a id="a-lost-provider"></a>
 ### When a person can't use their Google or Wikimedia account any more
@@ -146,6 +163,7 @@ to mail one (**Reset password**): they accept it with another account or with a 
 If the account has no email and Wikimedia sign-in is set up, no link can be made for it. Type the
 person's email on their edit page and save first, then create the link. Saving a new email signs the
 person out and unlinks their Google and Wikimedia accounts.
+-->
 
 <a id="a-greeting"></a>
 ## The greeting

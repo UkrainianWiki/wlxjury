@@ -44,12 +44,15 @@ Root is the tool's own administrator account, not a role in a contest. Only root
   the live (the default), retired or all contests.
 - See **Users** across all contests (see [Users across all contests](#a-root-users)).
 - <a id="a-make-root"></a>Make an account root: tick **Root (every contest)** on its **Edit user** page. An account that
-  has a password but no verified email can't be made root, nor can one that has only signed in with
-  Google or Wikimedia and has neither its email nor its wiki account verified; an invitee who has
-  never signed in can. A new account can't be made root when it is added: add the person, and tick it once
+  has a password but no verified email can't be made root; an invitee who hasn't set a password
+  yet can. A new account can't be made root when it is added: add the person, and tick it once
   they have accepted the invitation. Root can't untick **Root (every contest)** on their own
   account, and the last root can't be taken away. Change **Root (every contest)** and the email in
   separate saves. Changing the person's role in a contest leaves root as it is.
+  <!-- not offered yet (built, providers not set up): who else can't be made root.
+  Nor can an account that has only signed in with Google or Wikimedia be made root, while neither its
+  email nor its wiki account is verified.
+  -->
 
   <img src="images/admin-user-edit-root.png" alt="The checkbox Root (every contest) on the Edit user page, above the role and its help" width="426">
 

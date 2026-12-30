@@ -20,6 +20,12 @@ press **Set password and sign in**. Your email address is your login from then o
 If the page says **This link cannot be used**, the link has expired or has been used
 already. Ask your contest admin to send you a new one.
 
+If you already have an account in the tool, for example from an earlier contest, the
+contest admin may add you to the new contest directly. You then sign in as before and find the
+new contest in the contest menu at the top of the page.
+
+<!-- not offered yet (built, providers not set up): the section "Accepting it with Google or Wikimedia".
+
 <a id="j-invitation-provider"></a>
 ### Accepting it with Google or Wikimedia
 
@@ -30,7 +36,8 @@ there is one.
 
 - Use any Google or Wikimedia account you have. Its address doesn't have to be the one you were
   invited at.
-- You are signed in, and you sign in with the same button from then on.
+- You are signed in, and you stay signed in, as if **Keep me signed in** were ticked. From then on
+  you sign in with the same button.
 - If your jury account already had a password, it stops working, and your other sessions are signed
   out. The page says so before you press the button.
 - If you cancel at Google or Wikimedia, the tool says **Sign-in was cancelled.** Nothing has changed:
@@ -42,10 +49,7 @@ The same goes for a link to set a new password.
 
 If you can't use that Google or Wikimedia account any more, ask your contest admin for a new link. If
 your jury account has no email address, the admin may have to add one first.
-
-If you already have an account in the tool, for example from an earlier contest, the
-contest admin may add you to the new contest directly. You then sign in as before and find the
-new contest in the contest menu at the top of the page.
+-->
 
 <a id="j-password"></a>
 ## Signing in with your password
@@ -57,8 +61,8 @@ set one for you) and your password, then press **Sign in**.
 
 **Keep me signed in** is ticked by default. On a shared computer, untick it and choose
 **Logout** before you leave (see [Signing out](#j-sign-out)): closing the browser may not sign
-you out, because some browsers restore the session when they start again. Accepting an invitation
-or using a link to set a password also signs you in and keeps you signed in, as if the box were
+you out, because some browsers restore the session when they start again. Setting your password
+from an invitation or a link also signs you in and keeps you signed in, as if the box were
 ticked.
 
 If the tool says **Invalid user or password**, check both and try again. If you have forgotten
