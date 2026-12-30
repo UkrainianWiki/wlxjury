@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.twirl.api.Html
 import testkit.AppSpec
+import views.AccessibleText.{glyphs, shown, spoken}
 
 import scala.jdk.CollectionConverters._
 
@@ -106,13 +107,17 @@ class GalleryByRateViewSpec extends AppSpec {
   "a binary round's by-rate gallery" should {
     val binary = LargeViewRenders.binaryRound
 
+    /** The by-rate page of the one file, as the juror `asUserId`'s list. */
+    def page(file: ImageWithRating, asUserId: Long) =
+      Jsoup.parse(contentAsString(views.html.galleryByRate(juror,
+        RoundList(binary, asUserId, view = GalleryView.ByRate), Seq(file), Pager(1, 1), Nil, None,
+        new RateDistribution(Map.empty))))
+
     /** The file's chips in its rank line under the thumbnail (the tiles' chips' row), an empty
       * element without them; the line has no stars, the result being in the chips.
       */
     def tile(file: ImageWithRating, asUserId: Long) = {
-      val html = contentAsString(views.html.galleryByRate(juror, RoundList(binary, asUserId, view = GalleryView.ByRate),
-        Seq(file), Pager(1, 1), Nil, None, new RateDistribution(Map.empty)))
-      val doc = Jsoup.parse(html)
+      val doc = page(file, asUserId)
       doc.select(".wlx-tile .rank-line .rate-stars").size === 0
       Option(doc.selectFirst(".wlx-tile div.rank-line > .wlx-tile-foot > .wlx-tile-chips"))
         .getOrElse(new Element("div"))
@@ -128,16 +133,16 @@ class GalleryByRateViewSpec extends AppSpec {
         votes = Seq(Vote(301L, 0, 0, 1)), countFromDb = 3, approvalsFromDb = Some(2),
         rejectionsFromDb = Some(1))
       val rate = tile(grouped, asUserId = 0)
-      val shown = rate.selectFirst("[aria-hidden=true]")
-      (shown.select("i.bi-check-lg.wlx-vote-selected").size must_== 1) and
-        (shown.select("i.bi-x-lg.wlx-vote-rejected").size must_== 1) and
-        (shown.text must_== "2 1") and
-        (rate.select("[class*=bi-star]").size must_== 0) and
+      val chips = rate.children.asScala.toSeq
+      (chips must haveSize(1)) and
+        // a check and a cross with their numbers, no star: the only icons of the chips
+        (glyphs(rate) must_== Seq("check-lg", "x-lg")) and
+        (shown(rate) must_== "2 1") and
         (rate.select("button").size must_== 0) and
-        // screen readers read the text in its place (stub messages: the key)
-        (rate.select(".visually-hidden").text must_== "binary.tally") and
-        (rate.selectFirst(".wlx-approvals").attr("title") must_== "binary.tally") and
-        (rate.children.asScala.map(_.outerHtml).toSeq === Seq(views.html.binaryTally(2, 1, chip = true).body.trim))
+        // screen readers read the text in its place, the tooltip says it too (stub messages: the key)
+        (spoken(rate) must_== "binary.tally") and
+        (chips.head.attr("title") must_== "binary.tally") and
+        (chips.map(_.outerHtml) === Seq(views.html.binaryTally(2, 1, chip = true).body.trim))
     }
 
     "say the approvals and rejections in words" in {
@@ -148,14 +153,14 @@ class GalleryByRateViewSpec extends AppSpec {
     }
 
     "show a juror's vote as the tiles' vote chip: a check if selected, a cross if rejected, nothing if unrated" in {
+      // the tile shown (its thumbnail's link), its chips' icons and what a screen reader reads of them
       def marks(rate: Int) = {
         val r = tile(file(rate), asUserId = 1)
-        (r.select(".bi-check-lg").size, r.select(".bi-x-lg").size, r.select("[class*=bi-star]").size,
-          r.select(".visually-hidden").text)
+        (page(file(rate), asUserId = 1).select("img[alt$=Binary.jpg]").size, glyphs(r), spoken(r))
       }
-      (marks(1) must_== ((1, 0, 0, "selected"))) and
-        (marks(-1) must_== ((0, 1, 0, "rejected"))) and
-        (marks(0) must_== ((0, 0, 0, ""))) and
+      (marks(1) must_== ((1, Seq("check-lg"), "selected"))) and
+        (marks(-1) must_== ((1, Seq("x-lg"), "rejected"))) and
+        (marks(0) must_== ((1, Nil, ""))) and
         (tile(file(1), asUserId = 1).children.asScala.map(_.outerHtml).toSeq === Seq(
           views.html.snippets.voteChip(1).body.trim))
     }
@@ -208,7 +213,7 @@ class GalleryByRateViewSpec extends AppSpec {
         (href.head must contain("comments=1")) and (href.head must contain("sort=approvals")) and
         (links.head.parents().asScala.filter(_.tagName == "a") must beEmpty) and
         (links.head.attr("title") === "3 comments: open the comments") and
-        (links.head.select(".visually-hidden").text === "3 comments: open the comments") and
+        (spoken(links.head) === "3 comments: open the comments") and
         (links.head.outerHtml === views.html.snippets.commentChip(3, Some(allList.largeUrl(301L) + "#comments"))(
           en).body.trim) and
         (doc.select(".wlx-tile[data-page-id=302] .wlx-chip-comments").size === 0)
@@ -216,8 +221,8 @@ class GalleryByRateViewSpec extends AppSpec {
 
     "show all the jurors' tally first, then the comments, in the thumbnail's chips" in {
       val doc = page(allList, Seq(grouped(301L, 2, 1), grouped(302L, 0, 1)), Map(301L -> 1))
-      (row(doc, 301L).map(_.children.asScala.map(_.className).toSeq) ===
-        Some(Seq("badge wlx-chip wlx-chip-tally wlx-approvals", "badge wlx-chip wlx-chip-comments"))) and
+      (row(doc, 301L).map(_.children.asScala.map(spoken).toSeq) ===
+        Some(Seq("2 approvals, 1 rejection", "1 comment: open the comments"))) and
         (chipsOf(doc, 302L) === Some(Seq(views.html.binaryTally(0, 1, chip = true)(en).body.trim))) and
         // under the thumbnail with the ranking (the maintainer's note of 2026-11-16), after the
         // rank, never on the thumbnail nor in its link
@@ -269,6 +274,9 @@ class GalleryByRateViewSpec extends AppSpec {
   "the by-rate stars" should {
     import db.scalikejdbc.Round
 
+    /** The holders of each file's stars that tile-votes.js turns into stars to click: its round, file and vote. */
+    val Holders = "[data-round-id][data-page-id][data-rate]"
+
     def page(round: Round, asUserId: Long = juror.getId) = Jsoup.parse(contentAsString(views.html.galleryByRate(
       juror, RoundList(round, asUserId, view = GalleryView.ByRate), files, Pager(1, files.size), Nil, None,
       new RateDistribution(Map.empty), ranks)))
@@ -283,7 +291,7 @@ class GalleryByRateViewSpec extends AppSpec {
       list.attr("data-csrf-token") must not(beEmpty)
       list.attr("data-vote-closed") === "vote.error.closed"
       // each file's static stars (shown until the script replaces them) in a holder with its vote
-      val holders = doc.select(".wlx-byrate-stars").asScala
+      val holders = doc.select(Holders).asScala
       holders.map(h => (h.attr("data-round-id"), h.attr("data-page-id"), h.attr("data-rate"))) ===
         files.map(f => ("1", f.pageId.toString, f.rate.toString))
       forall(holders)(_.select("i.wlx-star").size === 5)
@@ -314,12 +322,19 @@ class GalleryByRateViewSpec extends AppSpec {
       val grouped = files.map(f =>
         f.copy(votes = Seq(Vote(f.pageId, 0, 0, f.rate * 3)), countFromDb = 3,
           approvalsFromDb = Some(if (f.rate > 0) 3 else 0)))
-      val doc = Jsoup.parse(contentAsString(views.html.galleryByRate(
-        juror, RoundList(round, 0, view = GalleryView.ByRate), grouped, Pager(1, grouped.size), Nil, None,
-        new RateDistribution(Map.empty), ranks)(Flash(), LargeViewRenders.realMessages, request)))
-      (doc.select(".wlx-approvals").size === 0) and
+      def allJurors(r: Round, rows: Seq[ImageWithRating] = grouped) = Jsoup.parse(
+        contentAsString(views.html.galleryByRate(
+          juror, RoundList(r, 0, view = GalleryView.ByRate), rows, Pager(1, rows.size), Nil, None,
+          new RateDistribution(Map.empty), ranks)(Flash(), LargeViewRenders.realMessages, request)))
+      val doc = allJurors(round)
+      // the same rows (with their rejections, as a binary round's query has them) in a binary round: the tally that the rated round's page must not show, found
+      val binaryDoc = allJurors(LargeViewRenders.binaryRound, grouped.map(_.copy(rejectionsFromDb = Some(0))))
+      def tallies(d: Document) = d.select("[title*=approval]").asScala.map(spoken).toSeq
+      def marks(d: Document) = glyphs(d.body).filter(Set("check-lg", "x-lg"))
+      (tallies(binaryDoc) must haveSize(grouped.size)) and (marks(binaryDoc) must not(beEmpty)) and
+        (tallies(doc) must beEmpty) and (doc.text must not(contain("approval"))) and
         (doc.select("[data-tally]").size === 0) and
-        (doc.select(".rate-stars i.bi-check-lg, .rate-stars i.bi-x-lg").size === 0) and
+        (marks(doc) must beEmpty) and
         (doc.select(".rate-stars").asScala.map(_.text) === Seq("1.00 (3 / 3 jurors)", "2.00 (6 / 3 jurors)",
           "3.00 (9 / 3 jurors)", "4.00 (12 / 3 jurors)"))
     }
@@ -336,8 +351,10 @@ class GalleryByRateViewSpec extends AppSpec {
         new RateDistribution(Map.empty), ranks.take(2))(Flash(), LargeViewRenders.realMessages, request)))
       val marks = doc.select(".wlx-worst-marks").asScala
       (marks.map(_.select("> [aria-hidden]").text) === Seq("2")) and
-        (marks.map(_.select("i.bi-x-lg.wlx-worst-mark[aria-hidden=true]").size) === Seq(1)) and
-        (marks.map(_.select(".visually-hidden").text) === Seq("2 worst marks")) and
+        (marks.map(glyphs) === Seq(Seq("x-lg"))) and
+        // the icon itself hidden from screen readers
+        (marks.map(_.select("i[aria-hidden=true]").asScala.toSeq.flatMap(glyphs)) === Seq(Seq("x-lg"))) and
+        (marks.map(spoken) === Seq("2 worst marks")) and
         (marks.map(_.attr("title")) === Seq("2 worst marks")) and
         (doc.text must not(contain("✗"))) and
         (doc.select(".rate-stars").asScala.head.text must startWith("1.33 (4 / 3 jurors)"))
@@ -359,7 +376,9 @@ class GalleryByRateViewSpec extends AppSpec {
       )
       forall(static) { doc =>
         doc.select("[data-stars-number]").size === 0
-        doc.select(".wlx-byrate-stars").size === 0
+        // the tiles are there, with no holder of stars to click
+        doc.select("img[alt^=File:Image]").size === files.size
+        doc.select(Holders).size === 0
         doc.select(".wlx-rate-text").size === 0
         doc.select(".wlx-byrate-hint").size === 0
         doc.select("script[src*=jquery.raty.js]").size === 0
