@@ -2059,7 +2059,7 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   them. In the 2026-12-30 run the specs whose examples run at once had 1.75–1.84 times their wall time in their
   rows, the others 0.75–0.93 times (their fixtures built outside the examples; `GatlingSmokeSpec` 2.4–3.3 s of 36–60 s
   in the run's two jobs), so the balance overweights the first and underweights the second, and the serial group, mostly of the
-  second, was 18 % of the file's seconds against 33 % of the forks' wall time (#NNN; a spec's wall time there is
+  second, was 18 % of the file's seconds against 33 % of the forks' wall time (#678; a spec's wall time there is
   the gap between its report's `timestamp` and the one before it in its fork, as sbt stamps a forked spec's report
   when the spec has ended). A stale file only unbalances the forks. The build names no spec but
   `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
