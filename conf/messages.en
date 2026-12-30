@@ -859,7 +859,7 @@ error.api.token.limit = You have {0} usable tokens already, the most allowed. Re
 # accounts: invitations, password links, email changes, setup (security batch S2)
 not.a.member.invitation = No account yet? Accounts are created by contest admins, who send you an invitation by email.
 signin.password.link.hint = Forgot your password, or haven''t signed in for a long time? Old passwords expire: ask your contest admin for a link to set a new one.
-signin.other.ways = You can also sign in with Google or Wikimedia above.
+signin.other.ways = You can also sign in with one of the buttons above.
 signin.passwords.off.no.provider = Passwords are switched off here, and this address offers no other way to sign in. Ask your contest admin for the right address.
 password.retired = password expired
 password.retired.hint = The account''s old password expired unused: send an invitation to set a new one.

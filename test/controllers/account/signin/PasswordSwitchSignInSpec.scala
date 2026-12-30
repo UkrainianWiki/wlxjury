@@ -28,10 +28,10 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
   private implicit def materializer(implicit app: Application): Materializer = app.materializer
 
   private val Host = "jury.example.org"
-  private val Right = TestPasswords.Secret
-  private val Wrong = "not-it"
+  private val RightPassword = TestPasswords.Secret
+  private val WrongPassword = "not-it"
   private val Refused = "Invalid user or password"
-  private val OtherWays = "You can also sign in with Google or Wikimedia above."
+  private val OtherWays = "You can also sign in with one of the buttons above."
 
   private val bothProviders = new OAuthSettings(Configuration.from(Map(
     "oauth.google.clientId" -> "google-client",
@@ -68,11 +68,11 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
   /** The right password of `user` is refused by `to` exactly as a wrong one, and as an unknown login is. */
   private def refusedAsWrong(user: User, to: LoginController)(implicit app: Application): MatchResult[Any] = {
     val unknown = Unique.email("unknown")
-    val right = signIn(user.email, Right, to)
+    val right = signIn(user.email, RightPassword, to)
     val page = pageOf(right, user.email)
     (status(right) === BAD_REQUEST) and (signedInAs(right) must beNone) and (page must contain(Refused)) and
-      (page === pageOf(signIn(user.email, Wrong, to), user.email)) and
-      (page === pageOf(signIn(unknown, Right, to), unknown))
+      (page === pageOf(signIn(user.email, WrongPassword, to), user.email)) and
+      (page === pageOf(signIn(unknown, RightPassword, to), unknown))
   }
 
   private def contest(on: Boolean): Long = {
@@ -95,23 +95,23 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
     "give the page a wrong one gave while the contest was on" in testDbApp { implicit app =>
       val id = contest(on = true)
       val user = juror(id)
-      val before = pageOf(signIn(user.email, Wrong, controller()), user.email)
+      val before = pageOf(signIn(user.email, WrongPassword, controller()), user.email)
       switch(id, on = false)
-      pageOf(signIn(user.email, Right, controller()), user.email) === before
+      pageOf(signIn(user.email, RightPassword, controller()), user.email) === before
     }
 
     "sign in again once it is switched on" in testDbApp { implicit app =>
       val id = contest(on = false)
       val user = juror(id)
-      signedInAs(signIn(user.email, Right, controller())) must beNone
+      signedInAs(signIn(user.email, RightPassword, controller())) must beNone
       switch(id, on = true)
-      signedInAs(signIn(user.email, Right, controller())) === Some(user.getId.toString)
+      signedInAs(signIn(user.email, RightPassword, controller())) === Some(user.getId.toString)
     }
 
     "leave a legacy hash as it is, which signs in and is replaced once it is on" in testDbApp { implicit app =>
       val id = contest(on = false)
       val legacy =
-        MessageDigest.getInstance("SHA-1").digest(Right.getBytes(UTF_8)).map(b => f"${b & 0xff}%02x").mkString
+        MessageDigest.getInstance("SHA-1").digest(RightPassword.getBytes(UTF_8)).map(b => f"${b & 0xff}%02x").mkString
       val user = TestData.createAccount(User("Legacy", Unique.email("legacy"), password = Some(legacy)))
       TestData.addMembership(user.getId, id, "jury")
       def stored = User.findById(user.getId).flatMap(_.password)
@@ -120,14 +120,14 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
       stored === Some(legacy)
 
       switch(id, on = true)
-      signedInAs(signIn(user.email, Right, controller())) === Some(user.getId.toString)
+      signedInAs(signIn(user.email, RightPassword, controller())) === Some(user.getId.toString)
       stored must not(beSome(legacy))
     }
 
     "not end a session made before" in testDbApp { implicit app =>
       val id = contest(on = true)
       val user = juror(id)
-      val made = session(signIn(user.email, Right, controller()))
+      val made = session(signIn(user.email, RightPassword, controller()))
       switch(id, on = false)
       val page = call(controller().signedInPage,
         FakeRequest(GET, "/auth/signed-in").withSession(made.data.toSeq: _*).withCSRFToken)
@@ -140,14 +140,14 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
     "sign in with one contest on and one off" in testDbApp { implicit app =>
       val user = juror(contest(on = false))
       TestData.addMembership(user.getId, contest(on = true), "jury")
-      signedInAs(signIn(user.email, Right, controller())) === Some(user.getId.toString)
+      signedInAs(signIn(user.email, RightPassword, controller())) === Some(user.getId.toString)
     }
 
     "be refused for any account, root too, the installation switched off" in testDbApp { implicit app =>
       val root = account(Unique.email("root"), None, "jury", verified = true, root = true)
-      val loner = TestData.createAccount(User("Loner", Unique.email("loner"), password = Some(hash(Right))))
+      val loner = TestData.createAccount(User("Loner", Unique.email("loner"), password = Some(hash(RightPassword))))
       val users = Seq(root, loner, juror(contest(on = true)))
-      forall(users)(user => signedInAs(signIn(user.email, Right, controller())) must beSome)
+      forall(users)(user => signedInAs(signIn(user.email, RightPassword, controller())) must beSome)
       forall(users) { user =>
         refusedAsWrong(user, controller(PasswordUse.Off, bothProviders)) and
           refusedAsWrong(user, controller(PasswordUse.Off))
@@ -159,10 +159,20 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
     "name the other ways only where the host offers a provider" in testDbApp { implicit app =>
       val user = juror(contest(on = true))
       def hint(to: LoginController) =
-        Jsoup.parse(contentAsString(signIn(user.email, Wrong, to))).select(".signin-password-link-hint").text
+        Jsoup.parse(contentAsString(signIn(user.email, WrongPassword, to))).select(".signin-password-link-hint").text
       (hint(controller(offered = bothProviders)) must endWith(OtherWays)) and
         (hint(controller()) must startWith("Forgot your password")) and
         (hint(controller()) must not(contain(OtherWays)))
+    }
+
+    "name no link for a new password, whoever asks, the installation switched off" in testDbApp { implicit app =>
+      val user = juror(contest(on = true))
+      def hint(login: String, to: LoginController) =
+        Jsoup.parse(contentAsString(signIn(login, WrongPassword, to))).select(".signin-password-link-hint").text
+      forall(Seq(user.email, Unique.email("unknown"))) { login =>
+        (hint(login, controller(PasswordUse.Off, bothProviders)) === OtherWays) and
+          (hint(login, controller(PasswordUse.Off)) === "")
+      }
     }
   }
 
@@ -208,7 +218,7 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
       val document = Jsoup.parse(contentAsString(page))
       val posted = call(chooser.choose(),
         FakeRequest(POST, "/oauth/choose").withSession(choice.data.toSeq: _*)
-          .withFormUrlEncodedBody("flow" -> flow, "option" -> option, "proof" -> "password", "password" -> Right)
+          .withFormUrlEncodedBody("flow" -> flow, "option" -> option, "proof" -> "password", "password" -> RightPassword)
           .withCSRFToken)
       status(posted): Unit
       (document, posted, subject)
