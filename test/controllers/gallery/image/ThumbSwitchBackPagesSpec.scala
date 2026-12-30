@@ -27,13 +27,16 @@ class ThumbSwitchBackPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures w
 
   override def afterAll(): Unit = stopWikimedia()
 
-  /** The paths Wikimedia was asked for that name a file of `c` (a phase contest's files are titled by its tag, no
-    * other example's: `<tag> <n>.jpg`, the switched one `New <tag> 1.jpg`): the spec's examples run at once, so the
-    * requests of the others are beside them.
+  /** The paths Wikimedia was asked for that name a file of `c` by its contest's tag, under any title: a phase contest's
+    * files are titled `<tag> <n>.jpg` (the switched one `New <tag> 1.jpg`, once `<tag> 1.jpg`), the tag no other
+    * example's, and in a path followed by the underscore before the file's number (so `wlm-ukraine-12_` is not
+    * `wlm-ukraine-123_`'s). The spec's examples run at once, so the requests of the others are beside them.
     */
   private def asked(c: PhaseContest): Seq[String] = {
-    val names = imageDao.findByContest(c.contest).map(i => "/" + i.title.stripPrefix("File:").replace(' ', '_'))
-    wikimediaRequests.toArray.toSeq.map(_.toString).filter(path => names.exists(path.contains))
+    val tagged = imageDao.findByContest(c.contest).map(_.title.stripPrefix("File:")).filterNot(_.startsWith("New "))
+      .map(title => title.substring(0, title.lastIndexOf(' ')).replace(' ', '_') + "_").distinct
+    require(tagged.size == 1, s"the contest's files of one tag: $tagged")
+    wikimediaRequests.toArray.toSeq.map(_.toString).filter(_.contains(tagged.head))
   }
 
   private val pxInName = """/(\d+)px-""".r
