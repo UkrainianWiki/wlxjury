@@ -46,10 +46,12 @@ GET         /error                                                              
 
 # Sign-in with a Google or Wikimedia account (docs/oauth.md; off without configuration). The
 # starts are links (GET: a navigation to the provider) that change only the session's flow keys;
-# the callback signs in or links only with that flow's state. Unlinking is a POST with the CSRF token
+# the callback signs in, links or accepts a link only with that flow's state. Unlinking is a POST with the CSRF token
 GET         /oauth/:provider/login                                                  @controllers.OAuthController.login(provider: String, returnTo: Option[String] ?= None)
 GET         /oauth/:provider/callback                                               @controllers.OAuthController.callback(provider: String)
 GET         /oauth/:provider/link                                                   @controllers.OAuthController.link(provider: String, n: Option[String] ?= None)
+# accepts the invitation or password link whose page is open: from that page only (its nonce)
+GET         /oauth/:provider/accept                                                 @controllers.OAuthController.accept(provider: String, n: Option[String] ?= None)
 POST        /oauth/:provider/unlink                                                 @controllers.OAuthController.unlink(provider: String)
 # the own wiki account from a linked Wikimedia account: asked on a page, set by its POST (CSRF)
 GET         /oauth/wiki-account                                                     @controllers.OAuthController.wikiAccountPage(subject: String)
