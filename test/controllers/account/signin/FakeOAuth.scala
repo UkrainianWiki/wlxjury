@@ -4,7 +4,6 @@ package account.signin
 import db.scalikejdbc.{PoolTxRunner, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.specs2.specification.BeforeEach
 import play.api.mvc._
 import play.api.test._
 import play.api.{Application, Configuration}
@@ -16,16 +15,30 @@ import scala.concurrent.Future
 
 /** Fake Google and Wikimedia providers, the settings that offer them on [[Host]] and a controller on them, for the
   * specs of [[OAuthController]]'s flows: no call leaves the JVM (the real ones are tested against a local fake,
-  * ProvidersSpec).
+  * ProvidersSpec). Each example has its own providers and tag ([[ExampleOAuth]], given by [[oauthApp]]), so the
+  * examples of a spec may run at once (testing practices §2.7a).
   */
-trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpecBase =>
+trait FakeOAuth extends AccountTestSupport { this: AppDbSpecBase =>
 
-  // the sign-ins' subjects ((provider, subject) is user_identity's key) and the wiki accounts of the example's own
-  // (testing practices §1.9a): other examples' identities and accounts stay (§2.1a)
-  @volatile private var tag = ""
-  override protected def before: Any = tag = Unique.tag()
-  protected def subj(subject: String): String = subject + tag
-  protected def wiki(name: String): String = name + tag
+  /** One example's sign-ins: its fake providers, whose profile it sets before its callback reads it, and its tag. */
+  protected final class ExampleOAuth {
+    val google = new FakeProvider(OAuthProviders.Google)
+    val wikimedia = new FakeProvider(OAuthProviders.Wikimedia)
+    // the sign-ins' subjects ((provider, subject) is user_identity's key) and the wiki accounts of the example's own
+    // (testing practices §1.9a): other examples' identities and accounts stay (§2.1a)
+    val tag: String = Unique.tag()
+  }
+
+  /** `body` with the shared app ([[testDbApp]]) and the example's own [[ExampleOAuth]]. */
+  protected def oauthApp[T](body: Application => ExampleOAuth => T): T = {
+    val oauth = new ExampleOAuth
+    testDbApp(app => body(app)(oauth))
+  }
+
+  protected def google(implicit oauth: ExampleOAuth): FakeProvider = oauth.google
+  protected def wikimedia(implicit oauth: ExampleOAuth): FakeProvider = oauth.wikimedia
+  protected def subj(subject: String)(implicit oauth: ExampleOAuth): String = subject + oauth.tag
+  protected def wiki(name: String)(implicit oauth: ExampleOAuth): String = name + oauth.tag
 
   protected implicit def materializer(implicit app: Application): Materializer = app.materializer
 
@@ -48,9 +61,6 @@ trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpecBase
     }
   }
 
-  protected val google = new FakeProvider(OAuthProviders.Google)
-  protected val wikimedia = new FakeProvider(OAuthProviders.Wikimedia)
-
   protected val settings = new OAuthSettings(
     Configuration.from(
       Map(
@@ -62,8 +72,9 @@ trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpecBase
     )
   )
 
-  protected def controller(
-      implicit app: Application): OAuthController = controllerWith(new OAuthProviders(Seq(google, wikimedia)))
+  /** A controller on the example's own providers. */
+  protected def controller(implicit app: Application, oauth: ExampleOAuth): OAuthController =
+    controllerWith(new OAuthProviders(Seq(google, wikimedia)))
 
   protected def controllerWith(providers: OAuthProviders, offered: OAuthSettings = settings)(
       implicit app: Application): OAuthController =
@@ -80,7 +91,7 @@ trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpecBase
 
   /** Leaves for the provider and comes back with `query`; the callback's result. */
   protected def signIn(provider: String, query: Map[String, String] => String, session: Session = Session(),
-      returnTo: Option[String] = None)(implicit app: Application): Future[Result] = {
+      returnTo: Option[String] = None)(implicit app: Application, oauth: ExampleOAuth): Future[Result] = {
     val started = call(controller.login(provider, returnTo), get(s"/oauth/$provider/login", session = session))
     status(started) === SEE_OTHER
     val flowSession = Session(session.data ++ sessionOf(started).data)
