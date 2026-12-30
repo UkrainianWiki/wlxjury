@@ -141,18 +141,17 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
   /** Accepts the link with a Google account of another address: signed in as `user`, the account linked to them, the
     * link used.
     */
-  private def acceptedWithGoogle(token: String, user: User)(implicit app: Application): MatchResult[Any] = {
-    val fake = new FakeProvider(OAuthProviders.Google)
-    val subject = s"g${Unique.tag()}"
-    fake.profile = googleProfile(subject, Unique.email("personal", "gmail.com"))
-    val oauth = controllerWith(new OAuthProviders(Seq(fake)))
+  private def acceptedWithGoogle(token: String, user: User)(implicit app: Application, oauth: ExampleOAuth)
+      : MatchResult[Any] = {
+    val subject = subj("g")
+    google.profile = googleProfile(subject, Unique.email("personal", "gmail.com"))
 
     val opened = await(open(token, login())).newSession.getOrElse(Session())
     val nonce = opened.get(OAuthController.AcceptNonceKey)
-    val start = call(oauth.accept("google", nonce),
+    val start = call(controller.accept("google", nonce),
       get(routes.OAuthController.accept("google", nonce).url, session = opened))
     val away = sessionOf(start)
-    val back = call(oauth.callback("google"), get(s"/oauth/google/callback?${good(away.data)}", session = away))
+    val back = call(controller.callback("google"), get(s"/oauth/google/callback?${good(away.data)}", session = away))
 
     (sessionOf(back).get(Secured.AccountId) === Some(user.getId.toString)) and
       (UserIdentityJdbc.find("google", subject).map(_.userId) === Some(user.getId)) and (live(token) must beFalse)
@@ -340,11 +339,12 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
 
   "an off account's invitation" should {
 
-    "be accepted with a Google account: signed in, it linked, the password cleared" in testDbApp { implicit app =>
-      val off = contest(on = false)
-      val user = juror(off.getId)
-      val token = invitation(user, off)
-      acceptedWithGoogle(token, user) and (hashOf(user) must beNone)
+    "be accepted with a Google account: signed in, it linked, the password cleared" in oauthApp {
+      implicit app => implicit oauth =>
+        val off = contest(on = false)
+        val user = juror(off.getId)
+        val token = invitation(user, off)
+        acceptedWithGoogle(token, user) and (hashOf(user) must beNone)
     }
 
     "open on the buttons, no password form, its text naming no password" in testDbApp { implicit app =>
@@ -405,8 +405,8 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
         (User.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
     }
 
-    "into a contest that is on, by a former admin of it, set no password: no role comes with it" in testDbApp {
-      implicit app =>
+    "into a contest that is on, by a former admin of it, set no password: no role comes with it" in oauthApp {
+      implicit app => implicit oauth =>
         val off = contest(on = false).getId
         val user = juror(off)
         val before = hashOf(user)
@@ -416,7 +416,7 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
     }
 
     "be the way back of a member with only a password and a wiki account, once an admin adds their address" in
-      testDbApp { implicit app =>
+      oauthApp { implicit app => implicit oauth =>
         val c = contest(on = true).getId
         val user = TestData.createAccount(User("Wiki", "", password = Some(hash("secret")),
           wikiAccount = Some(Unique.wikiName("Wiki"))))

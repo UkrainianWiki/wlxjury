@@ -384,17 +384,17 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
         linked(OAuthProviders.Google, subject) and (proofOf(sessionOf(result)) must beNone)
     }
 
-    "end with an unlinking, in the session that did it too" in testDbApp { implicit app =>
+    "end with an unlinking, in the session that did it too" in oauthApp { implicit app => implicit oauth =>
       val user = juror()
-      val google = link(user, OAuthProviders.Google)
+      val subject = link(user, OAuthProviders.Google)
       link(user, OAuthProviders.Wikimedia): Unit
       val before = proven(user)
       val session = after(
         call(controller.unlink("google"),
           FakeRequest(POST, "/oauth/google/unlink").withHeaders(HOST -> Host).withSession(before.data.toSeq: _*)
-            .withFormUrlEncodedBody("subject" -> google)),
+            .withFormUrlEncodedBody("subject" -> subject)),
         before)
-      (linked(OAuthProviders.Google, google) must beFalse) and (actsAs(session) === Some(user.getId)) and
+      (linked(OAuthProviders.Google, subject) must beFalse) and (actsAs(session) === Some(user.getId)) and
         (ProviderProof.valid(session, stored(user)) must beFalse)
     }
 

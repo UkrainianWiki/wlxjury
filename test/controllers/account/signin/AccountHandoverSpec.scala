@@ -231,7 +231,7 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
 
   "one's own Google and Wikimedia accounts while the account is handed over [J-32]" should {
 
-    "not be linked" in testDbApp { implicit app =>
+    "not be linked" in oauthApp { implicit app => implicit oauth =>
       val alice = holder("alice", wikiAccount = Some(wiki("Alice W")))
       wikimedia.profile = ExternalProfile(OAuthProviders.Wikimedia, subj("w-1"), username = Some(wiki("Alice W")))
       val nonce = OAuthController.LinkNonceKey -> "profile-nonce"
@@ -246,7 +246,7 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
         (stored(alice).wikiAccountVerified must beFalse) and signedOut(alice, result) and (waited === "LOCK WAIT")
     }
 
-    "not be unlinked, nor give the browser the account's new version" in testDbApp { implicit app =>
+    "not be unlinked, nor give the browser the account's new version" in oauthApp { implicit app => implicit oauth =>
       val alice = holder("alice")
       UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), alice.getId))
 
@@ -260,23 +260,24 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
         (lines must contain(exactly(s"oauth_unlink_refused accountId=${alice.getId} reason=account_changed")))
     }
 
-    "not set the wiki account, nor give the browser the account's new version" in testDbApp { implicit app =>
-      val alice = holder("alice")
-      UserIdentityJdbc.create(
-        UserIdentity("wikimedia", subj("w-1"), alice.getId, username = Some(wiki("Alice W"))))
+    "not set the wiki account, nor give the browser the account's new version" in oauthApp {
+      implicit app => implicit oauth =>
+        val alice = holder("alice")
+        UserIdentityJdbc.create(
+          UserIdentity("wikimedia", subj("w-1"), alice.getId, username = Some(wiki("Alice W"))))
 
-      val ((waited, result), lines) = accountLines(alice)(during(alice)(
-        call(controller.setWikiAccount(), post("/oauth/wiki-account", alice, "subject" -> subj("w-1")))
-      ))
+        val ((waited, result), lines) = accountLines(alice)(during(alice)(
+          call(controller.setWikiAccount(), post("/oauth/wiki-account", alice, "subject" -> subj("w-1")))
+        ))
 
-      (flash(result).get(OAuthController.FlashError) === Some("oauth.failed")) and
-        (stored(alice).wikiAccount must beNone) and signedOut(alice, result) and (waited === "LOCK WAIT") and
-        (lines must contain(exactly(s"wiki_account_set_refused accountId=${alice.getId} reason=account_changed")))
+        (flash(result).get(OAuthController.FlashError) === Some("oauth.failed")) and
+          (stored(alice).wikiAccount must beNone) and signedOut(alice, result) and (waited === "LOCK WAIT") and
+          (lines must contain(exactly(s"wiki_account_set_refused accountId=${alice.getId} reason=account_changed")))
     }
   }
 
   "a link accepted with Wikimedia, the account handed over again right after [J-04]" should {
-    "not have its wiki account verified by the former acceptance" in testDbApp { implicit app =>
+    "not have its wiki account verified by the former acceptance" in oauthApp { implicit app => implicit oauth =>
       val juror = TestData.createAccount(User("Ivy", Unique.email("ivy"), wikiAccount = Some(wiki("Ivy W"))))
       val (_, token) = TestData.createLink(juror.getId, AccountTokenJdbc.PasswordReset, juror.email)
       wikimedia.profile = ExternalProfile(OAuthProviders.Wikimedia, subj("w-1"), username = Some(wiki("Ivy W")))
@@ -298,7 +299,7 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
   }
 
   "root's password link for their own account, their sessions ended while it is mailed" should {
-    "give the browser no new version" in testDbApp { implicit app =>
+    "give the browser no new version" in oauthApp { implicit app => implicit oauth =>
       val root = verifiedRoot()
       UserIdentityJdbc.create(UserIdentity("google", subj("g-1"), root.getId))
       val mail = new RecordingMail {

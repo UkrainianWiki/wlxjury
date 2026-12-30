@@ -27,12 +27,6 @@ class InstallationSignInSpec extends AppDbSpec with SerialGroup with CleanTables
   override protected def cleanTablesReason: String =
     "the page lists every contest and counts every account"
 
-  // the cleanup, and the example's own tag (FakeOAuth)
-  override protected def before: Any = {
-    super[CleanTablesEachExample].before
-    super[OwnProfileRequests].before
-  }
-
   private def installation(by: Session, passwords: PasswordUse = PasswordUse.On, offered: OAuthSettings = settings)(
       implicit app: Application): Future[Result] = {
     val controller = new SignInSwitchController(app.injector.instanceOf[ControllerComponents],

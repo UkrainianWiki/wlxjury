@@ -15,7 +15,7 @@ import play.api.{Application, Configuration}
 import services.AccountTokenService
 import services.oauth.OAuthSettings
 import testkit.Fixtures.verifiedRoot
-import testkit.{RecordingMail, ScopedAppDbSpec, SequentialExamples, TestData, Unique}
+import testkit.{RecordingMail, ScopedAppDbSpec, TestData, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,11 +24,7 @@ import scala.jdk.CollectionConverters._
   * leave for `/oauth/<provider>/accept` with the nonce the page put in the session. What the start and the callback
   * refuse is `controllers.account.signin.OAuthAcceptSpec`'s.
   */
-class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth with SequentialExamples {
-  sequential
-
-  override protected def sequentialReason: String =
-    "its examples share the fake providers and the tag of their names, each set before its sign-in"
+class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth {
 
   private val OrPassword = "or set a password"
   private val ReplacesPassword =
@@ -181,7 +177,7 @@ class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth with Sequenti
     }
 
     "offer Google alone where only Google is set up, to an account without an email: its wiki account is its login" in
-      testDbApp { implicit app =>
+      oauthApp { implicit app => implicit oauth =>
         val onlyGoogle = new OAuthSettings(Configuration.from(Map(
           "oauth.google.clientId" -> "google-client",
           "oauth.google.clientSecret" -> "google-secret",
@@ -223,8 +219,8 @@ class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth with Sequenti
       after(result).get(OAuthController.AcceptNonceKey) !== opened.get(OAuthController.AcceptNonceKey)
     }
 
-    "lead to the account signed in, without a password: the page, its button, the callback" in testDbApp {
-      implicit app =>
+    "lead to the account signed in, without a password: the page, its button, the callback" in oauthApp {
+      implicit app => implicit oauth =>
         val contest = newContest()
         val (user, token) = withLink(Some(contest), password = Some("old-password"))
         google.profile = googleProfile(subj("g-1"), Unique.email("personal", "gmail.com"))
