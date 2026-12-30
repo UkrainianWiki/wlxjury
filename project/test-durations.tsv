@@ -364,6 +364,7 @@
 0.1	db.scalikejdbc.vote.SelectionQuerySpec
 0.0	db.scalikejdbc.vote.SelectionSpec
 0.1	db.scalikejdbc.vote.VoteCastSpec
+0.8	db.scalikejdbc.vote.VoteGateWaitSpec
 0.0	db.scalikejdbc.vote.VoteMoveIndexesSpec
 0.1	db.scalikejdbc.vote.VoteTableSpec
 0.3	db.scalikejdbc.vote.VoteVotedAtSpec
@@ -544,6 +545,7 @@
 0.0	testkit.StatementsSpec
 0.1	testkit.UniqueSpec
 3.5	testkit.WriteCheckSpec
+0.0	views.AccessibleTextSpec
 1.1	views.bs.BsFormHelpersSpec
 0.1	views.bs.CategorySuggestViewSpec
 0.2	views.bs.CollapsibleIndicatorViewSpec

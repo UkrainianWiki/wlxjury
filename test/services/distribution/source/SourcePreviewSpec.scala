@@ -59,6 +59,13 @@ class SourcePreviewSpec extends ScopedDbSpec {
     pageRows(roundId).map { case (pageId, status, how) => (files.index(pageId), status, how) }
   private def sql1(statement: SQL[Nothing, NoExtractor]): Unit = statement.update(): Unit
 
+  /** The round's jobs (`but` one) created and finished two seconds earlier: before a preview or a Retry that follows,
+    * by the database's clock, whatever the milliseconds between them.
+    */
+  private def jobsBack(roundId: Long, but: Option[Long] = None): Unit =
+    sql1(sql"""UPDATE job SET created_at = created_at - INTERVAL 2 SECOND, finished_at = finished_at - INTERVAL 2 SECOND
+                WHERE subject_type = 'round' AND subject_id = $roundId AND id <> ${but.getOrElse(0L)}""")
+
   /** windows of a few files: every pass takes several steps */
   private val distribution = TestRoundServices.handler(chunkRows = 3)
   private val preview = new RoundSourcePreviewHandler(distribution)
@@ -496,11 +503,15 @@ class SourcePreviewSpec extends ScopedDbSpec {
         '{"mode": "fill"}', '{}', NOW(3))""".update())
       fill()
       val beforeRetry = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
-      Thread.sleep(5)
+      // the fill and the round's other jobs but the preview (its creation's fill) two seconds back, and the Retry's
+      // start (below) one: each before the next, rather than waiting for another millisecond
+      jobsBack(r, but = Some(job.id))
       sql1(sql"UPDATE job SET status = 'failed' WHERE id = ${job.id}")
       val retried = scheduler.retry(job.id)
       val afterRetry = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
-      Thread.sleep(5)
+      sql1(sql"""UPDATE job SET state = JSON_SET(state, '$$.attemptStart',
+                  CAST(JSON_VALUE(state, '$$.attemptStart') AS SIGNED) - 1000)
+                  WHERE id = ${job.id}""")
       fill()
       val afterNewFill = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
       (beforeRetry === Seq(SourcePreview.Stale.Fill)) and (retried.map(_.status) must beRight(JobStatus.Done)) and
@@ -518,12 +529,15 @@ class SourcePreviewSpec extends ScopedDbSpec {
         sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key,
         status, params, state, finished_at) VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'round', $r, NULL,
         'failed', '{"mode": "fill"}', '{}', NOW(3))""".updateAndReturnGeneratedKey())
-      Thread.sleep(5)
+      // the fill and the round's other jobs (its creation's fill) two seconds back, before the preview
+      jobsBack(r)
       val job =
         previews.start(proposed(round(r), identity), "all", Some(1L)).asInstanceOf[SourcePreviewService.Started].job
+      // and the preview one second back, so that the fill's Retry finishes after it, rather than waiting for another
+      // millisecond
+      sql1(sql"UPDATE job SET created_at = created_at - INTERVAL 1 SECOND WHERE id = ${job.id}")
       def stale() = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
       val whileFailed = stale()
-      Thread.sleep(5)
       // its Retry: queued again (finished_at cleared), then done
       sql1(sql"UPDATE job SET status = 'running', finished_at = NULL WHERE id = $fill")
       val whileRunning = stale()

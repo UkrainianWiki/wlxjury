@@ -5,6 +5,7 @@ package jurors
 import db.scalikejdbc._
 import scalikejdbc._
 import services.jobs._
+import testkit.GateWait.{ProductionSeconds, withGateWait}
 import testkit.{AnotherRequest, DbSpec, SerialGroup, TestData}
 
 import java.util.concurrent.{CountDownLatch, Executors}
@@ -61,40 +62,43 @@ class RoundQuorumJobLockSpec extends DbSpec with RoundQuorumJobFixture with Seri
 
   "a juror's vote beside a quorum change" should {
 
-    "hold the change back while a vote is in progress, which it then counts; refuse a vote while it holds the round" in {
-      val (round, js, admin, file) = setUp(4, 2, jurors = 2)
-      val r = round.getId
-      val Seq(a, b) = js
-      val pool = Executors.newFixedThreadPool(3)
-      implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
-      try {
-        val h = new LockHooks(chunkRows = 2)
-        // in a trim step, the round held for update and frozen: b's vote on file 3 waits, then finds it paused
-        @volatile var duringTrim: Option[Future[Either[Round.VoteGate, Int]]] = None
-        h.onLock = Some(_ => duringTrim = Some(Future(VoteJdbc.rateIfOpen(file(3), b.getId, r, 1, PageRates))))
-        val (service, _) = inline(h)
-        // a's vote on file 1, past its gate (the round share-locked) when the change is confirmed
-        val ready = new CountDownLatch(1)
-        val go = new CountDownLatch(1)
-        val voting = Future(DB.localTx { tx =>
-          Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
-          ready.countDown()
-          go.await(30, SECONDS)
-          TestData.rateVote(file(1), a.getId, r, 1)(tx)
-        })
-        ready.await(30, SECONDS) must beTrue
-        val changing = Future(queued(change(service, round, 1, admin)))
-        (LockWaits.lockWait(changing) === "LOCK WAIT") and {
-          go.countDown()
-          val voted = Await.result(voting, 30.seconds)
-          val job = Await.result(changing, 60.seconds)
-          val refused = duringTrim.map(Await.result(_, 30.seconds))
-          (voted === 1) and (job.status === JobStatus.Done) and (refused must beSome(Left(Round.VoteGate.Paused))) and
-            // a's vote, cast before the change, kept: b's open row of file 1 went
-            (rows(r, file(1)) === Seq(a.getId -> 1)) and (perPage(r).values.toSet === Set(1)) and clean(r)
-        }
-      } finally pool.shutdownNow(): Unit
-    }
+    // b's vote waits at the gate until the trim step commits, which must come before the gate's limit: production's
+    // wait, not the tests' 1 s (GateWait)
+    "hold the change back while a vote is in progress, which it then counts; refuse a vote while it holds the round" in
+      withGateWait(ProductionSeconds) {
+        val (round, js, admin, file) = setUp(4, 2, jurors = 2)
+        val r = round.getId
+        val Seq(a, b) = js
+        val pool = Executors.newFixedThreadPool(3)
+        implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
+        try {
+          val h = new LockHooks(chunkRows = 2)
+          // in a trim step, the round held for update and frozen: b's vote on file 3 waits, then finds it paused
+          @volatile var duringTrim: Option[Future[Either[Round.VoteGate, Int]]] = None
+          h.onLock = Some(_ => duringTrim = Some(Future(VoteJdbc.rateIfOpen(file(3), b.getId, r, 1, PageRates))))
+          val (service, _) = inline(h)
+          // a's vote on file 1, past its gate (the round share-locked) when the change is confirmed
+          val ready = new CountDownLatch(1)
+          val go = new CountDownLatch(1)
+          val voting = Future(DB.localTx { tx =>
+            Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
+            ready.countDown()
+            go.await(30, SECONDS)
+            TestData.rateVote(file(1), a.getId, r, 1)(tx)
+          })
+          ready.await(30, SECONDS) must beTrue
+          val changing = Future(queued(change(service, round, 1, admin)))
+          (LockWaits.lockWait(changing) === "LOCK WAIT") and {
+            go.countDown()
+            val voted = Await.result(voting, 30.seconds)
+            val job = Await.result(changing, 60.seconds)
+            val refused = duringTrim.map(Await.result(_, 30.seconds))
+            (voted === 1) and (job.status === JobStatus.Done) and (refused must beSome(Left(Round.VoteGate.Paused))) and
+              // a's vote, cast before the change, kept: b's open row of file 1 went
+              (rows(r, file(1)) === Seq(a.getId -> 1)) and (perPage(r).values.toSet === Set(1)) and clean(r)
+          }
+        } finally pool.shutdownNow(): Unit
+      }
   }
 
   "the confirm of a page shown before a vote" should {

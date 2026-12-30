@@ -77,7 +77,7 @@ class LargeViewController @Inject() (
   ): EssentialAction =
     // only a juror of the round's contest votes (Secured.VotePermission), by the buttons, the
     // keys or a criterion's rate: an organizer, admin or root without that role is a 403 page. On the votes' own
-    // dispatcher (modules.VoteExecutionContext): the vote's gate may wait (Round.VoteGateWaitSeconds at most) for a
+    // dispatcher (modules.VoteExecutionContext): the vote's gate may wait (Round.VoteGateWait at most) for a
     // structural writer of the round
     withAuthOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
       // the rating the page showed (its vote form's field, large/main_large): None without the field, Some(None) for a

@@ -1609,7 +1609,11 @@ beside it, an equal bypass written differently). *Bad:* `must contain("private l
 guardedRoutes: Routes = callerRoutes.map(...)")` on `app/api/ApiRouter.scala`. *Good:*
 `ApiRouterGuardSpec` sends every method of a set of paths through the router and compares each
 answer with the guarded group's or Tapir's; `RawSqlSpec`'s pattern (`createUnsafely(` only in
-listed files). A stylesheet's rule is checked by its effect: a computed style in Jest with the
+listed files); `SeriesAdminsSpec`'s "SeriesAdminJdbc's readers", which runs each reader of grants
+on a waiting, a revoked, a deleted account's and a retired series' grant, where a scan once
+matched the readers' bodies for `$liveJoin`; `NoInlineScriptsSpec`, which allows an inline script
+by its file alone and leaves its text to `InlineScriptHashesSpec`'s hashes of the rendered pages.
+A stylesheet's rule is checked by its effect: a computed style in Jest with the
 stylesheet loaded (`round-header-menu.test.js`, `large-view.test.js`), where jsdom applies only
 the `screen` and `all` media and lays nothing out; otherwise a browser test, `emulateMedia` for
 forced colours and print (`round-frame.spec.js`), a box's size for layout (`voting.spec.js`'s
@@ -1846,13 +1850,22 @@ server, one per spec; `GoogleIdTokensSpec` checks Google's ID tokens as a value.
 
 **6.1 Ids, data attributes, roles and visible text; never CSS classes.** Find elements by `id`,
 `data-*`, ARIA role or accessible name, and assert text; a class only where the class is the
-behaviour (`is-invalid`, `active`). *Why:* the Bootstrap 3 → 5 move renamed most classes; tests
+behaviour (`is-invalid`, `active`), or an icon by its glyph's name (`bi-check-lg`: which icon is
+drawn, never its colour). `views.AccessibleText` reads an element as its users get it: `spoken`
+(what a screen reader reads: the text without the `aria-hidden` and `hidden` parts, an
+`aria-labelledby` or `aria-label` in place of an element's content; markup only, no style sheet),
+`shown` (the marks drawn for the eye only) and `glyphs` (the icons drawn); `GalleryByRateViewSpec`
+and `LargeViewSideSpec` use them, `AccessibleTextSpec` tests them. *Why:* the Bootstrap 3 → 5 move renamed most classes; tests
 on styling broke without any behaviour change (theme-modes invariants). Don't run tests that
 merely assert CSS class names (§8.1).
 
 **6.2 No assertion passes when its element is missing.** Select first and assert that it exists
 (a count, `must beSome`, `toHaveLength(1)`), then assert on it. Never `forall` over an empty
-selection, `if (found) check`, or `must not(contain(x))` on a page that may not have rendered.
+selection, `if (found) check`, or `must not(contain(x))` on a page that may not have rendered. An absence
+comes with a presence that proves the page rendered what it is checked around: the same check
+finding the thing on a page that has it (`GalleryByRateViewSpec`: no tally on a rated round's
+page, the same rows' binary page showing one per file), or an equality that says both
+(`ThemeViewSpec`: a garbage theme cookie's page is the dark cookie's).
 *Why:* a renamed id turns such a test green for good.
 
 **6.3 Negative cases.** A permission change has specs for the roles that must be refused and for
@@ -1886,12 +1899,20 @@ request, `LocalImageCacheServiceSpec`'s `GatedEc`, which holds the service's tas
 image between a write's start and its move), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
 (`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
 direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
-for an order by time (`CommentsFilterDbSpec`). That nothing happened is shown once the work that
+for an order by time (`CommentsFilterDbSpec`, `RoundJobHoldDbSpec`, `SourcePreviewSpec`'s fill signal). That nothing happened is shown once the work that
 could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s `TrackingEc`),
 the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
 lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
 doesn't test it, and waited out once where it does; two requests that each wait it out go at once
-(`RoundCountsVoteSpec`). The job lease is set back by SQL where the example tests it too (`JobSchedulerSpec`): once
+(`RoundCountsVoteSpec`). The vote gate's wait is a setting (`wlxjury.votes.gateWaitSeconds`,
+`Round.VoteGateWait`), 1 s in the tests' config (set for the JVM by an app's start and by
+`SharedTestDb.init`; another value in a spec's app is JVM-wide, `SharedDbApp.jvmWide`): the examples that
+wait it out take a second, and production's 3 s is waited out once (`VotePauseLockSpec`), its value read
+from conf/application.conf (`VoteGateWaitSpec`). An example whose vote waits at the gate for a holder it
+then releases, and must be answered paused rather than busy, runs at production's wait
+(`testkit.GateWait.withGateWait`, serial specs only: `VotePauseLockSpec`, `RoundQuorumJobLockSpec`), so a
+slow runner doesn't turn its answer into a timeout.
+The job lease is set back by SQL where the example tests it too (`JobSchedulerSpec`): once
 the scheduler has let the job go (`heldJobs`), so that the next poll's claim is the event, and a lease left alone
 (a dropped job's, not renewed) is read after a heartbeat seen on a job the scheduler holds with no step running.
 A sleep in a test handler stands for work, never for a wait.
@@ -2565,7 +2586,7 @@ accumulate until `target/browser-test/` is deleted.
 | 2.4a an example of a `ScopedAppDbSpec` calls the app holding no connection, also through a helper object or an action it applies itself | `ScopedAppDbSpec.call`, `runChecked` and `applyChecked` at run time, with `HeldConnectionCallSpec`; no request through Play's `Helpers` in the tests: the wart `warts.NoHelpersRequest` (`build.sbt`, with `NoHelpersRequestSpec`); no action applied to a request directly in a class on `ScopedAppDbSpec`: the wart `warts.NoDirectActionCall` (with `NoDirectActionCallSpec`) | enforced on the converted base; off with `-Dwlxjury.full-names=off` |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
-| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (series-grant-text, restore-script-text) |
+| 4.1a no assertion on the text of code | review (the checklist's line) | review; no spec in §12 asserts it now |
 | 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`, and in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (a hit in every listed file, a planted sample of each form flagged); `StructuralWritesSpec` checks its list for stale entries | partly enforced: not yet in `CategoryOwnershipGuardSpec`, partly in `RoundArgIdsSpec` and `JurorVoteWritesSpec` (§12, T8); a new guard by review (the checklist's line) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
@@ -2591,18 +2612,12 @@ accumulate until `target/browser-test/` is deleted.
 
 Ids continue the dependencies doc's T1–T4.
 
-- **T5 (6.1):** CSS-class selectors in specs: `GalleryByRateViewSpec` (`.visually-hidden`,
-  `.wlx-approvals`, `.bi-check-lg`, `.wlx-byrate-stars`), `LargeViewSideSpec` (`.large-side`,
-  `.large-nav`, `.wlx-vote-unrated`).
-- **T6 (6.2):** absence assertions that pass when the page changed:
-  `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
-  `if (…) page must not(contain(value))`.
-- **T7 (7.2, 7.2a):** fixed waits on the database's clock:
-  `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
-  (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
-  would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
-  a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
-  timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
+- **T7 (7.2, 7.2a):** fixed waits on the database's clock.
+  *Done 2026-12-30 (scheduler-own-jobs):* `JobSchedulerSpec`'s lease set back by SQL, not waited out.
+  *Done 2026-12-30 (vote-gate-wait):* the vote gate's wait a setting, 1 s in the tests' config
+  (`RoundCountsVoteSpec`, `RoundRatingChangeSpec`), production's 3 s waited out once
+  (`VotePauseLockSpec`); `SourcePreviewSpec`'s fill-signal examples set their timestamps back by SQL
+  instead of sleeping.
 - **T8 (4.2):** guards without a full self-test. `CategoryOwnershipGuardSpec`: "be found or
   added only by a contest's own title" checks `forall(found)`, which passes on an empty `found`,
   and its `counts(...) must beEmpty` checks pass the same way on a pattern that matches nothing.
@@ -2619,12 +2634,3 @@ Ids continue the dependencies doc's T1–T4.
   `TimestampDefaultsMigrationSpec`'s scratch databases `v86_explicit` / `v86_implicit` keep fixed values, its own: no
   other spec reads them (`SerialGroupSpec.Beside`, §2.7). (The job scheduler's specs are on the database's ids since
   `scheduler-own-jobs`: their jobs' contests and dedupe keys are the example's own, §2.7.)
-- **series-grant-text (4.1a):** `SeriesReachGuardSpec`'s "read live grants in SeriesAdminJdbc through
-  liveJoin, and held grants through heldGrantCondition" matches `private val liveJoin = sqls…` and
-  each listed method's body for `$liveJoin` or `heldGrantCondition(`. Fix: a DB spec with a grant
-  waiting for confirmation and a revoked one: every live reader returns neither, every held reader
-  the waiting one only (`SeriesAdminsSpec` covers some readers; `liveInSeries`, `liveByUser`,
-  `hasHeldGrant`, `withHeldGrant` and `holdsGrantOnContest` not yet).
-- **restore-script-text (4.1a):** `NoInlineScriptsSpec` recognises the large views' restore script
-  by its exact body (`Restore`). Fix: classify by file only and leave the body to
-  `InlineScriptHashesSpec`, which hashes the rendered scripts.

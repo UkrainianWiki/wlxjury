@@ -84,9 +84,9 @@ For every change with tests, and every change that should have them. Each line p
 ## Assertions
 
 - [ ] Elements found by id, data attribute, role or text; no CSS class unless it is the behaviour
-  (§6.1).
+  or an icon's glyph (§6.1).
 - [ ] Every assertion fails when its element is missing: no conditional checks, no assertion over
-  a possibly empty selection (§6.2).
+  a possibly empty selection; an absence paired with a presence of what it is checked around (§6.2).
 - [ ] Permission changes have the refused roles and other contests' resources as cases (§6.3).
 - [ ] A new action or button → add it to the round action matrix (`RoundActions`, once it exists)
   and both specs: offered == allowed, and every page showing a round offers its next step; until

@@ -33,24 +33,24 @@ class NoInlineScriptsSpec extends Specification {
     */
   private val Handler = """(?i)(?<![\w-])on[a-z]+\s*=\s*["'@]""".r
   private val JsUrl = """(?i)javascript:""".r
-  private val Restore = "if (window.wlxLargeSections) wlxLargeSections.restore(document);"
-  private val RestoreIn = Set("app/views/large/large.scala.html", "app/views/large/contestFile.scala.html")
+  private val ThemeIn = "app/views/layout.scala.html"
+  private val RestoreIn = Seq("app/views/large/large.scala.html", "app/views/large/contestFile.scala.html")
 
-  /** The kind of each script element without a src in `text`: "theme", "restore", "json" or
-    * "code".
+  /** The kind of each script element without a src in `text`: "json", else by its file alone: "theme" in the
+    * layout, "restore" in the two large views, "code" anywhere else. Its body is never read: what it says is
+    * InlineScriptHashesSpec's, which hashes the rendered scripts against the policy's hashes, so an edit of
+    * either script fails there, and a second script in one of the files is a second "theme" or "restore" here.
     */
   private def scriptKinds(file: String, text: String): Seq[String] =
     for {
       m <- Script.findAllMatchIn(text).toSeq
       attrs = m.group(1)
       if Src.findFirstIn(attrs).isEmpty
-    } yield {
-      val body = m.group(2).trim
+    } yield
       if (Json.findFirstIn(attrs).nonEmpty) "json"
-      else if (file == "app/views/layout.scala.html" && body.contains("prefers-color-scheme")) "theme"
-      else if (RestoreIn(file) && body == Restore) "restore"
+      else if (file == ThemeIn) "theme"
+      else if (RestoreIn.contains(file)) "restore"
       else "code"
-    }
 
   /** The inline handlers and javascript: URLs in `text`'s markup, its scripts' bodies left out. */
   private def inlineCode(text: String): Seq[String] = {
@@ -89,6 +89,9 @@ class NoInlineScriptsSpec extends Specification {
 
     "count a script with only a data-src as inline, and one with a src or JSON type as not" in {
       (scriptKinds("x", """<script data-src="/a.js">go()</script>""") must_== Seq("code")) and
+        // by file alone: any body in the layout and the large views, two of them two
+        (scriptKinds(ThemeIn, "<script>a()</script>") must_== Seq("theme")) and
+        (scriptKinds(RestoreIn.head, "<script>a()</script><script>b()</script>") must_== Seq("restore", "restore")) and
         (scriptKinds("x", """<script src="/a.js"></script><script type="application/json">{}</script>""") must_==
           Seq("json")) and
         (scriptKinds("x", """<script SRC='/a.js' defer></script>""") must beEmpty)
@@ -105,9 +108,9 @@ class NoInlineScriptsSpec extends Specification {
       inlineScripts.filter(_._2 == "code").map(_._1) must beEmpty
     }
 
-    "have the theme script in the layout only, and the restore in the two large views" in {
-      (inlineScripts.filter(_._2 == "theme").map(_._1) must_== Seq("app/views/layout.scala.html")) and
-        (inlineScripts.filter(_._2 == "restore").map(_._1).toSet must_== RestoreIn)
+    "have one inline script in the layout (the theme) and one in each large view (the restore)" in {
+      (inlineScripts.filter(_._2 == "theme").map(_._1) must_== Seq(ThemeIn)) and
+        (inlineScripts.filter(_._2 == "restore").map(_._1).sorted must_== RestoreIn.sorted)
     }
 
     "keep the round form's texts as a JSON data block" in {
