@@ -15,7 +15,7 @@ import play.api.{Application, Configuration}
 import services.AccountTokenService
 import services.oauth.OAuthSettings
 import testkit.Fixtures.verifiedRoot
-import testkit.{AppDbSpec, RecordingMail, TestData, Unique}
+import testkit.{RecordingMail, ScopedAppDbSpec, SequentialExamples, TestData, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,7 +24,11 @@ import scala.jdk.CollectionConverters._
   * leave for `/oauth/<provider>/accept` with the nonce the page put in the session. What the start and the callback
   * refuse is `controllers.account.signin.OAuthAcceptSpec`'s.
   */
-class LinkPageProvidersSpec extends AppDbSpec with FakeOAuth {
+class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth with SequentialExamples {
+  sequential
+
+  override protected def sequentialReason: String =
+    "its examples share the fake providers and the tag of their names, each set before its sign-in"
 
   private val OrPassword = "or set a password"
   private val ReplacesPassword =
@@ -226,12 +230,12 @@ class LinkPageProvidersSpec extends AppDbSpec with FakeOAuth {
         val page = open(token)
         val opened = after(page)
         val button = buttons(parsed(page))("Sign in with Google")
-        val start = controller.accept("google", Some(nonceOf(button)))(
+        val start = call(controller.accept("google", Some(nonceOf(button))),
           get(button, session = opened).withHeaders("Sec-Fetch-Site" -> "same-origin"))
         status(start) === SEE_OTHER
         redirectLocation(start).get must startWith("https://google.example/authorize?")
         val away = after(start, opened)
-        val back = controller.callback("google")(
+        val back = call(controller.callback("google"),
           get(s"/oauth/google/callback?${good(away.data)}", session = away))
 
         status(back) === SEE_OTHER
