@@ -12,7 +12,9 @@ Decided (the maintainer, 2026-12-30):
 - **sbt modules, one application.** One repository, one release ZIP, one process.
 - **Our own server stays supported in full,** beside a possible installation on Toolforge. Toolforge can be
   unreliable: by the maintainer's account a PHP vulnerability took it down for weeks, services without PHP included.
-- **Passwords are not dropped yet,** but can be switched off gradually.
+- **Passwords are not dropped yet,** but can be switched off gradually: **on or off for each contest, and on or off
+  for the whole installation.** Stages between on and off (no new passwords, only for accounts without a linked
+  sign-in) were proposed and refused as complex and confusing.
 
 **Goals:** boundaries the compiler enforces; an installation without passwords, typed-in emails and Google by
 configuration alone; an API that doesn't pull in the pages; each step useful if the next one never comes.
@@ -21,7 +23,7 @@ configuration alone; an API that doesn't pull in the pages; each step useful if 
 queries; moving to Scala 3 (#608, its own work).
 
 **What would make it a failure:** a permission or visibility rule that changes on the way; a security guard that no
-longer sees the code it guards; a long-lived branch; a juror locked out by a stage they weren't warned of.
+longer sees the code it guards; a long-lived branch; a juror locked out by a switch nobody was warned about.
 
 ## 2. Today
 
@@ -58,23 +60,32 @@ An import scan (approximate: it reads names, not the compiler's symbols) of the 
 An arrow means "depends on":
 
 ```
-root (wiring, configuration, conf/routes)
- ├─→ accounts-password ─┐
- ├─→ accounts-email ────┼─→ web ─┐
- ├─→ graphql ─→ api ─────────────┼─→ web-auth ─→ services ─→ core
- └─→ flow ←── web
+root (wiring, configuration, the /api mount)
+ ├─→ accounts-password ───────────┐
+ ├─→ accounts-email ──────────────┤
+ ├─→ graphql ─→ api ─→ web-auth ──┼─→ services ─→ core
+ └─→ web ───────────→ web-auth    │
+      └─→ flow
 ```
 
 | Module | Holds | Must not contain |
 |---|---|---|
-| `core` | `org.intracer.wmua`, `db`, all Flyway migrations, the values stored in a row (`Theme`, `Style`'s value, `FeatureFlag`, `TileLoading`, `Greeting`), `WikiTitle`, job kinds | requests, pages, HTTP clients |
-| `services` | the business rules, jobs, imports, the gallery's query values (`ListOrder`, `VoteFilter`, `RoundList`, `ImageCursor`), the account rules and the Wikimedia provider | `Request`, `Result`, templates |
+| `core` | `org.intracer.wmua`, `db`, all Flyway migrations, the values stored in a row (`Theme`, `Style`'s value, `FeatureFlag`, `TileLoading`, `Greeting`), `WikiTitle`, job kinds; a password hash only as a stored text | requests, pages, HTTP clients, bcrypt |
+| `services` | the business rules, jobs, imports, the gallery's query values (`ListOrder`, `VoteFilter`, `RoundList`, `ImageCursor`), the account, invitation and link rules, the Wikimedia provider, and the interfaces `Passwords`, `Mailer` and `OAuthProvider` | `Request`, `Result`, templates, reverse routes |
 | `web-auth` | the session, the permission decisions of `Secured`, CSRF helpers, the execution contexts, request timing | templates |
-| `api` | Tapir's REST endpoints, `ApiAuth`, `ApiRouter` | pages, Sangria |
+| `api` | Tapir's REST endpoints, `ApiAuth`, `CallerRoutes` | pages, Sangria |
 | `graphql` | Sangria and the schema | pages |
-| `web` | the Twirl pages and their controllers, `Secured`'s action builders with the refusal pages | SQL |
-| `accounts-password` | the sign-in form's password part, the set-password pages, `PasswordHasher`, the legacy hashes' retirement | |
-| `accounts-email` | mail (`SendMail`), invitations and resets by mail, email change, the Google provider | |
+| `web` | the Twirl pages, their controllers and routes, `Secured`'s action builders with the refusal pages | SQL |
+| `accounts-password` | `Passwords` implemented: bcrypt and its turns, the check at sign-in, the legacy hashes and their retirement | pages, routes |
+| `accounts-email` | `Mailer` by SMTP, and the Google provider | pages, routes |
+
+The two account modules are **thin on purpose**. They hold the mechanism and its libraries; the pages stay in `web`,
+which shows a sign-in form, a mail box or a Google button only when its mechanism is there and offered. Moving the
+pages and the account rules too would mean splitting `User`, `UserService`, `UserController` and `LoginController`
+by sign-in method, several times the work, for code that is mostly shared between the methods. With a module unbound:
+
+- without `accounts-password`, `Passwords` answers "off" to everything, as the installation's switch does (§5);
+- without `accounts-email`, no mail is offered or sent. Notices in the tool and shared links need none and go on.
 
 Rules for all of them:
 
@@ -85,10 +96,14 @@ Rules for all of them:
   not null: there it holds the wiki username. Moving emails to a table of their own is possible later and not
   needed for the modules.
 - **SQL in services** is allowed at first and moves to `core` when its file is worked on. ScalikeJDBC stays.
+- **Routes.** Play generates `controllers.routes` in the project that owns a routes file, so two modules with
+  controllers in the package `controllers` can't each have one. All of today's routes go to `web` in one file; the
+  root's `conf/routes` only mounts `/api` and then `web`'s router, in that order, since `web` ends with a catch-all.
+  `services` builds links from reverse routes in `UserService` and `CutPicker`: those become an interface that `web`
+  implements. M5 starts with a trial of this on a few routes, since it is from Play's rules and not yet tried here.
+- **`ApiRouter` moves to the root,** since it takes both `Api` and `GraphQLController`. `ApiRouterGuardSpec` keeps its
+  assertions.
 - **All modules are in the one ZIP.** What an installation offers is configuration (§5, §6), not another build.
-- **Sign-in methods plug in.** `services` defines a `SignInMethod` (its id, whether it is offered on this host,
-  whether an account can use it); the account modules bind theirs in Guice; the pages list what is bound and offered.
-  `web` never names `accounts-password` or `accounts-email`.
 
 ### What it does and doesn't do for Vue
 
@@ -107,64 +122,88 @@ file of the application already, and `core` gives the monument and image types a
 
 ## 5. Switching passwords off
 
-One setting for the installation, since an account and its password belong to no single contest:
+Two switches, each on or off:
 
-```
-wlxjury.auth.passwords = on        # on | no-new | unlinked-only | off
-```
+| Switch | Where | Who changes it | Default |
+|---|---|---|---|
+| the installation's | `wlxjury.auth.passwords = on \| off` in the configuration | the operator, with a restart | on |
+| a contest's | the contest's settings, a column of `contest_jury` | root, and the contest's admins | on |
 
-| Stage | Who can sign in with a password | Who can set one |
+**One question decides everything:** may this account use a password?
+
+- The installation's switch is off: **no**, whatever the contests say.
+- It is on: **yes, if at least one contest the account is an active member of, or is being invited to, has passwords
+  on.** An account in no contest (root, for one) follows the installation's switch.
+
+| The account's contests | Installation on | Installation off |
 |---|---|---|
-| `on` (default) | everybody who has one, as today | as today |
-| `no-new` | everybody who has one | only an account that has one (change, reset); nobody gets a first password |
-| `unlinked-only` | only an account without a linked Google or Wikimedia sign-in that is offered on this host | the same accounts, if they have one |
-| `off` | nobody; the form is gone | nobody |
+| all on | yes | no |
+| some on, some off | yes | no |
+| all off | no | no |
+| none | yes | no |
 
-The gradual part is `unlinked-only`: an account leaves passwords when its owner links a sign-in, and nobody is
-locked out by the stage itself.
+The same answer holds for signing in, setting a first password, changing it, a reset and an admin's **Set
+password**. So one contest never takes away the password somebody needs in another, and there is no third state.
+
+What follows from the "some on, some off" row: a contest that is off can still be entered by a member who signed in
+with a password they have through another contest. The stricter reading is Q1.
+
+**Going gradually:** switch a contest off when its people have linked a sign-in, begin new contests off, then switch
+off the old ones, whose members would otherwise keep their passwords through them. Last, the installation.
 
 **Rules**
 
-1. **Every stage can be undone** by the setting and a restart. No stage changes or deletes a hash. This is also the
-   way in when a provider is down. Deleting the hashes and the module is a later decision of its own.
-2. **A switched-off password is still a password in the trust rules.** `password.isEmpty` means today "nobody but
-   the email's owner can hold this account" (`User.mayTakeAccessRole`, `IdentityLinker`, `ShareLinkService`,
-   `AccountTokenService.acceptByProvider`). Those reads keep looking at the stored value. Only "can sign in with it"
-   follows the stage: `User.usableHash`, the one place a hash is taken from for a check. `hasUsablePassword` callers
-   are gone through one by one, since some ask the first question and some the second.
-3. **A stage that would leave people out says so first.** The page for root shows how many active accounts have a
-   usable password and no linked sign-in, in all and by contest, and how many have neither. Counts only; a contest's
-   admin sees their own contest's people on its users page. The application logs the count at start and does not
-   refuse to start.
-4. **An unknown value fails the start,** as an unknown migration key does. So do `no-new`, `unlinked-only` and `off`
-   with no provider configured.
-5. **Sessions go on.** A stage ends no session.
-6. **The refusal is the same for every account:** "sign in with Google or Wikimedia" is shown to everybody at
-   `unlinked-only`, so that the form doesn't tell which account is linked.
+1. **Both switches can be undone.** Switching off changes and deletes no hash; switching on again, the old password
+   signs in. The installation's switch is also the way in when a provider is down. Deleting the hashes is a later
+   decision of its own.
+2. **Warned before, not locked out after.** The contest's switch names, before it is saved, how many active members
+   would be left with no way to sign in (no linked sign-in offered on this host, no password through another
+   contest), with the list for those who may see it. The installation's count is on a page of root's and logged at
+   start, as a number. Neither refuses.
+3. **Off needs another way in:** with no provider offered, a contest can't be switched off, and the installation
+   doesn't start with `off`. An unknown value of the setting fails the start too.
+4. **The sign-in form** is shown while the installation's switch is on, since it can't know who is about to sign in.
+   A password that may not be used is refused with the words of a wrong one, and the page always names the other
+   ways, so it doesn't tell which account is in which contest.
+5. **Sessions go on.** A switch ends no session.
+6. **A change of a contest's switch** is recorded in the contest's change log.
 
-**What needs a replacement before `no-new`**
+**What must be there first: an invitation accepted with a provider.** Today a Google or Wikimedia sign-in accepts an
+invitation only if its verified address is the invited one; an invitee with another address can only set a password.
+New: the invitation's page starts a provider sign-in, and the link is the proof, as it is for setting a password.
 
-- **An invitation accepted with a provider.** Today a provider sign-in accepts an invitation only if its verified
-  address is the invited one. An invitee with another address could only set a password. New: the invitation's page
-  starts a provider sign-in, and the link itself is the proof, as it is for setting a password. The flow keeps the
-  link's hash, never the link; the link is checked again and used up under the account's row lock; an identity that
-  belongs, or ever belonged, to another account is refused; `AccountTokenService.applyProof`'s effects (sessions
-  ended, tokens revoked) stay. It gets a security review of its own.
-  - **This breaks a trust rule, which changes in the same PR.** An account claimed this way has no password and
-    an unproven address, but somebody holds it. `password.isEmpty` alone would then call it unclaimed: another
-    contest's admin could give it an access role directly, and the address's owner could take it over. So
-    "unclaimed" becomes "no password **and** no identity ever linked" (`UserIdentityJdbc.everLinked`, which
-    `ShareLinkService` already asks) in one named function, and every read of `password.isEmpty` named in rule 2
-    uses it or says why not.
-- **Shared links** to an account with an email go the same way. An account without one is refused such a link while
-  Wikimedia sign-in is offered, and keeps being: it signs in by its wiki account.
-- **The current password** asked for an own email change: a provider sign-in of the last few minutes instead.
-- **The first root:** `/setup` with its token then starts a provider sign-in and links it. Until that is built,
-  a new installation starts at `on`.
+- The flow keeps the link's hash, never the link; the link is checked again and used up under the account's row
+  lock; an identity that belongs, or ever belonged, to another account is refused; `applyProof`'s effects (sessions
+  ended, tokens revoked, other identities unlinked) stay.
+- **What the link proves stays as today:** a mailed link proves the invited address, whatever address the provider
+  has; a shared link doesn't (`emailProven = !link.shared`). `applyProof` marks the address verified for every
+  proof without a password, so it has to follow `emailProven` there too.
+- **A password the account already had is cleared** by such an acceptance, as setting a new one replaces it today.
+  Otherwise a former holder's password would work again once a switch goes back on. This is not a switch, so rule 1
+  isn't broken.
+- A shared link to an account without an email stays refused while Wikimedia sign-in is offered: it signs in by its
+  wiki account.
 
-**A banner** from `no-new` on asks a signed-in user with a password and no linked sign-in to link one. The existing
-rule stays that an unverified address can't be linked with a password alone
-([oauth.md](../oauth.md)); such people get a fresh link from their admin.
+**The trust rule that has to change with it.** `password.isEmpty` means today "nobody but the email's owner can hold
+this account" (`User.mayTakeAccessRole`, `IdentityLinker`, `ShareLinkService`, `AccountTokenService`). Somebody who
+came by a shared link and a provider holds an account without a password and with an unproven address, and would be
+taken for nobody: another contest's admin could give the account a role directly, and the address's owner take it
+over. The rule becomes one named function, in the same PR:
+
+| Account | May take an access role directly |
+|---|---|
+| root, or a verified email | yes, as today |
+| nobody ever had a way in: no password stored, no identity ever linked | yes, as today |
+| no email, and a verified wiki account | yes; today it passes because it has no password |
+| an unverified email, and a password (usable or switched off) or an identity | no: it proves the address first, by a mailed invitation |
+
+The third row matters: without it, jurors who only have a Wikimedia sign-in could take no role and link no second
+sign-in, and they are the ones this plan makes more of. A switched-off password still counts as one here. Q2 asks to
+confirm the table.
+
+**Other places that ask for a password:** the current password for an own email change (a provider sign-in of the last
+few minutes instead, where the account may use none), and `/setup` for the first root (its token, then a provider
+sign-in that is linked; until that is built, a new installation starts with passwords on).
 
 ## 6. An installation on Toolforge
 
@@ -174,7 +213,7 @@ A second setting refuses what the platform's terms don't allow, so that a mistak
 wlxjury.auth.mode = full           # full | wikimedia
 ```
 
-`wikimedia` requires `passwords = off` and refuses to start with Google or a mailer configured. What it changes is
+`wikimedia` requires `wlxjury.auth.passwords = off` and refuses to start with Google or a mailer configured. What it changes is
 in the [Wikimedia Cloud investigation](../investigations/2026-11-04-wikimedia-cloud.md) §4 and §7: people are
 added by wiki username, no email or typed-in name is asked for or stored. Its terms allow names and emails that come
 from OAuth; we would still store no email.
@@ -193,28 +232,28 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 
 | Step | What | Done when |
 |---|---|---|
-| M0 `source-roots` | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files are gone through; a planted violation in `flow` is found by each guard that applies to it |
+| M0 `source-roots` | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files, and what reads `conf/routes`, are gone through; a planted violation in `flow` is found by each guard that applies to it |
 | M1 `core` | Cut the 19 references of `db` and the domain; move both and the migrations | `core/compile` passes without Play's server on its classpath |
 | M2 `services` | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
 | M3 `web-auth` | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec`, `SeriesReachGuardSpec` and the negative tests pass unchanged |
-| M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath |
-| M5 `web` | The Twirl pages and controllers leave the root | the root holds wiring and configuration |
-| M6 `accounts` | `SignInMethod`; `accounts-password` and `accounts-email` split off | `web` compiles without them, and the application starts with neither bound |
+| M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
+| M5 `web` | The Twirl pages and controllers leave the root | the root holds wiring, configuration and the `/api` mount |
+| M6 `accounts` | `accounts-password` and `accounts-email` split off. Their interfaces are made in M1 (the hash check leaves `User`) and M2 (`Mailer`) | the application starts with neither bound, and offers Wikimedia sign-in and shared links |
 
-M3 is the one with the most risk, M6 the one with the most work.
+M3 is the one with the most risk.
 
 **Track P, passwords,** in today's packages:
 
 | Step | What |
 |---|---|
-| P1 `password-stage` | the setting, `on` and `unlinked-only`, `off`; `usableHash`; the callers of `hasUsablePassword`; root's counts |
-| P2 `provider-invitation` | an invitation or shared link accepted with a provider |
-| P3 `no-new` | the stage, the banner, the replacement for the current password |
-| P4 `setup-by-provider` | the first root without a password |
-| P5 `wikimedia-mode` | §6's setting; after M6, and only if a pilot is decided |
+| P1 `provider-invitation` | an invitation or shared link accepted with a provider, and the trust rule; a security review of its own |
+| P2 `password-switches` | the two switches, the one question everywhere a password is used, the counts, the current password's replacement |
+| P3 `setup-by-provider` | the first root without a password |
+| P4 `wikimedia-mode` | §6's setting; only if a pilot is decided |
 
-**Order:** P1 and M0 can start now, in parallel. P2 and P3 before M6, so that the code that moves is final. Which stage
-an installation is at is the maintainer's decision each time, from root's counts.
+**Order:** P1 and M0 can start now, in parallel. P1 is useful alone: invitees with another address no longer need a
+password. P1 and P2 come before M6, so that the code that moves is final. When a contest or the installation is
+switched off is decided each time from the counts.
 
 **The build, in each M step:** the shared compile cache's keys, the warts, coverage, formatting,
 `BuildIdentity.SourcePaths` (or a change in a module wouldn't mark a build as dirty), Docker's layer of our own
@@ -228,25 +267,28 @@ changes nothing else. Neither waits for the other; an M step is merged into the 
 
 - M steps change no behaviour: the suite passes with moved files and changed imports only. A changed assertion is
   a finding.
-- P1: each stage by each kind of account (password only, linked only, both, neither, retired hash, a linked provider
-  not offered on this host), for sign-in, the chooser's password proof, change, reset and Set password.
-- P1: at every stage an account with a switched-off password is refused what one with a password is refused: joining
-  with an access role by an unverified address, linking by wiki account, sharing an Admin's link.
-- P1: back from `off` to `on`, the old password signs in.
-- P2: an account claimed with a provider under another address: refused an access role given directly, not linked by
-  its address's owner, not shared as unclaimed.
-- P2: another account's identity, an unlinked one, a used, expired and revoked link, a link used twice at once, an
+- P2: §5's table of contests and switches, for sign-in, the first password, a change, a reset and Set password; an
+  inactive membership and a pending invitation; a retired legacy hash, which a link may replace where passwords are
+  allowed.
+- P2: on again after off, the old password signs in; a refused password looks like a wrong one.
+- P2: the contest's switch by an admin of another contest, an organizer, a juror, an inactive admin, signed out.
+- P1: each row of the trust table, for a direct role, linking a second sign-in and the address's owner signing in.
+- P1: a mailed and a shared link, each with the invited and with another address; an account with an old password.
+- P1: another account's identity, an unlinked one, a used, expired and revoked link, a link used twice at once, an
   account in a join.
-- Start: an unknown stage, a stage without a provider, `wikimedia` with a mailer or Google.
+- Start: an unknown value, `off` without a provider, `wikimedia` with a mailer or Google.
 
 Secure-coding §3 and §14, the register and [oauth.md](../oauth.md) are updated in the PRs that change them.
 
 ## 9. Open questions
 
-1. **The stages of §5:** are these four the ones wanted? *Recommended: yes.*
-2. **The setting for the whole installation,** or also by contest? *Recommended: the installation only. An account in
-   two contests with different settings would have no clear answer.*
-3. **People with neither a Google nor a Wikimedia account** at `off`: is making one a fair demand of every juror?
-   *Recommended: decide it from root's counts, after `unlinked-only` has run for a contest season.*
+1. **A person in two contests, one on and one off:** may they enter the one that is off with their password?
+   *Recommended: yes (§5).* The strict reading would record in the session how the person signed in and check it
+   at every change of contest, in the pages and both APIs, and ask people to sign in again in the middle of their
+   work. The way to be strict without that is to switch the old contests off too.
+2. **The trust table of §5:** is it right that an account with only a verified wiki account may take a role directly,
+   and one that came by a shared link proves its address first? *Recommended: yes to both.*
+3. **May a contest's admins change its switch,** or root only? *Recommended: the admins too; the installation's switch
+   stays the operator's.*
 4. **Vue for the new components?** Open since 2026-11-24, when React was the default until the UI developer answered.
    *Recommended: Vue, if the other programs use it.* Nothing in this plan waits for it.
