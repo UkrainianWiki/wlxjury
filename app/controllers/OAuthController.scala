@@ -113,7 +113,7 @@ class OAuthController @Inject() (
     * account is as this session found it ([[User.lockUnchanged]]): a session ended meanwhile unlinks
     * nothing and gets no new version. The account's last way to sign in ([[LinkedAccountsCard.lastWayIn]]), decided
     * under its row's lock, goes only by a form that said so (form field `last`): with two tabs open, the second
-    * unlinking may have become the last.
+    * unlinking may have become the last. Root's never goes ([[LinkedAccountsCard.lastKey]]).
     */
   def unlink(provider: String): EssentialAction = withAuthOn(blocking)(_ => true) { user => implicit request =>
     val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
@@ -127,8 +127,9 @@ class OAuthController @Inject() (
         val identities = UserIdentityJdbc.findByUser(account.getId)
         identities.find(i => i.provider == provider && subject.contains(i.subject)).toRight("not_linked").flatMap {
           identity =>
-            if (!warned && LinkedAccountsCard.lastWayIn(identity, identities, oauthSettings.providersFor(request.host),
-                User.usableHash(account, passwords).nonEmpty)) Left(LastWayIn)
+            if ((!warned || account.isRoot) &&
+                LinkedAccountsCard.lastWayIn(identity, identities, oauthSettings.providersFor(request.host),
+                  User.usableHash(account, passwords).nonEmpty)) Left(if (account.isRoot) RootsLastWayIn else LastWayIn)
             else if (!UserIdentityJdbc.delete(account.getId, provider, identity.subject)) Left("not_linked")
             else Right(User.endSessionsIn(account.getId))
         }
@@ -138,7 +139,11 @@ class OAuthController @Inject() (
     unlinked match {
       case Left(reason) =>
         log.info(s"oauth_unlink_refused accountId=${user.getId} reason=$reason")
-        back.flashing(FlashError -> (if (reason == LastWayIn) "oauth.unlink.last" else "oauth.failed"))
+        back.flashing(FlashError -> (reason match {
+          case LastWayIn      => LinkedAccountsCard.lastKey(root = false)
+          case RootsLastWayIn => LinkedAccountsCard.lastKey(root = true)
+          case _              => "oauth.failed"
+        }))
       case Right(version) =>
         log.info(s"oauth_unlinked provider=${Secured.logValue(provider)} accountId=${user.getId} sessionsEnded=true")
         val result = back.flashing(FlashSuccess -> "oauth.unlinked")
@@ -440,6 +445,7 @@ object OAuthController {
 
   /** The log's reason of an unlinking refused because the form didn't say that it was the last way in. */
   private val LastWayIn = "last_way_in"
+  private val RootsLastWayIn = "last_way_in_of_root"
 
   val Provider = "oauth.provider"
   val StateKey = "oauth.state"
@@ -491,6 +497,6 @@ object OAuthController {
     "oauth.choose.expired", "oauth.choose.password.wrong", "oauth.choose.mail.sent", "oauth.choose.mail.not.sent",
     "oauth.choose.proof.needed", "oauth.choose.link.invalid", "oauth.unlinked.before", "oauth.choose.ask.organizer",
     "oauth.choose.too.many", "oauth.accept.link.invalid", "oauth.accept.page.old",
-    "oauth.confirm.other", "oauth.unlink.last"
+    "oauth.confirm.other", "oauth.unlink.last", "oauth.unlink.last.root"
   )
 }

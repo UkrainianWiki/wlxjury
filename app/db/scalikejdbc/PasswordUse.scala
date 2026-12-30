@@ -12,7 +12,10 @@ import services.PasswordHasher
   *
   * An invitation counts while it can be accepted and would give a role: live by the database clock, sent to the
   * account's present address (or neither has one), and with a role waiting. One without a role went to a member
-  * already, and gives no membership.
+  * already, and gives no membership. One whose sender may no longer give the role counts too, until it expires
+  * ([[services.AccountTokenService.InvitationValidSeconds]]): only the holder of the password stored already gains by
+  * it, and asking about the sender would copy that trust rule into this query. Used to set a password it is asked
+  * again without it ([[services.AccountTokenService.acceptPasswordLink]]).
   *
   * It answers only the question: no switch changes a hash or ends a session.
   *

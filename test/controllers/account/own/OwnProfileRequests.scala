@@ -2,7 +2,7 @@ package controllers
 package account.own
 
 import controllers.account.signin.FakeOAuth
-import db.scalikejdbc.{ContestJuryJdbc, PasswordUse, PoolTxRunner, User, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, PasswordUse, PoolTxRunner, TxRunner, User, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -66,11 +66,11 @@ trait OwnProfileRequests extends FakeOAuth { this: AppDbSpecBase =>
     controllerWith(new OAuthProviders(Seq[OAuthProvider](fake)))
   }
 
-  protected def profiles(mail: RecordingMail = new RecordingMail, offered: OAuthSettings = settings)(implicit
-      app: Application): UserController =
+  protected def profiles(mail: RecordingMail = new RecordingMail, offered: OAuthSettings = settings,
+      tx: TxRunner = PoolTxRunner)(implicit app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
       app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, offered, passwords = PasswordUse.On,
-      tx = PoolTxRunner) with OfflineWikiAccounts
+      tx = tx) with OfflineWikiAccounts
 
   protected def open(user: User, session: Session, offered: OAuthSettings = settings)(implicit
       app: Application): Future[Result] =

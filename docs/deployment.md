@@ -478,6 +478,12 @@ theirs is switched off. Root's works then, and root can switch a contest back on
 link once passwords are on. If the providers' configuration is removed, the start with `off` fails; with contests switched
 off it goes on and logs `password_use_no_provider`.
 
+**A root account without a way in** (no linked account, passwords off) gets no invitation and no password link. Either
+set `WLXJURY_AUTH_PASSWORDS=on` and restart: root uses the stored password, or another root sends a password link. Or,
+with passwords still off, another root takes root away from the account, adds the person to a contest and invites them;
+they accept with Google or Wikimedia, and are given root again after that. While passwords are off, don't change
+another root's email address: that unlinks their Google and Wikimedia accounts, and leaves them without a way in.
+
 ### Sessions and the signing key
 
 A session lasts at most a year from sign-in and a month without a request

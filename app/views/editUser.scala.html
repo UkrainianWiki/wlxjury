@@ -351,7 +351,7 @@
                         </div>
                         }
                         @if(passwordOff) {
-                            <p class="form-text" id="passwords-off">@Messages("password.switched.off")</p>
+                            <p class="form-text" id="passwords-off">@Messages(if (editedAccount.exists(_.isRoot)) "password.switched.off.root" else "password.switched.off")</p>
                         }
                         @if(user.hasRole(User.ROOT_ROLE) && !editUserForm("id").value.contains("0")) {
                             @flash.get("password-reset").map { msg =>

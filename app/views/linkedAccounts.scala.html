@@ -3,7 +3,7 @@
 @* The own profile's Google and Wikimedia accounts (UserController, OAuthController): each linked
    one with Unlink (a POST form with the CSRF token), and a Link for each provider this host
    offers (a link: it leaves for the provider). The account's last way to sign in: said at its
-   Unlink, whose form then says that it was (`last`, OAuthController.unlink). Flash messages: keys only. *@
+   Unlink, whose form then says that it was (`last`, OAuthController.unlink); root's has no Unlink. Flash messages: keys only. *@
 <section class="card mt-4" id="linked-accounts" aria-labelledby="linked-accounts-title">
     <div class="card-body">
         <h2 class="h5 card-title" id="linked-accounts-title">@Messages("oauth.linked.accounts")</h2>
@@ -21,13 +21,15 @@
                 @for((identity, i) <- linked.zipWithIndex; last = card.last(identity)) {
                     <tr>
                         <td>@Messages(s"oauth.provider.$provider")</td>
-                        <td>@identity.label@if(last) {<div class="form-text" id="unlink-last-@provider-@i">@Messages("oauth.unlink.last")</div>}</td>
+                        <td>@identity.label@if(last) {<div class="form-text" id="unlink-last-@provider-@i">@Messages(card.lastKey)</div>}</td>
                         <td class="text-end">
+                        @if(card.mayUnlink(identity)) {
                         @form(routes.OAuthController.unlink(provider), Symbol("class") -> "d-inline") {
                             @csrfField()
                             <input type="hidden" name="subject" value="@identity.subject">
                             @if(last) {<input type="hidden" name="last" value="true">}
                             <button type="submit" class="btn btn-outline-secondary btn-sm"@if(last) { aria-describedby="unlink-last-@provider-@i"}>@Messages("oauth.unlink")</button>
+                        }
                         }
                         </td>
                     </tr>

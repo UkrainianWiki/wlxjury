@@ -205,15 +205,15 @@ object AccountTokenService {
               if (!passwords.allowed(user.getId)) refused(PasswordsOff, Some(link))
               else proveEmail(link, user, NewPassword(passwordHash, quiet), emailProven = !link.shared)
                 .fold(refused(_, Some(link)),
-                  { case (proven, line) =>
+                  { case (proven, lines) =>
                     mustBeAllowed(user.getId, passwords, Some(link))
-                    Right((link, proven, line))
+                    Right((link, proven, lines))
                   })
             }
         }
       })(refused(PasswordsOff, _))
-      // the acceptance's line after the commit (the write-path batch's rule)
-      result.map { case (link, proven, line) => logger.info(line); link -> proven }
+      // the acceptance's lines after the commit (the write-path batch's rule)
+      result.map { case (link, proven, lines) => lines.log(); link -> proven }
     }
 
   /** Thrown in the transaction of a new password, so that all of it is rolled back ([[mustBeAllowed]]). */
@@ -245,7 +245,7 @@ object AccountTokenService {
     final class Abort(val error: Option[Any], val reason: String = "no_live_link")
         extends RuntimeException(null, null, false, false)
     try {
-      val (proven, line) = WriteTx.write { implicit session =>
+      val (proven, lines) = WriteTx.write { implicit session =>
         val email = LoginText.email(verifiedEmail)
         // the account's row, then its links' (acceptPasswordLink's order)
         val user = User.lockRow(userId).filter(_.deletedAt.isEmpty)
@@ -256,14 +256,14 @@ object AccountTokenService {
         (links.headOption, user) match {
           case (Some(t), Some(u)) if u.password.isEmpty && u.emailLo == email && t.email == email =>
             // the provider verified the address: proven, whether the link was mailed or shared
-            val (proven, line) =
+            val (proven, lines) =
               proveEmail(t, u, NoPassword(session), emailProven = true).fold(_ => throw new Abort(None), identity)
             // the identity in the same transaction: a refusal undoes the proof too
-            link(proven, session).fold(e => throw new Abort(Some(e)), _ => (proven, line))
+            link(proven, session).fold(e => throw new Abort(Some(e)), _ => (proven, lines))
           case _ => throw new Abort(None)
         }
       }
-      logger.info(line)
+      lines.log()
       Right(proven)
     } catch {
       case a: Abort =>
@@ -289,20 +289,20 @@ object AccountTokenService {
         extends RuntimeException(null, null, false, false)
     def refuse(refusal: Refusal, token: Option[AccountToken]): Nothing = throw new Abort(Left(refusal -> token))
     try {
-      val (used, proven, line) = WriteTx.write { implicit session =>
+      val (used, proven, lines) = WriteTx.write { implicit session =>
         // the account's row first, then the link's (acceptPasswordLink's order)
         AccountTokenJdbc.findByHash(tokenHash).foreach(t => User.lockRow(t.userId))
         val t = AccountTokenJdbc.lockByHash(tokenHash).getOrElse(refuse(Unknown, None))
         if (!AccountTokenJdbc.SetsPassword.contains(t.purpose)) refuse(WrongPurpose, Some(t))
         val (_, user) = usable(t, wikimediaSignIn).fold(refuse(_, Some(t)), identity)
-        val (proven, line) =
+        val (proven, lines) =
           proveEmail(t, user, NoPassword(session), emailProven = !t.shared).fold(refuse(_, Some(t)), identity)
         // the account change log, in the same transaction, as acceptPasswordLink's
         AccountChangeLog.linkUsed(t, user.getId, byProvider = true)
         link(proven, session).fold(e => throw new Abort(Right(e)), identity)
-        (t, proven, line)
+        (t, proven, lines)
       }
-      logger.info(line)
+      lines.log()
       Right(used -> proven)
     } catch {
       case a: Abort => Left(a.why.left.map { case (refusal, token) => refused(refusal, token).value })
@@ -319,7 +319,7 @@ object AccountTokenService {
     * give their roles if whoever sent each may still give it in that contest ([[mayStillGrant]]),
     * and every other unused link of the account, of any purpose (an email change a former holder
     * of the password asked for included, M1), is revoked. The account, as stored now, and the
-    * acceptance's log line, for the caller to write after the commit; a refusal is the caller's to log.
+    * acceptance's log lines, for the caller to write after the commit; a refusal is the caller's to log.
     *
     * `emailProven` false (a shared link: its holder got it from the link's
     * creator, not from the address): the email and the wiki account become unverified, since
@@ -331,7 +331,7 @@ object AccountTokenService {
     * link's creator may give it in that contest too (the others are revoked with the rest).
     */
   private def proveEmail(link: AccountToken, user: User, tx: ProofTx, emailProven: Boolean)
-      : Either[Refusal, (User, String)] = {
+      : Either[Refusal, (User, Accepted)] = {
     implicit val session: DBSession = tx.session
     val pending = AccountTokenJdbc.pendingInvitationsOf(user.getId, link.email)
     if (!AccountTokenJdbc.markUsed(link.id)) Left(NotLive)
@@ -344,7 +344,15 @@ object AccountTokenService {
       val line =
         s"account_link_accepted purpose=${link.purpose} tokenId=${link.id} accountId=${user.getId} by=$by " +
           s"emailProven=$emailProven ${proof.counts}"
-      Right(proof.user -> line)
+      Right(proof.user -> Accepted(line, proof.dropped))
+    }
+  }
+
+  /** The log lines of an acceptance: its own, and the roles it dropped ([[Proof.dropped]]). */
+  private final case class Accepted(line: String, dropped: Seq[String]) {
+    def log(): Unit = {
+      dropped.foreach(logger.warn(_))
+      logger.info(line)
     }
   }
 
@@ -368,9 +376,12 @@ object AccountTokenService {
     def setsPassword: Boolean = true
   }
 
-  /** What [[applyProof]] changed: the account as stored now, and the counts for the log line. */
+  /** What [[applyProof]] changed: the account as stored now, the counts for the log line, and the lines of the
+    * invitations' roles not given (`dropped`). All of them are for the caller to write after the commit: what is
+    * rolled back is never in the log.
+    */
   private final case class Proof(user: User, apiTokensRevoked: Int, identitiesUnlinked: Int, linksRevoked: Int,
-      memberships: Seq[String]) {
+      memberships: Seq[String], dropped: Seq[String]) {
 
     /** The counts' part of both log lines, the same in each: counts and contest:role pairs only. */
     def counts: String =
@@ -392,6 +403,7 @@ object AccountTokenService {
     }
     val revokedApiCount = ApiTokenJdbc.revokeAll(user.getId)
     val unlinked = UserIdentityJdbc.deleteByUser(user.getId)
+    val dropped = Seq.newBuilder[String]
     // the invitations used, and the roles their senders may still give
     val granted = pending.flatMap { p =>
       val grantable = p.contestId.exists(c => emailProven || mayGrant(createdBy, c))
@@ -401,9 +413,9 @@ object AccountTokenService {
         role <- p.role
         if used && grantable
         if mayStillGrant(p, contestId) || {
-          logger.warn(
+          dropped +=
             s"invitation_role_dropped reason=inviter_no_longer_admin tokenId=${p.id} accountId=${user.getId} " +
-              s"contestId=$contestId");
+              s"contestId=$contestId"
           false
         }
       } yield (p, contestId, role)
@@ -419,8 +431,8 @@ object AccountTokenService {
     val guarded = granted.filterNot { case (p, _, _) => sentByRoot(p.createdBy) }
     val roles = granted.flatMap { case (p, contestId, role) =>
       if (guarded.exists(_._1.id == p.id) && LastAdminGuard.leavesNoAdmin(user.getId, contestId, role)) {
-        logger.warn(
-          s"invitation_role_dropped reason=last_admin tokenId=${p.id} accountId=${user.getId} contestId=$contestId")
+        dropped +=
+          s"invitation_role_dropped reason=last_admin tokenId=${p.id} accountId=${user.getId} contestId=$contestId"
         None
       } else {
         UserContestJdbc.setMembership(user.getId, contestId, role)
@@ -428,7 +440,7 @@ object AccountTokenService {
       }
     }
     val revokedLinks = AccountTokenJdbc.revokeUnused(user.getId, AccountTokenJdbc.AllPurposes)
-    Proof(User.findById(user.getId)(session).get, revokedApiCount, unlinked, revokedLinks, roles)
+    Proof(User.findById(user.getId)(session).get, revokedApiCount, unlinked, revokedLinks, roles, dropped.result())
   }
 
   /** [[applyProof]]'s password: the hash stored, the email verified if `emailProven` (a proved
@@ -505,6 +517,7 @@ object AccountTokenService {
     })(_ => Left(ShareLinkService.PasswordsOff))
     result match {
       case Right(proof) =>
+        proof.dropped.foreach(logger.warn(_))
         logger.info(
           s"password_set_by_admin accountId=$accountId byAccountId=${actor.getId}" +
             contestId.fold("")(c => s" contestId=$c") + s" emailProven=false sessionsEnded=true ${proof.counts}")

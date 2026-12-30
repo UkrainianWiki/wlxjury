@@ -566,7 +566,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val card = tokens.map(ApiTokensCard(_, tokenForm, newToken, nonce, notice))
     val linkNonce = ApiTokensCard.newNonce()
     val offered = oauthSettings.providersFor(request.host)
-    val linked = LinkedAccountsCard(identities, offered, linkNonce, usablePassword)
+    val linked = LinkedAccountsCard(identities, offered, linkNonce, usablePassword, user.isRoot)
     val confirmWith = offered.filter(p => identities.exists(_.provider == p))
     val confirm = Option.unless(usablePassword)(ConfirmIdentity(confirmWith,
       linkFirst = confirmWith.isEmpty && offered.nonEmpty, linkNonce, ProviderProof.valid(request.session, user)))
@@ -951,7 +951,7 @@ class UserController @Inject() (cc: ControllerComponents,
         refused(None, "password.set.no.login", maySetPassword = false, notice)
       case ShareLinkService.PasswordsOff =>
         // also where they went off since the form was read
-        refused(None, "password.switched.off", maySetPassword = false, notice, passwordOff = true)
+        refused(None, UserController.switchedOffKey(editedUser), maySetPassword = false, notice, passwordOff = true)
       case ShareLinkService.InJoin => refused(None, "account.join.in.progress", maySetPassword = false, notice)
       case _                       => refused(None, "password.others.not.allowed", maySetPassword = false, notice)
     }
@@ -969,7 +969,7 @@ class UserController @Inject() (cc: ControllerComponents,
       refused(Some("root"), "root.set.email.separately")
     } else if (own && formUser.password.nonEmpty && !ownAllowed) {
       // only a form sent by hand, or opened before they went off
-      refused(Some("password"), "password.own.switched.off")
+      refused(Some("password"), UserController.OwnPasswordOff)
     } else if (own && wikiChanged) {
       refused(Some("wikiAccount"), "wiki.account.own.readonly")
     } else if (setsOthersPassword && passwordRefusal.nonEmpty) {
@@ -1049,7 +1049,14 @@ class UserController @Inject() (cc: ControllerComponents,
       // a save refused inside its transaction: the address's, or the account no longer the editor's
       def refusedInside(key: String): Result =
         if (key == UserController.SessionEnded) ownSessionEnded(user)
-        else refused(
+        else if (key == UserController.OwnPasswordOff) {
+          // switched off since the check above: the profile's other fields are saved already
+          val othersSaved = formUser.fullname != editedUser.fullname || formUser.lang != editedUser.lang
+          // the page shows a save's global error, which is its form's first
+          val form = editUserForm.fill(formUser.copy(password = None))
+          badRequest((if (othersSaved) form.withGlobalError("password.set.others.saved") else form)
+            .withError("password", key))
+        } else refused(
           if (key == "user.in.other.contests" || key == "account.retired.meanwhile" ||
               key == "series.admin.protected.role") None
           else if (key == LastAdminGuard.RefusedKey || key == "role.changed.meanwhile") Some("roles")
@@ -1238,9 +1245,15 @@ class UserController @Inject() (cc: ControllerComponents,
 
     if (mayEdit) {
       // a new password ends the account's other sessions; this one stays, with the new version
-      newVersion = newHash.flatMap(h => tx.quiet.localTx(implicit s => User.setPasswordHash(user, h)))
-      // the account changed hands since the transaction above
-      if (newHash.nonEmpty && newVersion.isEmpty) return ownSessionEnded(user)
+      newHash.map(h => tx.quiet.localTx(implicit s => User.setPasswordHash(user, h, passwords))) match {
+        case None                     => ()
+        case Some(User.HashStored(v)) => newVersion = Some(v)
+        // the account changed hands since the transaction above
+        case Some(User.HashAccountChanged) => return ownSessionEnded(user)
+        case Some(User.HashNotAllowed)     =>
+          Logger("security.account").info(s"own_save_refused accountId=$userId reason=passwords_off")
+          return refusedEmail(UserController.OwnPasswordOff)
+      }
       for (_ <- newVersion)
         Logger("security.account").info(s"password_changed accountId=$userId by=self sessionsEnded=true")
       if (own && formUser.email != editedUser.emailLo) {
@@ -1730,7 +1743,7 @@ class UserController @Inject() (cc: ControllerComponents,
           else userService.sendPasswordLink(user, found) match {
             case Right(true)  => ("password.link.sent", unlinkIdentities(user, id))
             case Right(false) => ("password.link.not.sent", None)
-            case Left(_)      => ("password.switched.off", None)
+            case Left(_)      => (UserController.switchedOffKey(found), None)
           }
         val result = Redirect(routes.UserController.editUser(id)).flashing("password-reset" -> Messages(message))
         // root's own account: this session keeps the new version, as an own unlink's does
@@ -1921,7 +1934,9 @@ class UserController @Inject() (cc: ControllerComponents,
       case Left(ShareLinkService.NotNeeded) =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "invitation.not.possible"))
       case Left(ShareLinkService.PasswordsOff) =>
-        BadRequest(views.html.errorPage(Some(user), "error.title", "password.switched.off"))
+        val target = tx.read(implicit s => User.findById(id))
+        BadRequest(views.html.errorPage(Some(user), "error.title",
+          target.fold("password.switched.off")(UserController.switchedOffKey)))
       case Left(ShareLinkService.NoLogin) =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "share.link.no.login"))
       case Left(ShareLinkService.SignsInWithWikimedia) =>
@@ -1937,6 +1952,15 @@ object UserController {
     */
   private def rootUnprovenKey(account: User): String =
     if (account.emailLo.isEmpty) "root.needs.verified.email.no.email" else "root.needs.verified.email"
+
+  /** Why another account gets no password, passwords switched off for it, and what to do instead: root, never invited
+    * into a contest, signs in with a linked account.
+    */
+  private def switchedOffKey(account: User): String =
+    if (account.isRoot) "password.switched.off.root" else "password.switched.off"
+
+  /** Why one's own new password isn't taken, passwords switched off for the account. */
+  private val OwnPasswordOff = "password.own.switched.off"
 
   /** What a save of the edit form changes, from the form and the account as read: plain values. */
   private final case class SaveChanges(own: Boolean, userId: Long, wikiChanged: Boolean,

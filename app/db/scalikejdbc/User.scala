@@ -1124,21 +1124,37 @@ object User extends CRUDMapper[User] {
 
   /** Stores a hash made by [[PasswordHasher.hash]] (to hash before writing anything else), one's own
     * change: only while the account is as `proven`, read with the session and the current password
-    * checked ([[lockUnchanged]]), in the caller's transaction. A new password ends every session of the account
-    * (auth_version + 1, S3); the new version (None: nothing stored, the account changed hands meanwhile), for the
-    * session that changed it to stay signed in with. API tokens stay (the user's decision: like MediaWiki's
+    * checked ([[lockUnchanged]]), and may use a password (`passwords`, asked under that lock: the switches may have
+    * gone off since the form was checked), in the caller's transaction. A new password ends every session of the account
+    * (auth_version + 1, S3); the new version, for the session that changed it to stay signed in with, or why nothing
+    * was stored. API tokens stay (the user's decision: like MediaWiki's
     * bot passwords). A hash upgrade of the same password ([[replaceHash]]) ends none. In the
     * caller's quiet session ([[TxRunner.quiet]]): the statement binds the hash.
     */
-  def setPasswordHash(proven: User, hash: String)(implicit q: QuietSession): Option[Int] = {
+  def setPasswordHash(proven: User, hash: String, passwords: PasswordUse)(implicit q: QuietSession): HashChange = {
     // the quiet session, for the statements below
     implicit val session: DBSession = q.session
-    lockUnchanged(proven).flatMap { account =>
+    lockUnchanged(proven).fold[HashChange](HashAccountChanged) { account =>
       val id = account.getId
-      sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
-      authVersionOf(id)
+      if (!passwords.allowed(id)) HashNotAllowed
+      else {
+        sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
+        authVersionOf(id).fold[HashChange](HashAccountChanged)(HashStored(_))
+      }
     }
   }
+
+  /** What [[setPasswordHash]] did. */
+  sealed trait HashChange
+
+  /** Stored; the account's new session version. */
+  final case class HashStored(authVersion: Int) extends HashChange
+
+  /** Nothing: the account isn't as the session found it (it may have changed hands). */
+  case object HashAccountChanged extends HashChange
+
+  /** Nothing: the account may use no password. */
+  case object HashNotAllowed extends HashChange
 
   /** Ends every session of the account (auth_version + 1), in the caller's transaction, with the
     * write it belongs to if any: "sign out everywhere", root's "end sessions" (S3). The new

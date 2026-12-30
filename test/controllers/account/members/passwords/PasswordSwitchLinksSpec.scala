@@ -29,7 +29,7 @@ import services.oauth.{OAuthProviders, OAuthSettings}
 import services.{AccountTokenService, LinkHost, PasswordHasher, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.SignIn._
-import testkit.{OfflineWikiAccounts, RecordingMail, ScopedAppDbSpec, TestData, Unique}
+import testkit.{LogCapture, OfflineWikiAccounts, RecordingMail, ScopedAppDbSpec, TestData, Unique}
 
 import java.time.ZonedDateTime
 import scala.concurrent.Future
@@ -44,6 +44,8 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
   private val SwitchedOff =
     "This account can't use a password: passwords are switched off for it. Send an invitation " +
       "from a contest's users page instead: it is accepted with Google or Wikimedia."
+  private val RootSwitchedOff = "This root account can't use a password: passwords are switched off. It signs in " +
+    "with a linked Google or Wikimedia account."
   private val PageOff = "Passwords are switched off here. Sign in with one of the buttons."
   private val PageNoProvider =
     "Passwords are switched off here, and this address offers no other way to sign in. Ask your contest admin."
@@ -248,9 +250,28 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
         TestData.addMembership(other.getId, contest(on = false).getId, "jury")
         def reset(passwords: PasswordUse) =
           flash(post(users(passwords = passwords).resetPassword(other.getId), root, None)).get("password-reset")
-        (reset(PasswordUse.Off) === Some(SwitchedOff)) and (linksOf(other) must beEmpty) and
+        (reset(PasswordUse.Off) === Some(RootSwitchedOff)) and (linksOf(other) must beEmpty) and
           (reset(PasswordUse.On) must beSome(startWith("A link to set a new password has been sent"))) and
           (linksOf(other).size === 1)
+    }
+
+    "say of a root account how it signs in, not to send it an invitation, which it can't get" in testDbApp {
+      implicit app =>
+        val (by, other) = (verifiedRoot(), verifiedRoot())
+        val c = contest(on = true).getId
+        TestData.addMembership(other.getId, c, "jury")
+        val before = hashOf(other)
+        val to = users(passwords = PasswordUse.Off)
+        val shown = page(to.editUser(other.getId, Some(c)), by, Some(c))
+        val sent = post(to.saveUser(), by, Some(c),
+          form(other, c, "password" -> "a-new-password", "root" -> "true",
+            "rootWas" -> "true"): _*)
+        val shared = post(to.sharePasswordLink(other.getId, Some(c)), by, Some(c))
+        (shown.select("#passwords-off").text === RootSwitchedOff) and
+          forall(Seq(sent, shared))(r =>
+            (status(r) === BAD_REQUEST) and (parsed(r).text must contain(RootSwitchedOff)) and
+              (parsed(r).text must not(contain(SwitchedOff)))) and
+          (hashOf(other) === before) and (linksOf(other) must beEmpty)
     }
 
     "take a provider only, made before the switch went off" in testDbApp { implicit app =>
@@ -411,8 +432,17 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
         val user = juror(off)
         val before = hashOf(user)
         val token = invitationOfFormerAdmin(user, contest(on = true))
-        refusedHere(setPassword(token, "a-new-password", login()), token) and (hashOf(user) === before) and
-          (UserContestJdbc.findByUser(user.getId).map(_.contestId) === Seq(off)) and acceptedWithGoogle(token, user)
+        def dropped[T](body: => T): (T, Int) = {
+          val (result, lines) = LogCapture.ids(accounts = Seq(user.getId)).lines("security.account")(body)
+          (result, lines.count(_.startsWith("invitation_role_dropped")))
+        }
+        // undone: no log line says that a role was dropped, until a provider's acceptance drops it
+        val (refused, droppedThen) = dropped(refusedHere(setPassword(token, "a-new-password", login()), token))
+        refused and (droppedThen === 0) and (hashOf(user) === before) and
+          (UserContestJdbc.findByUser(user.getId).map(_.contestId) === Seq(off)) and {
+            val (accepted, droppedNow) = dropped(acceptedWithGoogle(token, user))
+            accepted and (droppedNow === 1)
+          }
     }
 
     "be the way back of a member with only a password and a wiki account, once an admin adds their address" in

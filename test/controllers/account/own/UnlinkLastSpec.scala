@@ -9,8 +9,9 @@ import play.api.mvc.{Result, Session}
 import play.api.test._
 import services.PasswordHasher
 import services.oauth.{OAuthProvider, OAuthProviders, OAuthSettings}
-import testkit.ScopedAppDbSpec
+import testkit.{ScopedAppDbSpec, TestData, Unique}
 
+import java.time.ZonedDateTime
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -23,6 +24,14 @@ class UnlinkLastSpec extends ScopedAppDbSpec with OwnProfileRequests {
 
   private val Warning =
     "This is your only way to sign in. If you unlink it, you will need a new invitation from your contest admin."
+
+  private val RootOnly =
+    "This is your only way to sign in, so it can't be unlinked. Link another account first."
+
+  /** A root account with the stored hash; no contest's switch concerns it. */
+  private def rootWith(hash: Option[String]): User =
+    stored(TestData.createAccount(User("Root", Unique.email("root"), password = hash, isRoot = true,
+      emailVerifiedAt = Some(ZonedDateTime.now))))
 
   private def unlinkForm(page: Document, subject: String): Element =
     page.select("form[action$=/unlink]").asScala.find(_.select("input[name=subject]").attr("value") == subject).get
@@ -58,9 +67,10 @@ class UnlinkLastSpec extends ScopedAppDbSpec with OwnProfileRequests {
     (flash(result).get(OAuthController.FlashSuccess) === Some("oauth.unlinked")) and
       (linked(provider, subject) must beFalse)
 
-  private def refused(result: Future[Result], user: User, provider: String, subject: String): MatchResult[Any] =
+  private def refused(result: Future[Result], user: User, provider: String, subject: String,
+      key: String = "oauth.unlink.last"): MatchResult[Any] =
     (redirectLocation(result) === Some(routes.UserController.editUser(user.getId).url)) and
-      (flash(result).get(OAuthController.FlashError) === Some("oauth.unlink.last")) and
+      (flash(result).get(OAuthController.FlashError) === Some(key)) and
       (linked(provider, subject) must beTrue) and (stored(user).authVersion === user.authVersion) and
       (await(result).newSession.getOrElse(Session()).get(Secured.AuthVersion) must beNone)
 
@@ -130,6 +140,37 @@ class UnlinkLastSpec extends ScopedAppDbSpec with OwnProfileRequests {
       val google = link(user, Google)
       val page = card(user)
       (warned(page, google) must beFalse) and done(press(user, page, Google, google), Google, google)
+    }
+
+    "be refused for root's last one, which no invitation could replace, whatever the form says" in testDbApp {
+      implicit app =>
+        forall(Seq(rootWith(None), rootWith(Some(PasswordHasher.RetiredLegacy)))) { root =>
+          val google = link(root, Google)
+          val shown = card(root).select("#linked-accounts")
+          (shown.text must contain(RootOnly)) and (shown.text must not(contain(Warning))) and
+            (shown.select("form[action$=/unlink]").size === 0) and
+            forall(Seq(Seq("last" -> "true"), Nil))(last =>
+              refused(post(root, Google, settings, ("subject" -> google) +: last: _*), root, Google, google,
+                "oauth.unlink.last.root"))
+        }
+    }
+
+    "be root's to do while another linked one is left, then refused for that one" in testDbApp { implicit app =>
+      val root = rootWith(None)
+      val (google, wikimedia) = (link(root, Google), link(root, Wikimedia))
+      val page = card(root)
+      val first = done(press(root, page, Google, google), Google, google)
+      val now = stored(root)
+      (warned(page, google) must beFalse) and first and
+        refused(post(now, Wikimedia, settings, "subject" -> wikimedia, "last" -> "true"), now, Wikimedia, wikimedia,
+          "oauth.unlink.last.root")
+    }
+
+    "be root's to do with a password that signs in" in testDbApp { implicit app =>
+      val root = rootWith(Some(hash(Secret)))
+      val google = link(root, Google)
+      val page = card(root)
+      (warned(page, google) must beFalse) and done(press(root, page, Google, google), Google, google)
     }
 
     "say only that it failed for another account's, the last or not" in testDbApp { implicit app =>

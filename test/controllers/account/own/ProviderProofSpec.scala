@@ -1,7 +1,16 @@
 package controllers
 package account.own
 
-import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, PoolTxRunner, User, UserIdentityJdbc}
+import db.scalikejdbc.{
+  AccountTokenJdbc,
+  ContestJuryJdbc,
+  PasswordUse,
+  PoolTxRunner,
+  QuietSession,
+  QuietTxRunner,
+  User,
+  UserIdentityJdbc
+}
 import modules.BlockingExecutionContext
 import org.specs2.matcher.MatchResult
 import play.api.Application
@@ -25,6 +34,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
   private val NewPassword = "a-first-password"
   private val Needed = "Confirm that it is you first, with Google or Wikimedia."
   private val OwnOff = "Passwords are switched off in your contests. You sign in with a linked account."
+  private val OthersSaved = "Your other changes were saved; the password was not set."
   private val Explain = "To change your email address or set a password, first confirm that it is you:"
   private val ExplainEmail = "To change your email address, first confirm that it is you:"
   private val LinkFirst =
@@ -199,6 +209,39 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
         (page.select("input[type=password]").size === 0) and
         (confirmed.select("#confirm-identity").text must contain(OwnOff)) and
         (confirmed.select("input[type=password], #confirm-google, #confirm-wikimedia").size === 0)
+    }
+  }
+
+  "a password switched off while its holder sets a new one" should {
+
+    /** Switches the contest off once, just before the password's own transaction: after every check of the form. */
+    final class SwitchedOffFirst(contestId: Long) extends PoolTxRunner {
+      override val quiet: QuietTxRunner = new QuietTxRunner {
+        override def localTx[A](f: QuietSession => A): A = {
+          ContestJuryJdbc.setPasswordsOn(contestId, on = false): Unit
+          PoolTxRunner.quiet.localTx(f)
+        }
+        override def autoCommit[A](f: QuietSession => A): A = PoolTxRunner.quiet.autoCommit(f)
+      }
+    }
+
+    "leave it as it was, and say why; another change of the save stays, and is said" in testDbApp { implicit app =>
+      forall(Seq(None, Some("Renamed"))) { name =>
+        val c = contestWith(passwordsOn = true)
+        val user = account(Unique.email("juror"), Some(c), "jury", Some(Secret), verified = true)
+        val mail = new RecordingMail
+        val changes = Seq("password" -> NewPassword, "currentPassword" -> Secret, "email" -> Unique.email("new")) ++
+          name.map("fullname" -> _)
+        val result = save(user, signedInAs(user), profiles(mail, tx = new SwitchedOffFirst(c)), changes: _*)
+        val page = pageOf(result)
+        val now = stored(user)
+        (status(result) === BAD_REQUEST) and (page.select("#password_error").text === OwnOff) and
+          (page.select("input[type=password]").size === 0) and
+          (page.text.contains(OthersSaved) === name.nonEmpty) and
+          (now.password === user.password) and (now.authVersion === user.authVersion) and
+          (now.fullname === name.getOrElse(user.fullname)) and (now.email === user.email) and
+          (mail.sent must beEmpty)
+      }
     }
   }
 
