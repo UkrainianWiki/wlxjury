@@ -11,8 +11,8 @@ import play.api.mvc.{ControllerComponents, Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.{SMTPOrWikiMail, UserService}
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
@@ -24,7 +24,7 @@ import scala.concurrent.Future
   * auto in the signed-in user's own row and in the theme cookie, and goes back to a local
   * page. Signing in and saving the own profile set the cookie from the user's row.
   */
-class ThemeSwitchSpec extends AppDbSpec with Mockito {
+class ThemeSwitchSpec extends ScopedAppDbSpec with Mockito {
 
   /** What [[setUp]] built: the two contests' ids and the accounts' emails, each the example's own. */
   private final case class World(ten: Long, twenty: Long, email: String, otherEmail: String, rootEmail: String,

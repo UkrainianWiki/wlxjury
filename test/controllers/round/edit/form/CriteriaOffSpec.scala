@@ -16,7 +16,7 @@ import services.CriteriaSwitch
 import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,7 +27,7 @@ import scala.jdk.CollectionConverters._
   * the catalogue answers 404 to its admins (the others refused as before). A round that has criteria keeps them: its
   * forms and its Round info page list them read only, its saves keep them, and its jurors still vote per criterion.
   */
-class CriteriaOffSpec extends AppDbSpec with AfterAll {
+class CriteriaOffSpec extends ScopedAppDbSpec with AfterAll {
 
   /** Production's default: criteria off (the tests' config turns them on). */
   private val off: Map[String, String] = Map(CriteriaSwitch.Key -> "false")

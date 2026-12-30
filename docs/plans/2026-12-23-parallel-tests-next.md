@@ -155,7 +155,7 @@ Seconds from the file; (App) `AppDbSpec`, (Db) `DbSpec`.
 | `controllers.gallery.*` | 18 | 16.3 | ImageProxyWidthSpec 3.3 (Db), OwnVotesSpec 1.6, VoteRatingGuardSpec 1.4, JurorCommentsReportSpec 1.4, CommentsReportSpec 1.3, LargeImageSpec 1.2, CriteriaResultsPageSpec 1.1, CommentsByPersonSpec 1.0, ViewMenuSpec 1.0, and 9 more under 1 s | `CriteriaResultsPageSpec`'s committed criteria (#562's note), one `findAll()` | S |
 | `controllers.jobs` | 6 | 8.1 | RoundsJobManageSpec 6.9 (3 examples), RoundJobHoldSpec 0.6, JobControlsReturnSpec 0.3, JobTitleLabelSpec 0.3, JobControllerSpec 0.0 (App), RoundJobHoldDbSpec 0.0 (Db) | 12 `DB.localTx` next to requests, Commons fakes (3) | S |
 | `services.*` rest | 14 | 4.8 | FileAuthorSpec 1.1, DeletedFilesSpec 0.5, SeriesAdminsSpec 0.5, LocalImageCacheFileCheckSpec 0.6, the `services.round` four 1.2 in all, and 6 more (Db) | five `findAll()` to scope | S |
-| the rest. **`MutationAuthorizationSpec` and `CoiAuthorizationSpec` done 2026-12-27 in #652:** on `ScopedAppDbSpec`, 66 examples at once; the rows and reads were the example's own, so what changed is four queued jobs' fixed subject round 1 (a stopped round of the job's contest now), five votes through the spec's `call` (the held-connection check) and a round's conflicts jobs read by subject type; every refusal unchanged (104 before and after); one fork 9–13 s `-- sequential` → 5–6 s at once; at 4 in flight twice (once shuffled), 114 examples passing with five serial specs and the two guards; two mutations, each failing its scoped read | 38 | 13.8 | MutationAuthorizationSpec 2.3, DistributeImagesBatchSpec 1.3, CoiAuthorizationSpec 1.2, HelpLinksPageSpec 1.1, AppendImagesSpec 1.0, and 33 more under 1 s in `controllers`, `controllers.site(.http)`, `controllers.contest(.imports)`, `api`, `graphql`, `security.access`, `views.site`, `modules`, `org.intracer.wmua(.cmd)`, `db`, `db.scalikejdbc.platform`, `testkit` and the default package | most need only the base (`controllers.site.http`'s literal ids are values in log-line checks, not rows) | S |
+| the rest. **`MutationAuthorizationSpec` and `CoiAuthorizationSpec` done 2026-12-27 in #652:** on `ScopedAppDbSpec`, 66 examples at once; the rows and reads were the example's own, so what changed is four queued jobs' fixed subject round 1 (a stopped round of the job's contest now), five votes through the spec's `call` (the held-connection check) and a round's conflicts jobs read by subject type; every refusal unchanged (104 before and after); one fork 9–13 s `-- sequential` → 5–6 s at once; at 4 in flight twice (once shuffled), 114 examples passing with five serial specs and the two guards; two mutations, each failing its scoped read. **The last 19 done 2026-12-30 in #NNN (`last-specs-scoped`):** every spec left on `DbSpec` (5) and `AppDbSpec` (14) outside the serial group, the ten own-app specs of #654 and #657 among them, on `ScopedDbSpec` and `ScopedAppDbSpec`, 145 examples at once; their rows and reads were the example's own already, so what changed is `OAuthRouterSpec`'s fake Google (one provider an app, not one object whose profile each example set), `ThumbSwitchBackPagesSpec`'s Wikimedia requests (read by the example's contest's files, not a queue cleared before each example) and `StyleSpec`'s direct filter call (through `runChecked`); one fork 22–45 s `-- sequential` → 23–27 s at once in three alternated pairs (a loaded host); at 4 in flight twice (once shuffled) | 38 | 13.8 | MutationAuthorizationSpec 2.3, DistributeImagesBatchSpec 1.3, CoiAuthorizationSpec 1.2, HelpLinksPageSpec 1.1, AppendImagesSpec 1.0, and 33 more under 1 s in `controllers`, `controllers.site(.http)`, `controllers.contest(.imports)`, `api`, `graphql`, `security.access`, `views.site`, `modules`, `org.intracer.wmua(.cmd)`, `db`, `db.scalikejdbc.platform`, `testkit` and the default package | most need only the base (`controllers.site.http`'s literal ids are values in log-line checks, not rows) | S |
 
 **What a conversion needs** (the patterns of #560, #562, #569, #571; testing §1.9a, §2.7a "Converting a spec"):
 fixtures on database-assigned ids and `Unique` values per example, not per spec (a spec's `private val` is shared
@@ -174,6 +174,25 @@ and with specs in flight they shorten a fork's tail most where a long spec ends 
 gallery, jobs, series, services and remaining packages (about 75 s of the file, about 35 s without the warm-up rows),
 most of whose specs need only the base, as 15 of #560's 20 did. When the last `DbSpec` spec is converted, `DbSpec`
 drops `sequential` and `ScopedDbSpec` goes (testing §2.7a's end state); the same for `AppDbSpec`.
+
+**The bases' end state (`bases-end-state`), after `last-specs-scoped` (2026-12-30).** Every spec left on `DbSpec` (39)
+and `AppDbSpec` (54) is in the serial group, and none of them says `sequential` itself: each runs its examples in order
+because its base does. So "`DbSpec` drops `sequential` and `ScopedDbSpec` goes" now takes:
+- **the serial specs keep their order:** `SerialGroup` says `sequential` (a self-type `SpecificationLike`, as
+  `CleanTablesEachExample` has; its probes, `SerialGroupProbes`' `Reasoned` and the rest, which are no specs, get a
+  spec parent), or each of the 93 says it; `ExamplesAtOnceSpec` takes the `serialReason` as the reason already;
+- **the rename:** `ScopedDbSpec` → `DbSpec` (107 specs) and `ScopedAppDbSpec` → `AppDbSpec` (159), the bases' bodies
+  joined (`DbSpecBase`, `AppDbSpecBase` stay, or go into the bases), the call check on the joined `AppDbSpec`, which
+  the serial lock specs then pass by too (they hold a lock while a request waits for it on purpose, testing §2.4a:
+  they would need `AppDbSpecBase` or an exemption), and `ExamplesAtOnceSpec`'s and `ExamplesAtOnceProbes`' bases;
+- **`ReadOnlyFixtureSpec`** (on `AppDbSpec`; 10 of its specs without the serial marker) says `sequential` itself or is shown
+  to run its read-only examples at once (its write check is per example);
+- **`RollbackDbSpec`** the same way, once its five specs outside the group (`ColumnLengthSpec`, `ImageSpec`,
+  `SelectionSpec`, `RoundSpec`, `UserDbSpec`) are on `ScopedRollbackDbSpec`.
+
+Not done in `last-specs-scoped`: the rename touches about 270 spec files, most of them also in open PRs, and the
+lock specs' call check is a decision. Recommended: one PR of its own when few spec PRs are open, the `SerialGroup`
+change first (small, and the rest only renames).
 
 ### Decisions
 
@@ -452,6 +471,7 @@ Each with its recommendation; the sections above give the reasons.
 - **`own-app-spike`** (§3): a spike on test apps beside others. Recommended: after `specs-ab`. **Spike 2026-12-27 in
   #654:** works on `SharedDbApp`; recommended there: keep it, the other eight specs with only the app in a follow-up
   (`own-app-beside`), **done 2026-12-27 in #657**.
+- **`bases-end-state`** (§2): `DbSpec` and `AppDbSpec` without `sequential`, their scoped variants gone, now that only the serial group is on them: `SerialGroup` says `sequential`, then the rename, and the lock specs' call check decided. Recommended: yes, in a PR of its own when few spec PRs are open.
 - **`packages-pr`** (§4): merge #489 or not. Recommended: decide; if yes, U7 before the merge.
 - **`plan-paths`** and **`master-red`** (§4): the two CI changes from #577. Recommended: yes, each its own PR.
 - **The small items** (§4): `chooser-values`, `first-poll` and `sbt-patch` do; `WriteCheck.reset`, `sendChooseLink`

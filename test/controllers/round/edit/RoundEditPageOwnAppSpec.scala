@@ -5,14 +5,14 @@ import db.scalikejdbc.User
 import org.mockito.Mockito
 import play.api.inject.bind
 import services.RoundService
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 
 import java.util.UUID
 
 /** The new-round form's example on a Play app of its own, whose round service fails: the page names a reference, never
   * the failure's text. The form's other examples are [[RoundEditPageSpec]]'s.
   */
-class RoundEditPageOwnAppSpec extends AppDbSpec with RoundEditRequests {
+class RoundEditPageOwnAppSpec extends ScopedAppDbSpec with RoundEditRequests {
 
   "the new-round form [A-01]" should {
 

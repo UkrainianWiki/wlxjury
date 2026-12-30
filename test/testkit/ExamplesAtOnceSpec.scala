@@ -38,7 +38,7 @@ class ExamplesAtOnceSpec extends Specification with ExamplesAtOnce {
           .filterNot(scan.saysSequential) must beEmpty) and
         (scan.sequential("db.scalikejdbc.round.files.RoundImageCountsDbSpec") must beSome("testkit.DbSpec")) and
         (scan.sequential("db.ColumnLengthSpec") must beSome("testkit.RollbackDbSpec")) and
-        (scan.sequential("ErrorHandlerSpec") must beSome("testkit.AppDbSpec")) and
+        (scan.sequential("controllers.contest.ContestFilesPageSpec") must beSome("testkit.AppDbSpec")) and
         (scan.sequential("controllers.round.edit.form.MinJurorsChoiceSpec") must beSome("testkit.AppSpec")) and
         (scan.sequential("controllers.gallery.PagerSpec") must beNone) and
         // a converted package's spec: its base gives the reason, and nothing in its lineage says sequential

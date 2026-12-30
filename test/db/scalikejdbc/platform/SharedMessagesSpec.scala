@@ -7,13 +7,13 @@ import play.api.inject.bind
 import play.i18n.{Lang => JavaLang, MessagesApi => JavaMessagesApi}
 import security.ProductionFilters
 import services.imports.{CommonsSource, FakeCommonsSource}
-import testkit.{AppDbSpec, SpecGate}
+import testkit.{ScopedAppDbSpec, SpecGate}
 
 /** The per-test apps bind the shared app's `Langs` and `MessagesApi` ([[SharedMessages]]),
   * unless their config changes them or their own overrides bind them; beside other specs they refuse a setting whose
   * effect is the JVM's ([[SharedDbApp.jvmWide]]).
   */
-class SharedMessagesSpec extends AppDbSpec {
+class SharedMessagesSpec extends ScopedAppDbSpec {
 
   private def sharedApi: MessagesApi = { SharedPlayApp.init(); SharedPlayApp.app.injector.instanceOf[MessagesApi] }
   private def sharedLangs: Langs = { SharedPlayApp.init(); SharedPlayApp.app.injector.instanceOf[Langs] }

@@ -7,12 +7,12 @@ import org.specs2.mock.Mockito
 import scalikejdbc._
 import services.RoundService
 import services.TestRoundServices
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
 
-class ImageDistributorSpec extends DbSpec with Mockito {
+class ImageDistributorSpec extends ScopedDbSpec with Mockito {
 
   private lazy val di = new DistributeImages(ImageJdbc)
   private lazy val roundService = TestRoundServices.roundService()

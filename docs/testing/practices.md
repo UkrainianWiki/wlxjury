@@ -69,10 +69,10 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 |---|---|---|
 | `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers; it says `sequential`, or why its examples may run at once (§2.7a) |
 | `testkit.AppSpec` | `PlaySpecification`, `sequential` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that needs no more of `AppDbSpec` |
-| `testkit.AppDbSpec` | `PlaySpecification` with `PlayTestDb` (`testkit.AppDbSpecBase`), `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
+| `testkit.AppDbSpec` | `PlaySpecification` with `PlayTestDb` (`testkit.AppDbSpecBase`), `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1), of the serial group (§2.7) since `last-specs-scoped`: a spec outside it extends `ScopedAppDbSpec` |
 | `testkit.ScopedAppDbSpec` | `AppDbSpec` without `sequential` (both on `testkit.AppDbSpecBase`), with a `parallelReason`; its `route` and `call` refused while the example's thread holds a connection (§2.4a) | a converted `AppDbSpec` spec, whose examples' rows, Commons keys and log lines are their own: its examples run at once (§2.7a) |
 | `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (`buildFixture` once, its roots `fixtureRows`) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
-| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1), of the serial group (§2.7) since `last-specs-scoped`: a spec outside it extends `ScopedDbSpec` |
 | `testkit.ScopedDbSpec` | `DbSpec` without `sequential` (both on `testkit.DbSpecBase`), with a `parallelReason` | a converted `DbSpec` spec, whose examples' rows are their own: its examples run at once (§2.7a) |
 | `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 | `testkit.ScopedRollbackDbSpec` | `RollbackDbSpec` without `sequential` (both on `testkit.RollbackDbSpecBase`), with a `parallelReason` | a converted `RollbackDbSpec` spec, whose examples' keys are their own: its examples run at once (§2.7a) |
@@ -854,7 +854,8 @@ empty Wikimedia.
   `FakesRegistry.forgetUnowned`), never for the keys of the examples beside it. So one example's answers never
   reach the next, also when a spec's examples reuse a key one after another, and an answer kept from a refusal (a
   file check's "unknown") never answers a later example's key it doesn't own: that one is refused again. `OwnDbApp` and `ProductionFilters`' `OwnApp`, one spec's at a time, forget all of theirs before
-  each example.
+  each example, also an answer of an example of the same spec beside it (`CriteriaOffSpec`'s and
+  `GalleryRegionsSpec`'s, whose examples run at once, read none of them), which then reads it again.
 - **A caught refusal fails the example:** every refusal is recorded, and an example scope
   (`LiveWikimedia.checked`: `testDbApp`, `testDbAppFaking`, `testDbAppWith`, an `OwnDbApp`'s call,
   `ReadOnlyFixtureSpec`'s `readApp`, `ProductionFilters`' apps, and each example of `DbSpec` and
@@ -1013,7 +1014,7 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `SharedMessagesSpec` (the plan's `own-app-spike`, 2026-12-27), and `CriteriaOffSpec`, `GalleryRegionsSpec`,
   `ThumbSwitchBackPagesSpec`, `StyleSpec`, `ImageProxyControllerSpec` (the files its thumbnails name, found by title,
   named by the example, `Unique.wikiName`), `OAuthRouterSpec`, `DeletedFilePagesSpec` and `RoundEditPageOwnAppSpec`
-  (`own-app-beside`, 2026-12-27). A spec with another facility beside its app (a cleanup, every thread's lines,
+  (`own-app-beside`, 2026-12-27), all ten with their examples at once since `last-specs-scoped` (§2.7a). A spec with another facility beside its app (a cleanup, every thread's lines,
   another request, the parser's permits) stays in the group by that one;
 - **every thread's log lines or statements:** a capture of every thread (`LogCapture.everyThread`) and ScalikeJDBC's
   JVM-wide settings set by the spec (`GlobalSettings`: its statement listener, a count of a request's statements on
@@ -1494,6 +1495,28 @@ which the held-connection check sees, in place of `Helpers.call`, with the same 
 reads of a round's conflicts jobs name the subject type. Every refusal case and "nothing written" check is unchanged
 (104 refusal assertions before and after). One fork, from the reports' end times: 9–13 s `-- sequential` → 5–6 s at
 once in three alternated pairs.
+
+**Converted** (`last-specs-scoped`, the test plan of 2026-12-23, §2): the last 19 specs on `DbSpec` and `AppDbSpec`
+outside the serial group, 145 examples, among them the ten that left the group with an app of their own on `SharedDbApp`
+(`own-app-spike`, `own-app-beside`, §2.7): on `ScopedAppDbSpec` `OAuthRouterSpec`, `GalleryRegionsSpec`,
+`DeletedFilePagesSpec`, `ImageProxyControllerSpec`, `ThumbSwitchBackPagesSpec`, `CriteriaOffSpec`,
+`RoundEditPageOwnAppSpec`, `StyleSpec`, `ThemeSwitchSpec`, `SharedMessagesSpec`, `ErrorHandlerSpec`, `SignedOutSpec`,
+`SupportErrorLogLinesSpec` and `testkit.PageLoadsSpec`; on `ScopedDbSpec` `RoundCountsTaskSpec`,
+`DistributeImagesBatchSpec`, `CriteriaResultsSpec`, `ImageDistributorSpec` and `testkit.FixtureIdsSpec`. Their rows were
+the example's own already (database-assigned ids, `Unique` emails, tags, page ids and file names, a phase contest's
+files by its tag, the contest's own category), and so were their reads and their apps of their own (one an example, or
+an `OwnDbApp` the examples share: it forgets every answer at each example's start, and these read none, §2.6). What
+examples at once shared: `OAuthRouterSpec`'s fake Google, one object whose profile an example set before its callback
+read it (a provider of each app's own now, as `OAuthChooserSpec`'s); `ThumbSwitchBackPagesSpec`'s requests to its local
+Wikimedia, a queue cleared before each example and asserted whole, now read by the files of the example's contest
+(`asked(c)`, its negative too: a request for any of its files, not only the switched one, would show); and
+`StyleSpec`'s filter applied to a request directly (`filter(page)(request).run()`), now through `runChecked`, the
+request unchanged. `CriteriaResultsSpec`'s comment named a cleanup before each example that is long gone. No example
+moved, none needs a lock spec, and none is split. One fork, from the reports' end times (their files' times: the reports
+carry no timestamp), the marker `api.ApiTokenRetiringSpec`: 22–45 s `-- sequential` → 23–27 s at once in three
+alternated pairs (a host at a load average of 22–28 on 12 cores). With this, every spec left on `DbSpec` and
+`AppDbSpec` is in the serial group (39 and 54; and `ReadOnlyFixtureSpec`'s, on `AppDbSpec`): what the end state above
+still takes is the plan's (§2, `bases-end-state`).
 
 **A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
 `runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just

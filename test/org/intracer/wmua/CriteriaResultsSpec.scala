@@ -2,7 +2,7 @@ package org.intracer.wmua
 
 import db.scalikejdbc._
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -12,10 +12,10 @@ import testkit.Unique
   * round_criterion.
   *
   * Service-level: the votes are written by [[CriteriaRate.updateRate]] and the moves by
-  * [[TestVoteWrites.setRound]], each in a transaction of its own, so the tables are truncated
-  * before each example (CLAUDE.md).
+  * [[TestVoteWrites.setRound]], each in a transaction of its own, so the examples commit: each on a contest, rounds,
+  * jurors and page ids of its own, read by its round (testing practices §2.1a).
   */
-class CriteriaResultsSpec extends DbSpec {
+class CriteriaResultsSpec extends ScopedDbSpec {
 
   private def criteriaRound(contest: ContestJury, number: Int = 1, criteria: Seq[Long] = Seq(1L, 2L)): Round =
     TestData.insertRound(Round(None, number, contestId = contest.getId, rates = Round.ratesById(10), active = true,
