@@ -4,11 +4,12 @@ package migrations
 import _root_.scalikejdbc._
 import db.scalikejdbc.SharedTestDb
 import org.specs2.specification.AfterAll
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.Unique
 
 import java.sql.SQLException
 import java.sql.{Connection, DriverManager}
+import java.util.concurrent.ConcurrentLinkedQueue
 import scala.util.Using
 
 /** V85 stores vote's rate descending in the juror gallery's index on MariaDB 10.8+, so the page
@@ -26,22 +27,32 @@ import scala.util.Using
   * checks the no-op, 10.11 the swap. The re-run examples also check the start's backstop,
   * [[Migrations.galleryIndexState]].
   *
-  * Its DDL and root connections are on a scratch database of its own (`v85_rerun<tag>`), its vote table copied from
-  * the shared one by `CREATE TABLE ... LIKE`, which waits on no open transaction there; on the shared database it
-  * reads `information_schema`, writes `images` rows of its own page ids (`insertImagesFor` of `Unique.pageIds`) and
-  * writes and reads the votes of those page ids, its own juror's and round's, and the gallery index's plans for
-  * them: beside the other specs (testing practices §2.7, `SerialGroupSpec.Beside`).
+  * Its DDL and root connections are on scratch databases of its own, one an example's (`v85_rerun<tag>`), each vote
+  * table copied from the shared one by `CREATE TABLE ... LIKE`, which waits on no open transaction there; on the
+  * shared database it reads `information_schema`, writes `images` rows of its own page ids (`insertImagesFor` of
+  * `Unique.pageIds`) and writes and reads the votes of those page ids, its own juror's and round's, and the gallery
+  * index's plans for them: beside the other specs (testing practices §2.7, `SerialGroupSpec.Beside`), and its
+  * examples at once (§2.7a).
   */
-class VoteGalleryIndexSpec extends DbSpec with AfterAll {
+class VoteGalleryIndexSpec extends ScopedDbSpec with AfterAll {
 
   private val ascending = "vote_jury_round_rate_mon_page_idx"
   private val descending = "vote_jury_round_ratedesc_mon_page_idx"
 
-  /** A database of this run's own ([a-z0-9_]: unquoted in the statements), dropped after the spec. */
-  private val scratch = "v85_rerun" + Unique.tag().replace('-', '_')
+  /** The scratch databases the examples made, dropped after the spec. */
+  private val scratches = new ConcurrentLinkedQueue[String]()
+
+  /** A database of the example's own ([a-z0-9_]: unquoted in the statements), dropped after the spec: each example
+    * that runs DDL makes its own, so examples at once never meet on one.
+    */
+  private def newScratch(): String = {
+    val name = "v85_rerun" + Unique.tag().replace('-', '_')
+    scratches.add(name)
+    name
+  }
 
   override def afterAll(): Unit = Using.resource(root("")) { c =>
-    Using.resource(c.createStatement())(_.execute(s"DROP DATABASE IF EXISTS $scratch"))
+    Using.resource(c.createStatement())(st => scratches.forEach(name => st.execute(s"DROP DATABASE IF EXISTS $name")))
   }
 
   private def url(database: String): String =
@@ -72,7 +83,7 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
   /** A scratch vote table (wlxjury.vote's columns and other indexes) with these gallery indexes,
     * as ALTER TABLE clauses, instead of the test database's.
     */
-  private def scratchVote(indexes: String*): Unit = Using.resource(root("")) { c =>
+  private def scratchVote(scratch: String, indexes: String*): Unit = Using.resource(root("")) { c =>
     Using.resource(c.createStatement()) { st =>
       st.execute(s"DROP DATABASE IF EXISTS $scratch")
       st.execute(s"CREATE DATABASE $scratch")
@@ -97,7 +108,7 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
       }
     }
 
-  private def state: Migrations.GalleryIndexState =
+  private def state(scratch: String): Migrations.GalleryIndexState =
     Migrations.galleryIndexState(url(scratch), "root", SharedTestDb.password)
 
   /** The ALTER TABLE statements the session has run so far (EXECUTE IMMEDIATE's included). */
@@ -123,9 +134,10 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "be run again after the server move, and only then change the index" in {
+      val scratch = newScratch()
       def leftAscending = Migrations.galleryIndexLeftAscending(url(scratch), "root", SharedTestDb.password)
       // a vote table as production's 10.6 has it after V82..V85: the ascending index
-      scratchVote(s"ADD INDEX $ascending (jury_id, round_id, rate, monument_id, page_id)")
+      scratchVote(scratch, s"ADD INDEX $ascending (jury_id, round_id, rate, monument_id, page_id)")
       Using.resource(root(scratch)) { c =>
         val flaggedBefore = leftAscending
         val warnings = runV85(c).filter(_.startsWith("V85"))
@@ -146,6 +158,7 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
     "on 10.8+, finish a part-way state and rebuild a descending-named index that is ascending" in {
       if (!SharedTestDb.descendingIndexKeys) skipped("needs MariaDB 10.8+ (-Dwlxjury.test.mariadb-image)")
+      val scratch = newScratch()
       def leftAscending = Migrations.galleryIndexLeftAscending(url(scratch), "root", SharedTestDb.password)
       val states = Seq(
         // the new index descending, the old one still there
@@ -155,7 +168,7 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
           oldIndex),
         "ascending new alone" -> Seq(s"ADD INDEX $descending (jury_id, round_id, rate, monument_id, page_id)"))
       foreach(states) { case (state, indexes) =>
-        scratchVote(indexes: _*)
+        scratchVote(scratch, indexes: _*)
         Using.resource(root(scratch)) { c =>
           val flaggedBefore = leftAscending
           val warnings = runV85(c)
@@ -203,15 +216,16 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
   "V99" should {
 
     "add voted_at to production's ascending index, and change nothing when run again" in {
+      val scratch = newScratch()
       // a vote table as production's 10.6 has it before V99: V82's ascending index
-      scratchVote(oldIndex)
+      scratchVote(scratch, oldIndex)
       Using.resource(root(scratch)) { c =>
-        val before = state
+        val before = state(scratch)
         val altersBefore = alters(c)
         val warnings = runV99(c).filter(_.startsWith("V99"))
         val altered = alters(c) - altersBefore
         val first = galleryIndexes(c, scratch)
-        val after = state
+        val after = state(scratch)
         val altersAgain = alters(c)
         val again = runV99(c)
         val alteredAgain = alters(c) - altersAgain
@@ -229,32 +243,34 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "add voted_at to V85's descending-named index, under its name" in {
+      val scratch = newScratch()
       // after V85 on 10.8+ (on 10.6 DESC is parsed and ignored: the descending name, rate ascending)
-      scratchVote(newIndex)
+      scratchVote(scratch, newIndex)
       Using.resource(root(scratch)) { c =>
-        val before = state
+        val before = state(scratch)
         runV99(c)
         val first = galleryIndexes(c, scratch)
         val altersAgain = alters(c)
         runV99(c)
         val rate = if (SharedTestDb.descendingIndexKeys) "D" else "A"
-        (before.withoutVotedAt must beTrue) and (state.withoutVotedAt must beFalse) and
-          (state.leftAscending must beFalse) and (first === indexV99(descending, rate)) and
+        (before.withoutVotedAt must beTrue) and (state(scratch).withoutVotedAt must beFalse) and
+          (state(scratch).leftAscending must beFalse) and (first === indexV99(descending, rate)) and
           (alters(c) - altersAgain === 0L) and (galleryIndexes(c, scratch) === first)
       }
     }
 
     "with both gallery indexes, add voted_at to each before 10.8, keep the descending one alone on 10.8+" in {
+      val scratch = newScratch()
       // before 10.8 the descending-named index is stored ascending: two ascending indexes
-      scratchVote(newIndex, oldIndex)
+      scratchVote(scratch, newIndex, oldIndex)
       Using.resource(root(scratch)) { c =>
-        val before = state
+        val before = state(scratch)
         runV99(c)
         val first = galleryIndexes(c, scratch)
         val altersAgain = alters(c)
         runV99(c)
-        (before.withoutVotedAt must beTrue) and (state.withoutVotedAt must beFalse) and
-          (state.leftAscending must beFalse) and
+        (before.withoutVotedAt must beTrue) and (state(scratch).withoutVotedAt must beFalse) and
+          (state(scratch).leftAscending must beFalse) and
           (alters(c) - altersAgain === 0L) and (galleryIndexes(c, scratch) === first) and
           (if (SharedTestDb.descendingIndexKeys) first === indexV99(descending, "D")
            // by index name (stable: each index's columns stay in order), whatever the collation's order
@@ -263,19 +279,21 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "run nothing where the index already has voted_at last" in {
+      val scratch = newScratch()
       val done = if (SharedTestDb.descendingIndexKeys) newIndexV99 else oldIndexV99
-      scratchVote(done)
+      scratchVote(scratch, done)
       Using.resource(root(scratch)) { c =>
         val first = galleryIndexes(c, scratch)
         val altersBefore = alters(c)
         runV99(c)
         (alters(c) - altersBefore === 0L) and (galleryIndexes(c, scratch) === first) and
-          (state === Migrations.GalleryIndexState(leftAscending = false, withoutVotedAt = false))
+          (state(scratch) === Migrations.GalleryIndexState(leftAscending = false, withoutVotedAt = false))
       }
     }
 
     "run nothing where neither gallery index exists" in {
-      scratchVote("ADD INDEX vote_other_idx (round_id)")
+      val scratch = newScratch()
+      scratchVote(scratch, "ADD INDEX vote_other_idx (round_id)")
       Using.resource(root(scratch)) { c =>
         val altersBefore = alters(c)
         val warnings = runV99(c)
@@ -285,6 +303,7 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
     "on 10.8+, end with the descending index with voted_at alone, from every state, and repair V85 run again" in {
       if (!SharedTestDb.descendingIndexKeys) skipped("needs MariaDB 10.8+ (-Dwlxjury.test.mariadb-image)")
+      val scratch = newScratch()
       val states = Seq(
         // V99 ran on 10.6, then the server move: the re-run
         "ascending with voted_at" -> Seq(oldIndexV99),
@@ -298,9 +317,9 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
         "ascending new and old with voted_at" ->
           Seq(s"ADD INDEX $descending (jury_id, round_id, rate, monument_id, page_id)", oldIndexV99))
       foreach(states) { case (name, indexes) =>
-        scratchVote(indexes: _*)
+        scratchVote(scratch, indexes: _*)
         Using.resource(root(scratch)) { c =>
-          val flaggedBefore = state
+          val flaggedBefore = state(scratch)
           val warnings = runV99(c)
           val after = galleryIndexes(c, scratch)
           val altersAgain = alters(c)
@@ -308,25 +327,25 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
           (flaggedBefore aka s"$name: flagged before" must not(
             beEqualTo(Migrations.GalleryIndexState(false, false)))) and
             (after aka s"$name: the indexes after" must_== indexV99(descending, "D")) and
-            (state aka s"$name: flagged after" must_== Migrations.GalleryIndexState(false, false)) and
+            (state(scratch) aka s"$name: flagged after" must_== Migrations.GalleryIndexState(false, false)) and
             ((warnings ++ again) aka s"$name: warnings" must beEmpty) and
             ((alters(c) - altersAgain) aka s"$name: ALTERs of a second run" must_== 0L)
         }
       }
       // V85 run again after V99 (the old instructions): it leaves the target alone, but from the
       // ascending index with voted_at it builds its own without; the start flags it, V99 repairs it
-      scratchVote(newIndexV99)
+      scratchVote(scratch, newIndexV99)
       val targetKept = Using.resource(root(scratch)) { c => runV85(c); galleryIndexes(c, scratch) }
-      scratchVote(oldIndexV99)
+      scratchVote(scratch, oldIndexV99)
       Using.resource(root(scratch)) { c =>
         runV85(c)
         val afterV85 = galleryIndexes(c, scratch)
-        val flagged = state
+        val flagged = state(scratch)
         runV99(c)
         (targetKept === indexV99(descending, "D")) and (afterV85 === index(descending, "D")) and
           (flagged === Migrations.GalleryIndexState(leftAscending = false, withoutVotedAt = true)) and
           (galleryIndexes(c, scratch) === indexV99(descending, "D")) and
-          (state === Migrations.GalleryIndexState(false, false))
+          (state(scratch) === Migrations.GalleryIndexState(false, false))
       }
     }
 
@@ -384,7 +403,7 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
       * and then added back, so V100 has to move the key. (Production's key is most likely on the unique
       * key already, as V91 rebuilt the table; this is the harder state for V100.)
       */
-    def withImagesKey(): Unit = Using.resource(root(scratch)) { c =>
+    def withImagesKey(scratch: String): Unit = Using.resource(root(scratch)) { c =>
       execute(c, "CREATE TABLE images LIKE wlxjury.images")
       execute(c, "ALTER TABLE vote DROP INDEX vote_page_jury_round_uidx")
       execute(c,
@@ -402,10 +421,11 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "drop all four where they exist, keep the other indexes and the foreign key, and change nothing when run again" in {
+      val scratch = newScratch()
       // a vote table as production's has it before V100
-      scratchVote(galleryDone, "ADD INDEX vote_rate_idx (rate)", "ADD INDEX vote_round_idx (round_id)",
+      scratchVote(scratch, galleryDone, "ADD INDEX vote_rate_idx (rate)", "ADD INDEX vote_round_idx (round_id)",
         "ADD INDEX vote_jury_id_idx (jury_id)", "ADD INDEX vote_page_id_idx (page_id)")
-      withImagesKey()
+      withImagesKey(scratch)
       Using.resource(root(scratch)) { c =>
         val before = leadingColumns(c, scratch)
         val gallery = galleryIndexes(c, scratch)
@@ -436,8 +456,9 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "drop those left where some are already gone" in {
-      scratchVote(galleryDone, "ADD INDEX vote_jury_id_idx (jury_id)", "ADD INDEX vote_page_id_idx (page_id)")
-      withImagesKey()
+      val scratch = newScratch()
+      scratchVote(scratch, galleryDone, "ADD INDEX vote_jury_id_idx (jury_id)", "ADD INDEX vote_page_id_idx (page_id)")
+      withImagesKey(scratch)
       Using.resource(root(scratch)) { c =>
         val altersBefore = alters(c)
         runV100(c)
