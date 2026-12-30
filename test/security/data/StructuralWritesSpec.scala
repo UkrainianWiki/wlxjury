@@ -78,8 +78,9 @@ class StructuralWritesSpec extends Specification {
   /** An object's or class's member def: two spaces in, so a local def inside it doesn't count. */
   private val member = """(?m)^  (?:(?:private|protected)(?:\[\w+\])? |override |final )*def\s+(\w+)""".r
 
-  private def writers: Set[String] =
-    SourceScan.files("app", ".scala").flatMap { source =>
+  /** The writes of `statement` in `sources`, each as its file and its enclosing member (`file#method`). */
+  private def writers(sources: Seq[SourceScan.Source]): Set[String] =
+    sources.flatMap { source =>
       statement.findAllMatchIn(source.text).map { m =>
         val enclosing =
           member.findAllMatchIn(source.text.substring(0, m.start)).toSeq.lastOption.map(_.group(1)).getOrElse("?")
@@ -87,12 +88,39 @@ class StructuralWritesSpec extends Specification {
       }
     }.toSet
 
+  private lazy val app = writers(SourceScan.files("app", ".scala"))
+
+  /** One planted file per statement, each in a member `write` of an object, with a local def before it. */
+  private def planted(statements: Seq[String]): Seq[SourceScan.Source] =
+    statements.zipWithIndex.map { case (q, i) =>
+      SourceScan.Source(s"app/db/scalikejdbc/T$i.scala",
+        s"object T$i {\n  def write(id: Long): Int = {\n    def local = id\n    run(" + "\"" + q + "\")\n  }\n}\n")
+    }
+
   "the round's structural writes in raw SQL" should {
     "be only in the guarded writers and the listed ones" in {
-      (writers -- Allowed.keySet) must beEmpty
+      (app -- Allowed.keySet) must beEmpty
     }
     "list no writer that no longer writes" in {
-      (Allowed.keySet -- writers) must beEmpty
+      (Allowed.keySet -- app) must beEmpty
+    }
+    "be flagged in each form, on each table, in the member that writes them (it is not vacuous)" in {
+      val writes = planted(Seq(
+        "INSERT INTO vote (page_id, jury_id, round_id) VALUES ($p, $j, $r)",
+        "insert ignore into round_image (round_id, page_id) values ($r, $p)",
+        "REPLACE INTO round_image_dirty (round_id, page_id) VALUES ($r, $p)",
+        "UPDATE criteria_rate SET rate = $rate WHERE vote_id = $v",
+        "DELETE FROM vote_aside WHERE round_id = $r",
+        "DELETE e FROM round_image_event e WHERE e.round_id = $r",
+        "INSERT INTO round_criterion (round_id, criterion_id) VALUES ($r, $c)",
+        "UPDATE $table SET round_id = $to WHERE round_id = $from",
+        "DELETE v FROM $table v WHERE v.round_id = $r",
+        "DELETE v FROM ${table} v WHERE v.round_id = $r",
+        "UPDATE images SET monument_id = $m WHERE page_id = $p"
+      ))
+      val others = planted(Seq("SELECT * FROM vote WHERE round_id = $r", "INSERT INTO votes_log (id) VALUES ($id)",
+        "UPDATE images SET width = $w WHERE page_id = $p", "DELETE FROM category_members WHERE category_id = $c"))
+      (writers(writes) === writes.map(_.path + "#write").toSet) and (writers(others) must beEmpty)
     }
   }
 }

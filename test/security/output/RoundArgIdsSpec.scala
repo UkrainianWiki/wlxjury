@@ -224,6 +224,20 @@ class RoundArgIdsSpec extends Specification {
         (scan("round.number.toString", constant) must beEmpty)
     }
 
+    "be flagged in each construction the scan reads, and in each way an id is named (it is not vacuous)" in {
+      // "error.exclude.rounds.busy" is "Round {0}, to leave out, …": its {0} names a round by its number
+      def scan(construction: String, arg: String) =
+        violations(constructionsIn(SourceScan.Source("app/Example.scala",
+          s"""object Example { def refuse(round: Round) = $construction("error.exclude.rounds.busy", Seq($arg)) }""")))
+      val constructions = Seq("JobError", "ExcludeRoundsRefusal", "Refused", "refuse", "ReviewRefused", "RetryRefusal")
+      val ids = Seq("round.getId.toString", "roundId.toString", "roundIds.head.toString", "ids.mkString(\", \")",
+        "id.toString", "round.id.toString")
+      (constructions.filterNot(c => scan(c, "round.getId.toString").size == 1) aka "constructions not flagged" must
+        beEmpty) and
+        (ids.filterNot(i => scan("JobError", i).size == 1) aka "ids not flagged" must beEmpty) and
+        (constructions.flatMap(c => scan(c, "round.number.toString")) must beEmpty)
+    }
+
     "read the constructions it guards (a scan that finds nothing guards nothing), and list those it skips" in {
       val unresolved = built.filterNot(_._2.exists(english.contains))
       println(
@@ -256,6 +270,19 @@ class RoundArgIdsSpec extends Specification {
         (scan("""Messages("round.wait.link", views.RoundLabel.of(round))""") must beEmpty) and
         (scan("""Messages("round.wait.link", round.number.toString)""") must beEmpty) and
         (scan("""Messages("round.wait.link", label)""") must beEmpty)
+    }
+
+    "be flagged in each form of a lookup, and not in a call that only ends in m (it is not vacuous)" in {
+      // "round.wait.link" is "Round {0} on the Rounds list"
+      def scan(call: String) =
+        lookupViolations(lookupsIn(SourceScan.Source("app/views/example.scala.html", s"<p>@$call</p>")))
+      val lookups = Seq("""Messages("round.wait.link", round.getId)""", """messages("round.wait.link", round.getId)""",
+        """m("round.wait.link", round.getId)""", """messagesApi("round.wait.link", round.getId)(lang)""",
+        """messagesApi.preferred(request)("round.wait.link", round.getId)""",
+        """messagesApi.preferred(Seq(lang))("round.wait.link", round.getId)""")
+      (lookups.filterNot(l => scan(l).size == 1) aka "lookups not flagged" must beEmpty) and
+        (scan("""form("round.wait.link", round.getId)""") must beEmpty) and
+        (scan("""texts.m("round.wait.link", round.getId)""") must beEmpty)
     }
 
     "read the lookups it guards, templates' too, and list the allowed ones it no longer finds" in {
@@ -292,6 +319,19 @@ class RoundArgIdsSpec extends Specification {
         (scan("""JobTitle.OfRound("job.title.round.distribute", job.subjectId)""") must beEmpty) and
         (scan("""JobTitle.OfRound("job.title.round.reassign", job.subjectId, Seq(from.toString))""") must beEmpty) and
         (scan("""JobTitle.Plain("job.title.import", Seq(p.source))""") must beEmpty)
+    }
+
+    "be read where a title is built, not where one is taken apart (it is not vacuous)" in {
+      def titlesOf(text: String) = titlesIn(SourceScan.Source("app/Example.scala", s"object Example { $text }"))
+      (titlesOf("""def t = JobTitle.Plain("job.title.import", Seq(p.source))""").map(_._2) === Seq("Plain")) and
+        (titlesOf("""def t(job: Job) = JobTitle.OfRound("job.title.round.distribute", job.subjectId)""").map(_._2) ===
+          Seq("OfRound")) and
+        // built in a case's body: only the pattern's own `case JobTitle.…(` is a title taken apart
+        (titlesOf(
+          """def t(p: Option[String]) = p match { case Some(p) => JobTitle.Plain("job.title.import", Seq(p)) }""")
+          .map(_._2) === Seq("Plain")) and
+        (titlesOf(
+          """def k(t: JobTitle) = t match { case JobTitle.Plain(key, _) => key; case JobTitle.OfRound(key, _, _) => key }""") must beEmpty)
     }
 
     "read every handler's title, each key resolved" in {
