@@ -183,11 +183,20 @@ takes:
   database of the spec's), `TxRunnerSpec` (its titles' suffix, a `var` the spec sets before each example, and
   `TxRunnerTitles`' self-type on `DbSpec`) and `JobSchedulerSpec` (its schedulers in one buffer of the spec's, stopped
   after each example, #669), each on `ScopedDbSpec` with that state made the example's own, or saying `sequential` with
-  its reason; `ExamplesAtOnceSpec` lists them (`OnSequentialBaseBeside`) until then;
+  its reason; `ExamplesAtOnceSpec` lists them (`OnSequentialBaseBeside`) until then. **Done 2026-12-30 in #681
+  (`three-beside`):** all three on `ScopedDbSpec`, 56 examples at once, none `sequential`: a scratch database an example
+  (`VoteGalleryIndexSpec`, dropped after the spec), the titles a value an example makes (`TxRunnerTitles()`, no
+  self-type; `TxRunnerQuietLogSpec`, serial, makes its own too) and the background schedulers stopped by the example
+  that made them (`JobSchedulerSpec`'s `ownSchedulers`, which a scheduler needs to be made at all); its two examples
+  timed by a big job's length hold its last step on a latch, and the hand-back's wait is 10 s; it passed at 4 in flight
+  in ten runs (one shuffled) at a load average of 20–41 on 12 cores; one fork 10.0–13.5 s
+  `-- sequential` → 5.5–6.6 s at once in three alternated pairs; three app mutations, each failing its spec;
+  `OnSequentialBaseBeside` is empty (#672's two FakeOAuth specs are on `ScopedAppDbSpec`, `sequential` with their
+  reason, since #676);
 - **the serial specs keep their order:** `SerialGroup` says `sequential` (a self-type `SpecificationLike`, as
   `CleanTablesEachExample` has; its probes, `SerialGroupProbes`' `Reasoned` and the rest, which are no specs, get a
   spec parent), or each of the 90 says it; `ExamplesAtOnceSpec` takes the `serialReason` as the reason already;
-- **the rename:** `ScopedDbSpec` → `DbSpec` (107 specs) and `ScopedAppDbSpec` → `AppDbSpec` (159), the bases' bodies
+- **the rename:** `ScopedDbSpec` → `DbSpec` (110 specs since `three-beside`) and `ScopedAppDbSpec` → `AppDbSpec` (159), the bases' bodies
   joined (`DbSpecBase`, `AppDbSpecBase` stay, or go into the bases), the call check on the joined `AppDbSpec`, which
   the serial lock specs then pass by too (they hold a lock while a request waits for it on purpose, testing §2.4a:
   they would need `AppDbSpecBase` or an exemption), and `ExamplesAtOnceSpec`'s and `ExamplesAtOnceProbes`' bases;
