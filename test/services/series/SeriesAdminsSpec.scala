@@ -4,12 +4,14 @@ import controllers.SeriesController
 import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
 import db.scalikejdbc.{AccountTokenJdbc, SeriesGrant}
 import org.intracer.wmua.ContestJury
+import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.AccountTokenService
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
 
+import java.lang.reflect.Modifier
 import java.time.{Instant, Year}
 import scala.util.Try
 
@@ -324,6 +326,44 @@ class SeriesAdminsSpec extends ScopedDbSpec {
     }
   }
 
+  /** SeriesAdminJdbc's readers of live grants: access (not revoked, not waiting for root's confirmation, its series
+    * live, its account not deleted).
+    */
+  private val LiveReaders = Set("liveBySeries", "liveInSeries", "liveByUser", "liveGrant", "seriesContests",
+    "seriesAccountContests", "liveForContest")
+
+  /** SeriesAdminJdbc's readers of held grants: protection (every unrevoked grant). */
+  private val HeldReaders = Set("hasHeldGrant", "withHeldGrant", "holdsGrantOnContest")
+
+  /** SeriesAdminJdbc's other public methods, each with why it reads neither live nor held grants alone. A new
+    * public method is classed here: a reader that gives access or protection joins the lists above and the example
+    * that runs them.
+    */
+  private val NeitherReader: Map[String, String] = Map(
+    "CommentMaxLength" -> "a constant",
+    "liveGrantCondition" -> "the live readers' condition itself (SQL; SeriesReachGuardSpec: CoiMembers' too)",
+    "heldGrantCondition" -> "the held readers' condition itself (SQL; AccountJoinRequestJdbc's too)",
+    "findById" -> "one grant by id in any state: the writes' and root's lookup of the grant they act on",
+    "findBySeries" -> "every grant of the series, revoked ones too: root's view of the series",
+    "unrevoked" -> "the key's row, live or not, locked: a grant's write checks no second is added beside it",
+    "lastRevokedByRoot" -> "the revoked history: whether only root may grant again (CA19)",
+    "recentBySeries" -> "root's view of the grants added in the last hours, revoked ones too (CA22): display only",
+    "recentBySeriesAdmins" -> "root's notices of the grants series admins added (CA19): display only",
+    "create" -> "a write",
+    "revoke" -> "a write",
+    "markToConfirm" -> "a write (the series un-retired)",
+    "confirm" -> "a write (root's confirmation)",
+    "setFromYear" -> "a write",
+    "chainOf" -> "the chained revoke's walk through revoked grants too (CA22), locked: a write's read",
+    "defaultFromYear" -> "reads user_contest, not grants",
+    "accountChangedWhileWaiting" -> "root's confirmation's check of a waiting grant's account (M1)",
+    "revokeLinksIn" -> "a write, on account_token",
+    "moveRevokedTo" -> "a write (a join)",
+    "unrevokedOf" -> "a join's locked read of the account's unrevoked grants, live or not, to move them",
+    "moveTo" -> "a write (a join)",
+    "regrantedBy" -> "a write (a join)"
+  )
+
   /** SeriesAdminJdbc's readers: access reads live grants only (not revoked, not waiting for root's confirmation,
     * its series live, its account not deleted); protection reads every unrevoked grant, a waiting one and one of
     * a retired series too (the security review of #140, M1).
@@ -350,25 +390,51 @@ class SeriesAdminsSpec extends ScopedDbSpec {
 
       val liveGrant = SeriesAdminJdbc.findBySeries(sid).filter(_.userId == live.getId).map(_.id)
       val others = Seq(waiting, revoked, deleted, inRetired)
+      def none[T](read: User => Iterable[T]): MatchResult[Any] =
+        forall(others)(u => (u.fullname -> read(u).toSeq) === (u.fullname -> Nil))
+      // access: the live grant alone, whatever the reader (each of LiveReaders, by name)
+      val access: Map[String, MatchResult[Any]] = Map(
+        "liveBySeries" -> ((SeriesAdminJdbc.liveBySeries(sid).map(_.id) === liveGrant) and
+          (SeriesAdminJdbc.liveBySeries(retiredSid) must beEmpty)),
+        "liveInSeries" -> (SeriesAdminJdbc.liveInSeries(Seq(sid, retiredSid)).map(_.id) === liveGrant),
+        "liveByUser" -> ((SeriesAdminJdbc.liveByUser(live.getId).map(_.id) === liveGrant) and
+          none(u => SeriesAdminJdbc.liveByUser(u.getId))),
+        "liveGrant" -> ((SeriesAdminJdbc.liveGrant(live.getId, sid).map(_.id).toSeq === liveGrant) and
+          none(u => SeriesAdminJdbc.liveGrant(u.getId, sid))),
+        "seriesContests" -> ((SeriesAdminJdbc.seriesContests(live.getId).map(_.contestId) === Seq(c.getId)) and
+          none(u => SeriesAdminJdbc.seriesContests(u.getId))),
+        "seriesAccountContests" -> ((SeriesAdminJdbc.seriesAccountContests(live.getId) === Set(c.getId)) and
+          none(u => SeriesAdminJdbc.seriesAccountContests(u.getId))),
+        "liveForContest" -> ((SeriesAdminJdbc.liveForContest(c.getId).map(_.id) === liveGrant) and
+          (SeriesAdminJdbc.liveForContest(rc.getId) must beEmpty))
+      )
+      // protection: every unrevoked grant, the waiting one, those of the retired series and the deleted account's
+      // too (the held condition reads revoked_at alone), not the revoked one
+      val held = Seq(live, waiting, revoked, deleted, inRetired)
+      val protection: Map[String, MatchResult[Any]] = Map(
+        "hasHeldGrant" -> (held.map(u => u.fullname -> SeriesAdminJdbc.hasHeldGrant(u.getId)) ===
+          Seq("live" -> true, "waiting" -> true, "revoked" -> false, "deleted" -> true, "inRetired" -> true)),
+        "withHeldGrant" -> (SeriesAdminJdbc.withHeldGrant(held.map(_.getId)) ===
+          Set(live.getId, waiting.getId, deleted.getId, inRetired.getId)),
+        "holdsGrantOnContest" -> (Seq(waiting -> c, revoked -> c, deleted -> c, live -> rc, waiting -> rc).map {
+          case (u, k) => u.fullname -> SeriesAdminJdbc.holdsGrantOnContest(u.getId, k.getId)
+        } === Seq("waiting" -> true, "revoked" -> false, "deleted" -> true, "live" -> true, "waiting" -> false))
+      )
       (liveGrant must haveSize(1)) and
-        // access: the live grant alone, whatever the reader
-        (SeriesAdminJdbc.liveBySeries(sid).map(_.id) === liveGrant) and
-        (SeriesAdminJdbc.liveBySeries(retiredSid) must beEmpty) and
-        (SeriesAdminJdbc.liveInSeries(Seq(sid, retiredSid)).map(_.id) === liveGrant) and
-        (SeriesAdminJdbc.liveByUser(live.getId).map(_.id) === liveGrant) and
-        forall(others)(u => (u.fullname -> SeriesAdminJdbc.liveByUser(u.getId)) === (u.fullname -> Nil)) and
-        (SeriesAdminJdbc.seriesContests(live.getId).map(_.contestId) === Seq(c.getId)) and
-        forall(others)(u => (u.fullname -> SeriesAdminJdbc.seriesContests(u.getId)) === (u.fullname -> Nil)) and
-        (SeriesAdminJdbc.liveForContest(c.getId).map(_.id) === liveGrant) and
-        (SeriesAdminJdbc.liveForContest(rc.getId) must beEmpty) and
-        // protection: every unrevoked grant, the waiting one and those of the retired series too
-        (Seq(live, waiting, revoked, inRetired).map(u => u.fullname -> SeriesAdminJdbc.hasHeldGrant(u.getId)) ===
-          Seq("live" -> true, "waiting" -> true, "revoked" -> false, "inRetired" -> true)) and
-        (SeriesAdminJdbc.withHeldGrant(Seq(live, waiting, revoked, inRetired).map(_.getId)) ===
-          Set(live.getId, waiting.getId, inRetired.getId)) and
-        (Seq(waiting -> c, revoked -> c, live -> rc, waiting -> rc).map { case (u, k) =>
-          u.fullname -> SeriesAdminJdbc.holdsGrantOnContest(u.getId, k.getId)
-        } === Seq("waiting" -> true, "revoked" -> false, "live" -> true, "waiting" -> false))
+        // the readers run here are exactly the classed ones (the next example classes every public method)
+        (access.keySet === LiveReaders) and (protection.keySet === HeldReaders) and
+        forall(access.toSeq ++ protection.toSeq) { case (reader, result) => result.updateMessage(reader + ": " + _) }
+    }
+
+    "class every public method of SeriesAdminJdbc as a live reader, a held reader or neither (with why)" in {
+      val declared = SeriesAdminJdbc.getClass.getDeclaredMethods.toSeq
+        .filter(m => Modifier.isPublic(m.getModifiers) && !m.isSynthetic && !m.isBridge && !m.getName.contains("$"))
+        .map(_.getName).toSet
+      val classed = LiveReaders.toSeq ++ HeldReaders.toSeq ++ NeitherReader.keys.toSeq
+      (declared must contain(allOf("liveByUser", "hasHeldGrant", "create"))) and
+        (classed.diff(classed.distinct) aka "classed twice" must beEmpty) and
+        ((declared -- classed) aka "public methods not classed here" must beEmpty) and
+        ((classed.toSet -- declared) aka "classed methods that are gone" must beEmpty)
     }
   }
 

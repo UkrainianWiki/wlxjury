@@ -1802,9 +1802,10 @@ server, one per spec; `GoogleIdTokensSpec` checks Google's ID tokens as a value.
 `data-*`, ARIA role or accessible name, and assert text; a class only where the class is the
 behaviour (`is-invalid`, `active`), or an icon by its glyph's name (`bi-check-lg`: which icon is
 drawn, never its colour). `views.AccessibleText` reads an element as its users get it: `spoken`
-(what a screen reader reads: the text without the `aria-hidden` parts), `shown` (the marks drawn
-for the eye only) and `glyphs` (the icons drawn); `GalleryByRateViewSpec` and `LargeViewSideSpec`
-use them. *Why:* the Bootstrap 3 → 5 move renamed most classes; tests
+(what a screen reader reads: the text without the `aria-hidden` and `hidden` parts, an
+`aria-labelledby` or `aria-label` in place of an element's content; markup only, no style sheet),
+`shown` (the marks drawn for the eye only) and `glyphs` (the icons drawn); `GalleryByRateViewSpec`
+and `LargeViewSideSpec` use them, `AccessibleTextSpec` tests them. *Why:* the Bootstrap 3 → 5 move renamed most classes; tests
 on styling broke without any behaviour change (theme-modes invariants). Don't run tests that
 merely assert CSS class names (§8.1).
 

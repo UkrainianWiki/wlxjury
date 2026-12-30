@@ -65,7 +65,10 @@ class LargeViewSideSpec extends Specification {
       (doc.select("head script[src*=large-sections.js]").size must_== 1) and {
         val column = infoToggle.parent.parent
         val inline = column.select("> script:not([src])").asScala.toSeq
-        (inline must haveSize(1)) and (at(doc, inline.head) must be_>(at(doc, column.select("section").last)))
+        val sections = column.select("section").asScala.toSeq
+        // the details' section, and the strip's where it is shown
+        (sections must haveSize(if (stripShown) 2 else 1)) and (inline must haveSize(1)) and
+          (at(doc, inline.head) must be_>(at(doc, sections.last)))
       }
   }
 
