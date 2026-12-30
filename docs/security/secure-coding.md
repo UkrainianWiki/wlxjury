@@ -110,9 +110,10 @@ gets the same answer from `PasswordUse.usable`: a retired hash is none, nor is a
   password that would be right gets the words, the status and the hashing time of a wrong one. One's own new password
   is asked about once more in the transaction that stores it (`User.setPasswordHash`).
   A live invitation that would give a role counts as its contest does, also when its sender can no longer give that
-  role, until it expires (at most 7 days). Accepted: only the holder of the password stored already gains by it, and
-  asking about the sender would copy a trust rule (`AccountTokenService.mayStillGrant`) into the query. No new
-  password is set by such an invitation (§14).
+  role, until it expires (at most 7 days). Accepted: only the account's own holder gains by it (with
+  the password stored already, or one set on their profile after confirming it is them), and asking about the sender would
+  copy a trust rule (`AccountTokenService.mayStillGrant`) into the query. Accepting such an invitation sets no
+  password (§14).
 - *Whose account is this?* The stored hash answers, whatever the switches say: a role given directly
   (`User.mayTakeAccessRole`), linking a sign-in, `User.unclaimed`, `User.rootUnproven`. A switch never changes who is
   trusted: these rules never ask `PasswordUse`.

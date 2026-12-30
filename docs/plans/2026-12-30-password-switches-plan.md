@@ -303,7 +303,7 @@ One rule for a new password or email of one's own: with a usable password that m
   - `contest.sign.in.explain` = "Switched off, the members sign in with Google or Wikimedia only. Nobody is signed out, no password is deleted, and you can switch it on again. A member of another contest with passwords on can still use their password here too.";
   - `contest.sign.in.left.out` = "Active members with no way to sign in without a password: {0}" and `.none` = "Nobody would be left without a way to sign in.";
   - `contest.sign.in.only.password` = "has only a password", `.never` = "has no sign-in yet", `.you` = "you";
-  - `contest.sign.in.left.out.help` = "Ask them to link Google or Wikimedia on their profile first. Someone whose email address isn't confirmed can't link one: send them an invitation, which they accept with Google or Wikimedia. Someone without an email address needs one for the invitation: add it on their edit page first. If you can't send it, ask root.";
+  - `contest.sign.in.left.out.help` = "Ask them to link Google or Wikimedia on their profile first. Someone who can't, because their email address isn't confirmed or passwords are off for them already, needs an invitation, which they accept with Google or Wikimedia. Someone without an email address needs one for the invitation: add it on their edit page first. If you can't send it, ask root.";
   - `contest.sign.in.left.out.may` = "Someone whose confirmed email address belongs to a Google or Wikimedia account may still be able to sign in with it; this list can't tell.";
   - buttons `contest.sign.in.switch.off` = "Switch passwords off", `.switch.on` = "Switch passwords on";
   - `contest.sign.in.no.provider` = "Passwords can't be switched off: this address offers no other way to sign in."

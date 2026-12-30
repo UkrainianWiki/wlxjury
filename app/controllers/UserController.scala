@@ -1055,8 +1055,11 @@ class UserController @Inject() (cc: ControllerComponents,
           val othersSaved = formUser.fullname != editedUser.fullname || formUser.lang != editedUser.lang
           // the page shows a save's global error, which is its form's first
           val form = editUserForm.fill(formUser.copy(password = None))
-          badRequest((if (othersSaved) form.withGlobalError("password.set.others.saved") else form)
-            .withError("password", key))
+          val said = (if (othersSaved) form.withGlobalError("password.set.others.saved") else form)
+            .withError("password", key)
+          // a new address is asked for after the password: not reached, so no mail went out
+          badRequest(
+            if (formUser.email != editedUser.emailLo) said.withError("email", "email.own.not.changed") else said)
         } else refused(
           if (key == "user.in.other.contests" || key == "account.retired.meanwhile" ||
               key == "series.admin.protected.role") None

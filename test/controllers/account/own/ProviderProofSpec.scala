@@ -35,6 +35,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
   private val Needed = "Confirm that it is you first, with Google or Wikimedia."
   private val OwnOff = "Your account can't use a password: passwords are switched off for it."
   private val OthersSaved = "Your other changes were saved; the password was not set."
+  private val EmailKept = "Your email address was not changed."
   private val Explain = "To change your email address or set a password, first confirm that it is you:"
   private val ExplainEmail = "To change your email address, first confirm that it is you:"
   private val LinkFirst =
@@ -245,7 +246,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
         val now = stored(user)
         (status(result) === BAD_REQUEST) and (page.select("#password_error").text === OwnOff) and
           (page.select("input[type=password]").size === 0) and
-          (page.text.contains(OthersSaved) === name.nonEmpty) and
+          (page.text.contains(OthersSaved) === name.nonEmpty) and (page.text.contains(EmailKept) === true) and
           (now.password === user.password) and (now.authVersion === user.authVersion) and
           (now.fullname === name.getOrElse(user.fullname)) and (now.email === user.email) and
           (mail.sent must beEmpty)
