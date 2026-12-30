@@ -711,8 +711,9 @@ takes the account's `users` row for update, then, only away from a stored Admin 
 `user_contest` rows for update through `(contest_id, role)` (`UserContestJdbc.lockAdmins`, the last-admin guard), then
 writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. Every transaction that writes
 both `users` and `user_identity` takes the account's `users` row first (`User.lockRow`, or the join's and the
-invitation's own locks), then `user_identity`: a sign-in's link to the account chosen (`IdentityLinker.linkChosen`, the
-account read again under the lock, root and a held series grant checked on it), root's unlink of an account's
+invitation's own locks), then `user_identity`: a sign-in's link to the account chosen or found by its wiki name
+(`IdentityLinker.linkChosen`, `linkByName`: the account read again under the lock, for the chosen one root and a held
+series grant checked on it, and without a proof that nobody has ever held it, `User.unclaimed`), root's unlink of an account's
 identities with its password reset (`UserController.unlinkIdentities`) and one's own unlink (`OAuthController.unlink`),
 both of which end the account's sessions (`users`) after the unlink, an edit's change of the wiki account, an admin's
 change of the email (`UserService.changeEmailByAdmin`), a proof of the email (`AccountTokenService`) and a join's last

@@ -206,12 +206,18 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
         // as a shared link accepted with Google leaves it
         val held = person("held")
         UserIdentityJdbc.create(UserIdentity("google", s"g${Unique.tag()}", held.getId))
-        val (refused, lines) = makeRoot(held)
-        status(refused) === BAD_REQUEST
-        contentAsString(refused) must contain("Root only for an account whose owner has verified its email")
-        // by the form's check, not first as root is written, which logs its refusal
-        lines.filter(_.contains("refused a root change")) must beEmpty
-        isRoot(held) must beFalse
+        def mustBeRefused() = {
+          val (refused, lines) = makeRoot(held)
+          status(refused) === BAD_REQUEST
+          contentAsString(refused) must contain("Root only for an account whose owner has verified its email")
+          // by the form's check, not first as root is written, which logs its refusal
+          lines.filter(_.contains("refused a root change")) must beEmpty
+          isRoot(held) must beFalse
+        }
+        mustBeRefused()
+        // unlinked by its holder, who stays signed in
+        UserIdentityJdbc.deleteByUser(held.getId) === 1
+        mustBeRefused()
 
         // verified by a Wikimedia sign-in; and an invitee nobody can sign in as
         held.wikiAccount.foreach(User.verifyWikiAccount(held.getId, _))

@@ -953,7 +953,7 @@ class UserController @Inject() (cc: ControllerComponents,
       refused(Some("email"), "error.required")
     } else if (rootUnproven) {
       // L2: root only for an account whose holder proved its email (an invitation, a password link)
-      // or its wiki account, or that nobody can sign in to ([[User.rootUnproven]]); checked again as
+      // or its wiki account, or that nobody has ever signed in to ([[User.rootUnproven]]); checked again as
       // root is written ([[User.setRootLocked]])
       refused(Some("root"), "root.needs.verified.email")
     } else if (emailTaken) {

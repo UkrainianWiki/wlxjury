@@ -221,6 +221,32 @@ class IdentityLinkerSpec extends ScopedDbSpec {
       UserIdentityJdbc.findAny("wikimedia", s"1$t") must beNone
     }
 
+    "not link by name an account claimed since it was read, nor one with another wiki account since" in {
+      val t = Unique.tag()
+      // `juror`, `renamed`: the accounts as a sign-in read them, before
+      val juror = invitee("", Some(s"Juror Name$t"))
+      acceptSharedWithGoogle(juror, t)
+      IdentityLinker.linkByName(juror, wikimedia(s"1$t", s"Juror Name$t")) === Left(LinkError.Unverified)
+      UserIdentityJdbc.findAny("wikimedia", s"1$t") must beNone
+      wikiVerified(juror) must beFalse
+
+      val renamed = invitee("", Some(s"Old Name$t"))
+      sql"UPDATE users SET wiki_account = ${s"New Name$t"} WHERE id = ${renamed.getId}".update.apply()
+      IdentityLinker.linkByName(renamed, wikimedia(s"2$t", s"Old Name$t")) === Left(LinkError.NoAccount)
+      UserIdentityJdbc.findAny("wikimedia", s"2$t") must beNone
+    }
+
+    "sign in by name the same identity linked since the account was read: its two first sign-ins at once" in {
+      val t = Unique.tag()
+      val juror = invitee("", Some(s"Juror Name$t"))
+      val profile = wikimedia(s"1$t", s"Juror Name$t")
+      IdentityLinker.linkByName(juror, profile).map(_.id) === Right(juror.id)
+      IdentityLinker.linkByName(juror, profile).map(_.id) === Right(juror.id)
+      IdentityLinker.linkChosen(juror, profile, proven = false).map(_.id) === Right(juror.id)
+      UserIdentityJdbc.findByUser(juror.getId).map(_.subject) === Seq(s"1$t")
+      wikiVerified(juror) must beTrue
+    }
+
     "verify the wiki account when its own Wikimedia account signs in by email" in {
       val t = Unique.tag()
       val alice = user(s"alice$t@example.com", Some(s"Alice W$t"))

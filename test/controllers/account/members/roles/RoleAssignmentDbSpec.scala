@@ -79,6 +79,11 @@ class RoleAssignmentDbSpec extends ScopedDbSpec {
       User.setRootLocked(boss.getId, held.getId, root = true) === Left("root.needs.verified.email")
       User.findById(held.getId).map(_.isRoot) === Some(false)
 
+      // unlinked by its holder, who stays signed in
+      UserIdentityJdbc.deleteByUser(held.getId) === 1
+      User.setRootLocked(boss.getId, held.getId, root = true) === Left("root.needs.verified.email")
+      User.findById(held.getId).map(_.isRoot) === Some(false)
+
       // a Wikimedia sign-in by that name proved it
       held.wikiAccount.foreach(User.verifyWikiAccount(held.getId, _))
       User.setRootLocked(boss.getId, held.getId, root = true) === Right(true)

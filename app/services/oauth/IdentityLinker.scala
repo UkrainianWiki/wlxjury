@@ -118,11 +118,7 @@ object IdentityLinker {
               }
             else if (email && user.password.isEmpty) byInvitation(user, profile)
             else if (name && user.id.exists(hadIdentity)) Left(LinkError.OtherWikimediaIdentity)
-            else if (name && user.id.exists(unclaimed))
-              PoolTxRunner.autoCommit(implicit s => link(user.getId, profile)).map { _ =>
-                verifyWikiAccount(user, profile)
-                user
-              }
+            else if (name && user.id.exists(unclaimed)) linkByName(user, profile)
             else Left(LinkError.Unverified)
           case _ => Left(LinkError.Ambiguous)
         }
@@ -156,6 +152,12 @@ object IdentityLinker {
       link(user.getId, profile)(s)
     }.left.map(_.getOrElse(LinkError.Unverified))
 
+  /** A first sign-in by the wiki name alone, of `user` as [[resolve]] read it: only while nobody has ever held the
+    * account, checked again under its lock ([[linkLocked]]).
+    */
+  private[oauth] def linkByName(user: User, profile: ExternalProfile): Either[LinkError, User] =
+    linkLocked(user, profile)(implicit s => unheldOrOwn(_, profile))
+
   /** Whether the chooser may link the account without a proof: the same rule as a by-name first
     * sign-in ([[User.unclaimed]]), never root.
     */
@@ -164,26 +166,41 @@ object IdentityLinker {
 
   /** Links the identity to the account chosen and marks its wiki account, the identity's username,
     * verified. `proven`: after a proof of control; else directly, only while nobody has ever held
-    * the account ([[User.unclaimed]]), checked under its lock: one accepted by a link since the
-    * choice was offered is [[LinkError.Unverified]].
+    * the account. Root or a series admin is never linked so ([[LinkError.NoAccount]]), also one made
+    * so since the choice was offered. Checked under the account's lock ([[linkLocked]]).
     */
   def linkChosen(user: User, profile: ExternalProfile, proven: Boolean): Either[LinkError, User] =
-    if (!sameWikiAccount(user, profile)) Left(LinkError.NoAccount)
-    else
-      // root or a series admin is never linked so: checked in the link's transaction, on the account's row read again
-      // under its lock (users for update, then the grants and the identity: db §7.1), so that a root or a series grant
-      // given since the choice was offered, or meanwhile, refuses it
-      PoolTxRunner.localTx { implicit s =>
-        User.lockRow(user.getId).filter(_.deletedAt.isEmpty) match {
-          case Some(locked) if !User.isProtectedTarget(locked) =>
-            if (proven || User.unclaimed(locked)) link(user.getId, profile) else Left(LinkError.Unverified)
-          case _ => Left(LinkError.NoAccount)
-        }
-      }.map { _ =>
-        if (!user.wikiAccountVerified)
-          user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))
-        User.findById(user.getId).getOrElse(user)
-      }
+    linkLocked(user, profile) { implicit s => locked =>
+      if (User.isProtectedTarget(locked)) Left(LinkError.NoAccount)
+      else if (proven) Right(())
+      else unheldOrOwn(locked, profile)
+    }
+
+  /** Links the identity to the account with its username as wiki account, and marks that verified, if `allowed`
+    * says so of the account's row read again under its lock, in the link's transaction (users for update, then the
+    * grants and the identity: db §7.1): the account may have been claimed (a link's acceptance takes the same lock),
+    * changed or deleted since `user` was read.
+    */
+  private def linkLocked(user: User, profile: ExternalProfile)(
+      allowed: DBSession => User => Either[LinkError, Unit]): Either[LinkError, User] =
+    PoolTxRunner.localTx { implicit s =>
+      User.lockRow(user.getId).filter(u => u.deletedAt.isEmpty && sameWikiAccount(u, profile))
+        .toRight(LinkError.NoAccount)
+        .flatMap(locked => allowed(s)(locked).flatMap(_ => link(locked.getId, profile)).map(_ => locked))
+    }.map { locked =>
+      verifyWikiAccount(locked, profile)
+      User.findById(locked.getId).getOrElse(locked)
+    }
+
+  /** Whether the identity may be linked to the locked account without a proof: nobody has ever held it
+    * ([[User.unclaimed]]), or this very identity is linked to it since, by the person's other sign-in at once.
+    */
+  private def unheldOrOwn(locked: User, profile: ExternalProfile)(implicit
+      session: DBSession): Either[LinkError, Unit] =
+    Either.cond(
+      User.unclaimed(locked) ||
+        UserIdentityJdbc.find(profile.provider, profile.subject).exists(_.userId == locked.getId),
+      (), LinkError.Unverified)
 
   /** Whether a Wikimedia identity has (one linked) or had (its wiki account verified: only a
     * Wikimedia identity verifies one) this account's wiki account (M1).

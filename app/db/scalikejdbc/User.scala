@@ -1047,13 +1047,14 @@ object User extends CRUDMapper[User] {
     account.password.isEmpty && account.emailLo.isEmpty && !account.wikiAccountVerified &&
       !UserIdentityJdbc.everLinked(account.getId)
 
-  /** Whether someone who proved neither the account's email nor its wiki account can sign in to it (L2): root isn't
-    * given to it. By a password with the email unverified, or by a linked identity with neither verified (a shared
-    * link accepted with it). An invitee nobody can sign in as is none.
+  /** Whether someone who proved neither the account's email nor its wiki account may hold it (L2): root isn't
+    * given to it. By a password with the email unverified, or by an identity with neither verified (a shared link
+    * accepted with it): one unlinked since too, as its holder may still be signed in, and a grant ends no session.
+    * An invitee nobody has ever signed in as is none.
     */
   def rootUnproven(account: User)(implicit session: DBSession): Boolean =
     !account.emailVerified && (account.password.nonEmpty ||
-      !account.wikiAccountVerified && UserIdentityJdbc.findByUser(account.getId).nonEmpty)
+      !account.wikiAccountVerified && UserIdentityJdbc.everLinked(account.getId))
 
   /** Root's change of another account's users.is_root (the edit page's Root field), decided and
     * written in one transaction with the actor's and the target's rows locked by primary key, in
