@@ -17,6 +17,8 @@ same commit as the fix.
   signed out (§9).
 - [ ] A credential or email change bumps `auth_version`; a session check uses
   `Secured.sessionUser` (§15).
+- [ ] A write to an account that rests on a session, a password or a link checked earlier checks the account's
+  version again under its row lock (`User.lockUnchanged`), and a session gets a new version only from there (§15).
 - [ ] `returnTo` and other redirects pass `Secured.safeLocalPath` (§7).
 - [ ] An API change authorizes through `Secured`/`User` checks (no second role model); tokens
   only under `/api/`, never logged, flashed or in a URL (§9).

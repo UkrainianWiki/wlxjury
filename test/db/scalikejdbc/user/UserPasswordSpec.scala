@@ -35,7 +35,7 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
     "replace only the hash it read: a password changed meanwhile is kept" in {
       val user = TestData.createAccount(User("A", Unique.email("a"), password = Some(legacy("old"))))
       val read = stored(user.getId).get
-      PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, PasswordHasher.default.hash("new")))
+      PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user, PasswordHasher.default.hash("new")))
       val changed = stored(user.getId)
 
       PoolTxRunner.quiet.autoCommit(implicit q =>
@@ -86,8 +86,10 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
 
       val stored2 = "STORED-" + "z" * 20
       val (failed, lines) = LogCapture.everyThread.sql {
-        PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, stored2))
-        Try(PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, marker)))
+        PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user, stored2))
+        // read again: the change before raised the version, and a stale one binds no hash
+        val now = User.findById(user.getId).get
+        Try(PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(now, marker)))
       }
       failed.isFailure must beTrue
       failed.failed.get.getMessage must not(contain("MARKER-"))

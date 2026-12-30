@@ -39,6 +39,13 @@ class IdentityLinkerSpec extends ScopedDbSpec {
     TestData.createLink(u.getId, AccountTokenJdbc.Invitation, email, contest.id, Some("jury"), root.id)._1
   }
 
+  /** The account handed over: a mailed password link of it accepted with a password. */
+  private def handOver(u: User): Unit = {
+    val (_, token) = TestData.createLink(u.getId, AccountTokenJdbc.PasswordReset, u.emailLo)
+    AccountTokenService.acceptPasswordLink(token, "new-holders-hash") must beRight
+    ()
+  }
+
   private def wikiVerified(u: User): Boolean = User.findById(u.getId).exists(_.wikiAccountVerified)
 
   /** A placeholder's shared link accepted with a Google account, Wikimedia sign-in not offered: the account has a
@@ -436,7 +443,13 @@ class IdentityLinkerSpec extends ScopedDbSpec {
       UserIdentityJdbc.findAny("wikimedia", s"4$t") must beNone
       wikiVerified(jane) must beFalse
 
-      IdentityLinker.linkChosen(jane, wikimedia(s"4$t", s"Jane Doe$t"), proven = true).map(_.id) === Right(jane.id)
+      // proven for the account as it was before the acceptance: not for its holder now
+      IdentityLinker.linkChosen(jane, wikimedia(s"4$t", s"Jane Doe$t"), proven = true) ===
+        Left(LinkError.AccountChanged)
+      UserIdentityJdbc.findAny("wikimedia", s"4$t") must beNone
+
+      val held = User.findById(jane.getId).get
+      IdentityLinker.linkChosen(held, wikimedia(s"4$t", s"Jane Doe$t"), proven = true).map(_.id) === Right(jane.id)
       UserIdentityJdbc.find("wikimedia", s"4$t").map(_.userId) === jane.id
     }
 
@@ -460,6 +473,96 @@ class IdentityLinkerSpec extends ScopedDbSpec {
       IdentityLinker.linkChosen(jane, wikimedia(s"3$t", s"Jane Doe$t"), proven = false) === Left(LinkError.NoAccount)
       UserIdentityJdbc.find("wikimedia", s"3$t") must beNone
       wikiVerified(jane) must beFalse
+    }
+  }
+
+  "a sign-in begun before its account was handed over" should {
+
+    "not sign in by an identity unlinked since it was read, nor get the account's new version" in {
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com", Some(s"Alice W$t"))
+      val profile = wikimedia(s"1$t", s"Alice W$t")
+      val identity = UserIdentity("wikimedia", s"1$t", alice.getId, username = Some(s"Alice W$t"))
+      UserIdentityJdbc.create(identity)
+      handOver(alice)
+
+      IdentityLinker.known(identity, profile) === Left(LinkError.UnlinkedBefore)
+      UserIdentityJdbc.find("wikimedia", s"1$t") must beNone
+      wikiVerified(alice) must beFalse
+    }
+
+    "not sign in to the account an identity was linked to when it was read, once it is another's" in {
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com")
+      val bob = user(s"bob$t@example.com")
+      UserIdentityJdbc.create(UserIdentity("google", s"g-1$t", bob.getId))
+
+      IdentityLinker.known(UserIdentity("google", s"g-1$t", alice.getId), google(s"g-1$t", s"x$t@example.com")) ===
+        Left(LinkError.UnlinkedBefore)
+      UserIdentityJdbc.find("google", s"g-1$t").map(_.userId) === Some(bob.getId)
+    }
+
+    "sign in by an identity still linked, with the account's version as it is now" in {
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com")
+      val identity = UserIdentity("google", s"g-1$t", alice.getId)
+      UserIdentityJdbc.create(identity)
+      // its holder signed out everywhere meanwhile: the identity is still theirs
+      User.endSessionsIn(alice.getId)
+
+      IdentityLinker.known(identity, google(s"g-1$t", s"alice$t@example.com")).map(_.authVersion) ===
+        Right(User.findById(alice.getId).get.authVersion)
+    }
+
+    "sign in with the version as it is now where the invitation was accepted by another sign-in meanwhile" in {
+      val t = Unique.tag()
+      val bob = invitee(s"bob$t@example.com")
+      val identity = UserIdentity("google", s"g-2$t", bob.getId)
+      val profile = google(s"g-2$t", s"bob$t@example.com")
+      UserIdentityJdbc.create(identity)
+      invite(bob, s"bob$t@example.com", newContest())
+
+      // two tabs: both read the account, then one accepts the invitation
+      val second = IdentityLinker.knownLocked(identity, profile).toOption.get
+      IdentityLinker.known(identity, profile) must beRight
+      val now = User.findById(bob.getId).get
+      now.authVersion !== bob.authVersion
+
+      IdentityLinker.invitationAccepted(second, identity, profile).map(_.authVersion) === Right(now.authVersion)
+
+      // handed over meanwhile instead, the identity unlinked: no sign-in
+      UserIdentityJdbc.deleteByUser(bob.getId)
+      IdentityLinker.invitationAccepted(second, identity, profile) === Left(LinkError.UnlinkedBefore)
+    }
+
+    "not be linked by an address unverified, or changed, since the account was read" in {
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com")
+      sql"UPDATE users SET email_verified_at = NULL WHERE id = ${alice.getId}".update.apply()
+      IdentityLinker.linkByEmail(alice, google(s"g-1$t", s"alice$t@example.com")) === Left(LinkError.Unverified)
+
+      val carol = user(s"carol$t@example.com")
+      User.setEmail(carol.getId, s"new$t@example.com", verified = true)
+      IdentityLinker.linkByEmail(carol, google(s"g-2$t", s"carol$t@example.com")) === Left(LinkError.Unverified)
+
+      UserIdentityJdbc.findAny("google", s"g-1$t") must beNone
+      UserIdentityJdbc.findAny("google", s"g-2$t") must beNone
+    }
+
+    "not be linked by a proof given before it (the chooser's password or mailed link)" in {
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com", Some(s"Alice W$t"))
+      val profile = wikimedia(s"1$t", s"Alice W$t")
+      handOver(alice)
+
+      IdentityLinker.linkChosen(alice, profile, proven = true) === Left(LinkError.AccountChanged)
+      UserIdentityJdbc.findAny("wikimedia", s"1$t") must beNone
+      wikiVerified(alice) must beFalse
+
+      // a proof given to the account as it is now links it
+      val now = User.findById(alice.getId).get
+      IdentityLinker.linkChosen(now, profile, proven = true).map(_.authVersion) === Right(now.authVersion)
+      UserIdentityJdbc.find("wikimedia", s"1$t").map(_.userId) === Some(alice.getId)
     }
   }
 

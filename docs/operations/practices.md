@@ -45,7 +45,9 @@ server error show a short reference on the page or in the JSON (`{error, referen
 `authorization_denied_repeated ref=… accountId=… more=…` line with the first's reference), `security.account`
 (invitations, links, OAuth: `oauth_*`, a link accepted with a provider among them, `oauth_link_accepted`;
 `wiki_account_verify_failed accountId=… error=<class name>`, ERROR: that acceptance stands, only the wiki
-account stayed unverified; a user import line that failed,
+account stayed unverified; what an account changed meanwhile refused (secure-coding §15), INFO, `accountId=… reason=…`:
+`own_save_refused`, `oauth_unlink_refused`, `wiki_account_set_refused` (these two also for other reasons),
+`wiki_account_verify_skipped`; a user import line that failed,
 `user_import_line_failed byAccountId=… contestId=… error=<class name>`, WARN; the account actions
 of secure-coding §14, INFO, by ids only: `account_search`, `account_added_notice`,
 `wiki_confirm_page`, `add_confirmed_unverified_wiki`, `wiki_taken_panel`, `password_set_by_admin`,

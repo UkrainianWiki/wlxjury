@@ -366,7 +366,7 @@ class OAuthAcceptSpec extends ScopedAppDbSpec with FakeOAuth with SequentialExam
               "root" -> "true", "rootWas" -> "false").withCSRFToken)
         status(saved) === BAD_REQUEST
         contentAsString(saved) must contain("Root only for an account whose owner has verified its email")
-        User.setRootLocked(root.getId, juror.getId, root = true) === Left("root.needs.verified.email")
+        User.setRootLocked(root, juror.getId, root = true) === Left("root.needs.verified.email")
         stored(juror).isRoot must beFalse
     }
 

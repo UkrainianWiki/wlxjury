@@ -1151,6 +1151,7 @@ account.change.field.link_by_provider = Lien accepté avec Google ou Wikimedia
 account.change.field.sessions_ended = Sessions fermées
 user.email.changed.meanwhile = Cette adresse courriel a été changée par quelqu''un d''autre entre-temps. Rechargez la page et réessayez.
 role.changed.meanwhile = Le rôle de cette personne dans le concours, ou son compte, a été modifié entre-temps. Rechargez la page et réessayez.
+own.account.changed.meanwhile = Votre compte a été modifié entre-temps : certaines de vos modifications n''ont peut-être pas été enregistrées. Vérifiez votre profil et réessayez.
 users.invitations.not.possible = Comptes auxquels aucune invitation ne peut être envoyée (un administrateur a défini leur adresse et vous ne pouvez pas leur donner de mot de passe ; demandez à root) : {0}.
 account.change.mail.notice.queued = avis à l''ancienne adresse en file d''envoi
 users.import.problems.title = Non ajoutés

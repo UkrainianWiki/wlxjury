@@ -1165,6 +1165,7 @@ account.change.field.link_by_provider = Link accepted with Google or Wikimedia
 account.change.field.sessions_ended = Sessions ended
 user.email.changed.meanwhile = This email address was changed by someone else meanwhile. Reload the page and try again.
 role.changed.meanwhile = This person''s role in the contest, or their account, was changed meanwhile. Reload the page and try again.
+own.account.changed.meanwhile = Your account was changed meanwhile, so some of your changes may not have been saved. Check your profile and try again.
 users.invitations.not.possible = Accounts no invitation can be sent to (an admin set their address and you may not give them a password; ask root): {0}.
 account.change.mail.notice.queued = notice to the former address queued
 users.import.problems.title = Not added

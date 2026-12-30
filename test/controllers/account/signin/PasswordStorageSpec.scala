@@ -48,7 +48,7 @@ class PasswordStorageSpec extends ScopedAppDbSpec with Mockito with PasswordStor
     "not overwrite a password changed after the legacy hash was read" in {
       testDbApp { implicit app =>
         val user = root(hash = legacy("old"))
-        PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, PasswordHasher.default.hash("new")))
+        PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user, PasswordHasher.default.hash("new")))
         val changed = stored(user.getId)
         status(signIn(user.email, "old")) === BAD_REQUEST
         stored(user.getId) === changed

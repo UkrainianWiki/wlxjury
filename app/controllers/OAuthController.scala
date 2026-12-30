@@ -98,23 +98,30 @@ class OAuthController @Inject() (
 
   /** Unlinks one of the user's own identities (a POST with the CSRF token; form field `subject`):
     * every session of the account ends but this one, which keeps the new version (B5: a session
-    * signed in with the identity, perhaps in someone else's browser, ends with it).
+    * signed in with the identity, perhaps in someone else's browser, ends with it). Only while the
+    * account is as this session found it ([[User.lockUnchanged]]): a session ended meanwhile unlinks
+    * nothing and gets no new version.
     */
   def unlink(provider: String): EssentialAction = withAuthOn(blocking)(_ => true) { user => implicit request =>
     val subject = request.body.asFormUrlEncoded.flatMap(_.get("subject")).flatMap(_.headOption)
     // the unlink and the sessions' end commit together: an unlink without it couldn't be
     // repaired by a retry (the identity is no longer the user's, so a retry ends nothing)
-    val (unlinked, version) = tx.localTx { implicit s =>
+    val unlinked: Either[String, Option[Int]] = tx.localTx { implicit s =>
       // the account's row first, as every writer of users and user_identity (db §7.1)
-      val _ = User.lockRow(user.getId)
-      val unlinked = subject.exists(UserIdentityJdbc.delete(user.getId, provider, _))
-      (unlinked, if (unlinked) User.endSessionsIn(user.getId) else None)
+      if (User.lockUnchanged(user).isEmpty) Left("account_changed")
+      else if (!subject.exists(UserIdentityJdbc.delete(user.getId, provider, _))) Left("not_linked")
+      else Right(User.endSessionsIn(user.getId))
     }
-    if (unlinked)
-      log.info(s"oauth_unlinked provider=${Secured.logValue(provider)} accountId=${user.getId} sessionsEnded=true")
-    val result = Redirect(routes.UserController.editUser(user.getId))
-      .flashing(if (unlinked) FlashSuccess -> "oauth.unlinked" else FlashError -> "oauth.failed")
-    version.fold(result)(v => result.addingToSession(Secured.AuthVersion -> v.toString))
+    val back = Redirect(routes.UserController.editUser(user.getId))
+    unlinked match {
+      case Left(reason) =>
+        log.info(s"oauth_unlink_refused accountId=${user.getId} reason=$reason")
+        back.flashing(FlashError -> "oauth.failed")
+      case Right(version) =>
+        log.info(s"oauth_unlinked provider=${Secured.logValue(provider)} accountId=${user.getId} sessionsEnded=true")
+        val result = back.flashing(FlashSuccess -> "oauth.unlinked")
+        version.fold(result)(v => result.addingToSession(Secured.AuthVersion -> v.toString))
+    }
   }
 
   /** The confirmation page for setting the own wiki account to a linked Wikimedia account's
@@ -132,19 +139,27 @@ class OAuthController @Inject() (
 
   /** Sets the own wiki account to the linked Wikimedia account's username, verified (a POST with
     * the CSRF token, from [[wikiAccountPage]]): re-checked in one transaction, the account's row
-    * locked ([[User.setVerifiedWikiAccount]]: empty or the same name, and nobody else's). A changed
-    * name ends the account's other sessions; this one keeps the new version.
+    * locked and as this session found it ([[User.lockUnchanged]]), the identity still the user's
+    * ([[User.setVerifiedWikiAccount]]: empty or the same name, and nobody else's). A changed name
+    * ends the account's other sessions; this one keeps the new version.
     */
   def setWikiAccount(): EssentialAction = withAuthOn(blocking)(_ => true) { user => implicit request =>
     val subject = request.body.asFormUrlEncoded.flatMap(_.get("subject")).flatMap(_.headOption).getOrElse("")
     val back = Redirect(routes.UserController.editUser(user.getId))
-    tx.read(implicit s => ownWikimediaName(user, subject)).fold(back.flashing(FlashError -> "oauth.failed")) { name =>
-      tx.localTx(implicit s => User.setVerifiedWikiAccount(user.getId, name)) match {
-        case Left(refusal)  => back.flashing(FlashError -> refusal.messageKey)
-        case Right(version) =>
-          log.info(s"wiki_account_set accountId=${user.getId} by=self via=oauth")
-          back.flashing(FlashSuccess -> "oauth.linked.wiki.set").addingToSession(Secured.AuthVersion -> version.toString)
+    // the message and the log's reason of a refusal, or the version
+    val set: Either[(String, String), Int] = tx.localTx { implicit s =>
+      if (User.lockUnchanged(user).isEmpty) Left("oauth.failed" -> "account_changed")
+      else ownWikimediaName(user, subject).toRight("oauth.failed" -> "not_linked").flatMap { name =>
+        User.setVerifiedWikiAccount(user.getId, name).left.map(refusal => refusal.messageKey -> refusal.reason)
       }
+    }
+    set match {
+      case Left((messageKey, reason)) =>
+        log.info(s"wiki_account_set_refused accountId=${user.getId} reason=$reason")
+        back.flashing(FlashError -> messageKey)
+      case Right(version) =>
+        log.info(s"wiki_account_set accountId=${user.getId} by=self via=oauth")
+        back.flashing(FlashSuccess -> "oauth.linked.wiki.set").addingToSession(Secured.AuthVersion -> version.toString)
     }
   }
 
@@ -266,7 +281,8 @@ class OAuthController @Inject() (
 
   /** Links the identity to the signed-in user's own account. The user who asked for the link
     * must still be the session's (its version included: a sign-out everywhere meanwhile ends
-    * it), and still may link ([[linkRefusal]]). A root's link is logged at WARN (B2).
+    * it, also while the link is made: [[IdentityLinker.linkOwn]]), and still may link
+    * ([[linkRefusal]]). A root's link is logged at WARN (B2).
     * A Wikimedia identity verifies the same wiki account, or offers to set an empty one
     * ([[wikiAccountPage]], B4); another one is the organizer's to change.
     */
@@ -280,18 +296,18 @@ class OAuthController @Inject() (
           case Some((key, reason)) => fail(key, reason)
           case None                =>
             // from the own profile: an identity unlinked before may be linked again here (F2)
-            tx.autoCommit(implicit s => IdentityLinker.link(user.getId, profile, relink = true)) match {
-              case Left(error) => fail(error.messageKey, error.reason)
-              case Right(_)    =>
+            IdentityLinker.linkOwn(user, profile) match {
+              case Left(error)    => fail(error.messageKey, error.reason)
+              case Right(account) =>
                 if (user.isRoot) log.warn(s"oauth_linked provider=${profile.provider} accountId=${user.getId} root=true")
                 else log.info(s"oauth_linked provider=${profile.provider} accountId=${user.getId}")
                 val session = request.session -- FlowKeys
                 val back = Redirect(routes.UserController.editUser(user.getId)).withSession(session)
                 IdentityLinker.wikiName(profile) match {
-                  case Some(_) if IdentityLinker.sameWikiAccount(user, profile) =>
-                    IdentityLinker.verifyWikiAccount(user, profile)
+                  // the same name: verified with the link
+                  case Some(_) if IdentityLinker.sameWikiAccount(account, profile) =>
                     back.flashing(FlashSuccess -> "oauth.linked")
-                  case Some(_) if user.wikiAccount.forall(_.trim.isEmpty) =>
+                  case Some(_) if account.wikiAccount.forall(_.trim.isEmpty) =>
                     Redirect(routes.OAuthController.wikiAccountPage(profile.subject))
                       .withSession(session)
                       .flashing(FlashSuccess -> "oauth.linked")
@@ -321,9 +337,17 @@ class OAuthController @Inject() (
       case Right((link, account))          =>
         val line = s"oauth_link_accepted provider=${profile.provider} accountId=${account.getId}"
         if (account.isRoot) log.warn(s"$line root=true") else log.info(line)
-        // the acceptance has committed: a failure here must not say that the sign-in failed. The class only (L3)
-        try IdentityLinker.verifyWikiAccount(account, profile)
-        catch {
+        // the acceptance has committed: a failure here must not say that the sign-in failed. The class only (L3).
+        // Only while the account is as the acceptance left it: handed over again since, it verifies nothing
+        try {
+          val unchanged = tx.localTx { implicit s =>
+            val locked = User.lockUnchanged(account)
+            locked.foreach(IdentityLinker.verifyWikiAccount(_, profile))
+            locked.nonEmpty
+          }
+          if (!unchanged && IdentityLinker.sameWikiAccount(account, profile))
+            log.info(s"wiki_account_verify_skipped accountId=${account.getId} reason=account_changed")
+        } catch {
           case NonFatal(e) =>
             log.error(s"wiki_account_verify_failed accountId=${account.getId} error=${e.getClass.getName}")
         }

@@ -311,8 +311,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
         val service = userService(mail)
         val messages = messagesOf
         val (one, two) = (Unique.email("one"), Unique.email("two"))
-        service.requestEmailChange(user, user, one)(messages)
-        service.requestEmailChange(user, user, two)(messages)
+        service.requestEmailChange(user, one)(messages)
+        service.requestEmailChange(user, two)(messages)
         mail.recipients === Seq(one)
         AccountTokenJdbc.findByUser(user.getId).count(_.live) === 1
       }
