@@ -10,11 +10,11 @@
 
 **Spec:** [2026-12-30-modularization.md](2026-12-30-modularization.md) §5, §7 ("Left for P2"), §8 and §9.
 
-**State:** awaiting the maintainer's approval; no code before it.
+**State:** approved by the maintainer on 2026-12-30, to be built subagent-driven.
 
-## Decided here, for the maintainer to confirm or change
+## Decided here (approved by the maintainer, 2026-12-30)
 
-The spec leaves these open. Each has a recommendation, which the tasks follow.
+The spec leaves these open.
 
 1. **Root ignores the contests' switches.** Root never gets a role from a contest, so only the installation's switch counts, even if the account has old memberships. Root can then always sign in to undo a contest's switch.
 2. **A retired contest still counts.** Its members keep their passwords through it until it is switched off too. The other account rules count retired contests as well.
@@ -330,7 +330,7 @@ One rule for a new password or email of one's own: with a usable password that m
 
 - [ ] **Step 2: Run them, see them fail:** `sbt.sh -- 'testOnly modules.PasswordUseStartupReportSpec controllers.contest.InstallationSignInSpec'`.
 - [ ] **Step 3: Implement.** The report runs once, in the background, as `CommonsLoginStartupCheck` does; the start never waits for it. It counts with the providers configured on any host; the page with those of its own host.
-- [ ] **Step 4: Write the documents.** Secure-coding §3: every password check and offer takes `PasswordUse`, and the difference between "can this person get in" and "whose account is this". §15: `ProviderProof`. The register: decision 7 above, if accepted. The changelog line: "Passwords can be switched off for a contest or the whole installation".
+- [ ] **Step 4: Write the documents.** Secure-coding §3: every password check and offer takes `PasswordUse`, and the difference between "can this person get in" and "whose account is this". §15: `ProviderProof`. The register: decision 7 above. The changelog line: "Passwords can be switched off for a contest or the whole installation".
 - [ ] **Step 5: Run the full suite,** `sbt.sh --run-gb 7 --timeout 2400 -- fmtCheck test`, then `python3 scripts/docs-links.py` and `python3 scripts/check-private-strings.py --range origin/master..HEAD`: all pass.
 - [ ] **Step 6: Commit** "The installation's password switch: root's page, the start's report, the documents".
 - [ ] **Step 7: The security review,** by a fresh reviewer with [review-checklist.md](../security/review-checklist.md), before the PR is offered for merging. It looks first for a password use that doesn't ask the question, a way to tell a refused password from a wrong one, and a trust rule changed by accident. Then merge the newest `master` into the branch and wait for its CI.
