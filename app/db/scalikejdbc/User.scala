@@ -453,11 +453,11 @@ object User extends CRUDMapper[User] {
 
   /** The account's stored hash to check a password against (a sign-in, the current password of
     * one's own change): none after the grace period if it is a legacy one (P8), whether or not
-    * the retirement has replaced it yet; none either where the account may use no password
-    * ([[PasswordUse.allowed]]).
+    * the retirement has replaced it yet ([[User.hasUsablePassword]]); none either where the account
+    * may use no password ([[PasswordUse.allowed]]).
     */
   def usableHash(user: User, passwords: PasswordUse)(implicit session: DBSession): Option[String] =
-    user.password.filterNot(h => PasswordHasher.isLegacy(h) && legacyGraceOver())
+    user.password.filter(_ => user.hasUsablePassword).filterNot(h => PasswordHasher.isLegacy(h) && legacyGraceOver())
       .filter(_ => user.id.exists(passwords.allowed(_)))
 
   /** Whether legacy hashes no longer sign in ([[LegacyPasswordRetirementJdbc.over]]): read at

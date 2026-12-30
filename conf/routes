@@ -50,6 +50,8 @@ GET         /error                                                              
 GET         /oauth/:provider/login                                                  @controllers.OAuthController.login(provider: String, returnTo: Option[String] ?= None)
 GET         /oauth/:provider/callback                                               @controllers.OAuthController.callback(provider: String)
 GET         /oauth/:provider/link                                                   @controllers.OAuthController.link(provider: String, n: Option[String] ?= None)
+# confirms, with an account linked already, that it is the user: from the own profile only (its nonce)
+GET         /oauth/:provider/confirm                                                @controllers.OAuthController.confirm(provider: String, n: Option[String] ?= None)
 # accepts the invitation or password link whose page is open: from that page only (its nonce)
 GET         /oauth/:provider/accept                                                 @controllers.OAuthController.accept(provider: String, n: Option[String] ?= None)
 POST        /oauth/:provider/unlink                                                 @controllers.OAuthController.unlink(provider: String)

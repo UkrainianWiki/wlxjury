@@ -1,7 +1,7 @@
 package controllers
 package account.signin
 
-import db.scalikejdbc.{PoolTxRunner, User}
+import db.scalikejdbc.{PasswordUse, PoolTxRunner, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.specs2.specification.BeforeEach
@@ -65,14 +65,15 @@ trait FakeOAuth extends AccountTestSupport with BeforeEach { this: AppDbSpecBase
   protected def controller(
       implicit app: Application): OAuthController = controllerWith(new OAuthProviders(Seq(google, wikimedia)))
 
-  protected def controllerWith(providers: OAuthProviders, offered: OAuthSettings = settings)(
+  protected def controllerWith(providers: OAuthProviders, offered: OAuthSettings = settings,
+      passwords: PasswordUse = PasswordUse.On)(
       implicit app: Application): OAuthController =
     new OAuthController(
       offered,
       providers,
       app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents],
-      ThemeCookies.default, tx = PoolTxRunner
+      ThemeCookies.default, passwords, tx = PoolTxRunner
     )
 
   protected def get(path: String, host: String = Host, session: Session = Session()) =

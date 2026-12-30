@@ -557,20 +557,33 @@ class UserController @Inject() (cc: ControllerComponents,
     val nonce = ApiTokensCard.newNonce()
     // root only for now (the user, 2026-11-05): almost nothing can be done through the API yet,
     // and only by root, so nobody else gets the card ([[createApiToken]] refuses them too)
-    // the cards' tokens and identities and the notices, in one read
-    val (tokens, identities, notices) = tx.read { implicit s =>
+    // the cards' tokens and identities, the notices and whether the account has a password to use, in one read
+    val (tokens, identities, notices, usablePassword, passwordsAllowed) = tx.read { implicit s =>
+      val (hash, allowed) = ownPassword(user)
       (Option.when(user.hasRole(User.ROOT_ROLE))(ApiTokenJdbc.findByUser(user.getId)),
-        UserIdentityJdbc.findByUser(user.getId), AccountNotices.pendingFor(request, user))
+        UserIdentityJdbc.findByUser(user.getId), AccountNotices.pendingFor(request, user), hash.nonEmpty, allowed)
     }
     val card = tokens.map(ApiTokensCard(_, tokenForm, newToken, nonce, notice))
     val linkNonce = ApiTokensCard.newNonce()
-    val linked = LinkedAccountsCard(identities, oauthSettings.providersFor(request.host), linkNonce)
+    val offered = oauthSettings.providersFor(request.host)
+    val linked = LinkedAccountsCard(identities, offered, linkNonce, usablePassword)
+    val confirm = Option.unless(usablePassword)(ConfirmIdentity(
+      offered.filter(p => identities.exists(_.provider == p)), linkNonce, ProviderProof.valid(request.session, user)))
     // the session's changes on one session: the nonces, and the bar's flag gone once nothing is
     // left to see (dismissed in another tab, or past ShownDays)
     val withNonces = request.session + (ApiTokensCard.NonceKey -> nonce) + (OAuthController.LinkNonceKey -> linkNonce)
     status(views.html.editUser(user, userForm.getOrElse(editUserForm.fill(withTheme)), user.currentContest, card,
-      Some(linked), passwordOff = false, returnTo = UserController.requestReturnTo(request), accountNotices = notices))
+      Some(linked), passwordOff = !passwordsAllowed, confirm = confirm,
+      returnTo = UserController.requestReturnTo(request), accountNotices = notices))
       .withSession(if (notices.isEmpty) withNonces - AccountNotices.SessionKey else withNonces)
+  }
+
+  /** The hash one's own current password is checked against, if the account has a password to use ([[User.usableHash]]),
+    * and whether it may use one at all.
+    */
+  private def ownPassword(user: User)(implicit session: DBSession): (Option[String], Boolean) = {
+    val hash = User.usableHash(user, passwords)
+    (hash, hash.nonEmpty || passwords.allowed(user.getId))
   }
 
   /** Creates a personal API token of the signed-in user (a POST of their profile's form, with
@@ -827,12 +840,10 @@ class UserController @Inject() (cc: ControllerComponents,
       .filter(r => UserController.seriesRoleWriteAllowed(user, editedUser, r))
     val emailTaken = !own && emailChanged && formUser.email.trim.nonEmpty &&
       User.countByEmail(userId, LoginText.email(formUser.email)) > 0
-    // one's own current password's hash: none for a legacy one past its grace period (P8), nor where the account
-    // may use no password
-    val currentHash = if (own) User.usableHash(user, passwords) else None
+    val (currentHash, ownAllowed) = if (own) ownPassword(user) else (None, true)
     UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole,
       editedUser.contestId.flatMap(ContestJuryJdbc.findById), canEditAccount(user, editedUser), emailTaken,
-      currentHash, rootUnproven = rootChange.contains(true) && User.rootUnproven(editedUser))
+      currentHash, ownAllowed, rootUnproven = rootChange.contains(true) && User.rootUnproven(editedUser))
   }
 
   /** The form shown again with the submitted `rootWas` (the account's root as the page first
@@ -866,7 +877,9 @@ class UserController @Inject() (cc: ControllerComponents,
   /** Saves the edit form of `editedUser`, `user`'s own or another's. Everything is checked before
     * anything is written:
     *
-    *  - one's own new password or email needs the current password (N2); a new email of one's
+    *  - one's own new password or email needs the current password (N2), or, where the account has
+    *    none to use, a sign-in at a provider a short time ago ([[ProviderProof]]); no new password
+    *    where it may use none; a new email of one's
     *    own is not written but confirmed by a link mailed to it; one's own wiki account can't
     *    change (until the Commons OAuth login verifies it);
     *  - another account's password is set only where a password link to share for it would be
@@ -894,7 +907,7 @@ class UserController @Inject() (cc: ControllerComponents,
       UserController.changesOf(user, editedUser, formUser)
     // what the checks below read ([[saveReads]]), read by saveUser with the account
     val UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole, contest, mayEdit, emailTaken,
-      currentHash, rootUnproven) = reads
+      currentHash, ownAllowed, rootUnproven) = reads
     // the "Set password" field on a page shown again: where the rule passed (false once it was
     // refused under the account's lock)
     // `emailWas`: the address the page shows again as the one it showed (an address changed
@@ -953,6 +966,9 @@ class UserController @Inject() (cc: ControllerComponents,
     } else if (rootChange.nonEmpty && emailChanged) {
       // an invitee's new email mails an invitation, never one to a root account: separate saves
       refused(Some("root"), "root.set.email.separately")
+    } else if (own && formUser.password.nonEmpty && !ownAllowed) {
+      // only a form sent by hand, or opened before they went off
+      refused(Some("password"), "password.own.switched.off")
     } else if (own && wikiChanged) {
       refused(Some("wikiAccount"), "wiki.account.own.readonly")
     } else if (setsOthersPassword && passwordRefusal.nonEmpty) {
@@ -988,13 +1004,14 @@ class UserController @Inject() (cc: ControllerComponents,
     } else if (roleNeedsInvitation && (editedUser.emailLo.isEmpty || editedUser.isRoot)) {
       refused(Some("roles"), "role.needs.invitation.email")
     } else {
-      // one's own new password or email: the current password first (N2); then the new hash,
-      // before anything is written: no turn to hash it changes nothing
-      val needsCurrent = own && (formUser.password.nonEmpty || emailChanged)
+      // one's own new password or email: the current password first (N2), else the provider's proof;
+      // then the new hash, before anything is written: no turn to hash it changes nothing
+      val needsProof = own && (formUser.password.nonEmpty || emailChanged)
       val checked: Either[Result, Option[String]] =
         try {
-          if (needsCurrent && !currentPassword.exists(p =>
-              // a legacy hash past its grace period counts as none (P8), replaced yet or not
+          if (needsProof && currentHash.isEmpty && !ProviderProof.valid(request.session, user))
+            Left(refused(Some("currentPassword"), "profile.confirm.needed"))
+          else if (needsProof && currentHash.nonEmpty && !currentPassword.exists(p =>
               PasswordHasher.default.check(currentHash, p) != PasswordHasher.Rejected))
             Left(refused(Some("currentPassword"), "password.current.wrong"))
           // one's own, or another account's where the rule passed (checked again when it is stored)
@@ -1939,10 +1956,12 @@ object UserController {
     SaveChanges(own, editedUser.getId, wikiChanged, newWiki, emailChanged, accountChanged)
   }
 
-  /** What the edit form's checks read ([[UserController.saveReads]]). */
+  /** What the edit form's checks read ([[UserController.saveReads]]); `currentHash` and `ownAllowed`, of one's own
+    * account only: [[UserController.ownPassword]].
+    */
   private final case class SaveReads(passwordRefusal: Option[ShareLinkService.Refusal],
       wikiTakenBy: Option[(String, Seq[User])], newRole: Option[String], contest: Option[ContestJury],
-      mayEdit: Boolean, emailTaken: Boolean, currentHash: Option[String], rootUnproven: Boolean)
+      mayEdit: Boolean, emailTaken: Boolean, currentHash: Option[String], ownAllowed: Boolean, rootUnproven: Boolean)
 
   /** What saving the edit form of `account` does ([[UserController.editSave]]): the account as saved, root's change of
     * it, and why it is refused ([[EditRefusal]]) or what [[UserController.updateUser]] checks with.

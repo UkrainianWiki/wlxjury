@@ -177,7 +177,7 @@ class OAuthChooserController @Inject() (
             if (linked.isRoot)
               log.warn(s"oauth_signin provider=wikimedia accountId=${linked.getId} root=true via=chooser")
             else log.info(s"oauth_signin provider=wikimedia accountId=${linked.getId} via=chooser")
-            signedIn(linked, _ => name, c.returnTo, keep = true)
+            ProviderProof.ofSignIn(signedIn(linked, _ => name, c.returnTo, keep = true), linked)
         }
       }
     catch {

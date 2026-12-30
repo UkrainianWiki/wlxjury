@@ -45,7 +45,7 @@ class OAuthChooserSpec extends ScopedAppDbSpec with Results with AccountTestSupp
   private def oauth(profile: ExternalProfile)(implicit app: Application) =
     new OAuthController(settings, new OAuthProviders(Seq(new FakeWikimedia(profile))),
       app.injector.instanceOf[BlockingExecutionContext],
-      app.injector.instanceOf[ControllerComponents], ThemeCookies.default, tx = PoolTxRunner)
+      app.injector.instanceOf[ControllerComponents], ThemeCookies.default, PasswordUse.On, tx = PoolTxRunner)
 
   private def chooser(mail: RecordingMail)(implicit app: Application) =
     new OAuthChooserController(app.injector.instanceOf[BlockingExecutionContext],
