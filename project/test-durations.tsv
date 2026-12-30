@@ -50,6 +50,7 @@
 8.0	controllers.account.members.roles.RoleAssignmentSpec
 3.5	controllers.account.own.AccountInvitationSpec
 1.6	controllers.account.own.ApiTokenPageSpec
+0.4	controllers.account.own.LinkPageProvidersSpec
 0.0	controllers.account.own.OwnAccountDbSpec
 1.0	controllers.account.own.OwnAccountSpec
 0.5	controllers.account.own.ProfileReturnToSpec
@@ -58,6 +59,7 @@
 2.1	controllers.account.signin.LoginCsrfSpec
 0.7	controllers.account.signin.LoginEmptyDatabaseSpec
 0.3	controllers.account.signin.LoginSpacesSpec
+0.6	controllers.account.signin.OAuthAcceptSpec
 0.7	controllers.account.signin.OAuthChooserSpec
 0.7	controllers.account.signin.OAuthControllerSpec
 1.0	controllers.account.signin.OAuthRouterSpec
@@ -314,6 +316,7 @@
 0.1	db.scalikejdbc.image.RegionCountsSpec
 0.1	db.scalikejdbc.image.RegionStatSpec
 0.3	db.scalikejdbc.image.SharedCategoryGuardsSpec
+0.1	db.scalikejdbc.locking.AcceptLinkLockSpec
 0.9	db.scalikejdbc.locking.CoiDisqualifyLockSpec
 1.5	db.scalikejdbc.locking.RoundCountsLockSpec
 0.2	db.scalikejdbc.locking.RoundHoldLockSpec
@@ -425,6 +428,7 @@
 0.8	security.output.RawHtmlSinksSpec
 1.7	security.output.RoundArgIdsSpec
 5.7	security.output.SecurityHeadersSpec
+0.3	services.AcceptLinkByProviderSpec
 9.0	services.ThumbPrefetchHandlerSpec
 9.8	services.ThumbSwitchHandlerSpec
 1.4	services.diagnostics.ContestHealthSpec
