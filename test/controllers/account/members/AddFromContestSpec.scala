@@ -644,8 +644,8 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
         (outcome.joined, outcome.invited, outcome.noPassword, outcome.noticed) === ((5, 0, 1, 4))
         val message = outcome.message
         message must contain("Joined the contest: 5.")
-        message must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
-          "the invitation only lets them set a password.")
+        message must contain("Of those who joined, without a way to sign in yet: 1. The role is theirs already; " +
+          "the invitation only gives them a way to sign in.")
         message must contain("Each person added will see a notice in the tool when they next sign in.")
 
         // the password invitation only where it signs in with nothing else

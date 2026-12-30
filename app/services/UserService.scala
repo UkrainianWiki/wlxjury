@@ -20,7 +20,7 @@ import play.api.i18n.Messages
 import play.api.mvc.RequestHeader
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
-import services.oauth.{OAuthProviders, OAuthSettings}
+import services.oauth.OAuthSettings
 
 import java.net.URI
 import java.util.Locale
@@ -193,8 +193,8 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       keepLiveInvitation = keepLiveInvitation,
       fromSource = fromSource)
       .getOrElse(throw new AccountNotFound)
-    // what the add gave, as the owner's mail says it: a membership (one that waits for a password
-    // to be set, or not), or an invitation that waits to give the role; nothing where none may be sent
+    // what the add gave, as the owner's mail says it: a membership (one that waits for a way to
+    // sign in, or not), or an invitation that waits to give the role; nothing where none may be sent
     val gave = added match {
       case JoinedContest(_, Mail.NotNeeded)   => Some(AccountNotices.outcomeKey(role, invited = false))
       case JoinedContest(_, Mail.Retired)     => None
@@ -446,7 +446,8 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     * points at ([[linkUrl]]), where its page is opened.
     */
   def linkWordingOf(account: User)(implicit session: DBSession, linkHost: LinkHost): LinkWording =
-    linkWording(account, passwords, authority(linkUrl("/")).fold(Seq.empty[String])(oauthSettings.providersFor))
+    linkWording(account, passwords, authority(linkUrl("/")).fold(Seq.empty[String])(oauthSettings.providersFor),
+      oauthSettings.configured)
 
   private lazy val oauthSettings = new OAuthSettings(configuration)
 
@@ -865,7 +866,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     contestOpt match {
       // the tool's own greeting names a login and a password: not for an account that may use none, which gets the
       // standard text; an admin's own text is sent as written
-      case Some(contest) if contest.greeting.use && (wording.password || contest.greeting.text.nonEmpty) =>
+      case Some(contest) if contest.greeting.use && (wording.password || hasOwnGreeting(contest)) =>
         // the link only in the app's own paragraph, never inside the admin's text (M2):
         // {{Password}} there says where the password comes from
         val template = getGreeting(contest).text.getOrElse("")
@@ -878,6 +879,14 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       case None =>
         (messages("invitation.subject.tool"), wording.text("invitation.body.tool", link, days, creator.fullname))
     }
+  }
+
+  /** Whether the contest's greeting is a text of its own, not the tool's, which the greeting page fills in and its
+    * Save then stores as the browser sends it: with CRLF line ends.
+    */
+  private def hasOwnGreeting(contest: ContestJury): Boolean = {
+    def plain(text: String) = text.replace("\r\n", "\n").replace('\r', '\n').trim
+    contest.greeting.text.exists(plain(_) != plain(configuration.get[String]("wlxjury.greeting")))
   }
 
   /** The full URL of an invitation's or a password link's page for `token` ([[linkUrl]]), as a
@@ -994,14 +1003,17 @@ object UserService {
   }
 
   /** The wording for a link of the account on a host that offers `providers`: a password only where the account
-    * may use one now. Where it may not and the host offers none, every provider is named: the text never asks for a
-    * password that would be refused.
+    * may use one now. Where it may not and the host offers none, those offered on some host (`configured`) are named:
+    * the text asks for no password that would be refused, and names no provider that can't be used. With none on any
+    * host a password is the only way to sign in there can be: the text says so, for once it is switched on.
     */
-  def linkWording(account: User, passwords: PasswordUse, providers: Seq[String])(implicit
-      session: DBSession): LinkWording = {
-    val password = passwords.allowed(account.getId)
-    LinkWording(password, if (password || providers.nonEmpty) providers else OAuthProviders.All)
-  }
+  def linkWording(account: User, passwords: PasswordUse, providers: Seq[String], configured: Seq[String])(implicit
+      session: DBSession): LinkWording =
+    if (passwords.allowed(account.getId)) LinkWording(password = true, providers)
+    else {
+      val offered = if (providers.nonEmpty) providers else configured
+      LinkWording(password = offered.isEmpty, offered)
+    }
 
   /** "Google or Wikimedia": the providers' names in a text, by name. */
   def providerNames(providers: Seq[String])(implicit messages: Messages): String =

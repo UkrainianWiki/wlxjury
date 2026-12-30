@@ -368,11 +368,11 @@ class WikiConfirmSpec extends ScopedAppDbSpec with AccountTestSupport {
           s"contestId=$c role=jury matches=1 placeholder=false outcome=added verified=false")
         // no mail ticked: no invitation to set its password is made
         AccountTokenJdbc.findByUser(noPassword.getId) must beEmpty
-        // the page counts it as joined, without a password yet, not as invited
+        // the page counts it as joined, without a way to sign in yet, not as invited
         val text = flash(r).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
-        text must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
-          "the invitation only lets them set a password.")
+        text must contain("Of those who joined, without a way to sign in yet: 1. The role is theirs already; " +
+          "the invitation only gives them a way to sign in.")
         text must not(contain("Invited (role given once they accept)"))
       }
     }

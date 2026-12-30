@@ -421,6 +421,43 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
         "Follow this link within 7 days to sign in with Google or Wikimedia:\nhttps://")
     }
 
+    "say it where Save on the greeting page stored the tool's own greeting, which names a login" in testDbApp {
+      implicit app =>
+        val (mail, on, off) = (new RecordingMail, contest(on = true), contest(on = false))
+        val toolsOwn = offering.get[String]("wlxjury.greeting")
+        // as a browser posts the text area: CRLF, and a blank line at its end
+        val saved = Greeting(Some(toolsOwn.replace("\r\n", "\n").replace("\n", "\r\n") + "\r\n "), use = true)
+        Seq(on, off).foreach { into =>
+          TestData.setGreeting(into.getId, saved)
+          add(User("New", Unique.email("new")), ContestJuryJdbc.findById(into.getId).get, mail)
+        }
+        val Seq(toOn, toOff) = mail.sent.map(_._4).toSeq: @unchecked
+        (toOn must contain("with login: ")) and (toOff must contain("sign in with Google or Wikimedia")) and
+          (toOff.toLowerCase must not(contain("password"))) and (toOff must not(contain("login")))
+    }
+
+    "tell its owner, in the mail that a role was given, of no password" in testDbApp { implicit app =>
+      val off = contest(on = false)
+      val user = juror(contest(on = false).getId)
+      val refused = juror(contest(on = false).getId)
+      sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${refused.getId}".update()
+      val mail = new RecordingMail
+      val admin = adminOf(off.getId)
+      def told(account: User) = {
+        mail.sent.clear()
+        val added = userServiceWith(mail, offering).addAccountToContest(admin, account.getId, off, "jury",
+          tellOwner = true)(messagesOf, LinkHost(Some(Host)))
+        (added.added, mail.sent.map(_._4).toSeq)
+      }
+      (told(user) must beLike { case (JoinedContest(_, Mail.NotAsked), Seq(text)) =>
+        (text must contain("To sign in, open the invitation or link the contest's admins send you.")) and
+          (text.toLowerCase must not(contain("password")))
+      }) and (told(refused) must beLike { case (JoinedContest(_, Mail.NotPossible), Seq(text)) =>
+        (text must contain("To sign in, you need a link that only the tool's root administrator can create")) and
+          (text.toLowerCase must not(contain("password")))
+      })
+    }
+
     "mail both ways where the contest is on and the host offers providers" in testDbApp { implicit app =>
       val mail = new RecordingMail
       add(User("New", Unique.email("new")), contest(on = true), mail)
@@ -476,6 +513,28 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
     }
   }
 
+  "the edit form of an off account, shown again" should {
+
+    "say why there is no password to set, and offer root no reset, whatever the save was refused for" in testDbApp {
+      implicit app =>
+        val (off, on) = (contest(on = false).getId, contest(on = true).getId)
+        val root = verifiedRoot()
+        def again(user: User, c: Long, change: (String, String)) = {
+          val sent = post(users().saveUser(), root, Some(c), form(user, c, change): _*)
+          status(sent) === BAD_REQUEST
+          val page = parsed(sent)
+          (page.select("#passwords-off").text, page.select("button[form=reset-password]").size,
+            page.select("#set-password").size)
+        }
+        // refused as the form is read, and by a check of the save
+        val taken = juror(on)
+        val changes = Seq("fullname" -> "", "roles" -> "root", "email" -> taken.email)
+        val (offUser, onUser) = (juror(off), juror(on))
+        forall(changes)(change =>
+          (again(offUser, off, change) === ((SwitchedOff, 0, 0))) and (again(onUser, on, change) === (("", 1, 1))))
+    }
+  }
+
   "the page of a link to share" should {
 
     def shared(c: Long, passwords: PasswordUse)(implicit app: Application): String = {
@@ -498,16 +557,25 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
     val keys = Seq("invitation.body", "invitation.body.tool", "invitation.link", "invitation.sent.role.given",
       "invitation.password.placeholder", "share.link.title", "share.link.invitation.help", "share.link.warning")
 
-    "follow what the account may use and the host's providers" in testDbApp { _ =>
-      val (on, off) = (juror(contest(on = true).getId), juror(contest(on = false).getId))
-      def of(user: User, providers: String*) = {
-        val wording = UserService.linkWording(user, PasswordUse.On, providers)
-        (wording.password, wording.providers)
-      }
-      (of(on) === ((true, Nil))) and (of(on, "google") === ((true, Seq("google")))) and
-        (of(off, "google") === ((false, Seq("google")))) and
-        // none on the link's host: never told to set a password
-        (of(off) === ((false, OAuthProviders.All)))
+    "follow what the account may use and the providers of the link's host, else those configured" in testDbApp {
+      implicit app =>
+        val (on, off) = (juror(contest(on = true).getId), juror(contest(on = false).getId))
+        // links on wlxjury.host, which offers none; Google on another host
+        val elsewhere = Configuration.from(Map("wlxjury.host" -> "https://none.example.org/",
+          "oauth.google.clientId" -> "google-client", "oauth.google.clientSecret" -> "google-secret",
+          "oauth.google.hosts" -> Seq(Host)))
+          .withFallback(app.configuration)
+        def of(user: User, configuration: Configuration) = {
+          val wording = userServiceWith(new RecordingMail, configuration).linkWordingOf(user)(implicitly, LinkHost.None)
+          (wording.password, wording.providers.toSet)
+        }
+        (of(on, offering) === ((true, OAuthProviders.All.toSet))) and
+          (of(off, offering) === ((false, OAuthProviders.All.toSet))) and
+          (of(on, elsewhere) === ((true, Set()))) and
+          // never one nobody can sign in with here
+          (of(off, elsewhere) === ((false, Set("google")))) and
+          // none anywhere: a password is all there is, once it is switched on
+          (of(off, app.configuration) === ((true, Set())))
     }
 
     "be whole in each language: every placeholder filled, only the providers offered named" in testDbApp {

@@ -4,7 +4,7 @@
    shared link's) signs in by its wiki account. `contest`: the name of the link's contest, if it
    has one. `providers`: the Google and Wikimedia sign-ins that accept the link too, each with its start's address
    (OAuthController.accept): links, as the sign-in page's. `passwords`: whether the account may use one
-   (PasswordUse); if not there is no form, only those *@
+   (PasswordUse); if not there is no form, only those, and the form's error, if any, in its place *@
 @mainAdmin("application.title") {
 @snippets.brandHeading()
 <div class="row">
@@ -16,12 +16,13 @@
     }
 
     @if(!passwords) {
-        @if(providers.isEmpty) {
+        @for(error <- setPasswordForm.globalErrors.headOption) {
+            <div class="alert alert-danger" role="alert">@Messages(error.message)</div>
+        }
+        @if(providers.isEmpty && !setPasswordForm.hasGlobalErrors) {
             <p class="alert alert-info" role="status">@Messages("invitation.passwords.off.no.provider")</p>
-        } else {
-            @for(error <- setPasswordForm.globalErrors.headOption) {
-                <div class="alert alert-danger" role="alert">@Messages(error.message)</div>
-            }
+        }
+        @if(providers.nonEmpty) {
             <p id="provider-only">@Messages("invitation.sign.in.provider", services.UserService.providerNames(providers.map(_._1)))</p>
         }
     }

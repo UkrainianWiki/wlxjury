@@ -67,6 +67,13 @@ class OAuthSettings @Inject() (configuration: Configuration) {
     */
   def wikimediaConfigured: Boolean = wikimediaClients.nonEmpty
 
+  /** The providers offered on some host, in the order of [[OAuthProviders.All]]. */
+  def configured: Seq[String] = OAuthProviders.All.filter {
+    case OAuthProviders.Google    => googleConfigured
+    case OAuthProviders.Wikimedia => wikimediaConfigured
+    case _                        => false
+  }
+
   /** The client to use for the provider on the host, if it is offered there. */
   def client(provider: String, host: String): Option[OAuthClient] = provider match {
     case OAuthProviders.Google    => googleClient.filter(_ => googleHosts.contains(normalizeHost(host)))

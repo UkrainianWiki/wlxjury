@@ -135,6 +135,27 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
       }
     }
 
+    "a link's page say so without a password field while the installation's passwords are off" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val off = new LoginController(userService, app.injector.instanceOf[ControllerComponents],
+          app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.Off, tx = PoolTxRunner)
+        val request = FakeRequest(POST, "/invitation").withFormUrlEncodedBody("token" -> "any",
+          "password" -> "late-password", "repeat.password" -> "late-password").withCSRFToken
+        val hasher = PasswordHasher.default
+        val limit = hasher.settings.maxQueued
+        (1 to limit).map(_ => hasher.admit()).forall(identity) must beTrue
+        try {
+          val result = call(off.acceptInvitation(), request)
+          (status(result) === SERVICE_UNAVAILABLE) and
+            (contentAsString(result) must contain("Too many sign-ins at once")) and
+            (contentAsString(result) must not(contain("type=\"password\""))) and
+            // no link was read: nothing is said of the ways it offers
+            (contentAsString(result) must not(contain("offers no other way to sign in")))
+        } finally (1 to limit).foreach(_ => hasher.leave())
+      }
+    }
+
     "a sign-in past the in-flight limit get 503 at once" in {
       testDbApp { implicit app =>
         val user = root()

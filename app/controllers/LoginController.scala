@@ -206,9 +206,9 @@ class LoginController @Inject() (
   def acceptInvitation(): Action[AnyContent] = Action.async { implicit request =>
     val deadline = PasswordHasher.default.deadline()
     val bound = setPasswordForm.bindFromRequest()
-    // the form as it was sent, no link read: whether a password may be set is decided once there is a turn
+    // the form as it was sent, no link read: whether its account may set a password is decided once there is a turn
     admitted(busy(views.html.invitation(bound.withGlobalError("signin.busy"), hadPassword = false,
-      AccountTokenJdbc.Invitation, passwords = true)))(
+      AccountTokenJdbc.Invitation, passwords = passwords.installation)))(
       acceptInvitationResult(deadline))
   }
 
@@ -216,9 +216,13 @@ class LoginController @Inject() (
     val bound = setPasswordForm.bindFromRequest()
     val token = bound("token").value.getOrElse("")
     // the link checked in one read; the password's hash outside it, its acceptance in a transaction of its own
-    def switchedOff(checked: CheckedLink) =
-      passwordLinkPage(Conflict, setPasswordForm.withGlobalError("invitation.password.switched.off"), token,
-        checked.copy(passwords = false))
+    def switchedOff(checked: CheckedLink) = {
+      // "one of the buttons" only where the page has some
+      val reason =
+        if (oauthSettings.providersFor(request.host).isEmpty) "invitation.passwords.off.no.provider"
+        else "invitation.password.switched.off"
+      passwordLinkPage(Conflict, setPasswordForm.withGlobalError(reason), token, checked.copy(passwords = false))
+    }
     checkedLink(token) match {
       case Left(_)                              => linkInvalid
       case Right(checked) if !checked.passwords => switchedOff(checked)

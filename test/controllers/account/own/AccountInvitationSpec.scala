@@ -391,8 +391,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         // counted as joined, not invited: the role is given already, the invitation only sets a password
         val text = flash(passwordless).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
-        text must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
-          "the invitation only lets them set a password.")
+        text must contain("Of those who joined, without a way to sign in yet: 1. The role is theirs already; " +
+          "the invitation only gives them a way to sign in.")
         text must not(contain("Invited (role given once they accept)"))
       }
     }
@@ -427,7 +427,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         mail.sent.head._4 must contain("none needed: sign in with your Google or Wikimedia account, as you do now")
         val text = flash(r).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
-        text must not(contain("without a password yet"))
+        text must not(contain("without a way to sign in yet"))
         text must not(contain("Invitations"))
 
         mail.sent.clear()
@@ -444,7 +444,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
           Seq((AccountTokenJdbc.Invitation, None))
         mail.sent.map(_._2.email).toSeq === Seq(unlinkedEmail)
         mail.sent.head._4 must contain("/invitation/")
-        flash(gone).get("users-added") must beSome(contain("Of those who joined, without a password yet: 1."))
+        flash(gone).get("users-added") must beSome(contain("Of those who joined, without a way to sign in yet: 1."))
       }
     }
 
@@ -471,7 +471,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         AccountTokenJdbc.findByUser(off.getId).map(t => (t.purpose, t.role)) === Seq((AccountTokenJdbc.Invitation, None))
         mail.recipients === Seq(offEmail)
         mail.sent.head._4 must contain("/invitation/")
-        flash(r).get("users-added") must beSome(contain("Of those who joined, without a password yet: 1."))
+        flash(r).get("users-added") must beSome(contain("Of those who joined, without a way to sign in yet: 1."))
 
         // Google offered on another host only
         mail.sent.clear()

@@ -569,7 +569,7 @@ class UserController @Inject() (cc: ControllerComponents,
     // left to see (dismissed in another tab, or past ShownDays)
     val withNonces = request.session + (ApiTokensCard.NonceKey -> nonce) + (OAuthController.LinkNonceKey -> linkNonce)
     status(views.html.editUser(user, userForm.getOrElse(editUserForm.fill(withTheme)), user.currentContest, card,
-      Some(linked), returnTo = UserController.requestReturnTo(request), accountNotices = notices))
+      Some(linked), passwordOff = false, returnTo = UserController.requestReturnTo(request), accountNotices = notices))
       .withSession(if (notices.isEmpty) withNonces - AccountNotices.SessionKey else withNonces)
   }
 
@@ -652,9 +652,10 @@ class UserController @Inject() (cc: ControllerComponents,
       val boundExtras = UserController.editExtrasForm.bindFromRequest()
       val extras = boundExtras.value.getOrElse(UserController.EditExtras(sendInvitation = false, comment = None))
       // the account edited, what a save that goes on needs (updateUser's checks), and whether the form shown again
-      // has the "Set password" field (with its error, a password too long): one read, after the check above
-      val (edited, edit, maySetPassword) =
-        if (!own && !administers || !targetId.exists(_ != 0)) (None, None, false)
+      // has the "Set password" field (with its error, a password too long) or says that the account's passwords are
+      // off: one read, after the check above
+      val (edited, edit, maySetPassword, passwordOff) =
+        if (!own && !administers || !targetId.exists(_ != 0)) (None, None, false, false)
         else tx.read { implicit s =>
           // root's lookup falls back to the account's latest contest: not the page's, so not found; a retired
           // account is in none, and root is told so (updateAccount)
@@ -667,7 +668,7 @@ class UserController @Inject() (cc: ControllerComponents,
           } yield editSave(user, account, formUser, bound, shownContest)
           val refusal = edit.flatMap(_.outcome.toOption).map(_.passwordRefusal)
             .orElse(edited.filter(_ => !own).map(setPasswordRefusal(user, _)))
-          (edited, edit, refusal.exists(_.isEmpty))
+          (edited, edit, refusal.exists(_.isEmpty), refusal.flatten.contains(ShareLinkService.PasswordsOff))
         }
 
       def formErrors(formWithErrors: Form[User]): Result =
@@ -675,7 +676,8 @@ class UserController @Inject() (cc: ControllerComponents,
           ownProfile(BadRequest, user, userForm = Some(formWithErrors))
         else {
           val contestId = Try(formWithErrors.data("contest").toLong).toOption
-          BadRequest(views.html.editUser(user, formWithErrors, contestId = contestId, maySetPassword = maySetPassword))
+          BadRequest(views.html.editUser(user, formWithErrors, contestId = contestId, maySetPassword = maySetPassword,
+            passwordOff = passwordOff))
         }
 
       /** A role that is not a contest role (root included: it is no role): refused before
@@ -897,21 +899,24 @@ class UserController @Inject() (cc: ControllerComponents,
     // refused under the account's lock)
     // `emailWas`: the address the page shows again as the one it showed (an address changed
     // meanwhile: the stored one), else as sent
+    // `passwordOff`: the page says that the account may use no password, as when it was opened
+    val passwordsOff = passwordRefusal.contains(ShareLinkService.PasswordsOff)
     def badRequest(form: Form[User], maySetPassword: => Boolean = passwordRefusal.isEmpty,
         notice: Option[String] = None, emailWas: Option[String] = None,
-        wikiTaken: Option[WikiTakenPanel.Panel] = None) =
+        wikiTaken: Option[WikiTakenPanel.Panel] = None, passwordOff: Boolean = passwordsOff) =
       if (own) ownProfile(BadRequest, user, userForm = Some(form))
       else {
         val kept = keepRootWas(form)
         BadRequest(views.html.editUser(user, emailWas.fold(kept)(was => kept.copy(data = kept.data + ("emailWas" -> was))),
-          contestId = editedUser.contestId, maySetPassword = maySetPassword, notice = notice, wikiTaken = wikiTaken))
+          contestId = editedUser.contestId, maySetPassword = maySetPassword, passwordOff = passwordOff, notice = notice,
+          wikiTaken = wikiTaken))
       }
     def refused(field: Option[String], key: String, maySetPassword: => Boolean = passwordRefusal.isEmpty,
         notice: Option[String] = None, emailWas: Option[String] = None,
-        wikiTaken: Option[WikiTakenPanel.Panel] = None) = {
+        wikiTaken: Option[WikiTakenPanel.Panel] = None, passwordOff: Boolean = passwordsOff) = {
       val form = editUserForm.fill(formUser.copy(password = None))
       badRequest(field.fold(form.withGlobalError(key))(form.withError(_, key)), maySetPassword, notice, emailWas,
-        wikiTaken)
+        wikiTaken, passwordOff)
     }
 
     val setsOthersPassword = !own && formUser.password.nonEmpty
@@ -931,7 +936,8 @@ class UserController @Inject() (cc: ControllerComponents,
       case ShareLinkService.SignsInWithWikimedia | ShareLinkService.NoLogin =>
         refused(None, "password.set.no.login", maySetPassword = false, notice)
       case ShareLinkService.PasswordsOff =>
-        refused(None, "password.switched.off", maySetPassword = false, notice)
+        // also where they went off since the form was read
+        refused(None, "password.switched.off", maySetPassword = false, notice, passwordOff = true)
       case ShareLinkService.InJoin => refused(None, "account.join.in.progress", maySetPassword = false, notice)
       case _                       => refused(None, "password.others.not.allowed", maySetPassword = false, notice)
     }
@@ -996,7 +1002,7 @@ class UserController @Inject() (cc: ControllerComponents,
         } catch {
           case _: PasswordHasher.Busy =>
             Left(passwordBusy(user, editUserForm.fill(formUser), own, editedUser.contestId,
-              !own && passwordRefusal.isEmpty))
+              !own && passwordRefusal.isEmpty, passwordsOff))
         }
       // root first, decided again under the rows' locks ([[User.setRootLocked]]): refused, nothing
       // of the form is written
@@ -1093,12 +1099,12 @@ class UserController @Inject() (cc: ControllerComponents,
     * form in `contestId`.
     */
   private def passwordBusy(user: User, form: Form[User], own: Boolean, contestId: Option[Long],
-      maySetPassword: Boolean)(implicit request: Request[_]): Result = {
+      maySetPassword: Boolean, passwordOff: Boolean)(implicit request: Request[_]): Result = {
     val busy = form.withGlobalError("password.busy")
     val page =
       if (own) ownProfile(ServiceUnavailable, user, userForm = Some(busy))
       else ServiceUnavailable(views.html.editUser(user, keepRootWas(busy), contestId = contestId,
-        maySetPassword = maySetPassword))
+        maySetPassword = maySetPassword, passwordOff = passwordOff))
     page.withHeaders(RETRY_AFTER -> "5")
   }
 
