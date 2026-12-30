@@ -2517,7 +2517,7 @@ accumulate until `target/browser-test/` is deleted.
 | 2.4a an example of a `ScopedAppDbSpec` calls the app holding no connection, also through a helper object or an action it applies itself | `ScopedAppDbSpec.call`, `runChecked` and `applyChecked` at run time, with `HeldConnectionCallSpec`; no request through Play's `Helpers` in the tests: the wart `warts.NoHelpersRequest` (`build.sbt`, with `NoHelpersRequestSpec`); no action applied to a request directly in a class on `ScopedAppDbSpec`: the wart `warts.NoDirectActionCall` (with `NoDirectActionCallSpec`) | enforced on the converted base; off with `-Dwlxjury.full-names=off` |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
-| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, vendor-patch-text) |
+| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text) |
 | 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
@@ -2579,7 +2579,3 @@ Ids continue the dependencies doc's T1–T4.
   `fitted` (`#large_image[width][height] {` in `main.css`). Fix: a computed style in Jest with the
   stylesheet loaded (as `large-view.test.js` does) where jsdom applies the media, otherwise a browser
   test with `emulateMedia` (forced colours, print).
-- **vendor-patch-text (4.1a):** Jest specs that assert the text of `public/javascripts/unitegallery.js`:
-  `unitegallery-alt.test.js` (the `escapeAttr(…)` lines and their count) and
-  `unitegallery-patches.test.js` (`tile_as_link: false,` and the other defaults). Fix: run the
-  patched gallery in jsdom and read the defaults and the rendered `alt` from it.
