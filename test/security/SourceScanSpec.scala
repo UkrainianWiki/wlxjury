@@ -74,5 +74,10 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
       (SourceScan.read(folder, ".scala").map(_.text) === Seq("object X // a comment\n")) and
         (SourceScan.files(folder, ".scala").map(_.text) === Seq("object X " + " " * "// a comment".length + "\n"))
     }
+
+    "be the only reader of the application's sources in the tests" in {
+      val ownWalk = """(?:Paths\.get|new File|Path\.of)\(\s*"app(?:["/])""".r
+      hits(SourceScan.files("test", ".scala").filterNot(_.path.contains("/SourceScan")), ownWalk) must beEmpty
+    }
   }
 }

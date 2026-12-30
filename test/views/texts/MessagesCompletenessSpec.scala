@@ -19,6 +19,7 @@ import org.intracer.wmua.cmd.FilterReason
 import org.intracer.wmua.{BinaryOrder, CategoryCombine, Criterion}
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages.{UrlMessageSource, parse}
+import security.SourceScan
 import services.GalleryService
 import services.distribution.{
   RoundConflictsHandler,
@@ -34,10 +35,9 @@ import services.jobs.JobTitle
 import services.series.{ContestReuse, ReuseReport, SeriesProposals}
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path, Paths}
+import java.nio.file.{Files, Paths}
 import java.text.MessageFormat
 import java.util.Locale
-import scala.jdk.CollectionConverters._
 import scala.util.{Failure, Success, Try}
 
 /** Every message key the app uses is in all four messages files, and the files have the same
@@ -93,20 +93,10 @@ class MessagesCompletenessSpec extends Specification {
       .toSeq
 
   /** The app's Scala and Twirl sources, without Twirl comments and whole-line `//` comments. */
-  private lazy val sources: Seq[(String, String)] = {
-    val walk = Files.walk(Paths.get("app"))
-    try
-      walk.iterator.asScala
-        .filter(p => Files.isRegularFile(p) && (p.toString.endsWith(".scala") || p.toString.endsWith(".scala.html")))
-        .toList
-        .map { (p: Path) =>
-          val text = new String(Files.readAllBytes(p), UTF_8)
-            .replaceAll("(?s)@\\*.*?\\*@", "")
-            .replaceAll("(?m)^\\s*//.*$", "")
-          p.toString.replace('\\', '/') -> text
-        }
-    finally walk.close()
-  }
+  private lazy val sources: Seq[(String, String)] =
+    SourceScan.read("app", ".scala", ".scala.html").map { s =>
+      s.path -> s.text.replaceAll("(?s)@\\*.*?\\*@", "").replaceAll("(?m)^\\s*//.*$", "")
+    }
 
   private val str = "\"([^\"\\\\]+)\""
 
