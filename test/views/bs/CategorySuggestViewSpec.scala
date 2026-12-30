@@ -12,10 +12,8 @@ import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import security.SourceScan
 import testkit.AppSpec
-
-import java.io.File
-import java.nio.charset.StandardCharsets
 
 /** The category fields' Commons suggestions (category-suggest.js): the script and its hook,
   * `data-category-suggest`, on the pages with a category field: "category" on the round form's
@@ -148,15 +146,11 @@ class CategorySuggestViewSpec extends AppSpec {
 
   "every page with a category field" should {
     "load Tom Select in its head: each template with a data-category-suggest field, or the page that includes it" in {
-      import java.nio.file.{Files, Paths}
-      import scala.jdk.CollectionConverters._
-      // a template's text without its Twirl comments
-      def source(path: String) = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8)
-        .replaceAll("""(?s)@\*.*?\*@""", "")
-      val walk = Files.walk(Paths.get("app", "views"))
-      val withField = try walk.iterator.asScala.map(_.toString.replace(File.separatorChar, '/'))
-          .filter(p => p.endsWith(".scala.html") && source(p).contains("data-category-suggest")).toList.sorted
-      finally walk.close()
+      // each template's text without its Twirl comments
+      val source = SourceScan.read("app/views", ".scala.html")
+        .map(s => s.path -> s.text.replaceAll("""(?s)@\*.*?\*@""", "")).toMap
+      val withField =
+        source.collect { case (path, text) if text.contains("data-category-suggest") => path }.toSeq.sorted
       // a partial's page: the round form's filters are in editRound
       val pageOf = Map("app/views/round/edit/imageFiltering.scala.html" -> "app/views/editRound.scala.html")
       withField must_== Seq("app/views/contest_images.scala.html", "app/views/contests.scala.html",

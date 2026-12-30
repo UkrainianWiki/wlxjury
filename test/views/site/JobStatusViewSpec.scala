@@ -7,14 +7,12 @@ import play.api.libs.json.Json
 import play.api.mvc.Request
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import security.SourceScan
 import services.jobs.{Job, JobError, JobStatus}
 import testkit.AppSpec
 
-import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, Path, Paths}
 import java.time.Instant
 import java.util.regex.Pattern
-import scala.jdk.CollectionConverters._
 
 /** A background job's status (snippets/jobStatus) as first rendered: a label given by the page
   * (an import's title, "Check of files and votes (job 5)") shown once on its own line with no colon after it,
@@ -40,19 +38,17 @@ class JobStatusViewSpec extends AppSpec {
       .selectFirst(".job-status")
 
   /** Each `@snippets.jobStatus(` call in app/views, with its arguments up to the closing parenthesis. */
-  private def partialCalls: Seq[(Path, String)] = {
-    val files = Files.walk(Paths.get("app/views")).iterator().asScala.filter(_.toString.endsWith(".scala.html")).toList
-    files.flatMap { f =>
-      val text = new String(Files.readAllBytes(f), StandardCharsets.UTF_8)
+  private def partialCalls: Seq[(String, String)] =
+    SourceScan.read("app/views", ".scala.html").flatMap { source =>
+      val text = source.text
       """@snippets\.jobStatus\(""".r.findAllMatchIn(text).map { m =>
         var depth = 1; var i = m.end
         while (depth > 0 && i < text.length) {
           text.charAt(i) match { case '(' => depth += 1; case ')' => depth -= 1; case _ => }; i += 1
         }
-        f -> text.substring(m.start, i)
+        source.path -> text.substring(m.start, i)
       }
     }
-  }
 
   "a job's status" should {
 
