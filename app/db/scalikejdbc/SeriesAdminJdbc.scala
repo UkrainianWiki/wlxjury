@@ -133,8 +133,8 @@ object SeriesAdminJdbc {
           WHERE user_id = $userId AND series_id = $seriesId AND revoked_at IS NOT NULL
           ORDER BY revoked_at DESC, id DESC LIMIT 1""".map(_.boolean(1)).single.apply().getOrElse(false)
 
-  /** The live grants of the series added in the last `hours` hours, the newest first (root's
-    * 24-hour view, CA22).
+  /** The grants of the series added in the last `hours` hours, revoked ones included (the view marks
+    * them), the newest first (root's 24-hour view, CA22).
     */
   def recentBySeries(seriesIds: Seq[Long], hours: Int)(implicit session: DBSession): Seq[SeriesGrant] =
     if (seriesIds.isEmpty) Nil
