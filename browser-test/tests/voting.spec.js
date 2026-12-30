@@ -1031,6 +1031,9 @@ test.describe('the large view\'s comments link', () => {
     // column's width caps it, before the file arrives: in a narrow, tall window
     await page.setViewportSize({ width: 400, height: 900 });
     await open(url);
+    // the file held (no cached copy drawn): the box is the attributes' alone
+    expect(await image.evaluate((img) => img.complete), 'the file is held, not drawn from a cache').toBe(false);
+    await expect(image, 'the box still has its attributes').toHaveAttribute('width', String(stored.width));
     const narrow = await box();
     expect(narrow.width, 'the box narrower than the file').toBeLessThan(stored.width);
     expect(Math.abs(narrow.height - narrow.width * stored.height / stored.width), `the box ${narrow.width} × ${narrow.height} in the stored proportions`)

@@ -5,11 +5,7 @@
 // and move the tabs after it from tab to tab. Its marks in forced colours and in print, media that jsdom doesn't
 // apply, are browser tests (browser-test/tests/round-frame.spec.js).
 
-const fs = require("fs");
-const path = require("path");
-
-const sheets = ["main.css", "theme.css", "codex-theme.css"]
-    .map((name) => fs.readFileSync(path.join(__dirname, "../public/stylesheets", name), "utf8"));
+const { loadLayoutSheets, unloadSheets } = require("./fixtures/stylesheets");
 
 /** A tab of the menu as the template draws it: its item, its number while set up, its name (text or a link). */
 function tab(id, { step, current, link }) {
@@ -38,13 +34,10 @@ function weights(id) {
     return [li, ...li.querySelectorAll("*")].map((e) => getComputedStyle(e).fontWeight);
 }
 
-beforeAll(() => {
-    document.head.innerHTML = sheets.map((css) => `<style>${css}</style>`).join("");
-});
+// the pages' stylesheets in their order (fixtures/stylesheets.js)
+beforeAll(() => loadLayoutSheets());
 
-afterAll(() => {
-    document.head.innerHTML = "";
-});
+afterAll(() => unloadSheets());
 
 describe("the round menu's current tab", () => {
     const cases = [

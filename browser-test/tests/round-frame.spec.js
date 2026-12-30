@@ -439,9 +439,14 @@ test.describe('the round\'s marks in forced colours and in print', () => {
       const context = await contextAs('admin');
       const page = await context.newPage();
       await page.goto(`/roundstat/${fixture.roundBinaryId}`);
+      // the Pages button by its role and name ("Go to: " and the page's own name: the reserved ones are aria-hidden);
+      // its names by their class, as this spec's other selectors (.page-item, .wlx-round-content): the markup gives them
+      // no role, label or data- attribute
+      const button = page.locator('#pages-menu').getByRole('button', { name: /^Go to: / });
+      await expect(button).toHaveCount(1);
       // each name of the button: reserved (aria-hidden) or the page's own, shown (in the layout) and visible
-      const names = () => page.locator('.wlx-nav-label-names').first().evaluate((box) =>
-        [...box.querySelectorAll('.wlx-nav-label-name')].map((n) => {
+      const names = () => button.evaluate((b) =>
+        [...b.querySelectorAll('.wlx-nav-label-name')].map((n) => {
           const s = getComputedStyle(n);
           return { reserved: n.getAttribute('aria-hidden') === 'true', shown: s.display !== 'none', visible: s.visibility === 'visible' };
         }));

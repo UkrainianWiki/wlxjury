@@ -6,6 +6,7 @@
 
 window.jQuery = require("jquery");
 const { vote, imageFailed, imageLoaded, keepCommentsInView } = require("../public/javascripts/large-view");
+const { loadLayoutSheets, unloadSheets } = require("./fixtures/stylesheets");
 
 let submits;
 
@@ -16,7 +17,11 @@ beforeEach(() => {
     });
 });
 
-afterEach(() => jest.restoreAllMocks());
+// a test that loads the pages' stylesheets (fixtures/stylesheets.js) leaves none to the next, also when it fails
+afterEach(() => {
+    jest.restoreAllMocks();
+    unloadSheets();
+});
 
 /** Fires an image's error event as the browser does: not bubbling. */
 function fail(img) {
@@ -86,8 +91,7 @@ describe("a failed image", () => {
     });
 
     test("a failed video thumbnail shows the failure mark without the video's play mark (main.css)", () => {
-        const css = require("fs").readFileSync(require("path").join(__dirname, "../public/stylesheets/main.css"), "utf8");
-        document.head.innerHTML = `<style>${css}</style>`;
+        loadLayoutSheets();
         document.body.innerHTML = '<div class="thumb_small"><a class="wlx-box-link"><img src="/v.jpg" data-failed-mark="thumb">' +
             '<span class="wlx-video-mark" aria-hidden="true"></span></a></div>';
         const mark = document.querySelector(".wlx-video-mark");
@@ -95,7 +99,6 @@ describe("a failed image", () => {
         fail(document.querySelector("img"));
         expect(document.querySelector(".thumb_small").classList.contains("wlx-thumb-failed")).toBe(true);
         expect(getComputedStyle(mark).display).toBe("none");
-        document.head.innerHTML = "";
     });
 
     test("other images and elements are left alone", () => {
@@ -111,8 +114,7 @@ describe("the large image's box until it loads", () => {
     test("draws a file of other proportions inside it, at its start, only while it has the box (main.css)", () => {
         // the box's height following its width (main.css's height: auto over the height attribute) takes a layout,
         // which jsdom has not: voting.spec.js's "keeps the comments in view while the file loads" (J-25) measures it
-        const css = require("fs").readFileSync(require("path").join(__dirname, "../public/stylesheets/main.css"), "utf8");
-        document.head.innerHTML = `<style>${css}</style>`;
+        loadLayoutSheets();
         document.body.innerHTML = '<a><img id="large_image" src="https://upload.wikimedia.org/a.jpg" class="mw-100 mh-100" ' +
             'width="1280" height="960" data-failed-mark="large"></a>';
         const img = document.getElementById("large_image");
@@ -121,7 +123,6 @@ describe("the large image's box until it loads", () => {
         // loaded: the box gone (large-view.js), the file drawn as the browser draws an image
         img.dispatchEvent(new Event("load", { bubbles: false }));
         expect(fit()).toEqual(["fill", "50% 50%"]);
-        document.head.innerHTML = "";
     });
 
     test("goes once the file has loaded, from the document's capture-phase listener", () => {
