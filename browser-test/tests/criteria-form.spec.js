@@ -1,5 +1,7 @@
 // Criteria controls on the Jurors step: rating-dependent visibility, keyboard interaction,
-// the catalogue link and the form without JavaScript; the vote type and the highest rate's box (2026-12-01). Each test creates a round held in review.
+// the catalogue link and the form without JavaScript; the vote type and the highest rate's box (2026-12-01). Each test creates a round held in review,
+// in the round setup contest (UiShotsServer's roundSetup, as its admin), not the fixture's, so that no round job of its
+// own reloads the fixture contest's pages (testing practices §10.4).
 // Criteria are turned off in production (rounds.criteria.enabled = false, services.CriteriaSwitch);
 // the server here runs the tests' configuration, which turns them on, so these test the feature
 // as it works once turned back on (the off state: controllers.round.edit.form.CriteriaOffSpec).
@@ -7,10 +9,11 @@ import { test, expect } from '../lib/fixtures.js';
 import { openCollapse, signIn } from '../lib/actions.js';
 
 test.describe(() => {
-  test.use({ role: 'admin' });
+  test.use({ role: 'roundSetupAdmin' });
+  test.skip(({ fixture }) => !fixture.roundSetup, 'no round setup contest in the guides\' screenshot mode');
   test.setTimeout(180_000);
 
-  const formPath = (f) => `/admin/rounds/new?contestId=${f.contestId}`;
+  const formPath = (f) => `/admin/rounds/new?contestId=${f.roundSetup.contestId}`;
 
   /** Create a round, wait for its files, and open its Jurors step. `scripts`: false where the page runs none. */
   async function openJurors(page, fixture, scripts = true) {
@@ -152,7 +155,7 @@ test.describe(() => {
     expect(await max.evaluate((el) => el.validity.rangeOverflow)).toBe(true);
     await max.fill('12');
     expect(await max.evaluate((el) => el.validity.valid)).toBe(true);
-    // what Distribute posts (not sent here: it would give the shared fixture's jurors a round)
+    // what Distribute posts (not sent here: it would give the contest's jurors a round)
     const sent = () => page.locator('#round-jurors-form').evaluate((form) => {
       const data = new FormData(form);
       return [data.getAll('voteType'), data.getAll('maxRate')];

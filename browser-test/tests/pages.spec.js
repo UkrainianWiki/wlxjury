@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { galleryPath, heldPollsIn, holdJobPolls, largePath } from '../lib/actions.js';
+import { galleryPath, largePath } from '../lib/actions.js';
 import { OUT } from '../lib/server.js';
 import { triage, unknownPages } from '../lib/a11y-triage.js';
 
@@ -113,9 +113,6 @@ async function tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, 
   const target = pathOf(fixture);
   test.skip(!target, "the fixture has no such page (the guides' screenshot mode)");
   const context = await contextAs(role);
-  // each page scanned as loaded: the fixture contest's Rounds page and a round's tabs reload themselves when a job
-  // they show ends, and other workers' specs run round jobs in that contest (holdJobPolls)
-  await holdJobPolls(context);
   if (set) {
     await context.addCookies([{ name: 'wlx-fixture-style', value: set.style, url: baseURL },
       { name: 'theme', value: set.mode, url: baseURL }]);
@@ -131,8 +128,6 @@ async function tourPage({ contextAs, fixture, browserName, baseURL }, testInfo, 
   await expect(page.locator('h1'), 'one h1 (UI §4.2)').toHaveCount(1);
   if (shows) await expect(page.locator(shows).first(), `the page shows ${shows}`).toBeVisible();
   if (follow && await page.locator(follow).count() > 0) {
-    // the page's job polls answered before the link leaves it (WebKit, heldPollsIn)
-    await heldPollsIn(page);
     await Promise.all([page.waitForNavigation(), page.locator(follow).first().click()]);
     await expect(page.locator('a.wlx-comment-filter-link.active[aria-current="true"]').first()).toBeVisible();
   }
