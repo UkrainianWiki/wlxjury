@@ -50,7 +50,7 @@ class SignInWaysInstallationSpec extends DbSpec with SerialGroup with CleanTable
       val Seq(contest, other) = newContests(2).map(_.getId)
       val user = member(Some("0123456789abcdef0123456789abcdef01234567"), contest -> "jury")
       val elsewhere = member(Some("0123456789abcdef0123456789abcdef01234568"), contest -> "jury", other -> "jury")
-      def leftOut() = SignInWays.leftOut(contest, All, PasswordUse.On).map(l => l.user.getId -> l.losesPassword)
+      def leftOut() = SignInWays.leftOut(contest, All, PasswordUse.On).map(l => l.user.getId -> l.hasPassword)
       def graceEnds(at: SQLSyntax) =
         sql"UPDATE legacy_password_retirement SET retire_at = NOW(3) + INTERVAL $at WHERE id = 1".update.apply()
       val during = leftOut()

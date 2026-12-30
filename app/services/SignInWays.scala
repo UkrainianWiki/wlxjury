@@ -13,8 +13,10 @@ import scalikejdbc._
   */
 object SignInWays {
 
-  /** `losesPassword`: signs in with a password now; else never had a way in yet. */
-  final case class LeftOut(user: User, losesPassword: Boolean)
+  /** `hasPassword`: has a password that would sign in if the switches allowed it, whatever they say now
+    * ([[PasswordUse.storedUsable]]); else has no way in yet.
+    */
+  final case class LeftOut(user: User, hasPassword: Boolean)
 
   /** The contest's active members with no way to sign in if its passwords are off, by id, each with their role in it.
     * Never root, which no contest's switch concerns.
@@ -23,8 +25,8 @@ object SignInWays {
     */
   def leftOut(contestId: Long, providers: Seq[String], passwords: PasswordUse)(implicit
       s: DBSession): Seq[LeftOut] = {
-    val loses = rows(Seq(contestId), providers, passwords).map(r => r.userId -> r.losesPassword).toMap
-    User.contestMembers(contestId, ids = Some(loses.keys.toSeq)).map(u => LeftOut(u, loses(u.getId)))
+    val hasPassword = rows(Seq(contestId), providers, passwords).map(r => r.userId -> r.hasPassword).toMap
+    User.contestMembers(contestId, ids = Some(hasPassword.keys.toSeq)).map(u => LeftOut(u, hasPassword(u.getId)))
   }
 
   /** Per contest, how many [[leftOut]] lists; in one query for all. */
@@ -44,16 +46,19 @@ object SignInWays {
               SELECT 1 FROM user_contest uc WHERE uc.user_id = u.id AND ${PasswordUse.activeMembership}))"""
       .map(_.int(1)).single.apply().getOrElse(0)
 
-  private final case class Row(contestId: Long, userId: Long, losesPassword: Boolean)
+  private final case class Row(contestId: Long, userId: Long, hasPassword: Boolean)
 
   private def rows(contestIds: Seq[Long], providers: Seq[String], passwords: PasswordUse)(implicit
       s: DBSession): Seq[Row] =
     if (contestIds.isEmpty) Nil
     else {
       val ids = contestIds.distinct
-      val usable = if (passwords.installation) PasswordUse.storedUsable() else sqls"FALSE"
+      val usable = PasswordUse.storedUsable()
+      // a password helps through another contest that is on, and nowhere while the installation's are off
+      val elsewhere =
+        if (passwords.installation) sqls"$usable AND c.passwords_on AND c.id <> uc.contest_id" else sqls"FALSE"
       // every member has a row in `m`, this membership's own: `c` is each contest that counts for the account
-      sql"""SELECT uc.contest_id, u.id, MAX($usable AND c.passwords_on) FROM user_contest uc
+      sql"""SELECT uc.contest_id, u.id, MAX($usable) FROM user_contest uc
             JOIN users u ON u.id = uc.user_id
             JOIN (${PasswordUse.countedContests(sqls"SELECT user_id FROM user_contest WHERE contest_id IN ($ids)")}) m
               ON m.user_id = u.id
@@ -61,7 +66,7 @@ object SignInWays {
             WHERE uc.contest_id IN ($ids) AND ${PasswordUse.activeMembership} AND NOT u.is_root
               AND u.deleted_at IS NULL AND ${notLinked(providers)}
             GROUP BY uc.contest_id, u.id
-            HAVING MAX($usable AND c.passwords_on AND c.id <> uc.contest_id) = 0"""
+            HAVING MAX($elsewhere) = 0"""
         .map(rs => Row(rs.long(1), rs.long(2), rs.boolean(3))).list.apply()
     }
 

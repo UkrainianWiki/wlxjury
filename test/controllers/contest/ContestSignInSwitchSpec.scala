@@ -12,10 +12,11 @@ import play.api.mvc.{ControllerComponents, Result, Session}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.oauth.{OAuthProviders, OAuthSettings}
-import services.series.ContestSeries
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn.sessionFor
 import testkit.{AuthzCast, CsrfTestApp, LogCapture, ScopedAppDbSpec, TestData, Unique}
 
+import java.time.Year
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -81,9 +82,10 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
           (status(result) === OK) and (header(CACHE_CONTROL, result) === Some("no-store")) and
             (html.select("h1").text must startWith("Passwords in this contest")) and
             (html.select("#sign-in-state").text === "Passwords are switched on in this contest.") and
-            (html.select("#sign-in-left-out").text === "3 active members would have no way to sign in.") and
+            (html.select(
+              "#sign-in-left-out").text === "Active members with no way to sign in without a password: 3") and
             (rows.size === 3) and
-            (row(password).text must contain("signs in with a password only")) and
+            (row(password).text must contain("has only a password")) and
             (row(never).text must contain("has no sign-in yet")) and
             (row(never).select("a").attr("href") === routes.UserController.editUser(never.getId, Some(id)).url) and
             (html.text must not(contain(linked.fullname))) and (html.text must not(contain("contest.sign.in"))) and
@@ -106,8 +108,8 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
       val by = admin(id)
       val other = named("Other", id, Some(Secret))
       val before = session(by, Some(id))
-      val own = pageOf(page(id, before)).select("#sign-in-left-out-list li").asScala
-        .filter(_.select(".sign-in-you").size > 0)
+      val list = pageOf(page(id, before)).select("#sign-in-left-out-list li").asScala
+      val own = list.filter(_.select(".sign-in-you").size > 0)
 
       val off = after(send(id, before, Off), before)
       val html = pageOf(page(id, off))
@@ -115,6 +117,8 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
         (own.head.text must not(contain(other.fullname))) and
         (isOn(id) must beFalse) and (html.select("#sign-in-state").text must contain("switched off")) and
         (button(html) === Some("on")) and
+        // the list reads the same before and after
+        (html.select("#sign-in-left-out-list li").asScala.map(_.text) === list.map(_.text)) and
         (status(send(id, off, On)) === SEE_OTHER) and (isOn(id) must beTrue)
     }
 
@@ -242,6 +246,36 @@ class ContestSignInSwitchSpec extends ScopedAppDbSpec with OwnProfileRequests {
       forall(Seq(cast.otherAdmin -> other, cast.organizer -> id, cast.juror -> id, cast.inactive.get -> other)) {
         case (user, current) => refusedBoth(id, session(user, Some(current)))(r => status(r) === FORBIDDEN)
       }
+    }
+
+    "be a series admin whose grant reaches the contest, and no other" in testDbApp { implicit app =>
+      val root = TestData.createRoot()
+      val year = Year.now().getValue
+
+      /** A series' contests of these years and its admin (from last year on), with no membership left. */
+      def series(country: String, years: Int*): (Seq[Long], User) = {
+        val seriesId = ContestSeries.createSeriesTx(Unique.name(country), Some("wlm"), Some(country), None,
+          root.getId).toOption.get
+        val contests = years.map { y =>
+          val contest = TestData.insertContest("Wiki Loves Monuments", y, country).getId
+          ContestSeries.setSeries(contest, Some(seriesId), root.getId, None) must beRight
+          contest
+        }
+        val by = account(Unique.email("series"), contests.lastOption, "organizer")
+        SeriesAdmins.grant(root, seriesId, by.getId, None, None) must beRight
+        TestData.removeMembership(by.getId, contests.last)
+        (contests, by)
+      }
+      val (Seq(old, now), by) = series("Nepal", 2019, year)
+      val (_, another) = series("Bhutan", year)
+      val reaching = session(by, None)
+
+      // a year before the grant's: an organizer there; another series' admin: nobody here
+      val refused = refusedBoth(old, reaching)(r => status(r) === FORBIDDEN) and
+        refusedBoth(now, session(another, None))(r => status(r) === FORBIDDEN)
+      refused and (status(page(now, reaching)) === OK) and (status(send(now, reaching, Off)) === SEE_OTHER) and
+        (isOn(now) must beFalse) and (changes(now).map(_.actorId) === Seq(by.getId)) and
+        (status(send(now, reaching, On)) === SEE_OTHER) and (isOn(now) must beTrue)
     }
 
     "need a signed-in user" in testDbApp { implicit app =>

@@ -36,12 +36,13 @@ class SignInWaysSpec extends ScopedDbSpec {
     subject
   }
 
-  /** Those left out of the contest, by id, with whether each loses a password it signs in with. */
+  /** Those left out of the contest, by id, with whether each has a password that signs in. */
   private def leftOut(contestId: Long, providers: Seq[String] = All,
       passwords: PasswordUse = PasswordUse.On): Seq[(Long, Boolean)] =
-    SignInWays.leftOut(contestId, providers, passwords).map(l => l.user.getId -> l.losesPassword)
+    SignInWays.leftOut(contestId, providers, passwords).map(l => l.user.getId -> l.hasPassword)
 
-  private def loses(contestId: Long, user: User): MatchResult[Any] = leftOut(contestId) === Seq(user.getId -> true)
+  private def onlyPassword(contestId: Long, user: User): MatchResult[Any] =
+    leftOut(contestId) === Seq(user.getId -> true)
   private def neverIn(contestId: Long, user: User): MatchResult[Any] = leftOut(contestId) === Seq(user.getId -> false)
   private def notLeftOut(contestId: Long): MatchResult[Any] = leftOut(contestId) must beEmpty
 
@@ -51,7 +52,7 @@ class SignInWaysSpec extends ScopedDbSpec {
       User.ACCESS_ROLES.toSeq.map { role =>
         val id = contest()
         val user = member(Password, id -> role)
-        loses(id, user) and
+        onlyPassword(id, user) and
           (SignInWays.leftOut(id, All, PasswordUse.On).map(l => (l.user.fullname, l.user.contestRoles)) ===
             Seq((user.fullname, Set(role))))
       }.reduce(_ and _)
@@ -69,7 +70,7 @@ class SignInWaysSpec extends ScopedDbSpec {
       val id = contest()
       val user = member(Password, id -> "jury")
       UserIdentityJdbc.delete(user.getId, Google, link(user, Google))
-      loses(id, user)
+      onlyPassword(id, user)
     }
 
     "not be left out with a password and another contest that is on, a retired one too" in {
@@ -85,7 +86,7 @@ class SignInWaysSpec extends ScopedDbSpec {
       val (first, second) = (contest(), contest())
       val user = member(Password, first -> "jury", off -> "jury")
       val inactive = member(Password, second -> "jury", on -> "no")
-      loses(first, user) and loses(second, inactive)
+      onlyPassword(first, user) and onlyPassword(second, inactive)
     }
 
     "count a live invitation into another contest that is on, and only one that gives a role" in {
@@ -98,7 +99,7 @@ class SignInWaysSpec extends ScopedDbSpec {
       }
       val (withRole, _) = invited(Some("jury"))
       val (without, user) = invited(None)
-      notLeftOut(withRole) and loses(without, user)
+      notLeftOut(withRole) and onlyPassword(without, user)
     }
 
     "be left out without a password, or with a retired one, as never having had a way in" in {
@@ -110,11 +111,11 @@ class SignInWaysSpec extends ScopedDbSpec {
       neverIn(first, none) and neverIn(second, retired)
     }
 
-    "lose no password where it may use none today: the contest is off already, or the installation" in {
+    "have a password to be told of whatever the switches say: the contest off already, or the installation" in {
       val (off, on) = (contest(on = false), contest())
       val user = member(Password, off -> "jury")
       val both = member(Password, on -> "jury", contest() -> "jury")
-      neverIn(off, user) and (leftOut(on, passwords = PasswordUse.Off) === Seq(both.getId -> false))
+      onlyPassword(off, user) and (leftOut(on, passwords = PasswordUse.Off) === Seq(both.getId -> true))
     }
 
     "not be left out of a contest that is off already by a password another contest lets it use" in {
