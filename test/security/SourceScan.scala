@@ -16,13 +16,65 @@ object SourceScan {
     def lineOf(offset: Int): Int = text.substring(0, offset).count(_ == '\n') + 1
   }
 
-  def files(root: String, extensions: String*): Seq[Source] = {
-    val walk = Files.walk(Paths.get(root))
+  /** The system property with the build's source folders, comma-separated and relative to the
+    * repository: `build.sbt` sets it for the test JVMs from the application's project and every project
+    * it depends on, so a new module is scanned without being named here.
+    */
+  val RootsProperty = "wlxjury.source-roots"
+
+  /** The folders `property` lists; without it a guard would pass by scanning nothing, so that is an error. */
+  def rootsOf(property: Option[String]): Seq[String] = {
+    val listed = property.toList.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty)
+    if (listed.isEmpty)
+      throw new IllegalStateException(s"No source folders in -D$RootsProperty: build.sbt sets it for the test JVMs")
+    listed
+  }
+
+  /** The source folders of the application and its modules: `app`, `flow/src/main/scala`. */
+  lazy val roots: Seq[String] = rootsOf(sys.props.get(RootsProperty))
+
+  /** The files under `root` with these extensions, their text as it is.
+    *
+    * `app` is the sources of all modules ([[roots]]), `app/x` the folder `x` of each module that keeps its
+    * sources in an `app` folder; any other `root` (`test`, `public/javascripts`) is that folder. A path in
+    * a module's `app` folder starts at `app/` (`core/app/db/X.scala` is `app/db/X.scala`), so a guard's
+    * allowlist stays right when a file moves to another module; other paths are the repository's.
+    */
+  def read(root: String, extensions: String*): Seq[Source] =
+    if (root == App || root.startsWith(App + "/")) readIn(roots, root, extensions) else readFolder(root, extensions)
+
+  /** [[read]] with the comments blanked ([[stripComments]]). */
+  def files(root: String, extensions: String*): Seq[Source] =
+    read(root, extensions: _*).map(s => s.copy(text = stripComments(s.text)))
+
+  private val App = "app"
+
+  /** [[read]] of `app` or a folder of it over the given module folders. */
+  private[security] def readIn(roots: Seq[String], root: String, extensions: Seq[String]): Seq[Source] = {
+    roots.filter(r => readFolder(r, Seq(".scala")).isEmpty).foreach { r =>
+      throw new IllegalStateException(s"No Scala file in the source folder $r (-D$RootsProperty)")
+    }
+    val folder = root.stripPrefix(App)
+    val (apps, others) = roots.partition(r => r == App || r.endsWith("/" + App))
+    val having = apps.filter(r => Files.isDirectory(Paths.get(r + folder)))
+    if (having.isEmpty) throw new IllegalStateException(s"No module has the folder $root")
+    val inApps = having.flatMap { r =>
+      readFolder(r + folder, extensions).map(s => s.copy(path = s.path.stripPrefix(r.stripSuffix(App))))
+    }
+    val sources = if (folder.isEmpty) inApps ++ others.flatMap(readFolder(_, extensions)) else inApps
+    val twice = sources.groupBy(_.path).collect { case (path, same) if same.size > 1 => path }.toSeq.sorted
+    if (twice.nonEmpty)
+      throw new IllegalStateException(s"The same path in two modules: ${twice.mkString(", ")}")
+    sources.sortBy(_.path)
+  }
+
+  private def readFolder(folder: String, extensions: Seq[String]): Seq[Source] = {
+    val walk = Files.walk(Paths.get(folder))
     try
       walk.iterator.asScala
         .filter(p => Files.isRegularFile(p) && extensions.exists(e => p.toString.endsWith(e)))
         .toList
-        .map((p: Path) => Source(p.toString.replace('\\', '/'), stripComments(new String(Files.readAllBytes(p), UTF_8))))
+        .map((p: Path) => Source(p.toString.replace('\\', '/'), new String(Files.readAllBytes(p), UTF_8)))
         .sortBy(_.path)
     finally walk.close()
   }

@@ -2,6 +2,7 @@ package deployment
 
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
+import security.SourceScan
 import wlxjury.build.BuildIdentity
 
 import java.io.File
@@ -21,6 +22,9 @@ class BuildIdentitySpec extends Specification {
     "include the flow module, whose jar is in the release" in {
       BuildIdentity.SourcePaths must contain("flow")
       new File("flow/src/main/scala").isDirectory must beTrue
+    }
+    "include every module's sources, or an uncommitted change there would pass as clean" in {
+      forall(SourceScan.roots)(root => BuildIdentity.SourcePaths must contain(root.takeWhile(_ != '/')))
     }
   }
 
