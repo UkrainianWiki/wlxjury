@@ -8,6 +8,7 @@ import play.api.test.{TestServer, WithApplication}
 import play.api.{Application, DefaultApplication, Play}
 import scalikejdbc.{DBSession, SQL, sqls}
 import services.LocalImageCacheService
+import services.jobs.JobScheduler
 
 import java.sql.DriverManager
 
@@ -15,6 +16,18 @@ import java.sql.DriverManager
   * no spec (sbt runs none of them).
   */
 object SerialGroupProbes {
+
+  class StartsScopedScheduler {
+    def run(): Unit = new JobScheduler(Nil, JobScheduler.Settings(), claimContests = Some(Set(1L))).start()
+  }
+
+  class StartsUnscopedScheduler {
+    def run(): Unit = new JobScheduler(Nil, JobScheduler.Settings()).start()
+  }
+
+  class MakesUnscopedScheduler {
+    def run(): JobScheduler = new JobScheduler(Nil, JobScheduler.Settings())
+  }
 
   class OpensConnection {
     def run(): Unit = DriverManager.getConnection("jdbc:probe").close()

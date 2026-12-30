@@ -1064,7 +1064,14 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   claimed this way once the lease ran out (no heartbeat holds it). A follow-up a step queues stays queued (nothing
   wakes a poll): the spec runs it by its id too. `JobByIdSpec` holds its rules (another queued job left queued, a
   job of a kind without a handler left alone, a stop between steps on Cancel, a stale lease taken over and a live
-  one not), and `JobSchedulerSpec` the refusal of a started scheduler;
+  one not), and `JobSchedulerSpec` the refusal of a started scheduler. A scheduler given the contests whose jobs it
+  claims (`claimContests`, a constructor parameter production leaves unset; its poll's `JobJdbc.claimable` then reads
+  `contest_id IN` those) reads no other job: `JobSchedulerSpec`'s schedulers claim only their example's contests' jobs,
+  of kinds only its handlers have, under dedupe keys of those contests, and it is beside the group
+  (`SerialGroupSpec.Beside`, with its latch's threads; `scheduler-own-jobs`, 2026-12-30). The scan can't tell which
+  scheduler a spec starts, so in a spec that starts or polls one, a scheduler made without its contests (the
+  constructor's default) is a facility of its own, which `Beside` doesn't allow: every scheduler `JobSchedulerSpec`
+  makes names its contests (its inline ones none);
 - **the form parser's permits** (`FormFileParser.inFlight`, a semaphore of the app's singleton): on the shared app
   another spec's large upload holds one while it is read, and a permit a spec takes is the others' too. The examples
   that take or count them are on an app of their own (`RoundListCsvOwnAppSpec`). The scan sees this parser's
@@ -1093,8 +1100,7 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   `RegionCountCache`'s clock: another spec's example start empties the cache between two of their reads, a hit then
   a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `ExamplesAtOnceRunSpec`, whose two examples
   meet at a barrier: they need two of specs2's threads at once, which other specs' examples in flight could hold
-  past its 10 s wait. (`JobFollowUpSpec`, whose follow-ups read
-  every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
+  past its 10 s wait. Whole-table assertions that can be scoped to the example's own rows are
   scoped instead (§2.1a; a search that reads every account searches for a word of the example's own, in its
   accounts' names: `AccountSearchSpec`; a page that lists every account reads the example's own names among them, and
   counts by its menus on a contest type of the example's own, which only its accounts have: `UsersFilterSpec`; a
@@ -1862,7 +1868,10 @@ could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s
 the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
 lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
 doesn't test it, and waited out once where it does; two requests that each wait it out go at once
-(`RoundCountsVoteSpec`). A sleep in a test handler stands for work, never for a wait.
+(`RoundCountsVoteSpec`). The job lease is set back by SQL where the example tests it too (`JobSchedulerSpec`): once
+the scheduler has let the job go (`heldJobs`), so that the next poll's claim is the event, and a lease left alone
+(a dropped job's, not renewed) is read after a heartbeat seen on a job the scheduler holds with no step running.
+A sleep in a test handler stands for work, never for a wait.
 *Why:* the fixed waits were about 29 s of a run in one fork (plan
 [2026-11-30](../plans/2026-11-30-test-framework-evaluation.md) §12), and a sleep long enough for a
 slow runner proves nothing a condition doesn't.
@@ -2565,8 +2574,7 @@ Ids continue the dependencies doc's T1–T4.
 - **T6 (6.2):** absence assertions that pass when the page changed:
   `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
   `if (…) page must not(contain(value))`.
-- **T7 (7.2, 7.2a):** fixed waits on the database's clock: `JobSchedulerSpec`'s examples with a
-  1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims);
+- **T7 (7.2, 7.2a):** fixed waits on the database's clock:
   `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
   (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
   would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
@@ -2584,12 +2592,10 @@ Ids continue the dependencies doc's T1–T4.
   `phaseContest(plain = true)` removed, `insertContest` without an id, `AuthzCast`'s `tag` required);
   review still checks literal emails and unique keys written to the database, "no such" ids below
   1,000,000, direct DAO calls with an id and the whole-table statements (§2.1a: scoped since
-  `cleanup-per-fork`, or the spec cleans before each example, `CleanTablesEachExample`). The job
-  scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest ids 1–3, fixed dedupe keys)
-  clean before each example, and `TimestampDefaultsMigrationSpec`'s scratch databases
-  `v86_explicit` / `v86_implicit` keep fixed values, its own: no other spec reads them
-  (`SerialGroupSpec.Beside`, §2.7). Fix: the scheduler's specs on the
-  database's ids, which takes a scheduler that polls only its example's jobs.
+  `cleanup-per-fork`, or the spec cleans before each example, `CleanTablesEachExample`).
+  `TimestampDefaultsMigrationSpec`'s scratch databases `v86_explicit` / `v86_implicit` keep fixed values, its own: no
+  other spec reads them (`SerialGroupSpec.Beside`, §2.7). (The job scheduler's specs are on the database's ids since
+  `scheduler-own-jobs`: their jobs' contests and dedupe keys are the example's own, §2.7.)
 - **series-grant-text (4.1a):** `SeriesReachGuardSpec`'s "read live grants in SeriesAdminJdbc through
   liveJoin, and held grants through heldGrantCondition" matches `private val liveJoin = sqls…` and
   each listed method's body for `$liveJoin` or `heldGrantCondition(`. Fix: a DB spec with a grant
