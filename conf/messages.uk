@@ -1983,6 +1983,7 @@ series.change.split_in = Раунди перенесено сюди
 series.change.split_undone = Перенесення скасовано
 series.change.retired = Конкурс знято з ужитку
 series.change.unretired = Конкурс повернуто
+series.change.passwords = Паролі ввімкнено або вимкнено
 series.change.round_juror_stopped = Раунд зупинено його членом журі
 series.change.round_juror_reopened = Раунд знову запущено його членом журі
 series.change.round_juror_closed = Раунд закрито його членом журі (створено наступний раунд)

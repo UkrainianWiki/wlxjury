@@ -1991,6 +1991,7 @@ series.change.split_in = Tours déplacés ici
 series.change.split_undone = Déplacement annulé
 series.change.retired = Concours retiré
 series.change.unretired = Concours rétabli
+series.change.passwords = Mots de passe activés ou désactivés
 series.change.round_juror_stopped = Tour arrêté par un de ses jurés
 series.change.round_juror_reopened = Tour relancé par un de ses jurés
 series.change.round_juror_closed = Tour clos par un de ses jurés (tour suivant créé)

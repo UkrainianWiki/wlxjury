@@ -2007,6 +2007,7 @@ series.change.split_in = Rounds moved in
 series.change.split_undone = Move undone
 series.change.retired = Contest retired
 series.change.unretired = Contest un-retired
+series.change.passwords = Passwords switched on or off
 series.change.round_juror_stopped = Round stopped by a juror of it
 series.change.round_juror_reopened = Round started again by a juror of it
 series.change.round_juror_closed = Round closed by a juror of it (next round created)

@@ -3,7 +3,7 @@ package modules
 import com.google.inject.{AbstractModule, Provides, Singleton}
 import controllers.KOATUU
 import db.scalikejdbc.SqlLogging
-import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round, TxRunner}
+import db.scalikejdbc.{ImageJdbc, PasswordUse, PoolTxRunner, Round, TxRunner}
 import db.{ImageRepo, RoundRepo}
 import org.scalawiki.MwBot
 import play.api.inject.ApplicationLifecycle
@@ -21,6 +21,7 @@ import services.imports.{
   MwMonumentListSource
 }
 import services.jobs.JobScheduler
+import services.oauth.OAuthSettings
 
 import scala.concurrent.Future
 
@@ -38,6 +39,11 @@ class AppModule(environment: Environment, configuration: Configuration)
     bind(classOf[ImageRepo]).toInstance(ImageJdbc)
     // where transactions and sessions start (db practices §5.1); a test may bind another runner
     bind(classOf[TxRunner]).toInstance(PoolTxRunner)
+    // whether passwords may be used at all (wlxjury.auth.passwords): made here, so that an unknown value, a misspelt
+    // key, or off with no provider to sign in with fails the start before the database is touched
+    val oauth = new OAuthSettings(configuration)
+    bind(classOf[PasswordUse]).toInstance(
+      PasswordUse.from(configuration, oauth.googleConfigured || oauth.wikimediaConfigured))
     bind(classOf[CommonsSource]).to(classOf[MwCommonsSource])
     bind(classOf[MonumentListSource]).to(classOf[MwMonumentListSource])
     // eager: started with the app, it takes over the jobs a previous run left

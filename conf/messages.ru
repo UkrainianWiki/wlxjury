@@ -1968,6 +1968,7 @@ series.change.split_in = Раунды перенесены сюда
 series.change.split_undone = Перенос отменён
 series.change.retired = Конкурс выведен из употребления
 series.change.unretired = Конкурс возвращён
+series.change.passwords = Пароли включены или выключены
 series.change.round_juror_stopped = Раунд остановлен его членом жюри
 series.change.round_juror_reopened = Раунд снова запущен его членом жюри
 series.change.round_juror_closed = Раунд закрыт его членом жюри (создан следующий раунд)
