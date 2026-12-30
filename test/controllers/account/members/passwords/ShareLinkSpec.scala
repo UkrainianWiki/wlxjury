@@ -757,6 +757,41 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
       }
     }
 
+    "say that an account signs in with Wikimedia by its wiki name only while nobody has held it" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val ac = adminContest()
+        val contestId = ac.contest.getId
+        def wikiOnly(name: String) = TestData.createAccount(
+          User(name, "", None, Set("jury"), None, Some(contestId), wikiAccount = Some(Unique.wikiName(name))))
+        val unheld = wikiOnly("Unheld")
+        val verified = wikiOnly("Verified")
+        User.verifyWikiAccount(verified.getId, verified.wikiAccount.get)
+        // a shared link accepted with Google, and one unlinked since
+        val Seq(linked, unlinked) = Seq("Linked", "Unlinked").map { name =>
+          val user = wikiOnly(name)
+          UserIdentityJdbc.create(UserIdentity("google", Unique.name("subject"), user.getId))
+          user
+        }
+        UserIdentityJdbc.deleteByUser(unlinked.getId) === 1
+        val settings = new OAuthSettings(Configuration.from(Map(
+          "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
+        val controller = new UserController(app.injector.instanceOf[ControllerComponents],
+          userService(new RecordingMail), app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default,
+          settings, tx = PoolTxRunner) with OfflineWikiAccounts
+
+        val page = contentAsString(call(controller.users(Some(contestId)),
+          FakeRequest(GET, s"/admin/users?contestId=$contestId").signedInAs(ac.admin, Some(contestId)).withCSRFToken))
+
+        def note(user: User) = s"Signs in with Wikimedia, as ${user.wikiAccount.get}"
+        page must contain(note(unheld))
+        forall(Seq(verified, linked, unlinked)) { user =>
+          (page must contain(routes.UserController.removeFromContestPage(user.getId, contestId).url)) and (page must not(
+            contain(note(user))))
+        }
+      }
+    }
+
     "refuse at use a link of an account without an email made before Wikimedia sign-in was offered" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer

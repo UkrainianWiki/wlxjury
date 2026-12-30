@@ -1044,8 +1044,17 @@ object User extends CRUDMapper[User] {
     * accepted with an identity leaves both ([[services.AccountTokenService.acceptLinkByProvider]]).
     */
   def unclaimed(account: User)(implicit session: DBSession): Boolean =
-    account.password.isEmpty && account.emailLo.isEmpty && !account.wikiAccountVerified &&
-      !UserIdentityJdbc.everLinked(account.getId)
+    nothingHeld(account) && !UserIdentityJdbc.everLinked(account.getId)
+
+  /** Those of the accounts nobody has ever held ([[unclaimed]]), in one query at most. */
+  def unclaimedOf(accounts: Seq[User])(implicit session: DBSession): Set[Long] = {
+    val ids = accounts.filter(nothingHeld).map(_.getId)
+    ids.toSet -- UserIdentityJdbc.everLinkedOf(ids)
+  }
+
+  /** [[unclaimed]]'s part in the account's own row. */
+  private def nothingHeld(account: User): Boolean =
+    account.password.isEmpty && account.emailLo.isEmpty && !account.wikiAccountVerified
 
   /** Whether someone who proved neither the account's email nor its wiki account may hold it (L2): root isn't
     * given to it. By a password with the email unverified, or by an identity with neither verified (a shared link

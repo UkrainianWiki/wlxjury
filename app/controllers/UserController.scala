@@ -109,11 +109,15 @@ class UserController @Inject() (cc: ControllerComponents,
             val seriesAdmins = grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
             // only where the admin has another contest to add people from (root: any)
             val addFromSources = AddFromContest.hasSources(user, contestId)
+            // whom Wikimedia signs in by the wiki name alone, as a first sign-in's rule has it (IdentityLinker)
+            val signInByWikiName =
+              if (oauthSettings.wikimediaConfigured) User.unclaimedOf(users) else Set.empty[Long]
             (contest, users, (invitations ++ passwordLinks).sortBy(-_.id), accounts, shareable, passwordShareable,
-              seriesAdmins, addFromSources)
+              seriesAdmins, addFromSources, signInByWikiName)
           }
         }.fold(Redirect(routes.LoginController.index)) { // TODO message
-          case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources) =>
+          case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources,
+                signInByWikiName) =>
             Ok(
               views.html.users(user,
                 wikiAccountInfo(users),
@@ -123,7 +127,7 @@ class UserController @Inject() (cc: ControllerComponents,
                 accounts = accounts,
                 shareable = shareable,
                 passwordShareable = passwordShareable,
-                wikimediaSignIn = oauthSettings.wikimediaConfigured,
+                signInByWikiName = signInByWikiName,
                 commonsLinks = commonsLinks,
                 seriesAdmins = seriesAdmins,
                 addFromSources = addFromSources))
