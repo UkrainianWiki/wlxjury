@@ -309,6 +309,14 @@ object SerialGroupSpec {
         "is and its stop the shared pool, its binding the app's alone; its contest, round, accounts (Unique emails) " +
         "and files (Unique page ids) are its own"
     ),
+    // scheduler-own-jobs (2026-12-30): a scheduler that claims only its example's contests' jobs
+    "services.jobs.JobSchedulerSpec" -> (
+      Set(Facility.Scheduler.label, Facility.Threads.label),
+      "its started and polled schedulers claim only the jobs of the example's own contests (claimContests: the " +
+        "poll's claimable reads contest_id IN those, the ids the database assigned), of kinds only its handlers " +
+        "have; their heartbeats, handbacks and claims are by those jobs' ids, and its dedupe keys name the " +
+        "example's contest. Its latch holds a fetch of its own handler, no database"
+    ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),
       "its DDL and root connections are on two databases of its own (v86_*) on the fork's server, which no other spec " +
@@ -457,7 +465,8 @@ object SerialGroupSpec {
     val OwnServer = anyOf("a container or a database of its own", "org/testcontainers", "org/flywaydb")
 
     /** A job scheduler started (its threads poll the whole `job` table), or polled by hand. One made and not started
-      * only queues: the tests' apps run their jobs inline, on the caller's thread.
+      * only queues: the tests' apps run their jobs inline, on the caller's thread. One given its example's contests
+      * (`claimContests`) polls only their jobs: its spec is [[Beside]] the group with it (`JobSchedulerSpec`).
       */
     val Scheduler = refs("a job scheduler's poll of every job") {
       case Call("services/jobs/JobScheduler", "start" | "poll", _) => true
