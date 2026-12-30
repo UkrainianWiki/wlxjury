@@ -128,7 +128,7 @@ object GatlingTestFixture {
         // region counts: the contest files page's cache, and the round galleries' counts
         "regions.countCache" -> GatlingConfig.regionCountCache
       ) ++ GatlingConfig.regionCounts.map("gallery.regionCounts" -> _) ++ timingConfig ++ csrfConfig ++ imagesConfig ++
-        cspConfig ++ filtersConfig)
+        cspConfig ++ filtersConfig ++ providerConfig(port))
       .overrides(categoryStub.map(GuiceableModule.fromPlayBinding).toSeq: _*)
       .build()
     localApplication = Some(app)
@@ -187,6 +187,22 @@ object GatlingTestFixture {
     println(s"[pool] at start: $started; for the run (gatling.pool=${GatlingConfig.pool}): " +
       ConnectionPool.get().dataSource.getClass.getName)
   }
+
+  /** With -Dui.provider=on (the browser tests' server only, [[UiShotsServer]]; not the guides' screenshots, which show
+    * the pages without a provider): Google sign-in, offered on `127.0.0.1` only, so that the pages of the base URL's
+    * `localhost` stay without it. Nothing reaches Google: the client is invented and the issuer an address nobody
+    * listens on, so a page shows its buttons and following one fails.
+    */
+  private def providerConfig(port: Int): Map[String, Any] =
+    if (!sys.props.get("ui.provider").contains("on") || docsPhotos.isDefined) Map.empty
+    else
+      Map(
+        "oauth.scheme" -> "http",
+        "oauth.google.issuer" -> "http://127.0.0.1:9",
+        "oauth.google.clientId" -> "browser-tests",
+        "oauth.google.clientSecret" -> "browser-tests",
+        "oauth.google.hosts" -> Seq(s"127.0.0.1:$port")
+      )
 
   /** The CSRF filter skips POSTs too, as the simulations send none of its tokens; with
     * -Dui.csrf=on (the browser tests, browser-test/fixture-server.mjs) it checks them as in

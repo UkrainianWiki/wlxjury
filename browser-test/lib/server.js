@@ -142,6 +142,11 @@ export function fixtureFor(browserName) {
     // this engine's juror whose only round is stopped, in a contest of its own (sign-in.spec.js);
     // none in the guides' screenshot mode
     closedRoundJuror: (s.closedRoundJurors || [])[i] || null,
+    // this engine's contest whose passwords passwords.spec.js switches off and on again, its people's sign-ins and the
+    // path of an unused invitation into it; the provider it needs is offered on providerUrl's host only. None in the
+    // guides' screenshot mode
+    passwordContest: (s.passwordContests || [])[i] || null,
+    providerUrl: s.baseUrl.replace('//localhost:', '//127.0.0.1:'),
     // a running round of one juror per file whose one juror has unrated files, in a contest of its
     // own (organizer.spec.js: no "Reassign files…"); null in the guides' screenshot mode
     aloneRound: s.aloneRound || null,

@@ -27,7 +27,8 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
   private val OwnOff = "Passwords are switched off in your contests. You sign in with a linked account."
   private val Explain = "To change your email address or set a password, first confirm that it is you:"
   private val ExplainEmail = "To change your email address, first confirm that it is you:"
-  private val LinkFirst = "Link a Google or Wikimedia account below first, then confirm that it is you."
+  private val LinkFirst =
+    "Link a Google or Wikimedia account under “Linked accounts” first, then confirm that it is you."
   private val NonceSession = OAuthController.LinkNonceKey -> "profile-nonce"
 
   private def seconds: Long = SessionLifetime.nowSeconds()

@@ -32,9 +32,9 @@
                 <p id="sign-in-left-out">@Messages("contest.sign.in.left.out.none")</p>
             } else {
                 <p class="mb-1" id="sign-in-left-out">@Messages("contest.sign.in.left.out", leftOut.size)</p>
-                <ul id="sign-in-left-out-list" aria-labelledby="sign-in-left-out">
+                <ul id="sign-in-left-out-list" class="ps-4" aria-labelledby="sign-in-left-out">
                 @for(l <- leftOut) {
-                    <li><a href="@routes.UserController.editUser(l.user.getId, Some(contestId))">@controllers.UserController.shownName(l.user)</a>@if(l.user.id == user.id) { <span class="badge text-bg-secondary sign-in-you">@Messages("contest.sign.in.you")</span>} <span class="text-body-secondary">— @Messages(if (l.hasPassword) "contest.sign.in.only.password" else "contest.sign.in.never")</span></li>
+                    <li><a class="text-decoration-underline" href="@routes.UserController.editUser(l.user.getId, Some(contestId))">@controllers.UserController.shownName(l.user)</a>@if(l.user.id == user.id) { <span class="badge text-bg-secondary sign-in-you">@Messages("contest.sign.in.you")</span>} <span class="text-body-secondary">— @Messages(if (l.hasPassword) "contest.sign.in.only.password" else "contest.sign.in.never")</span></li>
                 }
                 </ul>
                 <p id="sign-in-left-out-help">@Messages("contest.sign.in.left.out.help")</p>
