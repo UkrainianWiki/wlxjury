@@ -12,7 +12,7 @@ import scalikejdbc._
 import services.AccountTokenService
 import services.oauth.{ExternalProfile, OAuthProviders, OAuthSettings}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AppDbSpec, LogCapture, RecordingMail, TestData, Unique}
+import testkit.{LogCapture, RecordingMail, ScopedAppDbSpec, SequentialExamples, TestData, Unique}
 
 import scala.concurrent.Future
 
@@ -20,7 +20,11 @@ import scala.concurrent.Future
   * `accept`): from the link's own page only, the link that page showed, for the link's account whoever is signed in
   * in this browser. What the acceptance itself proves and refuses is `services.AcceptLinkByProviderSpec`'s.
   */
-class OAuthAcceptSpec extends AppDbSpec with FakeOAuth {
+class OAuthAcceptSpec extends ScopedAppDbSpec with FakeOAuth with SequentialExamples {
+  sequential
+
+  override protected def sequentialReason: String =
+    "its examples share the fake providers and the tag of their names, each set before its sign-in"
 
   /** An account without a password and an invitation mailed to it, into the contest if one is given. */
   private def invited(contest: Option[ContestJury] = None, wikiAccount: Option[String] = None): (User, String) = {
@@ -38,12 +42,12 @@ class OAuthAcceptSpec extends AppDbSpec with FakeOAuth {
   private def start(page: Session, nonce: Option[String] = Some("n1"), provider: String = "google",
       site: Option[String] = None, host: String = Host)(implicit app: Application): Future[Result] = {
     val request = get(routes.OAuthController.accept(provider, nonce).url, host = host, session = page)
-    controller.accept(provider, nonce)(site.fold(request)(v => request.withHeaders("Sec-Fetch-Site" -> v)))
+    call(controller.accept(provider, nonce), site.fold(request)(v => request.withHeaders("Sec-Fetch-Site" -> v)))
   }
 
   private def back(flow: Session, query: Map[String, String] => String = good, provider: String = "google")(
       implicit app: Application): Future[Result] =
-    controller.callback(provider)(get(s"/oauth/$provider/callback?${query(flow.data)}", session = flow))
+    call(controller.callback(provider), get(s"/oauth/$provider/callback?${query(flow.data)}", session = flow))
 
   /** The link's page, the start and the callback. */
   private def accept(token: String, provider: String = "google", from: Session = Session())(
@@ -262,7 +266,7 @@ class OAuthAcceptSpec extends AppDbSpec with FakeOAuth {
       val (_, token) = invited()
       google.profile = googleProfile(subj("g-1"), Unique.email("personal", "gmail.com"))
       val accepting = sessionOf(start(pageOf(token)))
-      val signingIn = sessionOf(controller.login("google")(get("/oauth/google/login", session = accepting)))
+      val signingIn = sessionOf(call(controller.login("google"), get("/oauth/google/login", session = accepting)))
 
       // the link's callback, then the sign-in's
       refused(back(signingIn, _ => good(accepting.data)), "oauth.failed")
@@ -311,9 +315,9 @@ class OAuthAcceptSpec extends AppDbSpec with FakeOAuth {
           verifiedRoot().id, shared = true)
         google.profile = googleProfile(subj("g-1"), Unique.email("personal", "gmail.com"))
         def acceptOn(c: OAuthController): Future[Result] = {
-          val flow = sessionOf(c.accept("google", Some("n1"))(
+          val flow = sessionOf(call(c.accept("google", Some("n1")),
             get(routes.OAuthController.accept("google", Some("n1")).url, session = pageOf(token))))
-          c.callback("google")(get(s"/oauth/google/callback?${good(flow.data)}", session = flow))
+          call(c.callback("google"), get(s"/oauth/google/callback?${good(flow.data)}", session = flow))
         }
 
         val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(user.getId)))(await(acceptOn(controller)))
