@@ -315,9 +315,9 @@ class OAuthAcceptSpec extends ScopedAppDbSpec with FakeOAuth with SequentialExam
           verifiedRoot().id, shared = true)
         google.profile = googleProfile(subj("g-1"), Unique.email("personal", "gmail.com"))
         def acceptOn(c: OAuthController): Future[Result] = {
-          val flow = sessionOf(c.accept("google", Some("n1"))(
+          val flow = sessionOf(call(c.accept("google", Some("n1")),
             get(routes.OAuthController.accept("google", Some("n1")).url, session = pageOf(token))))
-          c.callback("google")(get(s"/oauth/google/callback?${good(flow.data)}", session = flow))
+          call(c.callback("google"), get(s"/oauth/google/callback?${good(flow.data)}", session = flow))
         }
 
         val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(user.getId)))(await(acceptOn(controller)))
