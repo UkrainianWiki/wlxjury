@@ -2,10 +2,12 @@ package views
 
 import org.jsoup.Jsoup
 import org.specs2.mutable.Specification
+import testkit.ExamplesAtOnce
 import views.AccessibleText.{glyphs, shown, spoken}
 
 /** [[AccessibleText]]: what it reads of markup as a screen reader and the eye get it. No app. */
-class AccessibleTextSpec extends Specification {
+class AccessibleTextSpec extends Specification with ExamplesAtOnce {
+  override protected def parallelReason: String = "pure: each example parses its own markup, no shared state"
 
   private def body(html: String) = Jsoup.parse(s"<body>$html</body>").body
 
