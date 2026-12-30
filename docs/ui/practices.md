@@ -565,8 +565,8 @@ patched (`wlxjury:` comments: escaping of titles and attributes, `.on("load")` f
 failed-thumbnail and deleted-file marks, the theme lookup); `jquery.hotkeys.js` and `jquery.raty.js`
 are vendored too. A change to a vendored file is marked `wlxjury:` with its reason, and comes
 with a test in `unitegallery-patches.test.js` that fails when the change is reverted. That file
-runs the gallery in jsdom on tiles built as the templates build them; `unitegallery-alt.test.js`
-also tests the thumbnail's alt. Every patch (Unite Gallery 1.7.28, marked and formerly unmarked),
+runs the gallery in jsdom on tiles built as the templates build them, and reads what the gallery
+renders and its defaults, never the vendored file's text (testing §4.1a). Every patch (Unite Gallery 1.7.28, marked and formerly unmarked),
 its commits and its test are listed in [docs/vendor/unitegallery.md](../vendor/unitegallery.md).
 The files stay outside Jest coverage (testing §9.1). **Decision (user, 2026-11-04):** our own
 tiles will replace the gallery later, planned with a UI developer with the other frontend
