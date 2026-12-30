@@ -5,7 +5,7 @@ import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.RoleAllowlistMigration
 import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{User, UserContestJdbc}
+import db.scalikejdbc.{PasswordUse, User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -43,7 +43,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
 
   private def messages = MessagesImpl(Lang("en"), Helpers.stubMessagesApi())
 
@@ -502,7 +502,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
             throw new IllegalArgumentException("something else")
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         implicit val mat: Materializer = app.materializer
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")

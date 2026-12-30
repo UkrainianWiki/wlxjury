@@ -1,19 +1,23 @@
 package controllers
 package site
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
+import modules.SignInExecutionContext
+import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.Configuration
-import play.api.mvc.SessionCookieBaker
+import play.api.mvc.{ControllerComponents, Result, SessionCookieBaker}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
 import services.UserService
 import testkit.CleanTablesEachExample
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, SerialGroup}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, SerialGroup, TestData}
 
 import java.util.concurrent.{Callable, Executors}
+import scala.concurrent.Future
 
 /** P20: the first account of an empty installation is created on /setup with the configured
   * setup token, never by a public form; once an account exists, or without a token, there is
@@ -72,11 +76,32 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
         val root = User.findByEmail("root@example.com").head
         root.isRoot must beTrue
         root.emailVerified must beTrue
-        User.login("root@example.com", "root-password").flatMap(_.id) === root.id
+        User.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) === root.id
 
         status(route(app, FakeRequest(GET, "/setup")).get) === NOT_FOUND
         status(post(form(email = "second@example.com"): _*)) === NOT_FOUND
         User.count() === 1L
+      }
+    }
+
+    "refuse to make a root who couldn't sign in while the installation's passwords are switched off" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val off = new LoginController(userServiceWith(new RecordingMail, app.configuration),
+          app.injector.instanceOf[ControllerComponents], app.injector.instanceOf[SignInExecutionContext],
+          passwords = PasswordUse.Off, tx = PoolTxRunner)
+        def refused(result: Future[Result]) =
+          (status(result) === CONFLICT) and (contentAsString(result) must contain(
+            "Switch passwords on (wlxjury.auth.passwords) to set up the first account."))
+
+        refused(call(off.setupView(), FakeRequest(GET, "/setup").withCSRFToken))
+        refused(call(off.setup(),
+          FakeRequest(POST, "/setup").withFormUrlEncodedBody(form(): _*).withCSRFToken))
+        User.count() === 0L
+
+        // once an account exists there is no such page, as with passwords on
+        TestData.createRoot()
+        status(call(off.setupView(), FakeRequest(GET, "/setup").withCSRFToken)) === NOT_FOUND
       }
     }
 
@@ -88,7 +113,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
 
         status(post(form(email = "\u00a0Root@Example.com\t\u00a0"): _*)) === SEE_OTHER
         User.findByEmail("root@example.com").map(_.isRoot) === Seq(true)
-        User.login("root@example.com", "root-password").flatMap(_.id) must beSome
+        User.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) must beSome
       }
     }
 

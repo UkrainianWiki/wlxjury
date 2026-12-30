@@ -1,7 +1,7 @@
 package controllers
 
 import db.scalikejdbc.AccountToken
-import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, TxRunner, User}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, TxRunner, User}
 import modules.SignInExecutionContext
 import org.intracer.wmua.LoginText
 import play.api.Logger
@@ -36,6 +36,7 @@ class LoginController @Inject() (
     signIn: SignInExecutionContext,
     val themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
+    passwords: PasswordUse,
     val tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
@@ -60,11 +61,11 @@ class LoginController @Inject() (
     linkPage(NotFound(views.html.accountLinkInvalid()))
 
   /** The sign-in page, with the Google and Wikimedia buttons this host offers
-    * ([[OAuthSettings.providersFor]]).
+    * ([[OAuthSettings.providersFor]]), and the form unless the installation's passwords are switched off.
     */
   private def loginPage(form: Form[(String, String)], returnTo: Option[String], noAccounts: Boolean = false)(implicit
       request: RequestHeader): Html =
-    views.html.index(form, returnTo, noAccounts, oauthSettings.providersFor(request.host))
+    views.html.index(form, returnTo, noAccounts, oauthSettings.providersFor(request.host), passwords.installation)
 
   def login(returnTo: Option[String] = None): Action[AnyContent] = Action { implicit request =>
     val safeReturnTo = Secured.safeLocalPath(returnTo)
@@ -115,7 +116,7 @@ class LoginController @Inject() (
       { case (login, password) =>
         try {
           User
-            .login(login, password, deadline)
+            .login(login, password, passwords, deadline)
             .map(user => signedIn(user, implicit s => sessionLogin(user, login), returnTo, keepSignedIn))
             .getOrElse(
               noStore(BadRequest(loginPage(bound.withGlobalError("invalid.user.or.password"), returnTo)))
@@ -259,13 +260,19 @@ class LoginController @Inject() (
   }
 
   /** The setup page of an empty installation (P20): only while no account exists and a setup
-    * token is configured; otherwise there is no such page.
+    * token is configured; otherwise there is no such page. While the installation's passwords are
+    * switched off it is refused: the root it makes could not sign in.
     */
   def setupView(): Action[AnyContent] = Action { implicit request =>
     if (admin.setupToken.isEmpty || User.count() > 0)
       NotFound(views.html.errorPage(None, "error.title", "error.not.found"))
+    else if (!passwords.installation) setupRefused
     else noStore(Ok(views.html.setup(setupForm)))
   }
+
+  /** 409: there is a setup page, once passwords are switched on. */
+  private def setupRefused(implicit request: RequestHeader): Result =
+    noStore(Conflict(views.html.errorPage(None, "error.title", "setup.passwords.off")))
 
   /** Creates the first account, root, with the setup token (compared in constant time) and the
     * email and password given; signs in. Of two concurrent submits, one creates it
@@ -279,9 +286,10 @@ class LoginController @Inject() (
   private[controllers] def setupResult(deadline: Long)(implicit request: Request[AnyContent]): Result = {
     def notFound = NotFound(views.html.errorPage(None, "error.title", "error.not.found"))
     admin.setupToken match {
-      case None                        => notFound
-      case Some(_) if User.count() > 0 => notFound
-      case Some(expected)              =>
+      case None                               => notFound
+      case Some(_) if User.count() > 0        => notFound
+      case Some(_) if !passwords.installation => setupRefused
+      case Some(expected)                     =>
         val bound = setupForm.bindFromRequest()
         bound.fold(
           formWithErrors => noStore(BadRequest(views.html.setup(formWithErrors))),

@@ -845,6 +845,8 @@ error.api.token.limit = Vous avez déjà {0} jetons utilisables, le maximum. Ré
 # comptes : invitations, liens de mot de passe, changements d'adresse, installation (lot de sécurité S2)
 not.a.member.invitation = Pas encore de compte ? Les comptes sont créés par les administrateurs du concours, qui vous envoient une invitation par courriel.
 signin.password.link.hint = Mot de passe oublié, ou pas de connexion depuis longtemps ? Les anciens mots de passe expirent : demandez à l’administrateur de votre concours un lien pour en choisir un nouveau.
+signin.other.ways = Vous pouvez aussi vous connecter avec Google ou Wikimedia ci-dessus.
+signin.passwords.off.no.provider = Les mots de passe sont désactivés ici, et cette adresse n''offre aucun autre moyen de se connecter. Demandez la bonne adresse à l''administrateur de votre concours.
 password.retired = mot de passe expiré
 password.retired.hint = L''ancien mot de passe du compte a expiré sans être utilisé : envoyez une invitation pour en choisir un nouveau.
 setup.needed = Cette installation n''a encore aucun compte. L''administrateur crée le premier sur la page d''installation (voir le guide de déploiement).
@@ -884,6 +886,7 @@ setup.explain = Créez le premier compte, l''administrateur (root), avec le jeto
 setup.token = Jeton d''installation
 setup.submit = Créer le compte
 setup.token.invalid = Le jeton d''installation n''est pas correct.
+setup.passwords.off = Activez les mots de passe (wlxjury.auth.passwords) pour créer le premier compte.
 invitation.subject = Invitation au jury {0}
 invitation.body = Bonjour,\n\n{1} vous invite au jury de {0}.\nSuivez ce lien dans les {3} jours pour choisir votre mot de passe et vous connecter :\n{2}\n\nVotre adresse courriel est votre identifiant.
 invitation.subject.tool = Invitation à WLX Jury

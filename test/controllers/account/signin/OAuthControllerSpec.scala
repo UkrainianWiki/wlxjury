@@ -3,7 +3,7 @@ package account.signin
 
 import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{LockWaits, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{LockWaits, PasswordUse, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import modules.SignInExecutionContext
 import org.intracer.wmua.ContestJury
@@ -37,11 +37,13 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
 
   private def loginPageController(implicit app: Application) =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
+      tx = PoolTxRunner)
 
   private def profileController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
-      app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
+      tx = PoolTxRunner)
 
   /** Another transaction that holds an account's `users` row for update (a chooser's link, say:
     * `IdentityLinker.linkChosen`), from [[hold]] until [[release]].
@@ -834,7 +836,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
           }
         }
         val resetting = new UserController(app.injector.instanceOf[ControllerComponents], users,
-          app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
+          tx = PoolTxRunner)
         val (waited, identitiesFree, done) = againstHeldRow(alice.getId, holder)(
           call(resetting.resetPassword(alice.getId),
             FakeRequest(POST, s"/users/${alice.getId}/password").withSession(signedInAs(root).data.toSeq: _*)

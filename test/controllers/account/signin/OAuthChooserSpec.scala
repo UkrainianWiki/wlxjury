@@ -2,7 +2,7 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{User, UserContestJdbc, UserIdentityJdbc}
+import db.scalikejdbc.{PasswordUse, User, UserContestJdbc, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
@@ -49,7 +49,8 @@ class OAuthChooserSpec extends ScopedAppDbSpec with Results with AccountTestSupp
 
   private def chooser(mail: RecordingMail)(implicit app: Application) =
     new OAuthChooserController(app.injector.instanceOf[BlockingExecutionContext],
-      app.injector.instanceOf[ControllerComponents], ThemeCookies.default, userService(mail), PoolTxRunner)
+      app.injector.instanceOf[ControllerComponents], ThemeCookies.default, userService(mail), PasswordUse.On,
+      PoolTxRunner)
 
   private def get(path: String, session: Session = Session()) =
     FakeRequest(GET, path).withHeaders(HOST -> Host).withSession(session.data.toSeq: _*)

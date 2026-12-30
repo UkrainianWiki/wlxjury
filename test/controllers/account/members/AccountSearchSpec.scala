@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{
   AccountChangeJdbc,
@@ -532,7 +533,7 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
               UserService.SearchNotice.NotNeeded)
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], retiring,
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val r = call(controller.addExistingAccount(Some(contestId)),
           FakeRequest(POST, s"/admin/users/add-existing?contestId=$contestId").withSession(
             sessionFor(admin, Some(contestId)): _*)
@@ -715,7 +716,8 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         def dismissWith(secure: Boolean) = call(
           new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
             app.injector.instanceOf[BlockingExecutionContext],
-            new ThemeCookies(SessionConfiguration(secure = secure)), tx = PoolTxRunner).dismissNotices(),
+            new ThemeCookies(SessionConfiguration(secure = secure)), passwords = PasswordUse.On,
+            tx = PoolTxRunner).dismissNotices(),
           FakeRequest(POST, "/users/notices/dismiss").withSession(flagged: _*).withCSRFToken)
         for (secure <- Seq(true, false))
           cookies(dismissWith(secure)).get(AccountNotices.CookieName).map(_.secure) must beSome(secure)

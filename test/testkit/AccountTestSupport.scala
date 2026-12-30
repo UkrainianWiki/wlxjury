@@ -2,6 +2,7 @@ package testkit
 
 import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import controllers.{LoginController, UserController}
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import modules.{BlockingExecutionContext, SignInExecutionContext}
@@ -65,11 +66,12 @@ trait AccountTestSupport {
     */
   def userController(mail: RecordingMail)(implicit app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner) with OfflineWikiAccounts
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+      with OfflineWikiAccounts
 
   def loginController(mail: RecordingMail)(implicit app: Application) =
     new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
 
   /** A valid hash of `password`, made once per JVM ([[TestPasswords]]): not for a spec of hashing itself. */
   def hash(password: String): String = TestPasswords.hash(password)

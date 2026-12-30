@@ -2,6 +2,7 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.LegacyPasswordRetirementJdbc
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import org.specs2.mock.Mockito
@@ -106,7 +107,7 @@ class PasswordStorageSpec extends ScopedAppDbSpec with Mockito with PasswordStor
         stored(invitee.getId) must beNone
 
         status(acceptLink(invitee, "a" * 72)) === SEE_OTHER
-        User.login(invitee.email, "a" * 72) must beSome
+        User.login(invitee.email, "a" * 72, PasswordUse.On) must beSome
       }
     }
 
@@ -126,7 +127,7 @@ class PasswordStorageSpec extends ScopedAppDbSpec with Mockito with PasswordStor
         stored(user.getId) === before
 
         status(saveProfile(user, "я" * 36)) === SEE_OTHER
-        User.login(user.email, "я" * 36).flatMap(_.id) === user.id
+        User.login(user.email, "я" * 36, PasswordUse.On).flatMap(_.id) === user.id
       }
     }
 

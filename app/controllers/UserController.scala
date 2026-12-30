@@ -6,6 +6,7 @@ import db.scalikejdbc.{
   AccountTokenJdbc,
   ApiTokenJdbc,
   ContestJuryJdbc,
+  PasswordUse,
   SeriesAdminJdbc,
   TxRunner,
   User,
@@ -63,6 +64,7 @@ class UserController @Inject() (cc: ControllerComponents,
     themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
     commonsLinks: CommonsLinks = CommonsLinks.default,
+    passwords: PasswordUse,
     tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
@@ -817,8 +819,9 @@ class UserController @Inject() (cc: ControllerComponents,
       .filter(r => UserController.seriesRoleWriteAllowed(user, editedUser, r))
     val emailTaken = !own && emailChanged && formUser.email.trim.nonEmpty &&
       User.countByEmail(userId, LoginText.email(formUser.email)) > 0
-    // one's own current password's hash, a legacy one past its grace period none (P8)
-    val currentHash = if (own) User.usableHash(user) else None
+    // one's own current password's hash: none for a legacy one past its grace period (P8), nor where the account
+    // may use no password
+    val currentHash = if (own) User.usableHash(user, passwords) else None
     UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole,
       editedUser.contestId.flatMap(ContestJuryJdbc.findById), canEditAccount(user, editedUser), emailTaken,
       currentHash, rootUnproven = rootChange.contains(true) && User.rootUnproven(editedUser))

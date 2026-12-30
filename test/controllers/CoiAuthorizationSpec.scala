@@ -427,7 +427,7 @@ class CoiAuthorizationSpec extends ScopedAppDbSpec with Mockito {
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mail, app.configuration, tx = PoolTxRunner),
           app.injector.instanceOf[BlockingExecutionContext],
-          tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner)
 
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
@@ -452,7 +452,7 @@ class CoiAuthorizationSpec extends ScopedAppDbSpec with Mockito {
         val someone = Unique.wikiName("Someone")
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contestId.toString)

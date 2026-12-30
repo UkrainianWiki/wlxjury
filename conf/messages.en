@@ -859,6 +859,8 @@ error.api.token.limit = You have {0} usable tokens already, the most allowed. Re
 # accounts: invitations, password links, email changes, setup (security batch S2)
 not.a.member.invitation = No account yet? Accounts are created by contest admins, who send you an invitation by email.
 signin.password.link.hint = Forgot your password, or haven''t signed in for a long time? Old passwords expire: ask your contest admin for a link to set a new one.
+signin.other.ways = You can also sign in with Google or Wikimedia above.
+signin.passwords.off.no.provider = Passwords are switched off here, and this address offers no other way to sign in. Ask your contest admin for the right address.
 password.retired = password expired
 password.retired.hint = The account''s old password expired unused: send an invitation to set a new one.
 setup.needed = This installation has no accounts yet. The administrator creates the first one on the setup page (see the deployment guide).
@@ -898,6 +900,7 @@ setup.explain = Create the first account, the administrator (root), with the set
 setup.token = Setup token
 setup.submit = Create the account
 setup.token.invalid = The setup token is not correct.
+setup.passwords.off = Switch passwords on (wlxjury.auth.passwords) to set up the first account.
 invitation.subject = Invitation to the {0} jury
 invitation.body = Hello,\n\n{1} invites you to the jury of {0}.\nFollow this link within {3} days to set your password and sign in:\n{2}\n\nYour email address is your login.
 invitation.subject.tool = Invitation to WLX Jury

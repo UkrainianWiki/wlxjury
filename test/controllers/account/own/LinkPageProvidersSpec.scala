@@ -2,7 +2,7 @@ package controllers
 package account.own
 
 import controllers.account.signin.FakeOAuth
-import db.scalikejdbc.{AccountTokenJdbc, PoolTxRunner, User, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, PoolTxRunner, User, UserIdentityJdbc}
 import modules.SignInExecutionContext
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
@@ -38,7 +38,8 @@ class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth with Sequenti
 
   private def loginWith(offered: OAuthSettings)(implicit app: Application): LoginController =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, offered, tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, offered, passwords = PasswordUse.On,
+      tx = PoolTxRunner)
 
   /** An account and a mailed link of it, an invitation into the contest if one is given. */
   private def withLink(contest: Option[ContestJury] = None, password: Option[String] = None): (User, String) = {

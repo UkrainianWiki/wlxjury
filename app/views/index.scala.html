@@ -1,6 +1,6 @@
-@(loginForm: Form[(String, String)], returnTo: Option[String] = None, noAccounts: Boolean = false, providers: Seq[String] = Nil)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(loginForm: Form[(String, String)], returnTo: Option[String] = None, noAccounts: Boolean = false, providers: Seq[String] = Nil, passwords: Boolean = true)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 
-@login(loginForm, returnTo, noAccounts, providers)
+@login(loginForm, returnTo, noAccounts, providers, passwords)
 
 

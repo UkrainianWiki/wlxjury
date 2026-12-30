@@ -1,4 +1,4 @@
-@(loginForm: Form[(String, String)], returnTo: Option[String] = None, noAccounts: Boolean = false, providers: Seq[String] = Nil)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(loginForm: Form[(String, String)], returnTo: Option[String] = None, noAccounts: Boolean = false, providers: Seq[String] = Nil, passwords: Boolean = true)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @mainAdmin("application.title") {
 
@@ -25,25 +25,30 @@
             <a id="oauth-@provider" class="btn btn-lg btn-outline-secondary" href="@routes.OAuthController.login(provider, returnTo)">@Messages(s"oauth.signin.$provider")</a>
         }
         </div>
+        @if(passwords) {
         <p class="text-center text-body-secondary">@Messages("oauth.or")</p>
+        }
     }
 
+    @if(loginForm.hasGlobalErrors) {
+        <div class="alert alert-danger" role="alert">
+        @Messages(loginForm.errors.head.message)
+        </div>
+        @* any refused sign-in, whatever the account (no account enumeration): a password
+           forgotten, or a legacy one retired after its grace period (P8), is set again
+           through a link; one switched off (PasswordUse) is refused in the same words, so the
+           other ways are named to everybody *@
+        @if(loginForm.errors.head.message == "invalid.user.or.password") {
+            <p class="signin-password-link-hint">@Messages("signin.password.link.hint")@if(providers.nonEmpty) { @Messages("signin.other.ways")}</p>
+        }
+    }
+
+    @* no form while the installation's passwords are switched off *@
+    @if(passwords) {
     @bs.form(routes.LoginController.auth()) {
 
         @for(value <- returnTo) {
             <input type="hidden" name="returnTo" value="@value">
-        }
-
-        @if(loginForm.hasGlobalErrors) {
-            <div class="alert alert-danger" role="alert">
-            @Messages(loginForm.errors.head.message)
-            </div>
-            @* any refused sign-in, whatever the account (no account enumeration): a password
-               forgotten, or a legacy one retired after its grace period (P8), is set again
-               through a link *@
-            @if(loginForm.errors.head.message == "invalid.user.or.password") {
-                <p class="signin-password-link-hint">@Messages("signin.password.link.hint")</p>
-            }
         }
 
         @bs.text(loginForm("login"), Symbol("_hiddenLabel") -> Messages("signin.your.login"), Symbol("placeholder") -> Messages("login"), Symbol("class") -> "form-control-lg")
@@ -62,6 +67,11 @@
         <div class="d-grid mb-3">
                 <button id="submit" type="submit" value="submit" class="btn btn-lg btn-primary">@Messages("signin.signin")</button>
         </div>
+    }
+    } else {
+        @if(providers.isEmpty) {
+        <p class="alert alert-info" role="status">@Messages("signin.passwords.off.no.provider")</p>
+        }
     }
 
     @* no sign-up: accounts come from an organizer's invitation; an empty installation is set up

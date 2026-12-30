@@ -433,14 +433,16 @@ object User extends CRUDMapper[User] {
   /** The user with the login (an email, else a wiki account) and password, if they match
     * ([[PasswordHasher.check]]). A legacy SHA-1 hash, or a bcrypt hash of a lower cost, is
     * replaced by a new bcrypt hash on success, unless the password was changed meanwhile. A
-    * legacy hash never matches after its grace period (P8, [[legacyGraceOver]]).
+    * legacy hash never matches after its grace period (P8, [[legacyGraceOver]]), nor does any
+    * where the account may use no password (`passwords`): refused as a wrong one, checked all the same.
     * Throws [[PasswordHasher.Busy]] if no turn to check comes before `deadline`.
     */
-  def login(username: String, password: String, deadline: Long = PasswordHasher.default.deadline()): Option[User] = {
+  def login(username: String, password: String, passwords: PasswordUse,
+      deadline: Long = PasswordHasher.default.deadline()): Option[User] = {
     // the account and its usable hash in one read, before the check (slow by design: outside the read)
     val (user, hash) = PoolTxRunner.read { implicit s =>
       val user = byUserName(username, underscoresAsSpaces = true)
-      (user, user.flatMap(usableHash(_)))
+      (user, user.flatMap(usableHash(_, passwords)))
     }
     PasswordHasher.default.check(hash, password, deadline) match {
       case PasswordHasher.Accepted(rehash) =>
@@ -451,10 +453,12 @@ object User extends CRUDMapper[User] {
 
   /** The account's stored hash to check a password against (a sign-in, the current password of
     * one's own change): none after the grace period if it is a legacy one (P8), whether or not
-    * the retirement has replaced it yet.
+    * the retirement has replaced it yet; none either where the account may use no password
+    * ([[PasswordUse.allowed]]).
     */
-  def usableHash(user: User)(implicit session: DBSession): Option[String] =
+  def usableHash(user: User, passwords: PasswordUse)(implicit session: DBSession): Option[String] =
     user.password.filterNot(h => PasswordHasher.isLegacy(h) && legacyGraceOver())
+      .filter(_ => user.id.exists(passwords.allowed(_)))
 
   /** Whether legacy hashes no longer sign in ([[LegacyPasswordRetirementJdbc.over]]): read at
     * each legacy sign-in (rare: each one replaces its hash). Never without the grace period's

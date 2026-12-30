@@ -2,7 +2,7 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, SeriesJdbc, User, UserContestJdbc}
 import modules.{BlockingExecutionContext, StyleCookieFilter}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -535,7 +535,7 @@ class StyleSpec extends ScopedAppDbSpec with Mockito {
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> w.wlm.toString)

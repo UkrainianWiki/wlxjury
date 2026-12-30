@@ -2,6 +2,7 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.AccountTokenJdbc
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import modules.{BlockingExecutionContext, LegacyPasswordRetirement, SignInExecutionContext}
@@ -34,11 +35,11 @@ trait PasswordStorageRequests { this: AppDbSpecBase with Mockito =>
 
   protected def loginController(implicit app: Application) =
     new LoginController(userService, app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
 
   protected def userController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
 
   protected def signIn(login: String, password: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer

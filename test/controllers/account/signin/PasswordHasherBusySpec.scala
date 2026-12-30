@@ -2,7 +2,7 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.User
-import db.scalikejdbc.{AccountTokenJdbc, PoolTxRunner, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, PoolTxRunner, UserIdentity, UserIdentityJdbc}
 import modules.SignInExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
@@ -40,6 +40,20 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
           signedIn(result) must beFalse
         }
         signedIn(signIn(user.email, "strong")) must beTrue
+      }
+    }
+
+    "wait for a turn as well where the account may use no password: refused as a wrong one, at its cost" in {
+      testDbApp { implicit app =>
+        val contestId = newContest().getId
+        val juror = TestData.createAccount(User("Juror", Unique.email("juror"),
+          password = Some(PasswordHasher.default.hash("strong"))))
+        TestData.addMembership(juror.getId, contestId, "jury")
+        ContestJuryJdbc.setPasswordsOn(contestId, on = false)
+        withEveryTurnTaken {
+          User.login(juror.email, "strong", PasswordUse.On, System.nanoTime() - 1) must throwA[PasswordHasher.Busy]
+        }
+        User.login(juror.email, "strong", PasswordUse.On) must beNone
       }
     }
   }
@@ -93,7 +107,7 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
             "oauth.google.clientId" -> "google-client",
             "oauth.google.clientSecret" -> "google-secret",
             "oauth.google.hosts" -> Seq(host)))),
-          tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner)
         val invitee = TestData.createAccount(User("Late", Unique.email("late")))
         val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email)
         val request = FakeRequest(POST, "/invitation").withHeaders(HOST -> host).withFormUrlEncodedBody(
