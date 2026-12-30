@@ -13,7 +13,13 @@ const dir = path.join(__dirname, "../public/javascripts");
 const ugSrc = fs.readFileSync(path.join(dir, "unitegallery.js"), "utf8");
 const themeSrc = fs.readFileSync(path.join(dir, "ug-theme-tiles.js"), "utf8");
 
-/** Natural sizes by src: an <img> whose src is here loads, any other fails. */
+/**
+ * Natural sizes by src: an <img> whose src is here loads, any other fails. Only a src set with
+ * setAttribute fires the event: an <img> the gallery inserts as markup (its thumbnails, the
+ * overlay copy, the lightbox's slides) gets no load or error event in jsdom, so its `onerror`
+ * never runs here. The escaping tests' guard is the attributes they assert (no `onerror`, the
+ * whole value in `alt` or `src`), not a handler's side effect.
+ */
 const sizes = {};
 const readyErrors = [];
 
@@ -181,7 +187,6 @@ describe("the thumbnail's alt is the caption's text, in both sinks (setHtmlThumb
         });
         // (the zoom button's glyph, i.bi, is the tile's own)
         expect(t.querySelectorAll("i:not(.bi), a[href*='commons']")).toHaveLength(0);
-        expect(window.pwned).toBeUndefined();
     });
 
     test("htmlToText runs nothing: markup is parsed inert", () => {
@@ -202,12 +207,11 @@ describe("the thumbnail's alt and src (setHtmlThumb): escaped for the quoted att
         expect(img.getAttribute("alt")).toBe(hostile);
         expect(img.getAttribute("onerror")).toBeNull();
         expect(img.getAttribute("y")).toBeNull();
-        expect(window.pwned).toBeUndefined();
     });
 
     test("the caption's markup is text, its entities decoded once", async () => {
-        const caption = "<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>File:A &amp; B &lt;i&gt;c&lt;/i&gt; d&#x27;e.jpg</a>";
-        const [tile] = await gallery([{ alt: caption, src: loaded("/t/b.jpg") }]);
+        const written = "<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>File:A &amp; B &lt;i&gt;c&lt;/i&gt; d&#x27;e.jpg</a>";
+        const [tile] = await gallery([{ alt: written, src: loaded("/t/b.jpg") }]);
         const img = tile.querySelector("img.ug-thumb-image");
         expect(img.getAttribute("alt")).toBe("File:A & B <i>c</i> d'e.jpg");
         // (the zoom button's glyph, i.bi, is the tile's own)
@@ -230,7 +234,6 @@ describe("the thumbnail's alt and src (setHtmlThumb): escaped for the quoted att
         expect(img.getAttribute("alt")).toBe(hostile);
         expect(img.getAttribute("src")).toBe(src);
         expect(img.getAttribute("onerror")).toBeNull();
-        expect(window.pwned).toBeUndefined();
     });
 });
 
@@ -244,14 +247,13 @@ describe("the lightbox's slides (placeImageInsideParent): the large url escaped"
             expect(img.getAttribute("src")).toBe(large);
             expect(img.getAttribute("onerror")).toBeNull();
         });
-        expect(window.pwned).toBeUndefined();
     });
 });
 
 describe("the lightbox's title (upstream, not patched): the template escapes it", () => {
     test("a caption as gallery.scala.html writes it shows as text", async () => {
-        const caption = "<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>&lt;img src=x onerror=window.pwned=1&gt;</a>";
-        await gallery([{ alt: caption, src: loaded("/t/f.jpg") }]);
+        const written = "<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>&lt;img src=x onerror=window.pwned=1&gt;</a>";
+        await gallery([{ alt: written, src: loaded("/t/f.jpg") }]);
         const title = document.querySelector(".ug-lightbox .ug-textpanel-title");
         expect(title.textContent).toBe("<img src=x onerror=window.pwned=1>");
         expect(title.querySelectorAll("img")).toHaveLength(0);
