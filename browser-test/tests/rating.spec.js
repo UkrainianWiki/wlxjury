@@ -12,7 +12,7 @@
 // contest's pages (testing practices §10.4). Its files are found and given out by background jobs: a page is reloaded
 // until its state says they are done.
 import { test, expect } from '../lib/fixtures.js';
-import { chooseJurors, clickOnTile, galleryPath, signIn } from '../lib/actions.js';
+import { chooseJurors, clickOnTile, galleryPath, openCollapse, signIn } from '../lib/actions.js';
 
 // one monument of the round setup contest (the fixture's files of it, data/wlm-UA-images-2025.csv)
 const MONUMENT = '73-250-0001';
@@ -34,8 +34,8 @@ test.describe('an admin', () => {
       await page.goto(`/admin/rounds/new?contestId=${fixture.roundSetup.contestId}`);
       await page.getByLabel('Round name (optional)').fill(`Rating ${browserName} ${Date.now()}`);
       await page.getByRole('radio', { name: /^All contest files/ }).check();
-      const filters = page.getByRole('button', { name: 'Filters', exact: true });
-      if ((await filters.getAttribute('aria-expanded')) !== 'true') await filters.click();
+      // the Filters panel's opening ended before the form is filled and saved (testing §10.7)
+      await openCollapse(page.getByRole('button', { name: 'Filters', exact: true }));
       await page.locator('#monumentIds').fill(MONUMENT);
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
       await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));

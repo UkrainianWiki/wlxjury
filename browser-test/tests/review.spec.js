@@ -18,7 +18,7 @@
 // the fixture contest's pages (testing practices §10.4). The fill and the distribution are background jobs: the page
 // that shows one running reloads itself as it ends (the distribution's goes on to the round's statistics), and the
 // test waits for that page, opening none meanwhile.
-import { chooseJurors, heldPollsIn, holdJobPolls } from '../lib/actions.js';
+import { chooseJurors, heldPollsIn, holdJobPolls, openCollapse } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
 
 // two monuments of the round setup contest (the fixture's files of them, data/wlm-UA-images-2025.csv), then one of them
@@ -47,11 +47,10 @@ async function postTo(page, path, button) {
   return response.text();
 }
 
-/** The Filters panel opened (a collapsible). */
+/** The Filters panel opened (a collapsible), its opening ended: a click on the form while it grows can miss its target
+  * (testing §10.7). */
 async function openFiltering(page) {
-  const toggle = page.getByRole('button', { name: 'Filters', exact: true });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-  await expect(page.locator('#monumentIds')).toBeVisible();
+  await openCollapse(page.getByRole('button', { name: 'Filters', exact: true }));
 }
 
 /** The new-round form with the name and the monuments: no jurors, no file distribution. */

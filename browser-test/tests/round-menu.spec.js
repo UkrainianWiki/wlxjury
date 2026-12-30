@@ -27,7 +27,7 @@
 // distribution and the preview are background jobs: a page is reloaded until its state says they are done, and a page
 // is read only after them. The organizer's tests read the fixture's contest and write nothing.
 import AxeBuilder from '@axe-core/playwright';
-import { chooseJurors } from '../lib/actions.js';
+import { chooseJurors, openCollapse } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
 
 // one monument of the round setup contest (the fixture's files of it, data/wlm-UA-images-2025.csv)
@@ -43,8 +43,8 @@ async function createRound(page, contestId, name, { monuments, leaveOut } = {}) 
   await page.goto(`/admin/rounds/new?contestId=${contestId}`);
   await page.getByLabel('Round name (optional)').fill(name);
   await page.getByRole('radio', { name: /^All contest files/ }).check();
-  const filters = page.getByRole('button', { name: 'Filters', exact: true });
-  if ((await filters.getAttribute('aria-expanded')) !== 'true') await filters.click();
+  // the Filters panel's opening ended before the form is filled and saved (testing §10.7)
+  await openCollapse(page.getByRole('button', { name: 'Filters', exact: true }));
   if (monuments) await page.locator('#monumentIds').fill(monuments);
   if (leaveOut) {
     // "Leave out files in rounds", a Tom Select over the original select (multi-select.js), as if picked from its list

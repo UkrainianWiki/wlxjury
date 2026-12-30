@@ -13,6 +13,7 @@
 // It writes to the round setup contest (UiShotsServer's roundSetup, as its admin), not the fixture's: one round per
 // engine, named after it, in review and hidden from every juror (as review.spec.js's), its filter one monument so its
 // fill is small; no round job of its own reloads the fixture contest's pages (testing practices §10.4).
+import { openCollapse } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
 
 const MONUMENT = '73-250-0001';
@@ -22,8 +23,8 @@ async function newRound(page, contestId, name) {
   await page.goto(`/admin/rounds/new?contestId=${contestId}`);
   await page.getByLabel('Round name (optional)').fill(name);
   await page.getByRole('radio', { name: /^All contest files/ }).check();
-  const toggle = page.getByRole('button', { name: 'Filters', exact: true });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  // the Filters panel's opening ended before the form is filled and saved (testing §10.7)
+  await openCollapse(page.getByRole('button', { name: 'Filters', exact: true }));
   await page.locator('#monumentIds').fill(MONUMENT);
 }
 

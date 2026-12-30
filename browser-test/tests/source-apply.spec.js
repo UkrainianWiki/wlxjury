@@ -17,7 +17,7 @@
 // the page that shows one running polls it and, when it ends, reloads itself (the distribute's goes on to the round's
 // statistics); the test waits for that page and opens none itself meanwhile.
 import AxeBuilder from '@axe-core/playwright';
-import { chooseJurors, signIn } from '../lib/actions.js';
+import { chooseJurors, openCollapse, signIn } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
 
 // two monuments of the round setup contest (the fixture's files of them, data/wlm-UA-images-2025.csv), then one of them
@@ -51,11 +51,10 @@ async function postAndLand(page, button, postPath) {
   await loaded;
 }
 
-/** The Filters panel opened (a collapsible). */
+/** The Filters panel opened (a collapsible), its opening ended: a click on the form while it grows can miss its target
+  * (testing §10.7). */
 async function openFiltering(page) {
-  const toggle = page.getByRole('button', { name: 'Filters', exact: true });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-  await expect(page.locator('#monumentIds')).toBeVisible();
+  await openCollapse(page.getByRole('button', { name: 'Filters', exact: true }));
 }
 
 /** A round of both monuments named `name`, its files found, distributed to the round setup contest's two jurors, whom no
