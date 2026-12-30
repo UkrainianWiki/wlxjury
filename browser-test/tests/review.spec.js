@@ -12,16 +12,16 @@
 // The Rounds page's filter is kept through the page (design D, step 4): its tabs, its pager, a file's large view and
 // back, and on to Statistics by the round's menu, whose bar of rounds shows it.
 //
-// It writes to the shared fixture: three rounds per engine, named after it: one distributed to two of
-// the contest's jurors that no other test signs in as (server.json's jurors are the voting tests'),
-// two left in review (hidden from every juror), so no other test's rounds, menus or votes change. The
-// fill and the distribution are background jobs: the page that shows one running reloads itself as it ends (the
-// distribution's goes on to the round's statistics), and the test waits for that page, opening none meanwhile.
-import { heldPollsIn, holdJobPolls } from '../lib/actions.js';
+// It writes to the round setup contest (UiShotsServer's roundSetup, as its admin), not the fixture's: three rounds per
+// engine, named after it: one distributed to that contest's two jurors, whom no spec signs in as, two left in review
+// (hidden from every juror), so no other test's rounds, menus or votes change, and no round job of its own reloads
+// the fixture contest's pages (testing practices §10.4). The fill and the distribution are background jobs: the page
+// that shows one running reloads itself as it ends (the distribution's goes on to the round's statistics), and the
+// test waits for that page, opening none meanwhile.
+import { chooseJurors, heldPollsIn, holdJobPolls } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
-import { readServer } from '../lib/server.js';
 
-// two monuments of the fixture's contest (data/wlm-UA-images-2025.csv), then one of them
+// two monuments of the round setup contest (the fixture's files of them, data/wlm-UA-images-2025.csv), then one of them
 const BOTH = '73-250-0001, 21-104-0001';
 const ONE = '73-250-0001';
 
@@ -67,7 +67,8 @@ async function newRound(page, contestId, name, monuments) {
 }
 
 test.describe('an admin', () => {
-  test.use({ role: 'admin' });
+  test.use({ role: 'roundSetupAdmin' });
+  test.skip(({ fixture }) => !fixture.roundSetup, 'no round setup contest in the guides\' screenshot mode');
 
   test('sets up a round with "Save and find matching files", re-applies its filters, comments, then distributes from its jurors form',
     { tag: ['@A-21', '@A-01'] }, async ({ page, fixture, browserName }) => {
@@ -75,7 +76,7 @@ test.describe('an admin', () => {
       const name = `Review ${browserName} ${Date.now()}`;
 
       // 1. the new round form (step 1): filters only, one button
-      await newRound(page, fixture.contestId, name, BOTH);
+      await newRound(page, fixture.roundSetup.contestId, name, BOTH);
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
       await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
       const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
@@ -130,18 +131,9 @@ test.describe('an admin', () => {
       await page.locator('#saySomething').click();
       await expect(page.locator('.large-comments')).toContainText(note);
 
-      // 6. two jurors no other test signs in as, one per file: Distribute opens the round
+      // 6. the contest's two jurors no test signs in as, one per file: Distribute opens the round
       await page.goto(jurorsPath);
-      const signedIn = new Set(readServer().jurors.map((j) => String(j.id)));
-      const ids = await page.evaluate((taken) =>
-        Object.keys(document.getElementById('jurors').tomselect.options).filter((id) => !taken.includes(id)).slice(0, 2),
-      [...signedIn]);
-      expect(ids).toHaveLength(2);
-      await page.evaluate((chosen) => {
-        const ts = document.getElementById('jurors').tomselect;
-        ts.clear();
-        chosen.forEach((id) => ts.addItem(id));
-      }, ids);
+      await chooseJurors(page, fixture.roundSetup.jurors);
       await expect(page.locator('#distribution option')).toHaveText(['All jurors', '1 juror(s)']);
       await page.locator('#distribution').selectOption('1');
       // Distribute lands on the round's statistics once its job has ended: straight away, or from the review
@@ -216,7 +208,7 @@ test.describe('an admin', () => {
       test.setTimeout(150_000);
       const name = `Jurors next ${browserName} ${Date.now()}`;
 
-      await newRound(page, fixture.contestId, name, ONE);
+      await newRound(page, fixture.roundSetup.contestId, name, ONE);
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
       await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
       const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
@@ -231,8 +223,12 @@ test.describe('an admin', () => {
       await expect(page.locator('#round-jurors-form')).toBeVisible();
       expect(Number((await page.locator('#round-jurors-images .wlx-count').textContent()).replace(/\D/g, ''))).toBe(images);
       // nothing distributed: the round waits in review, hidden from the jurors, at step 3 on the Rounds page
-      // Rounds (the top bar's Pages menu: the page links it no other way)
-      await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
+      // Rounds (the top bar's Pages menu: the page links it no other way). A round job of another worker's spec in this
+      // contest would reload the page under the measure below (testing practices §10.4): its job polls are held (this
+      // test's own job has ended), so the page stays as loaded
+      await holdJobPolls(page);
+      await page.goto(`/admin/rounds?contestId=${fixture.roundSetup.contestId}`);
+      await heldPollsIn(page);
       await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Step 3 of 3: choose jurors');
       // its button to the jurors form is the next step; its name leads there too, and its menu's step 3 is a link
       // (design D, step 6)
@@ -259,18 +255,18 @@ test.describe('an admin', () => {
         return q.getAll('status').join() === 'inactive' && q.getAll('order').join() === 'newest';
       };
 
-      await newRound(page, fixture.contestId, name, BOTH);
+      await newRound(page, fixture.roundSetup.contestId, name, BOTH);
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
       await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
       const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
       expect(await matched(page, roundId)).toBeGreaterThan(0);
 
       // the Rounds page with a filter that lists the round (held in review, not active): Matching files in its row's
-      // menu of tabs (the Job column's count is text: one way to each page). A round job of another worker's spec would
-      // reload the fixture contest's Rounds page under the click (testing practices §10.4, T9): its job polls are held
-      // (this test's own job has ended), so the page stays as loaded
+      // menu of tabs (the Job column's count is text: one way to each page). A round job of another worker's spec in this
+      // contest, where the specs that set rounds up do so, would reload its Rounds page under the click (testing
+      // practices §10.4): its job polls are held (this test's own job has ended), so the page stays as loaded
       await holdJobPolls(page);
-      await page.goto(`/admin/rounds?contestId=${fixture.contestId}&${filter}`);
+      await page.goto(`/admin/rounds?contestId=${fixture.roundSetup.contestId}&${filter}`);
       // its job polls answered before the menu's link leaves it (WebKit, heldPollsIn)
       await heldPollsIn(page);
       await page.locator(`#round-${roundId} .round-tabs-menu > button`).click();

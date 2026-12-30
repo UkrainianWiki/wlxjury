@@ -14,24 +14,23 @@
 // pages (the page tour, pages.spec.js, has the four pages of a round given out and the new-round form, but the
 // fixture has no round being set up outside the guides' screenshot mode).
 //
-// It writes to the shared fixture: three rounds of its own per engine, named after it, in the fixture's contest: one
-// given out to two of the contest's jurors that no other test signs in as (as review.spec.js does) and left stopped,
-// one that matches no file (it leaves out the files of the fixture's two rounds, which hold every file of the
-// contest), one with the long name, given out to the same two jurors, with a preview of a change that changes nothing,
-// and left stopped. They are listed in the contest's bar of
-// rounds and on its Rounds page; none is on a track of its own that groups the bar (no category, nomination, region
-// or nomination's monument filter), and no other test's votes change. The no-files round stays on the fixture's two
-// rounds as a round that leaves them out: their source previews name it among the rounds "excluding" them, and one
-// such round more is left at each run (the tool has no way to delete or cancel a round once its
-// search has ended, and none is added for a test). While its search runs, a change applied to a fixture round could
-// be refused: the test waits for its search to end before anything else. The search for files, the distribution and
-// the preview are background jobs: a page is reloaded until its state says they are done, and a page is read only
-// after them.
+// The admin's tests write to the round setup contest (UiShotsServer's roundSetup, as its admin), not the fixture's, so
+// that no round job of theirs reloads the fixture contest's pages (testing practices §10.4): three rounds of their own
+// per engine, named after it: one given out to that contest's two jurors, whom no spec signs in as (as review.spec.js
+// does), and left stopped, one that matches no file (it leaves out the files of the contest's rated round, which holds
+// every file of the contest), one with the long name, given out to the same two jurors, with a preview of a change
+// that changes nothing, and left stopped. They are listed in the contest's bar of rounds and on its Rounds page; none
+// is on a track of its own that groups the bar (no category, nomination, region or nomination's monument filter), and
+// no other test's votes change. The no-files round stays on the rated round as a round that leaves it out: its source
+// previews would name it among the rounds "excluding" it, and one such round more is left at each run (the tool has no
+// way to delete or cancel a round once its search has ended, and none is added for a test). The search for files, the
+// distribution and the preview are background jobs: a page is reloaded until its state says they are done, and a page
+// is read only after them. The organizer's tests read the fixture's contest and write nothing.
 import AxeBuilder from '@axe-core/playwright';
+import { chooseJurors } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
-import { readServer } from '../lib/server.js';
 
-// one monument of the fixture's contest (data/wlm-UA-images-2025.csv)
+// one monument of the round setup contest (the fixture's files of it, data/wlm-UA-images-2025.csv)
 const ONE = '73-250-0001';
 
 const SETTING_UP_3 = 'Setting up – step 3 of 3: choose jurors';
@@ -99,21 +98,13 @@ async function markedLink(page, tab) {
   await expect(page.locator('#round-header-menu [aria-current]')).toHaveCount(1);
 }
 
-/** On the jurors form of a round whose files are found (step 3): two of the contest's jurors that no other test signs
-  * in as, one per file, and Distribute, which gives the files out and lands on the round's statistics. */
-async function distribute(page, roundId) {
+/** On the jurors form of a round whose files are found (step 3): the round setup contest's two jurors, whom no test
+  * signs in as (`jurors`), one per file, and Distribute, which gives the files out and lands on the round's
+  * statistics. */
+async function distribute(page, roundId, jurors) {
   await page.goto(`/admin/rounds/${roundId}/jurors`);
   await expect(page.locator('#round-jurors-form')).toBeVisible();
-  const signedIn = new Set(readServer().jurors.map((j) => String(j.id)));
-  const ids = await page.evaluate((taken) =>
-    Object.keys(document.getElementById('jurors').tomselect.options).filter((id) => !taken.includes(id)).slice(0, 2),
-  [...signedIn]);
-  expect(ids).toHaveLength(2);
-  await page.evaluate((chosen) => {
-    const ts = document.getElementById('jurors').tomselect;
-    ts.clear();
-    chosen.forEach((id) => ts.addItem(id));
-  }, ids);
+  await chooseJurors(page, jurors);
   await page.locator('#distribution').selectOption('1');
   await page.getByRole('button', { name: 'Distribute to jurors' }).click();
   await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}`, { timeout: 90_000 });
@@ -167,7 +158,8 @@ async function scanHeader(page, browserName, testInfo, name) {
 }
 
 test.describe('an admin', () => {
-  test.use({ role: 'admin' });
+  test.use({ role: 'roundSetupAdmin' });
+  test.skip(({ fixture }) => !fixture.roundSetup, 'no round setup contest in the guides\' screenshot mode');
 
   test('sets a round up through the menu\'s three numbered steps, the header saying where it is, distributes it, and starts and stops it from the header',
     { tag: ['@A-42'] }, async ({ page, fixture, browserName }) => {
@@ -177,7 +169,7 @@ test.describe('an admin', () => {
       const state = page.locator('#round-header-state');
 
       // the new-round form: "Add round", the three steps with File rules current and none a link, no state, no button
-      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.roundSetup.contestId}`);
       await expect(page.locator('h1')).toHaveCount(1);
       await expect(page.locator('h1#round-header-name')).toHaveText('Add round');
       await expect(state).toHaveCount(0);
@@ -191,7 +183,7 @@ test.describe('an admin', () => {
       await expect(page.locator('#round-header-menu a.help-link')).toHaveAttribute('data-help-topic', 'setup-steps');
 
       // saved: Matching files (step 2), once its files are found the round waits at step 3
-      const roundId = await createRound(page, fixture.contestId, name, { monuments: ONE });
+      const roundId = await createRound(page, fixture.roundSetup.contestId, name, { monuments: ONE });
       const paths = { rules: `/admin/rounds/${roundId}/rules`, files: `/admin/rounds/${roundId}/files`,
         jurors: `/admin/rounds/${roundId}/jurors`, stat: `/roundstat/${roundId}` };
       await matched(page, roundId);
@@ -238,8 +230,8 @@ test.describe('an admin', () => {
       await expect(page.locator('#round-header-menu li.wlx-setup-done[data-step="2"]')).toHaveCount(1);
       await expect(page.locator('#round-jurors-form')).toBeVisible();
 
-      // two jurors no other test signs in as, one per file: Distribute gives the files out and lands on Statistics
-      await distribute(page, roundId);
+      // the contest's two jurors no test signs in as, one per file: Distribute gives the files out and lands on Statistics
+      await distribute(page, roundId, fixture.roundSetup.jurors);
 
       // given out: the tabs no longer numbered, Statistics current, the round Active with its Stop in the header
       await expect(page.locator('h1#round-header-name')).toHaveText(heading);
@@ -270,9 +262,9 @@ test.describe('an admin', () => {
     async ({ page, fixture, browserName }) => {
       test.setTimeout(120_000);
       const name = `Menu none ${browserName} ${Date.now()}`;
-      // no file: it leaves out the files of the fixture's two rounds, which hold every file of the contest (a filter
+      // no file: it leaves out the files of the contest's rated round, which holds every file of the contest (a filter
       // that gives the round no track of its own)
-      const roundId = await createRound(page, fixture.contestId, name, { leaveOut: [fixture.roundBinaryId, fixture.roundRatingId] });
+      const roundId = await createRound(page, fixture.roundSetup.contestId, name, { leaveOut: [fixture.roundSetup.ratedRoundId] });
       // read once its search has ended (no job of its own reloads its pages then): step 2, Jurors and voting not a link
       await matched(page, roundId);
       await expect(page.locator('#round-review-match')).toHaveAttribute('data-in', '0');
@@ -301,7 +293,7 @@ test.describe('an admin', () => {
       const start = `Long${browserName}${Date.now()}`;
       const name = start + 'x'.repeat(200 - start.length);
       expect(name).toHaveLength(200);
-      const roundId = await createRound(page, fixture.contestId, name, { monuments: ONE });
+      const roundId = await createRound(page, fixture.roundSetup.contestId, name, { monuments: ONE });
       await matched(page, roundId);
       const rules = `/admin/rounds/${roundId}/rules`;
       /** Each page at 390 and 1366 px: one h1, the round's; nothing past the window; the header scanned at 1366 px. */
@@ -333,10 +325,10 @@ test.describe('an admin', () => {
         ['Matching files, Disqualified tab', `/admin/rounds/${roundId}/files?tab=dq`],
       ], 'a round being set up');
 
-      // given out to two jurors no other test signs in as; a preview of a change that changes nothing (its source as
+      // given out to the contest's two jurors no test signs in as; a preview of a change that changes nothing (its source as
       // it is), from File rules' Which files (the source edit page's form since task B5 of
       // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md), read once its job has ended
-      await distribute(page, roundId);
+      await distribute(page, roundId, fixture.roundSetup.jurors);
       await page.goto(rules);
       await page.getByRole('button', { name: 'Preview the change' }).click();
       await expect(page).toHaveURL((url) => /\/source\/preview\/\d+$/.test(url.pathname));
@@ -369,8 +361,8 @@ test.describe('an organizer', () => {
 
   // The bar of rounds' wrapping rule (main.css .wlx-round-tabs): only a tab wider than the bar wraps its name; an
   // ordinary tab keeps its width, its name on one line, never squeezed and broken mid-word. The fixture contest's
-  // statistics at 1366 px, its tabs with names of up to 40 characters (the long names other tests leave are wider than
-  // the bar and may wrap). And the text the round pages wrap inside its element (lineage links, change lists,
+  // statistics at 1366 px, its tabs with names of up to 40 characters (a longer name, wider than the bar, may wrap). And
+  // the text the round pages wrap inside its element (lineage links, change lists,
   // flashes) is never wider than that element.
   test('keeps every ordinary tab of the bar of rounds on one line at 1366 px, its name not wider than its tab', { tag: ['@O-07'] },
     async ({ page, fixture }) => {

@@ -1,14 +1,16 @@
 // The round form's cut control (docs/user/round-files.md "The top files (the cut)"; regional winners
-// plan §10.4, one control decided 2026-11-26, loaded in place decided 2026-11-26): choosing the fixture's
+// plan §10.4, one control decided 2026-11-26, loaded in place decided 2026-11-26): choosing the round setup contest's
 // rated round as the previous round lists every valid cut as "top N · score ≥ X", in order, without leaving the page (cut-list.js posts the form to the cut list and fills the box); a
 // filter changed refreshes the list; picking a cut shows "Show this cut in the ratings", which opens the
 // rated round's rating view in a new tab at the cut's page, its divider between file N and N + 1
 // scrolled into view. "Save and find matching files" then holds the round in review with the cut, and
 // its Edit page (a re-apply) has the list again as it opens, the saved cut chosen.
 //
-// It writes to the shared fixture: one round per run, named after the engine and the time, left in
-// review (hidden from every juror), as review.spec.js's, so no other test's rounds, menus or votes
-// change. Chromium only: the control is server-rendered, the script is one engine's fetch, the divider
+// It writes to the round setup contest (UiShotsServer's roundSetup, as its admin, its rated round the previous round:
+// every file of the contest, scored by its two jurors), not the fixture's: one round per run, named after the engine
+// and the time, left in review (hidden from every juror), as review.spec.js's, so no other test's rounds, menus or
+// votes change, and no round job of its own reloads the fixture contest's pages (testing practices §10.4).
+// Chromium only: the control is server-rendered, the script is one engine's fetch, the divider
 // file-anchor.js's scroll, which the other engines' runs of gallery-back.spec.js cover. The control is
 // a Tom Select over the native select (cut-list.js, 2026-12-02): its list opens below the field and is
 // searched by typing; the native select, hidden, stays the form's field and is read for the values.
@@ -21,14 +23,15 @@ const cutListAnswer = (page) => page.waitForResponse((r) =>
   r.request().method() === 'POST' && new URL(r.url()).pathname === CUT_LIST, { timeout: 60_000 });
 
 test.describe('the cut control', () => {
-  test.use({ role: 'admin' });
+  test.use({ role: 'roundSetupAdmin' });
+  test.skip(({ fixture }) => !fixture.roundSetup, 'no round setup contest in the guides\' screenshot mode');
 
   test('lists the cuts in place, refreshes them, shows one in the ratings, saves it, and lists them again on Edit',
     { tag: ['@A-16', '@A-01'] }, async ({ page, fixture, browserName, context }) => {
       test.skip(browserName !== 'chromium', 'one engine: a server-rendered control and one fetch');
       test.setTimeout(240_000);
       const name = `Cut list ${browserName} ${Date.now()}`;
-      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.roundSetup.contestId}`);
       await page.getByLabel('Round name (optional)').fill(name);
       // the previous rounds and the cut are the Previous round(s) source's own fields (R1)
       await page.getByRole('radio', { name: 'Previous round(s)' }).check();
@@ -44,7 +47,7 @@ test.describe('the cut control', () => {
         const select = document.querySelector('select#previousRound');
         for (const o of select.options) o.selected = (o.value === String(prev));
         select.dispatchEvent(new Event('change', { bubbles: true }));
-      }, fixture.roundRatingId);
+      }, fixture.roundSetup.ratedRoundId);
       expect((await first).status()).toBe(200);
 
       const control = page.locator('select#topImages');
@@ -106,7 +109,7 @@ test.describe('the cut control', () => {
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('href',
-        new RegExp(`^/byrate/round/${fixture.roundRatingId}/user/0/page/${Math.floor((n - 1) / 15) + 1}\\?sort=rate&cut=${n}#cut$`));
+        new RegExp(`^/byrate/round/${fixture.roundSetup.ratedRoundId}/user/0/page/${Math.floor((n - 1) / 15) + 1}\\?sort=rate&cut=${n}#cut$`));
 
       const [ratings] = await Promise.all([context.waitForEvent('page'), link.click()]);
       await ratings.waitForLoadState('load');
@@ -149,14 +152,14 @@ test.describe('the cut control', () => {
       test.skip(browserName === 'webkit', 'Chromium and Firefox, the engines the fault was seen in');
       // the cut list asked with a held threshold above every score
       await page.route(`**${CUT_LIST}`, (route) => route.continue({ postData: `${route.request().postData()}&minAvgRate=999` }));
-      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.roundSetup.contestId}`);
       await page.getByRole('radio', { name: 'Previous round(s)' }).check();
       const listed = cutListAnswer(page);
       await page.evaluate((prev) => {
         const select = document.querySelector('select#previousRound');
         for (const o of select.options) o.selected = (o.value === String(prev));
         select.dispatchEvent(new Event('change', { bubbles: true }));
-      }, fixture.roundRatingId);
+      }, fixture.roundSetup.ratedRoundId);
       expect((await listed).status()).toBe(200);
       const control = page.locator('select#topImages');
       const combo = page.locator('#topImages-ts-control');

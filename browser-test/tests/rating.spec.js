@@ -5,19 +5,21 @@
 // its vote is refused with the reload message and nothing is stored (task 8b); after a reload the notice says what
 // changed, a vote is stored, and the notice is gone after it.
 //
-// It writes to the shared fixture: a round of its own per engine, named after it, set up as review.spec.js sets one up
-// (one monument's files), given out to this engine's fresh juror (who signs in and out in its own session and votes in
-// no other test) and to one juror no test signs in as, so no other test's rounds or votes change. Its files are
-// found and given out by background jobs: a page is reloaded until its state says they are done.
+// It writes to the round setup contest (UiShotsServer's roundSetup, as its admin), not the fixture's: a round of its own
+// per engine, named after it, set up as review.spec.js sets one up (one monument's files), given out to this engine's
+// rater of that contest (who signs in in its own session and votes in no other test) and to one of its jurors whom no
+// test signs in as, so no other test's rounds or votes change, and no round job of its own reloads the fixture
+// contest's pages (testing practices §10.4). Its files are found and given out by background jobs: a page is reloaded
+// until its state says they are done.
 import { test, expect } from '../lib/fixtures.js';
-import { clickOnTile, galleryPath, signIn } from '../lib/actions.js';
-import { readServer } from '../lib/server.js';
+import { chooseJurors, clickOnTile, galleryPath, signIn } from '../lib/actions.js';
 
-// one monument of the fixture's contest (data/wlm-UA-images-2025.csv)
+// one monument of the round setup contest (the fixture's files of it, data/wlm-UA-images-2025.csv)
 const MONUMENT = '73-250-0001';
 
 test.describe('an admin', () => {
-  test.use({ role: 'admin' });
+  test.use({ role: 'roundSetupAdmin' });
+  test.skip(({ fixture }) => !fixture.roundSetup, 'no round setup contest in the guides\' screenshot mode');
 
   test('changes a given-out round\'s vote type on Jurors and voting before its first vote; the juror\'s open gallery is refused, then told, then rates',
     { tag: ['@A-41', '@J-40'] }, async ({ page, fixture, contextAs, browserName, diagnostics }) => {
@@ -26,10 +28,10 @@ test.describe('an admin', () => {
       // Chromium's console line for it, are what this test is about
       diagnostics.allow(/^HTTP 409: \/rate\/round\/\d+\/pageid\/\d+\/select\//);
       diagnostics.allow(/^console error: Failed to load resource: the server responded with a status of 409\b/);
-      const juror = fixture.freshJuror;
+      const juror = fixture.roundSetup.rater;
 
       // a round of its own: one monument's files, held in review until they are found
-      await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+      await page.goto(`/admin/rounds/new?contestId=${fixture.roundSetup.contestId}`);
       await page.getByLabel('Round name (optional)').fill(`Rating ${browserName} ${Date.now()}`);
       await page.getByRole('radio', { name: /^All contest files/ }).check();
       const filters = page.getByRole('button', { name: 'Filters', exact: true });
@@ -43,19 +45,9 @@ test.describe('an admin', () => {
       // says how many match; no page is opened meanwhile (testing practices §10.4)
       await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 90_000 });
 
-      // given out, yes/no (the new round's rating), to the fresh juror and one juror no test signs in as, every file to each
+      // given out, yes/no (the new round's rating), to the rater and one juror no test signs in as, every file to each
       await page.goto(jurorsPath);
-      const signedIn = readServer().jurors.map((j) => String(j.id));
-      const ids = await page.evaluate(([own, taken]) => {
-        const other = Object.keys(document.getElementById('jurors').tomselect.options).find((id) => id !== own && !taken.includes(id));
-        return [own, other];
-      }, [String(juror.id), signedIn]);
-      expect(ids[1]).toBeTruthy();
-      await page.evaluate((chosen) => {
-        const ts = document.getElementById('jurors').tomselect;
-        ts.clear();
-        chosen.forEach((id) => ts.addItem(id));
-      }, ids);
+      await chooseJurors(page, [juror.id, fixture.roundSetup.jurors[0]]);
       await page.locator('#distribution').selectOption('0');
       await page.getByRole('button', { name: 'Distribute to jurors' }).click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}`, { timeout: 90_000 });

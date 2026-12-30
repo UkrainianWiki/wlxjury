@@ -60,20 +60,17 @@ async function sameOnEveryTab(contextAs, role, tabs, id, width, lang) {
   const context = await contextAs(role, { viewport: { width, height: 900 },
     ...(lang ? { locale: lang, extraHTTPHeaders: { 'Accept-Language': lang } } : {}) });
   const page = await context.newPage();
-  // other tests add rounds to the fixture's contest as they run: read all the tabs again until their bars list the
-  // same rounds, then compare
-  let seen;
-  await expect(async () => {
-    seen = {};
-    for (const [tab, url] of Object.entries(tabs)) {
-      await page.goto(url);
-      // the statistics' counts in before the next tab is opened (lib/actions.js), and the page loaded
-      await statCountsIn(page);
-      seen[tab] = await read(page);
-    }
-    const lists = Object.values(seen).map((s) => JSON.stringify(s.rounds));
-    expect(new Set(lists).size, 'the same rounds in every tab\'s bar').toBe(1);
-  }).toPass({ timeout: 60_000, intervals: [1_000, 3_000] });
+  // each tab read once: no spec adds rounds to the fixture's contest (the specs that set rounds up do so in the round
+  // setup contest, testing practices §10.4), so every tab's bar lists the same rounds
+  const seen = {};
+  for (const [tab, url] of Object.entries(tabs)) {
+    await page.goto(url);
+    // the statistics' counts in before the next tab is opened (lib/actions.js), and the page loaded
+    await statCountsIn(page);
+    seen[tab] = await read(page);
+  }
+  const lists = Object.values(seen).map((s) => JSON.stringify(s.rounds));
+  expect(new Set(lists).size, 'the same rounds in every tab\'s bar').toBe(1);
   const [first, ...rest] = Object.entries(seen);
   // in the language asked for: in English that width was the same on every tab before the Pages button kept one box
   if (lang) for (const [tab, s] of Object.entries(seen)) expect(s.lang, `${tab}: the page in ${lang}`).toBe(lang);
@@ -236,7 +233,7 @@ test.describe('the frame under stress [Review Focus 4]', () => {
   test("Matching files' place menu, opened at the page's top on a desktop (the row on screen, not stuck yet), ends inside the window and scrolls inside itself",
     { tag: '@A-43' }, async ({ contextAs, fixture }) => {
       // The window's height is set from where the place menu's button really is, so that the case holds however many
-      // rounds other specs have added to the fixture contest (its row of rounds wraps above the tools row): the row on
+      // rounds the fixture contest has (its row of rounds wraps above the tools row): the row on
       // screen at the page's top, not stuck, with 320 px under the button: more room than menu-fit.js asks before it
       // caps (12rem), less than the stylesheet's cap (70% of the window) would give the menu
       const ROOM = 320;
@@ -352,10 +349,11 @@ test.describe('the frame under stress [Review Focus 4]', () => {
           }
           return n;
         });
-        // room for the tooltip in the window: the fixture contest's bar of rounds above the header grows with the rounds
-        // other specs add, and pushed the link to the window's foot, where the tooltip's last pixels lay outside the
-        // window (elementFromPoint gives null there, counted as covered: 3 points, Chromium, 2026-12-18). Scrolled up
-        // by what it lacks (6 rem: the tooltip's lines and more), the link stays below the header, above the tools row
+        // room for the tooltip in the window: the fixture contest's bar of rounds above the header grew with the rounds
+        // other specs added there (before they set their rounds up in the round setup contest, testing practices §10.4),
+        // and pushed the link to the window's foot, where the tooltip's last pixels lay outside the window
+        // (elementFromPoint gives null there, counted as covered: 3 points, Chromium, 2026-12-18). Scrolled up by what it
+        // lacks (6 rem: the tooltip's lines and more), the link stays below the header, above the tools row
         await link.evaluate((a) => {
           const lack = a.getBoundingClientRect().bottom + 6 * 16 - window.innerHeight;
           if (lack > 0) window.scrollBy({ top: lack, behavior: 'instant' });

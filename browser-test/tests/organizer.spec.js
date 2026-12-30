@@ -2,7 +2,6 @@
 // contest's admin, opened, changed and reset (Montage's edit-then-cancel flows; File rules, a tab, has no Cancel since
 // design D's step 5), so no round is saved and no distribution job starts.
 import { test, expect } from '../lib/fixtures.js';
-import { heldPollsIn, holdJobPolls } from '../lib/actions.js';
 
 test.describe('an organizer', () => {
   test.use({ role: 'organizer' });
@@ -35,11 +34,9 @@ test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
   test('opens a round\'s File rules from the rounds list, its jurors on Jurors and voting by the header\'s tab', { tag: '@A-02' }, async ({ page, fixture }) => {
-    // the rounds list kept as loaded while another worker's round job there ends: its row's menu stays open (holdJobPolls)
-    await holdJobPolls(page);
+    // the fixture contest's rounds list: no spec runs a round job there, so nothing reloads it under the row's open menu
+    // (testing practices §10.4)
     await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
-    // its job polls answered before a link leaves it (WebKit, heldPollsIn)
-    await heldPollsIn(page);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Contest');
     // the row's menu of the round's tabs, its button named for the round by its name in quotes (views.RoundLabel,
     // 2026-12-02; design D, step 6), then its File rules
@@ -56,8 +53,6 @@ test.describe('an admin', () => {
     // docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): they are "Jurors and voting"'s, the header's tab
     await expect(page.getByRole('button', { name: 'Jurors', exact: true })).toHaveCount(0);
     await expect(page.locator('#round-form-jurors-texts')).toHaveCount(0);
-    // File rules' own job polls answered before its tab leaves it (WebKit, heldPollsIn)
-    await heldPollsIn(page);
     await page.locator('#round-header-tab-jurors').click();
     await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${fixture.roundBinaryId}/jurors`);
     await expect(page.getByRole('cell', { name: fixture.accounts.juror.login, exact: true })).toBeVisible();
@@ -215,8 +210,6 @@ test.describe('an admin', () => {
   test('keeps the users and rounds pages within a phone\'s width, their tables scrolling in their boxes', { tag: ['@A-07', '@A-03'] },
     async ({ page, fixture }) => {
       await page.setViewportSize({ width: 390, height: 800 });
-      // the rounds page kept as loaded while another worker's round job there ends (holdJobPolls)
-      await holdJobPolls(page);
       for (const path of [`/admin/users?contestId=${fixture.contestId}`, `/admin/rounds?contestId=${fixture.contestId}`]) {
         await page.goto(path);
         await expect(page.locator('.table-responsive table').first()).toBeVisible();

@@ -10,8 +10,9 @@
 // off and its Chromium runs without the back/forward cache, so a routed page would pass without
 // either mechanism (testing practices §10.3).
 //
-// It writes to the shared fixture: one round per engine, named after it, in review and
-// hidden from every juror (as review.spec.js's), its filter one monument so its fill is small.
+// It writes to the round setup contest (UiShotsServer's roundSetup, as its admin), not the fixture's: one round per
+// engine, named after it, in review and hidden from every juror (as review.spec.js's), its filter one monument so its
+// fill is small; no round job of its own reloads the fixture contest's pages (testing practices §10.4).
 import { test, expect } from '../lib/fixtures.js';
 
 const MONUMENT = '73-250-0001';
@@ -30,11 +31,12 @@ async function newRound(page, contestId, name) {
 for (const [button, landing] of [['Save and find matching files', /^\/admin\/rounds\/\d+\/files$/]]) {
   test(`Back after "${button}" opens the saved round's File rules, not the stale form`, { tag: ['@A-15', '@A-21'] },
     async ({ routelessAs, fixture, browserName }) => {
+      test.skip(!fixture.roundSetup, 'no round setup contest in the guides\' screenshot mode');
       test.setTimeout(120_000);
-      const context = await routelessAs('admin');
+      const context = await routelessAs('roundSetupAdmin');
       const page = await context.newPage();
       const name = `Back ${button.split(' ')[0]} ${browserName} ${Date.now()}`;
-      await newRound(page, fixture.contestId, name);
+      await newRound(page, fixture.roundSetup.contestId, name);
       // the form's history entry already carries its token
       await expect.poll(() => new URL(page.url()).searchParams.get('submitToken')).toMatch(/^[0-9a-f-]{36}$/);
 

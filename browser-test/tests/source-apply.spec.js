@@ -10,16 +10,17 @@
 // and counts, the apply takes them out, and File rules shows the new dates; the fixture records every file's first
 // upload (UiShotsServer), so that nothing asks Commons.
 //
-// It writes to the shared fixture: two rounds per engine, named after it, distributed to two of the contest's
-// jurors that no other test signs in as (as review.spec.js), its files then changed; no other test's rounds,
-// menus or votes change. The fill, the distribute, the preview and the apply are background jobs: the page that shows
-// one running polls it and, when it ends, reloads itself (the distribute's goes on to the round's statistics); the
-// test waits for that page and opens none itself meanwhile.
+// It writes to the round setup contest (UiShotsServer's roundSetup, as its admin), not the fixture's: two rounds per
+// engine, named after it, distributed to that contest's two jurors, whom no spec signs in as (as review.spec.js), its
+// files then changed; no other test's rounds, menus or votes change, and no round job of its own reloads the fixture
+// contest's pages (testing practices §10.4). The fill, the distribute, the preview and the apply are background jobs:
+// the page that shows one running polls it and, when it ends, reloads itself (the distribute's goes on to the round's
+// statistics); the test waits for that page and opens none itself meanwhile.
 import AxeBuilder from '@axe-core/playwright';
+import { chooseJurors, signIn } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
-import { readServer } from '../lib/server.js';
 
-// two monuments of the fixture's contest (data/wlm-UA-images-2025.csv), then one of them
+// two monuments of the round setup contest (the fixture's files of them, data/wlm-UA-images-2025.csv), then one of them
 const BOTH = '73-250-0001, 21-104-0001';
 const ONE = '73-250-0001';
 
@@ -57,10 +58,10 @@ async function openFiltering(page) {
   await expect(page.locator('#monumentIds')).toBeVisible();
 }
 
-/** A round of both monuments named `name`, its files found, distributed to two jurors no other test signs in as: its id,
-  * its review page's path and the number of its files. */
+/** A round of both monuments named `name`, its files found, distributed to the round setup contest's two jurors, whom no
+  * test signs in as: its id, its review page's path and the number of its files. */
 async function givenOut(page, fixture, name) {
-  await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
+  await page.goto(`/admin/rounds/new?contestId=${fixture.roundSetup.contestId}`);
   await page.getByLabel('Round name (optional)').fill(name);
   await page.getByRole('radio', { name: /^All contest files/ }).check();
   await openFiltering(page);
@@ -75,16 +76,7 @@ async function givenOut(page, fixture, name) {
   expect(before).toBeGreaterThan(1);
 
   await page.goto(`/admin/rounds/${roundId}/jurors`);
-  const signedIn = new Set(readServer().jurors.map((j) => String(j.id)));
-  const ids = await page.evaluate((taken) =>
-    Object.keys(document.getElementById('jurors').tomselect.options).filter((id) => !taken.includes(id)).slice(0, 2),
-  [...signedIn]);
-  expect(ids).toHaveLength(2);
-  await page.evaluate((chosen) => {
-    const ts = document.getElementById('jurors').tomselect;
-    ts.clear();
-    chosen.forEach((id) => ts.addItem(id));
-  }, ids);
+  await chooseJurors(page, fixture.roundSetup.jurors);
   await page.locator('#distribution').selectOption('1');
   // Distribute lands on the round's statistics once its job has ended: straight away, or from the review page (its
   // job status, or the page itself if the job ended first), as in review.spec.js; only then is the review page
@@ -98,14 +90,15 @@ async function givenOut(page, fixture, name) {
 }
 
 test.describe('an admin', () => {
-  test.use({ role: 'admin' });
+  test.use({ role: 'roundSetupAdmin' });
+  test.skip(({ fixture }) => !fixture.roundSetup, 'no round setup contest in the guides\' screenshot mode');
 
   test('edits a running round\'s source and filters: previews the change, applies it, the files change; the organizer reads it',
     { tag: ['@A-37', '@O-11'] }, async ({ page, fixture, contextAs, browserName }) => {
       test.setTimeout(300_000);
       const name = `Source apply ${browserName} ${Date.now()}`;
 
-      // a round of both monuments, its files found, distributed to two jurors no other test signs in as
+      // a round of both monuments, its files found, distributed to the contest's two jurors no test signs in as
       const { roundId, reviewPath, before } = await givenOut(page, fixture, name);
 
       // the header's File rules tab: its Which files, its form (task B5 of
@@ -160,8 +153,10 @@ test.describe('an admin', () => {
       await expect(change).toContainText('applied');
       await expect(change).not.toContainText('not applied');
 
-      // the organizer: the review page's line opens the preview read only, without the apply form or the link
-      const organizer = await (await contextAs('organizer')).newPage();
+      // the contest's organizer, in a session of their own: the review page's line opens the preview read only,
+      // without the apply form or the link
+      const organizer = await (await contextAs(null)).newPage();
+      await signIn(organizer, fixture.roundSetup.organizer);
       expect((await organizer.goto(reviewPath)).status()).toBe(200);
       await expect(organizer.getByRole('link', { name: 'Edit source and filters…' })).toHaveCount(0);
       await organizer.locator('#round-review-source-change').getByRole('link', { name: 'View the preview' }).click();
