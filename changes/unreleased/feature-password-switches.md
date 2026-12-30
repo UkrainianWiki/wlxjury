@@ -5,5 +5,5 @@ section: Features
 
 section: Operations
 
-- Migrations: V133 (#688).
+- Migrations: V133.
 - `WLXJURY_AUTH_PASSWORDS` (`wlxjury.auth.passwords`): `on` (default) or `off` for the whole installation (#688).
