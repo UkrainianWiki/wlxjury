@@ -1,9 +1,10 @@
 package controllers
 package contest
 
+import db.scalikejdbc.ContestJuryJdbc
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
+import org.intracer.wmua.{ContestJury, ThumbSizes}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -245,6 +246,9 @@ class ContestsFilterSpec extends AppDbSpec with SerialGroup with CleanTablesEach
         status(same) === SEE_OTHER
         redirectLocation(same) must beSome("/contests?contestType=Wiki+Loves+Earth&country=ua&year=2019&order=newest")
         rows(page(app, f.root, redirectLocation(same).get)) === Seq(s"$WLE UA 2019")
+        // added at Wikimedia's own thumbnail widths (the own-gallery plan's Q10, services.ContestService)
+        val added = ContestJuryJdbc.findAll().filter(c => c.name == WLE && c.country == "UA" && c.year == 2019)
+        added.map(c => ContestJuryJdbc.storedThumbSizes(c.getId)) === Seq(ThumbSizes.Standard)
       }
     }
 

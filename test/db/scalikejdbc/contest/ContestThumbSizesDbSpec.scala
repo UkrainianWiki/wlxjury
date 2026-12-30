@@ -17,7 +17,7 @@ class ContestThumbSizesDbSpec extends ScopedDbSpec {
 
   "a contest's thumbnail size scheme" should {
 
-    "be legacy for a new contest, and for a contest not found" in {
+    "be legacy for a contest inserted without the service (the column's default), and for a contest not found" in {
       val id = newContest()
       (ContestJuryJdbc.thumbSizes(id) === ThumbSizes.Legacy) and (ContestJuryJdbc.thumbSizes(
         999999L) === ThumbSizes.Legacy)

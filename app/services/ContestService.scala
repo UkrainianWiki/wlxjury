@@ -1,7 +1,7 @@
 package services
 
-import db.scalikejdbc.{ContestJuryJdbc, TxRunner}
-import org.intracer.wmua.ContestJury
+import db.scalikejdbc.{ContestJuryJdbc, ContestThumbSizes, TxRunner}
+import org.intracer.wmua.{ContestJury, ThumbSizes}
 import org.scalawiki.MwBot
 import org.scalawiki.dto.Namespace
 import org.scalawiki.wlx.CountryParser
@@ -60,10 +60,12 @@ class ContestService @Inject() (val commons: MwBot, tx: TxRunner) {
   }
 
   /** Adds the contest; with its creator (root; `how`: the add form, an import, the API), records
-    * its creation (V109: `created_at`, `created_by` and a `contest_change` row), in one transaction.
+    * its creation (V109: `created_at`, `created_by` and a `contest_change` row), in one transaction. Its thumbnail
+    * size scheme is [[ContestService.NewContestThumbSizes]]; a scheme cached for its id before (a page asked for a
+    * contest not found: legacy) is dropped once it commits (db practices §3.4).
     */
-  def createContest(contest: ContestJury, actorId: Option[Long] = None, how: String = "api"): ContestJury =
-    tx.localTx { implicit session =>
+  def createContest(contest: ContestJury, actorId: Option[Long] = None, how: String = "api"): ContestJury = {
+    val added = tx.localTx { implicit session =>
       val created = ContestJuryJdbc.create(
         contest.id,
         contest.name,
@@ -76,9 +78,13 @@ class ContestService @Inject() (val commons: MwBot, tx: TxRunner) {
         contest.monumentIdTemplate,
         contest.campaign
       )
+      ContestJuryJdbc.setThumbSizes(created.getId, ContestService.NewContestThumbSizes): Unit
       actorId.foreach(ContestSeries.recordCreated(created, _, how))
       created
     }
+    ContestThumbSizes.invalidate(added.getId)
+    added
+  }
 
   /** Updates the contest's identity and settings (the API's, root's): refused (`Left`, a message
     * key) if the contest is in a series its new type or country no longer fits, or the new year is
@@ -100,4 +106,13 @@ class ContestService @Inject() (val commons: MwBot, tx: TxRunner) {
     ContestJuryJdbc.findById(id)
   }
 
+}
+
+object ContestService {
+
+  /** A new contest's thumbnail size scheme: Wikimedia's own widths from the own-gallery plan's G-3 on (Q10, §3.5).
+    * The column's default (V127) stays `legacy`, the scheme of every existing contest and of a contest an older
+    * binary adds; root switches a contest back on its images page (ThumbSwitchService.switchBack).
+    */
+  val NewContestThumbSizes: ThumbSizes = ThumbSizes.Standard
 }
