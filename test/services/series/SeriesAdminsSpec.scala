@@ -324,6 +324,54 @@ class SeriesAdminsSpec extends ScopedDbSpec {
     }
   }
 
+  /** SeriesAdminJdbc's readers: access reads live grants only (not revoked, not waiting for root's confirmation,
+    * its series live, its account not deleted); protection reads every unrevoked grant, a waiting one and one of
+    * a retired series too (the security review of #140, M1).
+    */
+  "SeriesAdminJdbc's readers" should {
+
+    "give access by a live grant only, and protection by every unrevoked one, waiting or of a retired series" in {
+      val r = root
+      val (sid, Seq(c)) = seriesWith(r, thisYear)
+      val (retiredSid, Seq(rc)) = seriesWith(r, thisYear)
+      val (waiting, live, revoked, deleted) = (member("waiting", c), member("live", c), member("revoked", c),
+        member("deleted", c))
+      val inRetired = member("inRetired", rc)
+      join(live, rc, "organizer")
+      // waiting: granted, then its series retired and un-retired (root has not confirmed it)
+      SeriesAdmins.grant(r, sid, waiting.getId, None, None) must beRight
+      ContestSeries.retireSeries(sid, r.getId, None) must beRight
+      ContestSeries.unretireSeries(sid, r.getId, None) must beRight
+      Seq(live, revoked, deleted).foreach(u => SeriesAdmins.grant(r, sid, u.getId, None, None) must beRight)
+      SeriesAdmins.revoke(r, grantId(revoked, sid), chain = false) must beRight
+      sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deleted.getId}".update()
+      Seq(live, inRetired).foreach(u => SeriesAdmins.grant(r, retiredSid, u.getId, None, None) must beRight)
+      ContestSeries.retireSeries(retiredSid, r.getId, None) must beRight
+
+      val liveGrant = SeriesAdminJdbc.findBySeries(sid).filter(_.userId == live.getId).map(_.id)
+      val others = Seq(waiting, revoked, deleted, inRetired)
+      (liveGrant must haveSize(1)) and
+        // access: the live grant alone, whatever the reader
+        (SeriesAdminJdbc.liveBySeries(sid).map(_.id) === liveGrant) and
+        (SeriesAdminJdbc.liveBySeries(retiredSid) must beEmpty) and
+        (SeriesAdminJdbc.liveInSeries(Seq(sid, retiredSid)).map(_.id) === liveGrant) and
+        (SeriesAdminJdbc.liveByUser(live.getId).map(_.id) === liveGrant) and
+        forall(others)(u => (u.fullname -> SeriesAdminJdbc.liveByUser(u.getId)) === (u.fullname -> Nil)) and
+        (SeriesAdminJdbc.seriesContests(live.getId).map(_.contestId) === Seq(c.getId)) and
+        forall(others)(u => (u.fullname -> SeriesAdminJdbc.seriesContests(u.getId)) === (u.fullname -> Nil)) and
+        (SeriesAdminJdbc.liveForContest(c.getId).map(_.id) === liveGrant) and
+        (SeriesAdminJdbc.liveForContest(rc.getId) must beEmpty) and
+        // protection: every unrevoked grant, the waiting one and those of the retired series too
+        (Seq(live, waiting, revoked, inRetired).map(u => u.fullname -> SeriesAdminJdbc.hasHeldGrant(u.getId)) ===
+          Seq("live" -> true, "waiting" -> true, "revoked" -> false, "inRetired" -> true)) and
+        (SeriesAdminJdbc.withHeldGrant(Seq(live, waiting, revoked, inRetired).map(_.getId)) ===
+          Set(live.getId, waiting.getId, inRetired.getId)) and
+        (Seq(waiting -> c, revoked -> c, live -> rc, waiting -> rc).map { case (u, k) =>
+          u.fullname -> SeriesAdminJdbc.holdsGrantOnContest(u.getId, k.getId)
+        } === Seq("waiting" -> true, "revoked" -> false, "live" -> true, "waiting" -> false))
+    }
+  }
+
   "the security review of #140" should {
 
     "refuse root's confirmation once the account changed while its grant waited (M1)" in {

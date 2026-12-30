@@ -1568,7 +1568,10 @@ beside it, an equal bypass written differently). *Bad:* `must contain("private l
 guardedRoutes: Routes = callerRoutes.map(...)")` on `app/api/ApiRouter.scala`. *Good:*
 `ApiRouterGuardSpec` sends every method of a set of paths through the router and compares each
 answer with the guarded group's or Tapir's; `RawSqlSpec`'s pattern (`createUnsafely(` only in
-listed files).
+listed files); `SeriesAdminsSpec`'s "SeriesAdminJdbc's readers", which runs each reader of grants
+on a waiting, a revoked, a deleted account's and a retired series' grant, where a scan once
+matched the readers' bodies for `$liveJoin`; `NoInlineScriptsSpec`, which allows an inline script
+by its file alone and leaves its text to `InlineScriptHashesSpec`'s hashes of the rendered pages.
 
 **4.2 A guard must not pass vacuously** (partly enforced). Each guard needs a self-test that its
 scan finds the thing it guards: a known good match in the real sources, and a bad example it
@@ -1797,13 +1800,21 @@ server, one per spec; `GoogleIdTokensSpec` checks Google's ID tokens as a value.
 
 **6.1 Ids, data attributes, roles and visible text; never CSS classes.** Find elements by `id`,
 `data-*`, ARIA role or accessible name, and assert text; a class only where the class is the
-behaviour (`is-invalid`, `active`). *Why:* the Bootstrap 3 → 5 move renamed most classes; tests
+behaviour (`is-invalid`, `active`), or an icon by its glyph's name (`bi-check-lg`: which icon is
+drawn, never its colour). `views.AccessibleText` reads an element as its users get it: `spoken`
+(what a screen reader reads: the text without the `aria-hidden` parts), `shown` (the marks drawn
+for the eye only) and `glyphs` (the icons drawn); `GalleryByRateViewSpec` and `LargeViewSideSpec`
+use them. *Why:* the Bootstrap 3 → 5 move renamed most classes; tests
 on styling broke without any behaviour change (theme-modes invariants). Don't run tests that
 merely assert CSS class names (§8.1).
 
 **6.2 No assertion passes when its element is missing.** Select first and assert that it exists
 (a count, `must beSome`, `toHaveLength(1)`), then assert on it. Never `forall` over an empty
-selection, `if (found) check`, or `must not(contain(x))` on a page that may not have rendered.
+selection, `if (found) check`, or `must not(contain(x))` on a page that may not have rendered. An absence
+comes with a presence that proves the page rendered what it is checked around: the same check
+finding the thing on a page that has it (`GalleryByRateViewSpec`: no tally on a rated round's
+page, the same rows' binary page showing one per file), or an equality that says both
+(`ThemeViewSpec`: a garbage theme cookie's page is the dark cookie's).
 *Why:* a renamed id turns such a test green for good.
 
 **6.3 Negative cases.** A permission change has specs for the roles that must be refused and for
@@ -2505,7 +2516,7 @@ accumulate until `target/browser-test/` is deleted.
 | 2.4a an example of a `ScopedAppDbSpec` calls the app holding no connection, also through a helper object or an action it applies itself | `ScopedAppDbSpec.call`, `runChecked` and `applyChecked` at run time, with `HeldConnectionCallSpec`; no request through Play's `Helpers` in the tests: the wart `warts.NoHelpersRequest` (`build.sbt`, with `NoHelpersRequestSpec`); no action applied to a request directly in a class on `ScopedAppDbSpec`: the wart `warts.NoDirectActionCall` (with `NoDirectActionCallSpec`) | enforced on the converted base; off with `-Dwlxjury.full-names=off` |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
-| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
+| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, vendor-patch-text) |
 | 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
@@ -2531,12 +2542,6 @@ accumulate until `target/browser-test/` is deleted.
 
 Ids continue the dependencies doc's T1–T4.
 
-- **T5 (6.1):** CSS-class selectors in specs: `GalleryByRateViewSpec` (`.visually-hidden`,
-  `.wlx-approvals`, `.bi-check-lg`, `.wlx-byrate-stars`), `LargeViewSideSpec` (`.large-side`,
-  `.large-nav`, `.wlx-vote-unrated`).
-- **T6 (6.2):** absence assertions that pass when the page changed:
-  `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
-  `if (…) page must not(contain(value))`.
 - **T7 (7.2, 7.2a):** fixed waits on the database's clock: `JobSchedulerSpec`'s examples with a
   1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims);
   `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
@@ -2573,15 +2578,6 @@ Ids continue the dependencies doc's T1–T4.
   `fitted` (`#large_image[width][height] {` in `main.css`). Fix: a computed style in Jest with the
   stylesheet loaded (as `large-view.test.js` does) where jsdom applies the media, otherwise a browser
   test with `emulateMedia` (forced colours, print).
-- **series-grant-text (4.1a):** `SeriesReachGuardSpec`'s "read live grants in SeriesAdminJdbc through
-  liveJoin, and held grants through heldGrantCondition" matches `private val liveJoin = sqls…` and
-  each listed method's body for `$liveJoin` or `heldGrantCondition(`. Fix: a DB spec with a grant
-  waiting for confirmation and a revoked one: every live reader returns neither, every held reader
-  the waiting one only (`SeriesAdminsSpec` covers some readers; `liveInSeries`, `liveByUser`,
-  `hasHeldGrant`, `withHeldGrant` and `holdsGrantOnContest` not yet).
-- **restore-script-text (4.1a):** `NoInlineScriptsSpec` recognises the large views' restore script
-  by its exact body (`Restore`). Fix: classify by file only and leave the body to
-  `InlineScriptHashesSpec`, which hashes the rendered scripts.
 - **vendor-patch-text (4.1a):** Jest specs that assert the text of `public/javascripts/unitegallery.js`:
   `unitegallery-alt.test.js` (the `escapeAttr(…)` lines and their count) and
   `unitegallery-patches.test.js` (`tile_as_link: false,` and the other defaults). Fix: run the
