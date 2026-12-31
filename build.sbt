@@ -694,7 +694,7 @@ libraryDependencies ++= coreLibraries ++ servicesLibraries ++ Seq(
   "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
 )
 
-// How the root and core resolve their libraries: core's own classpath has none that the release leaves out.
+// How the root, core and services resolve their libraries: a module's own classpath has none that the release leaves out.
 lazy val sharedResolution: Seq[Setting[_]] = Seq(
   // Bintray (and with it JCenter) shut down in 2021; every dependency is on Maven Central.
   // scalawiki comes from ~/.ivy2/local (sbt's default, where scalawiki's publishLocal goes)

@@ -30,7 +30,9 @@ object SourceScan {
     listed
   }
 
-  /** The source folders of the application and its modules: `app`, `core/app`, `flow/src/main/scala`. */
+  /** The source folders of the application and its modules: `app`, `core/app`, `services/app`,
+    * `flow/src/main/scala`.
+    */
   lazy val roots: Seq[String] = rootsOf(sys.props.get(RootsProperty))
 
   /** The files under `root` with these extensions, their text as it is.
@@ -48,6 +50,13 @@ object SourceScan {
     read(root, extensions: _*).map(s => s.copy(text = stripComments(s.text)))
 
   private val App = "app"
+
+  /** The module folders ([[roots]]) that keep Scala files in `folder`, a folder of `app` (`app/services`). */
+  def rootsHaving(folder: String): Seq[String] =
+    roots.filter(isApp).filter { r =>
+      val path = r + folder.stripPrefix(App)
+      Files.isDirectory(Paths.get(path)) && readFolder(path, Seq(".scala")).nonEmpty
+    }
 
   /** [[read]] of `app` or a folder of it over the given module folders. */
   private[security] def readIn(roots: Seq[String], root: String, extensions: Seq[String]): Seq[Source] = {
