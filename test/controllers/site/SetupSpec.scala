@@ -12,6 +12,7 @@ import play.api.mvc.{ControllerComponents, Result, SessionCookieBaker}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
+import services.PasswordSignIn
 import services.UserService
 import testkit.CleanTablesEachExample
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, SerialGroup, TestData}
@@ -76,7 +77,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
         val root = User.findByEmail("root@example.com").head
         root.isRoot must beTrue
         root.emailVerified must beTrue
-        User.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) === root.id
+        PasswordSignIn.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) === root.id
 
         status(route(app, FakeRequest(GET, "/setup")).get) === NOT_FOUND
         status(post(form(email = "second@example.com"): _*)) === NOT_FOUND
@@ -113,7 +114,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
 
         status(post(form(email = "\u00a0Root@Example.com\t\u00a0"): _*)) === SEE_OTHER
         User.findByEmail("root@example.com").map(_.isRoot) === Seq(true)
-        User.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) must beSome
+        PasswordSignIn.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) must beSome
       }
     }
 

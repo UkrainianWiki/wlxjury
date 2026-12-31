@@ -151,7 +151,7 @@ class PasswordUseSpec extends ScopedDbSpec {
       (PasswordUse.On.usable(account(hash, on)) must beTrue) and
         (PasswordUse.On.usable(account(hash, off)) must beFalse) and
         (PasswordUse.Off.usable(account(hash, on)) must beFalse) and
-        (PasswordUse.On.usable(account(Some(PasswordHasher.RetiredLegacy), on)) must beFalse) and
+        (PasswordUse.On.usable(account(Some(StoredPassword.RetiredLegacy), on)) must beFalse) and
         (PasswordUse.On.usable(account(None, on)) must beFalse)
     }
   }

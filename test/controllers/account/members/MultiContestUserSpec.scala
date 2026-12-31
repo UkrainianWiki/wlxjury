@@ -12,6 +12,7 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
+import services.PasswordSignIn
 import services.{SMTPOrWikiMail, UserService}
 import testkit.Fixtures.adminContest
 import testkit.{ScopedAppDbSpec, TestData, Unique}
@@ -166,7 +167,7 @@ class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
 
         status(save(admin, first, form(erin, first, "jury", Some("new-password")): _*)) === SEE_OTHER
 
-        User.login(erin.email, "new-password", PasswordUse.On).flatMap(_.id) === erin.id
+        PasswordSignIn.login(erin.email, "new-password", PasswordUse.On).flatMap(_.id) === erin.id
         UserContestJdbc.findByUser(erin.getId) ===
           Seq(UserContest(erin.getId, second, "organizer"), UserContest(erin.getId, first, "jury"))
       }

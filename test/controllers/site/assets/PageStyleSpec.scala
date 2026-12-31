@@ -162,12 +162,12 @@ class PageStyleSpec extends Specification {
       var readBefore = false
       val result = Secured.styled(juror1, FakeRequest("GET", "/x"), reads) { request =>
         readBefore = reads.ids.nonEmpty
-        during = Some(Style.forPage(request))
+        during = Some(PageStyle.forPage(request))
         Results.Ok
       }
       readBefore must beTrue
       during === Some(Style.Autumn)
-      result.attrs.get(Style.Shown) === Some(Style.Autumn)
+      result.attrs.get(PageStyle.Shown) === Some(Style.Autumn)
     }
 
     "mark no POST, script request or prefetch, and read nothing for a script before it asks" in {
@@ -178,7 +178,7 @@ class PageStyleSpec extends Specification {
         FakeRequest("GET", "/x").withHeaders("Sec-Purpose" -> "prefetch")
       )
       forall(requests) { request =>
-        Secured.styled(juror1, request, new Reads)(_ => Results.Ok).attrs.get(Style.Shown) must beNone
+        Secured.styled(juror1, request, new Reads)(_ => Results.Ok).attrs.get(PageStyle.Shown) must beNone
       }
       val reads = new Reads
       Secured.styled(juror1, FakeRequest("GET", "/x").withHeaders("X-Requested-With" -> "XMLHttpRequest"), reads)(_ =>
@@ -191,7 +191,7 @@ class PageStyleSpec extends Specification {
       val script = FakeRequest("GET", "/x").withHeaders("X-Requested-With" -> "XMLHttpRequest")
         .withCookies(Cookie(Style.CookieName, "spring"))
       var shown = Option.empty[Style]
-      Secured.styled(juror1, script, reads) { request => shown = Some(Style.forPage(request)); Results.Ok }
+      Secured.styled(juror1, script, reads) { request => shown = Some(PageStyle.forPage(request)); Results.Ok }
       shown === Some(Style.Spring)
       reads.ids must beEmpty
     }
@@ -199,18 +199,18 @@ class PageStyleSpec extends Specification {
     "keep a set already on the request" in {
       val reads = new Reads
       val fixed: Request[AnyContentAsEmpty.type] =
-        FakeRequest("GET", "/x").addAttr(Style.Page, PageStyle.fixed(Style.Spring))
-      val result = Secured.styled(juror1, fixed, reads)(request => Results.Ok(Style.forPage(request).value))
+        FakeRequest("GET", "/x").addAttr(PageStyle.Page, PageStyle.fixed(Style.Spring))
+      val result = Secured.styled(juror1, fixed, reads)(request => Results.Ok(PageStyle.forPage(request).value))
       reads.ids must beEmpty
-      result.attrs.get(Style.Shown) === Some(Style.Spring)
+      result.attrs.get(PageStyle.Shown) === Some(Style.Spring)
     }
 
     "show the resource's contest after an action's own switch" in {
       val reads = new Reads
       val result = Secured.styled(juror1, FakeRequest("GET", "/x"), reads) { implicit request =>
-        Secured.switchingContest(juror1, juror2)(Results.Ok(Style.forPage(request).value))
+        Secured.switchingContest(juror1, juror2)(Results.Ok(PageStyle.forPage(request).value))
       }
-      result.attrs.get(Style.Shown) === Some(Style.Spring)
+      result.attrs.get(PageStyle.Shown) === Some(Style.Spring)
       reads.ids.toSeq === Seq(1L, 2L)
     }
 
@@ -219,7 +219,7 @@ class PageStyleSpec extends Specification {
       val postReads = new Reads
       var duringPost = Option.empty[Style]
       Secured.styled(juror1, FakeRequest("POST", "/x"), postReads) { implicit request =>
-        Secured.switchingContest(juror1, juror2) { duringPost = Some(Style.forPage(request)); Results.Ok }
+        Secured.switchingContest(juror1, juror2) { duringPost = Some(PageStyle.forPage(request)); Results.Ok }
       }
       duringPost === Some(Style.Autumn)
       postReads.ids.toSeq === Seq(1L)
@@ -229,24 +229,24 @@ class PageStyleSpec extends Specification {
       val error = Secured.styled(juror1, FakeRequest("GET", "/x"), errorReads) { implicit request =>
         Secured.switchingContest(juror1, juror2)(Results.NotFound)
       }
-      error.attrs.get(Style.Shown) === Some(Style.Autumn)
+      error.attrs.get(PageStyle.Shown) === Some(Style.Autumn)
       error.session(FakeRequest()).get(Secured.CurrentContestId) must beNone
 
       // the same contest: no move, no second read
       val sameReads = new Reads
       Secured.styled(juror1, FakeRequest("GET", "/x"), sameReads) { implicit request =>
         Secured.switchingContest(juror1, juror1)(Results.Ok)
-      }.attrs.get(Style.Shown) === Some(Style.Autumn)
+      }.attrs.get(PageStyle.Shown) === Some(Style.Autumn)
       sameReads.ids.toSeq === Seq(1L)
     }
   }
 
   "a page without a set (signed out)" should {
     "show the style cookie's" in {
-      Style.forPage(FakeRequest().withCookies(Cookie(Style.CookieName, "autumn"))) === Style.Autumn
-      Style.forPage(FakeRequest()) === Style.Codex
-      Style.forPage(FakeRequest().withCookies(Cookie(Style.CookieName, "autumn"))
-        .addAttr(Style.Page, PageStyle.fixed(Style.Spring))) === Style.Spring
+      PageStyle.forPage(FakeRequest().withCookies(Cookie(Style.CookieName, "autumn"))) === Style.Autumn
+      PageStyle.forPage(FakeRequest()) === Style.Codex
+      PageStyle.forPage(FakeRequest().withCookies(Cookie(Style.CookieName, "autumn"))
+        .addAttr(PageStyle.Page, PageStyle.fixed(Style.Spring))) === Style.Spring
     }
   }
 }

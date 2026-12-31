@@ -4,6 +4,7 @@ package account.signin
 import ch.qos.logback.classic.Level
 import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.LegacyPasswordRetirementJdbc
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.User
 import modules.LegacyPasswordRetirement
 import org.apache.pekko.stream.Materializer
@@ -119,15 +120,15 @@ class LegacyPasswordRetirementSpec extends AppDbSpec with Mockito with PasswordS
           val (replaced, log) = LogCapture.everyThread.lines("security.password", Level.INFO)(retireNow())
           replaced === 2
           log === Seq("legacy_passwords_retired count=2")
-          stored(user.getId) === Some(PasswordHasher.RetiredLegacy)
-          stored(upper.getId) === Some(PasswordHasher.RetiredLegacy)
+          stored(user.getId) === Some(StoredPassword.RetiredLegacy)
+          stored(upper.getId) === Some(StoredPassword.RetiredLegacy)
           LegacyPasswordRetirementJdbc.retiredAccounts() === Seq(user.getId, upper.getId).sorted
           stored(current.getId) === currentHash
           stored(invited.getId) === None
 
           // nothing signs in with the replaced value, not even the value itself
           signedIn(signIn(user.email, "strong")) must beFalse
-          signedIn(signIn(user.email, PasswordHasher.RetiredLegacy)) must beFalse
+          signedIn(signIn(user.email, StoredPassword.RetiredLegacy)) must beFalse
           signedIn(signIn(current.email, "strong")) must beTrue
 
           // again: nothing left to replace

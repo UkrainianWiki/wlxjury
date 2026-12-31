@@ -2,6 +2,7 @@ package controllers
 package account.own
 
 import db.scalikejdbc.PoolTxRunner
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.{
   AccountTokenJdbc,
   LockWaits,
@@ -22,6 +23,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import services.PasswordSignIn
 import services.{AccountNotices, LinkHost, UserService}
 import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
@@ -153,7 +155,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         tokenRows(newEmail, admin.email) === List((AccountTokenService.hash(token), AccountTokenJdbc.Invitation, None))
         sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
           .map(_.long(1)).single() === Some(0L)
-        User.login(newEmail, "", PasswordUse.On) must beNone
+        PasswordSignIn.login(newEmail, "", PasswordUse.On) must beNone
       }
     }
 
@@ -205,13 +207,13 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         session(accepted).get(Secured.AuthVersion) === Some(user.authVersion.toString)
         session(accepted).get(Secured.AccountId) === user.id.map(_.toString)
         user.emailVerified must beTrue
-        User.login(newEmail, "new-password", PasswordUse.On).flatMap(_.id) === user.id
+        PasswordSignIn.login(newEmail, "new-password", PasswordUse.On).flatMap(_.id) === user.id
 
         val again = accept(token, "taken-over")
         status(again) === NOT_FOUND
         contentAsString(again) must contain("The link is invalid, has expired or has been used already.")
         status(invitationPage(token)) === NOT_FOUND
-        User.login(newEmail, "taken-over", PasswordUse.On) must beNone
+        PasswordSignIn.login(newEmail, "taken-over", PasswordUse.On) must beNone
       }
     }
 
@@ -284,7 +286,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         status(added) === SEE_OTHER
         flash(added).get("users-added") must beSome(contain("Invited (role given once they accept): 1."))
         roles(claimed.getId) must beEmpty
-        User.login(victimEmail, "claimer-password", PasswordUse.On).map(Secured.inCurrentContest(_, None).contestId) ===
+        PasswordSignIn.login(victimEmail, "claimer-password", PasswordUse.On).map(
+          Secured.inCurrentContest(_, None).contestId) ===
           Some(None)
         tokenRows(victimEmail, admin.email).map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, Some("jury")))
         mail.recipients === Seq(victimEmail)
@@ -298,8 +301,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
 
         status(accept(mail.lastToken, "owner-password")) === SEE_OTHER
         roles(claimed.getId) === Seq(UserContest(claimed.getId, contestId, "jury"))
-        User.login(victimEmail, "claimer-password", PasswordUse.On) must beNone
-        User.login(victimEmail, "owner-password", PasswordUse.On) must beSome
+        PasswordSignIn.login(victimEmail, "claimer-password", PasswordUse.On) must beNone
+        PasswordSignIn.login(victimEmail, "owner-password", PasswordUse.On) must beSome
         // the claimer's session (version 0) and API token end
         Secured.sessionUser(victimEmail, Some(contestId.toString), None, None) must beNone
         Secured.sessionUser(victimEmail, Some(contestId.toString), Some("1"), None).map(_.contestRole) === Some(
@@ -568,7 +571,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
             flash(result).get("users-added") must beNone
             roles(member.getId) === Seq(UserContest(member.getId, contestId, to))
             AccountTokenJdbc.findByUser(member.getId) must beEmpty
-            User.login(member.email, "their-password", PasswordUse.On).flatMap(_.id) === member.id
+            PasswordSignIn.login(member.email, "their-password", PasswordUse.On).flatMap(_.id) === member.id
             User.findById(member.getId).map(u => (u.emailVerified, u.authVersion)) === Some((false, member.authVersion))
         }
         mail.sent must beEmpty
@@ -803,7 +806,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         val retired = account(retiredEmail, Some(contestId), "jury", verified = true)
         val elsewhere = account(elsewhereEmail, Some(otherId), "jury", verified = true)
         val withPassword = account(currentEmail, Some(contestId), "jury", verified = true)
-        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id IN (${retired.getId}, ${elsewhere.getId})"
+        sql"UPDATE users SET password = ${StoredPassword.RetiredLegacy} WHERE id IN (${retired.getId}, ${elsewhere.getId})"
           .update.apply()
         val mail = new RecordingMail
         def reinvite(id: Long) =
@@ -818,7 +821,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         status(reinvite(retired.getId)) === SEE_OTHER
         mail.recipients === Seq(retiredEmail)
         status(accept(mail.lastToken, "new-password")) === SEE_OTHER
-        User.login(retiredEmail, "new-password", PasswordUse.On).flatMap(_.id) === retired.id
+        PasswordSignIn.login(retiredEmail, "new-password", PasswordUse.On).flatMap(_.id) === retired.id
 
         // added to another contest: an invitation, not the "use your password" greeting
         status(add(mail, admin10, contestId, elsewhereEmail)) === SEE_OTHER
@@ -826,7 +829,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         AccountTokenJdbc.findByUser(elsewhere.getId).map(t => (t.purpose, t.contestId)) ===
           Seq((AccountTokenJdbc.Invitation, Some(contestId)))
         status(accept(mail.lastToken, "elsewhere-password")) === SEE_OTHER
-        User.login(elsewhereEmail, "elsewhere-password", PasswordUse.On).flatMap(_.id) === elsewhere.id
+        PasswordSignIn.login(elsewhereEmail, "elsewhere-password", PasswordUse.On).flatMap(_.id) === elsewhere.id
       }
     }
 
@@ -873,14 +876,14 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         mail.recipients === Seq(jurorEmail)
         val token = mail.lastToken
         lines.filter(l => l.contains("@") || l.contains(token)) must beEmpty
-        User.login(jurorEmail, "old-password", PasswordUse.On) must beSome
+        PasswordSignIn.login(jurorEmail, "old-password", PasswordUse.On) must beSome
 
         status(invitationPage(token)) === OK
         status(accept(token, "new-password")) === SEE_OTHER
-        User.login(jurorEmail, "old-password", PasswordUse.On) must beNone
-        User.login(jurorEmail, "new-password", PasswordUse.On) must beSome
+        PasswordSignIn.login(jurorEmail, "old-password", PasswordUse.On) must beNone
+        PasswordSignIn.login(jurorEmail, "new-password", PasswordUse.On) must beSome
         status(accept(token, "again-password")) === NOT_FOUND
-        User.login(jurorEmail, "again-password", PasswordUse.On) must beNone
+        PasswordSignIn.login(jurorEmail, "again-password", PasswordUse.On) must beNone
         roles(juror.getId) === Seq(UserContest(juror.getId, contestId, "jury"))
       }
     }
@@ -903,7 +906,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(token)}"
           .update.apply() === 1
         status(accept(token, "new-password")) === NOT_FOUND
-        User.login(jurorEmail, "old-password", PasswordUse.On) must beSome
+        PasswordSignIn.login(jurorEmail, "old-password", PasswordUse.On) must beSome
       }
     }
 

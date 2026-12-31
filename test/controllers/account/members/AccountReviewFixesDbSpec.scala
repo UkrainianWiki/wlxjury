@@ -3,6 +3,7 @@ package account.members
 
 import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, PasswordUse, User}
 import scalikejdbc._
+import services.PasswordSignIn
 import services.{AccountTokenService, ApiTokenService}
 import testkit.{AccountTestSupport, ScopedDbSpec}
 import testkit.{TestData, Unique}
@@ -64,7 +65,7 @@ class AccountReviewFixesDbSpec extends ScopedDbSpec with AccountTestSupport {
       val name = Unique.wikiName("Some name")
       val user = account(Unique.email("user"), None, "no", password = Some("pw-user"), verified = true,
         wikiAccount = Some(name))
-      User.login(name.replace(' ', '_'), "pw-user", PasswordUse.On).flatMap(_.id) === user.id
+      PasswordSignIn.login(name.replace(' ', '_'), "pw-user", PasswordUse.On).flatMap(_.id) === user.id
     }
 
     "list only pending invitations sent to the account's current address" in {

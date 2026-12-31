@@ -85,7 +85,7 @@
 
     @* the colour mode, signed out: theme-switch.js sets the theme cookie in the browser and
        the page's mode, with no request; signing in then takes the user's stored one *@
-    @defining(controllers.Theme.of(req)) { current =>
+    @defining(controllers.ThemeCookies.of(req)) { current =>
     <div class="d-flex flex-wrap align-items-center justify-content-center gap-2">
         <span id="theme-switch-label">@Messages("theme"):</span>
         <div class="btn-group btn-group-sm" role="group" id="theme-switch" aria-labelledby="theme-switch-label">

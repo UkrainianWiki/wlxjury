@@ -2,6 +2,7 @@ package controllers
 package account.members
 
 import db.scalikejdbc.PoolTxRunner
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountTokenJdbc,
@@ -792,7 +793,7 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
 
     def describeState(u: User): String = {
       val a = User.findById(u.getId).get
-      s"pw=${a.password.map(p => if (PasswordHasher.isLegacy(p)) "legacy" else "modern").getOrElse("none")} " +
+      s"pw=${a.password.map(p => if (StoredPassword.isLegacy(p)) "legacy" else "modern").getOrElse("none")} " +
         s"verified=${a.emailVerified} email=${a.emailLo.nonEmpty}"
     }
 

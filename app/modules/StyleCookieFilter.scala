@@ -1,5 +1,6 @@
 package modules
 
+import controllers.PageStyle
 import controllers.{Style, StyleCookies}
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.{EssentialAction, EssentialFilter}
@@ -8,7 +9,7 @@ import javax.inject.{Inject, Singleton}
 import scala.concurrent.ExecutionContext
 
 /** Writes the `style` cookie (docs/plans/2026-12-10-contest-themes.md, D10): the colour set a
-  * signed-in page GET showed ([[Style.Shown]], marked by `Secured`'s page builders), if the
+  * signed-in page GET showed ([[PageStyle.Shown]], marked by `Secured`'s page builders), if the
   * request's cookie holds another value or none, so that the signed-out pages (the login page)
   * show the look this browser last showed signed in. A filter, not the builders, because the
   * cookie's `Secure` follows the session's setting ([[StyleCookies]]). A POST, a poll, a fragment,
@@ -21,7 +22,7 @@ class StyleCookieFilter @Inject() (cookies: StyleCookies)(implicit val mat: Mate
 
   override def apply(next: EssentialAction): EssentialAction = EssentialAction { request =>
     next(request).map { result =>
-      result.attrs.get(Style.Shown)
+      result.attrs.get(PageStyle.Shown)
         .filterNot(_ => SessionLifetimeFilter.cacheableBySharedCache(result))
         .fold(result)(cookies.update(request, result, _))
     }

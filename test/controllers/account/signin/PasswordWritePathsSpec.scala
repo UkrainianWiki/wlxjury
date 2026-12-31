@@ -7,6 +7,7 @@ import org.specs2.mock.Mockito
 import play.api.i18n.{Lang, MessagesImpl}
 import play.api.test._
 import scalikejdbc._
+import services.PasswordSignIn
 import testkit.CleanTablesEachExample
 import testkit.{AppDbSpec, LogCapture, SerialGroup, TestData, Unique}
 
@@ -34,23 +35,23 @@ class PasswordWritePathsSpec extends AppDbSpec with Mockito with PasswordStorage
           User("Given", given, roles = Set("jury"), password = Some("given-password")), Some(contest))(
           messages)
         stored(givenUser.getId) must beNone
-        User.login(given, "given-password", PasswordUse.On) must beNone
+        PasswordSignIn.login(given, "given-password", PasswordUse.On) must beNone
         status(acceptLink(givenUser, "accepted-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
-        User.login(given, "accepted-password", PasswordUse.On).flatMap(_.id) === givenUser.id
+        PasswordSignIn.login(given, "accepted-password", PasswordUse.On).flatMap(_.id) === givenUser.id
 
         // the own profile
         status(saveProfile(first, "changed-password")) === SEE_OTHER
         stored(first.getId) must beSome(beMatching(Bcrypt4))
-        User.login(first.email, "changed-password", PasswordUse.On).flatMap(_.id) === first.id
-        User.login(first.email, "strong", PasswordUse.On) must beNone
+        PasswordSignIn.login(first.email, "changed-password", PasswordUse.On).flatMap(_.id) === first.id
+        PasswordSignIn.login(first.email, "strong", PasswordUse.On) must beNone
 
         // root's password link
         val before = stored(givenUser.getId)
         status(acceptLink(givenUser, "reset-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
         stored(givenUser.getId) !== before
-        User.login(given, "accepted-password", PasswordUse.On) must beNone
+        PasswordSignIn.login(given, "accepted-password", PasswordUse.On) must beNone
 
         // a legacy hash, rehashed by signing in
         val old = root(Unique.email("legacy"), legacy("legacy-password"))
