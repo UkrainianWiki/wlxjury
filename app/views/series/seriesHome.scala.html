@@ -1,7 +1,7 @@
 @(
         user: db.scalikejdbc.User,
         series: db.scalikejdbc.Series,
-        contests: Seq[org.intracer.wmua.ContestJury],
+        contests: Seq[ua.org.wikimedia.wlx.jury.ContestJury],
         admins: Map[Long, Seq[db.scalikejdbc.User]],
         grants: Seq[db.scalikejdbc.SeriesGrant],
         names: Map[Long, String],

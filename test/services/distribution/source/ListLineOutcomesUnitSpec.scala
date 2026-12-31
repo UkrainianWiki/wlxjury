@@ -2,9 +2,9 @@ package services
 package distribution
 package source
 
-import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 import services.distribution.RoundDistributionHandler.ResolveChunk
+import ua.org.wikimedia.wlx.jury.Image
 
 /** A list round's line outcomes as values (R1, R6a): those known on saving
   * ([[RoundSourceSnapshot.savedOutcomes]]: unreadable, a duplicate title, else pending) and those the fill's

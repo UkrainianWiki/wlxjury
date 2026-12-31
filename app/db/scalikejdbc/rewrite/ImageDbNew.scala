@@ -1,8 +1,8 @@
 package db.scalikejdbc.rewrite
 
 import db.scalikejdbc.{ImageJdbc, VoteJdbc, VoteSql}
-import org.intracer.wmua.{BinaryOrder, Image, ImageWithRating, Vote}
 import scalikejdbc.{DBSession, _}
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, Image, ImageWithRating, Vote}
 
 object ImageDbNew extends SQLSyntaxSupport[Image] {
 
@@ -305,7 +305,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
 
     /** The number of the list's files per value of `columns`, aggregates of a file's votes
       * (over `s`), in the order of the columns' directions: what a page's ranks are counted
-      * from among the whole list ([[org.intracer.wmua.ImageWithRating.Ranks]]).
+      * from among the whole list ([[ua.org.wikimedia.wlx.jury.ImageWithRating.Ranks]]).
       */
     def keyCounts(columns: Seq[(String, Int)])(implicit session: DBSession): Seq[(Seq[Long], Int)] = {
       val keys = columns.indices.map(n => s"k$n")
@@ -356,7 +356,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * ([[commentsBy]]): per `comment.user_id` (0 for a comment without an account) the number of
       * their comments in the scope on the list's files, which is what the list filtered by them
       * counts (their comments are on files with a comment of theirs), and the name their latest
-      * comment in the contest is signed with (as [[org.intracer.wmua.CommentJdbc.authorName]]:
+      * comment in the contest is signed with (as [[ua.org.wikimedia.wlx.jury.CommentJdbc.authorName]]:
       * the comments report's "Comments by" section). One query: commentCount's join grouped by
       * author, each author's latest comment in the contest from one pass over the contest's
       * comments on comment's (contest_id, room) index (V101), grouped by author, and its name by
@@ -789,7 +789,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
     /** A file's (a vote row `s`'s) latest comment in the contest, in the round and by the account
       * (`userId`, the comments report's filter by author) if given:
       * its id, which grows as comments are written (their stored times have mixed formats,
-      * [[org.intracer.wmua.Comment.parseTime]]); 0 for none, so it is never NULL, as a large
+      * [[ua.org.wikimedia.wlx.jury.Comment.parseTime]]); 0 for none, so it is never NULL, as a large
       * view's place in the order needs ([[Keyset]]). An order column ([[controllers.ListOrder.LatestComment]]):
       * a read of comment's (contest_id, room) index (V101) per file.
       */

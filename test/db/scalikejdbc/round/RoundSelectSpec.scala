@@ -1,11 +1,11 @@
 package db.scalikejdbc
 package round
 
-import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.Statements
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
 

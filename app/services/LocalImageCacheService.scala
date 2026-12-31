@@ -10,11 +10,11 @@ import org.apache.pekko.http.scaladsl.model._
 import org.apache.pekko.pattern.after
 import org.apache.pekko.stream.KillSwitches
 import org.apache.pekko.stream.scaladsl._
-import org.intracer.wmua.{Image, ImageUtil, ThumbSizes}
 import play.api.libs.json.{Json, Reads, Writes}
 import play.api.{Configuration, Logging}
 import services.imports.{CommonsFileCheck, FileCheck}
 import services.jobs.JobError
+import ua.org.wikimedia.wlx.jury.{Image, ImageUtil, ThumbSizes}
 
 import java.awt.RenderingHints
 import java.awt.image.{BufferedImage, DataBuffer}

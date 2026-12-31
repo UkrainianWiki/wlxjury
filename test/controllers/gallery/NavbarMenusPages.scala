@@ -2,7 +2,6 @@ package controllers
 package gallery
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.matcher.MustThrownMatchers
@@ -16,6 +15,7 @@ import testkit.AppRequests.route
 import testkit.TestData
 import testkit.TestData._
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 

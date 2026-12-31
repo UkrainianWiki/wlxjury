@@ -1,8 +1,8 @@
 package services.regions
 
-import org.intracer.wmua.{ContestJury, Region}
 import org.scalawiki.wlx.dto.{AdmDivision, Country, SpecialNomination}
 import play.api.i18n.Messages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Region}
 
 import java.text.Collator
 import java.util.Locale

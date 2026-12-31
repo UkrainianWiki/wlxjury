@@ -1,13 +1,13 @@
 package db.scalikejdbc
 package locking
 
-import org.intracer.wmua.ContestJury
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._

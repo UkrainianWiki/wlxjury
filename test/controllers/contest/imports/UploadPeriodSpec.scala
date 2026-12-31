@@ -2,8 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
-import org.intracer.wmua.UploadWindow
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -12,6 +10,8 @@ import play.api.test.FakeRequest
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
+import ua.org.wikimedia.wlx.jury.UploadWindow
 
 import java.time.LocalDate
 import scala.concurrent.Future

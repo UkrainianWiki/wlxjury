@@ -3,7 +3,6 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.imports.DeletedFiles
@@ -12,6 +11,7 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate, Image}
 
 import scala.collection.mutable
 

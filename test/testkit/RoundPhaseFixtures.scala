@@ -3,7 +3,6 @@ package testkit
 import controllers.Secured
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.TestRoundServices
@@ -13,6 +12,7 @@ import services.jobs.{JobJdbc, NewJob}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.TestData.addContestFiles
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.util.concurrent.atomic.AtomicInteger
 

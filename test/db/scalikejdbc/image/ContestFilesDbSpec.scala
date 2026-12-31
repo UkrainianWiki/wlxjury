@@ -2,12 +2,12 @@ package db.scalikejdbc
 package image
 
 import db.scalikejdbc.ImageJdbc.FileList
-import org.intracer.wmua.ContestJury
-import org.intracer.wmua.Image
 import scalikejdbc._
 import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
+import ua.org.wikimedia.wlx.jury.Image
 
 /** The contest files page's lists ([[ImageJdbc.FileList]]): a category's files, all or
   * deleted on Commons, and a round's deleted ones; in a region, and their regions' counts;

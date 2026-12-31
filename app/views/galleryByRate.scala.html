@@ -1,6 +1,6 @@
-@import org.intracer.wmua.Region
+@import ua.org.wikimedia.wlx.jury.Region
 @import db.scalikejdbc.Round
-@import org.intracer.wmua.ImageWithRating
+@import ua.org.wikimedia.wlx.jury.ImageWithRating
 @(user: db.scalikejdbc.User,
         list: RoundList,
         files: Seq[ImageWithRating],
@@ -9,7 +9,7 @@
         regionMenu: Option[RegionMenu],
         rates: RateDistribution,
         ranks: Seq[String] = Nil,
-        criteria: org.intracer.wmua.CriteriaResults = org.intracer.wmua.CriteriaResults.empty,
+        criteria: ua.org.wikimedia.wlx.jury.CriteriaResults = ua.org.wikimedia.wlx.jury.CriteriaResults.empty,
         commented: Option[Int] = None,
         commentCounts: Map[Long, Int] = Map.empty,
         cut: Option[(Int, String)] = None,

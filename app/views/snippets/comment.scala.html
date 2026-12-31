@@ -1,4 +1,4 @@
-@(msg: org.intracer.wmua.Comment, otherRound: Option[views.CommentRound] = None, authorLinks: Html = play.twirl.api.HtmlFormat.empty)(implicit messages: Messages)
+@(msg: ua.org.wikimedia.wlx.jury.Comment, otherRound: Option[views.CommentRound] = None, authorLinks: Html = play.twirl.api.HtmlFormat.empty)(implicit messages: Messages)
 @* One comment, as the large view (large/commentsView) and the comments report (commentsReport)
    show it: its author, its time (comment.created_at: a <time> in UTC, formatted in the viewer's
    time zone and the page's language by vote-time.js; none where the stored text can't be read,

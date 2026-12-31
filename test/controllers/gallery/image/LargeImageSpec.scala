@@ -4,7 +4,6 @@ package gallery.image
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -19,6 +18,7 @@ import services.{GalleryService, LocalImageCacheService}
 import testkit.TestData
 import testkit.Unique
 import testkit.{CsrfTestApp, ScopedAppDbSpec, TestBlocking}
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 

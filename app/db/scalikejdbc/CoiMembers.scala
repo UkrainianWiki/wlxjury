@@ -1,8 +1,8 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.LoginText
 import play.api.i18n.Messages
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.LoginText
 
 import java.util.Locale
 

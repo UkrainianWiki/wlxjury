@@ -1,13 +1,13 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.Vote
-import org.intracer.wmua.cmd.DistributeImages
 import play.api.libs.json._
 import play.api.{Configuration, Logger, Logging}
 import scalikejdbc._
 import services.ThumbPrefetchHandler
 import services.jobs._
+import ua.org.wikimedia.wlx.jury.Vote
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.mutable

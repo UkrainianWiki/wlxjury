@@ -1,9 +1,9 @@
 package services
 
 import db.scalikejdbc.{Round, ScreenProfileJdbc, TxRunner, User}
-import org.intracer.wmua.ScreenProfile
 import services.ThumbPrefetchHandler.widthClass
 import services.jobs.JobScheduler
+import ua.org.wikimedia.wlx.jury.ScreenProfile
 
 import javax.inject.{Inject, Singleton}
 

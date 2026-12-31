@@ -2,7 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc.{CategoryJdbc, ImageJdbc, Round}
-import org.intracer.wmua.{ContestJury, Image, JuryTestHelpers}
 import org.specs2.specification.core.Fragment
 import play.api.Configuration
 import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
@@ -19,6 +18,7 @@ import services.jobs.{Job, JobJdbc, JobStatus}
 import services.{ImageService, TestImportServices}
 import testkit.ScopedDbSpec
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, JuryTestHelpers}
 
 /** "Import files" and the files' half of "Update monuments", as background jobs run
   * inline, over a fake Commons (and once over the real one, with -Dintegration=true).

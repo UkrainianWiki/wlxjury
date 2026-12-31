@@ -1,5 +1,5 @@
 @import db.scalikejdbc.{Round, User, UserContest}
-@import org.intracer.wmua.ContestJury
+@import ua.org.wikimedia.wlx.jury.ContestJury
 @(user: User, otherContests: Seq[(UserContest, ContestJury)], closedRounds: Seq[(Round, String)] = Nil)(implicit messages: Messages, request: RequestHeader)
 
 @* A state, not an error: no round is open to the user in the current contest (and, for a juror,

@@ -2,12 +2,12 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpecBase
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The accounts and pages of [[ContestTemplateSpec]] and [[ContestTemplateListSpec]]. */
 trait ContestTemplateRequests { this: AppDbSpecBase =>

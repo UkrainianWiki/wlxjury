@@ -1,11 +1,11 @@
 package db.scalikejdbc
 package vote
 
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.sql.SQLException
 

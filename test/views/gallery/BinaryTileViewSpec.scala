@@ -3,7 +3,6 @@ package gallery
 
 import controllers.{GalleryView, ListOrder, Pager, RateDistribution, RoundList}
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.{ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.i18n.Messages
@@ -11,6 +10,7 @@ import play.api.mvc.{Flash, Request, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.{ImageWithRating, Vote}
 
 import java.time.ZonedDateTime
 import scala.jdk.CollectionConverters._

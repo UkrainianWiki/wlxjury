@@ -2,7 +2,6 @@ package controllers
 package round.source
 
 import db.scalikejdbc.Round
-import org.intracer.wmua.UploadWindow
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
@@ -11,6 +10,7 @@ import testkit.LogCapture
 import testkit.ReadOnlyFixtureSpec
 import testkit.SerialGroup
 import testkit.SharedWikimedia.Fakes
+import ua.org.wikimedia.wlx.jury.UploadWindow
 
 import scala.jdk.CollectionConverters._
 

@@ -9,9 +9,9 @@ import db.scalikejdbc.{
   User,
   UserContestJdbc
 }
-import org.intracer.wmua.ContestJury
 import scalikejdbc.DBSession
 import scalikejdbc.sqls
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The account change log (V96, the maintainer's decision of 2026-11-12): what an admin or root
   * changed in another person's account, written in the transaction of the change where there is

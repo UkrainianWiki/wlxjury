@@ -2,8 +2,6 @@ package services
 package round
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.DBSession
 import services.distribution.RoundDistributionHandler
 import services.jobs.JobStatus
@@ -11,6 +9,8 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.util.UUID
 import scala.collection.mutable

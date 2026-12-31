@@ -2,8 +2,8 @@ package controllers
 package contest
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.{Image, ImageWithRating, Vote}
 
 import java.io.StringWriter
 

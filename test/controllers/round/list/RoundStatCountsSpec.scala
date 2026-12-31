@@ -4,7 +4,6 @@ package round.list
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -21,6 +20,7 @@ import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData._
 import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, ContestJury, Image, Vote}
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.Future

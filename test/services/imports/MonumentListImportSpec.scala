@@ -1,7 +1,6 @@
 package services.imports
 
 import db.scalikejdbc.{LockWaits, MonumentJdbc}
-import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
@@ -11,6 +10,7 @@ import services.jobs.{JobJdbc, JobStatus}
 import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._

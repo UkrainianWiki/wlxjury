@@ -3,12 +3,12 @@ package db.scalikejdbc
 import db.ImageRepo
 import db.scalikejdbc.rewrite.ImageDbNew
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
-import org.intracer.wmua._
 import org.scalawiki.dto.Page
 import scalikejdbc._
 import scalikejdbc.interpolation.SQLSyntax.distinct
 import scalikejdbc.orm.CRUDMapper
 import scalikejdbc.orm.logging.LoggerProvider
+import ua.org.wikimedia.wlx.jury._
 
 import java.time.ZonedDateTime
 

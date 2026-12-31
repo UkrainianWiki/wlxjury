@@ -2,12 +2,12 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundImageJdbc, User}
 import flow.RoundFacts
-import org.intracer.wmua.ContestJury
 import scalikejdbc.DBSession
 import services.RoundService
 import services.distribution._
 import services.jobs.Job
 import services.jobs.JobJdbc
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** What `flow.RoundActions` asks for beside a round's phase and the viewer (`flow.RoundFacts`), each read from the
   * function the pages and the POSTs use today; plain reads, each on its own connection (the `session` reaches only

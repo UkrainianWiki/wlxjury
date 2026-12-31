@@ -3,12 +3,12 @@ package gallery.image
 
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.ThumbSizes
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.test.FakeRequest
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, TestData}
+import ua.org.wikimedia.wlx.jury.ThumbSizes
 
 import scala.jdk.CollectionConverters._
 

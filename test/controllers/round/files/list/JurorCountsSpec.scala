@@ -2,9 +2,9 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import testkit.TestData
 import testkit.{ScopedDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 /** [[RoundList.jurorCounts]]: the one query over a juror's files gives what the three queries
   * it replaces gave on the same data — the list's total ([[RoundList.count]]), the region nav's

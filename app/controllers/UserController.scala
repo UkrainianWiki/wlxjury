@@ -15,7 +15,6 @@ import db.scalikejdbc.{
 }
 import db.scalikejdbc.{AccountJoinJdbc, ApiTokenScope}
 import modules.BlockingExecutionContext
-import org.intracer.wmua._
 import org.scalawiki.dto.cmd.query.Query
 import org.scalawiki.dto.cmd.query.list._
 import org.scalawiki.dto.cmd.{Action => MwAction}
@@ -49,6 +48,7 @@ import services.{
 }
 import services.{CommonsLinks, LinkHost, LogSafe}
 import spray.util.pimpFuture
+import ua.org.wikimedia.wlx.jury._
 
 import java.net.URI
 import java.sql.SQLException

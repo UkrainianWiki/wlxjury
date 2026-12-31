@@ -2,11 +2,11 @@ package services
 package round
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue}
 import testkit.ScopedDbSpec
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** A track label's change in the round's settings log (round lineage slice A §8.1, V115): an entry
   * of its own kind, `round_track_changed`, beside the save's other entry, on a new round and a

@@ -5,7 +5,7 @@ import org.specs2.mutable.Specification
 
 /** The airtight pause's tripwire (docs/plans/2026-12-01-airtight-round-pause.md): in `app/`, a juror's vote is written
   * only through the gated writers, [[db.scalikejdbc.VoteJdbc.rateIfOpen]] and
-  * [[org.intracer.wmua.CriteriaRate.rateCriterionIfOpen]], which share-lock the round and check it in the vote's own
+  * [[ua.org.wikimedia.wlx.jury.CriteriaRate.rateCriterionIfOpen]], which share-lock the round and check it in the vote's own
   * transaction. The ungated writers (`VoteJdbc.rate` / `rateIn`, `CriteriaRate.updateRate` / `updateRateIn` /
   * `rateCriterion` / `rateCriterionIn`) stay for the tests and data setup. A call or a reference of them elsewhere in
   * `app/` (with spaces around the dot, an eta-expansion such as `VoteJdbc.rate _`), and an import of their objects'
@@ -60,10 +60,11 @@ class JurorVoteWritesSpec extends Specification {
       val evasions = planted(Seq("VoteJdbc.rate(1, 2, 3, 1)", "VoteJdbc . rate (1, 2, 3)", "val f = VoteJdbc.rate _",
         "VoteJdbc.rateIn(1, 2, 3, 1)", "CriteriaRate.updateRate(v, c, r)", "CriteriaRate.updateRateIn(v, c, r)",
         "CriteriaRate.rateCriterionIn(v, c, r)", "CriteriaRate.rateCriterion(v, c, r)"))
-      val imports = planted(Seq("import db.scalikejdbc.VoteJdbc._", "import org.intracer.wmua.CriteriaRate._",
-        "import org.intracer.wmua.CriteriaRate.{rateCriterion => rc}", "import db.scalikejdbc.VoteJdbc.rate",
-        "import db.scalikejdbc.VoteJdbc.rateIn", "import org.intracer.wmua.CriteriaRate.updateRate",
-        "import org.intracer.wmua.CriteriaRate.updateRateIn", "import org.intracer.wmua.CriteriaRate.rateCriterionIn"))
+      val imports = planted(Seq("import db.scalikejdbc.VoteJdbc._", "import ua.org.wikimedia.wlx.jury.CriteriaRate._",
+        "import ua.org.wikimedia.wlx.jury.CriteriaRate.{rateCriterion => rc}", "import db.scalikejdbc.VoteJdbc.rate",
+        "import db.scalikejdbc.VoteJdbc.rateIn", "import ua.org.wikimedia.wlx.jury.CriteriaRate.updateRate",
+        "import ua.org.wikimedia.wlx.jury.CriteriaRate.updateRateIn",
+        "import ua.org.wikimedia.wlx.jury.CriteriaRate.rateCriterionIn"))
       val gatedCalls = planted(Seq("VoteJdbc.rateIfOpen(1, 2, 3, 1)", "CriteriaRate.rateCriterionIfOpen(r, v, c, 1)",
         "import db.scalikejdbc.VoteJdbc"))
       (callers(evasions) === evasions.map(_.path).toSet) and

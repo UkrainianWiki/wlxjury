@@ -2,13 +2,13 @@ package services.distribution
 
 import db.scalikejdbc.DbTime
 import db.scalikejdbc.{CoiMembers, ImageJdbc, PoolTxRunner, Round, RoundImageJdbc, VoteJdbc}
-import org.intracer.wmua.{AverageRule, Image, RejectedMode, UploadWindow}
 import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.TopNCandidates
 import services.imports.FirstUploadBackfillHandler
 import services.jobs._
+import ua.org.wikimedia.wlx.jury.{AverageRule, Image, RejectedMode, UploadWindow}
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.concurrent.TrieMap

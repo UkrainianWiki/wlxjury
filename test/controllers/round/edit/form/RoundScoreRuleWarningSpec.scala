@@ -2,7 +2,6 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
-import org.intracer.wmua.{AverageRule, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -11,6 +10,7 @@ import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.TestData.member
 import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{AverageRule, Image}
 
 /** The warning beside the score rule ([[RoundController.ScoreRuleWarning]]), in the Rating section of "Jurors and
   * voting" for a round given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md; before it the round form's): in

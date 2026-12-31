@@ -1,7 +1,7 @@
 package services.regions
 
-import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.{Contest, ContestType, Country, SpecialNomination}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.Locale
 import scala.collection.concurrent.TrieMap

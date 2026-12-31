@@ -1,9 +1,9 @@
 package services.places
 
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import scalikejdbc.{DBSession, NoSession}
 import testkit.ExamplesAtOnce
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The shared place scheme's rule (the maintainer's review of 2026-11-16, from production's
   * contests): a monument id template makes a contest national, by regions, whatever its free-text

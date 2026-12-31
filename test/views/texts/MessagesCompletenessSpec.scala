@@ -15,8 +15,6 @@ import db.scalikejdbc.{
   RoundImageJdbc
 }
 import db.scalikejdbc.{MediaType, User}
-import org.intracer.wmua.cmd.FilterReason
-import org.intracer.wmua.{BinaryOrder, CategoryCombine, Criterion}
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages.{UrlMessageSource, parse}
 import security.SourceScan
@@ -33,6 +31,8 @@ import services.distribution.{
 import services.imports.FirstUploadBackfillHandler
 import services.jobs.JobTitle
 import services.series.{ContestReuse, ReuseReport, SeriesProposals}
+import ua.org.wikimedia.wlx.jury.cmd.FilterReason
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, CategoryCombine, Criterion}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}

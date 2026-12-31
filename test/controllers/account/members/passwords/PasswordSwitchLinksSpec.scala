@@ -14,7 +14,6 @@ import db.scalikejdbc.{
   UserIdentityJdbc
 }
 import modules.{BlockingExecutionContext, SignInExecutionContext}
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.matcher.MatchResult
@@ -30,6 +29,7 @@ import services.{AccountTokenService, LinkHost, PasswordHasher, ShareLinkService
 import testkit.Fixtures.verifiedRoot
 import testkit.SignIn._
 import testkit.{LogCapture, OfflineWikiAccounts, RecordingMail, ScopedAppDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
 import scala.concurrent.Future

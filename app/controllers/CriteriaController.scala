@@ -1,13 +1,13 @@
 package controllers
 
 import db.scalikejdbc.{CriterionJdbc, TxRunner, User}
-import org.intracer.wmua.Criterion
 import play.api.Logging
 import play.api.data.Form
 import play.api.data.Forms._
 import play.api.i18n.{I18nSupport, Messages}
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader, Result}
 import services.CriteriaSwitch
+import ua.org.wikimedia.wlx.jury.Criterion
 
 import javax.inject.Inject
 

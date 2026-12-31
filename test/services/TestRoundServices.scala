@@ -1,11 +1,11 @@
 package services
 
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round}
-import org.intracer.wmua.cmd.DistributeImages
 import play.api.Configuration
 import services.distribution.RoundDistributionHandler
 import services.imports.{CommonsSource, FakeCommonsSource}
 import services.jobs.{JobHandler, JobScheduler}
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 /** A [[RoundService]] for specs without a Play app: its distribution jobs run inline, to
   * their end, in the call that starts them (as with `jobs.mode = inline`).

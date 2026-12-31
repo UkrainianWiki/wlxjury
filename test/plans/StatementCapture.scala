@@ -149,7 +149,7 @@ object StatementCapture {
     n
   }
 
-  private val appPackages = Seq("db.", "services.", "controllers.", "org.intracer.", "modules.", "api.")
+  private val appPackages = Seq("db.", "services.", "controllers.", "ua.org.wikimedia.", "modules.", "api.")
   private val notCallers = Seq("db.scalikejdbc.SqlLogging")
   private val fromApp = new ConcurrentHashMap[String, JBoolean]()
 

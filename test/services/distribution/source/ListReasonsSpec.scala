@@ -3,7 +3,6 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
@@ -12,6 +11,7 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** Why a listed file is not eligible (fix/file-list-reasons, V124): the list step records, beside the disposition
   * `ineligible`, the first rule the file fails in `FilterReason.Order` (a conflict of interest, a round left out, then

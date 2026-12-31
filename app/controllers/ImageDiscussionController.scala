@@ -1,13 +1,13 @@
 package controllers
 
 import db.scalikejdbc.{PoolTxRunner, Round, RoundImageJdbc, User, VoteJdbc}
-import org.intracer.wmua.CommentJdbc
 import play.api.data.Form
 import play.api.data.Forms._
 import play.api.i18n.I18nSupport
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import scalikejdbc.DBSession
 import services.GalleryService
+import ua.org.wikimedia.wlx.jury.CommentJdbc
 
 import javax.inject.Inject
 

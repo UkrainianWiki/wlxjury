@@ -1,7 +1,7 @@
 package views
 
-import org.intracer.wmua.UploadWindow
 import play.api.i18n.Messages
+import ua.org.wikimedia.wlx.jury.UploadWindow
 
 import java.time.LocalDate
 import java.time.format.{DateTimeFormatter, FormatStyle}

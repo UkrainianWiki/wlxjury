@@ -3,7 +3,6 @@ package contest
 
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -17,6 +16,7 @@ import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.collection.mutable
 import scala.concurrent.Future

@@ -3,7 +3,6 @@ package controllers
 import db.scalikejdbc.AccountToken
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, TxRunner, User}
 import modules.SignInExecutionContext
-import org.intracer.wmua.LoginText
 import play.api.Logger
 import play.api.data.Forms._
 import play.api.data._
@@ -15,6 +14,7 @@ import scalikejdbc.DBSession
 import services.ContestStyles
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, PasswordHasher, ShareLinkService, UserService}
+import ua.org.wikimedia.wlx.jury.LoginText
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest

@@ -2,7 +2,6 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User, UserIdentity, UserIdentityJdbc}
-import org.intracer.wmua.ContestJury
 import org.specs2.matcher.MatchResult
 import play.api.mvc.{Result, Session}
 import play.api.test.CSRFTokenHelper._
@@ -13,6 +12,7 @@ import services.AccountTokenService
 import services.oauth.{ExternalProfile, OAuthProviders, OAuthSettings}
 import testkit.Fixtures.verifiedRoot
 import testkit.{LogCapture, RecordingMail, ScopedAppDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 

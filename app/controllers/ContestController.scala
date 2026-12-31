@@ -1,7 +1,6 @@
 package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, SeriesJdbc, TxRunner, User}
-import org.intracer.wmua.ContestJury
 import org.scalawiki.MwBot
 import org.scalawiki.wlx.CampaignList
 import org.scalawiki.wlx.dto.{Contest, ContestType, Country, NoAdmDivision}
@@ -14,6 +13,7 @@ import services.ContestService
 import services.imports.{AnonymousBots, WikiTitle}
 import services.regions.RegionScheme
 import services.series.ContestReuse
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import javax.inject.Inject
 import scala.concurrent.Future

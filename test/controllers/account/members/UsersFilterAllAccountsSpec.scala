@@ -1,7 +1,6 @@
 package controllers
 package account.members
 
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import scalikejdbc._
 import testkit.AppDbSpec
@@ -9,6 +8,7 @@ import testkit.CleanTablesEachExample
 import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.collection.mutable
 

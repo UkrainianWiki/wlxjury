@@ -2,11 +2,11 @@ package services.places
 
 import db.scalikejdbc.CountryFilesCache
 import db.scalikejdbc.ImageJdbc
-import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import scalikejdbc.DBSession
 import services.imports.ContestCountries
 import services.regions.{ContestKind, RegionScheme}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.text.Collator
 import java.util.Locale

@@ -1,14 +1,14 @@
 package db.scalikejdbc
 package round
 
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.sql.SQLException
 import scala.collection.mutable.Buffer

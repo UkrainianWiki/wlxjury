@@ -2,17 +2,6 @@ package services.distribution
 
 import controllers.Secured
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.{DistributeImages, FilterReason}
-import org.intracer.wmua.{
-  AverageRule,
-  BinaryOrder,
-  CategoryRule,
-  Image,
-  ImageWithRating,
-  RejectedMode,
-  UploadWindow,
-  Vote
-}
 import org.scalawiki.dto.MwException
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
@@ -23,6 +12,17 @@ import services.jobs._
 import services.regions.ContestKind
 import services.{ImageService, RoundLineage, ThumbPrefetchHandler}
 import services.{RoundService, TopNCandidates}
+import ua.org.wikimedia.wlx.jury.cmd.{DistributeImages, FilterReason}
+import ua.org.wikimedia.wlx.jury.{
+  AverageRule,
+  BinaryOrder,
+  CategoryRule,
+  Image,
+  ImageWithRating,
+  RejectedMode,
+  UploadWindow,
+  Vote
+}
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.concurrent.TrieMap
@@ -3036,7 +3036,7 @@ object DistributionSource {
     * rounds as the in-memory path builds them (`byRoundMerged` per round, tagged with its round):
     * one row per file and previous round, a vote of juror 0 of that round with the round's rate
     * sum, its rows and its rated rows; the per-image filters evaluate each row in its round
-    * ([[org.intracer.wmua.cmd.DistributeImages.perImageFilters]]). By page id, then round id.
+    * ([[ua.org.wikimedia.wlx.jury.cmd.DistributeImages.perImageFilters]]). By page id, then round id.
     */
   def previousCandidates(prevIds: Seq[Long], votes: PrevVotes, from: Long, to: Long, roundId: Long,
       excluded: Seq[Long], restrictTo: Option[Seq[Long]] = None)(implicit session: DBSession): Seq[ImageWithRating] =
@@ -3069,7 +3069,7 @@ object DistributionSource {
         .list()
 
   /** Top-N by rating over the previous rounds, ranked in SQL (only the chosen images are
-    * held), with the semantics of the in-memory [[org.intracer.wmua.cmd.SelectTopByRating]]:
+    * held), with the semantics of the in-memory [[ua.org.wikimedia.wlx.jury.cmd.SelectTopByRating]]:
     * one row per file and previous round, each scored in its round (`totalRate`: the round's
     * rate sum, below 0 as 0, over its denominator), ties broken by that sum, then by the raw sum,
     * then by page id; a file ranks by its best row that passes the filters (triage R196-1).
@@ -3232,7 +3232,7 @@ object DistributionSource {
     RankRow(rs.long(1), rs.long(2), approvals.toLong, rs.long(5), approvals.toLong, Some(approvals -> rejections))
   }
 
-  /** The columns of a file's image the per-image filters read ([[org.intracer.wmua.cmd.DistributeImages.perImageFilters]]:
+  /** The columns of a file's image the per-image filters read ([[ua.org.wikimedia.wlx.jury.cmd.DistributeImages.perImageFilters]]:
     * the monument (its region), the size, width and height (megapixels), the media type and title (a
     * video), the author (conflicts of interest)); the page id is the row's (a category). Not the
     * description or URLs. A filter reading another column must be added here and in [[filterImage]].

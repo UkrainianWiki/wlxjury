@@ -2,11 +2,11 @@ package controllers
 package round.files
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.RoundSourceSnapshot
 import testkit.{AppDbSpecBase, RoundPhaseFixtures}
+import ua.org.wikimedia.wlx.jury.Image
 
 /** List versions written as a round's fill leaves them, for the specs of Matching files' lines tab
   * ([[RoundFilesLinesSpec]], [[RoundFilesStatementsSpec]]).

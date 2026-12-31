@@ -2,7 +2,6 @@ package controllers
 package round.edit
 
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -11,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
 import testkit.{AppDbSpecBase, RoundFormSource, RoundPhaseFixtures}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.UUID
 import scala.concurrent.Future

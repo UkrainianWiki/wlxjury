@@ -2,7 +2,6 @@ package views
 package texts
 
 import controllers.{GalleryView, Neighbourhood, RoundList}
-import org.intracer.wmua.{ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.scalawiki.wlx.dto.Monument
@@ -11,6 +10,7 @@ import play.api.i18n.Messages
 import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import play.api.mvc.{AnyContentAsEmpty, Flash, Request}
 import security.SourceScan
+import ua.org.wikimedia.wlx.jury.{ImageWithRating, Vote}
 
 import java.io.File
 

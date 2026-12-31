@@ -2,8 +2,6 @@ package controllers
 package round.source
 
 import db.scalikejdbc._
-import org.intracer.wmua.AverageRule
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.FormElement
 import play.api.Application
@@ -22,6 +20,8 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 import testkit.{AuthzCast, RulesSection, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.AverageRule
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.time.Year
 import scala.concurrent.Future

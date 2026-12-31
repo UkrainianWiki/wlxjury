@@ -5,9 +5,6 @@ import db.scalikejdbc.Rates
 import db.scalikejdbc.{ImageJdbc, LegacyJuryOrgView, Round, RoundCriterion, RoundUser, User, UserContestJdbc, VoteJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.CriteriaRate
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.specs2.mock.Mockito.mock
 import play.api.Application
@@ -23,6 +20,9 @@ import services.{GalleryService, LocalImageCacheService, RoundService}
 import testkit.TestData
 import testkit.Unique
 import testkit.{CsrfTestApp, LogCapture, RoundFormSource, ScopedAppDbSpec, TestBlocking}
+import ua.org.wikimedia.wlx.jury.CriteriaRate
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import scala.concurrent.Future
 

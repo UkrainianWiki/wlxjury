@@ -1,7 +1,7 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.ScreenProfile
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.ScreenProfile
 
 /** The accounts' coarse screen profiles (table `screen_profile`, V128; [[ScreenProfile]]), one row per account. */
 object ScreenProfileJdbc {

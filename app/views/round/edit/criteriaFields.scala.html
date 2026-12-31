@@ -1,4 +1,4 @@
-@(form: Form[_], edit: controllers.RoundEditState, catalogue: Seq[org.intracer.wmua.Criterion], contestId: Option[Long],
+@(form: Form[_], edit: controllers.RoundEditState, catalogue: Seq[ua.org.wikimedia.wlx.jury.Criterion], contestId: Option[Long],
     open: Boolean = false)(implicit layout: views.html.bs.Layout, messages: Messages)
 @* A rated round's criteria, from the catalogue, by position, as the round form (a round neither set up nor given out)
    and "Jurors and voting"'s Rating section (a round given out, part 3 of docs/plans/2026-12-04-jurors-and-voting.md)
@@ -31,14 +31,14 @@ case None => {
 <input type="hidden" name="criteriaShown" value="true" />
 @defining(form("criteria").indexes.flatMap(i => form(s"criteria[$i]").value).exists(_.nonEmpty)) { chosen =>
 @* one select per criterion: 10, or a legacy round's more (V83), kept as they are *@
-@defining((org.intracer.wmua.Criterion.MaxPerRound +: form("criteria").indexes.map(_ + 1)).max) { selects =>
+@defining((ua.org.wikimedia.wlx.jury.Criterion.MaxPerRound +: form("criteria").indexes.map(_ + 1)).max) { selects =>
 @* hidden and not sent for a yes/no or comments-only rating of a new round (round-form.js) *@
 <div id="round-criteria">
 @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria",
-    open = chosen || open || form.errors.exists(e => org.intracer.wmua.Criterion.ErrorKeys(e.message)) ||
+    open = chosen || open || form.errors.exists(e => ua.org.wikimedia.wlx.jury.Criterion.ErrorKeys(e.message)) ||
         controllers.RoundFormErrors.inCriteria(form), helpTopic = Some("criteria")) {
     @criteriaErrors
-    <p class="form-text">@Messages("criteria.help", org.intracer.wmua.Criterion.MinPerRound, org.intracer.wmua.Criterion.MaxPerRound)
+    <p class="form-text">@Messages("criteria.help", ua.org.wikimedia.wlx.jury.Criterion.MinPerRound, ua.org.wikimedia.wlx.jury.Criterion.MaxPerRound)
         <a href="@routes.CriteriaController.list(contestId)" target="_blank" rel="noopener">@Messages("criteria.catalogue")<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i><span class="visually-hidden"> (@Messages("link.new.tab"))</span></a></p>
     @* all the selects for a page without scripts; round-form.js (the round form's) shows only the chosen ones, each with
        a remove button labelled by data-remove-label ($X its position), and the add button's row (#criteria-add-row,

@@ -2,10 +2,10 @@ package views
 
 import db.scalikejdbc.{ContestChange, MediaType, Round, RoundChanges}
 import db.scalikejdbc.{ContestChangeJdbc, User}
-import org.intracer.wmua.{AverageRule, BinaryOrder, RejectedMode}
 import play.api.i18n.Messages
 import play.api.libs.json._
 import services.{CutPicker, RoundLineage, TopNCandidates}
+import ua.org.wikimedia.wlx.jury.{AverageRule, BinaryOrder, RejectedMode}
 
 /** How a round's settings entry ([[RoundChanges]]) reads on the round's statistics page and in the
   * contest's change log: each changed setting by its label, "old → new", in [[RoundChanges.Fields]]'

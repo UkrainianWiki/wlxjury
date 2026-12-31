@@ -4,8 +4,6 @@ import controllers.EditRound.{editRoundForm, jurorsMapping}
 import db.scalikejdbc._
 import flow.{Availability, MenuTab, Phase, RoundActions, RoundMenuRule, TabState, Viewer}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.{AverageRule, BinaryOrder, ContestJury}
-import org.intracer.wmua.{CommentJdbc, UploadWindow}
 import org.scalawiki.wlx.dto.SpecialNomination
 import play.api.Logging
 import play.api.data.Form
@@ -42,6 +40,8 @@ import services.imports.{AuthorNormalizeHandler, FileTitles, FirstUploadBackfill
 import services.jobs.{Job, JobError, JobJdbc}
 import services.{CriteriaSwitch, RatingEdit, TopNCandidates}
 import services.{CutPicker, GalleryService, ImageService, RoundLineage, RoundService}
+import ua.org.wikimedia.wlx.jury.{AverageRule, BinaryOrder, ContestJury}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, UploadWindow}
 import views.{RoundChangeText, RoundLabel}
 
 import java.time.ZoneOffset

@@ -2,12 +2,12 @@ package controllers
 package contest.series
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.{AppDbSpecBase, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 

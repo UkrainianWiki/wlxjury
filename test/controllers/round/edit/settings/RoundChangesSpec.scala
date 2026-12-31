@@ -2,7 +2,6 @@ package controllers
 package round.edit.settings
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.select.Elements
 import play.api.Application
@@ -15,6 +14,7 @@ import scalikejdbc.DB
 import testkit.TestData
 import testkit.TestData.member
 import testkit.{RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

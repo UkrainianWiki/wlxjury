@@ -1,11 +1,11 @@
 package services
 
 import db.scalikejdbc.{ContestJuryJdbc, ContestThumbSizes, ImageJdbc, TxRunner}
-import org.intracer.wmua.{ContestJury, ThumbSizes}
 import play.api.Logger
 import scalikejdbc.DBSession
 import services.LocalImageCacheService.SwitchCost
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
+import ua.org.wikimedia.wlx.jury.{ContestJury, ThumbSizes}
 
 import javax.inject.{Inject, Singleton}
 import scala.util.control.NoStackTrace

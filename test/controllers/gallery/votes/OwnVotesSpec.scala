@@ -2,7 +2,6 @@ package controllers
 package gallery.votes
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -11,6 +10,7 @@ import play.api.test.FakeRequest
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

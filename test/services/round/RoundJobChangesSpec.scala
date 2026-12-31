@@ -2,14 +2,14 @@ package services
 package round
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.{JsObject, Json}
 import services.distribution.RoundDistributionHandler
 import services.jobs._
 import testkit.ScopedDbSpec
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.RoundChangeText
 
 /** The end of a distribution to the round's jurors in the round's settings log (RoundChanges): a distribution whose

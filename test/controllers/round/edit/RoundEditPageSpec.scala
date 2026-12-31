@@ -4,8 +4,6 @@ package round.edit
 import db.scalikejdbc.{Rates, Round, User, VoteJdbc}
 import db.scalikejdbc.{RoundCriterion, RoundUser}
 import flow.Phase
-import org.intracer.wmua.BinaryOrder
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -18,6 +16,8 @@ import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.BinaryOrder
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.UUID
 

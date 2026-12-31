@@ -2,11 +2,11 @@ package services
 package images
 
 import org.apache.pekko.actor.ActorSystem
-import org.intracer.wmua.{Image, ThumbSizes}
 import org.specs2.execute.{Failure, FailureException}
 import org.specs2.mutable.Specification
 import org.specs2.specification.AfterAll
 import testkit.{SerialGroup, Unique}
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 import java.awt.image.BufferedImage
 import java.io.{File, IOException}

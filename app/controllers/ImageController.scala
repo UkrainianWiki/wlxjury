@@ -2,7 +2,6 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, TxRunner, User}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.{ContestJury, ThumbSizes}
 import play.api.Configuration
 import play.api.Logger
 import play.api.data.Forms._
@@ -17,6 +16,7 @@ import services.imports.WikiTitle
 import services.imports.{CommonsSource, FileTitles, ImportSource, NameProbe, SourceName}
 import services.jobs.Job
 import services.{ImageService, LocalImageCacheService, ThumbSwitchService}
+import ua.org.wikimedia.wlx.jury.{ContestJury, ThumbSizes}
 
 import java.time.LocalDate
 import javax.inject.Inject
@@ -308,7 +308,7 @@ class ImageController @Inject() (
   /** The contest's eligible upload period and timezone (V121, round editing parity R3a), set on its files
     * page by those who set its files source: its admins and root (derived: series admins where they
     * administer it). Both days or neither (none), the first not after the last, each from
-    * [[org.intracer.wmua.UploadWindow.MinDay]] to `MaxDay`; the timezone an IANA region id. A round keeps
+    * [[ua.org.wikimedia.wlx.jury.UploadWindow.MinDay]] to `MaxDay`; the timezone an IANA region id. A round keeps
     * the window it saved: the change applies to new rounds and to a re-apply in review. Back to the page's
     * section with a notice; a refusal shows the page again with the values and the errors at their fields.
     */
@@ -389,7 +389,7 @@ object ImageController {
   def checkedPeriod(
       bound: Form[(Option[String], Option[String], String)]): Either[Form[(Option[String], Option[String], String)],
     (Option[LocalDate], Option[LocalDate], String)] = {
-    import org.intracer.wmua.UploadWindow
+    import ua.org.wikimedia.wlx.jury.UploadWindow
     bound.value match {
       case None                                  => Left(bound)
       case Some((firstText, lastText, zoneText)) =>

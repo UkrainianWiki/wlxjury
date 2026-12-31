@@ -5,7 +5,6 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{PasswordUse, Round, RoundUser, User, UserContest, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import org.specs2.mock.Mockito
 import play.api.Application
 import play.api.i18n.{Lang, MessagesImpl}
@@ -16,6 +15,7 @@ import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.{SMTPOrWikiMail, UserService}
 import testkit.Fixtures.adminContest
 import testkit.{ScopedAppDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
 import scala.concurrent.Future

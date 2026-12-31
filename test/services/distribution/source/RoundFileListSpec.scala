@@ -3,7 +3,6 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.imports.CommonsSource
@@ -13,6 +12,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.time.Instant
 

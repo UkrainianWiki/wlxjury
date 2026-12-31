@@ -2,7 +2,6 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -15,6 +14,7 @@ import testkit.AppRequests
 import testkit.AppRequests.route
 import testkit.TestData
 import testkit.{RoundFormSource, RoundPhaseFixtures}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.util.UUID
 import scala.concurrent.Future

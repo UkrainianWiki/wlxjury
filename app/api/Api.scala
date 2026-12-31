@@ -4,7 +4,6 @@ import controllers.Secured
 import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import play.api.http.HttpConfiguration
 import play.api.i18n.MessagesApi
 import play.api.i18n.{Lang, Messages}
@@ -27,6 +26,7 @@ import sttp.tapir.server.model.ValuedEndpointOutput
 import sttp.tapir.server.play.{PlayServerInterpreter, PlayServerOptions}
 import sttp.tapir.swagger.SwaggerUIOptions
 import sttp.tapir.swagger.bundle.SwaggerInterpreter
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.immutable.ListMap

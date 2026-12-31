@@ -3,7 +3,6 @@ package account.duplicates
 
 import RetireAccountFixture.{image, invitation, retired, roundOf, stored}
 import db.scalikejdbc._
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image, ScreenProfile, Vote}
 import play.api.Configuration
 import scalikejdbc._
 import services.AccountRetirement._
@@ -16,6 +15,7 @@ import testkit.LogCapture
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.{AccountTestSupport, DbSpec, SerialGroup}
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, ContestJury, Image, ScreenProfile, Vote}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global

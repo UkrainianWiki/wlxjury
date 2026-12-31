@@ -48,13 +48,13 @@ object RatingEdit {
     * @param rated             `rates` is a rating on stars (neither yes/no nor comments only)
     * @param criteria          the round's criteria after the save
     * @param criteriaChanged   `criteria` are not the stored ones: checked
-    *                          ([[org.intracer.wmua.Criterion.validationError]]) and written
+    *                          ([[ua.org.wikimedia.wlx.jury.Criterion.validationError]]) and written
     *                          (`RoundCriterion.updateIn`, which refuses them once the round runs or has a vote)
     * @param worstMark         the worst mark after the save
     * @param ruleApplies       the save is refused if the rating's rule refuses a change
     *                          ([[RoundService.ratingChangeRefusal]], read under the lock)
     * @param criteriaRatedOnly refused: other criteria for a yes/no or comments-only round
-    *                          ([[org.intracer.wmua.Criterion.RatedOnly]]); never for Distribute, which ignores them
+    *                          ([[ua.org.wikimedia.wlx.jury.Criterion.RatedOnly]]); never for Distribute, which ignores them
     * @param worstMarkRefused  refused: a worst mark posted on for a round that is not rated, or has criteria
     *                          ([[controllers.EditRound.WorstMarkRatedOnly]])
     */

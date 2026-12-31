@@ -2,7 +2,6 @@ package controllers
 package site
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import org.scalawiki.wlx.dto.Monument
@@ -14,6 +13,7 @@ import services.distribution.RoundSourceSnapshot
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury._
 import views.{ExternalLinksCheck, HelpLinks, HelpLinksCheck}
 
 import scala.jdk.CollectionConverters._

@@ -19,8 +19,6 @@ import db.scalikejdbc.{CriterionJdbc, RoundCriterion}
 import flow.{Availability, RoundFacts}
 import flow.{MenuTab, Phase, RoundActions, Viewer}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.{AverageRule, Comment, Criterion}
-import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
 import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, single, text}
 import play.api.http.HeaderNames
@@ -42,6 +40,8 @@ import services.jobs.{Job, JobJdbc}
 import services.places.{Place, PlaceScheme}
 import services.{CriteriaSwitch, RoundLineage}
 import services.{GalleryService, LocalImageCacheService, RoundService}
+import ua.org.wikimedia.wlx.jury.{AverageRule, Comment, Criterion}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, ContestJury}
 import views.{Plural, RoundLabel, TileChunk}
 
 import javax.inject.Inject

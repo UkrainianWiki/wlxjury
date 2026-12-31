@@ -2,14 +2,14 @@ package services.distribution
 
 import db.scalikejdbc.{ImageJdbc, RoundImageJdbc}
 import db.scalikejdbc.{PoolTxRunner, Round}
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.cmd.FilterReason
-import org.intracer.wmua.{CategoryOperation, CategoryRule, Image}
 import play.api.libs.json.{Json, OFormat}
 import scalikejdbc._
 import services.imports.FileTitles
 import services.imports.{CommonsSource, FirstUploadIntake}
 import services.jobs.{JobError, JobJdbc}
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.cmd.FilterReason
+import ua.org.wikimedia.wlx.jury.{CategoryOperation, CategoryRule, Image}
 
 import java.time.Instant
 import scala.collection.mutable
@@ -584,7 +584,7 @@ object RoundSourceSnapshot {
   // ── a list version's lines (Matching files' lines tab, RoundReviewController.linesTabView) ──
 
   /** A named file of a line: its checked information and whether the shared file information differed; `reason`, why
-    * an `ineligible` one is not eligible (V124, [[org.intracer.wmua.cmd.FilterReason]]; None when decided before it).
+    * an `ineligible` one is not eligible (V124, [[ua.org.wikimedia.wlx.jury.cmd.FilterReason]]; None when decided before it).
     */
   final case class File(pageId: Long, title: String, disposition: String, checked: Image, localDifferent: Boolean,
       reason: Option[String] = None) {
@@ -727,7 +727,7 @@ object RoundSourceSnapshot {
   }
 
   /** The not-eligible count by why (the summaries' breakdown, V124): each reason in
-    * [[org.intracer.wmua.cmd.FilterReason.Order]], then `deleted` and the upload-date dispositions, then [[NoReason]]
+    * [[ua.org.wikimedia.wlx.jury.cmd.FilterReason.Order]], then `deleted` and the upload-date dispositions, then [[NoReason]]
     * (decided before V124, or a conflict of interest for a viewer who may not see the round's conflicts, `showCoi`
     * false); only those with files. Empty when it would say no more than the count: no file, or all of no reason.
     */

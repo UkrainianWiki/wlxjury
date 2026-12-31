@@ -1,7 +1,6 @@
 package services.series
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
@@ -11,6 +10,7 @@ import testkit.DbSpec
 import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The reuse dry-run report of one contest (contest series plan §4.1–§4.3, CY-0): its clusters
   * under `previous`, each cluster's identity from its own signals (S5r, S2; never the host's, R4),

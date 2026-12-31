@@ -4,7 +4,7 @@
         list: RoundList,
         hood: Neighbourhood,
         score: Double = 0,
-        criteria: Seq[(org.intracer.wmua.Criterion, Double)] = Nil,
+        criteria: Seq[(ua.org.wikimedia.wlx.jury.Criterion, Double)] = Nil,
         readOnly: Boolean = true,
         viewedJuror: Option[String] = None,
         comments: Int = 0,
@@ -53,13 +53,13 @@
     @defining(files(index)) { file =>
     <div class="btn-group large-worst mt-1" role="group">
         <a role="button" class="btn btn-sm @if(file.isWorstMark) {btn-danger} else {btn-outline-danger}" href="#"
-            data-vote-url="@list.voteUrl(file.pageId, org.intracer.wmua.Vote.Rejected)" aria-pressed="@file.isWorstMark"
+            data-vote-url="@list.voteUrl(file.pageId, ua.org.wikimedia.wlx.jury.Vote.Rejected)" aria-pressed="@file.isWorstMark"
             aria-label="@Messages("vote.worst")" title="@Messages("vote.worst") &lt;Delete&gt;">
             <i class="bi bi-x-lg" aria-hidden="true"></i>
         </a>
         @if(file.rate != 0) {
         <a role="button" class="btn btn-sm btn-outline-secondary" href="#"
-            data-vote-url="@list.voteUrl(file.pageId, org.intracer.wmua.Vote.Unrated)"
+            data-vote-url="@list.voteUrl(file.pageId, ua.org.wikimedia.wlx.jury.Vote.Unrated)"
             aria-label="@Messages("vote.clear")" title="@Messages("vote.clear") &lt;Backspace&gt;">
             <i class="bi bi-eraser" aria-hidden="true"></i>
         </a>
@@ -103,7 +103,7 @@
     @defining(files(index)) { file =>
     @defining(file.rate == rate) { pressed =>
     <a role="button" class="btn btn-sm wlx-vote-btn wlx-vote-btn-@kind" href="#" aria-pressed="@pressed"
-        data-vote-url="@list.voteUrl(file.pageId, if (pressed) org.intracer.wmua.Vote.Unrated else rate)"
+        data-vote-url="@list.voteUrl(file.pageId, if (pressed) ua.org.wikimedia.wlx.jury.Vote.Unrated else rate)"
         aria-label="@label" title="@if(pressed) {@word: @Messages("vote.clear")} else {@label &lt;@key&gt;}">
         <i class="bi bi-@icon" aria-hidden="true"></i>
     </a>
@@ -112,8 +112,8 @@
 }
 
 @buttonSelect() = {
-    @voteButton(org.intracer.wmua.Vote.Selected, "select", "check-lg", Messages("select.image"), "Space", Messages("vote.selected"))
-    @voteButton(org.intracer.wmua.Vote.Rejected, "reject", "x-lg", Messages("reject.image"), "Delete", Messages("vote.rejected"))
+    @voteButton(ua.org.wikimedia.wlx.jury.Vote.Selected, "select", "check-lg", Messages("select.image"), "Space", Messages("vote.selected"))
+    @voteButton(ua.org.wikimedia.wlx.jury.Vote.Rejected, "reject", "x-lg", Messages("reject.image"), "Delete", Messages("vote.rejected"))
 }
 
 @* the file's comments, after the vote's summary (the tally, the vote and its time; alone without

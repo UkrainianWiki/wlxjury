@@ -2,8 +2,8 @@ package services
 package imports
 package text
 
-import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.Image
 
 class ImageTextSpec extends Specification {
   sequential

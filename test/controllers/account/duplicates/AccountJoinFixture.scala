@@ -2,13 +2,13 @@ package controllers
 package account.duplicates
 
 import db.scalikejdbc._
-import org.intracer.wmua.{Image, Vote}
 import play.api.Application
 import play.api.i18n.MessagesApi
 import scalikejdbc._
 import services.jobs.{Job, JobJdbc, JobScheduler}
 import services.{AccountJoin, AccountJoinHandler, AccountJoinMail, TestRoundServices}
 import testkit.{AccountTestSupport, AppDbSpecBase, RecordingMail, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{Image, Vote}
 
 /** What [[AccountJoinSpec]] and [[AccountJoinLockSpec]] share: the example's files, rounds, assignments and votes,
   * their rows read back by round, and a join started through the service on an inline scheduler.

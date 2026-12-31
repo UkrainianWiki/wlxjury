@@ -1,8 +1,8 @@
 package services
 package images
 
-import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.Image
 
 class ChangedImagesSpec extends Specification {
   sequential

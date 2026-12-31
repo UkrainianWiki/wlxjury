@@ -2,7 +2,6 @@ package controllers
 package round.edit.steps
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
@@ -18,6 +17,7 @@ import services.distribution.RoundStartBlock
 import services.jobs.{Job, JobJdbc, NewJob}
 import testkit.TestData
 import testkit.{RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.{HelpLinksCheck, Plural}
 
 import java.time.Instant

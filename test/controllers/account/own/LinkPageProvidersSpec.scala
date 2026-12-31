@@ -4,7 +4,6 @@ package account.own
 import controllers.account.signin.FakeOAuth
 import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, PoolTxRunner, User, UserIdentityJdbc}
 import modules.SignInExecutionContext
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.matcher.MatchResult
@@ -16,6 +15,7 @@ import services.AccountTokenService
 import services.oauth.OAuthSettings
 import testkit.Fixtures.verifiedRoot
 import testkit.{RecordingMail, ScopedAppDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

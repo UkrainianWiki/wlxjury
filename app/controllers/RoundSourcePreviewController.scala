@@ -3,7 +3,6 @@ package controllers
 import controllers.EditRound.editRoundForm
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
-import org.intracer.wmua.Image
 import play.api.Logging
 import play.api.data.Form
 import play.api.data.Forms.{optional, single, text}
@@ -25,6 +24,7 @@ import services.imports.FileTitles
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{CutPicker, RoundLineage}
 import services.{GalleryService, ImageService, RoundService}
+import ua.org.wikimedia.wlx.jury.Image
 import views.{JobTitleText, RoundChangeText, RoundLabel, UploadDates}
 
 import java.time.Instant

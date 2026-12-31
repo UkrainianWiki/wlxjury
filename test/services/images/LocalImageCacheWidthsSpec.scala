@@ -5,9 +5,9 @@ import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, ResponseEntity}
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
-import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 import play.api.Configuration
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}

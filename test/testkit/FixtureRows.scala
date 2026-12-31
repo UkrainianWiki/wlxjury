@@ -1,6 +1,6 @@
 package testkit
 
-import org.intracer.wmua.Criterion
+import ua.org.wikimedia.wlx.jury.Criterion
 
 /** A [[ReadOnlyFixtureSpec]]'s own rows (testing practices §2.1b): what its write check reads beside other specs, and
   * what its build again removes, instead of every table's rows. The spec names the roots ([[Roots]]: its contests, and

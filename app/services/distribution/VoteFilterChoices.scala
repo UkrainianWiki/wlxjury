@@ -1,6 +1,6 @@
 package services.distribution
 
-import org.intracer.wmua.RejectedMode
+import ua.org.wikimedia.wlx.jury.RejectedMode
 
 import scala.collection.mutable
 

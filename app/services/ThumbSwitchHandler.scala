@@ -1,12 +1,12 @@
 package services
 
 import db.scalikejdbc.{ContestJuryJdbc, ContestThumbSizes, ImageJdbc, PoolTxRunner}
-import org.intracer.wmua.{Image, ThumbSizes}
 import play.api.Logging
 import play.api.libs.json._
 import scalikejdbc.DBSession
 import services.LocalImageCacheService.{FillCounts, LaneWaitsBeforeFailure, laneBlocked}
 import services.jobs._
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration._

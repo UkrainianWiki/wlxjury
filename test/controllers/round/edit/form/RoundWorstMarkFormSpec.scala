@@ -2,7 +2,6 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -13,6 +12,7 @@ import testkit.TestData
 import testkit.TestData.member
 import testkit.TestData.{addToContestCategory, member}
 import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 

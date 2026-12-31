@@ -1,6 +1,6 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@import org.intracer.wmua.Vote
+@import ua.org.wikimedia.wlx.jury.Vote
 @(round: Round, user: User, rate: Int, byUserRateCount: Map[Long, Map[Int, Int]], links: Boolean = true)(implicit messages: Messages)
 @* `links`: the juror's lists, false for a viewer who is a juror of the round and sees only their own
    votes there (GalleryService.othersVotesVisible): the count alone *@

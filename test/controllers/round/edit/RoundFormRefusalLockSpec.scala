@@ -2,12 +2,12 @@ package controllers
 package round.edit
 
 import db.scalikejdbc._
-import org.intracer.wmua.AverageRule
 import org.jsoup.nodes.Document
 import play.api.libs.json.JsObject
 import scalikejdbc.{DB, SQL}
 import services.TestRoundServices
 import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, SerialGroup}
+import ua.org.wikimedia.wlx.jury.AverageRule
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration.Duration

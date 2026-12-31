@@ -1713,7 +1713,7 @@ pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02),
 that changes its paths or is labelled `query-plans` (the maintainer, 2026-12-23). `ci.yml`'s step "Query plans in this
 run?" lists the PR's files (`git diff` against the merge commit's first parent) and runs it when one is under its
 paths: the SQL its scenarios run (the DAOs `app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
-`CriteriaRate` in `app/org/intracer/wmua/`; `RoundService` and `app/services/distribution/`, whose distribution its
+`CriteriaRate` in `app/ua/org/wikimedia/wlx/jury/`; `RoundService` and `app/services/distribution/`, whose distribution its
 scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
 database and seed share with the shared one (the tests' pool `HikariTestPool`, its nesting guard `NestedBorrows`,
 `SharedTestDb`, `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, and `test/plans/`). The step's log names
@@ -2299,7 +2299,7 @@ the tests show only some of it. Tests cite stories:
   router or a Play app (or the controller with its database) for a catalogue flow: most of
   `test/controllers/` and the request-level ones of `test/views/` and `test/security/`, about 40
   files, one tag per block where possible. *Not tagged:* `test/db/`, `test/services/`,
-  `test/org/`, `test/stress/`, `test/gatling/`, template-rendering view specs, parity specs, the
+  `test/ua/`, `test/stress/`, `test/gatling/`, template-rendering view specs, parity specs, the
   source-scan guards (`RawSqlSpec`, `LogHygieneSpec` …), form-mapping unit specs and Jest. *Why:*
   a unit test shows a rule, not a story; tagging ~2,000 examples would make the matrix noisy and
   the tags churn with every refactor. A story whose only tests are service specs says so in Notes.

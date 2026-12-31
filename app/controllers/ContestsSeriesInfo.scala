@@ -1,9 +1,9 @@
 package controllers
 
 import db.scalikejdbc.{SeriesJdbc, User}
-import org.intracer.wmua.ContestJury
 import scalikejdbc.DBSession
 import services.series.{ContestReuse, ContestSeries}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Instant
 

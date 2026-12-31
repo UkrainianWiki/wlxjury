@@ -2,7 +2,6 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
-import org.intracer.wmua.{AverageRule, Image}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -12,6 +11,7 @@ import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{AverageRule, Image}
 
 import scala.concurrent.Future
 

@@ -4,13 +4,13 @@ import db.scalikejdbc.rewrite.ImageDbNew.{Keyset, Limit, SelectionQuery}
 import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, RoundCounts, User, VoteSql}
 import graphql.ImageCursor
-import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
-import org.intracer.wmua.{AverageRule, CommentJdbc}
-import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, ThumbSizes, Vote}
 import play.api.mvc.{Cookie, Flash, RequestHeader}
 import scalikejdbc.DBSession
 import services.places.PlaceScheme
 import services.{CutPicker, TopNCandidates}
+import ua.org.wikimedia.wlx.jury.ImageWithRating.{RankKey, Ranks}
+import ua.org.wikimedia.wlx.jury.{AverageRule, CommentJdbc}
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, Comment, ImageWithRating, ThumbSizes, Vote}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -378,7 +378,7 @@ final case class RoundList(
       case o                                             => o.columns
     }
 
-  /** Whether the list's files show their votes' times ([[org.intracer.wmua.Vote.votedAt]]): one
+  /** Whether the list's files show their votes' times ([[ua.org.wikimedia.wlx.jury.Vote.votedAt]]): one
     * juror's votes (the viewer's own, or as the organisers view them; never all the jurors' votes
     * together) in an order by vote time. The large view shows the time of one juror's vote in any
     * order ([[showsVoteTime]]).

@@ -2,7 +2,6 @@ package services.distribution
 
 import db.scalikejdbc.ContestChangeJdbc
 import db.scalikejdbc.{Round, RoundChanges, User, WriteTx}
-import org.intracer.wmua.cmd.DistributeImages
 import play.api.Logging
 import play.api.libs.json.Json
 import play.api.libs.json.{JsBoolean, JsNumber, JsObject}
@@ -10,6 +9,7 @@ import scalikejdbc.DBSession
 import services.RoundLineage
 import services.jobs.JobStatus
 import services.jobs.{Job, JobJdbc, JobScheduler, NewJob, Progress}
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import javax.inject.Inject
 

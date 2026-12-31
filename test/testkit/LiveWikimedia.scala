@@ -2,7 +2,6 @@ package testkit
 
 import controllers.Global
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, Uri}
-import org.intracer.wmua.cmd.DistributeImages
 import org.scalawiki.MwBot
 import org.scalawiki.dto.{Page, Site}
 import org.scalawiki.http.HttpClient
@@ -18,6 +17,7 @@ import services.imports.{
   MonumentListSource,
   NameProbe
 }
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import scala.concurrent.duration.FiniteDuration
 import scala.concurrent.{ExecutionContext, Future}

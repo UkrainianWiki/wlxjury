@@ -2,12 +2,12 @@ package services.series
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, SeriesJdbc}
 import db.scalikejdbc.{Series, User}
-import org.intracer.wmua.ContestJury
 import play.api.Configuration
 import play.api.libs.json.{Json, OFormat}
 import scalikejdbc._
 import services.diagnostics.ContestIdentity
 import services.imports.ContestCountries
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.Locale
 import scala.collection.mutable

@@ -4,7 +4,6 @@ import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.specs2.mock.Mockito
 import play.api.Application
@@ -19,6 +18,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

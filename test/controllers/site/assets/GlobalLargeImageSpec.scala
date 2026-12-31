@@ -1,8 +1,8 @@
 package controllers
 package site.assets
 
-import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.Image
 
 /** The large view's image: loaded from Wikimedia at its sizes only, falling back to this
   * server's proxy. The thumbnails' widths: no wider than Wikimedia's widest size.

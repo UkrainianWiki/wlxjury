@@ -3,7 +3,6 @@ package gallery.image
 
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.{Image, ThumbSizes}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.test.FakeRequest
@@ -11,6 +10,7 @@ import scalikejdbc._
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 import java.nio.file.Files
 import scala.jdk.CollectionConverters._

@@ -4,8 +4,6 @@ package source
 
 import controllers.JobController
 import db.scalikejdbc._
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{ContestJury, CriteriaRate}
 import play.api.i18n.{DefaultMessagesApi, Lang, Messages, MessagesImpl}
 import play.api.libs.json.{JsObject, JsValue, Json}
 import scalikejdbc._
@@ -22,6 +20,8 @@ import services.jobs._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.atomic.AtomicBoolean

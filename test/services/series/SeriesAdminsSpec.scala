@@ -11,7 +11,6 @@ import db.scalikejdbc.{
   UserContestJdbc
 }
 import db.scalikejdbc.{AccountTokenJdbc, SeriesGrant}
-import org.intracer.wmua.ContestJury
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.AccountTokenService
@@ -19,6 +18,7 @@ import services.oauth.{ExternalProfile, IdentityLinker, OAuthProviders}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.lang.reflect.Modifier
 import java.time.{Instant, Year}

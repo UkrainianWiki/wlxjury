@@ -4,7 +4,6 @@ package account.members.roles
 import LastAdminGuardFixture.{admin, dropped, invitation, role}
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -15,6 +14,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, SerialGroup, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global

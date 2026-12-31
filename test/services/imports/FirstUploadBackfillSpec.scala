@@ -1,7 +1,6 @@
 package services.imports
 
 import db.scalikejdbc.{FirstUploadJdbc, User}
-import org.intracer.wmua.Image
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{JobJdbc, JobStatus}
@@ -9,6 +8,7 @@ import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.time.Instant
 

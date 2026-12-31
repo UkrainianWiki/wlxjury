@@ -1,12 +1,12 @@
 package api
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import play.api.libs.json.{Json, OFormat}
 import services.diagnostics.{ContestHealth, RecentActivity}
 import services.jobs.Job
 import services.series.{ContestReuse, ReuseReport, ReuseScanHandler}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Instant
 

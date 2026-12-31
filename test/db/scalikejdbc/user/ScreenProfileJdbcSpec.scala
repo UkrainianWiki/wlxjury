@@ -1,9 +1,9 @@
 package db.scalikejdbc
 package user
 
-import org.intracer.wmua.ScreenProfile
 import scalikejdbc._
 import testkit.{ScopedDbSpec, TestData, TestPasswords, Unique}
+import ua.org.wikimedia.wlx.jury.ScreenProfile
 
 import java.sql.SQLException
 import scala.util.Try

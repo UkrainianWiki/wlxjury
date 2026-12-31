@@ -1,6 +1,6 @@
 package views
 
-import org.intracer.wmua.UploadWindow
+import ua.org.wikimedia.wlx.jury.UploadWindow
 
 import java.time.{Instant, ZoneId, ZoneOffset}
 import java.util.{Locale, TimeZone}

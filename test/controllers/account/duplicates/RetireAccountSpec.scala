@@ -4,7 +4,6 @@ package account.duplicates
 import RetireAccountFixture.{image, invitation, retired, roundOf, stored}
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import play.api.Application
@@ -20,6 +19,7 @@ import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.Vote
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

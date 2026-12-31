@@ -1,6 +1,6 @@
 @(
         user: db.scalikejdbc.User,
-        contest: Option[org.intracer.wmua.ContestJury],
+        contest: Option[ua.org.wikimedia.wlx.jury.ContestJury],
         report: services.DuplicateAccounts.Report
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* The duplicates report (the account join plan's J-1, DuplicateAccountsController): groups of

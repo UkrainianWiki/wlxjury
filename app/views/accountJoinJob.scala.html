@@ -6,7 +6,7 @@
         kept: Option[db.scalikejdbc.User],
         joined: Option[db.scalikejdbc.User],
         state: JoinState,
-        contest: Option[org.intracer.wmua.ContestJury]
+        contest: Option[ua.org.wikimedia.wlx.jury.ContestJury]
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* An account join's page (J-2, AccountJoinController.job): who joins whom, the job's status polled
    by job-status.js (Retry; Cancel only before its first round step), and once done what moved *@

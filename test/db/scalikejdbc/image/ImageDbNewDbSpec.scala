@@ -2,11 +2,11 @@ package db.scalikejdbc
 package image
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
-import org.intracer.wmua.{Image, Vote}
 import scalikejdbc.DBSession
 import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{Image, Vote}
 
 import scala.util.chaining._
 

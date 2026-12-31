@@ -3,8 +3,6 @@ package round.source
 
 import db.scalikejdbc._
 import org.apache.pekko.util.ByteString
-import org.intracer.wmua.ContestJury
-import org.intracer.wmua.Image
 import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
@@ -21,6 +19,8 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, member}
 import testkit.{AuthzCast, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 

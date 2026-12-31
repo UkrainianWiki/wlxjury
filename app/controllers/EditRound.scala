@@ -1,7 +1,15 @@
 package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, CriterionJdbc, MediaType, PoolTxRunner, Round, RoundCriterion, RoundLimits, User}
-import org.intracer.wmua.{
+import org.scalawiki.wlx.dto.SpecialNomination
+import play.api.data.Forms._
+import play.api.data.validation._
+import play.api.data.{Field, Form, FormError, Mapping}
+import services.distribution.RoundDistributionHandler
+import services.distribution.RoundSourceSnapshot
+import services.imports.WikiTitle
+import services.{CutPicker, RoundService}
+import ua.org.wikimedia.wlx.jury.{
   AverageRule,
   BinaryOrder,
   CategoryBoxes,
@@ -11,15 +19,7 @@ import org.intracer.wmua.{
   Criterion,
   RejectedMode
 }
-import org.intracer.wmua.{ContestJury, UploadWindow}
-import org.scalawiki.wlx.dto.SpecialNomination
-import play.api.data.Forms._
-import play.api.data.validation._
-import play.api.data.{Field, Form, FormError, Mapping}
-import services.distribution.RoundDistributionHandler
-import services.distribution.RoundSourceSnapshot
-import services.imports.WikiTitle
-import services.{CutPicker, RoundService}
+import ua.org.wikimedia.wlx.jury.{ContestJury, UploadWindow}
 
 import java.time.LocalDate
 import scala.util.Try
@@ -89,7 +89,7 @@ case class EditRound(
 
 object EditRound {
 
-  /** The round form's upload-date choice (V121): [[org.intracer.wmua.UploadWindow.NoRule]], `contest` or
+  /** The round form's upload-date choice (V121): [[ua.org.wikimedia.wlx.jury.UploadWindow.NoRule]], `contest` or
     * `custom`, and a custom range's days as posted (yyyy-MM-dd).
     */
   final case class UploadChoice(mode: String = UploadWindow.NoRule, firstDay: Option[String] = None,
@@ -115,7 +115,7 @@ object EditRound {
     */
   def uploadWindowOf(choice: UploadChoice, contest: Option[ContestJury])
       : Either[(String, String, Seq[Any]), Option[UploadWindow]] = {
-    import org.intracer.wmua.UploadWindow
+    import ua.org.wikimedia.wlx.jury.UploadWindow
     choice.mode match {
       case UploadWindow.NoRule  => Right(None)
       case UploadWindow.Contest =>

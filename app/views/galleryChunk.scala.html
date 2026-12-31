@@ -1,5 +1,5 @@
 @import db.scalikejdbc.User
-@import org.intracer.wmua.ImageWithRating
+@import ua.org.wikimedia.wlx.jury.ImageWithRating
 @(user: User, list: RoundList, files: Seq[ImageWithRating], commentCounts: Map[Long, Int], next: Option[views.TileNext], earlier: Option[views.TileNext], first: Int)(implicit messages: Messages)
 @* A batch of a binary round's gallery in continuous loading (GalleryController.listTiles): its tiles as the page draws
    them (snippets/binaryTiles), in the one section tile-loader.js takes, with the next batch and the one before, if

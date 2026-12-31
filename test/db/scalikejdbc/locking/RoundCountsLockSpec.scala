@@ -2,13 +2,13 @@ package db.scalikejdbc
 package locking
 
 import db.scalikejdbc.RoundCounts.{Counts, RecountStep}
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
 import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate, Image, Vote}
 
 import java.sql.DriverManager
 import java.util.concurrent.atomic.AtomicLong

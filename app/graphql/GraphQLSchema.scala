@@ -4,10 +4,10 @@ import api.ApiAuth
 import controllers.{Global, Secured}
 import controllers.{ListOrder, VoteFilter}
 import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundUser, User}
-import org.intracer.wmua.{ContestJury, Vote}
 import sangria.schema._
 import scalikejdbc.DBSession
 import services.GalleryService
+import ua.org.wikimedia.wlx.jury.{ContestJury, Vote}
 
 /** The GraphQL schema (plan §6, slices 1 to 3): the caller (`me`), their contests and one contest
   * with its rounds, one round, its statistics and its files. Its SDL is checked in as

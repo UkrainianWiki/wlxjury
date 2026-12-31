@@ -6,7 +6,6 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{LockWaits, PasswordUse, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import modules.SignInExecutionContext
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.i18n.Messages
 import play.api.mvc._
@@ -21,6 +20,7 @@ import testkit.LogCapture
 import testkit.Unique
 import testkit.{AppDbSpec, RecordingMail}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._

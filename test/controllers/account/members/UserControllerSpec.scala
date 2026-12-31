@@ -3,10 +3,10 @@ package account.members
 
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{PasswordUse, PlayTestDb, User}
-import org.intracer.wmua.ContestJury
 import org.specs2.mock.Mockito
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 class UserControllerSpec extends AppSpec with PlayTestDb with Mockito {
 

@@ -1,7 +1,7 @@
 package db
 
 import _root_.scalikejdbc.DBSession
-import org.intracer.wmua.{ContestJury, Image, ImageWithRating}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, ImageWithRating}
 
 trait ImageRepo {
 

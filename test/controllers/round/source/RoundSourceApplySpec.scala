@@ -2,8 +2,6 @@ package controllers
 package round.source
 
 import db.scalikejdbc._
-import org.intracer.wmua.BinaryOrder
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -32,6 +30,8 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, addToContestCategory, member}
 import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.BinaryOrder
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.time.Year
 import scala.concurrent.Future

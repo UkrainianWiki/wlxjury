@@ -2,8 +2,6 @@ package services
 package round
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{AverageRule, BinaryOrder, ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
@@ -12,6 +10,8 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{AverageRule, BinaryOrder, ContestJury, Image}
 
 import java.io.IOException
 

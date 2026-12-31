@@ -3,7 +3,6 @@ package round.files
 
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
@@ -22,6 +21,7 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.net.{URLDecoder, URLEncoder}
 import java.nio.charset.StandardCharsets

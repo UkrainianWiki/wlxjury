@@ -2,11 +2,11 @@ package controllers
 package contest
 
 import db.scalikejdbc._
-import org.intracer.wmua.BinaryOrder
-import org.intracer.wmua.{CriteriaRate, Vote}
 import org.jsoup.Jsoup
 import testkit.ScopedAppDbSpec
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.BinaryOrder
+import ua.org.wikimedia.wlx.jury.{CriteriaRate, Vote}
 import views.WikiLinks
 
 import scala.jdk.CollectionConverters._

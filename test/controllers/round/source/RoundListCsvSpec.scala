@@ -4,7 +4,6 @@ package round.source
 import db.scalikejdbc.RoundWrites
 import db.scalikejdbc.{CategoryLinkJdbc, ContestChangeJdbc, Round, User}
 import org.apache.pekko.util.Timeout
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.libs.json.Json
@@ -16,6 +15,7 @@ import services.jobs.{JobJdbc, NewJob}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData.addContestFiles
 import testkit.{AuthzCast, LogCapture, ScopedAppDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.nio.charset.StandardCharsets
 import java.util.UUID

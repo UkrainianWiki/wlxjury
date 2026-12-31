@@ -1,4 +1,4 @@
-@import org.intracer.wmua.ImageWithRating
+@import ua.org.wikimedia.wlx.jury.ImageWithRating
 @import db.scalikejdbc.User
 
 @(user: User,
@@ -20,7 +20,7 @@
         @if(file.rate >= 0) { data-vote-key-del="@list.voteUrl(file.pageId, -1)"}
     } else {
         @for(i <- 0 to Math.min(round.maxRate, 9)) { data-vote-key-@i="@list.voteUrl(file.pageId, i, keyCriterion)"}
-        @if(round.takesWorstMark && keyCriterion.isEmpty) { data-vote-key-del="@list.voteUrl(file.pageId, org.intracer.wmua.Vote.Rejected)" data-vote-key-backspace="@list.voteUrl(file.pageId, org.intracer.wmua.Vote.Unrated)"}
+        @if(round.takesWorstMark && keyCriterion.isEmpty) { data-vote-key-del="@list.voteUrl(file.pageId, ua.org.wikimedia.wlx.jury.Vote.Rejected)" data-vote-key-backspace="@list.voteUrl(file.pageId, ua.org.wikimedia.wlx.jury.Vote.Unrated)"}
     }
 }
 }

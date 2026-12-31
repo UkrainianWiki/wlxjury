@@ -1,7 +1,7 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.Criterion
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.Criterion
 
 import java.sql.SQLIntegrityConstraintViolationException
 import java.util.UUID
@@ -145,7 +145,7 @@ object RoundCriterion {
     *
     * One transaction, locking in the order of every vote write: the round (read as stored, under
     * its lock; a running one refused there), its votes (vote, then vote_aside: the criterion votes wait,
-    * [[org.intracer.wmua.CriteriaRate.updateRate]]), then round_criterion.
+    * [[ua.org.wikimedia.wlx.jury.CriteriaRate.updateRate]]), then round_criterion.
     *
     * @return whether anything changed, or the refusal
     */

@@ -4,10 +4,10 @@ package round.header
 import controllers.RoundsFilter.{Kind, Order, Status}
 import db.scalikejdbc.{Round, User}
 import flow.{MenuTab, Phase, RoundMenuRule, TabState, Viewer}
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import play.api.test.FakeRequest
 import services.RoundLineage
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The Rounds page's filter carried on the links between a round's pages, as values, without the app or the database:
   * the header's tabs ([[RoundHeader.url]], [[RoundHeader.tabsOf]] through [[RoundHeader.of]] and [[RoundHeader.row]]) and

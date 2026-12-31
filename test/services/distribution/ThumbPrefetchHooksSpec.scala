@@ -2,11 +2,11 @@ package services
 package distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, ScreenProfile, ThumbSizes}
 import play.api.Configuration
 import services.jobs._
 import testkit.ScopedDbSpec
 import testkit.TestData.{addToContestCategory, newFiles}
+import ua.org.wikimedia.wlx.jury.{ContestJury, ScreenProfile, ThumbSizes}
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.jdk.CollectionConverters._

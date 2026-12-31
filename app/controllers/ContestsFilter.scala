@@ -1,8 +1,8 @@
 package controllers
 
 import db.scalikejdbc.Series
-import org.intracer.wmua.ContestJury
 import services.regions.ContestKind
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets

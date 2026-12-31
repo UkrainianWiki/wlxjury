@@ -2,13 +2,13 @@ package plans
 
 import controllers.{GalleryView, ListOrder, Pager, RoundList, VoteFilter}
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, MonumentJdbc, Round, RoundStatLinks, RoundUser, User, VoteJdbc}
-import org.intracer.wmua.{CommentJdbc, Image}
 import plans.PlanSeed.{Corner, CornerFiles, Images}
 import plans.StatementCapture.within
 import scalikejdbc.{AutoSession, DB, DBSession}
 import services.imports.DeletedFiles
 import services.{GalleryService, TestRoundServices}
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, Image}
 
 /** What QueryPlanSpec runs, as the corner's juror, each in its own capture context. The SQL is
   * the code's; the list of calls follows the juror's pages (GalleryController.galleryOf, the

@@ -2,7 +2,6 @@ package controllers
 package contest
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.JsObject
@@ -16,6 +15,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.nio.file.Files
 import scala.jdk.CollectionConverters._

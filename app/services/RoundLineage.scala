@@ -3,9 +3,9 @@ package services
 import com.typesafe.config.ConfigFactory
 import db.scalikejdbc.Round
 import db.scalikejdbc.{MediaType, User}
-import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import services.regions.RegionScheme
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.text.Collator
 import java.util.Locale

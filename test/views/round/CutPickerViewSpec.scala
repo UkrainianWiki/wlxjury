@@ -4,7 +4,6 @@ package round
 import controllers.{EditRound, Pager}
 import controllers.{GalleryView, ListOrder, RoundList, VoteFilter}
 import db.scalikejdbc.Round
-import org.intracer.wmua.{AverageRule, BinaryOrder}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.mutable.Specification
@@ -14,6 +13,7 @@ import play.api.test.Helpers
 import services.CutPicker
 import services.TopNCandidates.Msg
 import services.distribution.RoundDistributionHandler.TopNRanking
+import ua.org.wikimedia.wlx.jury.{AverageRule, BinaryOrder}
 
 import scala.jdk.CollectionConverters._
 

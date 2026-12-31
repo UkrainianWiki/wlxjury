@@ -1,10 +1,10 @@
 package services
 
 import db.scalikejdbc.ImageJdbc
-import org.intracer.wmua.cmd.DistributeImages
 import play.api.inject.bind
 import play.api.inject.guice.GuiceableModule
 import services.imports.{CommonsSource, FakeCommonsSource, FakeMonumentListSource, MonumentListSource}
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 /** The bindings of a test app whose Wikimedia answers nothing (testing practices §5.3), for
   * `testDbAppWith(NoLiveWikimedia.bindings: _*)`: without them a test app's [[CommonsSource]],

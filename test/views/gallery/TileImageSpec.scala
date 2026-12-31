@@ -1,9 +1,9 @@
 package views
 package gallery
 
-import org.intracer.wmua.{Image, ThumbSizes}
 import org.specs2.mutable.Specification
 import testkit.ExamplesAtOnce
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 /** The shared tile's image as values ([[TileImage]], the own-gallery plan §3.2–§3.4): its ratio class, its box before
   * it loads, its `sizes`, and its `srcset` of this server's proxy URLs at each size scheme, narrower than the file.

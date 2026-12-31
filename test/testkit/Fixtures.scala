@@ -1,7 +1,7 @@
 package testkit
 
 import db.scalikejdbc.{TestDb, User}
-import org.intracer.wmua.ContestJury
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
 

@@ -2,8 +2,8 @@ package services
 
 import controllers.Style
 import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Series, SeriesJdbc}
-import org.intracer.wmua.ContestJury
 import services.series.SeriesIdentity
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** A contest's colour set, "As the contest" (docs/plans/2026-12-10-contest-themes.md, D1, "Which
   * colours a page shows"): derived, set by nobody. The type is the contest's series' `contest_type`

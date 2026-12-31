@@ -3,13 +3,13 @@ package gallery
 
 import controllers.ContestFilesView
 import db.scalikejdbc.{CoiMembers, ImageJdbc, User}
-import org.intracer.wmua.{Image, ThumbSizes}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
 import play.twirl.api.HtmlFormat
 import testkit.ExamplesAtOnce
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 import java.time.ZonedDateTime
 import scala.jdk.CollectionConverters._

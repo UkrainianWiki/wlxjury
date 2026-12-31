@@ -1,12 +1,12 @@
 package db.scalikejdbc
 package locking
 
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.TestData
 import testkit.Unique
 import testkit.{CleanTablesEachExample, DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import java.sql.{Connection, DriverManager}
 import java.util.concurrent.atomic.AtomicInteger

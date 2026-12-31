@@ -1,11 +1,11 @@
 package testkit
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.ContestJury
 import org.specs2.execute.Result
 import play.api.Application
 import scalikejdbc._
 import testkit.TestData._
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.util.Try
 

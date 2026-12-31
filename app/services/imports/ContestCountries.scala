@@ -1,7 +1,7 @@
 package services.imports
 
-import org.intracer.wmua.ContestJury
 import services.regions.ContestKind
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** A WLx contest's country categories on Commons, which its upload campaigns put every file
   * in: `Category:Images from Wiki Loves Earth 2026 in Armenia`, else, as some countries name

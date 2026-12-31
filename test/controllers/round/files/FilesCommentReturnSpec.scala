@@ -3,7 +3,6 @@ package round.files
 
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.CommentJdbc
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -13,6 +12,7 @@ import play.api.test.FakeRequest
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.CommentJdbc
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

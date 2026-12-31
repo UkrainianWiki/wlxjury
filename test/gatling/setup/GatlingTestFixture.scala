@@ -5,7 +5,6 @@ import com.sun.net.httpserver.HttpServer
 import db.scalikejdbc.{Round, SharedTestDb}
 import db.{TestDbAddress, TestDocker}
 import modules.{CspReportOnlyFilter, RoundCountsTask}
-import org.intracer.wmua.cmd.DistributeImages
 import org.testcontainers.utility.DockerImageName
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.inject.guice.GuiceableModule
@@ -13,6 +12,7 @@ import play.api.inject.{Binding, bind}
 import play.api.test.TestServer
 import scalikejdbc._
 import security.ProductionFilters
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import java.awt.Color
 import java.awt.image.BufferedImage

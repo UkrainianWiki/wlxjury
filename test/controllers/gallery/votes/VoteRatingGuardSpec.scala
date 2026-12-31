@@ -17,10 +17,10 @@ import controllers.gallery.votes.VoteRatingGuardFixture.{
 }
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.CriteriaRate
 import play.api.mvc.Result
 import scalikejdbc._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.CriteriaRate
 
 import scala.concurrent.Future
 

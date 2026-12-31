@@ -2,7 +2,6 @@ package controllers
 package round.list
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.matcher.MustThrownMatchers
@@ -14,6 +13,7 @@ import play.api.test.Helpers._
 import testkit.AppRequests
 import testkit.AppRequests.route
 import testkit.{AuthzCast, TestData, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 

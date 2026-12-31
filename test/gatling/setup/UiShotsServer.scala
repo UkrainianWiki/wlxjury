@@ -12,8 +12,6 @@ import db.scalikejdbc.{
   UserIdentity,
   UserIdentityJdbc
 }
-import org.intracer.wmua.CriteriaRate
-import org.intracer.wmua.cmd.FilterReason
 import play.api.libs.json.Json
 import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
@@ -22,6 +20,8 @@ import services.diagnostics.ContestHealth
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler, RoundSourceSnapshot}
 import services.{AccountTokenService, ImageService, PasswordHasher, RoundService}
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.CriteriaRate
+import ua.org.wikimedia.wlx.jury.cmd.FilterReason
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
@@ -574,7 +574,7 @@ object UiShotsServer {
     // own (the fixture's admin keeps one contest). Not in the guides' screenshot mode
     val roundSetup: Option[String] = Option.when(f.docsPhotos.isEmpty) {
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
-      import org.intracer.wmua.Vote
+      import ua.org.wikimedia.wlx.jury.Vote
       val name = "UI round setup"
       val category = TestData.findOrInsertCategory("Category:UI round setup")
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
@@ -1063,7 +1063,7 @@ object UiShotsServer {
   private def docsStates(f: GatlingTestFixture.type, jurorId: Long)(implicit session: DBSession): Option[String] =
     f.docsPhotos.map { _ =>
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
-      import org.intracer.wmua.UploadWindow
+      import ua.org.wikimedia.wlx.jury.UploadWindow
       val contestId = f.contestId
       val year = ContestJuryJdbc.findById(contestId).map(_.year).getOrElse(2026)
       val zone = ZoneId.of(UploadWindow.DefaultZone)

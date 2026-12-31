@@ -1,13 +1,13 @@
 package db.scalikejdbc
 package locking
 
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._

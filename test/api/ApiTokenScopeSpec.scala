@@ -2,7 +2,6 @@ package api
 
 import controllers.Secured
 import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, ContestJuryJdbc}
-import org.intracer.wmua.ContestJury
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.Result
 import play.api.mvc.request.RemoteConnection
@@ -11,6 +10,7 @@ import scalikejdbc._
 import services.ApiTokenService
 import testkit.LogCapture
 import testkit.ScopedAppDbSpec
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 

@@ -11,11 +11,11 @@ import db.scalikejdbc.{
   UserContestJdbc,
   UserIdentityJdbc
 }
-import org.intracer.wmua.ContestJury
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.oauth.{ExternalProfile, IdentityLinker, LinkError, OAuthProviders}
 import testkit.{LogCapture, ScopedDbSpec, TestData, TestPasswords, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
 

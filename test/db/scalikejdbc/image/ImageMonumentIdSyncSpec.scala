@@ -2,11 +2,11 @@ package db.scalikejdbc
 package image
 
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** vote.monument_id is a copy of images.monument_id that the galleries sort and
   * filter regions on: changing an image's monument id must change it too. The updates

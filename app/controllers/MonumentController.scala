@@ -2,12 +2,12 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, MonumentJdbc, Round, TxRunner, User}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.Monument
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
 import scalikejdbc.DBSession
 import services.GalleryService
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets

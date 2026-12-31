@@ -14,7 +14,6 @@ import db.scalikejdbc.{
 }
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.Configuration
 import play.api.i18n.Messages
@@ -31,6 +30,7 @@ import testkit.LogCapture
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.sql.SQLException
 import java.util.concurrent.{CountDownLatch, TimeUnit}

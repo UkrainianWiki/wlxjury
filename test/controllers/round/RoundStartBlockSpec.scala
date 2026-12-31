@@ -3,7 +3,6 @@ package round
 
 import db.scalikejdbc.ImageJdbc
 import db.scalikejdbc.{Round, RoundImageJdbc, RoundUser, User, WriteTx}
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.Json
@@ -15,6 +14,7 @@ import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
 import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 

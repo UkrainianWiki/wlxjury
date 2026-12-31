@@ -3,11 +3,11 @@ package gallery.votes
 
 import db.scalikejdbc._
 import db.scalikejdbc.rewrite.ImageDbNew.Limit
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import java.time.{ZoneId, ZonedDateTime}
 

@@ -2,7 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc.User
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -34,6 +33,7 @@ import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture, Unique}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.ExternalLinksCheck
 
 import java.util.concurrent.TimeoutException

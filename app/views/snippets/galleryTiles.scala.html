@@ -1,4 +1,4 @@
-@import org.intracer.wmua.{CriteriaResults, ImageWithRating}
+@import ua.org.wikimedia.wlx.jury.{CriteriaResults, ImageWithRating}
 @import views.TileOptions
 @(files: Seq[ImageWithRating], list: RoundList, options: TileOptions, ranks: Seq[String],
         criteria: CriteriaResults, commentCounts: Map[Long, Int], cut: Option[(Int, String)], first: Int = 0)(implicit messages: Messages)

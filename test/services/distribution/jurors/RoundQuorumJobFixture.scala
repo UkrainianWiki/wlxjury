@@ -3,7 +3,6 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{AverageRule, ContestJury}
 import org.specs2.mutable.Specification
 import play.api.Configuration
 import scalikejdbc._
@@ -12,6 +11,7 @@ import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{AverageRule, ContestJury}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.annotation.tailrec

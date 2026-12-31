@@ -4,7 +4,6 @@ package round.source
 import db.scalikejdbc.{FirstUploadJdbc, HeldRoundLock}
 import db.scalikejdbc.{Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.apache.pekko.util.ByteString
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.scalawiki.dto.Page
 import play.api.Application
@@ -23,6 +22,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, Unique}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.net.URLEncoder
 import java.time.Instant

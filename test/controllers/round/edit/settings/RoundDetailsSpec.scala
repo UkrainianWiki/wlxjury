@@ -2,7 +2,6 @@ package controllers
 package round.edit.settings
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -16,6 +15,7 @@ import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 import java.time.LocalDate
 import java.util.UUID

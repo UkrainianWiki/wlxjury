@@ -1,13 +1,13 @@
 package db.scalikejdbc
 package locking
 
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import testkit.GateWait.{ProductionSeconds, withGateWait}
 import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate, Image}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._

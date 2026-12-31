@@ -3,13 +3,13 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.cmd.InMemoryDistribution._
-import org.intracer.wmua.{BinaryOrder, ContestJury, Image}
 import services.TestRoundServices
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.cmd.InMemoryDistribution._
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, ContestJury, Image}
 
 /** Saved filters must choose the same files on creation, count and redistribution. */
 class RoundRedistributionFiltersSpec extends ScopedDbSpec {

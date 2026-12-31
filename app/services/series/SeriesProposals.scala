@@ -1,8 +1,8 @@
 package services.series
 
 import db.scalikejdbc.Series
-import org.intracer.wmua.ContestJury
 import services.series.SeriesIdentity.{Place, SeriesType, Unusual}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The assignment proposals (contest series plan §3.5, `/admin/series/assign`): the live
   * contests in no series, grouped across years by type ([[SeriesIdentity.typeOf]]) and country

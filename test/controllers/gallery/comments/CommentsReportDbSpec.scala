@@ -2,13 +2,13 @@ package controllers
 package gallery.comments
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData._
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury._
 
 /** The organisers' comments report ([[GalleryView.Comments]]) as a list on the database: its files in a scope
   * ([[CommentScope]]) with their comments, combined with the list's juror, tab and region, ordered by the latest

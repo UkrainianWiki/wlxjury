@@ -1,8 +1,8 @@
 package controllers
 package site.assets
 
-import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.Image
 
 class GlobalLegacyThumbUrlSpec extends Specification {
   sequential

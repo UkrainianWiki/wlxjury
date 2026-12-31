@@ -2,9 +2,9 @@ package graphql
 
 import controllers.{ListOrder, RoundList, VoteFilter}
 import db.scalikejdbc.Round
-import org.intracer.wmua.BinaryOrder
 import org.specs2.mutable.Specification
 import play.api.libs.json.{JsArray, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
+import ua.org.wikimedia.wlx.jury.BinaryOrder
 
 import java.lang.{Boolean => JBoolean, Long => JLong}
 import java.math.BigInteger

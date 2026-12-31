@@ -3,12 +3,12 @@ package gallery
 
 import controllers.{GalleryView, Neighbourhood, Pager, RateDistribution, RoundList}
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContentAsEmpty, Flash, Request}
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury._
 
 import scala.jdk.CollectionConverters._
 

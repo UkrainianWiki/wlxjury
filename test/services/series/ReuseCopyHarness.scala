@@ -2,9 +2,9 @@ package services.series
 
 import api.DiagnosticsJson
 import com.zaxxer.hikari.{HikariConfig, HikariDataSource}
-import org.intracer.wmua.ContestJury
 import play.api.libs.json.Json
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}

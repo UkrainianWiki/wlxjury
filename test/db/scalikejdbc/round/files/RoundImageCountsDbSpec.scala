@@ -2,9 +2,6 @@ package db.scalikejdbc
 package round
 package files
 
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.cmd.InMemoryDistribution._
-import org.intracer.wmua.{ContestJury, Image}
 import services.RoundService
 import services.TestRoundServices
 import testkit.DbSpec
@@ -12,6 +9,9 @@ import testkit.SerialGroup
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.cmd.InMemoryDistribution._
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** The cached per-round image counts follow every write that changes a round's
   * images, without the cache being cleared by hand. The writes and the counts use

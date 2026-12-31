@@ -1,7 +1,6 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.TestRoundServices
@@ -11,6 +10,7 @@ import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import scala.collection.mutable.Buffer
 

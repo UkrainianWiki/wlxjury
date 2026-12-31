@@ -1,7 +1,7 @@
 @import services.LocalImageCacheService.SwitchCost
 @(
         user: db.scalikejdbc.User,
-        contest: org.intracer.wmua.ContestJury,
+        contest: ua.org.wikimedia.wlx.jury.ContestJury,
         cost: Option[SwitchCost],
         downloadsPerSecond: Int
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)

@@ -1,10 +1,10 @@
 package services.oauth
 
 import db.scalikejdbc.{PasswordUse, PoolTxRunner, User, UserIdentity, UserIdentityJdbc}
-import org.intracer.wmua.LoginText
 import play.api.Logger
 import scalikejdbc._
 import services.AccountTokenService
+import ua.org.wikimedia.wlx.jury.LoginText
 
 import java.sql.SQLIntegrityConstraintViolationException
 

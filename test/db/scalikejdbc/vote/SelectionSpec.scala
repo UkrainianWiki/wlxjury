@@ -1,11 +1,11 @@
 package db.scalikejdbc
 package vote
 
-import org.intracer.wmua.Vote
 import scalikejdbc.{DBSession, sqls}
 import testkit.RollbackDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Vote
 
 import java.sql.SQLException
 import java.time.ZonedDateTime

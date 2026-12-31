@@ -105,7 +105,7 @@
                 }
                 <div class="form-text" id="cutKeep_help">@Messages("top.n.keep.help")@for(hint <- Seq(
                     Option.when(p.ranking.prevRounds.exists(r => r.hasCriteria && !r.isBinary))("average.file.rating.criteria.sum"),
-                    Option.when(p.ranking.prevRounds.exists(r => !r.isBinary && r.averageRule == org.intracer.wmua.AverageRule.Sum))("average.file.rating.sum")).flatten) { @Messages(hint)}</div>
+                    Option.when(p.ranking.prevRounds.exists(r => !r.isBinary && r.averageRule == ua.org.wikimedia.wlx.jury.AverageRule.Sum))("average.file.rating.sum")).flatten) { @Messages(hint)}</div>
             </div>
         </fieldset>
         }

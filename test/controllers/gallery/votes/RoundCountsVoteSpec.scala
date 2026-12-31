@@ -3,7 +3,6 @@ package gallery.votes
 
 import db.scalikejdbc.RoundCounts.Counts
 import db.scalikejdbc._
-import org.intracer.wmua._
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -13,6 +12,7 @@ import services.counts.RoundCountsRecompute
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury._
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.Future

@@ -2,13 +2,13 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
 import play.api.mvc.{Request, RequestHeader}
 import services.LinkHost
 import services.oauth.OAuthSettings
 import services.{AddFromContest, UserService}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import javax.inject.Inject
 

@@ -2,7 +2,6 @@ package controllers
 package gallery.votes
 
 import db.scalikejdbc._
-import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.matcher.ThrownExpectations
@@ -14,6 +13,7 @@ import scalikejdbc._
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Vote
 
 import java.util.regex.Pattern
 import scala.concurrent.Future

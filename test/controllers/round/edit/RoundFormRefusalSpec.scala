@@ -2,8 +2,6 @@ package controllers
 package round.edit
 
 import db.scalikejdbc._
-import org.intracer.wmua.AverageRule
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -20,6 +18,8 @@ import services.jobs.{Job, JobJdbc, NewJob, Progress}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.TestData
 import testkit.{LogCapture, RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.AverageRule
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.time.Instant
 import java.util.UUID

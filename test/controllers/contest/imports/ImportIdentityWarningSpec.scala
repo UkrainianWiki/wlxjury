@@ -2,7 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc.User
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.libs.json.{JsNull, JsString}
 import play.api.mvc.Result
@@ -13,6 +12,7 @@ import services.jobs.JobJdbc
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8

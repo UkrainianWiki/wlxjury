@@ -2,9 +2,9 @@ package views
 
 import controllers.RoundList
 import db.scalikejdbc.{MonumentJdbc, PoolTxRunner, Round, RoundCriterion, User}
-import org.intracer.wmua.Criterion
 import services.GalleryService
 import services.RoundLineage.Lineage
+import ua.org.wikimedia.wlx.jury.Criterion
 
 /** What the navbar's menus read from the database (navbar.scala.html), read once for a page by [[NavbarFacts.load]]
   * (main and mainAdmin), so that the navbar renders values (CLAUDE.md, Conventions: templates get ready values).

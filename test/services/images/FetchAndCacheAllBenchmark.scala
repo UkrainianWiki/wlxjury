@@ -4,9 +4,9 @@ package images
 import com.typesafe.config.ConfigFactory
 import controllers.Global
 import org.apache.pekko.actor.ActorSystem
-import org.intracer.wmua.ImageUtil
 import org.openjdk.jmh.annotations._
 import play.api.Configuration
+import ua.org.wikimedia.wlx.jury.ImageUtil
 
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream

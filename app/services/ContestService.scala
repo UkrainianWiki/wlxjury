@@ -1,13 +1,13 @@
 package services
 
 import db.scalikejdbc.{ContestJuryJdbc, TxRunner}
-import org.intracer.wmua.ContestJury
 import org.scalawiki.MwBot
 import org.scalawiki.dto.Namespace
 import org.scalawiki.wlx.CountryParser
 import org.scalawiki.wlx.dto.Contest
 import services.series.ContestSeries
 import spray.util.pimpFuture
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import javax.inject.Inject
 

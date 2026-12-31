@@ -2,7 +2,6 @@ package controllers
 package gallery.comments
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import org.specs2.execute.{Result => SpecResult}
@@ -14,6 +13,7 @@ import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.TestData._
 import testkit.{NavMenus, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

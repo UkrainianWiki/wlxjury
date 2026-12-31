@@ -2,7 +2,6 @@ package controllers
 package gallery.image
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.specs2.specification.AfterAll
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
@@ -12,6 +11,7 @@ import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch

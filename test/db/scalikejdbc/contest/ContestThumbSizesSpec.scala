@@ -1,9 +1,9 @@
 package db.scalikejdbc
 package contest
 
-import org.intracer.wmua.ThumbSizes
 import org.specs2.mutable.Specification
 import testkit.ExamplesAtOnce
+import ua.org.wikimedia.wlx.jury.ThumbSizes
 
 import java.util.concurrent.atomic.{AtomicInteger, AtomicLong}
 

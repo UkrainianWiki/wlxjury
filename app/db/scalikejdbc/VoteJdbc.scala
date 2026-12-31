@@ -1,8 +1,8 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.Vote
 import scalikejdbc._
 import scalikejdbc.orm.CRUDMapper
+import ua.org.wikimedia.wlx.jury.Vote
 
 import java.math.{BigDecimal => JBigDecimal}
 import java.time.{ZoneOffset, ZonedDateTime}
@@ -204,7 +204,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * move of it does, not its unique secondary entry first: one row, two indexes, deadlocked);
     * then, read with a lock, whether the juror is stopped on the round (an inactive round_user
     * row, P6: also when the stop races the vote) and whether the round has criteria (a criteria
-    * round's votes are per criterion, [[org.intracer.wmua.CriteriaRate.updateRate]]; a change
+    * round's votes are per criterion, [[ua.org.wikimedia.wlx.jury.CriteriaRate.updateRate]]; a change
     * of its criteria locks the round's votes first, [[RoundCriterion.update]], so a vote waiting
     * for it reads the committed criteria); then the rate. A juror's vote never locks the round for update: it is
     * row-level, not a structural write ([[RoundWrites]]). The gallery's and the large view's votes go through
@@ -510,7 +510,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * would not do: moving a vote aside deletes it from vote). Per table, the votes are
     * locked first (`FOR UPDATE`: a shared lock taken by the joins below would deadlock, on
     * its upgrade, with a juror voting on one of them), then their rates and they are deleted:
-    * rates are written only while their vote is locked ([[org.intracer.wmua.CriteriaRate.updateRate]]).
+    * rates are written only while their vote is locked ([[ua.org.wikimedia.wlx.jury.CriteriaRate.updateRate]]).
     * Last, their files' rows in their rounds follow what is left ([[RoundImageJdbc.sync]]: a
     * file with no votes left there keeps its row and status, P3-1). A structural
     * write: the caller has locked the votes' rounds first ([[RoundWrites]]; checked).

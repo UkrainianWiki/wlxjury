@@ -15,7 +15,6 @@ import db.scalikejdbc.{
 }
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.Configuration
 import play.api.http.SessionConfiguration
@@ -33,6 +32,7 @@ import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 

@@ -3,7 +3,6 @@ package round.jurors
 
 import controllers.round.jurors.ReviewPlacesJurorsFormFixture.setUp
 import db.scalikejdbc._
-import org.intracer.wmua.CommentJdbc
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.JsValue
@@ -18,6 +17,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.CommentJdbc
 
 import scala.concurrent.Future
 

@@ -3,11 +3,11 @@ package large
 
 import controllers.{GalleryView, RoundList}
 import db.scalikejdbc.User
-import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
+import ua.org.wikimedia.wlx.jury.Vote
 import views.AccessibleText.{glyphs, shown, spoken}
 
 import java.nio.charset.StandardCharsets.UTF_8

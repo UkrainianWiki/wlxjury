@@ -2,7 +2,6 @@ package controllers
 package gallery
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.scalawiki.wlx.dto.Monument
 import play.api.Application
@@ -16,6 +15,7 @@ import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestData._
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.ExternalLinksCheck
 
 /** The monument page (decisions D5-D8 of 2026-11-13): the public list data for every signed-in

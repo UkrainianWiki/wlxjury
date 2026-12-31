@@ -15,7 +15,7 @@ import scalikejdbc._
   * '''Marks.'''
   *  - A juror's vote whose rate changes upserts its file's entry in `round_image_dirty`
   *    ([[markFile]], the last statement of [[VoteJdbc.rate]] and
-  *    [[org.intracer.wmua.CriteriaRate.updateRate]]): no count delta, no lock on `round_image`, the round only
+  *    [[ua.org.wikimedia.wlx.jury.CriteriaRate.updateRate]]): no count delta, no lock on `round_image`, the round only
   *    shared (the airtight pause, [[Round.voteGate]]), and the entry's record (exclusive: the file's votes queue
   *    on it).
   *  - A bulk writer of a round's votes bumps the round's generation, `round.counts_gen`, in its

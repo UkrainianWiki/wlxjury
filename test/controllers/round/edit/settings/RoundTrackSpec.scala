@@ -2,7 +2,6 @@ package controllers
 package round.edit.settings
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
@@ -13,6 +12,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
 import testkit.{AuthzCast, RoundFormSource, RulesSection, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 import views.{ExternalLinksCheck, Guide}
 
 import java.net.URLDecoder

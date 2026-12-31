@@ -1,9 +1,9 @@
 package controllers
 
-import org.intracer.wmua.{CategoryCombine, Criterion}
 import play.api.data.{Form, FormError}
 import play.api.i18n.Messages
 import services.distribution.RoundDistributionHandler
+import ua.org.wikimedia.wlx.jury.{CategoryCombine, Criterion}
 
 /** The errors of a refused round form, where the form shows them (UI-path plan §0.5, the
   * 2026-11-25 refused saves): each in a summary at the top that links to its field, and next to

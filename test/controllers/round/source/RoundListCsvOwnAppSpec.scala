@@ -2,7 +2,6 @@ package controllers
 package round.source
 
 import db.scalikejdbc.Round
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
@@ -11,6 +10,7 @@ import play.api.test.FakeRequest
 import security.ProductionFilters
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import testkit.{AppDbSpec, CsrfTestApp, SerialGroup, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.nio.charset.StandardCharsets
 

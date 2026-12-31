@@ -4,11 +4,11 @@ package files
 
 import db.scalikejdbc.RoundImageEventJdbc.{Action, Change}
 import db.scalikejdbc.RoundImageJdbc.DqCode
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.sql.SQLException
 

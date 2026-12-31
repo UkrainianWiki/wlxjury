@@ -1,8 +1,8 @@
 package views
 package bs
 
-import org.intracer.wmua.UploadWindow
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.UploadWindow
 
 import java.time.{Instant, ZoneOffset}
 

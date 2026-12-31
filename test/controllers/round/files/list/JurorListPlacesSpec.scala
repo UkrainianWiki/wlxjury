@@ -2,10 +2,10 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import scalikejdbc._
 import testkit.TestData
 import testkit.{ScopedDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 /** A file's place in a juror's own list and the files around it ([[RoundList.position]],
   * [[RoundList.around]], read from the file's row and a count of the rows ordered before it), and

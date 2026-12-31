@@ -3,13 +3,13 @@ package site
 
 import controllers.{CommentScope, GalleryView, ListOrder, RateDistribution, RoundList, VoteFilter}
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.Criterion
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.i18n.Messages
 import play.api.test.FakeRequest
 import play.twirl.api.Html
 import testkit.{AppSpec, NavMenus}
+import ua.org.wikimedia.wlx.jury.Criterion
 
 import scala.jdk.CollectionConverters._
 

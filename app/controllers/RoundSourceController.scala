@@ -3,10 +3,10 @@ package controllers
 import db.scalikejdbc.{Round, RoundImageJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.scaladsl.Source
-import org.intracer.wmua.Image
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
 import services.distribution.{RoundSourceSnapshot, RoundStartBlock}
+import ua.org.wikimedia.wlx.jury.Image
 
 import javax.inject.Inject
 import scala.concurrent.Future

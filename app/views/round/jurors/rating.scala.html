@@ -62,7 +62,7 @@
         @if(shown("averageRule")) {
             @if(edit.scoreRule.editable) {
                 @bs.select(form("averageRule"),
-                    org.intracer.wmua.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
+                    ua.org.wikimedia.wlx.jury.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
                     Symbol("_label") -> Messages("round.average.rule"),
                     Symbol("_help") -> Messages("round.average.rule.help"), Symbol("_helpTopic") -> "score-rule",
                     Symbol("aria-describedby") -> page.scoreRuleWarning.fold[Any](None)(_ => "averageRule_warning"))

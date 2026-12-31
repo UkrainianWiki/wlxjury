@@ -1,9 +1,9 @@
 package services.diagnostics
 
 import db.scalikejdbc.{ContestJuryJdbc, DbTime}
-import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.jobs.{Job, JobJdbc, JobStatus}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.{Duration, Instant}
 

@@ -10,7 +10,6 @@ import db.scalikejdbc.{
   Round,
   User
 }
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.ImageService
@@ -19,6 +18,7 @@ import services.imports.{ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.sql.Timestamp
 import java.time.{Duration, Instant}

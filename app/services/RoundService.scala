@@ -20,8 +20,6 @@ import db.scalikejdbc.{
   WriteTx
 }
 import db.scalikejdbc.{CriterionJdbc, Rates, RoundCriterion}
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{AverageRule, Criterion, RejectedMode}
 import play.api.Logging
 import play.api.i18n.Messages
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue, Json}
@@ -30,6 +28,8 @@ import scalikejdbc.{DB, DBSession}
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundJobGate, RoundSourceSnapshot}
 import services.jobs.JobHandler
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, NewJob, Progress}
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{AverageRule, Criterion, RejectedMode}
 import views.JobTitleText
 
 import java.sql.SQLIntegrityConstraintViolationException
@@ -1328,7 +1328,7 @@ object RoundService {
     *    refused once the round runs or has a vote), as the round form's #184 rule;
     *  - the criteria: with the rating, under [[ratingChangeRefusal]] when they change (the maintainer, 2026-12-18), then
     *    [[RoundCriterion.updateIn]] (refused once the round runs or has a vote), only for a rated round
-    *    (`error.criteria.rated.only`), checked by [[org.intracer.wmua.Criterion.validationError]] when they change;
+    *    (`error.criteria.rated.only`), checked by [[ua.org.wikimedia.wlx.jury.Criterion.validationError]] when they change;
     *  - the worst mark only for a rated round without criteria ([[controllers.EditRound.WorstMarkRatedOnly]], refused
     *    only when posted on; a stored one the round can't have is cleared, the maintainer, 2026-12-18);
     *  - the file score rule: refused while a change to a round taking its files is half applied

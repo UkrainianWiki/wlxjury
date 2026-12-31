@@ -2,12 +2,12 @@ package services
 package imports
 
 import db.scalikejdbc.PoolTxRunner
-import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.dto.{Namespace, Page}
 import org.scalawiki.query.SinglePageQuery
 import org.specs2.mock.Mockito
 import scalikejdbc.sqls
 import testkit.ScopedDbSpec
+import ua.org.wikimedia.wlx.jury.JuryTestHelpers
 
 import scala.concurrent.Future
 

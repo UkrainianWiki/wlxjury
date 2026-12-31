@@ -3,13 +3,13 @@ package round.files.list
 
 import db.scalikejdbc._
 import db.scalikejdbc.rewrite.RoundImageQuery
-import org.intracer.wmua._
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import testkit.TestData
 import testkit.{ScopedDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 /** All the jurors' lists of a round (the by-rate gallery, the file list, the large view's files
   * around one; [[RoundList]] with no viewer), read from the votes and from `round_image`'s counts

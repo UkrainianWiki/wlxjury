@@ -2,7 +2,6 @@ package controllers
 package round.edit.settings
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, CriteriaRate, Criterion}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -15,6 +14,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, member}
 import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate, Criterion}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

@@ -1,10 +1,6 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.BinaryOrder
-import org.intracer.wmua.cmd.InMemoryDistribution._
-import org.intracer.wmua.cmd.{DistributeImages, SelectTopByRating}
-import org.intracer.wmua.{AverageRule, ContestJury, CriteriaRate, Image, ImageWithRating, RejectedMode, Vote}
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.imports.DeletedFiles
@@ -14,6 +10,10 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.BinaryOrder
+import ua.org.wikimedia.wlx.jury.cmd.InMemoryDistribution._
+import ua.org.wikimedia.wlx.jury.cmd.{DistributeImages, SelectTopByRating}
+import ua.org.wikimedia.wlx.jury.{AverageRule, ContestJury, CriteriaRate, Image, ImageWithRating, RejectedMode, Vote}
 
 import java.util.UUID
 import scala.util.Try

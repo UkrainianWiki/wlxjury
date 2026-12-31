@@ -1,10 +1,10 @@
 package db.scalikejdbc
 package authors
 
-import org.intracer.wmua.Image
 import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.time.Instant
 

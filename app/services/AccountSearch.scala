@@ -1,10 +1,10 @@
 package services
 
 import db.scalikejdbc.{ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
-import org.intracer.wmua.{ContestJury, LoginText}
 import play.api.Logger
 import scalikejdbc.DBSession
 import scalikejdbc.sqls
+import ua.org.wikimedia.wlx.jury.{ContestJury, LoginText}
 
 import scala.util.matching.Regex
 

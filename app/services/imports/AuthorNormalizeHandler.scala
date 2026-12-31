@@ -1,11 +1,11 @@
 package services.imports
 
 import db.scalikejdbc.{PoolTxRunner, User}
-import org.intracer.wmua.Image
 import play.api.Logging
 import play.api.libs.json._
 import scalikejdbc._
 import services.jobs._
+import ua.org.wikimedia.wlx.jury.Image
 
 import javax.inject.{Inject, Singleton}
 

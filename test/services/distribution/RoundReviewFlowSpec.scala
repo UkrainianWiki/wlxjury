@@ -1,8 +1,6 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.JsObject
 import play.api.libs.json.Json
 import scalikejdbc._
@@ -15,6 +13,8 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable.Buffer

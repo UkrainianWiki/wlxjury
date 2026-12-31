@@ -2,7 +2,6 @@ package controllers
 package contest
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -14,6 +13,7 @@ import services.imports.DeletedFiles
 import testkit.AppRequests
 import testkit.AppRequests.route
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 import views.WikiLinks
 
 import scala.concurrent.Future

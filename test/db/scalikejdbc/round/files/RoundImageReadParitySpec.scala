@@ -3,7 +3,6 @@ package round
 package files
 
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
-import org.intracer.wmua.{Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
 import services.distribution.DistributionSource
@@ -12,6 +11,7 @@ import services.imports.DeletedFiles
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{Image, Vote}
 
 import scala.util.Random
 

@@ -2,7 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc.User
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -12,6 +11,7 @@ import services.jobs.JobJdbc
 import testkit.ScopedAppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import scala.concurrent.Future
 

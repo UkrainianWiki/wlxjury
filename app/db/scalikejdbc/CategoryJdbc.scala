@@ -1,8 +1,8 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.{Category, CategoryLink, Image}
 import scalikejdbc._
 import scalikejdbc.orm.CRUDMapper
+import ua.org.wikimedia.wlx.jury.{Category, CategoryLink, Image}
 
 object CategoryJdbc extends CRUDMapper[Category] {
 

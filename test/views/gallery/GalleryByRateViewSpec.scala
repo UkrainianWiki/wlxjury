@@ -2,7 +2,6 @@ package views
 package gallery
 
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
-import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.i18n.Messages
@@ -12,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.twirl.api.Html
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.{Image, ImageWithRating, Vote}
 import views.AccessibleText.{glyphs, shown, spoken}
 
 import scala.jdk.CollectionConverters._
@@ -175,7 +175,7 @@ class GalleryByRateViewSpec extends AppSpec {
     */
   "the by-rate chips" should {
     import controllers.ListOrder
-    import org.intracer.wmua.BinaryOrder
+    import ua.org.wikimedia.wlx.jury.BinaryOrder
     import java.time.ZonedDateTime
 
     val binary = LargeViewRenders.binaryRound

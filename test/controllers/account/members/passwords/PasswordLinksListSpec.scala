@@ -3,7 +3,6 @@ package account.members.passwords
 
 import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, PoolTxRunner, User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -18,6 +17,7 @@ import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Year
 import scala.concurrent.Future

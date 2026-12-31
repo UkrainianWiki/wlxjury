@@ -6,8 +6,8 @@ import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, StatusCodes}
 import org.apache.pekko.pattern.after
-import org.intracer.wmua.Image
 import play.api.Configuration
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream

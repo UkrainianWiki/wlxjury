@@ -4,7 +4,7 @@ import com.nimbusds.oauth2.sdk.http.HTTPRequest
 import com.nimbusds.oauth2.sdk.id.State
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier
 import com.nimbusds.openid.connect.sdk.Nonce
-import org.intracer.wmua.LoginText
+import ua.org.wikimedia.wlx.jury.LoginText
 
 import java.net.URI
 import java.util.concurrent.Semaphore

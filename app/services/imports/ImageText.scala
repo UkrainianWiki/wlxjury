@@ -1,9 +1,9 @@
 package services.imports
 
 import db.scalikejdbc.{CoiMembers, ImageJdbc}
-import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.{Image => SImage, Namespace, Page}
 import org.scalawiki.wikitext.TemplateParser
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** What an import reads from a file's page text. */
 object ImageText {

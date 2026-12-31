@@ -2,12 +2,12 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.scalawiki.wlx.dto.Monument
 import play.api.mvc.Flash
 import scalikejdbc.{SQL, scalikejdbcSQLInterpolationImplicitDef}
 import testkit.TestData
 import testkit.{ScopedDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 /** [[RoundList]]'s files, as a round's galleries list them. */
 class RoundListDbSpec extends ScopedDbSpec {
