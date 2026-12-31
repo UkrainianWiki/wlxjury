@@ -149,6 +149,9 @@ services/app/          # The sbt module `services`, on core: no requests, pages,
   services/            # Business logic (ContestService, RoundService, ImageService, etc.), jobs, imports, sign-in providers
   controllers/, graphql/, views/ # Only what the services use or make: Global (thumbnail sizes and URLs), VoteFilter, ListOrder, …
   ua/org/wikimedia/wlx/jury/cmd/ # The distribution's filters
+web-auth/app/          # The sbt module `web-auth`, on services: requests and sessions, but no pages, routes or Play filters (security.access.WebAuthModuleSpec)
+  controllers/         # Secured (the session's user, permissions, denials), SessionLifetime, the page's colour set
+  modules/             # Execution contexts, request timing, the session lifetime's filter
 app/
   controllers/         # Play MVC controllers (extend SecuredController)
   api/                 # Tapir REST endpoints (contests CRUD + Swagger UI at /api/...)
@@ -179,7 +182,7 @@ flow/                  # The round pages' flow model, an sbt module of its own w
 
 ### Authentication and authorization
 
-Session-based auth via the Play session cookie (the user name, the account's id and its `auth_version`). `Secured` (`app/controllers/Secured.scala`) has the session's user, the permissions and the denials, as values; `SecuredController`, the controllers' base class, provides the action builders: `withAuth(permission)` for pages, `withAuthOn(ec)(permission)` for slow blocking JDBC work, `withAuthJson(permission)` for endpoints called by script, `withAuthForm(permission)` for a form a script may also send. Denials go through `onUnAuthorized` / `onUnAuthorizedJson` and are logged on `security.authz` with the reference the user sees. Details: secure-coding §3 (passwords), §6 (security headers), §9 (authorization), §11 (CSRF), §12 (errors), §14 (accounts and invitations), §15 (sessions); Google and Wikimedia sign-in: [oauth.md](docs/oauth.md).
+Session-based auth via the Play session cookie (the user name, the account's id and its `auth_version`). `Secured` (`web-auth/app/controllers/Secured.scala`) has the session's user, the permissions and the denials, as values; `SecuredController`, the controllers' base class, provides the action builders: `withAuth(permission)` for pages, `withAuthOn(ec)(permission)` for slow blocking JDBC work, `withAuthJson(permission)` for endpoints called by script, `withAuthForm(permission)` for a form a script may also send. Denials go through `onUnAuthorized` / `onUnAuthorizedJson` and are logged on `security.authz` with the reference the user sees. Details: secure-coding §3 (passwords), §6 (security headers), §9 (authorization), §11 (CSRF), §12 (errors), §14 (accounts and invitations), §15 (sessions); Google and Wikimedia sign-in: [oauth.md](docs/oauth.md).
 
 ### REST API and Commons
 
