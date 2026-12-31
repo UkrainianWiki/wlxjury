@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** proposed; the decisions below are open.
+**State:** approved by the maintainer (2026-12-31) with all five decisions as recommended. Built natively, one independent review for each pull request.
 
 **Goal:** The business rules, the jobs and the imports are an sbt module of their own, `services`, that compiles without controllers, pages or requests.
 
@@ -22,13 +22,13 @@ In a throwaway worktree at `c808fa39`, `app/services` and `cmd` (103 files, abou
 
 Not tried: the application and the tests against the split build. M1's trial and build had no trouble there; Task 4 is where it would show.
 
-## Decisions for the maintainer
+## Decisions (the maintainer, 2026-12-31)
 
-1. **Two pull requests again:** the cuts, then the move. *Recommended.*
-2. **Only what the move needs leaves the controllers.** The design also says that rules leave the controllers in this step, for Vue. `RoundController`, `UserController` and others hold many more rules than the eight things cut here. *Recommended:* leave the rest, and move a rule when an API or a Vue component needs it. Otherwise M2 has no clear end and mixes moves with rewrites.
-3. **The list's values move down, `RoundList` doesn't.** `VoteFilter`, `ListOrder`, `RateDistribution` and `ImageCursor` go to `services`. `RoundList` stays: it is mostly the lists' URLs and request reading. GraphQL uses it too, so M4 has to split it. *Recommended;* the design's §4 names `RoundList` under `services`.
-4. **Links:** an interface for `UserService` only, whose mails need three pages' addresses. The two other places (`CutPicker`, `WikiTakenPanel`) are called only by controllers, so the controllers make the links themselves. *Recommended,* a little simpler than the design, which has an interface for `CutPicker` too.
-5. **Moved files keep their package,** as in `core`: `controllers.VoteFilter` is then in `services/app/controllers/`. It looks odd, but about 160 files that name these stay as they are, and open branches merge. *Recommended;* the names can be corrected once all modules exist.
+1. **Two pull requests again:** the cuts, then the move.
+2. **Only what the move needs leaves the controllers.** The design also says that rules leave the controllers in this step, for Vue. `RoundController`, `UserController` and others hold many more rules than the eight things cut here. The rest stays; move a rule when an API or a Vue component needs it. Otherwise M2 has no clear end and mixes moves with rewrites.
+3. **The list's values move down, `RoundList` doesn't.** `VoteFilter`, `ListOrder`, `RateDistribution` and `ImageCursor` go to `services`. `RoundList` stays: it is mostly the lists' URLs and request reading. GraphQL uses it too, so M4 has to split it. The design's §4 names `RoundList` under `services`.
+4. **Links:** an interface for `UserService` only, whose mails need three pages' addresses. The two other places (`CutPicker`, `WikiTakenPanel`) are called only by controllers, so the controllers make the links themselves. A little simpler than the design, which has an interface for `CutPicker` too.
+5. **Moved files keep their package,** as in `core`: `controllers.VoteFilter` is then in `services/app/controllers/`. It looks odd, but about 160 files that name these stay as they are, and open branches merge. The names can be corrected once all modules exist.
 
 ## Global Constraints
 
