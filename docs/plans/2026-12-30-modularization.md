@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683); P2 is built, in review (#688, §7).
+P1 (#672, #683) and P2 (#688). M1's [plan](2026-12-31-core-module-plan.md) is approved.
 
 ## 1. Why, and what is decided
 
@@ -71,7 +71,7 @@ root (wiring, configuration, the /api mount)
 
 | Module | Holds | Must not contain |
 |---|---|---|
-| `core` | `org.intracer.wmua`, `db`, all Flyway migrations, the values stored in a row (`Theme`, `Style`'s value, `FeatureFlag`, `TileLoading`, `Greeting`), `WikiTitle`, job kinds; a password hash only as a stored text | requests, pages, HTTP clients, bcrypt |
+| `core` | `ua.org.wikimedia.wlx.jury`, `db`, the values stored in a row (`Theme`, `Style`'s value, `FeatureFlag`, `TileLoading`, `Greeting`), `WikiTitle`, job kinds; a password hash only as a stored text | requests, pages, HTTP clients, bcrypt |
 | `services` | the business rules, jobs, imports, the gallery's query values (`ListOrder`, `VoteFilter`, `RoundList`, `ImageCursor`), the account, invitation and link rules, the Wikimedia provider, and the interfaces `Passwords`, `Mailer` and `OAuthProvider` | `Request`, `Result`, templates, reverse routes |
 | `web-auth` | the session, the permission decisions of `Secured`, CSRF helpers, the execution contexts, request timing | templates |
 | `api` | Tapir's REST endpoints, `ApiAuth`, `CallerRoutes` | pages, Sangria |
@@ -90,11 +90,12 @@ by sign-in method, several times the work, for code that is mostly shared betwee
 
 Rules for all of them:
 
-- **Packages keep their names.** A file moves to another folder and nothing else, so git follows it, an open PR
+- **Packages keep their names.** (But `org.intracer.wmua`, which becomes `ua.org.wikimedia.wlx.jury` before M1; the
+  maintainer, 2026-12-31.) A file moves to another folder and nothing else, so git follows it, an open PR
   merges, and imports stay.
 - **Sources are in `<module>/app/`,** with the tests' guards reading every module the build lists
   (`security.SourceScan`, M0): a guard's allowlist names `app/…` whichever module holds the file.
-- **One schema.** The migrations stay together in `core` with one Flyway history, whatever an installation uses.
+- **One schema.** The migrations stay together (in `conf/` until a second program uses `core`: M1's decision 1) with one Flyway history, whatever an installation uses.
   `users.email` is nullable since V67, so an installation without emails needs no other schema. `users.fullname` is
   not null: there it holds the wiki username. Moving emails to a table of their own is possible later and not
   needed for the modules.
@@ -235,7 +236,7 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 | Step | What | Done when |
 |---|---|---|
 | M0 `source-roots` ([plan](2026-12-30-source-roots-plan.md)) | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files, and what reads `conf/routes`, are gone through; a planted violation in `flow` is found by each guard that applies to it |
-| M1 `core` | Cut the 19 references of `db` and the domain; move both and the migrations | `core/compile` passes without Play's server on its classpath |
+| M1 `core` ([plan](2026-12-31-core-module-plan.md)) | Cut the 19 references of `db` and the domain; move both; the migrations stay in `conf/` | `core/compile` passes without Play's server on its classpath |
 | M2 `services` | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
 | M3 `web-auth` | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec`, `SeriesReachGuardSpec` and the negative tests pass unchanged |
 | M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
@@ -269,7 +270,7 @@ belongs in the account change log, so a link accepted with a provider has an ent
 longer means "nobody's account": the rules that took it so now ask `User.unclaimed`, or `User.rootUnproven` for
 root, and P2, which makes such accounts common, has to check every new rule for it.
 
-P2's state: built (`feature/password-switches`, V133), with what P1 left on the own profile: a holder without a usable
+P2's state: merged (#688, V133), with what P1 left on the own profile: a holder without a usable
 password confirms with a linked Google or Wikimedia account in place of the current password, and unlinking the last way in is
 warned of. "Is being invited to" (§5) means a live invitation that would give a role. Both switches are on: when a
 contest or the installation is switched off is decided from the counts, once a provider is configured and tried.
