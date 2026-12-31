@@ -5,9 +5,8 @@ import db.RoundRepo
 import play.api.libs.json.JsBoolean
 import scalikejdbc._
 import scalikejdbc.orm.{CRUDMapper, JoinTable}
-import services.RoundLineage
-import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.imports.WikiTitle
+import services.jobs.RoundJobKinds
 import ua.org.wikimedia.wlx.jury.UploadWindow
 import ua.org.wikimedia.wlx.jury.{AverageRule, BinaryOrder, CategoryRule, HasId, RejectedMode, ThumbSizes, Vote}
 
@@ -319,6 +318,9 @@ object Rates {
 
 object Round extends RoundRepo with CRUDMapper[Round] {
 
+  /** The manual label that puts a round\'s track in the Main group (round lineage plan, decision 4), as stored. */
+  val MainTrackLabel = "Main"
+
   override val tableName = "round"
 
   lazy val c = Round.syntax("c")
@@ -380,8 +382,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     */
   def trackLabel(label: Option[String], mainNames: Iterable[String] = Nil): Option[String] =
     label.map(_.trim).filter(_.nonEmpty).map { l =>
-      if ((mainNames.toSeq :+ RoundLineage.MainLabel).exists(_.trim.equalsIgnoreCase(l)))
-        RoundLineage.MainLabel
+      if ((mainNames.toSeq :+ MainTrackLabel).exists(_.trim.equalsIgnoreCase(l)))
+        MainTrackLabel
       else if (l.codePointCount(0, l.length) <= TrackMaxLength) l
       else l.substring(0, l.offsetByCodePoints(0, TrackMaxLength)).trim
     }
@@ -638,9 +640,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   def heldCond(table: SQLSyntax): SQLSyntax =
     sqls"""($table.freeze_count > 0 AND $table.distributing = 0
             AND EXISTS (SELECT 1 FROM job pj
-                        WHERE pj.active_dedupe_key = CONCAT(${RoundDistributionHandler.Kind + ":" +
-        RoundDistributionHandler.SubjectType + ":"}, $table.id)
-                          AND pj.kind IN (${RoundRebalanceHandler.PausingKinds})))"""
+                        WHERE pj.active_dedupe_key = CONCAT(${RoundJobKinds.DistributionKeyPrefix}, $table.id)
+                          AND pj.kind IN (${RoundJobKinds.Pausing})))"""
 
   /** Whether the round is held by a job of its own ([[heldCond]]), a plain read. */
   def isHeldByJob(roundId: Long)(implicit session: DBSession): Boolean =

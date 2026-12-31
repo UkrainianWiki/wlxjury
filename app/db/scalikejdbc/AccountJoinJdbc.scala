@@ -1,9 +1,7 @@
 package db.scalikejdbc
 
 import scalikejdbc._
-import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
-import services.jobs.JobJdbc
-import services.jobs.JobStatus
+import services.jobs.{JobStatus, RoundJobKinds}
 
 /** The account join's database work (the account join plan's J-2,
   * docs/plans/2026-11-03-account-join.md; [[services.AccountJoin]] and
@@ -77,7 +75,7 @@ object AccountJoinJdbc {
       val active = JobStatus.active.toSeq.sorted
       val distinct = ids.distinct
       sql"""SELECT id FROM job
-            WHERE status IN ($active) AND kind = ${RoundRebalanceHandler.Kind}
+            WHERE status IN ($active) AND kind = ${RoundJobKinds.Rebalance}
               AND CAST(JSON_VALUE(params, ${AddPath}) AS UNSIGNED) IN ($distinct)"""
         .map(_.long(1)).list.apply().sorted
     }
@@ -310,8 +308,8 @@ object AccountJoinJdbc {
     * distribution, a juror being added) or it is frozen (`freeze_count > 0`).
     */
   def roundBusy(roundId: Long)(implicit session: DBSession): Boolean =
-    JobJdbc.activeByDedupeKey(
-      RoundDistributionHandler.dedupeKey(roundId)).isDefined ||
+    sql"SELECT 1 FROM job WHERE active_dedupe_key = ${RoundJobKinds.distributionKey(roundId)}"
+      .map(_.int(1)).single.apply().isDefined ||
       sql"SELECT freeze_count FROM round WHERE id = $roundId".map(_.intOpt(1).getOrElse(0)).single.apply().exists(_ > 0)
 
   /** Of `roundIds`, those being distributed: `distributing = 1` (being created, held in review
@@ -321,7 +319,7 @@ object AccountJoinJdbc {
     if (roundIds.isEmpty) Nil
     else {
       val flagged = sql"SELECT id FROM round WHERE id IN ($roundIds) AND distributing = TRUE".map(_.long(1)).list.apply()
-      val keys = roundIds.map(RoundDistributionHandler.dedupeKey)
+      val keys = roundIds.map(RoundJobKinds.distributionKey)
       val active = JobStatus.active.toSeq.sorted
       val held = sql"SELECT subject_id FROM job WHERE active_dedupe_key IN ($keys) AND status IN ($active)"
         .map(_.long(1)).list.apply()

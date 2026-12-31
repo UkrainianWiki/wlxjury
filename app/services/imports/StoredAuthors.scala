@@ -1,5 +1,6 @@
 package services.imports
 
+import db.scalikejdbc.CoiMembers
 import org.scalawiki.dto.{Image => SImage}
 import scalikejdbc._
 
@@ -11,6 +12,33 @@ import scalikejdbc._
   * that is still stored from being shown raw.
   */
 object StoredAuthors {
+
+  /** The longest author `images.author` (`varchar(255)`) holds. */
+  val MaxAuthor = 255
+
+  /** Who a file's page text says its author is. */
+  sealed trait Author
+
+  object Author {
+
+    /** The user it links to, else the author's text without markup (`Image.parseUser`); a
+      * photographer's credit template (`{{Yuriy Kvach}}`) as it is, resolved by
+      * [[ImageText.withAuthors]].
+      */
+    final case class Named(name: String) extends Author
+
+    /** `{{Unknown|author}}` and the like: nobody, not even the uploader. */
+    case object Unknown extends Author
+
+    /** No author, or `Я` ("me", uk.wikipedia's `{{Зображення}}`): the original uploader. */
+    case object Uploader extends Author
+  }
+
+  /** An author as stored: normalized as MediaWiki normalizes user names
+    * ([[CoiMembers.normalize]]), at most [[MaxAuthor]] characters; none if empty.
+    */
+  def storedAuthor(name: String): Option[String] =
+    Some(CoiMembers.normalize(name).take(MaxAuthor).trim).filter(_.nonEmpty)
 
   /** What an author with markup has: a wiki link, a template, an external link. */
   private val MarkupParts = Seq("[[", "]]", "{{", "}}", "[http", "[//")
@@ -39,13 +67,13 @@ object StoredAuthors {
     * ([[ImageText.author]]): the user it links to, a credit template as it is (resolved by
     * [[ImageText.withAuthors]]), nobody (`{{Unknown|author}}`), or the uploader.
     */
-  def author(value: String): ImageText.Author = {
+  def author(value: String): Author = {
     val v = value.trim
-    if (v.isEmpty) ImageText.Author.Unknown
-    else if (SelfAuthors.contains(v)) ImageText.Author.Uploader
+    if (v.isEmpty) Author.Unknown
+    else if (SelfAuthors.contains(v)) Author.Uploader
     else {
       val name = SImage.parseUser(v).trim
-      if (name.isEmpty) ImageText.Author.Unknown else ImageText.Author.Named(name)
+      if (name.isEmpty) Author.Unknown else Author.Named(name)
     }
   }
 
@@ -58,8 +86,8 @@ object StoredAuthors {
       if (!hasMarkup(value)) Some(value)
       else
         author(value) match {
-          case ImageText.Author.Named(name) =>
-            ImageText.storedAuthor(name).flatMap { account =>
+          case Author.Named(name) =>
+            storedAuthor(name).flatMap { account =>
               SImage.creditTemplate(account).orElse(Some(account)).map(plain).filter(_.nonEmpty)
             }
           case _ => None
@@ -77,8 +105,8 @@ object StoredAuthors {
     else if (!hasMarkup(value)) Some(value)
     else
       author(value) match {
-        case ImageText.Author.Named(name) =>
-          ImageText.storedAuthor(name).filter(a => SImage.creditTemplate(a).isEmpty && !hasMarkup(a))
+        case Author.Named(name) =>
+          storedAuthor(name).filter(a => SImage.creditTemplate(a).isEmpty && !hasMarkup(a))
         case _ => None
       }
   }

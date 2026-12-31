@@ -2221,11 +2221,11 @@ object RoundDistributionHandler {
     */
   final case class NewFiles(count: Long, unchecked: Long = 0L)
 
-  val Kind = "round_distribution"
-  val SubjectType = "round"
+  val Kind = RoundJobKinds.Distribution
+  val SubjectType = RoundJobKinds.SubjectType
 
   /** One active distribution per round (see V60). */
-  def dedupeKey(roundId: Long): String = s"$Kind:$SubjectType:$roundId"
+  def dedupeKey(roundId: Long): String = RoundJobKinds.distributionKey(roundId)
 
   /** Rows per chunk when `jobs.roundDistribution.chunkRows` isn't set: see the plan's
     * 13.7 measurements.

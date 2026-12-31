@@ -105,7 +105,7 @@ gets the same answer from `PasswordUse.usable`: a retired hash is none, nor is a
 - *Can this person get in with a password?* `PasswordUse` answers: the installation's switch
   (`wlxjury.auth.passwords`) and the contests' (`contest_jury.passwords_on`). Every check of a password, every
   offer to set one and every "has no way to sign in" asks it (`allowed`, `usable`, `usableAmong`), and takes the
-  `PasswordUse` as a parameter without a default, so that a new caller can't forget it: `User.login`,
+  `PasswordUse` as a parameter without a default, so that a new caller can't forget it: `PasswordSignIn.login`,
   `User.usableHash`, `ShareLinkService`, `AccountTokenService`, `UserService`. Root ignores the contests' switches. A refused
   password that would be right gets the words, the status and the hashing time of a wrong one. One's own new password
   is asked about once more in the transaction that stores it (`User.setPasswordHash`).
@@ -124,7 +124,7 @@ A switch deletes no hash and ends no session, so that it can be undone.
 unknown accounts, `bcrypt.maxConcurrent` turns). The cost is 12 (`bcrypt.*` in
 `application.conf`), never below 10 outside the tests' cost 4. A password is set only by
 `PasswordHasher.default.hash` and then `User.setPasswordHash`, hashing before anything is written
-(trimmed, at most 72 bytes: `PasswordHasher.newPassword` on forms); `User.login` accepts a legacy
+(trimmed, at most 72 bytes: `PasswordHasher.newPassword` on forms); `PasswordSignIn.login` accepts a legacy
 SHA-1 hash once and replaces it. Sign-in and sign-up run on `SignInExecutionContext`. A statement
 that binds a password hash takes `(implicit q: QuietSession)`: `User.setPasswordHash`,
 `User.replaceHash`, `User.createWithHash` (`User.create` refuses a password), `User.createFirstRoot`, `AccountTokenService`'s proof of a link or an admin's
@@ -234,7 +234,7 @@ A cookie's value is parsed into its enumerated set (`Theme.parse`, `Style.parse`
 else is the default, and the raw value is never written into a page or used for authorization.
 *Why:* a cookie is request text. *Source:* theme-modes plan, "Invariants" ("The theme value").
 
-**Example.** `ThemeCookies` (`controllers/Theme.scala`), `StyleCookies` (`controllers/Style.scala`, the
+**Example.** `ThemeCookies` (`controllers/ThemeCookies.scala`), `StyleCookies` (`controllers/Style.scala`, the
 colour set's `style` cookie, HttpOnly, written by `modules.StyleCookieFilter` on a signed-in page GET only) and
 `RoundList.remembered` take `secure` from the session's setting; `production.conf` sets `play.http.session.secure`,
 `play.http.flash.secure`, `play.i18n.langCookieSecure`. The tests' config has no `CSPFilter`;
