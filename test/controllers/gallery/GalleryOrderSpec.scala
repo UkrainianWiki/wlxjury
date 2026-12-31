@@ -2,7 +2,6 @@ package controllers
 package gallery
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
@@ -11,6 +10,7 @@ import play.api.test.FakeRequest
 import testkit.Unique
 import testkit.{AppDbSpec, NavMenus}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import scala.concurrent.Future
 

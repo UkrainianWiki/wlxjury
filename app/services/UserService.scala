@@ -14,13 +14,13 @@ import db.scalikejdbc.{
   UserIdentityJdbc
 }
 import modules.AllowedHosts
-import org.intracer.wmua.{ContestJury, LoginText}
 import play.api.data.validation.{Constraints, Valid}
 import play.api.i18n.Messages
 import play.api.mvc.RequestHeader
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
 import services.oauth.OAuthSettings
+import ua.org.wikimedia.wlx.jury.{ContestJury, LoginText}
 
 import java.net.URI
 import java.util.Locale

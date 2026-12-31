@@ -2,7 +2,6 @@ package graphql
 
 import controllers.{ListOrder, Secured, VoteFilter}
 import db.scalikejdbc.{Round, RoundUser, User, UserContestJdbc}
-import org.intracer.wmua.{Image, Vote}
 import org.specs2.execute.{Failure, FailureException}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsNull, JsObject, JsString, JsValue, Json}
@@ -16,6 +15,7 @@ import testkit.LogCapture
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{Image, Vote}
 
 import java.time.Year
 import java.util.Base64

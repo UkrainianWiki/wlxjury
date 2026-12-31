@@ -2,12 +2,12 @@ package db.scalikejdbc
 package vote
 
 import db.scalikejdbc.rewrite.ImageDbNew
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
 import org.specs2.matcher.ThrownExpectations
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate, Image, Vote}
 
 import java.math.{BigDecimal => JBigDecimal}
 import java.time.{Instant, ZoneId, ZonedDateTime}

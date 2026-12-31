@@ -2,13 +2,13 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.{CategoryBoxes, CategoryCombine, CategoryOperation, CategoryRule}
 import org.jsoup.Jsoup
 import play.api.data.Form
 import play.api.i18n.Messages
 import play.api.test.Helpers
 import services.imports.WikiTitle
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.{CategoryBoxes, CategoryCombine, CategoryOperation, CategoryRule}
 
 /** The round form's category filter: two boxes, "Only files in category" (`source`) and the second
   * box (`excludeCategory`), whose meaning the choice under "More category options"

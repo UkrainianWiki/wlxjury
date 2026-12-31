@@ -2,11 +2,11 @@ package db.scalikejdbc
 package image
 
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
-import org.intracer.wmua.{Image, Vote}
 import scalikejdbc._
 import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{Image, Vote}
 
 /** A round gallery's region counts ([[SelectionQuery.regionCounts]]): a juror's, and the
   * whole round's, for each rate filter.

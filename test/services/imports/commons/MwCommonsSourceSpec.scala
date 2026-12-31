@@ -2,7 +2,6 @@ package services
 package imports
 package commons
 
-import org.intracer.wmua.JuryTestHelpers
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito
 import org.mockito.invocation.InvocationOnMock
@@ -13,6 +12,7 @@ import org.scalawiki.dto.{MwException, Page}
 import org.scalawiki.query.DslQuery
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
+import ua.org.wikimedia.wlx.jury.JuryTestHelpers
 
 import java.io.IOException
 import java.time.{Instant, ZonedDateTime}

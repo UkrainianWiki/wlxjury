@@ -3,8 +3,8 @@ package images
 
 import com.typesafe.config.ConfigFactory
 import org.apache.pekko.actor.ActorSystem
-import org.intracer.wmua.Image
 import play.api.Configuration
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.awt.image.BufferedImage
 import java.io.File

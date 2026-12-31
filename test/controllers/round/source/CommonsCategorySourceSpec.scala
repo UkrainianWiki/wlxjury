@@ -3,7 +3,6 @@ package round.source
 
 import db.scalikejdbc.DbTime
 import db.scalikejdbc.{Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.Messages
@@ -21,6 +20,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AuthzCast, CsrfTestApp, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 import views.RoundLabel
 
 import java.time.Instant

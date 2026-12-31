@@ -1,12 +1,12 @@
 package db.scalikejdbc
 package platform
 
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.jobs.JobJdbc
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.LinkTimes
 
 import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}

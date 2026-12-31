@@ -1,8 +1,8 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.{AutoSession, DBSession, scalikejdbcSQLInterpolationImplicitDef}
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.time.ZonedDateTime
 

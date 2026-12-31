@@ -3,7 +3,6 @@ package controllers
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, SeriesAdminJdbc, SeriesGrant, SeriesJdbc, TxRunner, User}
 import db.scalikejdbc.{Series, UserContestJdbc}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.ContestType
 import play.api.Configuration
 import play.api.i18n.{I18nSupport, Messages}
@@ -20,6 +19,7 @@ import services.series.{
   SeriesIdentity,
   SeriesProposals
 }
+import ua.org.wikimedia.wlx.jury.ContestJury
 import views.RoundChangeText
 
 import java.time.Year

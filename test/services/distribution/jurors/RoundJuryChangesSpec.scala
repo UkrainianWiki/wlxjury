@@ -3,7 +3,6 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import org.specs2.specification.AfterEach
 import play.api.Configuration
 import play.api.libs.json.{JsObject, Json}
@@ -13,6 +12,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.CleanTablesEachExample
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.ContestJury
 import views.RoundChangeText
 
 import scala.collection.mutable

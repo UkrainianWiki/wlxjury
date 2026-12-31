@@ -2,11 +2,11 @@ package services
 
 import controllers.Secured
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PoolTxRunner, User, UserContestJdbc}
-import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.i18n.Messages
 import scalikejdbc.DBSession
 import scalikejdbc.sqls
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.util.control.NonFatal
 

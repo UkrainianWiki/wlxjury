@@ -3,9 +3,6 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.Vote
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{BinaryOrder, ContestJury, Image, RejectedMode}
 import play.api.libs.json.Json
 import scalikejdbc.{DB, DBSession}
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, NewJob, Progress}
@@ -13,6 +10,9 @@ import services.{RoundService, TestRoundServices}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import ua.org.wikimedia.wlx.jury.Vote
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, ContestJury, Image, RejectedMode}
 
 import java.io.FileReader
 import java.util.{Properties, UUID}

@@ -3,7 +3,6 @@ package site
 
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
 import db.scalikejdbc.{SharedTestDb, User}
-import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.data.Form
@@ -12,6 +11,7 @@ import play.api.data.Forms.{text, tuple}
 import play.api.i18n.Messages
 import play.api.mvc.{Flash, Request}
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.{Image, ImageWithRating, Vote}
 
 import scala.jdk.CollectionConverters._
 

@@ -1,9 +1,9 @@
 package controllers
 
-import org.intracer.wmua._
 import org.scalawiki.MwBot
 import services.LocalImageCacheService
 import services.imports.{AnonymousBots, CommonsFileCheck}
+import ua.org.wikimedia.wlx.jury._
 
 import java.net.URLEncoder
 

@@ -2,11 +2,11 @@ package db.scalikejdbc
 package round
 
 import db.scalikejdbc.round.RoundSpec.round
-import org.intracer.wmua.ContestJury
-import org.intracer.wmua.{AverageRule, RejectedMode}
 import scalikejdbc.{DBSession, SQL, scalikejdbcSQLInterpolationImplicitDef, sqls}
 import testkit.RollbackDbSpec
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.ContestJury
+import ua.org.wikimedia.wlx.jury.{AverageRule, RejectedMode}
 
 import java.time.LocalDate
 import scala.util.Try

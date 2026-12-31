@@ -4,7 +4,6 @@ package round.edit
 import db.scalikejdbc._
 import flow.Phase
 import org.apache.pekko.util.ByteString
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, FormElement}
 import play.api.Application
@@ -20,6 +19,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.{LogCapture, RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.time.Year
 import scala.concurrent.Future

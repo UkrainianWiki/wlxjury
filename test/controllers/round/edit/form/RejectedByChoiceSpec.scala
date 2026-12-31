@@ -2,12 +2,12 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.RejectedMode
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.i18n.Messages
 import play.api.test.Helpers
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.RejectedMode
 
 import scala.jdk.CollectionConverters._
 

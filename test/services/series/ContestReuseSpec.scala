@@ -1,13 +1,13 @@
 package services.series
 
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc}
-import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import testkit.ScopedDbSpec
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The inline reuse check (contest series plan §3.2; D-1a's H1 logic, and every round's signals:
   * the maintainer's refinement of 2026-11-20) and how it keeps contests out of the assignment

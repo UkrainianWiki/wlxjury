@@ -2,7 +2,6 @@ package api
 
 import controllers.Secured
 import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User}
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.{Cookie, Result}
@@ -13,6 +12,7 @@ import testkit.AppDbSpecBase
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Await
 import scala.concurrent.Future

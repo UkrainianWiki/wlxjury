@@ -2,7 +2,6 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import org.scalawiki.wlx.dto.Monument
 import play.api.Application
@@ -12,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
 import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import scala.concurrent.Future
 

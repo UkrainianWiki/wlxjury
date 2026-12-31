@@ -3,7 +3,6 @@ package site
 
 import controllers.site.JurorContestsFixture.{member, openRound}
 import db.scalikejdbc.{Round, RoundUser, User}
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -13,6 +12,7 @@ import services.GalleryService
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

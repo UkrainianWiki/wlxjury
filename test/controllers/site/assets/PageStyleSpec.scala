@@ -2,12 +2,12 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.{Series, User}
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import play.api.mvc.Cookie
 import play.api.mvc.{AnyContentAsEmpty, Request, Results}
 import play.api.test.FakeRequest
 import services.ContestStyles
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Instant
 import scala.collection.mutable

@@ -2,7 +2,6 @@ package controllers
 package jobs
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -15,6 +14,7 @@ import testkit.TestData
 import testkit.TestData.member
 import testkit.Unique
 import testkit.{AppDbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 

@@ -2,12 +2,12 @@ package testkit
 
 import controllers.Secured
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import testkit.TestData._
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** [[ReadOnlyFixtureSpec]] itself (testing practices §2.1b): its fixture built once for all the
   * examples, its pages read on the shared app without a cleanup, and the cleaning `testDbApp`

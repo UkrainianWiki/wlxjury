@@ -2,13 +2,13 @@ package controllers
 package gallery.comments
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.{NavMenus, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

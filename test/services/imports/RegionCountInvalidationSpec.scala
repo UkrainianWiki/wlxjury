@@ -2,13 +2,13 @@ package services.imports
 
 import db.scalikejdbc.RegionCountCache.Counts
 import db.scalikejdbc.{ImageJdbc, RegionCountCache}
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.DB
 import services.TestImportServices
 import testkit.DbSpec
 import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** The writes that change a category's region counts invalidate their cache
   * ([[RegionCountCache]]): an import adding files, "Update monuments" changing ids; and those

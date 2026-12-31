@@ -3,13 +3,13 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{AverageRule, CriteriaRate}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{AverageRule, CriteriaRate}
 
 import scala.collection.mutable
 import scala.util.Try

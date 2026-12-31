@@ -2,11 +2,11 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundChanges, RoundImageJdbc, User}
 import flow.{Availability, Phase, RoundActions, RoundFacts, Viewer}
-import org.intracer.wmua.ContestJury
 import play.api.libs.typedmap.TypedKey
 import play.api.mvc.RequestHeader
 import scalikejdbc.DBSession
 import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundSourceSnapshot}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** File rules, the round's first tab (design D, step 5; task B3 of
   * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): its sections, each open (its fields in the round form)

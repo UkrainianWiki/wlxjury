@@ -2,11 +2,11 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.BinaryOrder
 import org.specs2.mutable.Specification
 import play.api.mvc.Cookie
 import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
+import ua.org.wikimedia.wlx.jury.BinaryOrder
 
 /** [[RoundList]]'s URLs and how a request names a list, without a database. */
 class RoundListSpec extends Specification {

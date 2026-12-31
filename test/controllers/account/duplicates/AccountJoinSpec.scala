@@ -3,7 +3,6 @@ package account.duplicates
 
 import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
-import org.intracer.wmua.ScreenProfile
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.Configuration
@@ -24,6 +23,7 @@ import testkit.SignIn.sessionFor
 import testkit.TestData.addToContestCategory
 import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ScreenProfile
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

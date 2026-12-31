@@ -1,7 +1,6 @@
 package services
 
 import db.scalikejdbc.{ContestJuryJdbc, ContestThumbSizes, PoolTxRunner, User}
-import org.intracer.wmua.{Image, ThumbSizes}
 import org.specs2.specification.AfterAll
 import play.api.Configuration
 import play.api.libs.json.Json
@@ -10,6 +9,7 @@ import services.LocalImageCacheService.{FillCounts, FillRun, SwitchCost}
 import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile, FileCheck}
 import services.jobs._
 import testkit.{ScopedDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference

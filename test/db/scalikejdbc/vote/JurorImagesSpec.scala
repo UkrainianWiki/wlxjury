@@ -3,11 +3,11 @@ package vote
 
 import db.scalikejdbc.rewrite.ImageDbNew
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
-import org.intracer.wmua.{Vote, _}
 import scalikejdbc.DBSession
 import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{Vote, _}
 
 class JurorImagesSpec extends ScopedRollbackDbSpec {
 

@@ -3,13 +3,13 @@ package round.jurors
 
 import controllers.round.jurors.ReviewPlacesJurorsFormFixture.setUp
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
 import services.imports.ContestCountries
 import services.places.PlaceScheme
 import testkit.TestData.addContestFiles
 import testkit.{AuthzCast, ScopedDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** The shared place scheme ([[PlaceScheme]]) of the round-review improvements of 2026-11-16 on the database, without
   * the Play app: an international contest's countries, a national one's regions, counted one way. The examples that

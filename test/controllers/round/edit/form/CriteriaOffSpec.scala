@@ -2,8 +2,6 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
-import org.intracer.wmua.Vote
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.specification.AfterAll
@@ -17,6 +15,8 @@ import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Vote
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate, Image}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

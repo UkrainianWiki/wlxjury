@@ -2,7 +2,6 @@ package controllers
 package round.source
 
 import db.scalikejdbc.{Round, RoundImageJdbc, TestDb, User}
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.scalawiki.dto.Page
 import play.api.Application
@@ -17,6 +16,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 /** "Re-apply filters" of a round in review posted without the source choice (no `sourceControlsShown`, no
   * `sourceMode`: an older page or a hand-made request; the round form always posts the choice when the filters are

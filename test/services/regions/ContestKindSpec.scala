@@ -1,8 +1,8 @@
 package services.regions
 
-import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.ContestType
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 class ContestKindSpec extends Specification {
   sequential

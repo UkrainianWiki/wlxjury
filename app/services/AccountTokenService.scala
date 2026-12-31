@@ -13,9 +13,9 @@ import db.scalikejdbc.{
   UserIdentityJdbc,
   WriteTx
 }
-import org.intracer.wmua.LoginText
 import play.api.Logger
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.LoginText
 
 import java.security.SecureRandom
 import java.sql.SQLIntegrityConstraintViolationException

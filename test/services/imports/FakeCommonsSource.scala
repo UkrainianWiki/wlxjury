@@ -1,10 +1,10 @@
 package services.imports
 
-import org.intracer.wmua.Image
 import org.scalawiki.dto.{Image => CommonsImage}
 import org.scalawiki.dto.{Namespace, Page}
 import play.api.libs.json.JsObject
 import play.api.libs.json.Json
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger

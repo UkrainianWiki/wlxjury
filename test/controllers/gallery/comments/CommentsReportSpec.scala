@@ -2,7 +2,6 @@ package controllers
 package gallery.comments
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
@@ -14,6 +13,7 @@ import scalikejdbc._
 import testkit.TestData
 import testkit.Unique
 import testkit.{CsvRows, NavMenus, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury._
 
 import java.io.StringReader
 import scala.concurrent.Future

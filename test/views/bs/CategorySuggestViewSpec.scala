@@ -3,7 +3,6 @@ package bs
 
 import controllers.EditRound
 import db.scalikejdbc.{Round, SharedTestDb, User}
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.data.Form
 import play.api.data.Forms.{ignored, nonEmptyText, single, text, tuple}
@@ -14,6 +13,7 @@ import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
 import security.SourceScan
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The category fields' Commons suggestions (category-suggest.js): the script and its hook,
   * `data-category-suggest`, on the pages with a category field: "category" on the round form's

@@ -6,8 +6,6 @@ import controllers.EditRound
 import controllers.RoundController
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.AverageRule
-import org.intracer.wmua.{CriteriaRate, Criterion, Vote}
 import play.api.libs.json.JsObject
 import scalikejdbc._
 import services.RoundService.{RatingChange, RatingSaved}
@@ -15,6 +13,8 @@ import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import testkit.RoundPhaseFixtures
 import testkit.TestData
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.AverageRule
+import ua.org.wikimedia.wlx.jury.{CriteriaRate, Criterion, Vote}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._

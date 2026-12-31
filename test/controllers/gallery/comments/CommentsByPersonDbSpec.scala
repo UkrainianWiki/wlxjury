@@ -2,12 +2,12 @@ package controllers
 package gallery.comments
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData._
+import ua.org.wikimedia.wlx.jury._
 
 /** The comments report's filter by author ([[RoundList.commenter]], `commenter=<user id>`) as a list on the
   * database: its files in the scope, counted and ordered by the author's latest comment, combined with the list's

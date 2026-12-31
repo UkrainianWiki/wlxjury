@@ -4,7 +4,6 @@ package contest.series
 import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -19,6 +18,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.ScopedAppDbSpec
 import testkit.TestData.createRoot
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Year
 import scala.concurrent.Future

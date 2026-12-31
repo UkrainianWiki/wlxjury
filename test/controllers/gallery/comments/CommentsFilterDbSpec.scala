@@ -2,11 +2,11 @@ package controllers
 package gallery.comments
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury._
 
 /** The list of only the files with comments ([[RoundList.comments]], `comments=1`) on the database:
   * its files, counts, places and orders, and the page's comment badges' counts. Its URLs, and the toggle a request

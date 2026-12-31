@@ -1,7 +1,6 @@
 package services
 
 import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache, TxRunner}
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.Logging
 import play.api.i18n.Messages
 import scalikejdbc.DBSession
@@ -9,6 +8,7 @@ import services.imports.ImageImportHandler.Mode
 import services.imports.{ImageImportHandler, ImportParams, ImportSource, MonumentListImportHandler}
 import services.jobs.{Job, JobJdbc, JobScheduler}
 import services.regions.ContestKind
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.JobTitleText
 
 import java.sql.SQLIntegrityConstraintViolationException

@@ -2,7 +2,6 @@ package controllers
 package round.jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -21,6 +20,7 @@ import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.TestPasswords
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Image
 import views.HelpLinksCheck
 
 import java.util.regex.{Matcher, Pattern}

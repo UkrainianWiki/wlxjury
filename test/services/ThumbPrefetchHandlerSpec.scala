@@ -1,13 +1,13 @@
 package services
 
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, PoolTxRunner, Round, ScreenProfileJdbc, User}
-import org.intracer.wmua.{Image, ScreenProfile, ThumbSizes}
 import org.specs2.specification.AfterAll
 import play.api.Configuration
 import play.api.libs.json.Json
 import scalikejdbc.{AutoSession, DBSession}
 import services.jobs._
 import testkit.{ScopedDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{Image, ScreenProfile, ThumbSizes}
 
 import java.time.Instant
 import java.util.concurrent.ConcurrentLinkedQueue

@@ -1,8 +1,8 @@
 package services.diagnostics
 
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import services.diagnostics.ContestIdentity.{OtherCountry, OtherKind, OtherYear, check, parse}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** H1's reading of a contest and a source (support diagnostics plan, D-1a, DG10): only a "Wiki Loves
   * <type> <year> in <country>" or "WL<x> <year>" phrase names a contest; parts both name and that

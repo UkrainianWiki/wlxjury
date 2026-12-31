@@ -2,7 +2,6 @@ package controllers
 package round.files
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -16,6 +15,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, LogCapture, SerialGroup, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 

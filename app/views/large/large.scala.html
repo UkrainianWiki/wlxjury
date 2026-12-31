@@ -1,7 +1,7 @@
 @import controllers.Global
 @import db.scalikejdbc.User
-@import org.intracer.wmua.Vote
-@import org.intracer.wmua.Comment
+@import ua.org.wikimedia.wlx.jury.Vote
+@import ua.org.wikimedia.wlx.jury.Comment
 @import org.scalawiki.wlx.dto.Monument
 @import db.scalikejdbc.Round
 @(
@@ -11,8 +11,8 @@
         monument: Option[Monument],
         comments: Seq[Comment],
         votes: Seq[(Vote, User)],
-        criteria: Seq[(org.intracer.wmua.Criterion, Double)] = Nil,
-        jurorCriteria: org.intracer.wmua.JurorCriteria = org.intracer.wmua.JurorCriteria.empty,
+        criteria: Seq[(ua.org.wikimedia.wlx.jury.Criterion, Double)] = Nil,
+        jurorCriteria: ua.org.wikimedia.wlx.jury.JurorCriteria = ua.org.wikimedia.wlx.jury.JurorCriteria.empty,
         commentCounts: Map[Long, Int] = Map.empty,
         commentRounds: Map[Long, db.scalikejdbc.Round] = Map.empty,
         showsCommentRounds: Boolean = true,

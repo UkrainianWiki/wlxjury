@@ -1,8 +1,8 @@
 package services.series
 
 import db.scalikejdbc.Series
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Instant
 

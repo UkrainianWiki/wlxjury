@@ -2,11 +2,11 @@ package db.scalikejdbc
 package round
 package files
 
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** The round-first rule's run-time guard ([[RoundWrites]], W2 of
   * docs/plans/2026-11-03-write-path-simplification.md): a structural writer that hasn't

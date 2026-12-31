@@ -1,11 +1,11 @@
 package controllers
 package contest.imports
 
-import org.intracer.wmua.JuryTestHelpers
 import services.TestImportServices
 import services.imports.{CommonsLogin, ImportSource, MwCommonsSource}
 import testkit.ScopedDbSpec
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.JuryTestHelpers
 
 /** Importing a pasted list of files, over the live Commons: only with -Dintegration=true. */
 class ImagesFromListSpec extends ScopedDbSpec with JuryTestHelpers {

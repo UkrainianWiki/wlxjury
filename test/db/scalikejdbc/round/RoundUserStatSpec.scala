@@ -1,11 +1,11 @@
 package db.scalikejdbc
 package round
 
-import org.intracer.wmua.ContestJury
 import scalikejdbc.DBSession
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** Tests for Round.roundUserStat and Round.selectedImageCount.
   *

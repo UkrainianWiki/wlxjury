@@ -3,7 +3,6 @@ package round.files.list
 
 import db.scalikejdbc._
 import org.apache.pekko.stream.scaladsl.Sink
-import org.intracer.wmua.{BinaryOrder, ContestJury, Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
@@ -11,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, ContestJury, Image, ImageWithRating, Vote}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}

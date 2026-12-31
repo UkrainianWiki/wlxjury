@@ -6,12 +6,12 @@ import org.apache.pekko.NotUsed
 import org.apache.pekko.http.scaladsl.model.ContentTypes
 import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
-import org.intracer.wmua.ImageWithRating.Ranks
-import org.intracer.wmua.{BinaryOrder, CommentJdbc, CriteriaRate, CriteriaResults, ImageWithRating}
 import play.api.http.{HttpEntity, Status}
 import play.api.i18n.Messages
 import play.api.mvc.{ResponseHeader, Result}
 import scalikejdbc.DBSession
+import ua.org.wikimedia.wlx.jury.ImageWithRating.Ranks
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, CommentJdbc, CriteriaRate, CriteriaResults, ImageWithRating}
 import views.CommentRound
 
 import java.io.{StringWriter, Writer}
@@ -82,7 +82,7 @@ object Csv {
 
   /** The rows of `files`: rank, title, the overall rate, a criteria round's average of each
     * of `criteria` (id and name; their averages by page id and criterion id,
-    * [[org.intracer.wmua.CriteriaRate.averages]], U8), then each juror's rate.
+    * [[ua.org.wikimedia.wlx.jury.CriteriaRate.averages]], U8), then each juror's rate.
     */
   def exportRates(
       files: Seq[ImageWithRating],
@@ -148,7 +148,7 @@ object Csv {
 
   /** The comments report's comments ([[GalleryView.CommentsCsv]]), one row each, the header
     * first with a BOM: the file's title, page id and page on Commons, the comment's author,
-    * time (UTC, ISO 8601; its stored text if that can't be read, [[org.intracer.wmua.Comment.parseTime]]),
+    * time (UTC, ISO 8601; its stored text if that can't be read, [[ua.org.wikimedia.wlx.jury.Comment.parseTime]]),
     * round (as its badge names it, views.CommentRound: "Round 3", "Round “Final”", or "a deleted round", never its
     * id) and text. Its files as the report lists them: the
     * list's (juror, filter, region, order) with comments in its scope ([[CommentScope]]; with the
@@ -220,7 +220,7 @@ object Csv {
     */
   val CriteriaOverall = "Overall (sum of the criteria)"
 
-  /** The juror names, criteria names (an admin's fallback text, [[org.intracer.wmua.Criterion]])
+  /** The juror names, criteria names (an admin's fallback text, [[ua.org.wikimedia.wlx.jury.Criterion]])
     * and file titles here are user text: [[writeRow]] neutralises them.
     */
   private def header(jurors: Seq[User], criteria: Seq[(Long, String)]): Seq[String] =

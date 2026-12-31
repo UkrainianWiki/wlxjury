@@ -2,13 +2,13 @@ package controllers
 package round.list
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import play.api.Application
 import testkit.FixtureRows
 import testkit.{NavMenus, ReadOnlyFixtureSpec}
+import ua.org.wikimedia.wlx.jury._
 import views.HelpLinksCheck
 
 import scala.jdk.CollectionConverters._

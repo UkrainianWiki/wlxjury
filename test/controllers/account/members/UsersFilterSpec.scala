@@ -2,7 +2,6 @@ package controllers
 package account.members
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -10,6 +9,7 @@ import scalikejdbc._
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** Root's all-users page's Type, Country, Year and Role menus (the maintainer's decision of
   * 2026-11-19, [[UsersFilter]]) through the app: the page reads the filter from the request (the

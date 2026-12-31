@@ -1,8 +1,8 @@
 package api
 
 import controllers.Greeting
-import org.intracer.wmua.ContestJury
 import play.api.libs.json.{Json, OFormat}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 trait JsonFormat {
   implicit val greetingFormat: OFormat[Greeting] = Json.format[Greeting]

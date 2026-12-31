@@ -727,7 +727,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         rows(c, "SELECT page_id, disposition, reason FROM round_source_file ORDER BY page_id")(rs =>
           (rs.getLong(1), rs.getString(2), Option(rs.getString(3)))))
       val existing = files
-      // as org.intracer.wmua.cmd.FilterReason.Order has them (PerImageFiltersSpec holds the two equal)
+      // as ua.org.wikimedia.wlx.jury.cmd.FilterReason.Order has them (PerImageFiltersSpec holds the two equal)
       val reasons = Seq("coi", "excluded_round", "category", "region", "monument", "nomination", "media_type", "size",
         "mpx", "previous", "other")
       Using.resource(connect("fw_v124"))(c =>

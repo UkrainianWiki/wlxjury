@@ -3,8 +3,6 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.Page
 import scalikejdbc._
 import services.imports.CommonsSource
@@ -15,6 +13,8 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.atomic.AtomicInteger

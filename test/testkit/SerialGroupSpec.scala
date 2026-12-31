@@ -570,7 +570,7 @@ object SerialGroupSpec {
       * code (testing practices §2.7: the reviewers').
       */
     val WholeTable = refs("reads a whole table, every row mapped (a mapper's findAll()): read the example's rows") {
-      case Call(o, name, desc) if o.startsWith("db/scalikejdbc/") || o.startsWith("org/intracer/wmua/") =>
+      case Call(o, name, desc) if o.startsWith("db/scalikejdbc/") || o.startsWith("ua/org/wikimedia/wlx/jury/") =>
         (name == "findAll" &&
           Seq("()", "(Lscalikejdbc/DBSession;)", "(Lscala/collection/immutable/Seq;Lscalikejdbc/DBSession;)")
             .exists(desc.startsWith) &&

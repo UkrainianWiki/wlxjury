@@ -2,7 +2,6 @@ package views
 
 import controllers.{ContestFilesView, GalleryView, Neighbourhood, RoundList, VoteFilter}
 import db.scalikejdbc.{ImageJdbc, Round, User}
-import org.intracer.wmua._
 import play.api.http.HeaderNames.HOST
 import play.api.i18n.DefaultMessagesApi
 import play.api.i18n.{Lang, Messages}
@@ -10,6 +9,7 @@ import play.api.mvc.request.RemoteConnection
 import play.api.mvc.{AnyContentAsEmpty, Cookie, Flash, Request}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
+import ua.org.wikimedia.wlx.jury._
 
 import java.io.File
 import java.time.ZonedDateTime

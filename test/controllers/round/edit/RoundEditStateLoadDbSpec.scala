@@ -4,7 +4,6 @@ package round.edit
 import controllers.SettingLock.{Editable, Locked}
 import db.scalikejdbc.{CriterionJdbc, RoundCriterion, RoundUser}
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.Image
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
@@ -12,6 +11,7 @@ import services.jobs.{JobJdbc, NewJob}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Image
 
 /** [[RoundEditState.load]] on the database, without the Play app: the facts it reads and the locks they give, and the
   * rating type's lock per state. The examples that render a page or send a request stay in [[RoundEditStateLoadSpec]].

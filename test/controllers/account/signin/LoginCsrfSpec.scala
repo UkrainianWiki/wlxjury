@@ -3,7 +3,6 @@ package account.signin
 
 import api.JsonFormat
 import db.scalikejdbc.{ContestJuryJdbc, User}
-import org.intracer.wmua.ContestJury
 import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.libs.json.Json
@@ -16,6 +15,7 @@ import testkit.Fixtures.verifiedRoot
 import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 

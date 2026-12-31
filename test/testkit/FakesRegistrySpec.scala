@@ -1,10 +1,10 @@
 package testkit
 
-import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, ImportSource}
 import testkit.SharedWikimedia.{CategoryReadFailed, Fakes, Keys}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.util.concurrent.{CopyOnWriteArrayList, CountDownLatch, TimeUnit}
 import scala.concurrent.duration._

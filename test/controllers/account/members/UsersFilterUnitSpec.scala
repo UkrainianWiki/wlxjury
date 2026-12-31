@@ -3,8 +3,8 @@ package account.members
 
 import controllers.ContestsFilter._
 import db.scalikejdbc.{User, UserContest}
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets

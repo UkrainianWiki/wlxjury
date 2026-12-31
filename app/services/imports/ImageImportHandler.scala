@@ -2,7 +2,6 @@ package services.imports
 
 import controllers.Secured
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache, RoundImageCounts, RoundWrites}
-import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.MwException
 import org.scalawiki.dto.Page
 import play.api.libs.json._
@@ -10,6 +9,7 @@ import play.api.{Configuration, Logging}
 import scalikejdbc.DBSession
 import services.ImageService
 import services.jobs._
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import javax.inject.{Inject, Singleton}
 import scala.annotation.tailrec

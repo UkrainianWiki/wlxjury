@@ -2,14 +2,14 @@ package db.scalikejdbc
 
 import com.typesafe.config.Config
 import db.RoundRepo
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryRule, HasId, RejectedMode, ThumbSizes, Vote}
 import play.api.libs.json.JsBoolean
 import scalikejdbc._
 import scalikejdbc.orm.{CRUDMapper, JoinTable}
 import services.RoundLineage
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.imports.WikiTitle
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.{AverageRule, BinaryOrder, CategoryRule, HasId, RejectedMode, ThumbSizes, Vote}
 
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -137,7 +137,7 @@ case class Round(
     User.findByContestAndRoles(contestId, roles.toSeq)
 
   /** The round's jurors with a vote row in it: a binary round's score denominator
-    * ([[org.intracer.wmua.ImageWithRating.ratedJurors]]), as read in the caller's session by [[Round.withJurorCount]]
+    * ([[ua.org.wikimedia.wlx.jury.ImageWithRating.ratedJurors]]), as read in the caller's session by [[Round.withJurorCount]]
     * ([[jurorCount]]). A round whose files are scored without it fails here: it is never read lazily, so never in a
     * connection of its own after (or beside) the read that loaded the round.
     */

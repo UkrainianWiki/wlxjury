@@ -2,7 +2,6 @@ package db.scalikejdbc
 package locking
 
 import db.scalikejdbc.RoundImageJdbc.{AddedHow, Origin}
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import play.api.Configuration
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
@@ -14,6 +13,7 @@ import services.{TestConflicts, TestRoundServices}
 import testkit.TestData
 import testkit.Unique
 import testkit.{DbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._

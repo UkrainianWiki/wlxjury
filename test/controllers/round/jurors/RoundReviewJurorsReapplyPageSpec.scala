@@ -2,7 +2,6 @@ package controllers
 package round.jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.JsObject
@@ -17,6 +16,7 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

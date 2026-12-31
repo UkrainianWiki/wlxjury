@@ -1,13 +1,13 @@
 package services.distribution
 
 import db.scalikejdbc.{Round, RoundImageJdbc, VoteJdbc}
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{BinaryOrder, RejectedMode}
 import play.api.libs.json._
 import scalikejdbc.DBSession
 import services.jobs.JobStatus
 import services.jobs.{Job, JobJdbc}
 import services.{RoundService, SettingsHash}
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, RejectedMode}
 
 /** The preview of a source or filter change on a distributed round (R2b,
   * docs/plans/2026-11-30-round-source-preview.md): what the round's files would be under the

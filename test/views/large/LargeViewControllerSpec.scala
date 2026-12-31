@@ -3,7 +3,6 @@ package large
 
 import controllers.{GalleryView, ListOrder, Neighbourhood, RoundList, VoteFilter}
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.mvc.Flash
 import play.api.test.CSRFTokenHelper._
@@ -11,6 +10,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers
 import play.twirl.api.Html
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury._
 
 import scala.jdk.CollectionConverters._
 

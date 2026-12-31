@@ -3,11 +3,11 @@ package site.http
 
 import controllers.site.http.DenialContestReasonFixture.fixture
 import db.scalikejdbc.{Round, TestDb}
-import org.intracer.wmua.ContestJury
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.memberOf
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.regex.Pattern
 

@@ -2,7 +2,6 @@ package controllers
 package gallery
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.libs.json.JsObject
@@ -12,6 +11,7 @@ import scalikejdbc._
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import java.net.URLEncoder
 

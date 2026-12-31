@@ -3,12 +3,12 @@ package round.jurors
 
 import controllers.round.jurors.RoundJurorChangesFixture.{entries, fixture, line}
 import db.scalikejdbc._
-import org.intracer.wmua._
 import scalikejdbc.{AutoSession, DBSession}
 import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{LogCapture, ScopedDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 /** A round closed by creating the next round, or stopped through `setCurrentRound`, by an account that judges it,
   * without the Play app: a `contest_change` entry of the round's kind and a WARN line on `security.authz` (ids only);

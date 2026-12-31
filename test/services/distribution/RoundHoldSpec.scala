@@ -2,7 +2,6 @@ package services
 package distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import org.specs2.execute.{AsResult, Result}
 import org.specs2.specification.AfterEach
 import play.api.libs.json.{JsObject, Json}
@@ -12,6 +11,7 @@ import testkit.CleanTablesEachExample
 import testkit.DbSpec
 import testkit.TestData._
 import testkit.{AnotherRequest, SerialGroup}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable

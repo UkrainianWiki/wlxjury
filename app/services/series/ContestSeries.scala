@@ -3,10 +3,10 @@ package services.series
 import controllers.Secured
 import db.scalikejdbc.DbTime
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, DbErrors, PoolTxRunner, Series, SeriesJdbc}
-import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Instant
 

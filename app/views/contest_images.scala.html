@@ -1,5 +1,5 @@
 @(importImagesForm: Form[(String, String, String)],
-        contest: org.intracer.wmua.ContestJury,
+        contest: ua.org.wikimedia.wlx.jury.ContestJury,
         user: db.scalikejdbc.User,
         sourceImages: Long,
         dbImages: Long,
@@ -166,17 +166,17 @@
         @bs.form(routes.ImageController.saveUploadPeriod(contest.getId), Symbol("id") -> "upload-period-form") {
             @csrfField()
             @bs.inputType("date", pf("uploadFirstDay"), Symbol("_label") -> Messages("contest.upload.first.day"),
-                Symbol("min") -> org.intracer.wmua.UploadWindow.MinDay.toString, Symbol("max") -> org.intracer.wmua.UploadWindow.MaxDay.toString)
+                Symbol("min") -> ua.org.wikimedia.wlx.jury.UploadWindow.MinDay.toString, Symbol("max") -> ua.org.wikimedia.wlx.jury.UploadWindow.MaxDay.toString)
             @bs.inputType("date", pf("uploadLastDay"), Symbol("_label") -> Messages("contest.upload.last.day"),
                 Symbol("_help") -> Messages("contest.upload.days.help"),
-                Symbol("min") -> org.intracer.wmua.UploadWindow.MinDay.toString, Symbol("max") -> org.intracer.wmua.UploadWindow.MaxDay.toString)
+                Symbol("min") -> ua.org.wikimedia.wlx.jury.UploadWindow.MinDay.toString, Symbol("max") -> ua.org.wikimedia.wlx.jury.UploadWindow.MaxDay.toString)
             @* an IANA timezone, chosen from the ids java.time knows (over 600), each with its offset now and
                short names (views.Timezones); a searchable list in the browser (select-search.js), a plain
                select without scripts. "Choose a timezone" first only while the value is none of them (a
                refused save of an old page's free text): the server refuses an empty or unknown id. Narrow
                (wlx-field-narrow, also on Tom Select's wrapper, which takes the select's classes), its list
                as wide as the field, under it *@
-            @defining(pf("timezone").value.exists(org.intracer.wmua.UploadWindow.ZoneIds.contains)) { known =>
+            @defining(pf("timezone").value.exists(ua.org.wikimedia.wlx.jury.UploadWindow.ZoneIds.contains)) { known =>
             @bs.select(pf("timezone"), views.Timezones.options(), Symbol("_label") -> Messages("contest.upload.timezone"),
                 Symbol("_help") -> Messages("contest.upload.timezone.help"),
                 Symbol("_default") -> (if (known) None else Messages("contest.upload.timezone.choose")),
@@ -213,7 +213,7 @@
             <div class="alert alert-warning mb-2" id="thumb-switch-refused" role="alert">@why</div>
         }
         @thumbs match {
-            case services.ThumbSwitchService.Status(org.intracer.wmua.ThumbSizes.Standard, running, _) => {
+            case services.ThumbSwitchService.Status(ua.org.wikimedia.wlx.jury.ThumbSizes.Standard, running, _) => {
                 <p class="mb-1" id="thumb-sizes-standard">@Messages("thumbs.standard")</p>
                 @if(running.isEmpty) {
                     <form method="post" action="@routes.ImageController.switchThumbsBack(contest.getId)" id="thumb-legacy-form"

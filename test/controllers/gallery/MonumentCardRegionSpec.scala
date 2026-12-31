@@ -2,7 +2,6 @@ package controllers
 package gallery
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.wlx.dto.Monument
 import play.api.Application
 import play.api.i18n.{Messages, MessagesApi}
@@ -15,6 +14,7 @@ import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.TestPasswords
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** The region a file's monument card names ([[services.regions.RegionScheme.monumentRegion]]):
   * for a special nomination's own monument (production's `92-232-4801`, the Bulgarian heritage

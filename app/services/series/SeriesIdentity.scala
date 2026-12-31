@@ -1,10 +1,10 @@
 package services.series
 
 import db.scalikejdbc.Series
-import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.ContestType
 import services.diagnostics.ContestIdentity
 import services.regions.ContestKind
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.Locale
 

@@ -3,7 +3,6 @@ package gallery.votes
 
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -13,6 +12,7 @@ import scalikejdbc._
 import testkit.TestData
 import testkit.Unique
 import testkit.{CsvRows, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

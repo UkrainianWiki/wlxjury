@@ -2,7 +2,6 @@ package controllers
 package round.source
 
 import db.scalikejdbc.{Round, TestDb, User, UserContestJdbc}
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
@@ -15,6 +14,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.{CsvRows, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.jdk.CollectionConverters._
 

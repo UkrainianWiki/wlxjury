@@ -2,7 +2,7 @@
 @import db.scalikejdbc.Round
 @import db.scalikejdbc.RoundStatLinks
 @import db.scalikejdbc.RoundConflicts
-@import org.intracer.wmua.CommentJdbc
+@import ua.org.wikimedia.wlx.jury.CommentJdbc
 @(user: User, round: Round, stat: RoundStat, comments: CommentJdbc.RoundCounts, others: Boolean,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, noActiveJuror: Boolean = false,
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,

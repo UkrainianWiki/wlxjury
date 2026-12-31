@@ -4,9 +4,6 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
 import db.scalikejdbc._
-import org.intracer.wmua.Vote
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import org.slf4j.Logger.ROOT_LOGGER_NAME
 import org.slf4j.LoggerFactory
 import play.api.Configuration
@@ -22,6 +19,9 @@ import services.jobs.{JobScheduler, NewJob, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Vote
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate, Image}
 
 import java.io.{File, PrintWriter}
 import java.lang.{Double => JDouble, Long => JLong}

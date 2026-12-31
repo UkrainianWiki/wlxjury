@@ -3,7 +3,6 @@ package api
 import controllers.Theme
 import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User}
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.libs.json.Json
 import play.api.libs.json.{JsNull, JsObject}
@@ -14,6 +13,7 @@ import services.ApiTokenService
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.LogCapture
 import testkit.ScopedAppDbSpec
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 

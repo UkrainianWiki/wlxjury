@@ -2,7 +2,6 @@ package controllers
 package account.members
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -12,6 +11,7 @@ import play.api.test.FakeRequest
 import testkit.AppDbSpecBase
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

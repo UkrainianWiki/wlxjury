@@ -4,7 +4,6 @@ package source
 
 import ch.qos.logback.classic.Level
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
 import services.jobs.NewJob
@@ -16,6 +15,7 @@ import testkit.Statements
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** A round that leaves out conflicts of interest ([[Round.excludeCoi]]): its distribution
   * leaves out the files of the contest's members in [[User.COI_ROLES]] and of root users,

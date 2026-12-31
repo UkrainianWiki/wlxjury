@@ -2,13 +2,13 @@ package controllers
 package contest.series
 
 import db.scalikejdbc.{ContestJuryJdbc, Series, SeriesJdbc, UserContest}
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.test._
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.series.ContestSeries
 import testkit.TestData.createRoot
 import testkit.{ScopedAppDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.{Instant, Year}
 import scala.jdk.CollectionConverters._

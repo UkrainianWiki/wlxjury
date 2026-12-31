@@ -2,10 +2,10 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.{ScopedDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 /** A round list's author filter ([[RoundList.author]], `author=`; the round filters proposal v4,
   * PR-4): only the files whose stored author is one value exactly, in the viewer's list, carried by

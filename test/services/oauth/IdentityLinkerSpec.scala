@@ -1,12 +1,12 @@
 package services.oauth
 
 import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
-import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.{AccountTokenService, PasswordHasher}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
 

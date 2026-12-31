@@ -5,7 +5,6 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{PasswordUse, User, UserContestJdbc, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
@@ -15,6 +14,7 @@ import services.oauth._
 import testkit.TestData
 import testkit.Unique
 import testkit.{AccountTestSupport, LogCapture, RecordingMail, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URI
 import scala.concurrent.Future

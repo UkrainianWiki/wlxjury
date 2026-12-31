@@ -1,8 +1,8 @@
 @(
         user: db.scalikejdbc.User,
-        contest: org.intracer.wmua.ContestJury,
+        contest: ua.org.wikimedia.wlx.jury.ContestJury,
         allSeries: Seq[db.scalikejdbc.Series],
-        previous: Option[org.intracer.wmua.ContestJury],
+        previous: Option[ua.org.wikimedia.wlx.jury.ContestJury],
         matching: Set[Long],
         reuse: Seq[services.series.ContestReuse.Sign],
         changes: Seq[db.scalikejdbc.ContestChange],

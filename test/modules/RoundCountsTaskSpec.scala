@@ -1,12 +1,12 @@
 package modules
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import play.api.Configuration
 import services.counts.RoundCountsRecompute
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration._

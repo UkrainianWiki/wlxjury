@@ -9,10 +9,10 @@ import db.scalikejdbc.{
   UserContest,
   UserContestJdbc
 }
-import org.intracer.wmua.ContestJury
 import play.api.Logger
 import scalikejdbc.DBSession
 import scalikejdbc.sqls
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.Locale
 import scala.collection.mutable

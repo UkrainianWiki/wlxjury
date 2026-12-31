@@ -4,7 +4,6 @@ package round.jurors
 import db.scalikejdbc._
 import flow.Phase
 import flow.{Availability, RoundActions, RoundFacts, Viewer}
-import org.intracer.wmua.AverageRule
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -28,6 +27,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.AverageRule
 import views.{HelpLinksCheck, RoundLabel}
 
 import java.time.LocalDate

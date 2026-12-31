@@ -2,7 +2,6 @@ package graphql
 
 import controllers.{Global, ListOrder, VoteFilter}
 import db.scalikejdbc.{Round, RoundUser, User}
-import org.intracer.wmua.{Image, Vote}
 import play.api.Application
 import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 import play.api.mvc.Result
@@ -13,6 +12,7 @@ import testkit.ReadOnlyFixtureSpec
 import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{Image, Vote}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.Future

@@ -1,10 +1,10 @@
 package db.scalikejdbc
 package vote
 
-import org.intracer.wmua.ContestJury
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** User.findByRoundSelection reads committed data, so each example commits its own contest, rounds, jurors and
   * files ([[testkit.ScopedDbSpec]]) instead of running in a rolled-back transaction.

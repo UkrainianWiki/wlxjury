@@ -1,13 +1,13 @@
 package services.imports
 
 import db.scalikejdbc.ImageJdbc
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.ImageService
 import services.TestImportServices
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** The author an import stores (`images.author`), as scalawiki determines it: the user the
   * page's author links to, else its text without markup, else the original uploader (not a

@@ -1,11 +1,11 @@
 package db.scalikejdbc
 package vote
 
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** [[VoteJdbc.castIn]]: a cast vote is a rate other than 0, or a criterion's mark (a criteria rate above 0) on a vote
   * whose own rate is 0, in `vote` or aside in `vote_aside`; the rows of rate 0 a distribution adds, and a mark cleared

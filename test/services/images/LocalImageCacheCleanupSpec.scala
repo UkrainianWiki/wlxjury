@@ -3,11 +3,11 @@ package images
 
 import com.typesafe.config.ConfigFactory
 import org.apache.pekko.actor.ActorSystem
-import org.intracer.wmua.Image
 import org.specs2.mutable.Specification
 import org.specs2.specification.AfterAll
 import play.api.Configuration
 import testkit.ExamplesAtOnce
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.awt.image.BufferedImage
 import java.io.File

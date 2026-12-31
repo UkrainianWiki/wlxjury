@@ -4,12 +4,12 @@ package files
 
 import db.scalikejdbc.RoundImageJdbc.{Origin, Status, SyncResult}
 import db.scalikejdbc.rewrite.ImageDbNew
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import scala.util.Try
 

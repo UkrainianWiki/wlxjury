@@ -5,7 +5,6 @@ import graphql.ImageCursor
 import modules.VoteExecutionContext
 import modules.{BlockingExecutionContext, RequestTiming}
 import org.apache.pekko.stream.scaladsl.Source
-import org.intracer.wmua._
 import play.api.Configuration
 import play.api.i18n.{I18nSupport, Messages}
 import play.api.libs.json.Json
@@ -17,6 +16,7 @@ import services.LocalImageCacheService
 import services.imports.ContestCountries
 import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
+import ua.org.wikimedia.wlx.jury._
 import views.{ScreenProfileReport, TileChunk, TileMore, TileNext, TileShowEarlier}
 
 import java.net.URLEncoder

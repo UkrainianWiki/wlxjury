@@ -1,9 +1,6 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.Vote
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
@@ -11,6 +8,9 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Vote
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.util.concurrent.atomic.AtomicInteger
 

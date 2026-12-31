@@ -1,7 +1,7 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.AverageRule
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.AverageRule
 
 /** The authors of a contest's files, with how many files each has: all the contest's (its
   * category's, those deleted on Commons too, as the contest files page lists them), or a

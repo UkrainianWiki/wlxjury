@@ -1,13 +1,13 @@
 package db.scalikejdbc
 
 import controllers.{FeatureFlag, Style, Theme, TileLoading}
-import org.intracer.wmua.{HasId, LoginText}
 import play.api.Logger
 import play.api.data.validation.{Constraints, Invalid, Valid}
 import scalikejdbc._
 import scalikejdbc.orm.CRUDMapper
 import scalikejdbc.{DBSession, ResultName, WrappedResultSet, insert, select, sqls}
 import services.PasswordHasher
+import ua.org.wikimedia.wlx.jury.{HasId, LoginText}
 
 import java.lang.{Long => JLong}
 import java.security.SecureRandom

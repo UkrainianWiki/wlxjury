@@ -2,7 +2,7 @@ package views
 
 import controllers.RoundList
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.ImageWithRating
+import ua.org.wikimedia.wlx.jury.ImageWithRating
 
 import java.time.ZonedDateTime
 

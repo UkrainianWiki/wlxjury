@@ -3,18 +3,18 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import services.TestRoundServices
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** The category rule's wiring: that the rule of a round's stored settings reaches each place that
   * filters by it (the reference [[DistributeImages.imagesByRound]], round creation's fill, "Count new
   * files" and a top-up), each operand's files read from its own category. The rule itself, its truth
   * tables, empty and identical operands and the clauses inferred from older rows, is
-  * [[org.intracer.wmua.CategoryRuleSpec]]'s, as values. Here: a union and a minus through every place
+  * [[ua.org.wikimedia.wlx.jury.CategoryRuleSpec]]'s, as values. Here: a union and a minus through every place
   * (the union keeps its clause, which a reload without it would read as "minus", and its second
   * category's files outside the contest stay out; the minus tells the operands apart); an older,
   * never canonicalized row whose operand is not its column (an exclusion stored as the second

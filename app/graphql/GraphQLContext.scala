@@ -3,9 +3,9 @@ package graphql
 import api.ApiAuth
 import controllers.Secured
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.mvc.RequestHeader
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}

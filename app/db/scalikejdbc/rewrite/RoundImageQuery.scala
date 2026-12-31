@@ -2,8 +2,8 @@ package db.scalikejdbc.rewrite
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import db.scalikejdbc.{ImageJdbc, RoundImageJdbc, VoteSql}
-import org.intracer.wmua.{AverageRule, BinaryOrder, ImageWithRating, Vote}
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.{AverageRule, BinaryOrder, ImageWithRating, Vote}
 
 /** All the jurors' list of a round's files read from `round_image`'s counts (P2b,
   * docs/plans/2026-11-02-round-images-two-step.md §8 and §17): one row per file, no GROUP BY

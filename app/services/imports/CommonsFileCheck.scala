@@ -2,10 +2,10 @@ package services.imports
 
 import controllers.Secured
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner, RoundImageCounts, WriteTx}
-import org.intracer.wmua.Image
 import org.scalawiki.dto.Page
 import play.api.Logging
 import scalikejdbc.DB
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.{

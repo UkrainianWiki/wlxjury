@@ -4,10 +4,10 @@ package images
 import com.typesafe.config.ConfigFactory
 import db.scalikejdbc.{ContestJuryJdbc, Round, User}
 import org.apache.pekko.actor.ActorSystem
-import org.intracer.wmua.{Image, ThumbSizes}
 import org.specs2.specification.AfterAll
 import play.api.Configuration
 import testkit.{ScopedDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 import java.nio.file.Files
 import scala.concurrent.Await

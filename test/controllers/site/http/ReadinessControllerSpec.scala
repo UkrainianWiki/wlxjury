@@ -5,7 +5,6 @@ import com.typesafe.config.ConfigFactory
 import modules.BlockingExecutionContext
 import modules.CommonsLoginStartupCheck
 import org.apache.pekko.actor.ActorSystem
-import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.MwBot
 import org.specs2.mock.Mockito
 import org.specs2.specification.AfterAll
@@ -17,6 +16,7 @@ import play.api.test.Helpers.stubControllerComponents
 import services.ReadinessCheck
 import services.imports.CommonsLogin
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.JuryTestHelpers
 
 import java.time.Instant
 import java.util.concurrent.Executors

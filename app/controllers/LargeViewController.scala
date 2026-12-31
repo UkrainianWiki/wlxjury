@@ -3,7 +3,6 @@ package controllers
 import db.scalikejdbc.{ContestJuryJdbc, MonumentJdbc, Round, RoundCriterion, RoundUser, TxRunner, User, VoteJdbc}
 import modules.RequestTiming
 import modules.VoteExecutionContext
-import org.intracer.wmua._
 import play.api.Configuration
 import play.api.i18n.I18nSupport
 import play.api.mvc.Results
@@ -12,6 +11,7 @@ import scalikejdbc.DBSession
 import services.GalleryService
 import services.imports.StoredAuthors
 import services.regions.RegionScheme
+import ua.org.wikimedia.wlx.jury._
 
 import javax.inject.Inject
 

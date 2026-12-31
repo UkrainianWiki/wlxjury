@@ -1,6 +1,6 @@
 package db.scalikejdbc
 
-import org.intracer.wmua.ThumbSizes
+import ua.org.wikimedia.wlx.jury.ThumbSizes
 
 import java.util.concurrent.atomic.AtomicLong
 import scala.collection.concurrent.TrieMap

@@ -1,9 +1,9 @@
 package controllers
 
 import modules.BlockingExecutionContext
-import org.intracer.wmua.ScreenProfile
 import play.api.mvc.{ControllerComponents, EssentialAction}
 import services.ScreenProfiles
+import ua.org.wikimedia.wlx.jury.ScreenProfile
 
 import javax.inject.Inject
 

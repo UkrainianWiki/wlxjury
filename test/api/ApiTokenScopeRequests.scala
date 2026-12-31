@@ -1,7 +1,6 @@
 package api
 
 import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, User}
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.libs.json.JsValue
 import play.api.mvc.Result
@@ -11,6 +10,7 @@ import services.ApiTokenService
 import testkit.AppDbSpecBase
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Await
 import scala.concurrent.Future

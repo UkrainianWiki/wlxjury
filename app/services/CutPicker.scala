@@ -2,12 +2,12 @@ package services
 
 import controllers.{GalleryView, ListOrder, Pager, RoundList, TileBatch, routes}
 import db.scalikejdbc.Round
-import org.intracer.wmua.AverageRule
-import org.intracer.wmua.{BinaryOrder, CategoryOperation}
 import play.api.i18n.Messages
 import play.api.libs.json._
 import services.TopNCandidates.{Msg, Result, Scale}
 import services.distribution.RoundDistributionHandler.TopNRanking
+import ua.org.wikimedia.wlx.jury.AverageRule
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, CategoryOperation}
 
 /** The round form's one cut control (regional winners plan §10.4, place 1; decided 2026-11-26): a top N
   * and "average file rating at least X" are the same cut, since files of the same score tie and a cut

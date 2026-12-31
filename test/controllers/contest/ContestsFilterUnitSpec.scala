@@ -2,8 +2,8 @@ package controllers
 package contest
 
 import controllers.ContestsFilter._
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets

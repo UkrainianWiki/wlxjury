@@ -4,8 +4,6 @@ import db.scalikejdbc.CriterionJdbc
 import db.scalikejdbc.{PoolTxRunner, Round, RoundChanges, RoundCriterion, User}
 import flow.RoundFacts
 import flow.{Availability, Phase, RoundActions, Viewer}
-import org.intracer.wmua.AverageRule
-import org.intracer.wmua.Criterion
 import play.api.data.Form
 import play.api.data.Forms.{boolean, mapping, of, optional, seq, text}
 import play.api.i18n.Messages
@@ -14,6 +12,8 @@ import play.api.mvc.RequestHeader
 import scalikejdbc.DBSession
 import services.RoundService
 import services.distribution.{RoundJobHold, RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
+import ua.org.wikimedia.wlx.jury.AverageRule
+import ua.org.wikimedia.wlx.jury.Criterion
 import views.RoundLabel
 
 import java.net.URLEncoder

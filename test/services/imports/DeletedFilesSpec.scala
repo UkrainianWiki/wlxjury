@@ -1,11 +1,11 @@
 package services.imports
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** Files deleted on Commons and restored: their votes in the open rounds moved aside, and
   * all of them back; the other rounds' votes moved aside when they open.

@@ -1,10 +1,10 @@
 package services
 package images
 
-import org.intracer.wmua.Image
 import org.scalawiki.MwBot
 import org.scalawiki.dto.Namespace
 import services.imports.AnonymousBots
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext}

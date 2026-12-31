@@ -169,7 +169,7 @@
                     @* the rating's rule and its reason (RoundService.ratingChangeRefusal), as the round form and Round info read them *@
                     @views.html.round.edit.ratingChoice(v.form, v.ratesLock, v.ratePrefill, typeLock = Some(v.voteTypeLock))
                     @bs.select(v.form("averageRule"),
-                        org.intracer.wmua.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
+                        ua.org.wikimedia.wlx.jury.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
                         Symbol("_label") -> Messages("round.average.rule"),
                         Symbol("_help") -> Messages("round.average.rule.help"), Symbol("_helpTopic") -> "score-rule",
                         Symbol("aria-describedby") -> v.scoreRuleWarning.fold[Any](None)(_ => "averageRule_warning"))
@@ -204,10 +204,10 @@
                         <input type="hidden" name="criteriaShown" value="true" />
                         <div id="round-criteria">
                             @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = v.form("criteria").indexes.nonEmpty, helpTopic = Some("criteria")) {
-                                <p class="form-text">@Messages("criteria.help", org.intracer.wmua.Criterion.MinPerRound, org.intracer.wmua.Criterion.MaxPerRound)
+                                <p class="form-text">@Messages("criteria.help", ua.org.wikimedia.wlx.jury.Criterion.MinPerRound, ua.org.wikimedia.wlx.jury.Criterion.MaxPerRound)
                                     <a href="@routes.CriteriaController.list(Some(v.round.contestId))" target="_blank" rel="noopener">@Messages("criteria.catalogue")<span class="visually-hidden"> (@Messages("link.new.tab"))</span></a></p>
                                 <div id="round-criteria-selects" data-remove-label="@Messages("criteria.form.remove", "$X")">
-                                    @for(i <- 0 until math.max(org.intracer.wmua.Criterion.MaxPerRound, v.form("criteria").indexes.size)) {
+                                    @for(i <- 0 until math.max(ua.org.wikimedia.wlx.jury.Criterion.MaxPerRound, v.form("criteria").indexes.size)) {
                                         @bs.select(v.form(s"criteria[$i]"), v.criteria.map(c => (c.id.toString, c.name)),
                                             Symbol("_label") -> Messages("criteria.position", i + 1), Symbol("_default") -> "")
                                     }

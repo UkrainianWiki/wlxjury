@@ -1,7 +1,7 @@
 package views
 
 import controllers.Global
-import org.intracer.wmua.{Image, ThumbSizes}
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 /** A thumbnail's `<img>` as the shared tile and the comments report draw it (snippets/tileImage, the own-gallery
   * plan §3.2–§3.4): its `src`, its width-descriptor `srcset` of this server's proxy URLs at the contest's size scheme

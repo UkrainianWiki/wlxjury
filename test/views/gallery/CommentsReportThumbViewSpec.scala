@@ -2,7 +2,6 @@ package views
 package gallery
 
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
-import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import play.api.i18n.Messages
@@ -11,6 +10,7 @@ import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.{Image, ImageWithRating, Vote}
 
 import scala.jdk.CollectionConverters._
 

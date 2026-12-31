@@ -221,7 +221,7 @@ object PlanSeed {
     */
   def moves(): Moves = {
     import db.scalikejdbc.{ImageJdbc, RoundWrites, VoteJdbc}
-    import org.intracer.wmua.{Image, Vote}
+    import ua.org.wikimedia.wlx.jury.{Image, Vote}
     import scalikejdbc.DB
 
     val contest = TestData.insertContest("Query plans: vote moves", 2026, "Moves")
@@ -278,7 +278,7 @@ object PlanSeed {
     */
   def movesRestore(m: Moves): Unit = {
     import db.scalikejdbc.VoteJdbc
-    import org.intracer.wmua.Vote
+    import ua.org.wikimedia.wlx.jury.Vote
     import scalikejdbc.DB
     TestData.rateVote(m.restore.head, m.jurors.head, m.b, 3)
     DB.localTx { implicit s => DeletedFiles.markDeleted(m.restore); () }

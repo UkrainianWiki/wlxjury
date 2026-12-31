@@ -4,7 +4,6 @@ import ch.qos.logback.classic.Level
 import controllers.{ListOrder, RoundList, Secured, VoteFilter}
 import db.scalikejdbc.Rates
 import db.scalikejdbc.{Round, RoundUser, TestDb, User, UserContestJdbc}
-import org.intracer.wmua.{Image, Vote}
 import org.specs2.matcher.MustThrownMatchers
 import play.api.Application
 import play.api.libs.json.{JsArray, JsNull, JsObject, JsValue, Json}
@@ -18,6 +17,7 @@ import testkit.LogCapture
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{Image, Vote}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}

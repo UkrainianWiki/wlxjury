@@ -1,9 +1,9 @@
 package services.regions
 
-import org.intracer.wmua.{ContestJury, Region}
 import org.scalawiki.wlx.dto.Country
 import org.specs2.mutable.Specification
 import testkit.CsvRows
+import ua.org.wikimedia.wlx.jury.{ContestJury, Region}
 
 import java.io.File
 

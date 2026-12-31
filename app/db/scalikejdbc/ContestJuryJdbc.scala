@@ -2,11 +2,11 @@ package db.scalikejdbc
 
 import _root_.play.api.i18n.Messages
 import controllers.Greeting
-import org.intracer.wmua.ContestJury
-import org.intracer.wmua.ThumbSizes
-import org.intracer.wmua.UploadWindow
 import scalikejdbc._
 import scalikejdbc.orm.{Alias, CRUDMapper}
+import ua.org.wikimedia.wlx.jury.ContestJury
+import ua.org.wikimedia.wlx.jury.ThumbSizes
+import ua.org.wikimedia.wlx.jury.UploadWindow
 
 import java.time.LocalDate
 

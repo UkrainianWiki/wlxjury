@@ -3,12 +3,12 @@ package round.source
 
 import db.scalikejdbc.{RoundImageJdbc, TestDb, User}
 import org.apache.pekko.util.ByteString
-import org.intracer.wmua.Image
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpecBase, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.net.URLEncoder
 

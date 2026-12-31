@@ -2,7 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.libs.json.Json
@@ -16,6 +15,7 @@ import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.ScopedAppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The contest files page: its imports start background jobs and show their status. Over a
   * fake Commons with no files (nothing to import), never the live one (testing §5.3).

@@ -3,13 +3,13 @@ package services.imports
 import db.scalikejdbc.ImageJdbc
 import db.scalikejdbc.ImageJdbc.FileList
 import db.scalikejdbc.{FirstUploadJdbc, HeldRoundLock, Round}
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.time.Instant
 

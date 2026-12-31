@@ -2,12 +2,12 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.http.HeaderNames
 import play.api.mvc.{CookieHeaderEncoding, FlashCookieBaker, Result, SessionCookieBaker}
 import play.api.test.FakeRequest
 import testkit.{AccountTestSupport, AppDbSpecBase, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}

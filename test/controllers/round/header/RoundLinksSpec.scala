@@ -2,7 +2,6 @@ package controllers
 package round.header
 
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -11,6 +10,7 @@ import scalikejdbc._
 import testkit.TestData
 import testkit.TestData.member
 import testkit.{RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 

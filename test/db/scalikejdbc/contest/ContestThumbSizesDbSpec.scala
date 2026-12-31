@@ -1,9 +1,9 @@
 package db.scalikejdbc
 package contest
 
-import org.intracer.wmua.ThumbSizes
 import scalikejdbc._
 import testkit.{ScopedDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ThumbSizes
 
 import scala.util.Try
 

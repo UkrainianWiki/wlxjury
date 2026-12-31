@@ -1,7 +1,7 @@
 package controllers
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.Locale
 import scala.collection.mutable

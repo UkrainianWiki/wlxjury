@@ -1,9 +1,9 @@
 package db.scalikejdbc
 
 import db.scalikejdbc.rewrite.ImageDbNew
-import org.intracer.wmua.{CommentJdbc, CriteriaRate}
 import play.api.Logger
 import scalikejdbc.SQLSyntaxSupport
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, CriteriaRate}
 
 import scala.util.control.NonFatal
 

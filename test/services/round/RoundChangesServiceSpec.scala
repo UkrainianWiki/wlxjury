@@ -2,7 +2,6 @@ package services
 package round
 
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import play.api.i18n.{Lang, Messages}
 import play.api.libs.json.{JsBoolean, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 import play.api.test.Helpers
@@ -13,6 +12,7 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 import views.RoundChangeText
 
 import scala.util.Try

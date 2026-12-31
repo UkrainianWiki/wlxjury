@@ -3,7 +3,6 @@ package gallery.votes
 
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -21,6 +20,7 @@ import testkit.RoundPhaseFixtures
 import testkit.SignIn._
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Vote
 
 import java.time.{LocalDate, ZoneOffset}
 import scala.concurrent.Future

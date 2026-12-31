@@ -2,7 +2,6 @@ package controllers
 package gallery.image
 
 import db.scalikejdbc._
-import org.intracer.wmua.{Image, ThumbSizes}
 import org.jsoup.Jsoup
 import org.specs2.specification.AfterAll
 import play.api.Application
@@ -12,6 +11,7 @@ import scalikejdbc._
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 import java.nio.file.Files
 import scala.jdk.CollectionConverters._

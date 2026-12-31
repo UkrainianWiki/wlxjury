@@ -3,9 +3,6 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
@@ -14,6 +11,9 @@ import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.time.{Instant, LocalDate, ZoneId}
 

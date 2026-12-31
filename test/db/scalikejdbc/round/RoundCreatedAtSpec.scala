@@ -1,12 +1,12 @@
 package db.scalikejdbc
 package round
 
-import org.intracer.wmua.Image
 import scalikejdbc._
 import services.TestConflicts
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Image
 
 /** A round's `created_at` is its creation time: production's column has ON UPDATE CURRENT_TIMESTAMP (V86), so every
   * writer of the round row sets it to itself. The test schema has the same definition (V86 gives a 10.10+ database

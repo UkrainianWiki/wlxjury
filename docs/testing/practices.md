@@ -1713,7 +1713,7 @@ pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02),
 that changes its paths or is labelled `query-plans` (the maintainer, 2026-12-23). `ci.yml`'s step "Query plans in this
 run?" lists the PR's files (`git diff` against the merge commit's first parent) and runs it when one is under its
 paths: the SQL its scenarios run (the DAOs `app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
-`CriteriaRate` in `app/org/intracer/wmua/`; `RoundService` and `app/services/distribution/`, whose distribution its
+`CriteriaRate` in `app/ua/org/wikimedia/wlx/jury/`; `RoundService` and `app/services/distribution/`, whose distribution its
 scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
 database and seed share with the shared one (the tests' pool `HikariTestPool`, its nesting guard `NestedBorrows`,
 `SharedTestDb`, `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, and `test/plans/`). The step's log names

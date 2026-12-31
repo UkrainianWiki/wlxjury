@@ -3,7 +3,6 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, CriteriaRate}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.TestRoundServices
@@ -11,6 +10,7 @@ import services.jobs._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable

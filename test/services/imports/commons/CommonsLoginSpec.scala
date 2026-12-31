@@ -2,11 +2,11 @@ package services
 package imports
 package commons
 
-import org.intracer.wmua.JuryTestHelpers
 import org.mockito.Mockito.{never, timeout, times, verify}
 import org.scalawiki.MwBot
 import org.specs2.mutable.Specification
 import play.api.{Configuration, Mode}
+import ua.org.wikimedia.wlx.jury.JuryTestHelpers
 
 import java.io.IOException
 import java.time.Instant

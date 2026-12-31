@@ -2,11 +2,11 @@ package controllers
 
 import db.scalikejdbc.ImageJdbc.ThumbnailFile
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner}
-import org.intracer.wmua.Image
 import play.api.Logger
 import play.api.mvc._
 import services.imports.FileCheck
 import services.{DownloadGate, LocalImageCacheService}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.io.File
 import java.net.URLDecoder

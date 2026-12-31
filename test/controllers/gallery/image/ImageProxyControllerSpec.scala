@@ -3,13 +3,13 @@ package gallery.image
 
 import db.scalikejdbc.User
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.Image
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.LocalImageCacheService
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}

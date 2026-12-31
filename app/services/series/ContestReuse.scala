@@ -2,11 +2,11 @@ package services.series
 
 import db.scalikejdbc.Round
 import db.scalikejdbc.{CategoryJdbc, ContestJuryJdbc}
-import org.intracer.wmua.ContestJury
 import play.api.Configuration
 import scalikejdbc._
 import services.diagnostics.ContestIdentity
 import services.imports.{ContestCountries, ImageImportHandler}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The inline reuse check (contest series plan §3.2; D-1a's H1 logic): signs that a contest was
   * reused for another year's or country's files, the workaround the series replace. It keeps a

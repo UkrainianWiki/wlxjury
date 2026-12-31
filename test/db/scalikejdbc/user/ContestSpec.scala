@@ -3,11 +3,11 @@ package user
 
 import api.JsonFormat
 import munit.FunSuite
-import org.intracer.wmua.ContestJury
 import play.api.libs.json.JsObject
 import scalikejdbc._
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** Contests through `contestDao`, beside the other tests' contests: a test reads its own, by its id or the names of
   * its own (`findAllBy`, in `findAll()`'s order), never every contest filtered after (testing practices §2.1a);

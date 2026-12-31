@@ -2,8 +2,8 @@ package views
 
 import controllers.{ContestFilesView, Global, RoundList}
 import db.scalikejdbc.ImageJdbc
-import org.intracer.wmua.{Image, ImageWithRating}
 import play.api.i18n.Messages
+import ua.org.wikimedia.wlx.jury.{Image, ImageWithRating}
 
 import java.time.LocalDate
 

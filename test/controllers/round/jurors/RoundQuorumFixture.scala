@@ -2,7 +2,6 @@ package controllers
 package round.jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -18,6 +17,7 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 import testkit.{AuthzCast, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.time.Year
 import scala.concurrent.Future

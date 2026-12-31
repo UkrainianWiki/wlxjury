@@ -2,12 +2,12 @@ package services
 package round
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.Statements
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 /** A new round's number is the number of its contest's rounds plus one (`RoundService.insert`,
   * `Round.countByContest`), whoever their jurors are.

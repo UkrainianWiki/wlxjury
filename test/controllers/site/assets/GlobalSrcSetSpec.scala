@@ -1,8 +1,8 @@
 package controllers
 package site.assets
 
-import org.intracer.wmua.{Image, ThumbSizes}
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.{Image, ThumbSizes}
 
 /** A gallery tile's larger sizes in each size scheme. A file deleted on Commons' are those on disk: `DeletedFileThumbsSpec`. */
 class GlobalSrcSetSpec extends Specification {

@@ -2,7 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, ThumbSizes}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
@@ -14,6 +13,7 @@ import services.jobs.{JobJdbc, JobStatus, Progress}
 import services.{ThumbSwitchHandler, ThumbSwitchState}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.{AuthzCast, RoundPhaseFixtures, ScopedAppDbSpec, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, ThumbSizes}
 
 import scala.concurrent.Future
 

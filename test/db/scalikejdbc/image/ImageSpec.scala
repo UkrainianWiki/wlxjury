@@ -1,12 +1,12 @@
 package db.scalikejdbc
 package image
 
-import org.intracer.wmua.Image
 import scalikejdbc.sqls
 import testkit.RollbackDbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Image
 
 class ImageSpec extends RollbackDbSpec {
   private def image(id: Long) =

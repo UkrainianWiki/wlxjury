@@ -14,10 +14,10 @@ import db.scalikejdbc.{
   User,
   UserContestJdbc
 }
-import org.intracer.wmua.ContestJury
 import play.api.Logger
 import scalikejdbc._
 import services.AccountChangeLog
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Year
 import java.util.Locale

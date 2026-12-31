@@ -1,11 +1,11 @@
 package db.scalikejdbc
 package round
 
-import org.intracer.wmua.ContestJury
 import scalikejdbc.sqls
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** `TestData.addRoundUsers` commits in a transaction of its own, so the example's data is committed: a
   * [[testkit.ScopedDbSpec]], its rounds those of its own contest.

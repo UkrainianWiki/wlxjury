@@ -2,7 +2,6 @@ package controllers
 package gallery
 
 import db.scalikejdbc._
-import org.intracer.wmua.{BinaryOrder, ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -12,6 +11,7 @@ import play.api.test.FakeRequest
 import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, ContestJury, Image, Vote}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

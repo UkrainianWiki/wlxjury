@@ -2,14 +2,14 @@ package controllers
 
 import db.scalikejdbc.{AuthorStats, ContestJuryJdbc, Round, RoundCriterion, TxRunner, User}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.ContestJury
-import org.intracer.wmua.Formatter
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
 import scalikejdbc.DBSession
 import services.GalleryService
 import services.RoundLineage
 import services.imports.StoredAuthors
+import ua.org.wikimedia.wlx.jury.ContestJury
+import ua.org.wikimedia.wlx.jury.Formatter
 import views.RoundTabs
 
 import java.text.Collator

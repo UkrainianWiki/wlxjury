@@ -1,8 +1,8 @@
 @import db.scalikejdbc.User
 @(
         user: db.scalikejdbc.User,
-        filtered: Seq[org.intracer.wmua.ContestJury],
-        editContestForm: Form[org.intracer.wmua.ContestJury],
+        filtered: Seq[ua.org.wikimedia.wlx.jury.ContestJury],
+        editContestForm: Form[ua.org.wikimedia.wlx.jury.ContestJury],
         importForm: Form[String],
         bar: Option[controllers.ContestsFilterBar] = None,
         info: controllers.ContestsSeriesInfo = controllers.ContestsSeriesInfo.Empty

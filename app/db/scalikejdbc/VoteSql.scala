@@ -3,10 +3,10 @@ package db.scalikejdbc
 import scalikejdbc._
 
 /** What a vote's rate means, in SQL: the fragments the queries use instead of comparing a rate
-  * column themselves, the counterparts of [[org.intracer.wmua.Vote]]'s checks. Each takes the
+  * column themselves, the counterparts of [[ua.org.wikimedia.wlx.jury.Vote]]'s checks. Each takes the
   * rate column (`s.rate` by default, the alias most queries give `vote`); its text is fixed, so
   * a fragment may go into a query's text (`.value`) where a builder works on strings
-  * ([[org.intracer.wmua.BinaryOrder]], [[org.intracer.wmua.AverageRule]]), and the same text
+  * ([[ua.org.wikimedia.wlx.jury.BinaryOrder]], [[ua.org.wikimedia.wlx.jury.AverageRule]]), and the same text
   * names the same column in every list's order and rank vocabulary.
   *
   * The values (`vote.rate`, NOT NULL DEFAULT 0 since V91): 0 unrated; a yes/no round's 1 and -1;

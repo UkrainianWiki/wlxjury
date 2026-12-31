@@ -1,8 +1,8 @@
 package services.diagnostics
 
-import org.intracer.wmua.ContestJury
 import services.imports.ContestCountries
 import services.regions.ContestKind
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.Locale
 

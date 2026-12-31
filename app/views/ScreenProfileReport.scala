@@ -1,6 +1,6 @@
 package views
 
-import org.intracer.wmua.ScreenProfile
+import ua.org.wikimedia.wlx.jury.ScreenProfile
 
 /** What a juror's own gallery gives `screen-profile.js` to report the account's coarse screen profile with
   * ([[ScreenProfile]], the own-gallery plan §3.5): the stored one, which the script compares with the screen's and

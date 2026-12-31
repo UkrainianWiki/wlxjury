@@ -1,12 +1,12 @@
 package db.scalikejdbc
 package authors
 
-import org.intracer.wmua.{AverageRule, CriteriaRate, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{AverageRule, CriteriaRate, Image, Vote}
 
 /** What only the SQL of the authors list does ([[AuthorStats]]): the authors grouped byte for
   * byte, as stored; a contest's files deleted on Commons counted, a round's left out once moved

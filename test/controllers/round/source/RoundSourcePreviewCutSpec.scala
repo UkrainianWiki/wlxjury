@@ -2,7 +2,6 @@ package controllers
 package round.source
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, UploadWindow}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
@@ -20,6 +19,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, UploadWindow}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import scala.concurrent.Future

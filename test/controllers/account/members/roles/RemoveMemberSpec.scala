@@ -4,7 +4,6 @@ package account.members.roles
 import RemoveMemberFixture.{admin, adminIn, changes, invitation, liveLinks, placeholder, retired, role}
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -19,6 +18,7 @@ import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.TestData
 import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, ContestJury, Image, Vote}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}

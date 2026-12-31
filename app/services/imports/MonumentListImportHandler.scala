@@ -2,13 +2,13 @@ package services.imports
 
 import controllers.Secured
 import db.scalikejdbc.MonumentJdbc
-import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.{Contest, ContestType, Country, Monument, SpecialNomination}
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc.DBSession
 import services.jobs._
 import services.regions.ContestKind
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import javax.inject.{Inject, Singleton}
 

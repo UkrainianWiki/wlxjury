@@ -3,8 +3,6 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image, UploadWindow}
 import org.scalawiki.dto.Page
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
@@ -16,6 +14,8 @@ import services.{RoundService, TestRoundServices}
 import testkit.LogCapture
 import testkit.ScopedDbSpec
 import testkit.TestData.addContestFiles
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, UploadWindow}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.ConcurrentLinkedQueue

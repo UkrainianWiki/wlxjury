@@ -3,8 +3,6 @@ package round.files
 
 import db.scalikejdbc._
 import flow.{Availability, Phase, RoundActions, Viewer}
-import org.intracer.wmua.CommentJdbc
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -29,6 +27,8 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.member
 import testkit.{AuthzCast, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.CommentJdbc
+import ua.org.wikimedia.wlx.jury.Image
 import views.{HelpLinksCheck, Plural, RoundLabel}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}

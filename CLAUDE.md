@@ -139,7 +139,7 @@ ScalikeJDBC on GitHub: https://github.com/scalikejdbc/scalikejdbc — local jars
 
 ```
 app/
-  org/intracer/wmua/   # Domain model (case classes): Image, Vote, ContestJury,
+  ua/org/wikimedia/wlx/jury/ # Domain model (case classes): Image, Vote, ContestJury,
                        #   Round, User, Comment, CriteriaRate, ImageWithRating
   db/                  # Repository interfaces (ImageRepo, RoundRepo)
   db/scalikejdbc/      # Repository implementations using ScalikeJDBC CRUDMapper
@@ -168,7 +168,7 @@ flow/                  # The round pages' flow model, an sbt module of its own w
 
 - **ContestJury**: A photo contest (e.g., "Wiki Loves Monuments 2024 Ukraine")
 - **Round**: A judging round within a contest. Can be binary (select/reject) or rated (1–N stars). Rounds can filter images by region, category, monument, size, media type, and special nomination, and leave out the files of other rounds of the contest (`round.exclude_rounds`, V95, applied in every distribution query, not the pasted list).
-- **Vote** (`org.intracer.wmua.Vote`, DAO `VoteJdbc`): A juror's vote/rating on an image in a round, a row of table `vote` (`page_id`, `jury_id`, `round_id`, `rate`). Votes of a file deleted on Commons are moved aside to `vote_aside` with their ids; `vote_orphan` keeps the votes V58 found without an image; a criteria round's per-criterion rates are `criteria_rate` rows (`vote_id`).
+- **Vote** (`ua.org.wikimedia.wlx.jury.Vote`, DAO `VoteJdbc`): A juror's vote/rating on an image in a round, a row of table `vote` (`page_id`, `jury_id`, `round_id`, `rate`). Votes of a file deleted on Commons are moved aside to `vote_aside` with their ids; `vote_orphan` keeps the votes V58 found without an image; a criteria round's per-criterion rates are `criteria_rate` rows (`vote_id`).
 - **Round images** (`round_image`, V84; DAO `RoundImageJdbc`): one row per round and file, kept by every writer of `vote`/`vote_aside` in the same transaction; "which images are in the round" reads it (db §3.7, lock order §7.1).
 - **User roles**: `root` (super-admin, `users.is_root`, no contest, never read from `user_contest`), and per contest exactly one of `User.ContestRoles` (`no`, `jury`, `organizer`, `admin`, `board`, `auditor`, `staff`) in `user_contest.role`: one account per email, a member of any number of contests with a role in each. Roles are checked exactly; adding one needs a migration (secure-coding §10). The session's `current_contest_id` picks the contest a request runs in (`Secured.inCurrentContest`); users loaded with `User.contestMembers` / `findByContest` / `loadJurors` carry their role in that contest, a plain `findById` has none.
 

@@ -2,8 +2,8 @@ package services
 package imports
 package text
 
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** A WLx file's country, of its contest's country categories ([[ContestCountries]]). */
 class ContestCountriesSpec extends Specification {

@@ -1,8 +1,8 @@
 @(
         user: db.scalikejdbc.User,
         series: db.scalikejdbc.Series,
-        contests: Seq[org.intracer.wmua.ContestJury],
-        previous: Map[Long, org.intracer.wmua.ContestJury],
+        contests: Seq[ua.org.wikimedia.wlx.jury.ContestJury],
+        previous: Map[Long, ua.org.wikimedia.wlx.jury.ContestJury],
         changes: Seq[db.scalikejdbc.ContestChange],
         names: Map[Long, String],
         grants: Seq[(db.scalikejdbc.SeriesGrant, Int)],

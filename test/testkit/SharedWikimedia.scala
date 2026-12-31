@@ -3,7 +3,6 @@ package testkit
 import com.google.inject.util.{Modules => GuiceModules}
 import com.google.inject.{Module => GuiceModule}
 import db.ImageRepo
-import org.intracer.wmua.cmd.DistributeImages
 import org.scalawiki.dto.Page
 import org.scalawiki.wlx.dto.{Contest, Monument}
 import play.api.inject.bind
@@ -23,6 +22,7 @@ import services.imports.{
   NameProbe
 }
 import services.{LocalImageCacheService, NoLiveThumbnails}
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration.FiniteDuration

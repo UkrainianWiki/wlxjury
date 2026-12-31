@@ -18,11 +18,11 @@ import db.scalikejdbc.{
   WriteTx
 }
 import db.scalikejdbc.{MonumentJdbc, RoundImageJdbc}
-import org.intracer.wmua.CategoryLink
-import org.intracer.wmua.{Comment, CommentJdbc, ContestJury, Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc.{AutoSession, DB, DBSession, scalikejdbcSQLInterpolationImplicitDef}
 import services.{AccountTokenService, ApiTokenService, ImageService}
+import ua.org.wikimedia.wlx.jury.CategoryLink
+import ua.org.wikimedia.wlx.jury.{Comment, CommentJdbc, ContestJury, Image, Vote}
 
 import java.time.{LocalDate, ZonedDateTime}
 

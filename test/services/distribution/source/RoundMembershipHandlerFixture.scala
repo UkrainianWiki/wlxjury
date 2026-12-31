@@ -3,8 +3,6 @@ package distribution
 package source
 
 import db.scalikejdbc._
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{ContestJury, Image}
 import org.specs2.mutable.Specification
 import scalikejdbc._
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
@@ -12,6 +10,8 @@ import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.atomic.AtomicInteger

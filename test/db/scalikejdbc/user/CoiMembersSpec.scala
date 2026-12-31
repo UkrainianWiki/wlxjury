@@ -1,13 +1,13 @@
 package db.scalikejdbc
 package user
 
-import org.intracer.wmua.ContestJury
-import org.intracer.wmua.Image
 import scalikejdbc._
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
+import ua.org.wikimedia.wlx.jury.Image
 
 /** The people whose files are conflicts of interest in a contest ([[CoiMembers]]): its
   * members in [[User.COI_ROLES]] and the root users, by their normalized wiki accounts.

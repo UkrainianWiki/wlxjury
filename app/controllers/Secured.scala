@@ -14,7 +14,6 @@ import db.scalikejdbc.{
   UserContestJdbc
 }
 import modules.RequestTiming
-import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
@@ -23,6 +22,7 @@ import play.api.mvc._
 import scalikejdbc.DBSession
 import scalikejdbc.sqls
 import services.{ContestStyles, GalleryService}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URI
 import java.time.format.DateTimeFormatter
@@ -559,7 +559,7 @@ object Secured {
     * the one role the vote controls are drawn for. Organizers (read-only), admins and root
     * without that role never vote; a juror made an organizer keeps their round assignment and
     * earlier votes, but votes no more. A vote changes only the voter's own vote rows, which only
-    * the round's jurors have ([[db.scalikejdbc.VoteJdbc.rateIfOpen]], [[org.intracer.wmua.CriteriaRate.rateCriterionIfOpen]]):
+    * the round's jurors have ([[db.scalikejdbc.VoteJdbc.rateIfOpen]], [[ua.org.wikimedia.wlx.jury.CriteriaRate.rateCriterionIfOpen]]):
     * a file not theirs is a 404.
     */
   final case class VotePermission(roundId: Long) extends DescribedPermission {
@@ -819,7 +819,7 @@ object Secured {
   val ViewerRoles: Set[String] = User.ADMIN_ROLES ++ Set("jury", "organizer")
 
   /** The session's user name as users are looked up by: trimmed (ASCII) and lowercased. Not
-    * [[org.intracer.wmua.LoginText]]: a session from before S3 is still resolved by its name,
+    * [[ua.org.wikimedia.wlx.jury.LoginText]]: a session from before S3 is still resolved by its name,
     * which must name the same account as before; a sign-in stores a clean name.
     */
   def normalizeUserName(userName: String): String = userName.trim.toLowerCase

@@ -2,8 +2,6 @@ package controllers
 package round.edit.steps
 
 import db.scalikejdbc._
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{AverageRule, ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
@@ -18,6 +16,8 @@ import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 import testkit.{SharedWikimedia, TestPasswords, Unique}
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.{AverageRule, ContestJury, Image}
 
 import java.time.Instant
 import java.time.LocalDate

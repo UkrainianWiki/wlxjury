@@ -3,11 +3,11 @@ package db.scalikejdbc
 import com.dimafeng.testcontainers.MariaDBContainer
 import com.typesafe.config.ConfigFactory
 import db.{Migrations, TestDbAddress, TestDocker}
-import org.intracer.wmua.Criterion
 import org.testcontainers.utility.DockerImageName
 import scalikejdbc.SQL
 import scalikejdbc.{ConnectionPool, DB}
 import testkit.{LiveWikimedia, SharedWikimedia, SpecGate}
+import ua.org.wikimedia.wlx.jury.Criterion
 import wlxjury.build.TestForks
 
 import java.sql.DriverManager

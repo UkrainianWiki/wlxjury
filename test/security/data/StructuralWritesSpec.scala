@@ -63,7 +63,7 @@ class StructuralWritesSpec extends Specification {
     // a juror's own vote: row-level by design (never the round for update; rateIfOpen / rateCriterionIfOpen share it
     // first, the airtight pause, and only they are called from app/: JurorVoteWritesSpec)
     "app/db/scalikejdbc/VoteJdbc.scala#rateIn" -> "the juror's vote row by primary key, then round_user and round_criterion shared",
-    "app/org/intracer/wmua/CriteriaRate.scala#rateCriterionIn" ->
+    "app/ua/org/wikimedia/wlx/jury/CriteriaRate.scala#rateCriterionIn" ->
       "the juror's vote row FOR UPDATE, then round_criterion shared, then criteria_rate (updateRateIn delegates to it)",
     "app/db/scalikejdbc/RoundCounts.scala#markFile" ->
       "a juror's vote marks its own file, last in its transaction (its callers rateIn / rateCriterionIn): no round lock by design"

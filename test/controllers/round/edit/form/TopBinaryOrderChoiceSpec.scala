@@ -2,11 +2,11 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc.{Rates, Round, User}
-import org.intracer.wmua.BinaryOrder
 import org.jsoup.Jsoup
 import play.api.i18n.Messages
 import play.api.test.Helpers
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.BinaryOrder
 
 import scala.jdk.CollectionConverters._
 

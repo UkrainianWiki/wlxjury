@@ -519,7 +519,7 @@
                     <input type="hidden" name="distribution" value="@editRoundForm("distribution").value.getOrElse("0")" />
                 }
                 @if(newRound) {
-                    <input type="hidden" name="averageRule" value="@editRoundForm("averageRule").value.getOrElse(org.intracer.wmua.AverageRule.Default.param)" />
+                    <input type="hidden" name="averageRule" value="@editRoundForm("averageRule").value.getOrElse(ua.org.wikimedia.wlx.jury.AverageRule.Default.param)" />
                     @* none while criteria are turned off (services.CriteriaSwitch) *@
                     @if(!edit.criteriaHidden) {
                     <input type="hidden" name="criteriaShown" value="true" />

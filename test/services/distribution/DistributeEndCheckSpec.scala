@@ -1,8 +1,6 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
-import org.intracer.wmua.cmd.DistributeImages
 import scalikejdbc._
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
@@ -10,6 +8,8 @@ import testkit.AnotherRequest
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
+import ua.org.wikimedia.wlx.jury.ContestJury
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.util.Try

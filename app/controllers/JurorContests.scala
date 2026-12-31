@@ -1,11 +1,11 @@
 package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, Series, SeriesJdbc, User, UserContest}
-import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import play.api.mvc.{RequestHeader, Result, Results}
 import scalikejdbc.{DBSession, sqls}
 import services.GalleryService
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Year
 import java.util.Locale

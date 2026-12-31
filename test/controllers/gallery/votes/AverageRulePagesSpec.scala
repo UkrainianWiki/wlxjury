@@ -3,7 +3,6 @@ package gallery.votes
 
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.{AverageRule, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -14,6 +13,7 @@ import testkit.CsvRows
 import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{AverageRule, Image, Vote}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

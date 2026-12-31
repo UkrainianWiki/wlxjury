@@ -6,9 +6,9 @@ import controllers.Global
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, _}
 import org.apache.pekko.util.ByteString
-import org.intracer.wmua.{Image, ImageUtil, ThumbSizes}
 import org.specs2.mutable.Specification
 import testkit.SerialGroup
+import ua.org.wikimedia.wlx.jury.{Image, ImageUtil, ThumbSizes}
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File, IOException}

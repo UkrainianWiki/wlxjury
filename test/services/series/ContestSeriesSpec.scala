@@ -3,7 +3,6 @@ package services.series
 import controllers.Secured
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, Round, SeriesJdbc, User, UserContestJdbc}
-import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
@@ -11,6 +10,7 @@ import services.{AccountSearch, AddFromContest, ContestService}
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.util.Try
 

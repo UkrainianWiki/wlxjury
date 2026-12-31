@@ -2,12 +2,12 @@ package services
 
 import db.scalikejdbc.AccountJoinJdbc.{InRound, Pair}
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.jobs.JobStatus
 import services.jobs.{Job, JobJdbc, JobScheduler, NewJob, Progress}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.Locale
 

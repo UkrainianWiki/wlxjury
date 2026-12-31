@@ -3,9 +3,9 @@ package graphql
 import controllers.{Global, ListOrder, RoundList, RoundStat, Secured, VoteFilter}
 import db.scalikejdbc.rewrite.ImageDbNew.{Keyset, Limit}
 import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundUser, User}
-import org.intracer.wmua.{CommentJdbc, Image, ImageWithRating, Vote}
 import play.api.libs.json.{JsArray, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 import services.{GalleryService, RoundService}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, Image, ImageWithRating, Vote}
 
 import java.lang.{Boolean => JBoolean, Long => JLong}
 import java.math.BigInteger

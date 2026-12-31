@@ -2,7 +2,6 @@ package services.diagnostics
 
 import db.scalikejdbc.MediaType
 import db.scalikejdbc.{CountryFilesCache, ImageJdbc, Round, RoundImageJdbc, RoundUser, User}
-import org.intracer.wmua.ContestJury
 import play.api.Configuration
 import play.api.i18n.Messages
 import scalikejdbc._
@@ -10,6 +9,7 @@ import services.AccountSearch
 import services.distribution.{RoundDistributionHandler, RoundFreezes}
 import services.imports.{ContestCountries, ImageImportHandler, ImportParams, ImportState, SourceName}
 import services.jobs.{Job, JobError, JobJdbc, JobStatus}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.format.DateTimeFormatter
 import java.time.{Duration, Instant}

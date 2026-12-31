@@ -1,12 +1,12 @@
 package db.scalikejdbc
 package round
 
-import org.intracer.wmua.Vote
-import org.intracer.wmua.{Criterion, Image}
 import scalikejdbc._
 import testkit.ScopedRollbackDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Vote
+import ua.org.wikimedia.wlx.jury.{Criterion, Image}
 
 /** The criteria catalogue ([[CriterionJdbc]]) and a round's criteria ([[RoundCriterion]]),
   * each example in a transaction rolled back after it.

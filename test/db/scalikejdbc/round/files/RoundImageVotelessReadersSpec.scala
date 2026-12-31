@@ -5,7 +5,6 @@ package files
 import controllers.{GalleryView, RoundList}
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import db.scalikejdbc.rewrite.RoundImageQuery
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.DistributionSource
@@ -13,6 +12,7 @@ import services.distribution.RoundDistributionHandler.PrevVotes
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import scala.annotation.tailrec
 import scala.concurrent.duration._
