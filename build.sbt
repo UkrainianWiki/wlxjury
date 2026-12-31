@@ -75,7 +75,7 @@ jsTest := {
 }
 
 // Wire jsTest into the normal `sbt test` run.
-Test / test := (Test / test).dependsOn(jsTest).value
+Test / test := (Test / test).dependsOn(jsTest, warts / Test / test).value
 
 // Scala coverage (sbt-scoverage), measured only by `sbt coverage test coverageAggregate` in the CI
 // job "coverage" (plan: docs/plans/2026-11-03-ci-and-scalawiki-packages.md, "Test coverage").
@@ -223,7 +223,9 @@ remoteCacheKey(Compile,
   Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value,
     (services / Compile / remoteCacheId).value, (webAuth / Compile / remoteCacheId).value,
     (api / Compile / remoteCacheId).value, (graphql / Compile / remoteCacheId).value)))
-remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
+remoteCacheKey(Test,
+  Def.task(Seq((Compile / remoteCacheId).value, (core / Test / remoteCacheId).value,
+    (services / Test / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
 remoteCacheOffSettings
@@ -269,6 +271,33 @@ def helpersRequestWart(p: Project): Project = fullNames match {
           Wart.custom("warts.NoDirectActionCall"))
     )
 }
+
+// The specs of core and services (docs/plans/2026-12-31-module-tests-plan.md), in <module>/test/, with the parts of the
+// harness they use: compiled against the module alone, and run by the root with its own (Test / definedTests below).
+// These settings are for a run of one module's specs, e.g. core/testOnly: in one fork, from the repository's root,
+// with the root's options and frameworks and the files that the root's classpath has from conf/ and test/resources/.
+lazy val moduleTests: Seq[Setting[_]] = Seq(
+  Test / scalaSource := baseDirectory.value / "test",
+  Test / unmanagedSourceDirectories := Seq((Test / scalaSource).value),
+  libraryDependencies ++= testLibraries ++ testRuntimeLibraries,
+  dependencyOverrides ++= testcontainersOverrides,
+  Test / scalacOptions ++= testUnusedPrivates,
+  Test / fork := true,
+  Test / baseDirectory := (LocalRootProject / baseDirectory).value,
+  Test / javaOptions := (LocalRootProject / Test / javaOptions).value,
+  Test / testFrameworks := (LocalRootProject / Test / testFrameworks).value,
+  Test / testOptions := (LocalRootProject / Test / testOptions).value,
+  Test / parallelExecution := false,
+  Test / testForkedParallel := false,
+  Test / fullClasspath ++= Seq("conf", "test/resources").map(d =>
+    Attributed.blank((LocalRootProject / baseDirectory).value / d)),
+  Test / testGrouping := {
+    val test = (Test / forkOptions).value
+    val options = test.withRunJVMOptions(wlxjury.build.TestForks.forkJvmOptions(test.runJVMOptions))
+      .withEnvVars(test.envVars + ("MALLOC_ARENA_MAX" -> "2"))
+    Seq(new Tests.Group("<default>", (Test / definedTests).value, Tests.SubProcess(options)))
+  }
+)
 
 // The warts themselves (above) and their specs, which compile snippets with WartRemover's compiler and the wart. Not on
 // any classpath of the app: the compiler loads them as a plugin's classes.
@@ -322,8 +351,9 @@ lazy val flow =
 
 // The database layer and the domain (docs/plans/2026-12-31-core-module-plan.md): the domain's classes, the DAOs, the
 // migrations' runner and the values stored in a row, without requests, views or Play's server. Its sources keep the
-// app's packages and its folder layout, below core/app/; its specs are the root's (test/). The migrations' SQL is in
-// the root's conf/db/migration/. The libraries, and what is excluded from them, are the root's too (below).
+// app's packages and its folder layout, below core/app/. Its specs are in core/test/, or in services/test/ or test/ when
+// they need more than core. The migrations' SQL is in the root's conf/db/migration/. The libraries, and what is
+// excluded from them, are the root's too (below).
 lazy val core =
   (project in file("core"))
     .settings(
@@ -338,6 +368,9 @@ lazy val core =
       // the root has it through play-mailer, which decides its version
       libraryDependencies += "com.sun.mail" % "jakarta.mail" % JakartaMailVersion,
       sharedResolution,
+      moduleTests,
+      // the rules of the test forks, which testkit.SpecGate and the root's specs use too
+      Test / unmanagedSources += (LocalRootProject / baseDirectory).value / "project" / "TestForks.scala",
       remoteCacheKey(Compile, Def.task(Seq.empty[String])),
       remoteCacheKey(Test,
         Def.task(Seq((Compile / remoteCacheId).value))),
@@ -345,14 +378,15 @@ lazy val core =
       remoteCachePush(Test),
       remoteCacheOffSettings
     )
-    .configure(fullNamesWart)
+    .configure(fullNamesWart, helpersRequestWart)
 
 // The business rules, the jobs, the imports and the bots, and the values of the lists that they and the pages share
 // (docs/plans/2026-12-31-services-module-plan.md), on core and without requests, pages, routes or Guice's wiring. As
-// core, it keeps the app's packages and folder layout, below services/app/, and its specs are the root's.
+// core, it keeps the app's packages and folder layout, below services/app/, and its specs are in services/test/, or in
+// test/ when they need the pages, the wiring or the sources.
 lazy val services =
   (project in file("services"))
-    .dependsOn(core)
+    .dependsOn(core % "compile->compile;test->test")
     .settings(
       name := "wlxjury-services",
       organization := (LocalRootProject / organization).value,
@@ -363,14 +397,15 @@ lazy val services =
       scalacOptions ++= Seq("-deprecation", "-unchecked"),
       libraryDependencies ++= coreLibraries ++ servicesLibraries,
       sharedResolution,
+      moduleTests,
       remoteCacheKey(Compile, Def.task(Seq((core / Compile / remoteCacheId).value))),
       remoteCacheKey(Test,
-        Def.task(Seq((Compile / remoteCacheId).value))),
+        Def.task(Seq((Compile / remoteCacheId).value, (core / Test / remoteCacheId).value))),
       remoteCachePush(Compile),
       remoteCachePush(Test),
       remoteCacheOffSettings
     )
-    .configure(fullNamesWart)
+    .configure(fullNamesWart, helpersRequestWart)
 
 // Who is signed in and who may do what: the session, the permissions and the denials, the execution contexts and the
 // request timing (docs/plans/2026-12-31-web-auth-module-plan.md), on services and without pages, routes or Play's
@@ -450,7 +485,8 @@ lazy val graphql =
 
 lazy val root =
   (project in file("."))
-    .dependsOn(flow, core, services, webAuth, api, graphql)
+    .dependsOn(flow % "compile->compile;test->test", core % "compile->compile;test->test",
+      services % "compile->compile;test->test", webAuth, api, graphql)
     .aggregate(flow, core, services, webAuth, api, graphql, warts)
     .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
@@ -580,7 +616,6 @@ Universal / mappings := {
   packaged
 }
 Test / unmanagedSources += baseDirectory.value / "project" / "BuildIdentity.scala"
-Test / unmanagedSources += baseDirectory.value / "project" / "TestForks.scala"
 
 // The docker-compose image (`sbt Docker/publishLocal`, docker-compose.yml): the ZIP's files under
 // /opt/docker on a Java 17 JRE, run as a non-root user. The base is pinned by digest, and that
@@ -653,6 +688,7 @@ Universal / javaOptions += "-Dfile.encoding=UTF-8"
 val ScalikejdbcVersion = "4.3.5"
 // Flyway runs from db.Migrations (no flyway-play): docs/plans/2026-11-03-flyway.md
 val FlywayVersion = "13.12.0"
+val MariadbClientVersion = "3.5.3"
 val ScalikejdbcPlayVersion = "3.0.1-scalikejdbc-4.3"
 val ScalawikiVersion = "0.7.0-SNAPSHOT"
 // play-mailer 10 is the Play 3 line (org.playframework); 9.x was Play 2.9's (com.typesafe.play)
@@ -741,7 +777,22 @@ lazy val graphqlLibraries: Seq[ModuleID] = Seq(
   "org.sangria-graphql" %% "sangria-core" % "4.1.0"
 )
 
-libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries ++ Seq(
+// What the specs of every module are compiled against and run with.
+lazy val testLibraries: Seq[ModuleID] = Seq(
+  "org.scalikejdbc" %% "scalikejdbc-test" % ScalikejdbcVersion % Test,
+  specs2 % Test,
+  jdbc % Test,
+  "com.dimafeng" %% "testcontainers-scala-mariadb" % TestcontainersScalaVersion % Test,
+  "net.java.dev.jna" % "jna" % "5.19.1" % Test,
+  "net.java.dev.jna" % "jna-platform" % "5.19.1" % Test,
+  "org.apache.pekko" %% "pekko-stream-testkit" % PekkoVersion % Test,
+  "org.scalameta" %% "munit" % MunitVersion % Test,
+  // testkit.ClassRefs reads the compiled test classes for testkit.SerialGroupSpec (testing practices §2.7): the
+  // version the test classpath already resolved (through jmh's bytecode generator), named so that it stays
+  "org.ow2.asm" % "asm" % "9.7.1" % Test
+)
+
+libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries ++ testLibraries ++ Seq(
   // The webjars' files are served by controllers.WebJars from META-INF/resources/webjars, with
   // no locator: webjars-play (and its webjars-locator chain) isn't needed
   "org.webjars" % "jquery" % "3.7.1",
@@ -756,25 +807,14 @@ libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ gr
   "org.webjars.npm" % "tom-select" % "2.6.2" excludeAll (ExclusionRule("org.webjars.npm")),
   "org.scalikejdbc" %% "scalikejdbc-config" % ScalikejdbcVersion,
   "org.scalikejdbc" %% "scalikejdbc-play-dbapi-adapter" % ScalikejdbcPlayVersion,
-  "org.scalikejdbc" %% "scalikejdbc-test" % ScalikejdbcVersion % Test,
   "org.flywaydb" % "flyway-mysql" % FlywayVersion,
-  "org.mariadb.jdbc" % "mariadb-java-client" % "3.5.3",
+  "org.mariadb.jdbc" % "mariadb-java-client" % MariadbClientVersion,
   "org.playframework" %% "play-mailer-guice" % PlayMailerVersion,
   // ImageIO needs a WebP reader to resize Commons images for the thumbnail cache.
   "com.twelvemonkeys.imageio" % "imageio-webp" % "3.15.3",
   "uk.org.lidalia" % "sysout-over-slf4j" % "1.0.2",
   guice,
   filters,
-  specs2 % Test,
-  jdbc % Test,
-  "com.dimafeng" %% "testcontainers-scala-mariadb" % TestcontainersScalaVersion % Test,
-  "net.java.dev.jna" % "jna" % "5.19.1" % Test,
-  "net.java.dev.jna" % "jna-platform" % "5.19.1" % Test,
-  "org.apache.pekko" %% "pekko-stream-testkit" % PekkoVersion % Test,
-  "org.scalameta" %% "munit" % MunitVersion % Test,
-  // testkit.ClassRefs reads the compiled test classes for testkit.SerialGroupSpec (testing practices §2.7): the
-  // version the test classpath already resolved (through jmh's bytecode generator), named so that it stays
-  "org.ow2.asm" % "asm" % "9.7.1" % Test,
   "io.gatling.highcharts" % "gatling-charts-highcharts" % GatlingVersion % Test,
   "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
 )
@@ -815,9 +855,30 @@ lazy val sharedResolution: Seq[Setting[_]] = Seq(
 )
 sharedResolution
 
-dependencyOverrides ++= Seq("testcontainers", "jdbc", "database-commons", "mariadb", "mysql").map { module =>
-  "org.testcontainers" % module % TestcontainersJavaVersion
-}
+lazy val testcontainersOverrides: Seq[ModuleID] =
+  Seq("testcontainers", "jdbc", "database-commons", "mariadb", "mysql").map { module =>
+    "org.testcontainers" % module % TestcontainersJavaVersion
+  }
+dependencyOverrides ++= testcontainersOverrides
+
+// The root's runtime libraries that the harness needs in a module's own run.
+lazy val testRuntimeLibraries: Seq[ModuleID] = Seq(
+  "org.scalikejdbc" %% "scalikejdbc-config" % ScalikejdbcVersion % Test,
+  "org.scalikejdbc" %% "scalikejdbc-play-dbapi-adapter" % ScalikejdbcPlayVersion % Test,
+  "org.flywaydb" % "flyway-mysql" % FlywayVersion % Test,
+  "org.mariadb.jdbc" % "mariadb-java-client" % MariadbClientVersion % Test,
+  "org.playframework" %% "play-guice" % playVersion % Test,
+  // the fake Wikimedia and the fake providers are Play servers
+  "org.playframework" %% "play-netty-server" % playVersion % Test
+)
+
+// One run for the specs of the application and its modules, by the root: the forks' balance, the serial group and
+// the durations cover them all; an aggregated test or testOnly would run a module's specs a second time.
+Test / definedTests ++= (flow / Test / definedTests).value ++ (core / Test / definedTests).value ++
+  (services / Test / definedTests).value
+Test / test / aggregate := false
+Test / testOnly / aggregate := false
+Test / testQuick / aggregate := false
 
 routesGenerator := InjectedRoutesGenerator
 
@@ -967,7 +1028,8 @@ Test / trimSbtHeap := {
 lazy val serialSpecs = taskKey[Set[String]]("The specs of the serial group: those that extend testkit.SerialGroup")
 Test / serialSpecs := {
   val marker = wlxjury.build.TestForks.SerialMarker
-  val topLevel = Tests.allDefs((Test / compile).value).filter {
+  val analyses = Seq((Test / compile).value, (core / Test / compile).value, (services / Test / compile).value)
+  val topLevel = analyses.flatMap(Tests.allDefs(_)).filter {
     case c: xsbti.api.ClassLike => c.topLevel
     case _                      => false
   }

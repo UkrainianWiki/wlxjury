@@ -410,8 +410,9 @@ not found" otherwise. `pushRemoteCache` stores the current classes only when the
 entry yet (about 3 s, 36 MB an entry; "already there" otherwise). An entry is keyed by everything
 its classes are compiled from (`remoteCacheKey` in `build.sbt`): the JDK (its folder and version),
 the sources with their paths, the generated Twirl and routes sources, the resources, the
-libraries, the Scala and sbt versions, the compiler options, and the key of the configuration
-compiled before it (`flow`, `core`, `services`, `web-auth`, `api` and `graphql` before the app, `Compile` before `Test`). **A hit needs the same JDK**
+libraries, the Scala and sbt versions, the compiler options, and the keys of the configurations
+compiled before it (`flow`, `core`, `services`, `web-auth`, `api` and `graphql` before the app, `Compile` before `Test`,
+`core`'s `Test` before `services`', and both before the app's). **A hit needs the same JDK**
 as the run that pushed it: Zinc's analysis records the JDK's classes, so an entry of another JDK
 would be extracted and then recompiled in full; with the JDK in the key, a run on another JDK
 misses and pushes its own entry beside the first. A `git merge` or any edit that changes one of
