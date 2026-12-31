@@ -14,9 +14,12 @@ class ModuleTestsSpec extends Specification with ExamplesAtOnce {
   protected def parallelReason: String = "reads class files"
 
   /** How the application is started, as class files name it (a fake server with a few routes of its own,
-    * `play.core.server.Server.withRouter`, is not it).
+    * `play.core.server.Server.withRouter`, is not it). Play's helpers make the default application themselves, so a
+    * spec that uses one names the helper alone.
     */
-  private val Starts = """play/api/inject/guice/GuiceApplication\w+|play/api/ApplicationLoader|router/Routes""".r
+  private val Starts =
+    ("""play/api/inject/guice/GuiceApplication\w+|play/api/ApplicationLoader|router/Routes|""" +
+      """play/api/test/(?:With(?:Application|Server|Browser)|TestServer)\w*""").r
 
   private val rootsOwn: Path = AppClasses.locationOf(getClass).get.toRealPath()
 

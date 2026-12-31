@@ -224,8 +224,8 @@ remoteCacheKey(Compile,
     (services / Compile / remoteCacheId).value, (webAuth / Compile / remoteCacheId).value,
     (api / Compile / remoteCacheId).value, (graphql / Compile / remoteCacheId).value)))
 remoteCacheKey(Test,
-  Def.task(Seq((Compile / remoteCacheId).value, (core / Test / remoteCacheId).value,
-    (services / Test / remoteCacheId).value)))
+  Def.task(Seq((Compile / remoteCacheId).value, (flow / Test / remoteCacheId).value,
+    (core / Test / remoteCacheId).value, (services / Test / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
 remoteCacheOffSettings
@@ -286,12 +286,23 @@ lazy val moduleTests: Seq[Setting[_]] = Seq(
   Test / baseDirectory := (LocalRootProject / baseDirectory).value,
   Test / javaOptions := (LocalRootProject / Test / javaOptions).value,
   Test / testFrameworks := (LocalRootProject / Test / testFrameworks).value,
-  Test / testOptions := (LocalRootProject / Test / testOptions).value,
+  // the examples' threads of one spec at a time, as the fork's pool is sized for (SharedTestDb.sharedPoolSize)
+  Test / testOptions := (LocalRootProject / Test / testOptions).value.map {
+    case Tests.Argument(Some(specs2), args)
+        if specs2 == new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework) =>
+      Tests.Argument(specs2, withSpecs2Threads(args, 1): _*)
+    case other => other
+  },
+  Test / trimSbtHeap := {
+    (Test / compile).value
+    streams.value.log.info(wlxjury.build.SbtHeap.trim().describe)
+  },
   Test / parallelExecution := false,
   Test / testForkedParallel := false,
   Test / fullClasspath ++= Seq("conf", "test/resources").map(d =>
     Attributed.blank((LocalRootProject / baseDirectory).value / d)),
   Test / testGrouping := {
+    (Test / trimSbtHeap).value
     val test = (Test / forkOptions).value
     val options = test.withRunJVMOptions(wlxjury.build.TestForks.forkJvmOptions(test.runJVMOptions))
       .withEnvVars(test.envVars + ("MALLOC_ARENA_MAX" -> "2"))
@@ -873,9 +884,10 @@ lazy val testRuntimeLibraries: Seq[ModuleID] = Seq(
 )
 
 // One run for the specs of the application and its modules, by the root: the forks' balance, the serial group and
-// the durations cover them all; an aggregated test or testOnly would run a module's specs a second time.
-Test / definedTests ++= (flow / Test / definedTests).value ++ (core / Test / definedTests).value ++
-  (services / Test / definedTests).value
+// the durations cover them all; an aggregated test or testOnly would run a module's specs a second time. The modules
+// are those the root depends on, as in testFolders below, so that a new one's specs run without being named here.
+Test / definedTests ++=
+  definedTests.all(ScopeFilter(inDependencies(ThisProject, includeRoot = false), inConfigurations(Test))).value.flatten
 Test / test / aggregate := false
 Test / testOnly / aggregate := false
 Test / testQuick / aggregate := false
@@ -986,12 +998,14 @@ Test / testFrameworks := (Test / testFrameworks).value.map {
   case TestFrameworks.MUnit  => new TestFramework(wlxjury.build.TestForks.GatedMunitFramework)
   case other                 => other
 }
+def withSpecs2Threads(args: Seq[String], inFlight: Int): Seq[String] =
+  args.takeWhile(_ != "specs2ThreadsNb") ++
+    Seq("specs2ThreadsNb", wlxjury.build.TestForks.specs2Threads(inFlight).toString)
 Test / testOptions := {
   val gated = new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework)
-  val threads = Seq("specs2ThreadsNb", wlxjury.build.TestForks.specs2Threads(testSpecsInFlight).toString)
   (Test / testOptions).value.map {
     case Tests.Argument(Some(TestFrameworks.Specs2), args) =>
-      Tests.Argument(gated, (wlxjury.build.TestForks.withoutSequential(args) ++ threads): _*)
+      Tests.Argument(gated, withSpecs2Threads(wlxjury.build.TestForks.withoutSequential(args), testSpecsInFlight): _*)
     case other => other
   }
 }
@@ -1028,7 +1042,7 @@ Test / trimSbtHeap := {
 lazy val serialSpecs = taskKey[Set[String]]("The specs of the serial group: those that extend testkit.SerialGroup")
 Test / serialSpecs := {
   val marker = wlxjury.build.TestForks.SerialMarker
-  val analyses = Seq((Test / compile).value, (core / Test / compile).value, (services / Test / compile).value)
+  val analyses = compile.all(testDependencies).value
   val topLevel = analyses.flatMap(Tests.allDefs(_)).filter {
     case c: xsbti.api.ClassLike => c.topLevel
     case _                      => false
