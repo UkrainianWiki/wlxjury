@@ -200,38 +200,22 @@ final case class RoundList(
     */
   def shownOrder: ListOrder = if (orderChoices.contains(order)) order else ListOrder.FileOrder
 
+  /** The list's order and query, of its conditions ([[RoundQuery]], which GraphQL's lists have too): each of them is
+    * passed on here, or the list would show files that it should hide.
+    */
+  private def roundQuery: RoundQuery =
+    RoundQuery(round, asUserId, region, filter, order, details = withDetails, commentsOnly = commentsOnly,
+      commentsReport = view.comments, commentsRound = commentsRound, commentsBy = commentsBy, monument = monument,
+      author = author, pageIds = country.map(_ => countryFiles), hiddenCommentRounds = hiddenCommentRounds)
+
   /** All the jurors' votes on a yes/no round's files together: ordered by a [[BinaryOrder]]. */
-  def aggregateBinary: Boolean = asUserId == 0 && round.isBinary
+  def aggregateBinary: Boolean = roundQuery.aggregateBinary
 
   /** The list's [[BinaryOrder]]: its own, else the default. */
-  def binaryOrder: BinaryOrder = order match {
-    case ListOrder.Binary(b) => b
-    case _                   => BinaryOrder.Default
-  }
+  def binaryOrder: BinaryOrder = roundQuery.binaryOrder
 
   /** The order and ranks of a file list or CSV, by rate whatever the list's order. */
-  def rankKey: RankKey = RankKey.of(round, binaryOrder)
-
-  /** The ORDER BY of the list's query: a file list or CSV by its [[rankKey]]; a binary order
-    * only for all the jurors' votes on a yes/no round, by rate in a juror's list (a file of
-    * theirs has one vote).
-    */
-  private def orderColumns: Seq[(String, Int)] =
-    if (order == ListOrder.LatestComment && view.comments)
-      (SelectionQuery.latestComment(round.contestId, commentsRound, commentsBy, hiddenCommentRounds) -> -1) +:
-        ListOrder.FileOrder.columns
-    else if (withDetails) rankKey.columns ++ (if (round.isBinary) Seq("s.page_id" -> 1) else ListOrder.FileOrder.columns)
-    else if (aggregateBinary && order != ListOrder.FileOrder) ListOrder.Binary(binaryOrder).columns
-    // all the jurors' votes on a rated round by rate: by the average under the round's rule, as
-    // its ranks and a file list are ([[rankKey]]), then in file order; by vote time is a
-    // juror's own list's order, by rate for all the jurors' votes
-    else if (asUserId == 0 && !round.isBinary && (order == ListOrder.ByRate || order.byVoteTime))
-      rankKey.columns ++ ListOrder.FileOrder.columns
-    else order match {
-      // the latest comment first is the comments report's (a list built without it: by rate)
-      case ListOrder.Binary(_) | ListOrder.LatestComment => ListOrder.ByRate.columns
-      case o                                             => o.columns
-    }
+  def rankKey: RankKey = roundQuery.rankKey
 
   /** Whether the list's files show their votes' times ([[ua.org.wikimedia.wlx.jury.Vote.votedAt]]): one
     * juror's votes (the viewer's own, or as the organisers view them; never all the jurors' votes
@@ -254,35 +238,7 @@ final case class RoundList(
   /** Whether the list's page is a batch of continuous loading: the viewer's way, in a tile view. */
   def loadsContinuously: Boolean = continuous && view.tiled
 
-  def query: SelectionQuery =
-    SelectionQuery(
-      userId = Some(asUserId).filter(_ != 0),
-      roundId = round.id,
-      rate = filter.rate,
-      rated = filter.rated,
-      regions = region.toSet,
-      order = orderColumns,
-      grouped = asUserId == 0 && !withDetails,
-      groupWithDetails = withDetails,
-      // all the jurors' votes: the files with a vote the filter matches, counted and ordered
-      // by all their votes; a juror's: their one vote on each file
-      filesByVotes = asUserId == 0,
-      // grouped rows count their approvals and rejections: a yes/no round's tally, a rated
-      // round's rated votes (the denominator of AverageRule.Rated)
-      tally = true,
-      // a rated round's sums are of grades, a ✗ as 0, and its rated votes any vote
-      grades = !round.isBinary,
-      subRegions = round.specialNomination.contains("Віа Регіа"),
-      commentsIn = Option.when(commentsOnly)(round.contestId),
-      commentsRound = commentsRound,
-      commentsBy = commentsBy,
-      monumentId = monument,
-      author = author,
-      pageIds = country.map(_ => countryFiles),
-      // only a query with the comments filter reads comments (the order by the latest comment is
-      // the comments report's, which has it): the hidden rounds only then
-      hiddenCommentRounds = if (commentsOnly) hiddenCommentRounds else Nil
-    )
+  def query: SelectionQuery = roundQuery.query
 
   /** The list over `round_image`'s counts ([[RoundImageQuery]]), if it may be read from them:
     * all the jurors' votes with `roundImage.read` on, a filter and order the counts can tell,
