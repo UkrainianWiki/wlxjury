@@ -843,7 +843,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
         // held once the link is mailed and recorded (its token's and its log row's writes, which read the account's row
         // in share mode, come before): the unlink comes after
         val holder = new AccountRowHolder(alice.getId)
-        val users = new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
+        val users = new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+          links = new RouteAccountLinks) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override def sendPasswordLink(root: User, account: User)(implicit messages: Messages,
               linkHost: LinkHost): Either[ShareLinkService.Refusal, Boolean] = {

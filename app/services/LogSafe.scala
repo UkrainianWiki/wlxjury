@@ -1,14 +1,30 @@
 package services
 
 import java.lang.{Boolean => JBoolean}
-import java.util.{Collections, IdentityHashMap}
+import java.util.{Collections, IdentityHashMap, UUID}
 
-/** Exceptions for a log line without their messages (R220-1): a message can carry an email, a
+/** Values for a log line: text from outside, escaped ([[LogSafe.logValue]]), the reference of an error
+  * ([[LogSafe.newReference]]), and exceptions without their messages (R220-1): a message can carry an email, a
   * name or SQL values. The class and stack of the exception, of each cause and of each suppressed
   * exception are kept, which is what support needs to find the failing step. A cycle of causes
   * is cut where it closes.
   */
 object LogSafe {
+
+  /** Escape untrusted text so log fields stay single-line and key-value parseable. */
+  def logValue(value: String): String =
+    "\"" + value.flatMap {
+      case '\\'                           => "\\\\"
+      case '"'                            => "\\\""
+      case '\n'                           => "\\n"
+      case '\r'                           => "\\r"
+      case '\t'                           => "\\t"
+      case c if Character.isISOControl(c) => "?"
+      case c                              => c.toString
+    } + "\""
+
+  /** 8 hex characters that find a log line: shown with an error, and logged with it. */
+  def newReference(): String = UUID.randomUUID().toString.replace("-", "").take(8)
 
   /** At most this many exceptions are copied (causes and suppressed ones together). */
   private val MaxExceptions = 20

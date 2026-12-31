@@ -8,7 +8,6 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.CutPicker
 import testkit.FixtureRows
 import testkit.{ReadOnlyFixtureSpec, RoundFormSource}
 
@@ -201,7 +200,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         val prev = fixture.prev
         // the fixture's 20 files more, places 9 to 28
         // 8 + 10 files score at least 4: the cut 18 is on page 2, its 3rd file
-        val url = CutPicker.viewUrl(prev.getId, None, 18)
+        val url = CutPickerLinks.viewUrl(prev.getId, None, 18)
         val page2 = doc(route(app, request(GET, fixture.cut.admin, url.stripSuffix("#cut"), Nil)).get)
         val page1 = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=18"))
         val next = page1.selectFirst("#pagenav a[rel=next]").attr("href")

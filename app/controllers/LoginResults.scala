@@ -5,7 +5,7 @@ import play.api.Logger
 import play.api.i18n.{I18nSupport, Lang}
 import play.api.mvc._
 import scalikejdbc.DBSession
-import services.{AccountNotices, ShareLinkService}
+import services.ShareLinkService
 
 /** Where a sign-in leads, for the password ([[LoginController]]) and the Google and Wikimedia
   * sign-ins ([[OAuthController]]): one session model (S2/S3) for both.
@@ -73,7 +73,7 @@ trait LoginResults { this: Secured with I18nSupport =>
         // adds from other admins' search the owner hasn't dismissed in this browser: a bar on every
         // page leads to them (services.AccountNotices)
         Some(Secured.orOnFailure("account_notices_unavailable", user, "-", false)(
-          AccountNotices.pendingFor(request, user).nonEmpty) ->
+          NoticeCookies.pendingFor(request, user).nonEmpty) ->
           // with the series' reach (contest series plan §3.3): a user with only series reach has no
           // contest and lands on their series page (indexRedirect)
           (Secured.withSeries(user, contestId.map(_.toString)), login(s)))
@@ -100,7 +100,7 @@ trait LoginResults { this: Secured with I18nSupport =>
     val inContest = Secured.permitted(latest, _.hasAnyRole(Secured.ViewerRoles)).getOrElse(latest)
     val sessionData = Secured.signedInSession(user, login, keep) ++
       inContest.contestId.map(id => Secured.CurrentContestId -> id.toString) ++
-      Option.when(notices)(AccountNotices.SessionKey -> "1")
+      Option.when(notices)(NoticeCookies.SessionKey -> "1")
     // always a redirect (303), never a page in answer to the sign-in's POST: reloading such a
     // page posted the form again, and its own forms (Sign out, a contest switch) failed CSRF,
     // since this session has no token until a GET renders one. The start page (index) runs

@@ -21,14 +21,13 @@ import play.api.libs.typedmap.TypedKey
 import play.api.mvc._
 import scalikejdbc.DBSession
 import scalikejdbc.sqls
-import services.{ContestStyles, GalleryService}
+import services.{ContestStyles, GalleryService, LogSafe}
 import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URI
 import java.time.format.DateTimeFormatter
 import java.time.{ZoneOffset, ZonedDateTime}
 import java.util.Locale
-import java.util.UUID
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
 import scala.util.control.NonFatal
@@ -696,7 +695,7 @@ object Secured {
   def errorCode(messageKey: String): String = messageKey.stripPrefix("error.").replace('.', '_')
 
   /** 8 hex characters that find a page's log line. */
-  def newReference(): String = UUID.randomUUID().toString.replace("-", "").take(8)
+  def newReference(): String = LogSafe.newReference()
 
   /** The time shown with a reference, to the minute. */
   def referenceTime(): String =
@@ -781,16 +780,7 @@ object Secured {
     logValue(path.replaceAll("^/(invitation|email/confirm|oauth/choose/confirm)/[^/]+", "/$1/***"))
 
   /** Escape untrusted text so log fields stay single-line and key-value parseable. */
-  def logValue(value: String): String =
-    "\"" + value.flatMap {
-      case '\\'                           => "\\\\"
-      case '"'                            => "\\\""
-      case '\n'                           => "\\n"
-      case '\r'                           => "\\r"
-      case '\t'                           => "\\t"
-      case c if Character.isISOControl(c) => "?"
-      case c                              => c.toString
-    } + "\""
+  def logValue(value: String): String = LogSafe.logValue(value)
 
   /** A return location is accepted only as a local absolute path, never an authority or URL. The
     * raw string is judged as a browser reads a `Location` (WHATWG URL parsing), not only as Java's

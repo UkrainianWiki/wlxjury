@@ -1,10 +1,10 @@
 package services.jobs
 
-import controllers.Secured
 import db.scalikejdbc.DbErrors
 import db.scalikejdbc.{PoolTxRunner, SqlLogging}
 import play.api.{Configuration, Logging}
 import scalikejdbc.DBSession
+import services.LogSafe
 import services.jobs.FetchingJobHandler.Step
 
 import java.net.InetAddress
@@ -452,7 +452,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
             h.forget(jobId)
             None
           case NonFatal(e) =>
-            val reference = Secured.newReference()
+            val reference = LogSafe.newReference()
             logger.error(s"job_crashed ${JobScheduler.jobFields(job)} ref=$reference preparing=true", e)
             fail(jobId, JobError.crashed(reference))
             h.forget(jobId)
@@ -519,7 +519,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
               case _: StepResult.Continue => return true
               case f: StepResult.Failed   =>
                 logger.warn(
-                  s"job_failed ${JobScheduler.jobFields(job)} error=${Secured.logValue(f.error.describe)}")
+                  s"job_failed ${JobScheduler.jobFields(job)} error=${LogSafe.logValue(f.error.describe)}")
                 h.forget(jobId)
                 return false
               case _ =>
@@ -537,14 +537,14 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
         // a step's own check failed after its writes: thrown, so that the writes and the job's state roll back together;
         // the job fails with the check's key and the reference of this line, which has what it found (ids and counts)
         case failure: JobScheduler.StepCheckFailed =>
-          val reference = Secured.newReference()
+          val reference = LogSafe.newReference()
           logger.error(s"job_check_failed ${JobScheduler.jobFields(job)} ref=$reference error=${failure.error.key} " +
-            Secured.logValue(failure.detail))
+            LogSafe.logValue(failure.detail))
           fail(jobId, failure.error.copy(reference = Some(reference)))
           h.forget(jobId)
           return false
         case NonFatal(e) =>
-          val reference = Secured.newReference()
+          val reference = LogSafe.newReference()
           logger.error(s"job_crashed ${JobScheduler.jobFields(job)} ref=$reference", e)
           fail(jobId, JobError.crashed(reference))
           h.forget(jobId)
@@ -568,7 +568,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       ctx.foreach(runAfterCommit)
     } catch {
       case NonFatal(e) =>
-        logger.error(s"Job $jobId: could not record its failure (${Secured.logValue(error.describe)})", e)
+        logger.error(s"Job $jobId: could not record its failure (${LogSafe.logValue(error.describe)})", e)
     }
 
   /** Fails a running job whose lease expired after `maxAttempts` claims instead of claiming
@@ -578,7 +578,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     * without it, so the loop ends either way. A Retry starts the count again.
     */
   private[jobs] def giveUpIfExhausted(jobId: Long): Unit = {
-    val reference = Secured.newReference()
+    val reference = LogSafe.newReference()
     def record(cleanup: Boolean): Option[(Job, StepContext)] =
       PoolTxRunner.localTx { implicit s =>
         JobJdbc.lockExhausted(jobId, settings.lease.toSeconds, settings.maxAttempts).map { j =>

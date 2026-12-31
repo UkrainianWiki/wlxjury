@@ -73,7 +73,7 @@ class UserController @Inject() (cc: ControllerComponents,
     * ([[UserService.linkUrl]]).
     */
   private implicit def linkHostOf(implicit request: RequestHeader): LinkHost =
-    LinkHost.of(request)
+    LinkHosts.of(request)
 
   /** A refused role value: the editor's and the target's account ids, never the value. */
   private val rolesLogger = Logger("security.roles")
@@ -561,7 +561,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val (tokens, identities, notices, usablePassword, passwordsAllowed) = tx.read { implicit s =>
       val (hash, allowed) = ownPassword(user)
       (Option.when(user.hasRole(User.ROOT_ROLE))(ApiTokenJdbc.findByUser(user.getId)),
-        UserIdentityJdbc.findByUser(user.getId), AccountNotices.pendingFor(request, user), hash.nonEmpty, allowed)
+        UserIdentityJdbc.findByUser(user.getId), NoticeCookies.pendingFor(request, user), hash.nonEmpty, allowed)
     }
     val card = tokens.map(ApiTokensCard(_, tokenForm, newToken, nonce, notice))
     val linkNonce = ApiTokensCard.newNonce()
@@ -577,7 +577,7 @@ class UserController @Inject() (cc: ControllerComponents,
     status(views.html.editUser(user, userForm.getOrElse(editUserForm.fill(withTheme)), user.currentContest, card,
       Some(linked), passwordOff = !passwordsAllowed, confirm = confirm,
       returnTo = UserController.requestReturnTo(request), accountNotices = notices))
-      .withSession(if (notices.isEmpty) withNonces - AccountNotices.SessionKey else withNonces)
+      .withSession(if (notices.isEmpty) withNonces - NoticeCookies.SessionKey else withNonces)
   }
 
   /** The hash one's own current password is checked against, if the account has a password to use ([[User.usableHash]]),
@@ -992,7 +992,8 @@ class UserController @Inject() (cc: ControllerComponents,
       val (name, others) = wikiTakenBy.get
       refused(Some("wikiAccount"), "wiki.account.taken",
         wikiTaken = Option.when(!own)(tx.read(implicit s =>
-          WikiTakenPanel.build(user, editedUser, name, others, formUser.roles.headOption))))
+          WikiTakenPanel.build(user, editedUser, name, others, formUser.roles.headOption,
+            AccountJoinController.previewUrl))))
     } else if (!own && emailChanged && editedUser.password.nonEmpty && formUser.email.trim.isEmpty) {
       // an account with a password keeps an address to sign in with
       refused(Some("email"), "error.required")
@@ -1374,7 +1375,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val upTo = request.body.asFormUrlEncoded.flatMap(_.get("upTo")).flatMap(_.headOption).flatMap(_.toLongOption)
     val newest =
       tx.read(implicit s => AccountNotices.pending(user.getId, 0L)).headOption.map(_.changeId).getOrElse(0L)
-    AccountNotices.dismissed(Redirect(routes.UserController.editUser(user.getId)), user.getId,
+    NoticeCookies.dismissed(Redirect(routes.UserController.editUser(user.getId)), user.getId,
       upTo.fold(newest)(math.min(_, newest)), secure = themeCookies.secure)
   }
 

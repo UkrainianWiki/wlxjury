@@ -1,10 +1,10 @@
 package services.imports
 
-import controllers.Secured
 import org.scalawiki.MwBot
 import play.api.Logger
 import play.api.libs.json.{JsValue, Json}
 import play.api.{Configuration, Logging, Mode}
+import services.LogSafe
 
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -219,14 +219,14 @@ class CommonsLogin(
       } catch {
         case NonFatal(e) if !answered =>
           logger.warn(
-            s"${bot.host}: could not check the account: ${Secured.logValue(String.valueOf(e.getMessage))}; " +
+            s"${bot.host}: could not check the account: ${LogSafe.logValue(String.valueOf(e.getMessage))}; " +
               s"keeping the last answer (${status.describe}), checking again in $recheck")
           failedCheck = true
           status
         case NonFatal(e) =>
           // only the check after a successful login gets here
           logger.warn(
-            s"${bot.host}: logged in, but could not check the account: ${Secured.logValue(String.valueOf(e.getMessage))}; " +
+            s"${bot.host}: logged in, but could not check the account: ${LogSafe.logValue(String.valueOf(e.getMessage))}; " +
               s"keeping the last answer (${status.describe}), checking again in ${describe(recheck)}")
           failedCheck = true
           status
@@ -241,7 +241,7 @@ class CommonsLogin(
   /** Logs a login that didn't log in: the wiki's answer, or the exception's message. */
   private def loginFailed(c: Credentials, result: Try[String], retry: FiniteDuration): Status = {
     logger.warn(s"${bot.host}: login as ${c.user} failed: " +
-      s"${Secured.logValue(result.fold(e => s"could not log in: ${String.valueOf(e.getMessage)}", identity))}; " +
+      s"${LogSafe.logValue(result.fold(e => s"could not log in: ${String.valueOf(e.getMessage)}", identity))}; " +
       s"trying again in ${describe(retry)} at the earliest, when an import needs it")
     Status.Anonymous
   }

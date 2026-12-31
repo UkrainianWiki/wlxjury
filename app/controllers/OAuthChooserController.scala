@@ -105,7 +105,7 @@ class OAuthChooserController @Inject() (
                   case _: PasswordHasher.Busy => back.flashing(OAuthController.FlashError -> "oauth.busy")
                 }
             case "mail" if user.emailVerified =>
-              implicit val linkHost: LinkHost = LinkHost.of(request)
+              implicit val linkHost: LinkHost = LinkHosts.of(request)
               val name = c.profile.username.getOrElse("")
               val sent =
                 userService.sendChooseLink(user, name, token => routes.OAuthChooserController.confirmPage(token).url)

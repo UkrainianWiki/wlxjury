@@ -30,6 +30,7 @@ import play.api.{Configuration, Environment, Mode}
 import play.filters.csp.CSPConfig
 import play.filters.hosts.AllowedHostsFilter
 import security.ProductionFilters
+import services.AllowedHostNames
 
 import java.io.File
 import java.net.URLClassLoader
@@ -310,29 +311,29 @@ class ProductionConfigSpec extends Specification {
     }
 
     "split the names by commas and spaces" in {
-      AllowedHosts.parse(" jury.example.org,jury.example.net  .wle.example\tjury.example.org:8443 ") must_==
+      AllowedHostNames.parse(" jury.example.org,jury.example.net  .wle.example\tjury.example.org:8443 ") must_==
         Seq("jury.example.org", "jury.example.net", ".wle.example", "jury.example.org:8443")
     }
 
     "refuse what isn't a host name, the match-all \".\" included" in {
       forall(Seq(".", "*", "jury.example.org/", "https://jury.example.org", "a..b", "-a.example", "a.example:x")) {
         bad =>
-          AllowedHosts.parse("jury.example.org," + bad) must throwA[IllegalArgumentException]
+          AllowedHostNames.parse("jury.example.org," + bad) must throwA[IllegalArgumentException]
       }
     }
 
     "refuse a suffix of one label, which would allow a whole top-level domain" in {
-      AllowedHosts.parse(".wle.example") must_== Seq(".wle.example")
+      AllowedHostNames.parse(".wle.example") must_== Seq(".wle.example")
       forall(Seq(".org", ".ua", ".localhost")) { bad =>
-        AllowedHosts.parse("jury.example.org," + bad) must throwA[IllegalArgumentException](
+        AllowedHostNames.parse("jury.example.org," + bad) must throwA[IllegalArgumentException](
           message = "suffix of one label")
       }
     }
 
     "refuse a default port, which browsers leave out of Host, so the name would never match" in {
-      AllowedHosts.parse("jury.example.org:8443") must_== Seq("jury.example.org:8443")
+      AllowedHostNames.parse("jury.example.org:8443") must_== Seq("jury.example.org:8443")
       forall(Seq("jury.example.org:443", "jury.example.org:80", ".example.org:443")) { bad =>
-        AllowedHosts.parse(bad) must throwA[IllegalArgumentException](message = "default port")
+        AllowedHostNames.parse(bad) must throwA[IllegalArgumentException](message = "default port")
       }
     }
   }

@@ -1,7 +1,6 @@
 package services
 
 import controllers.Greeting
-import controllers.routes
 import db.scalikejdbc.AccountJoinJdbc
 import db.scalikejdbc.{
   AccountChangeJdbc,
@@ -13,10 +12,8 @@ import db.scalikejdbc.{
   UserContestJdbc,
   UserIdentityJdbc
 }
-import modules.AllowedHosts
 import play.api.data.validation.{Constraints, Valid}
 import play.api.i18n.Messages
-import play.api.mvc.RequestHeader
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
 import services.oauth.OAuthSettings
@@ -30,10 +27,11 @@ import scala.concurrent.{ExecutionContext, Future, blocking}
 import scala.util.Try
 import scala.util.control.NonFatal
 
-class UserService @Inject() (val sendMail: SMTPOrWikiMail,
+class UserService @Inject() (val sendMail: SendMail,
     configuration: Configuration,
     passwords: PasswordUse,
-    tx: TxRunner) {
+    tx: TxRunner,
+    links: AccountLinks) {
 
   import UserService._
 
@@ -280,7 +278,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       val subject = messages("account.added.notice.subject", contest.name)
       val body = messages("account.added.notice.body", contest.fullName, messages("role." + role),
         messages(outcomeKey), AccountNotices.byText(creator.fullname),
-        linkUrl(routes.LoginController.index.url))
+        linkUrl(links.signIn))
       try {
         sendMail.sendMail(systemSender, account, subject, body)
         SearchNotice.Sent
@@ -590,7 +588,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     AccountTokenService.logCreated(tokenId, account.getId, AccountTokenJdbc.Invitation, contestId, role, creator.id,
       unsent = !mail)
     val sent = wording.exists { wording =>
-      val link = linkUrl(routes.LoginController.invitation(token).url)
+      val link = linkUrl(links.invitation(token))
       val (subject, body) = invitationText(creator, account, contestOpt, link, wording)
       mailLink(from.getOrElse(creator), account, subject, body, AccountTokenJdbc.Invitation, tokenId)
     }
@@ -669,7 +667,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       Left(ShareLinkService.PasswordsOff)
     } { case (tokenId, token) =>
       AccountTokenService.logCreated(tokenId, account.getId, AccountTokenJdbc.PasswordReset, None, None, root.id)
-      val link = linkUrl(routes.LoginController.invitation(token).url)
+      val link = linkUrl(links.invitation(token))
       val days = AccountTokenService.PasswordResetValidSeconds / 86400
       val sent = mailLink(root, account, messages("password.link.subject"), messages("password.link.body", link, days),
         AccountTokenJdbc.PasswordReset, tokenId)
@@ -740,7 +738,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       case Some(None)                          => accountLogger.info(s"$requested throttled=true")
       case Some(Some((tokenId, token, taken))) =>
         AccountTokenService.logCreated(tokenId, owner.getId, AccountTokenJdbc.EmailChange, None, None, owner.id)
-        val link = linkUrl(routes.LoginController.emailConfirmPage(token).url)
+        val link = linkUrl(links.emailConfirm(token))
         val hours = AccountTokenService.EmailChangeValidSeconds / 3600
         val subject = messages("email.change.subject")
         // what it is about (the maintainer, 2026-11-12): the account, the site, asked from its profile
@@ -893,7 +891,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     * mail has it: a shared link's ([[ShareLinkService]]), shown once to its creator.
     */
   def invitationUrl(token: String)(implicit linkHost: LinkHost): String =
-    linkUrl(routes.LoginController.invitation(token).url)
+    linkUrl(links.invitation(token))
 
   /** The link's full URL (user decision): on the host the request came to, so that a juror of
     * jury.wlm.org.ua gets a link there, but only if that host is one of the configured
@@ -904,8 +902,8 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   private[services] def linkUrl(path: String)(implicit linkHost: LinkHost): String = {
     val configured = configuration.get[String]("wlxjury.host").stripSuffix("/")
     val scheme = Try(new URI(configured).getScheme).toOption.flatMap(Option(_)).getOrElse("https")
-    val named = configuration.getOptional[String](AllowedHosts.Key)
-      .flatMap(v => Try(AllowedHosts.parse(v)).toOption).getOrElse(Nil)
+    val named = configuration.getOptional[String](AllowedHostNames.Key)
+      .flatMap(v => Try(AllowedHostNames.parse(v)).toOption).getOrElse(Nil)
       .filter(h => !h.startsWith(".") && !h.contains(":")).map(_.toLowerCase(Locale.ROOT))
     linkHost.host.map(_.toLowerCase(Locale.ROOT)).filter(named.contains)
       .fold(configured)(host => s"$scheme://$host") + path
@@ -984,7 +982,6 @@ final case class LinkHost(host: Option[String])
 
 object LinkHost {
   val None: LinkHost = LinkHost(_root_.scala.None)
-  def of(request: RequestHeader): LinkHost = LinkHost(Some(request.host))
 }
 
 object UserService {

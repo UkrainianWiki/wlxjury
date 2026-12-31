@@ -645,7 +645,7 @@ class RoundController @Inject() (
   /** The picker with each cut's link to `prev`'s rating view ([[cutLinkable]], its data read). */
   private def withCutLinks(picker: CutPicker, prev: Round, batch: Option[Int]): CutPicker =
     picker.copy(links =
-      picker.options.map(n => n -> CutPicker.viewUrl(prev.getId, picker.ranking.order, n, batch)).toMap)
+      picker.options.map(n => n -> CutPickerLinks.viewUrl(prev.getId, picker.ranking.order, n, batch)).toMap)
 
   /** The picker with its cuts' links where the viewer may follow them ([[cutLinkable]]), the rule and their data
     * read in a read of its own (a refused save's form, after its ranking).

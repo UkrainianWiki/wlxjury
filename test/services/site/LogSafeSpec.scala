@@ -19,6 +19,13 @@ class LogSafeSpec extends Specification {
     out.toString
   }
 
+  "a value from outside in a log line" should {
+    "stay on one line and inside its quotes" in {
+      (LogSafe.logValue("a\"b\\c\nd\re\tf\u0007") === "\"a\\\"b\\\\c\\nd\\re\\tf?\"") and
+        (LogSafe.newReference() must beMatching("[0-9a-f]{8}"))
+    }
+  }
+
   "an exception without its messages" should {
     "keep the classes and stacks of the exception and its causes, not a message in the chain" in {
       val root = new IOException("connection to secret@example.com reset")

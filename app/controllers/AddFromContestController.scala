@@ -26,7 +26,7 @@ class AddFromContestController @Inject() (cc: ControllerComponents, userService:
     with I18nSupport {
 
   private implicit def linkHostOf(implicit request: RequestHeader): LinkHost =
-    LinkHost.of(request)
+    LinkHosts.of(request)
 
   /** The page: the contests to pick from and, with `from`, its members (only those of `role`, one
     * of [[AddFromContest.RoleFilters]], if given).

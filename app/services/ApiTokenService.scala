@@ -81,7 +81,7 @@ object ApiTokenService extends Logging {
       // after it
       PoolTxRunner.read { implicit s =>
         ApiTokenJdbc.findByHash(hash(token)) match {
-          case None => refused(info = true, "unknown", s"prefix=${Secured.logValue(displayPrefix(token))}")
+          case None => refused(info = true, "unknown", s"prefix=${LogSafe.logValue(displayPrefix(token))}")
           case Some(found) if found.revoked => refused(info = false, "revoked", s"tokenId=${found.id}")
           case Some(found) if found.expired => refused(info = false, "expired", s"tokenId=${found.id}")
           // a scope this binary doesn't know (a newer release's, after a backout): never taken as full

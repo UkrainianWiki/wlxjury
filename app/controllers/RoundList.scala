@@ -597,7 +597,7 @@ final case class RoundList(
   def ranks(files: Seq[ImageWithRating])(implicit session: DBSession): Seq[String] = ranks(files, rankCounts())
 
   /** The cut a rating view shows between its files `n` and n + 1 (`?cut=n`, from the round form's cut
-    * control, services.CutPicker.viewUrl), named as the control names it ("top 88 · score ≥ 8.0"), from
+    * control, CutPickerLinks.viewUrl), named as the control names it ("top 88 · score ≥ 8.0"), from
     * the list's rank `counts` ([[rankCounts]]): only in all the jurors' votes on the round's files, with
     * no filter, by rate (a yes/no round's by its [[BinaryOrder]]), and only between two different scores
     * (a rated round's average under its rule, or its sum; a yes/no round's level), where the control
@@ -1218,7 +1218,7 @@ object RoundList {
   val CommentsPageSize = 20
 
   /** A list's files to a page, by its view ([[RoundList.pageSize]]); the round form's cut link computes
-    * the rating view's page with it (services.CutPicker.viewUrl).
+    * the rating view's page with it (CutPickerLinks.viewUrl).
     */
   def pageSizeOf(view: GalleryView): Int =
     if (view == GalleryView.FileList) FileListPageSize

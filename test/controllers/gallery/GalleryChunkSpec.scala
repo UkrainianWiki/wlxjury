@@ -9,7 +9,6 @@ import play.api.Application
 import play.api.mvc.{AnyContentAsEmpty, Cookie, Result}
 import play.api.test.FakeRequest
 import scalikejdbc._
-import services.CutPicker
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, TestData, Unique}
 import views.TileChunk
@@ -590,9 +589,9 @@ class GalleryChunkSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     }
 
     "size the round form's cut link's page by the viewer's batch, and carry it" in {
-      (CutPicker.viewUrl(7, None, 25, Some(10)) ===
+      (CutPickerLinks.viewUrl(7, None, 25, Some(10)) ===
         "/byrate/round/7/user/0/page/3?sort=rate&n=10&cut=25#cut") and
-        (CutPicker.viewUrl(7, None, 25) === "/byrate/round/7/user/0/page/2?sort=rate&cut=25#cut")
+        (CutPickerLinks.viewUrl(7, None, 25) === "/byrate/round/7/user/0/page/2?sort=rate&cut=25#cut")
     }
   }
 }
