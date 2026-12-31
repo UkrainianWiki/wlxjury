@@ -174,7 +174,7 @@ Its libraries: `play`, `scalikejdbc`, `scalikejdbc-orm`, `flyway-core`, `scalawi
 
 - [ ] **Step 1:** Write the spec. sbt: `testOnly security.CoreModuleSpec`: the third rule fails, `PATHS` still says `app/db/scalikejdbc/`. Plant `import play.api.mvc.Request` in a file of `core/app` and see the first fail; remove it.
 - [ ] **Step 2:** `PATHS`: `app/db/` → `core/app/db/` and `app/ua/org/wikimedia/wlx/jury/` → `core/app/ua/org/wikimedia/wlx/jury/`. The spec passes.
-- [ ] **Step 3:** Coverage: `coverageReport coverageAggregate` instead of `coverageReport`, so that `core`'s statements stay in the total; the summary's file is the aggregate's. The PR's coverage comment must show about the same number of statements as `master`'s: a drop of a fifth means that `core` is missing.
+- [ ] **Step 3:** Coverage: `coverageReport coverageAggregate` instead of `coverageReport`, so that `core`'s statements stay in the total; the summary's file is the aggregate's. The coverage run's summary must show about the same number of statements as `master`'s (the PR's comment has percentages only): a drop of a fifth means that `core` is missing.
 - [ ] **Step 4:** The documents. `python3 scripts/docs-links.py` passes.
 - [ ] **Step 5:** The full suite with `fmtCheck`. The browser specs `sign-in pages theme guards`, Chromium and Firefox. `sbt dist`: the ZIP has `lib/org.intracer.wlxjury-core-….jar` and `conf/db/migration/default/`.
 - [ ] **Step 6:** Commit "Module core: its boundary checked, CI and the docs". Push, open the PR.
