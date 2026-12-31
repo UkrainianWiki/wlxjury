@@ -17,6 +17,7 @@ import java.io.File
 import java.net.{ServerSocket, Socket, URI}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
+import java.util.Locale
 import scala.concurrent.duration.Duration
 import scala.concurrent.{Await, Future}
 import scala.io.Source
@@ -122,7 +123,8 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
     }
 
     "have no route that goes without the policy or the CSRF check (nocsp, nocsrf)" in {
-      SourceScan.routesLines.filter(_.trim.startsWith("+")).filter(l =>
+      // Play matches a modifier in any case
+      SourceScan.routesLines.map(_.trim.toLowerCase(Locale.ROOT)).filter(_.startsWith("+")).filter(l =>
         l.contains("nocsp") || l.contains("nocsrf")) must beEmpty
     }
   }

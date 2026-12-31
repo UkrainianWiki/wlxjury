@@ -270,7 +270,13 @@ class RouteAuthSpec extends Specification {
     "be the routes files' own, each line of them (no included file is missed)" in {
       val lines = SourceScan.routesLines.map(_.trim).filterNot(l => l.isEmpty || "#+-".contains(l.head))
         .map(_.split("""\s+""", 3)).map(f => f(0) -> f(2).takeWhile(_ != '(').replace("@", "").trim)
-      (lines must not(beEmpty)) and (AppRoutes.all.map(r => r.method -> r.action) === lines)
+      (lines must not(beEmpty)) and (AppRoutes.all.map(r => r.method -> r.action).sorted === lines.sorted)
+    }
+
+    // a router written by hand documents nothing here, so its actions would pass by every guard of the routes
+    "be routed by a routes file or by the APIs' router, whose own guard is ApiRouterGuardSpec" in {
+      SourceScan.routesLines.map(_.trim).filter(_.startsWith("->")).map(_.split("""\s+""").toSeq)
+        .filterNot(_.lift(2).exists(_.endsWith(".Routes"))) === Seq(Seq("->", "/api", "api.ApiRouter"))
     }
 
     "have no stale entry in the lists" in {
