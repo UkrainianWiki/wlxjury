@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683); P2 is built, in review (#688, §7).
+P1 (#672, #683) and P2 (#688). M1 has a [plan](2026-12-31-core-module-plan.md), not yet approved.
 
 ## 1. Why, and what is decided
 
@@ -235,7 +235,7 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 | Step | What | Done when |
 |---|---|---|
 | M0 `source-roots` ([plan](2026-12-30-source-roots-plan.md)) | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files, and what reads `conf/routes`, are gone through; a planted violation in `flow` is found by each guard that applies to it |
-| M1 `core` | Cut the 19 references of `db` and the domain; move both and the migrations | `core/compile` passes without Play's server on its classpath |
+| M1 `core` ([plan](2026-12-31-core-module-plan.md), proposed) | Cut the 19 references of `db` and the domain; move both and the migrations | `core/compile` passes without Play's server on its classpath |
 | M2 `services` | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
 | M3 `web-auth` | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec`, `SeriesReachGuardSpec` and the negative tests pass unchanged |
 | M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
@@ -269,7 +269,7 @@ belongs in the account change log, so a link accepted with a provider has an ent
 longer means "nobody's account": the rules that took it so now ask `User.unclaimed`, or `User.rootUnproven` for
 root, and P2, which makes such accounts common, has to check every new rule for it.
 
-P2's state: built (`feature/password-switches`, V133), with what P1 left on the own profile: a holder without a usable
+P2's state: merged (#688, V133), with what P1 left on the own profile: a holder without a usable
 password confirms with a linked Google or Wikimedia account in place of the current password, and unlinking the last way in is
 warned of. "Is being invited to" (§5) means a live invitation that would give a role. Both switches are on: when a
 contest or the installation is switched off is decided from the counts, once a provider is configured and tried.
