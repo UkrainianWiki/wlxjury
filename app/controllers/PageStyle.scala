@@ -64,7 +64,7 @@ object PageStyle {
     */
   def contestSet(request: RequestHeader): Option[Style] = request.attrs.get(Page).flatMap(_.contestSet)
 
-  /** A page's set ([[PageStyle]]), on the request: put there by `Secured`'s page builders, or by
+  /** A page's set ([[PageStyle]]), on the request: put there by `SecuredController`'s builders, or by
     * code before them that fixes it.
     */
   val Page: TypedKey[PageStyle] = TypedKey("wlxPageStyle")

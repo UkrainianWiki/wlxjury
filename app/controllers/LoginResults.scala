@@ -10,7 +10,7 @@ import services.LoginNames
 /** Where a sign-in leads, for the password ([[LoginController]]) and the Google and Wikimedia
   * sign-ins ([[OAuthController]]): one session model (S2/S3) for both.
   */
-trait LoginResults { this: Secured with I18nSupport =>
+trait LoginResults { this: SecuredController with I18nSupport =>
 
   def themeCookies: ThemeCookies
 

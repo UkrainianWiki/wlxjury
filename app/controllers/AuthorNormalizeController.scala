@@ -17,7 +17,7 @@ class AuthorNormalizeController @Inject() (
     cc: ControllerComponents,
     jobs: JobScheduler,
     blocking: BlockingExecutionContext
-) extends Secured(cc) {
+) extends SecuredController(cc) {
 
   def start(): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>

@@ -29,7 +29,7 @@ class AuthorsController @Inject() (
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
     tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   def list(contestId: Long, round: Option[Long], sort: Option[String]): EssentialAction =

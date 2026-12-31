@@ -1,7 +1,7 @@
 package security
 package data
 
-import controllers.Secured
+import controllers.SecuredController
 import org.specs2.mutable.Specification
 import services.UserService
 import testkit.AppClasses
@@ -32,8 +32,8 @@ class ServicesModuleSpec extends Specification {
     }
 
     "be refused them: the root's classes use them (the scan is not vacuous)" in {
-      val root = namingWeb(classOf[Secured])
-      (root.get("controllers/Secured.class") must beSome[Set[String]].which(_.contains("play/api/mvc/"))) and
+      val root = namingWeb(classOf[SecuredController])
+      (root.get("controllers/SecuredController.class") must beSome[Set[String]].which(_.contains("play/api/mvc/"))) and
         (root.values.flatten.toSet must contain(allOf("play/api/routing/", "play/api/http/", "play/api/inject/",
           "play/core/", "play/filters/", "play/twirl/", "sttp/tapir/", "sangria/", "com/google/inject/")))
     }

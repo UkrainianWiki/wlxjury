@@ -118,7 +118,7 @@ renders `data-wlx-style="spring"` or `"autumn"` on `<html>` beside `data-bs-them
 always knows the set, so no script sets it and no frame shows another. A signed-in page's set is the user's choice
 (`users.style`, V126, POST `/style` with `contest` for "As the contest"), else the default of the contest the page runs
 in (`services.ContestStyles`: the series' type, else the campaign's, else the name's; WLE Spring, WLM Autumn, any other
-Codex), else Codex without a contest: `Secured`'s page builders put it on the request (`PageStyle.Page`) before the action,
+Codex), else Codex without a contest: `SecuredController`'s builders put it on the request (`PageStyle.Page`) before the action,
 an action's own switch moves it, and the layout reads `PageStyle.forPage`. Such a page GET writes the HttpOnly `style`
 cookie of what it showed when that changed (`modules.StyleCookieFilter`); a signed-out page shows that cookie's set,
 an invitation its contest's. The browser fixture fixes a set on any page with its own cookie (`wlx-fixture-style`,
@@ -357,7 +357,7 @@ help line's words and its `data-tab` (`RoundFrameSpec`, `round-frame.spec.js`). 
 without the bar of rounds (no round yet), and so does a page of a tab (a preview). The header inside it is `round/menu`
 (`views.html.round.menu`), from one value, `controllers.RoundHeader`, that the controller builds once
 (`RoundHeader.load`, or `RoundHeader.of` with the phase and facts the page read already; the new-round form
-`RoundHeader.forNewRound`), for the user its `Secured` builder passes. The header is the page's one `h1` (the round, `views.RoundLabel`), then the round's state and its buttons on
+`RoundHeader.forNewRound`), for the user its `SecuredController` builder passes. The header is the page's one `h1` (the round, `views.RoundLabel`), then the round's state and its buttons on
 one line: Start or Stop, in words, only for a round given out or held (`RoundHeader.StartStopPhases`), and every
 button (Start or Stop, root's release and abandon) as `flow.RoundActions` answers, each posting the page as its
 origin so that it lands back there (on Matching files also its tab, `tab`, and on its List lines tab the version its address named, `version`, none on the unversioned tab, which means the round's current list before and after the button, a preview's proposed list included: `RoundOrigin.landing`). On Matching files `from` rides only on the List lines tab's own links while a preview's proposed list is shown with its "Back to Preview of a file change" (which keeps the preview's origin, except after a header button: the landing carries no `from`), that is to a viewer who may open the preview. The page's title is a `views.PageTitle` (`RoundHeader.title`): the navbar names
@@ -734,7 +734,7 @@ doesn't check that the focus is visible (U11's fix has its own test in `voting.s
   POST answering with the refreshed cookie. The checks fail with a clear message if any response
   from the load to Back sets the session cookie, and list the cookies the responses set when the
   page wasn't restored. A fix would reload on `pageshow`
-  with `persisted` (`Secured.noStore`'s comment weighs that against a flash of the old votes), or
+  with `persisted` (`SecuredController.noStore`'s comment weighs that against a flash of the old votes), or
   change a cookie on a vote: that trace shows that Chromium 156 keeps a `no-store` page out of the
   cache once the vote's own response changed an HttpOnly cookie, so the second would work if that cookie is HttpOnly
   (untested as a fix).

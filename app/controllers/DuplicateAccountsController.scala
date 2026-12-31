@@ -17,7 +17,7 @@ import javax.inject.Inject
   */
 class DuplicateAccountsController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext,
     tx: TxRunner)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   /** The contest's report: the groups with an account in it (a member, or worked in it). */

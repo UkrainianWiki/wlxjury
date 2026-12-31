@@ -21,7 +21,7 @@ import javax.inject.Inject
   */
 class SignInSwitchController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext,
     oauthSettings: OAuthSettings, passwords: PasswordUse, tx: TxRunner)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   private val accountLogger = Logger("security.account")

@@ -27,7 +27,7 @@ class MonumentController @Inject() (
     blocking: BlockingExecutionContext,
     galleryService: GalleryService,
     tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   /** Find a monument by its id: the monument's page, or the form again saying there is none. */

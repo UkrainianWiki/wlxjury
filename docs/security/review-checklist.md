@@ -8,7 +8,7 @@ same commit as the fix.
 
 ## Routes, auth and sessions
 
-- [ ] Every new action uses a `Secured` builder with a scoped permission, or is added to
+- [ ] Every new action uses a `SecuredController` builder with a scoped permission, or is added to
   `RouteAuthSpec.Public` with a reason; no new public route without one (§9).
 - [ ] A resource is checked in its own contest (`Secured.inContest`), never by switching the
   session on a POST or poll; request ids never `.get` (§9).

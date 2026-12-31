@@ -15,7 +15,7 @@ import javax.inject.Inject
   * admins of the job's contest only (a job without a contest: root).
   */
 class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blocking: BlockingExecutionContext,
-    tx: TxRunner) extends Secured(cc) {
+    tx: TxRunner) extends SecuredController(cc) {
 
   /** The job's status as JSON, polled by public/javascripts/job-status.js: a few primary
     * key lookups, so on Play's default dispatcher, not queued behind slow gallery pages on

@@ -35,7 +35,7 @@ class GalleryController @Inject() (
     tx: TxRunner,
     cache: LocalImageCacheService,
     config: Configuration = Configuration.empty
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   /** Whether the session cookie is Secure (production.conf): the sort cookies follow it. */

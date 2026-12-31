@@ -11,9 +11,10 @@ import javax.inject.Inject
   * contest's admins and root changed in other people's accounts in it. Only for the contest's
   * admins and root: it holds email addresses. Organizers, jurors and admins of other contests are
   * denied (403, logged on `security.authz`), the session's contest never switched by it but for
-  * a page GET as every page ([[Secured.withAuth]]).
+  * a page GET as every page ([[SecuredController.withAuth]]).
   */
-class AccountChangeController @Inject() (cc: ControllerComponents, tx: TxRunner) extends Secured(cc) with I18nSupport {
+class AccountChangeController @Inject() (cc: ControllerComponents, tx: TxRunner) extends SecuredController(cc)
+    with I18nSupport {
 
   /** A page of the contest's entries, the newest first ([[AccountChangeLog.PageSize]] a page; a
     * page past the last shows the last). A contest that doesn't exist (for root) is not found.

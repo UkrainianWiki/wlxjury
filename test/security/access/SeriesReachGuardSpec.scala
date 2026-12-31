@@ -127,8 +127,9 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that takes account reach (CA17: a real Admin row, or a contest the grant reaches). */
   private val AccountReach: Map[String, (Int, String)] = Map(
-    "app/controllers/Secured.scala" -> (5,
-      "the permission's definition; realAdminOf's definition (two lines); realAdminIn's, the same rule in the caller's read"),
+    "app/controllers/SecuredController.scala" -> (2, "the permission's definition (two lines)"),
+    "app/controllers/Secured.scala" -> (3,
+      "realAdminOf's definition (two lines); realAdminIn's, the same rule in the caller's read"),
     // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
     "app/controllers/JobController.scala" -> (2,
       "a job's poll, Cancel and Retry (JobController.mayManage, which the " +

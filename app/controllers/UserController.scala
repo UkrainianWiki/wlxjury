@@ -66,7 +66,7 @@ class UserController @Inject() (cc: ControllerComponents,
     commonsLinks: CommonsLinks = CommonsLinks.default,
     passwords: PasswordUse,
     tx: TxRunner)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   /** Links mailed while serving a request point at its host, if it is a configured one
@@ -437,7 +437,7 @@ class UserController @Inject() (cc: ControllerComponents,
     * @param userId userId of the user to edit
     * @param contestId the contest whose role the form shows (root: if the account is in it, else its latest);
     *   none, the session's. An admin opens it as an admin of that contest, which becomes the session's
-    *   ([[Secured.withAuth]]), never with another contest's role shown instead; one's own page opens in it too,
+    *   ([[SecuredController.withAuth]]), never with another contest's role shown instead; one's own page opens in it too,
     *   else (not in that contest) in the session's
     * @return edit user form view
     */

@@ -22,7 +22,7 @@ import javax.inject.Inject
   */
 class AddFromContestController @Inject() (cc: ControllerComponents, userService: UserService,
     blocking: BlockingExecutionContext, oauthSettings: OAuthSettings, tx: TxRunner)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   private implicit def linkHostOf(implicit request: RequestHeader): LinkHost =

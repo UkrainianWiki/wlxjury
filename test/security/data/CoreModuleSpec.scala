@@ -1,7 +1,7 @@
 package security
 package data
 
-import controllers.Secured
+import controllers.SecuredController
 import db.scalikejdbc.User
 import org.specs2.mutable.Specification
 import services.UserService
@@ -49,7 +49,7 @@ class CoreModuleSpec extends Specification {
     }
 
     "be refused them: the modules above use them (the scan is not vacuous)" in {
-      val above = (naming(classOf[UserService]) ++ naming(classOf[Secured])).values.flatten.toSet
+      val above = (naming(classOf[UserService]) ++ naming(classOf[SecuredController])).values.flatten.toSet
       above must contain(allOf("play/api/mvc/", "play/twirl/", "org/apache/pekko/", "at/favre/",
         "org/scalawiki/MwBot"))
     }

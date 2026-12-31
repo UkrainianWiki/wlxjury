@@ -22,7 +22,7 @@ import javax.inject.Inject
   * as before: the sign-in page, 403), and nothing is added.
   */
 class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: CriteriaSwitch, tx: TxRunner)
-    extends Secured(cc) with I18nSupport with Logging {
+    extends SecuredController(cc) with I18nSupport with Logging {
 
   import CriteriaController.addForm
 

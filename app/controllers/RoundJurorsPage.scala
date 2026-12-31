@@ -344,7 +344,7 @@ object RoundJurorsPage {
   def offered(sessionUser: User, round: Round, action: String)(implicit session: DBSession): Boolean =
     availability(sessionUser, round, action) == Availability.Offered
 
-  /** The page of `round` for `sessionUser`, the user as the action's [[Secured]] builder passes them: None for a
+  /** The page of `round` for `sessionUser`, the user as the action's [[SecuredController]] builder passes them: None for a
     * round not given out (the page shows its setup step or its state) or for anyone but the round's admins and root.
     * `choice`: the section to preview, where `flow.RoundActions` offers its change (a reassign only of a juror of the
     * round: of anyone else the page has no reassign); `notice`: a refused confirm's reason, at its section.

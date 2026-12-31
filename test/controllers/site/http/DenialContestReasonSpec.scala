@@ -208,7 +208,7 @@ class DenialContestReasonSpec extends ScopedAppDbSpec {
         val round = f.round
         val root = Secured.inCurrentContest(
           TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("hash"))), None)
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(root, FakeRequest(GET, gallery(round)),
           Secured.Denial.round(round, User.VoterRoles))
         val html = contentAsString(Future.successful(result))
@@ -226,7 +226,7 @@ class DenialContestReasonSpec extends ScopedAppDbSpec {
         val f = fixture()
         val round = f.round
         val user = Secured.inCurrentContest(memberOf(Unique.email("ann"), f.own.getId -> User.NO_ROLE), None)
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
           Secured.Denial.round(round, Secured.ViewerRoles))
         val html = contentAsString(Future.successful(result))
@@ -246,7 +246,7 @@ class DenialContestReasonSpec extends ScopedAppDbSpec {
         val round = f.round
         val user = Secured.inCurrentContest(memberOf(Unique.email("ann"), f.own.getId -> "admin"), None)
         var loads = 0
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {
           override protected def deniedContests(ids: Seq[Long]) = {
             loads += 1
             throw new IllegalStateException("database down")
@@ -277,7 +277,7 @@ class DenialContestReasonSpec extends ScopedAppDbSpec {
         val f = fixture()
         val round = f.round
         val user = Secured.inCurrentContest(memberOf(Unique.email("ann"), f.own.getId -> "admin"), None)
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {
           override protected def suggestedAccess(user: User)(implicit request: RequestHeader) =
             throw new IllegalStateException("database down")
         }
@@ -308,7 +308,7 @@ class DenialContestReasonSpec extends ScopedAppDbSpec {
         val round = f.round
         val user = Secured.inCurrentContest(memberOf(Unique.email("ann"), f.own.getId -> "admin"), None)
         var loads = 0
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {
           override protected def deniedContests(ids: Seq[Long]) = { loads += 1; Nil }
         }
 

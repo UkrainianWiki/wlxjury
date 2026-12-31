@@ -58,4 +58,8 @@ object LogSafe {
     case Seq() => ""
     case cs    => " causes=" + cs.mkString(",")
   }
+
+  /** A field name, a message key or an error code as logged: letters, digits and `._-[]` only, at most 100. */
+  def identifier(value: String): String =
+    value.take(100).map(c => if (c.isLetterOrDigit && c < 128 || "._-[]".indexOf(c.toInt) >= 0) c else '?')
 }

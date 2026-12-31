@@ -34,7 +34,7 @@ class ImageController @Inject() (
     tx: TxRunner,
     thumbSwitch: ThumbSwitchService
 )(implicit ec: ExecutionContext)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   /** The time both requests of a source name's check may take together (DG11). */

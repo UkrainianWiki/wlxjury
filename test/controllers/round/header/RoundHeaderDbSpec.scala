@@ -192,7 +192,7 @@ private[header] object RoundHeaderFixture extends TestDb with RoundPhaseFixtures
 
   def stored(r: Round): Round = roundDao.findById(r.getId).get
 
-  /** The user as a round page's `Secured` builder passes them: the session's in `contestId`, with the derived role of
+  /** The user as a round page's `SecuredController` builder passes them: the session's in `contestId`, with the derived role of
     * a series grant (each tab's page opts in to it, `derived = true`).
     */
   def builderUser(u: User, contestId: Long): User = Secured.withDerivedRoles(sessionOf(u, contestId))

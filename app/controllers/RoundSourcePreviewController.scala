@@ -63,7 +63,7 @@ class RoundSourcePreviewController @Inject() (
     formFiles: FormFileParser,
     rounds: RoundController,
     tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport
     with Logging {
 

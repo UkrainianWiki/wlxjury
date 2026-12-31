@@ -12,7 +12,7 @@ import javax.inject.Inject
   */
 class ScreenProfileController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext,
     profiles: ScreenProfiles)
-    extends Secured(cc) {
+    extends SecuredController(cc) {
 
   /** Stores the signed-in account's profile, its own row only (no account is named in the request), from the form
     * fields `density` (1, 2 or 3) and `width` (phone, laptop or large): 204. Any signed-in user, root or without a
