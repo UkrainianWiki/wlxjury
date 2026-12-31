@@ -22,6 +22,11 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
     ("""(?:Paths\.get|Path\.of|getPath|new File|fromFile)\(\s*s?"(?:\./)?(?:[\w-]+(?:/|"\s*,\s*"))?""" +
       """(?:app["/]|test(?:/(?!resources\b)|"(?!\s*,\s*"resources")))""").r
 
+  /** A read of a routes file past [[SourceScan.routes]]. */
+  private val OwnRoutes =
+    ("""(?:Paths\.get|Path\.of|getPath|new File|fromFile)\(\s*s?"(?:\./)?(?:[\w-]+(?:/|"\s*,\s*"))?""" +
+      """conf(?:/|"\s*,\s*")(?:[\w$.]+\.)?routes\"""").r
+
   /** Folders under a new temporary one, each with its files (their paths in it), as roots. */
   private def rootsWith(folders: (String, Seq[String])*): Seq[String] = {
     val base = Files.createTempDirectory("source-scan")
@@ -132,6 +137,44 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
     }
   }
 
+  "the routes files" should {
+
+    /** A repository with these files, and [[SourceScan.routesIn]] of it, with the confs of the root and two modules. */
+    def routesWith(files: (String, String)*): Seq[Source] = {
+      val base = Files.createTempDirectory("routes")
+      files.foreach { case (path, text) =>
+        val file = base.resolve(path)
+        Files.createDirectories(file.getParent)
+        Files.write(file, text.getBytes(UTF_8))
+      }
+      routesIn(base, Seq("conf", "web/conf", "api/conf"))
+    }
+
+    "be conf/routes and the files it includes, in any module, each as deep as it goes" in {
+      val files = routesWith("conf/routes" -> "# all\n->  /api  api.ApiRouter\n->  /  web.Routes\n",
+        "web/conf/web.routes" -> "GET  /a  controllers.A.a\n->  /my  my.pages.Routes\n",
+        "conf/my.pages.routes" -> "GET  /b  controllers.B.b\n", "conf/other.routes" -> "GET  /c  controllers.C.c\n")
+      (files.map(_.path) === Seq("conf/routes", "web/conf/web.routes", "conf/my.pages.routes")) and
+        (files.head.text must startWith("# all\n"))
+    }
+
+    "be refused when an included file is in no module or in two" in {
+      val root = "conf/routes" -> "->  /  web.Routes\n"
+      (routesWith(root) must throwAn[IllegalStateException](message = "in none of conf, web/conf, api/conf")) and
+        (routesWith(root, "web/conf/web.routes" -> "", "api/conf/web.routes" -> "") must
+          throwAn[IllegalStateException](message = "web/conf/web.routes and api/conf/web.routes"))
+    }
+
+    "be read by no other spec by path" in {
+      val refused = Seq("""Paths.get("conf/routes")""", """new File("conf/web.routes")""",
+        """Paths.get("web/conf/web.routes")""", """Paths.get("conf", "routes")""")
+      val passed = Seq("""new File("conf/application.conf")""", """Paths.get("conf/db/migration/default")""")
+      (hits(SourceScan.files("test", ".scala").filterNot(_.path.contains("/SourceScan")), OwnRoutes) must beEmpty) and
+        forall(refused)(r => OwnRoutes.findFirstIn(r) must beSome) and
+        forall(passed)(r => OwnRoutes.findFirstIn(r) must beNone)
+    }
+  }
+
   "a scan" should {
     "keep the text as it is (read), or without its comments (files)" in {
       val folder = rootsWith("plain" -> Seq("A.scala")).head
@@ -149,7 +192,7 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
         """Paths.get("services/test/db/X.scala")""", """Paths.get("core", "test")""", """Paths.get("./test")""",
         """Source.fromFile("test/X.scala")""", """Paths.get(s"test/$name")""")
       val passed = Seq("""new File("test/resources/application.conf")""", """Paths.get("test", "resources", "plans")""",
-        """new File("testing")""", """Paths.get("conf/routes")""", """new File("conf/application.conf")""",
+        """new File("testing")""", """new File("conf/application.conf")""",
         """Paths.get("browser-test/tests")""", """new File("flow/src/main/scala")""")
       forall(refused)(r => OwnWalk.findFirstIn(r) must beSome) and
         forall(passed)(r => OwnWalk.findFirstIn(r) must beNone)

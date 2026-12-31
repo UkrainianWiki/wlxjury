@@ -267,6 +267,12 @@ class RouteAuthSpec extends Specification {
       at.head.controller must not(contain("$"))
     }
 
+    "be the routes files' own, each line of them (no included file is missed)" in {
+      val lines = SourceScan.routesLines.map(_.trim).filterNot(l => l.isEmpty || "#+-".contains(l.head))
+        .map(_.split("""\s+""", 3)).map(f => f(0) -> f(2).takeWhile(_ != '(').replace("@", "").trim)
+      (lines must not(beEmpty)) and (AppRoutes.all.map(r => r.method -> r.action) === lines)
+    }
+
     "have no stale entry in the lists" in {
       val routed = AppRoutes.all.map(_.action).toSet
       ((Public.keySet ++ ChecksSessionItself.keySet) -- routed) must beEmpty

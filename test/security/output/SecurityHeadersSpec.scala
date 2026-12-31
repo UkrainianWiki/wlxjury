@@ -122,9 +122,8 @@ class SecurityHeadersSpec extends AppDbSpec with SerialGroup {
     }
 
     "have no route that goes without the policy or the CSRF check (nocsp, nocsrf)" in {
-      val routes = new String(Files.readAllBytes(new File("conf/routes").toPath), UTF_8)
-      routes.linesIterator.filter(_.trim.startsWith("+")).filter(l =>
-        l.contains("nocsp") || l.contains("nocsrf")).toSeq must beEmpty
+      SourceScan.routesLines.filter(_.trim.startsWith("+")).filter(l =>
+        l.contains("nocsp") || l.contains("nocsrf")) must beEmpty
     }
   }
 
