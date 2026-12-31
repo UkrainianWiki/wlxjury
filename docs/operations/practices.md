@@ -174,7 +174,7 @@ finds them):
 ## 2. Health and readiness
 
 **2.1 `/health/ready` is for the deploy tools.** `GET /health/ready` answers only a literal
-loopback address (`ReadinessController.isLocal`; a request through Apache carries
+loopback address (`LoopbackClient.is`; a request through Apache carries
 `X-Forwarded-For` and gets 404): 200 with the release identity (`wlxjury-build.json`) when the
 database's Flyway version equals the build's `schemaVersion`, the pool runs at READ
 COMMITTED **and** the schema has the eight indexes that statements name from one list

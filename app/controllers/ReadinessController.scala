@@ -4,7 +4,7 @@ import db.scalikejdbc.VoteMoveIndexes
 import modules.BlockingExecutionContext
 import play.api.Logger
 import play.api.libs.json.{JsObject, JsString, Json}
-import play.api.mvc.{AbstractController, Action, AnyContent, ControllerComponents, RequestHeader}
+import play.api.mvc.{AbstractController, Action, AnyContent, ControllerComponents}
 import services.ReadinessCheck
 import services.imports.CommonsLogin
 
@@ -29,7 +29,7 @@ class ReadinessController @Inject() (
     // Only the deployment tool on the server asks. Requests through Apache carry the
     // client in X-Forwarded-For, which Play resolves for its trusted local proxy, so
     // they get no build details and cost no DB query.
-    if (!ReadinessController.isLocal(request)) Future.successful(NotFound)
+    if (!LoopbackClient.is(request)) Future.successful(NotFound)
     else Future {
       // No JDBC URLs, credentials, or exception messages in this response.
       try {
@@ -61,10 +61,4 @@ class ReadinessController @Inject() (
 
 object ReadinessController {
   private val logger = Logger("readiness")
-
-  /** Literal loopback addresses only: never resolve a forwarded name. */
-  def isLocal(request: RequestHeader): Boolean = {
-    val address = request.remoteAddress
-    address.startsWith("127.") || address == "::1" || address == "0:0:0:0:0:0:0:1"
-  }
 }

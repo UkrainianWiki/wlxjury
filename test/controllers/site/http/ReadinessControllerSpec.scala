@@ -200,7 +200,7 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
     }
     "treat IPv4 and IPv6 loopback as local" in {
       Seq("127.0.0.1", "127.0.1.1", "::1", "0:0:0:0:0:0:0:1").map { address =>
-        ReadinessController.isLocal(FakeRequest().withConnection(
+        LoopbackClient.is(FakeRequest().withConnection(
           RemoteConnection(address, secure = false, clientCertificateChain = None)))
       } must contain(beTrue).forall
     }
