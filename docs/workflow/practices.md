@@ -392,7 +392,7 @@ side by side beside targeted sbt runs (all three slots held) with no failure; th
 
 **4.8 The shared compile cache.** A fresh worktree's first `Test/compile` (about 2 minutes and
 a 3g sbt heap) can come from the shared remote cache instead: the classes and Zinc analysis of
-`Compile` and `Test` of both projects, kept in the folder `.sbt-remote-cache` beside the lock, the
+`Compile` and `Test` of the application, `core` and `flow`, kept in the folder `.sbt-remote-cache` beside the lock, the
 same for every worktree:
 `RC="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.sbt-remote-cache"`. The build uses it
 only when `-Dwlxjury.remote-cache="$RC"` (or `WLXJURY_REMOTE_CACHE`) names it; without it nothing
@@ -411,7 +411,7 @@ entry yet (about 3 s, 36 MB an entry; "already there" otherwise). An entry is ke
 its classes are compiled from (`remoteCacheKey` in `build.sbt`): the JDK (its folder and version),
 the sources with their paths, the generated Twirl and routes sources, the resources, the
 libraries, the Scala and sbt versions, the compiler options, and the key of the configuration
-compiled before it (`flow` before the app, `Compile` before `Test`). **A hit needs the same JDK**
+compiled before it (`flow` and `core` before the app, `Compile` before `Test`). **A hit needs the same JDK**
 as the run that pushed it: Zinc's analysis records the JDK's classes, so an entry of another JDK
 would be extracted and then recompiled in full; with the JDK in the key, a run on another JDK
 misses and pushes its own entry beside the first. A `git merge` or any edit that changes one of
@@ -494,7 +494,7 @@ reason in a comment beside it.
 Twirl templates keep Play's `views.html.<name>(...)` call. The code was rewritten to imports in
 one generated commit (Scalafix, run once and not kept; `.git-blame-ignore-revs`), and the compile
 refuses a new full name. The check is the WartRemover wart `warts.NoQualifiedName` (the
-subproject `warts/`), which the compiler runs on both projects' main code, tests and Gatling
+subproject `warts/`), which the compiler runs on the main code of the application and its modules, tests and Gatling
 simulations: each hit is a compile error, at the chain's first name. `-Dwlxjury.full-names=warn`
 makes the hits warnings, all of them listed, and `=off` leaves the wart out, for a one-off local
 run only. It reads the compiler's symbols, so it finds a written chain that starts at a top-level

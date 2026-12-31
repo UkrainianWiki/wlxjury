@@ -250,7 +250,7 @@ hash of the dependency inputs: `build.sbt`, `project/*.sbt`, `project/build.prop
 `.scalafmt.conf` (the scalafmt it fetches) and `project/scalawiki.sha` (scalawiki's own
 dependencies). A miss restores the newest cache with the prefix, so a run downloads only what
 changed. Only ci.yml's `sbt dependency cache` job saves it: when the key is missing it fetches
-what every workflow needs (`update` of both projects, the compiler bridge, scalafmt, `coverage
+what every workflow needs (`update` of every project, the compiler bridge, scalafmt, `coverage
 update`) and saves, on master for every branch's runs and on a PR that changes those inputs for
 that PR's later runs (a PR reads its own caches and its base branch's); otherwise it stops after
 a lookup. The saver computes the key once, before sbt runs, and saves under it. A job then

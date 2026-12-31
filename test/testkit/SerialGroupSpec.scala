@@ -4,7 +4,6 @@ import db.scalikejdbc.PoolTxRunner
 import org.specs2.mutable.Specification
 import testkit.ClassRefs.{Call, ClassInfo, FieldUse, Make, Method, MethodInfo, Reached, Ref, Text, TypeUse}
 
-import java.nio.file.Paths
 import scala.collection.concurrent.TrieMap
 
 /** The serial group in step with the code (testing practices §2.7): a spec whose code reaches a facility only a
@@ -667,8 +666,7 @@ object SerialGroupSpec {
     private val reach = new ClassRefs.Reach(classes, notFollowed, loader)
 
     /** The app's compiled classes, read as the test classes are, held by the scan alone as they are. */
-    private lazy val appClasses: Map[String, ClassInfo] =
-      ClassRefs.read(Paths.get(PoolTxRunner.getClass.getProtectionDomain.getCodeSource.getLocation.toURI))
+    private lazy val appClasses: Map[String, ClassInfo] = AppClasses.read()
 
     /** The test classes' calls followed into the app's classes too, for [[onDatabaseFrom]] alone. */
     private lazy val appReach = new ClassRefs.Reach(classes ++ appClasses, notFollowed, loader)

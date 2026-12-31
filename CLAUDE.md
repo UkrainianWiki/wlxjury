@@ -138,12 +138,14 @@ ScalikeJDBC on GitHub: https://github.com/scalikejdbc/scalikejdbc — local jars
 ### Layer structure
 
 ```
-app/
+core/app/              # The sbt module `core`: no requests, pages, HTTP clients or bcrypt (security.data.CoreModuleSpec)
   ua/org/wikimedia/wlx/jury/ # Domain model (case classes): Image, Vote, ContestJury,
                        #   Round, User, Comment, CriteriaRate, ImageWithRating
-  db/                  # Repository interfaces (ImageRepo, RoundRepo)
+  db/                  # Repository interfaces (ImageRepo, RoundRepo), Migrations
   db/scalikejdbc/      # Repository implementations using ScalikeJDBC CRUDMapper
   db/scalikejdbc/rewrite/ # ImageDbNew: newer query builder for image queries
+  controllers/, services/ # Only the values stored in a row: Theme, Style, FeatureFlag, WikiTitle, RoundJobKinds, …
+app/
   controllers/         # Play MVC controllers (extend Secured)
   services/            # Business logic (ContestService, RoundService, ImageService, etc.)
   api/                 # Tapir REST endpoints (contests CRUD + Swagger UI at /api/...)
@@ -156,7 +158,7 @@ flow/                  # The round pages' flow model, an sbt module of its own w
 
 ### Conventions
 
-- **Layers:** a controller authorizes through a `Secured` builder, binds the form, calls a service and renders; business rules and transactions are in `services/`; SQL is in the DAOs under `db/scalikejdbc/` (raw SQL text only in the files `security.data.RawSqlSpec` lists); templates get ready values and run no queries (not yet so in `editUser`, `logged`, `monuments`, and `main` and `mainAdmin`, which read the navbar's facts with `views.NavbarFacts.load` and render `logged` for it; `navbar` itself renders values, so a view spec renders it with no database, `views.site.NavbarMenusViewSpec`; a view spec that renders `main` or `mainAdmin` signed in needs the shared test database, as `logged` and `NavbarFacts.load` query).
+- **Layers:** a controller authorizes through a `Secured` builder, binds the form, calls a service and renders; business rules and transactions are in `services/`; SQL is in the DAOs under `core/app/db/scalikejdbc/` (raw SQL text only in the files `security.data.RawSqlSpec` lists); templates get ready values and run no queries (not yet so in `editUser`, `logged`, `monuments`, and `main` and `mainAdmin`, which read the navbar's facts with `views.NavbarFacts.load` and render `logged` for it; `navbar` itself renders values, so a view spec renders it with no database, `views.site.NavbarMenusViewSpec`; a view spec that renders `main` or `mainAdmin` signed in needs the shared test database, as `logged` and `NavbarFacts.load` query).
 - **DAOs** extend `CRUDMapper[Entity]` and `SQLSyntaxSupport[Entity]` (`create`, `findById`, `findAll`, `save`, `destroy`). Many methods default to `autoSession`, which opens its own connection: inside a transaction pass the session ([db](docs/db/practices.md) §5.2).
 - **Long work is a job,** never on a request thread: a `JobHandler` per kind in the `job` table, run one short transaction per step by `services.jobs.JobScheduler` (db §5.5a, §5.5b).
 - **Errors are message keys:** user-visible failures carry a key and arguments (`JobError(key, args, reference)`, `views.html.errorPage`, JSON `{error, reference}`); the text comes from `conf/messages.*` (all four files).

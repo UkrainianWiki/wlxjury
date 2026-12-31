@@ -77,7 +77,7 @@ jsTest := {
 // Wire jsTest into the normal `sbt test` run.
 Test / test := (Test / test).dependsOn(jsTest).value
 
-// Scala coverage (sbt-scoverage), measured only by `sbt coverage test coverageReport` in the CI
+// Scala coverage (sbt-scoverage), measured only by `sbt coverage test coverageAggregate` in the CI
 // job "coverage" (plan: docs/plans/2026-11-03-ci-and-scalawiki-packages.md, "Test coverage").
 // Not measured: generated code, i.e. the Twirl templates and the routes and reverse routes.
 // The templates go by file only (below): views.html.bs also holds hand-written FieldView and
@@ -101,9 +101,9 @@ coverageFailOnMinimum := false
 // by paths from the repository's root: both are forked there.
 // The shared sbt 1 remote cache (workflow practices §4.8; docs/plans/2026-11-30-test-framework-evaluation.md §14):
 // off unless -Dwlxjury.remote-cache=<folder> or WLXJURY_REMOTE_CACHE=<folder> names a folder outside the
-// repository, which the worktrees share. `pushRemoteCache` stores the Compile and Test classes of both
-// projects there with their Zinc analysis, `pullRemoteCache` fetches them before a compile. An entry is
-// found by a key of everything its classes are compiled from (remoteCacheKey below); Zinc then checks each
+// repository, which the worktrees share. `pushRemoteCache` stores the Compile and Test classes of the
+// application and its modules there with their Zinc analysis, `pullRemoteCache` fetches them before a compile.
+// An entry is found by a key of everything its classes are compiled from (remoteCacheKey below); Zinc then checks each
 // source and library against the analysis as in any incremental compile, so an entry that doesn't match
 // recompiles what differs.
 lazy val remoteCacheDir: Option[File] =
@@ -219,15 +219,15 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
         (config / unmanagedResources).value) ++ jars
     Hash.toHex(Hash(parts.mkString("\n")))
   }
-remoteCacheKey(Compile, Def.task(Seq((flow / Compile / remoteCacheId).value)))
+remoteCacheKey(Compile, Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value)))
 remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
 remoteCacheOffSettings
 
 // The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
-// warts/ and run by the compiler on both projects' main code, tests and Gatling simulations. Each hit is a compile
-// error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
+// warts/ and run by the compiler on the main code of the application and its modules, the tests and the Gatling
+// simulations. Each hit is a compile error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
 // WartRemover out of the projects altogether (the compile and its options, the remote cache key, as without it).
 lazy val fullNames: Option[String] =
   sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).getOrElse("error") match {
@@ -284,10 +284,12 @@ lazy val warts =
       ),
       // the spec's compiler reads its classpath from java.class.path, which a forked JVM sets to the test classpath
       Test / fork := true,
-      // the shared compile cache is the two projects' (workflow practices §4.8): the wart compiles in seconds, and
-      // sbt's own push would overwrite an entry in place
+      // the shared compile cache is the application's and its modules' (workflow practices §4.8): the wart
+      // compiles in seconds, and sbt's own push would overwrite an entry in place
       pullRemoteCache := {},
-      pushRemoteCache := {}
+      pushRemoteCache := {},
+      // not the application's code: coverageAggregate counts every aggregated project it instruments
+      coverageEnabled := false
     )
 
 lazy val flow =
@@ -315,10 +317,37 @@ lazy val flow =
     )
     .configure(fullNamesWart)
 
+// The database layer and the domain (docs/plans/2026-12-31-core-module-plan.md): the domain's classes, the DAOs, the
+// migrations' runner and the values stored in a row, without requests, views or Play's server. Its sources keep the
+// app's packages and its folder layout, below core/app/; its specs are the root's (test/). The migrations' SQL is in
+// the root's conf/db/migration/. The libraries, and what is excluded from them, are the root's too (below).
+lazy val core =
+  (project in file("core"))
+    .settings(
+      name := "wlxjury-core",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // what Play's plugin gives the root, so that a file moved here loses no warning
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries,
+      // the root has it through play-mailer, which decides its version
+      libraryDependencies += "com.sun.mail" % "jakarta.mail" % JakartaMailVersion,
+      sharedResolution,
+      remoteCacheKey(Compile, Def.task(Seq.empty[String])),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
 lazy val root =
   (project in file("."))
-    .dependsOn(flow)
-    .aggregate(flow, warts)
+    .dependsOn(flow, core)
+    .aggregate(flow, core, warts)
     .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
       PlayScala,
@@ -524,6 +553,8 @@ val ScalikejdbcPlayVersion = "3.0.1-scalikejdbc-4.3"
 val ScalawikiVersion = "0.7.0-SNAPSHOT"
 // play-mailer 10 is the Play 3 line (org.playframework); 9.x was Play 2.9's (com.typesafe.play)
 val PlayMailerVersion = "10.1.0"
+// The version play-mailer brings, for core, which parses pasted addresses with it: update both together
+val JakartaMailVersion = "1.6.7"
 // the Play sbt plugin's version (project/plugins.sbt) sets Play's; keep this in step
 val playVersion = "3.0.12"
 // Login with Google and Wikimedia accounts (services.oauth): PKCE, state, nonce, the token exchange
@@ -551,14 +582,23 @@ val ScalawikiCharts = Seq(
   ExclusionRule("org.jfree") // jfreechart, jcommon
 )
 
-// Bintray (and with it JCenter) shut down in 2021; every dependency is on Maven Central.
-// scalawiki comes from ~/.ivy2/local (sbt's default, where scalawiki's publishLocal goes)
-// or ~/.m2: docs/plans/2026-11-03-ci-and-scalawiki-packages.md
-resolvers += Resolver.mavenLocal
+// What core's classes are compiled against, which the root's use too.
+lazy val coreLibraries: Seq[ModuleID] = Seq(
+  "org.playframework" %% "play" % playVersion,
+  "org.scalikejdbc" %% "scalikejdbc" % ScalikejdbcVersion,
+  "org.scalikejdbc" %% "scalikejdbc-orm" % ScalikejdbcVersion,
+  "org.flywaydb" % "flyway-core" % FlywayVersion,
+  // scalawiki-core still declares play-json 2.9.4 under the old `com.typesafe.play` group, which
+  // Coursier keeps beside Play's `org.playframework` 3.0.x: the same 306 classes twice, 2.9.4
+  // first on the classpath. Every member wlxjury, Play, Tapir and scalawiki call exists in 3.0.x
+  // (runtime jars investigation, decision 4). scalawiki-wlx brings scala-chart (with scala-swing,
+  // jfreechart and jcommon) for its stat-bot reports, which wlxjury never runs (decision 2).
+  // Both exclusions go once scalawiki moves to play-json 3 and splits its stat module out.
+  "org.scalawiki" %% "scalawiki-core" % ScalawikiVersion excludeAll (ScalawikiPlayJson2: _*),
+  "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll (ScalawikiPlayJson2 ++ ScalawikiCharts: _*)
+)
 
-libraryDependencySchemes += "org.scala-lang.modules" %% "scala-parser-combinators" % "always"
-
-libraryDependencies ++= Seq(
+libraryDependencies ++= coreLibraries ++ Seq(
   // The webjars' files are served by controllers.WebJars from META-INF/resources/webjars, with
   // no locator: webjars-play (and its webjars-locator chain) isn't needed
   "org.webjars" % "jquery" % "3.7.1",
@@ -571,22 +611,11 @@ libraryDependencies ++= Seq(
   // field is left; a version without it degrades (a quick Tab may focus the field again), but no
   // value is lost
   "org.webjars.npm" % "tom-select" % "2.6.2" excludeAll (ExclusionRule("org.webjars.npm")),
-  "org.scalikejdbc" %% "scalikejdbc" % ScalikejdbcVersion,
   "org.scalikejdbc" %% "scalikejdbc-config" % ScalikejdbcVersion,
-  "org.scalikejdbc" %% "scalikejdbc-orm" % ScalikejdbcVersion,
   "org.scalikejdbc" %% "scalikejdbc-play-dbapi-adapter" % ScalikejdbcPlayVersion,
   "org.scalikejdbc" %% "scalikejdbc-test" % ScalikejdbcVersion % Test,
-  "org.flywaydb" % "flyway-core" % FlywayVersion,
   "org.flywaydb" % "flyway-mysql" % FlywayVersion,
   "org.mariadb.jdbc" % "mariadb-java-client" % "3.5.3",
-  // scalawiki-core still declares play-json 2.9.4 under the old `com.typesafe.play` group, which
-  // Coursier keeps beside Play's `org.playframework` 3.0.x: the same 306 classes twice, 2.9.4
-  // first on the classpath. Every member wlxjury, Play, Tapir and scalawiki call exists in 3.0.x
-  // (runtime jars investigation, decision 4). scalawiki-wlx brings scala-chart (with scala-swing,
-  // jfreechart and jcommon) for its stat-bot reports, which wlxjury never runs (decision 2).
-  // Both exclusions go once scalawiki moves to play-json 3 and splits its stat module out.
-  "org.scalawiki" %% "scalawiki-core" % ScalawikiVersion excludeAll (ScalawikiPlayJson2: _*),
-  "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll (ScalawikiPlayJson2 ++ ScalawikiCharts: _*),
   "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
   "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
   "com.nimbusds" % "oauth2-oidc-sdk" % NimbusOAuthVersion,
@@ -630,33 +659,43 @@ libraryDependencies ++= Seq(
   "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
 )
 
-// scalikejdbc-core's commons-dbcp2 (with commons-pool2) is ScalikeJDBC's default pool, which
-// nothing registers: the app uses Play's HikariCP pool (scalikejdbc.PlayDBApiAdapterModule,
-// ConnectionPoolConfigSpec) and the tests and tools a HikariCP pool too (db.scalikejdbc.
-// HikariTestPool). Only ConnectionPool.add/singleton with a URL and no factory, or
-// scalikejdbc-config's DBs.setup, would reach for it.
-excludeDependencies ++= Seq(
-  ExclusionRule("org.apache.commons", "commons-dbcp2"),
-  ExclusionRule("org.apache.commons", "commons-pool2")
+// How the root and core resolve their libraries: core's own classpath has none that the release leaves out.
+lazy val sharedResolution: Seq[Setting[_]] = Seq(
+  // Bintray (and with it JCenter) shut down in 2021; every dependency is on Maven Central.
+  // scalawiki comes from ~/.ivy2/local (sbt's default, where scalawiki's publishLocal goes)
+  // or ~/.m2: docs/plans/2026-11-03-ci-and-scalawiki-packages.md
+  resolvers += Resolver.mavenLocal,
+  libraryDependencySchemes += "org.scala-lang.modules" %% "scala-parser-combinators" % "always",
+  // scalikejdbc-core's commons-dbcp2 (with commons-pool2) is ScalikeJDBC's default pool, which
+  // nothing registers: the app uses Play's HikariCP pool (scalikejdbc.PlayDBApiAdapterModule,
+  // ConnectionPoolConfigSpec) and the tests and tools a HikariCP pool too (db.scalikejdbc.
+  // HikariTestPool). Only ConnectionPool.add/singleton with a URL and no factory, or
+  // scalikejdbc-config's DBs.setup, would reach for it.
+  excludeDependencies ++= Seq(
+    ExclusionRule("org.apache.commons", "commons-dbcp2"),
+    ExclusionRule("org.apache.commons", "commons-pool2")
+  ),
+  // commons-logging: jcl-over-slf4j (Play's) provides its API and shadows it on the classpath.
+  // commons-dbcp2 brought it at run time; in Test play-test's htmlunit, commons-beanutils and
+  // commons-validator (through fluentlenium) still do.
+  excludeDependencies += ExclusionRule("commons-logging", "commons-logging"),
+  // play-mailer 10's jakarta.mail brings com.sun.activation:jakarta.activation 1.2.1: the
+  // javax.activation API (the same 31 classes) and the implementation MailcapCommandMap needs.
+  // jaxb-api's javax.activation-api 1.2.0 (from scalawiki-core) would be a second copy of the API.
+  excludeDependencies += ExclusionRule("javax.activation", "javax.activation-api"),
+  // tyrex 1.0.1 (play-jdbc's POM declares it; no class of play-jdbc-api, play-jdbc or the
+  // scalikejdbc adapter refers to it, and the app uses no JNDI). Its Exolab licence has a credit
+  // clause that is not GPL-3.0 compatible (NOTICE), so it is not shipped.
+  excludeDependencies += ExclusionRule("tyrex", "tyrex"),
+  dependencyOverrides ++= Seq(
+    "commons-io" % "commons-io" % "2.22.0",
+    // 3.13.0 came with webjars-play's commons-text; without it scalawiki's 3.4 (2015) would win
+    "org.apache.commons" % "commons-lang3" % "3.13.0"
+  )
 )
-// commons-logging: jcl-over-slf4j (Play's) provides its API and shadows it on the classpath.
-// commons-dbcp2 brought it at run time; in Test play-test's htmlunit, commons-beanutils and
-// commons-validator (through fluentlenium) still do.
-excludeDependencies += ExclusionRule("commons-logging", "commons-logging")
-// play-mailer 10's jakarta.mail brings com.sun.activation:jakarta.activation 1.2.1: the
-// javax.activation API (the same 31 classes) and the implementation MailcapCommandMap needs.
-// jaxb-api's javax.activation-api 1.2.0 (from scalawiki-core) would be a second copy of the API.
-excludeDependencies += ExclusionRule("javax.activation", "javax.activation-api")
-// tyrex 1.0.1 (play-jdbc's POM declares it; no class of play-jdbc-api, play-jdbc or the
-// scalikejdbc adapter refers to it, and the app uses no JNDI). Its Exolab licence has a credit
-// clause that is not GPL-3.0 compatible (NOTICE), so it is not shipped.
-excludeDependencies += ExclusionRule("tyrex", "tyrex")
+sharedResolution
 
-dependencyOverrides ++= Seq(
-  "commons-io" % "commons-io" % "2.22.0",
-  // 3.13.0 came with webjars-play's commons-text; without it scalawiki's 3.4 (2015) would win
-  "org.apache.commons" % "commons-lang3" % "3.13.0"
-) ++ Seq("testcontainers", "jdbc", "database-commons", "mariadb", "mysql").map { module =>
+dependencyOverrides ++= Seq("testcontainers", "jdbc", "database-commons", "mariadb", "mysql").map { module =>
   "org.testcontainers" % module % TestcontainersJavaVersion
 }
 

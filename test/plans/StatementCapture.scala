@@ -1,7 +1,7 @@
 package plans
 
-import db.scalikejdbc.User
 import scalikejdbc.GlobalSettings
+import testkit.AppClasses
 
 import java.lang.{Boolean => JBoolean}
 import java.security.MessageDigest
@@ -153,21 +153,15 @@ object StatementCapture {
   private val notCallers = Seq("db.scalikejdbc.SqlLogging")
   private val fromApp = new ConcurrentHashMap[String, JBoolean]()
 
-  private def location(c: Class[_]): Option[String] =
-    Option(c.getProtectionDomain.getCodeSource).flatMap(cs => Option(cs.getLocation)).map(_.toString)
-
-  /** Where the application's classes are (a directory or a jar): those of `app/`, not `test/`. */
-  private lazy val appLocation: Option[String] = location(classOf[User])
-
   /** Whether the class comes from the application's classes, not a test helper of the same
     * package (`db.scalikejdbc.TestDb`). Unknown (no code source): taken as the app's.
     */
-  private def isAppClass(className: String): Boolean =
+  private[plans] def isAppClass(className: String): Boolean =
     fromApp.computeIfAbsent(className,
       name =>
         try {
-          val here = location(Class.forName(name, false, getClass.getClassLoader))
-          here.isEmpty || appLocation.isEmpty || here == appLocation
+          AppClasses.locationOf(Class.forName(name, false, getClass.getClassLoader))
+            .forall(AppClasses.locations.contains)
         } catch { case _: Throwable => true })
 
   /** The first frame of the application's code: `ImageDbNew.SelectionQuery.list`, without the
