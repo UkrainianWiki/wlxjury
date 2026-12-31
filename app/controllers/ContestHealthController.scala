@@ -18,7 +18,7 @@ import javax.inject.Inject
   */
 class ContestHealthController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext,
     config: Configuration, tx: TxRunner)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   private val settings = ContestHealth.Settings(config)

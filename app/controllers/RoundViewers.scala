@@ -11,7 +11,7 @@ import scalikejdbc.DBSession
   * none: each line is the function the pages use today. Read by "Jurors and voting" ([[RoundJurorsPage]]) and by
   * specs (docs/plans/2026-12-04-round-actions-core.md).
   *
-  * `sessionUser` is the user as the calling action sees them: the one a [[Secured]] builder passes to the action's
+  * `sessionUser` is the user as the calling action sees them: the one a [[SecuredController]] builder passes to the action's
   * body. A series admin has their derived role only in an action that opts in (`derived = true`, as the round
   * pages do: [[Secured.withDerivedRoles]]); given the session's user as stored, they are nobody here.
   *

@@ -24,7 +24,7 @@ import javax.inject.Inject
   * round, as filtered, on Matching files the tab it was pressed on), the Rounds page's by its `returnTo`, else the Rounds page.
   */
 class RoundMembershipJobController @Inject() (cc: ControllerComponents, service: RoundMembershipService,
-    blocking: BlockingExecutionContext, tx: TxRunner) extends Secured(cc) {
+    blocking: BlockingExecutionContext, tx: TxRunner) extends SecuredController(cc) {
 
   def abandon(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>

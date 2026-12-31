@@ -21,7 +21,7 @@ class LargeViewController @Inject() (
     votes: VoteExecutionContext,
     tx: TxRunner,
     config: Configuration = Configuration.empty
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   /** The large view for all the jurors from `round_image`'s counts (`roundImage.read`, P2b). */

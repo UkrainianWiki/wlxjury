@@ -6,6 +6,7 @@ import play.api.data.{Form, FormError}
 import play.api.libs.typedmap.TypedKey
 import play.api.mvc.{RequestHeader, Result, Results}
 import play.twirl.api.Html
+import services.LogSafe
 
 /** A refused page form, logged once (problem-monitoring plan, slice M-1): one WARN line
   * `form_refused` with the form's stable id, its contest, its round ("new" for none), the account,
@@ -72,7 +73,7 @@ object FormRefusal {
   /** An error's first message key; its arguments never. */
   def messageKey(error: FormError): String = error.messages.headOption.getOrElse(error.message)
 
-  /** A field name or a message key as logged: letters, digits and `._-[]` only, at most 100. */
+  /** A field name or a message key as logged ([[LogSafe.identifier]]): letters, digits and `._-[]` only, at most 100. */
   def identifier(value: String): String =
-    value.take(100).map(c => if (c.isLetterOrDigit && c < 128 || "._-[]".indexOf(c.toInt) >= 0) c else '?')
+    LogSafe.identifier(value)
 }

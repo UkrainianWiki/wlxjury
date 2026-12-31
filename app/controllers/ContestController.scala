@@ -24,7 +24,7 @@ class ContestController @Inject() (
     contestService: ContestService,
     config: Configuration,
     tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   def fetchContests(

@@ -62,4 +62,12 @@ class LogSafeSpec extends Specification {
         (LogSafe.causesField(new RuntimeException("no cause")) === "")
     }
   }
+
+  "a field name or a message key in a log line" should {
+    "keep only an identifier's characters, at most 100" in {
+      (LogSafe.identifier("error.rate[0]_x-1") === "error.rate[0]_x-1") and
+        (LogSafe.identifier("a b\n\"\u00e9") === "a?b???") and
+        (LogSafe.identifier("x" * 101) must haveSize(100))
+    }
+  }
 }

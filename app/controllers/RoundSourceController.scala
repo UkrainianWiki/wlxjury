@@ -25,7 +25,7 @@ import scala.concurrent.Future
   * see "Not eligible".
   */
 class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext, tx: TxRunner)
-    extends Secured(cc) with I18nSupport {
+    extends SecuredController(cc) with I18nSupport {
 
   import RoundSourceController.{showsCoi, visibleList, visibleRound}
 

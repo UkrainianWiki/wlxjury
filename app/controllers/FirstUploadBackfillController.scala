@@ -11,7 +11,7 @@ import javax.inject.Inject
 /** The global first-upload metadata backfill is available only to root. */
 class FirstUploadBackfillController @Inject() (cc: ControllerComponents, jobs: JobScheduler,
     blocking: BlockingExecutionContext)
-    extends Secured(cc) {
+    extends SecuredController(cc) {
   def start(): EssentialAction = withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
     val messages = messagesApi.preferred(request)
     val back =

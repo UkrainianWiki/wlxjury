@@ -8,7 +8,7 @@ WLX Jury Tool is a Play Framework (Scala) web application for image selection an
 
 ## Rules that are never broken
 
-- **Authorization:** every action is built with a `Secured` builder (`withAuth`, `withAuthOn`, `withAuthJson`, `withAuthForm`) and a contest-, round- or role-scoped permission, or is on the public list. A permission change has negative tests: another contest's admin, an organizer, a juror, an inactive membership, signed out. Never weaken authorization because another account has the expected role ([secure-coding](docs/security/secure-coding.md) §9, §10).
+- **Authorization:** every action is built with a `SecuredController` builder (`withAuth`, `withAuthOn`, `withAuthJson`, `withAuthForm`) and a contest-, round- or role-scoped permission, or is on the public list. A permission change has negative tests: another contest's admin, an organizer, a juror, an inactive membership, signed out. Never weaken authorization because another account has the expected role ([secure-coding](docs/security/secure-coding.md) §9, §10).
 - **Contest switching:** only page GETs switch the session's contest (`Secured.isPageRequest`). A check against a resource's contest (round, job, comment) runs as the user in that contest via `Secured.inContest`, never by switching on a POST or poll.
 - **Own votes:** a juror sees only their own votes (`GalleryService.viewerRounds` / `mayViewRound` / `viewAs`); others' only for `User.canViewOrgInfo`, and only of a juror of the round (otherwise 404).
 - **CSRF:** every state change is a POST with the CSRF token (forms: `@csrfField()`; scripts: the `Csrf-Token` header from `data-csrf-token`); a GET handler changes nothing; no `+ nocsrf` route (secure-coding §11).
@@ -150,7 +150,7 @@ services/app/          # The sbt module `services`, on core: no requests, pages,
   controllers/, graphql/, views/ # Only what the services use or make: Global (thumbnail sizes and URLs), VoteFilter, ListOrder, …
   ua/org/wikimedia/wlx/jury/cmd/ # The distribution's filters
 app/
-  controllers/         # Play MVC controllers (extend Secured)
+  controllers/         # Play MVC controllers (extend SecuredController)
   api/                 # Tapir REST endpoints (contests CRUD + Swagger UI at /api/...)
   modules/             # Guice DI: AppModule binds RoundRepo→Round, ImageRepo→ImageJdbc
   views/               # Twirl templates
@@ -161,7 +161,7 @@ flow/                  # The round pages' flow model, an sbt module of its own w
 
 ### Conventions
 
-- **Layers:** a controller authorizes through a `Secured` builder, binds the form, calls a service and renders; business rules and transactions are in `services/app/services/`; SQL is in the DAOs under `core/app/db/scalikejdbc/` (raw SQL text only in the files `security.data.RawSqlSpec` lists); templates get ready values and run no queries (not yet so in `editUser`, `logged`, `monuments`, and `main` and `mainAdmin`, which read the navbar's facts with `views.NavbarFacts.load` and render `logged` for it; `navbar` itself renders values, so a view spec renders it with no database, `views.site.NavbarMenusViewSpec`; a view spec that renders `main` or `mainAdmin` signed in needs the shared test database, as `logged` and `NavbarFacts.load` query).
+- **Layers:** a controller authorizes through a `SecuredController` builder, binds the form, calls a service and renders; business rules and transactions are in `services/app/services/`; SQL is in the DAOs under `core/app/db/scalikejdbc/` (raw SQL text only in the files `security.data.RawSqlSpec` lists); templates get ready values and run no queries (not yet so in `editUser`, `logged`, `monuments`, and `main` and `mainAdmin`, which read the navbar's facts with `views.NavbarFacts.load` and render `logged` for it; `navbar` itself renders values, so a view spec renders it with no database, `views.site.NavbarMenusViewSpec`; a view spec that renders `main` or `mainAdmin` signed in needs the shared test database, as `logged` and `NavbarFacts.load` query).
 - **DAOs** extend `CRUDMapper[Entity]` and `SQLSyntaxSupport[Entity]` (`create`, `findById`, `findAll`, `save`, `destroy`). Many methods default to `autoSession`, which opens its own connection: inside a transaction pass the session ([db](docs/db/practices.md) §5.2).
 - **Long work is a job,** never on a request thread: a `JobHandler` per kind in the `job` table, run one short transaction per step by `services.jobs.JobScheduler` (db §5.5a, §5.5b).
 - **Errors are message keys:** user-visible failures carry a key and arguments (`JobError(key, args, reference)`, `views.html.errorPage`, JSON `{error, reference}`); the text comes from `conf/messages.*` (all four files).
@@ -179,7 +179,7 @@ flow/                  # The round pages' flow model, an sbt module of its own w
 
 ### Authentication and authorization
 
-Session-based auth via the Play session cookie (the user name, the account's id and its `auth_version`). `Secured` (`app/controllers/Secured.scala`) provides the action builders: `withAuth(permission)` for pages, `withAuthOn(ec)(permission)` for slow blocking JDBC work, `withAuthJson(permission)` for endpoints called by script, `withAuthForm(permission)` for a form a script may also send. Denials go through `onUnAuthorized` / `onUnAuthorizedJson` and are logged on `security.authz` with the reference the user sees. Details: secure-coding §3 (passwords), §6 (security headers), §9 (authorization), §11 (CSRF), §12 (errors), §14 (accounts and invitations), §15 (sessions); Google and Wikimedia sign-in: [oauth.md](docs/oauth.md).
+Session-based auth via the Play session cookie (the user name, the account's id and its `auth_version`). `Secured` (`app/controllers/Secured.scala`) has the session's user, the permissions and the denials, as values; `SecuredController`, the controllers' base class, provides the action builders: `withAuth(permission)` for pages, `withAuthOn(ec)(permission)` for slow blocking JDBC work, `withAuthJson(permission)` for endpoints called by script, `withAuthForm(permission)` for a form a script may also send. Denials go through `onUnAuthorized` / `onUnAuthorizedJson` and are logged on `security.authz` with the reference the user sees. Details: secure-coding §3 (passwords), §6 (security headers), §9 (authorization), §11 (CSRF), §12 (errors), §14 (accounts and invitations), §15 (sessions); Google and Wikimedia sign-in: [oauth.md](docs/oauth.md).
 
 ### REST API and Commons
 

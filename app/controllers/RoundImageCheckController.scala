@@ -21,7 +21,7 @@ class RoundImageCheckController @Inject() (
     cc: ControllerComponents,
     jobs: JobScheduler,
     blocking: BlockingExecutionContext
-) extends Secured(cc) {
+) extends SecuredController(cc) {
 
   /** "Repair the round's file list" on the round's Matching files (its first tab): root only (another account's request
     * is refused by the builder, logged on `security.authz`, before the round is looked up), in any phase; a missing

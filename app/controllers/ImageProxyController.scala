@@ -70,7 +70,7 @@ class ImageProxyController(
   private val viewers = new ConcurrentHashMap[String, (Future[Boolean], Long)]()
 
   /** 401 unless the session's user may see the galleries ([[Secured.mayView]]): as
-    * [[Secured.withAuth]] would let them in, read at most once per [[ViewerTtl]] per user,
+    * [[SecuredController.withAuth]] would let them in, read at most once per [[ViewerTtl]] per user,
     * as a gallery asks for hundreds of thumbnails at once.
     */
   def serve(path: String): Action[AnyContent] = Action.async { request =>

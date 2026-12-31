@@ -1,6 +1,6 @@
 package testkit
 
-import controllers.Secured
+import controllers.SecuredController
 import db.scalikejdbc.User
 import services.UserService
 
@@ -20,8 +20,9 @@ object AppClasses {
     Option(c.getProtectionDomain.getCodeSource).flatMap(cs => Option(cs.getLocation)).map(url => Paths.get(url.toURI))
 
   /** Where the application's classes are: `core`'s, `services`' and the root project's, not the tests'. */
-  lazy val locations: Seq[Path] = Seq[Class[_]](classOf[User], classOf[UserService], classOf[Secured]).map { c =>
-    locationOf(c).getOrElse(throw new IllegalStateException(s"No code source for ${c.getName}"))
+  lazy val locations: Seq[Path] = Seq[Class[_]](classOf[User], classOf[UserService], classOf[SecuredController]).map {
+    c =>
+      locationOf(c).getOrElse(throw new IllegalStateException(s"No code source for ${c.getName}"))
   }.distinct
 
   /** Packages of requests, pages, routes, wiring and the API libraries, as class files name them: what a module below

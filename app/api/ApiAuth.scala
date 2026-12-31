@@ -11,7 +11,7 @@ import java.util.Locale
 
 /** Who calls the REST API (`/api/...`, [[ApiRouter]]): a personal API token or the session.
   * Tokens are accepted here only, never on the page routes, the votes or `/theme`, which read
-  * the session alone ([[Secured.userFromRequest]]).
+  * the session alone ([[SecuredController.userFromRequest]]).
   */
 object ApiAuth extends Logging {
 

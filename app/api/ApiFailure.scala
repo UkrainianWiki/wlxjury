@@ -13,7 +13,7 @@ final case class ApiFailure(status: StatusCode, challenge: Option[String], body:
 
 object ApiFailure {
 
-  /** `unauthenticated`, the code the JSON endpoints' 401 has (`Secured.withAuthJson`). */
+  /** `unauthenticated`, the code the JSON endpoints' 401 has (`SecuredController.withAuthJson`). */
   val Unauthorized: ApiFailure = ApiFailure(StatusCode.Unauthorized, Some("Bearer"), ApiError("unauthenticated"))
   val NotFound: ApiFailure = ApiFailure(StatusCode.NotFound, None, ApiError("not_found"))
   val BadRequest: ApiFailure = ApiFailure(StatusCode.BadRequest, None, ApiError("bad_request"))

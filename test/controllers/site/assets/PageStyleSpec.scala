@@ -15,7 +15,7 @@ import scala.collection.mutable
 /** Which colours a page shows (docs/plans/2026-12-10-contest-themes.md, "Which colours a page shows",
   * D1), without a database: the contest's default by its series' type, campaign and name; the
   * user's own choice over it; the contest the page runs in, moved by an action's own switch; and
-  * what `Secured`'s builders put on the request and the result. The router, the database and the
+  * what `SecuredController`'s builders put on the request and the result. The router, the database and the
   * cookie: [[StyleSpec]].
   */
 class PageStyleSpec extends Specification {

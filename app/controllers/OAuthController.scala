@@ -38,7 +38,7 @@ class OAuthController @Inject() (
     val themeCookies: ThemeCookies,
     passwords: PasswordUse,
     val tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport
     with LoginResults {
 

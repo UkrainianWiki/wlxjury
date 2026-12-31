@@ -49,7 +49,7 @@ class RetiredRoundPages @Inject() (
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
     tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   import RetiredRoundPages._

@@ -40,7 +40,7 @@ class LoginController @Inject() (
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
     passwords: PasswordUse,
     val tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport
     with LoginResults {
 

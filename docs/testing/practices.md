@@ -448,7 +448,7 @@ is a counter per JVM: each test JVM has its own database (§8.5), whose rows sta
 goes through a service, `autoSession` or a Play app commits: `testkit.DbSpec` or `testkit.AppDbSpec`
 (§1.4), whose examples run beside the rows of the examples before them, the tables emptied once per
 fork (§2.1a). *Why:* `autoSession` opens its own connection and sees only committed data, so an outer
-rollback transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`,
+rollback transaction is invisible to it (`SecuredController.userFromRequest`, `GalleryService`,
 `TestData.addRoundUsers`).
 
 | Scenario | Approach |

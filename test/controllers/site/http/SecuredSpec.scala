@@ -13,7 +13,7 @@ import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
-class SecuredWithCc extends Secured(Helpers.stubControllerComponents())
+class SecuredWithCc extends SecuredController(Helpers.stubControllerComponents())
 
 class SecuredSpec extends ScopedAppDbSpec with Mockito with BeforeAll with BeforeEach {
   override def beforeAll(): Unit = SharedTestDb.init()
@@ -158,7 +158,7 @@ class SecuredSpec extends ScopedAppDbSpec with Mockito with BeforeAll with Befor
       testDbApp { implicit app =>
         val user = TestData.createAccount(User("Wrong account", Unique.email("wrong-account", "server.com")))
         val request = FakeRequest("GET", "/contest/628/files")
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(user, request)
 
         result.header.status === Helpers.FORBIDDEN
@@ -179,7 +179,7 @@ class SecuredSpec extends ScopedAppDbSpec with Mockito with BeforeAll with Befor
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
         val signedIn = Secured.inCurrentContest(user, None)
 
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(signedIn, FakeRequest("GET", "/contest/999/files"))
         val html = result.body.asInstanceOf[HttpEntity.Strict].data.utf8String
         // all the juror's files, in file order
@@ -197,7 +197,7 @@ class SecuredSpec extends ScopedAppDbSpec with Mockito with BeforeAll with Befor
           User("Organizer", Unique.email("organizer", "server.com"), None, Set("organizer"), Some("hash"), contest.id)
         )
         val signedIn = Secured.inCurrentContest(organizer, Some(contest.getId.toString))
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(signedIn, FakeRequest("GET", s"/contest/${other.getId}/files"))
         val html = result.body.asInstanceOf[HttpEntity.Strict].data.utf8String
         val accessibleFiles = routes.GalleryController.contestFiles(contest.getId).url
@@ -211,7 +211,7 @@ class SecuredSpec extends ScopedAppDbSpec with Mockito with BeforeAll with Befor
 
   "access denial page [J-35]" should {
     def page(user: User, denial: Secured.Denial)(implicit app: Application) = {
-      val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+      val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
       // the request's path only: the page reads the denial, not the path (603: no contest's id, below 1,000,000)
       val result = controller.onUnAuthorized(user, FakeRequest("GET", "/admin/rounds?contestId=603"), denial)
       (result.header.status, result.body.asInstanceOf[HttpEntity.Strict].data.utf8String)

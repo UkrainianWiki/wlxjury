@@ -156,7 +156,7 @@ case class User(
     (for (c <- contestId; oc <- refContestId) yield c == oc)
       .getOrElse(false)
 
-  /** Root, or one of `otherRoles` in the contest ([[controllers.Secured.contestPermission]]). */
+  /** Root, or one of `otherRoles` in the contest ([[controllers.SecuredController.contestPermission]]). */
   def hasContestRole(otherRoles: Set[String], refContestId: Option[Long]): Boolean =
     hasRole(User.ROOT_ROLE) || hasAnyRole(otherRoles) && isInContest(refContestId)
 

@@ -22,7 +22,7 @@ import javax.inject.Inject
   */
 class ReuseReportController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext, jobs: JobScheduler,
     config: Configuration, tx: TxRunner)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   private val root = rolePermission(Set(User.ROOT_ROLE))

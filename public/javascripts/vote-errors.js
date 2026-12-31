@@ -8,7 +8,7 @@
  *     401 {error: "unauthenticated"}           signed out
  *     403 {error: "csrf", reference}           the CSRF filter (CsrfErrorHandler): the page's
  *                                              token is stale, or the session is gone
- *     403 {error: "forbidden", reference}      a denial (Secured.onUnAuthorizedJson): e.g. a
+ *     403 {error: "forbidden", reference}      a denial (SecuredController.onUnAuthorizedJson): e.g. a
  *                                              juror made an organizer, who votes no more
  *                                              (Secured.VotePermission); with the reference
  *     409 {error: "round_closed"}              the round is not open for voting

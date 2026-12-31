@@ -35,7 +35,7 @@ class RoundJurorsController @Inject() (
     roundsService: RoundService,
     criteriaSwitch: CriteriaSwitch,
     blocking: BlockingExecutionContext
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   import RoundJurorsController.{sharesChanged, sharesWillChange}

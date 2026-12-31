@@ -66,7 +66,7 @@ class RoundController @Inject() (
     criteriaSwitch: CriteriaSwitch,
     conflicts: RoundConflictsService,
     tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport
     with Logging {
 
@@ -2311,7 +2311,7 @@ object RoundController {
 
   /** Each round's row on the Rounds page (design D §9, 1; task C1 of
     * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): its phase, the menu of its tabs and where its name leads
-    * ([[RoundHeader.row]]), for `user` as the page's `Secured` builder passes them, from the rounds' readings the page
+    * ([[RoundHeader.row]]), for `user` as the page's `SecuredController` builder passes them, from the rounds' readings the page
     * read for all of them at once (`readings`, [[RoundPhases.readings]]: each round's as its own pages read it); in the
     * caller's session only the viewers' ([[RoundViewers.of]]: whether one judges a round).
     */

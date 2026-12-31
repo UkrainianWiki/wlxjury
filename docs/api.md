@@ -122,7 +122,7 @@ Errors are JSON, with a fixed code and never the request's text:
   the blocking dispatcher for JDBC.
 - **Who calls** (`api.ApiAuth.caller`): an `Authorization` header must be `Bearer <personal
   token>` and the token usable, else 401 (the session is then ignored, never mixed in); without
-  the header, the session user as `Secured.userFromRequest` gives it. Permissions are the
+  the header, the session user as `SecuredController.userFromRequest` gives it. Permissions are the
   `Secured` ones (`Secured.checked`).
 - **Errors** are built by `api.ApiFailure`, also by `ErrorHandler` and `CsrfErrorHandler` for any
   path under `/api/`. A 401 is the same as `withAuthJson`'s; a 403 carries the reference of

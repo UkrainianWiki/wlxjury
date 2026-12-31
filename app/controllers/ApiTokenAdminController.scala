@@ -12,7 +12,8 @@ import javax.inject.Inject
   * the CSRF token, logged with ids only ([[ApiTokenService.revokeByRoot]]). The user's own
   * tokens are managed on their profile ([[UserController.createApiToken]]).
   */
-class ApiTokenAdminController @Inject() (cc: ControllerComponents, tx: TxRunner) extends Secured(cc) with I18nSupport {
+class ApiTokenAdminController @Inject() (cc: ControllerComponents, tx: TxRunner) extends SecuredController(cc)
+    with I18nSupport {
 
   private val rootOnly = rolePermission(Set(User.ROOT_ROLE))
 

@@ -36,7 +36,7 @@ class RoundConflictsController @Inject() (
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
     conflicts: RoundConflictsService
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   /** Who may disqualify and requalify: the round's contest's admins, and root. */

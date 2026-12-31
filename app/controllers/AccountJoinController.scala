@@ -26,7 +26,7 @@ import javax.inject.Inject
   */
 class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blocking: BlockingExecutionContext,
     tx: TxRunner)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   /** The preview: the accounts (2 to [[AccountJoin.MaxAccounts]]), and with `kept` the preview of

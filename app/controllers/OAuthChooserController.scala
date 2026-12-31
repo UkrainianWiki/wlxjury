@@ -38,7 +38,7 @@ class OAuthChooserController @Inject() (
     userService: UserService,
     passwords: PasswordUse,
     val tx: TxRunner
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport
     with LoginResults {
 

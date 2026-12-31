@@ -256,7 +256,7 @@ object RoundHeader {
     * nothing. None where `flow.RoundMenuRule` gives the viewer no menu (a juror, who has no round page, or
     * nobody to the round). One who administers the round and also judges it is an admin here.
     *
-    * The viewer and the facts are read for the user the action's [[Secured]] builder passes, with the derived role
+    * The viewer and the facts are read for the user the action's [[SecuredController]] builder passes, with the derived role
     * of a series grant where the page opts in to it (each tab's page does, `derived = true`), never one read from the
     * session again: rebuilt without it, a series admin gets no menu on a page that opens for them.
     *

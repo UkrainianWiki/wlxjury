@@ -14,7 +14,7 @@ import javax.inject.Inject
 case class CommentBody(id: Long, text: String)
 
 class ImageDiscussionController @Inject() (cc: ControllerComponents, galleryService: GalleryService)
-    extends Secured(cc)
+    extends SecuredController(cc)
     with I18nSupport {
 
   val editCommentForm = Form(

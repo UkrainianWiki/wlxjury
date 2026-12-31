@@ -86,7 +86,7 @@ class RoundReviewController @Inject() (
     galleryService: GalleryService,
     tx: TxRunner,
     cache: LocalImageCacheService
-) extends Secured(cc)
+) extends SecuredController(cc)
     with I18nSupport {
 
   import RoundReviewController._
