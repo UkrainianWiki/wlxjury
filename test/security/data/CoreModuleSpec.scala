@@ -1,7 +1,11 @@
 package security
 package data
 
+import controllers.Secured
+import db.scalikejdbc.User
 import org.specs2.mutable.Specification
+import services.UserService
+import testkit.AppClasses
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
@@ -18,16 +22,15 @@ class CoreModuleSpec extends Specification {
 
   private lazy val core = SourceScan.files("core/app", ".scala")
 
-  /** Packages `core` doesn't name, in an import or in full. */
-  private val Web: Regex =
-    ("""\bplay\.api\.(?:mvc|routing|http|libs\.ws|cache|inject)\b""" +
-      """|\bplay\.api\.(?:libs\.)?\{[^}]*\b(?:mvc|routing|http|ws|cache|inject)\b""" +
-      """|\borg\.apache\.pekko\b|\bat\.favre\b|\bplay\.mvc\b""" +
-      """|\bjava\.net\.(?:http\b|URL\b|HttpURLConnection\b|URLConnection\b)""" +
-      """|(?m:^)\s*import\s+(?:_root_\.)?(?:views|modules|api|graphql)\.""").r
+  /** What `core`'s classes don't use, as class files name it: the web's packages, any of Pekko, bcrypt, the JDK's HTTP
+    * clients, and scalawiki but for the values of its `dto` packages (its bots are HTTP clients).
+    */
+  private val Refused: Regex =
+    (AppClasses.WebPackages ++ Seq("org/apache/pekko/", "at/favre/", "java/net/http/",
+      """java/net/(?:URL|HttpURLConnection|URLConnection)\b""",
+      """org/scalawiki/(?!dto/|wlx/dto/)[\w/]+""")).mkString("|").r
 
-  /** scalawiki, but for the values of its `dto` packages: its bots are HTTP clients. */
-  private val WikiClient: Regex = """\borg\.scalawiki\.(?!dto\b|wlx\.dto\b)""".r
+  private def naming(c: Class[_]) = AppClasses.naming(AppClasses.locationOf(c).get, Refused)
 
   /** The files of the application's upper packages that the domain and the DAOs read (the module's plan, decision 2):
     * a new one is a decision, not a way around a compile error.
@@ -39,30 +42,16 @@ class CoreModuleSpec extends Specification {
 
   private val Group: Regex = """([^(]*)\(([^()]*)\)(.*)""".r
 
-  private def planted(text: String) = Seq(SourceScan.Source("core/app/db/T.scala", text))
-
   "the module core" should {
 
-    "name no request, page, HTTP client, server or bcrypt, nor scalawiki's client" in {
-      (SourceScan.hits(core, Web) must beEmpty) and (SourceScan.hits(core, WikiClient) must beEmpty)
+    "use no request, page, HTTP client, server or bcrypt, nor scalawiki's client" in {
+      naming(classOf[User]) must beEmpty
     }
 
-    "be refused each of them (the scan is not vacuous)" in {
-      (forall(Seq("import play.api.mvc.Request", "import play.api.{mvc, Logger}",
-        "import play.api.{\n  Logger,\n  mvc => m\n}", "import play.api.mvc.{Request => R}", "import java.net.URL",
-        "import play.api.libs.ws.WSClient",
-        "import org.apache.pekko.actor.ActorSystem", "import views.html.main", "  import _root_.modules.AppModule",
-        "import at.favre.lib.crypto.bcrypt.BCrypt"))(
-        t => SourceScan.hits(planted(t), Web) must not(beEmpty))) and
-        (forall(
-          Seq("import org.scalawiki.MwBot", "import org.scalawiki.wlx.query.MonumentQuery",
-            "import org.scalawiki.{dto, MwBot}")
-        )(t =>
-          SourceScan.hits(planted(t), WikiClient) must not(beEmpty))) and
-        (forall(Seq("import play.api.libs.json.Json", "import play.api.Logger"))(t =>
-          SourceScan.hits(planted(t), Web) must beEmpty)) and
-        (forall(Seq("import org.scalawiki.dto.Page", "import org.scalawiki.wlx.dto.Monument"))(t =>
-          SourceScan.hits(planted(t), WikiClient) must beEmpty))
+    "be refused them: the modules above use them (the scan is not vacuous)" in {
+      val above = (naming(classOf[UserService]) ++ naming(classOf[Secured])).values.flatten.toSet
+      above must contain(allOf("play/api/mvc/", "play/twirl/", "org/apache/pekko/", "at/favre/",
+        "org/scalawiki/MwBot"))
     }
 
     "hold the domain, the database layer and only the listed values of the upper packages" in {
@@ -89,7 +78,7 @@ class CoreModuleSpec extends Specification {
       case _                           => Seq(path)
     }
 
-    "each be of files that exist, every named one, core's DAOs among them" in {
+    "each be of files that exist, every named one, core's DAOs and the distribution among them" in {
       val workflow = new String(Files.readAllBytes(Paths.get(".github/workflows/ci.yml")), UTF_8)
       val pattern = """PATHS: >-\s+(\S+)""".r.findFirstMatchIn(workflow).map(_.group(1)).getOrElse("")
       val paths = alternatives(pattern).flatMap(named)
@@ -103,7 +92,9 @@ class CoreModuleSpec extends Specification {
         }
       }
       (paths must contain(allOf("core/app/db/scalikejdbc/",
-        "core/app/ua/org/wikimedia/wlx/jury/CriteriaRate\\.scala$"))) and (paths.filterNot(matches) must beEmpty)
+        "core/app/ua/org/wikimedia/wlx/jury/CriteriaRate\\.scala$",
+        "services/app/services/RoundService\\.scala$", "services/app/services/distribution/"))) and (paths.filterNot(
+        matches) must beEmpty)
     }
   }
 }

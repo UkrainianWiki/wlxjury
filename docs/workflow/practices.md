@@ -392,7 +392,7 @@ side by side beside targeted sbt runs (all three slots held) with no failure; th
 
 **4.8 The shared compile cache.** A fresh worktree's first `Test/compile` (about 2 minutes and
 a 3g sbt heap) can come from the shared remote cache instead: the classes and Zinc analysis of
-`Compile` and `Test` of the application, `core` and `flow`, kept in the folder `.sbt-remote-cache` beside the lock, the
+`Compile` and `Test` of the application, `core`, `services` and `flow`, kept in the folder `.sbt-remote-cache` beside the lock, the
 same for every worktree:
 `RC="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.sbt-remote-cache"`. The build uses it
 only when `-Dwlxjury.remote-cache="$RC"` (or `WLXJURY_REMOTE_CACHE`) names it; without it nothing
@@ -411,7 +411,7 @@ entry yet (about 3 s, 36 MB an entry; "already there" otherwise). An entry is ke
 its classes are compiled from (`remoteCacheKey` in `build.sbt`): the JDK (its folder and version),
 the sources with their paths, the generated Twirl and routes sources, the resources, the
 libraries, the Scala and sbt versions, the compiler options, and the key of the configuration
-compiled before it (`flow` and `core` before the app, `Compile` before `Test`). **A hit needs the same JDK**
+compiled before it (`flow`, `core` and `services` before the app, `Compile` before `Test`). **A hit needs the same JDK**
 as the run that pushed it: Zinc's analysis records the JDK's classes, so an entry of another JDK
 would be extracted and then recompiled in full; with the JDK in the key, a run on another JDK
 misses and pushes its own entry beside the first. A `git merge` or any edit that changes one of
