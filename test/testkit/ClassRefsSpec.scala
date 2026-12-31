@@ -3,14 +3,14 @@ package testkit
 import org.specs2.mutable.Specification
 import security.SourceScan
 
-import java.nio.file.Paths
+import java.nio.file.{Files, Paths}
 
 /** What [[ClassRefs]] reads as the test classes: those of every module, or the specs that scan them
   * ([[SerialGroupSpec]], [[ExamplesAtOnceSpec]]) would pass over the ones left out.
   */
 class ClassRefsSpec extends Specification with ExamplesAtOnce {
 
-  protected def parallelReason: String = "reads class files and system properties only"
+  protected def parallelReason: String = "reads class files and system properties, and a new temporary folder"
 
   import ClassRefs._
 
@@ -26,6 +26,12 @@ class ClassRefsSpec extends Specification with ExamplesAtOnce {
       forall(Seq(None, Some(""), Some("conf"))) { property =>
         testClassesDirsOf(property, own) must throwAn[IllegalStateException](message = TestClassesProperty)
       }
+    }
+
+    "be refused for a folder without a class" in {
+      val empty = Files.createTempDirectory("class-refs")
+      readAll(Seq(testClassesDirs.head.resolve("testkit"), empty)) must
+        throwAn[IllegalStateException](message = "No class in .*class-refs")
     }
 
     "be refused when two folders have the same class" in {

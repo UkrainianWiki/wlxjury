@@ -2310,8 +2310,8 @@ the tests show only some of it. Tests cite stories:
 
 `scripts/story-coverage.py` (standard library only; a step of `ci.yml` after the tests, in one
 matrix leg, and locally `python scripts/story-coverage.py`) reads the catalogue, the tags in
-`browser-test/tests/*.js` and the bracketed IDs in `test/**/*.scala`, and writes the matrix
-(story, state, browser tests, Scala specs) to stdout, `target/story-coverage.md` and the job's
+`browser-test/tests/*.js` and the bracketed IDs in `test/**/*.scala` and each module's
+`<module>/test/`, and writes the matrix (story, state, browser tests, Scala specs) to stdout, `target/story-coverage.md` and the job's
 summary. **It fails** on: an ID the catalogue lacks or retired, in any test, a `fixme` or skipped
 one too; a malformed ID (`J-7`, `X-01`, `j-01`, `J01`) in a tag, a Scala name or a catalogue
 row; a tag string not attached to a test's or a describe's `tag` option; a Scala ID outside its

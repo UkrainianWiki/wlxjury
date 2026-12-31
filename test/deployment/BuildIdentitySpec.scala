@@ -20,11 +20,9 @@ class BuildIdentitySpec extends Specification {
 
   "the sources of a release" should {
     "include the modules flow, core, services, web-auth, api and graphql, whose jars are in the release" in {
-      (BuildIdentity.SourcePaths must contain(allOf("flow", "core", "services", "web-auth", "api", "graphql"))) and
-        (new File("flow/src/main/scala").isDirectory must beTrue) and (new File("core/app").isDirectory must beTrue) and
-        (new File("services/app").isDirectory must beTrue) and
-        (new File("web-auth/app").isDirectory must beTrue) and (new File("api/app").isDirectory must beTrue) and
-        (new File("graphql/app").isDirectory must beTrue)
+      val modules = Seq("core", "services", "web-auth", "api", "graphql")
+      (BuildIdentity.SourcePaths must contain(allOf("flow" +: modules: _*))) and
+        (SourceScan.roots must contain(allOf("flow/src/main/scala" +: modules.map(_ + "/app"): _*)))
     }
     "include every module's sources, or an uncommitted change there would pass as clean" in {
       forall(SourceScan.roots)(root => BuildIdentity.SourcePaths must contain(root.takeWhile(_ != '/')))

@@ -3,8 +3,10 @@ package security
 import org.specs2.mutable.Specification
 import testkit.ExamplesAtOnce
 
+import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path}
+import java.nio.file.{Files, Path, Paths}
+import scala.util.Using
 
 /** [[SourceScan]] over the modules' source folders, on folders of its own and on this build's. */
 class SourceScanSpec extends Specification with ExamplesAtOnce {
@@ -13,9 +15,12 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
 
   import SourceScan._
 
-  /** A read of the application's or the tests' sources past [[SourceScan]]; `test/resources` is not a source. */
+  /** A read of the application's or the tests' sources past [[SourceScan]], of the root's folder or one module's;
+    * `test/resources` is not a source.
+    */
   private val OwnWalk =
-    """(?:Paths\.get|new File|Path\.of)\(\s*"(?:app["/]|test(?:/(?!resources\b)|"(?!\s*,\s*"resources")))""".r
+    ("""(?:Paths\.get|Path\.of|getPath|new File|fromFile)\(\s*s?"(?:\./)?(?:[\w-]+(?:/|"\s*,\s*"))?""" +
+      """(?:app["/]|test(?:/(?!resources\b)|"(?!\s*,\s*"resources")))""").r
 
   /** Folders under a new temporary one, each with its files (their paths in it), as roots. */
   private def rootsWith(folders: (String, Seq[String])*): Seq[String] = {
@@ -33,6 +38,9 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
 
   private lazy val roots3 = rootsWith("app" -> Seq("a/A.scala"), "core/app" -> Seq("b/B.scala"),
     "flow/src/main/scala" -> Seq("F.scala"))
+
+  private def scalaFiles(folder: String): Int =
+    Using.resource(Files.walk(Paths.get(folder)))(_.filter(_.toString.endsWith(".scala")).count().toInt)
 
   "the sources of the modules" should {
 
@@ -111,9 +119,16 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
         (outsideTest(testRoots) must beEmpty) and (testRoots must contain(allOf("test", "flow/src/test/scala")))
     }
 
-    "be all that a read of test gives in this build" in {
-      SourceScan.read("test", ".scala").map(_.path) must contain(allOf("test/security/SourceScanSpec.scala",
-        "test/testkit/DbSpec.scala"))
+    "be read whole in this build: as many files as its test folders have" in {
+      val folders = testRoots.filterNot(_.startsWith("flow/"))
+      SourceScan.read("test", ".scala").size === folders.map(scalaFiles).sum
+    }
+
+    // the build compiles only the folders it knows: specs in another one would neither run nor be scanned
+    "be every test folder of the repository's top folders that has a Scala file" in {
+      val inModules = new File(".").listFiles().toSeq.filter(_.isDirectory).map(d => s"${d.getName}/test")
+        .filter(f => Files.isDirectory(Paths.get(f)) && scalaFiles(f) > 0)
+      inModules.filterNot(testRoots.contains) must beEmpty
     }
   }
 
@@ -130,9 +145,12 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
 
     "refuse such a reader of any folder of either, and pass one of test/resources" in {
       val refused = Seq("""new File("app")""", """Paths.get("app/views")""", """Path.of( "test")""",
-        """new File("test/db/X.scala")""", """Paths.get("test", "db")""")
+        """new File("test/db/X.scala")""", """Paths.get("test", "db")""", """new File("core/app/db")""",
+        """Paths.get("services/test/db/X.scala")""", """Paths.get("core", "test")""", """Paths.get("./test")""",
+        """Source.fromFile("test/X.scala")""", """Paths.get(s"test/$name")""")
       val passed = Seq("""new File("test/resources/application.conf")""", """Paths.get("test", "resources", "plans")""",
-        """new File("testing")""", """Paths.get("conf/routes")""")
+        """new File("testing")""", """Paths.get("conf/routes")""", """new File("conf/application.conf")""",
+        """Paths.get("browser-test/tests")""", """new File("flow/src/main/scala")""")
       forall(refused)(r => OwnWalk.findFirstIn(r) must beSome) and
         forall(passed)(r => OwnWalk.findFirstIn(r) must beNone)
     }

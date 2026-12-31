@@ -841,10 +841,8 @@ Test / javaOptions += {
 // folder, as the application's (flow's specs, in src/test/scala, run without the application's harness).
 lazy val testDependencies = ScopeFilter(inDependencies(ThisProject), inConfigurations(Test))
 lazy val testFolders = Def.setting {
-  val sources = (Test / unmanagedSourceDirectories).all(testDependencies).value
-  val classes = (Test / classDirectory).all(testDependencies).value
-  sources.zip(classes).map { case (folders, compiled) => folders.filter(_.isDirectory) -> compiled }
-    .filter(_._1.nonEmpty)
+  Def.setting(unmanagedSourceDirectories.value.filter(_.isDirectory) -> classDirectory.value)
+    .all(testDependencies).value.filter(_._1.nonEmpty)
 }
 Test / javaOptions ++= {
   val base = (LocalRootProject / baseDirectory).value
