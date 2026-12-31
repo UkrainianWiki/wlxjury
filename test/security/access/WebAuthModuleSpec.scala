@@ -19,7 +19,8 @@ class WebAuthModuleSpec extends Specification {
   private val Injection = "play/api/inject/"
 
   private val Files =
-    Set("PageStyle", "ProviderProof", "Secured", "SessionLifetime", "ThemeCookies").map(n => s"controllers/$n.scala") ++
+    Set("LoopbackClient", "PageStyle", "ProviderProof", "Secured", "SessionLifetime", "ThemeCookies").map(n =>
+      s"controllers/$n.scala") ++
       Set("BlockingExecutionContext", "RequestTiming", "SessionLifetimeFilter", "SessionUpgradeWindow",
         "SignInExecutionContext", "VoteExecutionContext").map(n => s"modules/$n.scala")
 

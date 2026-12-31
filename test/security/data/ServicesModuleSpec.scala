@@ -18,7 +18,7 @@ class ServicesModuleSpec extends Specification {
 
   /** The files of the upper packages: a new one is a decision, not a way around a compile error. */
   private val Values =
-    Set("Global", "JurorCounts", "ListOrder", "RateDistribution", "RoundStat", "VoteFilter")
+    Set("Global", "JurorCounts", "ListOrder", "RateDistribution", "RoundQuery", "RoundStat", "VoteFilter")
       .map(n => s"controllers/$n.scala") ++ Set("graphql/ImageCursor.scala") ++
       Set("JobTitleText", "RoundLabel").map(n => s"views/$n.scala")
 

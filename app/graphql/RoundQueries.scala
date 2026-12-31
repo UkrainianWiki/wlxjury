@@ -1,6 +1,6 @@
 package graphql
 
-import controllers.{Global, ListOrder, RoundList, RoundStat, Secured, VoteFilter}
+import controllers.{Global, ListOrder, RoundQuery, RoundStat, Secured, VoteFilter}
 import db.scalikejdbc.rewrite.ImageDbNew.{Keyset, Limit}
 import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundUser, User}
 import services.{GalleryService, RoundService}
@@ -255,7 +255,7 @@ object RoundQueries {
       first: Int, after: Option[String]): ImagePage = {
     val GalleryAccess(round, _, asUserId) = galleryAccess(ctx, roundId, userId)
     if (!VoteFilter.ofRound(round).contains(filter)) throw GraphQLError.badInput("filter_not_in_round")
-    val query = RoundList(round, asUserId, filter = filter, order = order).query
+    val query = RoundQuery(round, asUserId, filter = filter, order = order).query
     val cursor = after.map(c =>
       ImageCursor.decode(c, query.order, round.getId, order, filter, asUserId)
         .getOrElse(throw GraphQLError.badInput("bad_cursor")))
@@ -291,7 +291,7 @@ object RoundQueries {
     ctx.checkDeadline()
     // the file's read, after the checks' (galleryAccess: once a request per round and juror, shared by its resolvers)
     PoolTxRunner.read(implicit s =>
-      RoundList(round, asUserId).query.copy(pageIds = Some(Seq(id)), limit = Some(Limit(Some(1), Some(0)))).list())
+      RoundQuery(round, asUserId).query.copy(pageIds = Some(Seq(id)), limit = Some(Limit(Some(1), Some(0)))).list())
       .headOption.map(RoundImageView(_, round))
       .getOrElse(throw GraphQLError.missing("image"))
   }

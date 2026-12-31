@@ -1,6 +1,6 @@
 package api
 
-import controllers.{ReadinessController, Secured}
+import controllers.{LoopbackClient, Secured}
 import db.scalikejdbc.{ApiTokenScope, User}
 import play.api.Logging
 import play.api.http.HeaderNames
@@ -125,14 +125,14 @@ object ApiAuth extends Logging {
 
   /** A request from the server itself, not through Apache (support diagnostics plan §6, "one
     * test", shared with a later loopback-only route): a literal loopback address
-    * ([[ReadinessController.isLocal]]) **and** no forwarding header (`Forwarded`, or any
+    * ([[LoopbackClient.is]]) **and** no forwarding header (`Forwarded`, or any
     * `X-Forwarded-*`). Apache adds `X-Forwarded-For` to every request it proxies, and Play takes
     * the client's address from it only for a trusted proxy on loopback; the header's presence
     * alone refuses, whatever its value, so a forwarded request never passes either way. Nothing
     * here trusts a header: headers can only refuse.
     */
   def fromServerItself(request: RequestHeader): Boolean =
-    ReadinessController.isLocal(request) &&
+    LoopbackClient.is(request) &&
       !request.headers.keys.exists { name =>
         val lower = name.toLowerCase(Locale.ROOT)
         lower == "forwarded" || lower.startsWith("x-forwarded-")

@@ -60,7 +60,7 @@ object ListOrder {
 
   /** The comments report's files by their latest comment in its scope (`CommentScope`), the
     * latest first; then in file order. Its column needs the round's contest and the scope, so a
-    * list gives it (`RoundList.orderColumns`, `SelectionQuery.latestComment`); only the
+    * list gives it (`RoundQuery.orderColumns`, `SelectionQuery.latestComment`); only the
     * comments report (`GalleryView.comments`) has it, another view's list is by rate instead.
     */
   case object LatestComment extends ListOrder("latest-comment", Nil)
