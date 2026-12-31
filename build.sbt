@@ -836,6 +836,23 @@ Test / javaOptions += {
   val roots = folders.map(f => IO.relativize(base, f).getOrElse(sys.error(s"$f is outside $base")).replace('\\', '/'))
   s"-Dwlxjury.source-roots=${roots.distinct.sorted.mkString(",")}"
 }
+// The same for the tests of the application and of every project it depends on: the folders with their sources
+// (SourceScan), and with their compiled classes (test/testkit/ClassRefs.scala) where the sources are in a `test`
+// folder, as the application's (flow's specs, in src/test/scala, run without the application's harness).
+lazy val testDependencies = ScopeFilter(inDependencies(ThisProject), inConfigurations(Test))
+lazy val testFolders = Def.setting {
+  Def.setting(unmanagedSourceDirectories.value.filter(_.isDirectory) -> classDirectory.value)
+    .all(testDependencies).value.filter(_._1.nonEmpty)
+}
+Test / javaOptions ++= {
+  val base = (LocalRootProject / baseDirectory).value
+  def paths(files: Seq[File]) =
+    files.map(f => IO.relativize(base, f).getOrElse(sys.error(s"$f is outside $base")).replace('\\', '/'))
+      .distinct.sorted.mkString(",")
+  val folders = testFolders.value
+  Seq(s"-Dwlxjury.test-roots=${paths(folders.flatMap(_._1))}",
+    s"-Dwlxjury.test-classes=${paths(folders.collect { case (sources, classes) if sources.exists(_.getName == "test") => classes })}")
+}
 Test / fork := true
 // A private member of a test source that nothing reads is an error, not a warning: a spec's own helpers are
 // private (testing practices §1.4a, testkit.SpecMembersSpec), so scalac finds the dead ones. Test sources only:

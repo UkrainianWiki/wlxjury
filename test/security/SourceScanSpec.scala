@@ -3,8 +3,10 @@ package security
 import org.specs2.mutable.Specification
 import testkit.ExamplesAtOnce
 
+import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path}
+import java.nio.file.{Files, Path, Paths}
+import scala.util.Using
 
 /** [[SourceScan]] over the modules' source folders, on folders of its own and on this build's. */
 class SourceScanSpec extends Specification with ExamplesAtOnce {
@@ -12,6 +14,13 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
   protected def parallelReason: String = "reads files only, those it writes in a new temporary folder each"
 
   import SourceScan._
+
+  /** A read of the application's or the tests' sources past [[SourceScan]], of the root's folder or one module's;
+    * `test/resources` is not a source.
+    */
+  private val OwnWalk =
+    ("""(?:Paths\.get|Path\.of|getPath|new File|fromFile)\(\s*s?"(?:\./)?(?:[\w-]+(?:/|"\s*,\s*"))?""" +
+      """(?:app["/]|test(?:/(?!resources\b)|"(?!\s*,\s*"resources")))""").r
 
   /** Folders under a new temporary one, each with its files (their paths in it), as roots. */
   private def rootsWith(folders: (String, Seq[String])*): Seq[String] = {
@@ -29,6 +38,9 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
 
   private lazy val roots3 = rootsWith("app" -> Seq("a/A.scala"), "core/app" -> Seq("b/B.scala"),
     "flow/src/main/scala" -> Seq("F.scala"))
+
+  private def scalaFiles(folder: String): Int =
+    Using.resource(Files.walk(Paths.get(folder)))(_.filter(_.toString.endsWith(".scala")).count().toInt)
 
   "the sources of the modules" should {
 
@@ -61,7 +73,7 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
 
     "be refused without the build's list" in {
       forall(Seq(None, Some(""), Some(" "))) { property =>
-        rootsOf(property) must throwAn[IllegalStateException](message = "wlxjury.source-roots")
+        rootsOf(RootsProperty, property) must throwAn[IllegalStateException](message = "wlxjury.source-roots")
       }
     }
 
@@ -77,6 +89,49 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
     }
   }
 
+  "the sources of the tests" should {
+
+    val tests = rootsWith("test" -> Seq("a/ASpec.scala"), "core/test" -> Seq("b/BSpec.scala", "a/CSpec.scala"))
+
+    "be every module's files for \"test\", their paths starting at test/" in {
+      (readIn(tests, "test", Seq(".scala")).map(_.path) === Seq("test/a/ASpec.scala", "test/a/CSpec.scala",
+        "test/b/BSpec.scala")) and
+        (readIn(tests, "test/a", Seq(".scala")).map(_.path) === Seq("test/a/ASpec.scala", "test/a/CSpec.scala"))
+    }
+
+    "be refused for the same test/ path in two modules, and for a module's folder without a Scala file" in {
+      val same = rootsWith("test" -> Seq("a/ASpec.scala"), "core/test" -> Seq("a/ASpec.scala"))
+      val empty = rootsWith("empty/test" -> Nil).head
+      (readIn(same, "test", Seq(".scala")) must throwAn[IllegalStateException].like {
+        case e => forall(same)(r => e.getMessage must contain(r + "/a/ASpec.scala"))
+      }) and (readIn(tests :+ empty, "test", Seq(".scala")) must throwAn[IllegalStateException].like {
+        case e => e.getMessage must contain(empty)
+      })
+    }
+
+    "be refused without the build's list" in {
+      rootsOf(TestRootsProperty, None) must throwAn[IllegalStateException](message = "wlxjury.test-roots")
+    }
+
+    "be in each module's test folder, or a read of test would leave the module out" in {
+      (outsideTest(Seq("test", "core/test", "flow/src/test/scala")) must beEmpty) and
+        (outsideTest(Seq("web/src/test/scala", "mytest")) === Seq("web/src/test/scala", "mytest")) and
+        (outsideTest(testRoots) must beEmpty) and (testRoots must contain(allOf("test", "flow/src/test/scala")))
+    }
+
+    "be read whole in this build: as many files as its test folders have" in {
+      val folders = testRoots.filterNot(_.startsWith("flow/"))
+      SourceScan.read("test", ".scala").size === folders.map(scalaFiles).sum
+    }
+
+    // the build compiles only the folders it knows: specs in another one would neither run nor be scanned
+    "be every test folder of the repository's top folders that has a Scala file" in {
+      val inModules = new File(".").listFiles().toSeq.filter(_.isDirectory).map(d => s"${d.getName}/test")
+        .filter(f => Files.isDirectory(Paths.get(f)) && scalaFiles(f) > 0)
+      inModules.filterNot(testRoots.contains) must beEmpty
+    }
+  }
+
   "a scan" should {
     "keep the text as it is (read), or without its comments (files)" in {
       val folder = rootsWith("plain" -> Seq("A.scala")).head
@@ -84,9 +139,20 @@ class SourceScanSpec extends Specification with ExamplesAtOnce {
         (SourceScan.files(folder, ".scala").map(_.text) === Seq("object X " + " " * "// a comment".length + "\n"))
     }
 
-    "be the only reader of the application's sources in the tests" in {
-      val ownWalk = """(?:Paths\.get|new File|Path\.of)\(\s*"app(?:["/])""".r
-      hits(SourceScan.files("test", ".scala").filterNot(_.path.contains("/SourceScan")), ownWalk) must beEmpty
+    "be the only reader of the application's and the tests' sources in the tests" in {
+      hits(SourceScan.files("test", ".scala").filterNot(_.path.contains("/SourceScan")), OwnWalk) must beEmpty
+    }
+
+    "refuse such a reader of any folder of either, and pass one of test/resources" in {
+      val refused = Seq("""new File("app")""", """Paths.get("app/views")""", """Path.of( "test")""",
+        """new File("test/db/X.scala")""", """Paths.get("test", "db")""", """new File("core/app/db")""",
+        """Paths.get("services/test/db/X.scala")""", """Paths.get("core", "test")""", """Paths.get("./test")""",
+        """Source.fromFile("test/X.scala")""", """Paths.get(s"test/$name")""")
+      val passed = Seq("""new File("test/resources/application.conf")""", """Paths.get("test", "resources", "plans")""",
+        """new File("testing")""", """Paths.get("conf/routes")""", """new File("conf/application.conf")""",
+        """Paths.get("browser-test/tests")""", """new File("flow/src/main/scala")""")
+      forall(refused)(r => OwnWalk.findFirstIn(r) must beSome) and
+        forall(passed)(r => OwnWalk.findFirstIn(r) must beNone)
     }
   }
 }

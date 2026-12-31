@@ -2,7 +2,7 @@
 """The story coverage matrix: which tests cite each story of docs/testing/stories.md.
 
 Reads the catalogue (docs/testing/stories.md), the Playwright tags in browser-test/tests/*.js
-('@J-21'), the bracketed IDs in the names of the Scala specs under test/ ("... [J-27]"), and the
+('@J-21'), the bracketed IDs in the names of the Scala specs under test/ and <module>/test/ ("... [J-27]"), and the
 headings of the guides the catalogue links. Writes the matrix to stdout, target/story-coverage.md
 and $GITHUB_STEP_SUMMARY when set (testing practices §9.4).
 
@@ -33,7 +33,7 @@ import tempfile
 
 CATALOGUE = Path("docs/testing/stories.md")
 BROWSER_TESTS = Path("browser-test/tests")
-SCALA_TESTS = Path("test")
+SCALA_TESTS = Path("test")  # the application's, and each module's: <module>/test
 # the user guide: its topic pages are all read for the sections no story links; the contents
 # pages, the index and the release notes only when the catalogue links them
 USER_GUIDE = Path("docs/user")
@@ -528,7 +528,8 @@ def collect(root):
             errors.append(f"{rel(spec)}: {raw} quoted story tags in the text, {len(shaped)} read by the "
                           "parser (a tag in a comment, or a file the parser misreads)")
 
-    for spec in sorted((root / SCALA_TESTS).rglob("*.scala")):
+    for spec in sorted(f for folder in (root / SCALA_TESTS, *root.glob(f"*/{SCALA_TESTS.as_posix()}"))
+                       for f in folder.rglob("*.scala")):
         found, stray, raw = scala_tags(spec)
         scala_raw += raw
         for line, name, ids in found:
@@ -697,6 +698,14 @@ def self_test():
         clean()
         _, errs, _ = run(root, None, False)
         check(errs == [], f"the clean fixture passes, got {errs}")
+
+        # a module's specs are read too
+        module_spec = root / "core/test/services/BSpec.scala"
+        module_spec.parent.mkdir(parents=True)
+        module_spec.write_text(orig[scala], encoding="utf-8")
+        _, errs, _ = run(root, None, False)
+        check(any("core/test/services/BSpec.scala" in e for e in errs), f"a module's spec is read, got {errs}")
+        module_spec.unlink()
 
         # explicit anchors (<a id>): one above a heading links that section, one in a paragraph is
         # a link target only, one in a code block is no anchor

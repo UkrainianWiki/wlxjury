@@ -191,8 +191,23 @@ object ClassRefs {
         .flatten.toSeq.reverse
   }
 
-  /** The folder of the compiled test classes: where this object's class was loaded from. */
-  lazy val testClassesDir: Path = Paths.get(getClass.getProtectionDomain.getCodeSource.getLocation.toURI)
+  /** The system property with the folders of the compiled test classes, of the application and of every project it
+    * depends on that keeps them in a `test` folder. They are comma-separated and relative to the repository;
+    * `build.sbt` sets it for the test JVMs.
+    */
+  val TestClassesProperty = "wlxjury.test-classes"
+
+  /** The folders `property` lists; `own`, where this object's class was loaded from, has to be one of them. */
+  def testClassesDirsOf(property: Option[String], own: Path): Seq[Path] = {
+    val dirs = property.toList.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty).map(Paths.get(_).toRealPath())
+    if (!dirs.contains(own.toRealPath()))
+      throw new IllegalStateException(s"$own is not in -D$TestClassesProperty, which build.sbt sets for the test JVMs")
+    dirs
+  }
+
+  lazy val testClassesDirs: Seq[Path] =
+    testClassesDirsOf(sys.props.get(TestClassesProperty),
+      Paths.get(getClass.getProtectionDomain.getCodeSource.getLocation.toURI))
 
   /** Every class under `dir`, by internal name. */
   def read(dir: Path): Map[String, ClassInfo] = {
@@ -206,10 +221,23 @@ object ClassRefs {
     finally stream.close()
   }
 
-  /** The test classes: read by each spec that scans them and held by it alone, never JVM-wide, so that what they
-    * take is freed with the spec, not kept for the rest of its fork (testing practices §8.5).
+  /** Every class under each of `dirs`. A folder without one is an error, or its classes would be passed over; so is
+    * one class in two of them, since the class path's order would decide which one runs.
     */
-  def testClasses(): Map[String, ClassInfo] = read(testClassesDir)
+  def readAll(dirs: Seq[Path]): Map[String, ClassInfo] = dirs.map { dir =>
+    val classes = read(dir)
+    if (classes.isEmpty) throw new IllegalStateException(s"No class in $dir")
+    classes
+  }.reduce { (all, more) =>
+    val twice = all.keySet.intersect(more.keySet)
+    if (twice.nonEmpty) throw new IllegalStateException(s"In two modules: ${twice.toSeq.sorted.mkString(", ")}")
+    all ++ more
+  }
+
+  /** The test classes of every module: read by each spec that scans them and held by it alone, never JVM-wide, so
+    * that what they take is freed with the spec, not kept for the rest of its fork (testing practices §8.5).
+    */
+  def testClasses(): Map[String, ClassInfo] = readAll(testClassesDirs)
 
   /** One copy of each name and each reference of a read: ASM makes a new string for each class's constant, and the
     * same calls, fields and types recur across thousands of methods.

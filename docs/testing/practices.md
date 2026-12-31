@@ -323,16 +323,18 @@ A spec opens with chained clauses, `package security` and then `package access`,
 the row that names its rule (secure-coding §21 lists them). *Why:* a guard is found beside the
 guards of the same kind of rule, and 17 files in one package are not read at a glance.
 
-**1.8d A spec that reads the application's sources reads them through `SourceScan`.** `"app"` there is
+**1.8d A spec that reads the application's or the tests' sources reads them through `SourceScan`.** `"app"` there is
 the sources of every module: `build.sbt` gives the test JVMs the source folders of the application and
 of each project it depends on (`-Dwlxjury.source-roots`), so a new module is scanned without being
 named in a spec. A new module keeps its sources in `<module>/app/`, whose files the guards see as
 `app/…`, so an allowlist stays right when a file moves between modules; `flow`'s are seen as
 `flow/src/main/scala/…`. A missing list, a listed folder without a Scala file and one `app/` path in
-two modules are errors. `files` blanks the comments, `read` keeps the text as it is. *Why:* a guard
-that walks `app/` itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
-which also refuses a module's folder that isn't its `app`, and a walk of `app/` in another spec of
-`test/`. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
+two modules are errors. `"test"` is, in the same way, the tests of every module that has a `test` folder
+(`-Dwlxjury.test-roots`), seen as `test/…`, and `testkit.ClassRefs.testClasses` their compiled classes
+(`-Dwlxjury.test-classes`). `files` blanks the comments, `read` keeps the text as it is. *Why:* a guard
+that walks a folder itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
+which also refuses a module's folder that isn't its `app` or `test`, and a walk of `app/` or `test/`
+(but `test/resources/`) in another spec. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
 module can't use a helper of the application's tests.
 A spec that reads the application's compiled classes reads them through `testkit.AppClasses`, for the same
 reason: the classes of `services`, `controllers` and `modules` are in several folders (`testkit.AppClassesSpec` counts the modules).
@@ -2308,8 +2310,8 @@ the tests show only some of it. Tests cite stories:
 
 `scripts/story-coverage.py` (standard library only; a step of `ci.yml` after the tests, in one
 matrix leg, and locally `python scripts/story-coverage.py`) reads the catalogue, the tags in
-`browser-test/tests/*.js` and the bracketed IDs in `test/**/*.scala`, and writes the matrix
-(story, state, browser tests, Scala specs) to stdout, `target/story-coverage.md` and the job's
+`browser-test/tests/*.js` and the bracketed IDs in `test/**/*.scala` and each module's
+`<module>/test/`, and writes the matrix (story, state, browser tests, Scala specs) to stdout, `target/story-coverage.md` and the job's
 summary. **It fails** on: an ID the catalogue lacks or retired, in any test, a `fixme` or skipped
 one too; a malformed ID (`J-7`, `X-01`, `j-01`, `J01`) in a tag, a Scala name or a catalogue
 row; a tag string not attached to a test's or a describe's `tag` option; a Scala ID outside its

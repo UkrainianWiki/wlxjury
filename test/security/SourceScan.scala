@@ -22,54 +22,67 @@ object SourceScan {
     */
   val RootsProperty = "wlxjury.source-roots"
 
-  /** The folders `property` lists; without it a guard would pass by scanning nothing, so that is an error. */
-  def rootsOf(property: Option[String]): Seq[String] = {
-    val listed = property.toList.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty)
-    if (listed.isEmpty)
-      throw new IllegalStateException(s"No source folders in -D$RootsProperty: build.sbt sets it for the test JVMs")
+  /** The same for the folders with the tests' sources. */
+  val TestRootsProperty = "wlxjury.test-roots"
+
+  /** The folders the system property `name` lists as `value`; without it a guard would pass by scanning nothing, so
+    * that is an error.
+    */
+  def rootsOf(name: String, value: Option[String]): Seq[String] = {
+    val listed = value.toList.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty)
+    if (listed.isEmpty) throw new IllegalStateException(s"No folders in -D$name: build.sbt sets it for the test JVMs")
     listed
   }
 
   /** The source folders of the application and its modules: `app`, `core/app`, `services/app`,
     * `web-auth/app`, `api/app`, `graphql/app`, `flow/src/main/scala`.
     */
-  lazy val roots: Seq[String] = rootsOf(sys.props.get(RootsProperty))
+  lazy val roots: Seq[String] = rootsOf(RootsProperty, sys.props.get(RootsProperty))
+
+  /** The folders with the tests' sources: `test`, and a module's own (`flow/src/test/scala`). */
+  lazy val testRoots: Seq[String] = rootsOf(TestRootsProperty, sys.props.get(TestRootsProperty))
 
   /** The files under `root` with these extensions, their text as it is.
     *
     * `app` is the sources of all modules ([[roots]]), `app/x` the folder `x` of each module that keeps its
-    * sources in an `app` folder; any other `root` (`test`, `public/javascripts`) is that folder. A path in
-    * a module's `app` folder starts at `app/` (`core/app/db/X.scala` is `app/db/X.scala`), so a guard's
-    * allowlist stays right when a file moves to another module; other paths are the repository's.
+    * sources in an `app` folder. `test` and `test/x` are the same for the tests' sources ([[testRoots]]), those of
+    * the modules with a `test` folder. Any other `root` (`public/javascripts`) is that folder. A path in
+    * a module's `app` or `test` folder starts at `app/` or `test/` (`core/app/db/X.scala` is `app/db/X.scala`), so a
+    * guard's allowlist stays right when a file moves to another module; other paths are the repository's.
     */
-  def read(root: String, extensions: String*): Seq[Source] =
-    if (root == App || root.startsWith(App + "/")) readIn(roots, root, extensions) else readFolder(root, extensions)
+  def read(root: String, extensions: String*): Seq[Source] = root.takeWhile(_ != '/') match {
+    case App   => readIn(roots, root, extensions)
+    case Tests => readIn(testRoots.filter(isIn(Tests)), root, extensions)
+    case _     => readFolder(root, extensions)
+  }
 
   /** [[read]] with the comments blanked ([[stripComments]]). */
   def files(root: String, extensions: String*): Seq[Source] =
     read(root, extensions: _*).map(s => s.copy(text = stripComments(s.text)))
 
   private val App = "app"
+  private val Tests = "test"
 
   /** The module folders ([[roots]]) that keep Scala files in `folder`, a folder of `app` (`app/services`). */
   def rootsHaving(folder: String): Seq[String] =
-    roots.filter(isApp).filter { r =>
+    roots.filter(isIn(App)).filter { r =>
       val path = r + folder.stripPrefix(App)
       Files.isDirectory(Paths.get(path)) && readFolder(path, Seq(".scala")).nonEmpty
     }
 
-  /** [[read]] of `app` or a folder of it over the given module folders. */
+  /** [[read]] of `app` or `test`, or of a folder of it, over the given module folders. */
   private[security] def readIn(roots: Seq[String], root: String, extensions: Seq[String]): Seq[Source] = {
     roots.filter(r => readFolder(r, Seq(".scala")).isEmpty).foreach { r =>
-      throw new IllegalStateException(s"No Scala file in the source folder $r (-D$RootsProperty)")
+      throw new IllegalStateException(s"No Scala file in the source folder $r (-D$RootsProperty, -D$TestRootsProperty)")
     }
-    val folder = root.stripPrefix(App)
-    val (apps, others) = roots.partition(isApp)
+    val top = root.takeWhile(_ != '/')
+    val folder = root.stripPrefix(top)
+    val (apps, others) = roots.partition(isIn(top))
     val having = apps.filter(r => Files.isDirectory(Paths.get(r + folder)))
     if (having.isEmpty) throw new IllegalStateException(s"No module has the folder $root")
     // each source as the guards see it, with the file it is
     val inApps = having.flatMap { r =>
-      readFolder(r + folder, extensions).map(s => s.copy(path = s.path.stripPrefix(r.stripSuffix(App))) -> s.path)
+      readFolder(r + folder, extensions).map(s => s.copy(path = s.path.stripPrefix(r.stripSuffix(top))) -> s.path)
     }
     val elsewhere = if (folder.isEmpty) others.flatMap(readFolder(_, extensions)).map(s => s -> s.path) else Nil
     val sources = inApps ++ elsewhere
@@ -79,13 +92,18 @@ object SourceScan {
     sources.map(_._1).sortBy(_.path)
   }
 
-  private def isApp(root: String): Boolean = root == App || root.endsWith("/" + App)
+  /** Whether the module folder `root` is an `app` or a `test` folder (`top`). */
+  private def isIn(top: String)(root: String): Boolean = root == top || root.endsWith("/" + top)
 
   /** Folders outside a module's `app`: a read of `app/controllers` or `app/views` leaves them out, so only `flow`,
     * which has neither, may be one.
     */
   private[security] def outsideApp(roots: Seq[String]): Seq[String] =
-    roots.filterNot(r => isApp(r) || r == "flow/src/main/scala")
+    roots.filterNot(r => isIn(App)(r) || r == "flow/src/main/scala")
+
+  /** Folders with tests outside a module's `test`, which a read of `test` leaves out: only `flow`'s may be one. */
+  private[security] def outsideTest(roots: Seq[String]): Seq[String] =
+    roots.filterNot(r => isIn(Tests)(r) || r == "flow/src/test/scala")
 
   private def readFolder(folder: String, extensions: Seq[String]): Seq[Source] = {
     val walk = Files.walk(Paths.get(folder))
