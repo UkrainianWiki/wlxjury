@@ -2682,7 +2682,7 @@ object RoundController {
   val FormId = "round"
 
   /** A rating type change refused: the round left its setup meanwhile (#184). */
-  val RatesLockedKey = "round.rates.locked"
+  val RatesLockedKey: String = RoundService.RatesLockedKey
 
   /** A round form's page: never stored by the browser, so Back asks the server again (the
     * new-round form's history entry then resolves its token, [[RoundController.newRound]]).
@@ -2880,17 +2880,3 @@ final case class CoiCounts(conflicts: Int, inRound: Option[Int], withoutAuthor: 
 case class SelectRound(roundId: String, active: Boolean)
 
 case class SetRoundUser(roundId: String, userId: String, active: Boolean)
-
-case class RoundStat(
-    jurors: Seq[User],
-    round: Round,
-    rounds: Seq[Round],
-    byUserCount: Map[Long, Int],
-    byUserRateCount: Map[Long, Map[Int, Int]],
-    total: Int,
-    totalByRate: Map[Int, Int],
-    deletedFiles: Int = 0,
-    deletedCounted: Int = 0
-)
-// deletedFiles: the round's files deleted on Commons (ImageJdbc.roundDeletedFiles);
-// deletedCounted: those of them still in its galleries and results

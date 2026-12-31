@@ -1,6 +1,5 @@
 package services
 
-import controllers.OAuthController
 import db.scalikejdbc.{AccountChangeJdbc, SeriesAdminJdbc}
 import db.scalikejdbc.{
   AccountToken,
@@ -161,7 +160,7 @@ object ShareLinkService {
     if (purpose == AccountTokenJdbc.Invitation && account.emailVerified && usablePassword)
       Some(NotNeeded)
     else if (account.emailLo.isEmpty && wikimediaSignIn) Some(SignsInWithWikimedia)
-    else if (loginName(account).isEmpty) Some(NoLogin)
+    else if (LoginNames.of(account).isEmpty) Some(NoLogin)
     else if (purpose == AccountTokenJdbc.PasswordReset && !mayUsePassword) Some(PasswordsOff)
     else None
 
@@ -218,11 +217,6 @@ object ShareLinkService {
           .isEmpty
       }.map(_.getId).toSet
     }
-
-  /** The name the account signs in with: its email, else its wiki account if that names it
-    * alone ([[controllers.OAuthController.loginName]]).
-    */
-  def loginName(account: User)(implicit session: DBSession): Option[String] = OAuthController.loginName(account)
 
   /** Whether the shared link's creator could still create it for `account` now: the link is
     * refused otherwise ([[AccountTokenService.check]]).

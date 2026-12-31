@@ -27,26 +27,26 @@ class RoundListSpec extends Specification {
 
   "a list URL's filter" should {
     "be read from filter=" in {
-      VoteFilter.of(FakeRequest("GET", "/?filter=unrated")) === VoteFilter.Unrated
-      VoteFilter.of(FakeRequest("GET", "/?filter=rated")) === VoteFilter.Rated
-      VoteFilter.of(FakeRequest("GET", "/?filter=selected")) === VoteFilter.Rate(1)
-      VoteFilter.of(FakeRequest("GET", "/?filter=rejected")) === VoteFilter.Rate(-1)
-      VoteFilter.of(FakeRequest("GET", "/?filter=4")) === VoteFilter.Rate(4)
-      VoteFilter.of(FakeRequest("GET", "/?filter=all")) === VoteFilter.All
+      RoundList.filterOf(FakeRequest("GET", "/?filter=unrated")) === VoteFilter.Unrated
+      RoundList.filterOf(FakeRequest("GET", "/?filter=rated")) === VoteFilter.Rated
+      RoundList.filterOf(FakeRequest("GET", "/?filter=selected")) === VoteFilter.Rate(1)
+      RoundList.filterOf(FakeRequest("GET", "/?filter=rejected")) === VoteFilter.Rate(-1)
+      RoundList.filterOf(FakeRequest("GET", "/?filter=4")) === VoteFilter.Rate(4)
+      RoundList.filterOf(FakeRequest("GET", "/?filter=all")) === VoteFilter.All
     }
 
     "be read from older URLs' rate= and rated=" in {
-      VoteFilter.of(FakeRequest("GET", "/?rate=0")) === VoteFilter.Unrated
-      VoteFilter.of(FakeRequest("GET", "/?rate=1")) === VoteFilter.Rate(1)
-      VoteFilter.of(FakeRequest("GET", "/?rate=-1")) === VoteFilter.Rate(-1)
-      VoteFilter.of(FakeRequest("GET", "/?rated=true")) === VoteFilter.Rated
-      VoteFilter.of(FakeRequest("GET", "/?rated=false")) === VoteFilter.Unrated
+      RoundList.filterOf(FakeRequest("GET", "/?rate=0")) === VoteFilter.Unrated
+      RoundList.filterOf(FakeRequest("GET", "/?rate=1")) === VoteFilter.Rate(1)
+      RoundList.filterOf(FakeRequest("GET", "/?rate=-1")) === VoteFilter.Rate(-1)
+      RoundList.filterOf(FakeRequest("GET", "/?rated=true")) === VoteFilter.Rated
+      RoundList.filterOf(FakeRequest("GET", "/?rated=false")) === VoteFilter.Unrated
     }
 
     "prefer filter= to rate=, and be all of the files without a valid one" in {
-      VoteFilter.of(FakeRequest("GET", "/?filter=rated&rate=0")) === VoteFilter.Rated
-      VoteFilter.of(FakeRequest("GET", "/?filter=nosuch")) === VoteFilter.All
-      VoteFilter.of(FakeRequest("GET", "/")) === VoteFilter.All
+      RoundList.filterOf(FakeRequest("GET", "/?filter=rated&rate=0")) === VoteFilter.Rated
+      RoundList.filterOf(FakeRequest("GET", "/?filter=nosuch")) === VoteFilter.All
+      RoundList.filterOf(FakeRequest("GET", "/")) === VoteFilter.All
     }
 
     "write each filter so it reads back" in {

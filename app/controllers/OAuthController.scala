@@ -7,6 +7,7 @@ import play.api.i18n.I18nSupport
 import play.api.mvc._
 import scalikejdbc.DBSession
 import services.AccountTokenService
+import services.LoginNames
 import services.oauth._
 
 import javax.inject.Inject
@@ -285,7 +286,7 @@ class OAuthController @Inject() (
   ): Result =
     IdentityLinker.resolve(profile).flatMap(user =>
       // a read of its own: after resolve's transactions (a first sign-in links the identity)
-      tx.read(implicit s => loginName(user)).map(user -> _).toRight(LinkError.Ambiguous)) match {
+      tx.read(implicit s => LoginNames.of(user)).map(user -> _).toRight(LinkError.Ambiguous)) match {
       case Left(LinkError.Choose(accounts)) =>
         // duplicates: the user chooses (OAuthChooserController); the flow keys leave the session
         val (flow, keys) = OAuthChooserController.start(profile, accounts, flowData.get(ReturnTo))
@@ -436,14 +437,6 @@ object OAuthController {
   def linkRefusal(user: User): Option[(String, String)] =
     if (!user.mayTakeAccessRole) Some("oauth.link.unverified" -> "link_account_unverified")
     else None
-
-  /** The session's login name: one that names this account alone ([[User.byUserName]], as
-    * [[Secured.sessionUser]] reads it), its email first, else its wiki account; None if neither
-    * does (a wiki account two accounts have).
-    */
-  def loginName(user: User)(implicit session: DBSession): Option[String] =
-    (Option(user.emailLo).filter(_.nonEmpty).toSeq ++ user.wikiAccount.map(_.trim).filter(_.nonEmpty))
-      .find(name => User.byUserName(Secured.normalizeUserName(name)).exists(_.id == user.id))
 
   /** The log's reason of an unlinking refused because the form didn't say that it was the last way in. */
   private val LastWayIn = "last_way_in"

@@ -10,8 +10,7 @@ import db.scalikejdbc.{
   SeriesAdminJdbc,
   SeriesJdbc,
   User,
-  UserContest,
-  UserContestJdbc
+  UserContest
 }
 import modules.RequestTiming
 import play.api.Logger
@@ -21,7 +20,7 @@ import play.api.libs.typedmap.TypedKey
 import play.api.mvc._
 import scalikejdbc.DBSession
 import scalikejdbc.sqls
-import services.{ContestStyles, GalleryService, LogSafe}
+import services.{ContestMemberships, ContestStyles, GalleryService, LogSafe, LoginNames}
 import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URI
@@ -808,12 +807,6 @@ object Secured {
   /** The roles [[Secured.withAuth]] lets in by default: any page's. */
   val ViewerRoles: Set[String] = User.ADMIN_ROLES ++ Set("jury", "organizer")
 
-  /** The session's user name as users are looked up by: trimmed (ASCII) and lowercased. Not
-    * [[ua.org.wikimedia.wlx.jury.LoginText]]: a session from before S3 is still resolved by its name,
-    * which must name the same account as before; a sign-in stores a clean name.
-    */
-  def normalizeUserName(userName: String): String = userName.trim.toLowerCase
-
   /** The request's session user, in the session's current contest
     * ([[Secured.userFromRequest]]); none if the session is past its absolute or idle limit
     * ([[SessionLifetime.live]]; [[modules.SessionLifetimeFilter]] also takes such a session's
@@ -841,7 +834,7 @@ object Secured {
       accountId: Option[String]): Option[User] =
     // the account, its join's hold, its memberships and its series reach in one read
     PoolTxRunner.read { implicit s =>
-      User.byUserName(normalizeUserName(userName))
+      User.byUserName(LoginNames.normalize(userName))
         .filter(sessionMatches(_, authVersion, accountId))
         // an account an account join retires (J-2) is signed out from the join's start, not only
         // once its first step ends the sessions: an in-flight session votes, makes tokens or writes
@@ -898,17 +891,8 @@ object Secured {
     * active member of it, else in their latest contest where they are. A root user needs
     * no membership.
     */
-  def inCurrentContest(user: User, currentContestId: Option[String])(implicit session: DBSession): User = {
-    val memberships = UserContestJdbc.findByUser(user.getId)
-    val withMemberships = user.copy(userContests = memberships)
-    // a retired contest's membership opens nothing (contest series plan §3.1)
-    val active = memberships.filter(_.opens)
-    val requested = currentContestId.flatMap(_.toLongOption)
-    requested
-      .flatMap(id => active.find(_.contestId == id))
-      .orElse(active.headOption)
-      .fold(withMemberships)(withMemberships.inContest)
-  }
+  def inCurrentContest(user: User, currentContestId: Option[String])(implicit session: DBSession): User =
+    ContestMemberships.inCurrentContest(user, currentContestId)
 
   /** The user in the contest, if they are an active member of it, or (a session's) if their series
     * grants reach it: there with no real role, and the derived one only in an action that opted in

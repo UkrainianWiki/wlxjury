@@ -5,7 +5,7 @@ import play.api.Logger
 import play.api.i18n.{I18nSupport, Lang}
 import play.api.mvc._
 import scalikejdbc.DBSession
-import services.ShareLinkService
+import services.LoginNames
 
 /** Where a sign-in leads, for the password ([[LoginController]]) and the Google and Wikimedia
   * sign-ins ([[OAuthController]]): one session model (S2/S3) for both.
@@ -91,7 +91,7 @@ trait LoginResults { this: Secured with I18nSupport =>
     * signs in by its wiki account.
     */
   def signedInByLink(account: User, link: AccountToken)(implicit request: RequestHeader): Result =
-    signedIn(account, implicit s => ShareLinkService.loginName(account).getOrElse(account.emailLo),
+    signedIn(account, implicit s => LoginNames.of(account).getOrElse(account.emailLo),
       Some(routes.LoginController.index.url), keep = true, link.contestId)
 
   private def startSession(user: User, login: String, returnTo: Option[String], keep: Boolean,

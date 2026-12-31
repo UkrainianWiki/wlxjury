@@ -4,6 +4,7 @@ import db.scalikejdbc.ImageJdbc.ThumbnailFile
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner}
 import play.api.Logger
 import play.api.mvc._
+import services.LoginNames
 import services.imports.FileCheck
 import services.{DownloadGate, LocalImageCacheService}
 import ua.org.wikimedia.wlx.jury.Image
@@ -290,7 +291,7 @@ object ImageProxyController {
     * id (a session of an old version, or of another account, must not reuse another's answer).
     */
   def viewerKey(name: String, authVersion: Option[String], accountId: Option[String]): String =
-    Seq(Secured.normalizeUserName(name), authVersion.getOrElse(""), accountId.getOrElse("")).mkString("\n")
+    Seq(LoginNames.normalize(name), authVersion.getOrElse(""), accountId.getOrElse("")).mkString("\n")
 
   /** [[Secured.mayView]] for a [[viewerKey]]. */
   def sessionMayView(key: String): Boolean = {
