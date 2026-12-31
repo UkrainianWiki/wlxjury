@@ -3,7 +3,6 @@ package user
 
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
-import services.PasswordHasher
 import testkit.{ScopedDbSpec, TestData, TestPasswords, Unique}
 
 /** Whether an account may use a password ([[PasswordUse]]): by the installation's switch and by the switches of the

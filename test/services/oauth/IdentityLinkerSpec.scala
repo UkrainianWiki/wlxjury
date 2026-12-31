@@ -3,7 +3,7 @@ package services.oauth
 import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import scalikejdbc._
-import services.{AccountTokenService, PasswordHasher}
+import services.AccountTokenService
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique

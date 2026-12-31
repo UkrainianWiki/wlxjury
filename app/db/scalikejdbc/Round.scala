@@ -318,7 +318,7 @@ object Rates {
 
 object Round extends RoundRepo with CRUDMapper[Round] {
 
-  /** The manual label that puts a round\'s track in the Main group (round lineage plan, decision 4), as stored. */
+  /** The manual label that puts a round's track in the Main group (round lineage plan, decision 4), as stored. */
   val MainTrackLabel = "Main"
 
   override val tableName = "round"

@@ -8,7 +8,6 @@ import org.specs2.matcher.MatchResult
 import play.api.Application
 import play.api.mvc.{Result, Session}
 import play.api.test._
-import services.PasswordHasher
 import services.oauth.{OAuthProvider, OAuthProviders, OAuthSettings}
 import testkit.{ScopedAppDbSpec, TestData, Unique}
 

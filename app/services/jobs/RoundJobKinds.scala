@@ -13,7 +13,9 @@ object RoundJobKinds {
   /** `job.subject_type` of a round's jobs. */
   final val SubjectType = "round"
 
-  /** The kinds that hold their round paused for its jurors ([[services.distribution.RoundRebalanceHandler.PausingKinds]]). */
+  /** The kinds that hold their round paused for its jurors
+    * ([[services.distribution.RoundRebalanceHandler.PausingKinds]]).
+    */
   val Pausing: Seq[String] = Seq(Rebalance, Membership, Conflicts)
 
   /** What [[distributionKey]] is of, before the round's id: a query appends the id. */

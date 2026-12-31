@@ -19,7 +19,6 @@ import play.api.mvc.{ControllerComponents, Result, Results, Session}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc.DB
-import services.PasswordHasher
 import services.PasswordSignIn
 import services.oauth.{ExternalProfile, OAuthProviders, OAuthSettings}
 import testkit.Fixtures.verifiedRoot

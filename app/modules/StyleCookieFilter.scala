@@ -1,7 +1,6 @@
 package modules
 
-import controllers.PageStyle
-import controllers.{Style, StyleCookies}
+import controllers.{PageStyle, Style, StyleCookies}
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.{EssentialAction, EssentialFilter}
 

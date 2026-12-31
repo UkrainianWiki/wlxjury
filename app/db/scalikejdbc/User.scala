@@ -466,8 +466,9 @@ object User extends CRUDMapper[User] {
   private def replaceHashAtOnce(id: Long, expected: String, hash: String): Boolean =
     PoolTxRunner.quiet.autoCommit(implicit q => replaceHash(id, expected, hash))
 
-  /** For a sign-in ([[services.PasswordSignIn]]) alone: the signed-in user after storing `hash` in place of `stored`; a failure to store it
-    * (a lock timeout, a read-only database) doesn't fail the sign-in: the next one tries again.
+  /** For a sign-in ([[services.PasswordSignIn]]) alone: the signed-in user after storing `hash` in place of
+    * `stored`; a failure to store it (a lock timeout, a read-only database) doesn't fail the sign-in: the next
+    * one tries again.
     */
   def upgradeHash(user: User, stored: String, hash: String)(
       replace: (Long, String, String) => Boolean = replaceHashAtOnce): User =

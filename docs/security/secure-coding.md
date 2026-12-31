@@ -96,7 +96,7 @@ the infra plan).
 most 72 bytes); no other digest of a password. Statements that bind a hash are never logged: they
 take a `QuietSession` (from the runner's `tx.quiet`), not a plain session. A legacy SHA-1 hash is only checked at sign-in and replaced; after its grace
 period (V81, 3 months from the S6 deploy) it no longer signs in and is replaced by an unusable
-value (`PasswordHasher.RetiredLegacy`, `LegacyPasswordRetirementJdbc.retire`), the account
+value (`StoredPassword.RetiredLegacy`, `LegacyPasswordRetirementJdbc.retire`), the account
 recorded in `legacy_password_retired`. A password is checked against `User.usableHash` (sign-in,
 the current password of one's own change), and "has a password that signs in" (invitations, links to share, warnings)
 gets the same answer from `PasswordUse.usable`: a retired hash is none, nor is a legacy one after the grace period.
@@ -234,7 +234,7 @@ A cookie's value is parsed into its enumerated set (`Theme.parse`, `Style.parse`
 else is the default, and the raw value is never written into a page or used for authorization.
 *Why:* a cookie is request text. *Source:* theme-modes plan, "Invariants" ("The theme value").
 
-**Example.** `ThemeCookies` (`controllers/ThemeCookies.scala`), `StyleCookies` (`controllers/Style.scala`, the
+**Example.** `ThemeCookies` (`controllers/ThemeCookies.scala`), `StyleCookies` (`controllers/PageStyle.scala`, the
 colour set's `style` cookie, HttpOnly, written by `modules.StyleCookieFilter` on a signed-in page GET only) and
 `RoundList.remembered` take `secure` from the session's setting; `production.conf` sets `play.http.session.secure`,
 `play.http.flash.secure`, `play.i18n.langCookieSecure`. The tests' config has no `CSPFilter`;

@@ -12,7 +12,6 @@ import org.specs2.mock.Mockito
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import services.PasswordHasher
 import testkit.CleanTablesEachExample
 import testkit.{AppDbSpec, LogCapture, SerialGroup, TestData, Unique}
 

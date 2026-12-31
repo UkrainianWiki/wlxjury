@@ -13,7 +13,7 @@ import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.PasswordSignIn
 import services.oauth.OAuthSettings
-import services.{AccountTokenService, ApiTokenService, PasswordHasher}
+import services.{AccountTokenService, ApiTokenService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture

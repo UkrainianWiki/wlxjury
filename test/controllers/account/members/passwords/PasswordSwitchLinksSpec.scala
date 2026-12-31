@@ -27,7 +27,7 @@ import scalikejdbc._
 import services.PasswordSignIn
 import services.UserService.{JoinedContest, Mail}
 import services.oauth.{OAuthProviders, OAuthSettings}
-import services.{AccountTokenService, LinkHost, PasswordHasher, ShareLinkService, UserService}
+import services.{AccountTokenService, LinkHost, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.SignIn._
 import testkit.{LogCapture, OfflineWikiAccounts, RecordingMail, ScopedAppDbSpec, TestData, Unique}
