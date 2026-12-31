@@ -1,11 +1,11 @@
 package services.series
 
-import controllers.Secured
 import db.scalikejdbc.DbTime
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, DbErrors, PoolTxRunner, Series, SeriesJdbc}
 import play.api.Logger
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
+import services.LogSafe
 import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Instant
@@ -114,7 +114,7 @@ object ContestSeries {
           val id = SeriesJdbc.create(n, kind, place, camp, actorId)
           ContestChangeJdbc.create(None, Some(id), actorId, ContestChangeJdbc.Created, batchId,
             Json.obj("name" -> n) ++ opt("contestType", kind) ++ opt("country", place) ++ opt("campaign", camp))
-          log.info(s"series_created seriesId=$id name=${Secured.logValue(n)} by=$actorId")
+          log.info(s"series_created seriesId=$id name=${LogSafe.logValue(n)} by=$actorId")
           Right(id)
         }
     }
@@ -143,7 +143,7 @@ object ContestSeries {
                 SeriesJdbc.rename(seriesId, n)
                 ContestChangeJdbc.create(None, Some(seriesId), actorId, ContestChangeJdbc.Identity,
                   detail = Json.obj("old" -> series.name, "new" -> n))
-                log.info(s"series_renamed seriesId=$seriesId name=${Secured.logValue(n)} by=$actorId")
+                log.info(s"series_renamed seriesId=$seriesId name=${LogSafe.logValue(n)} by=$actorId")
                 Right(())
               }
           }

@@ -186,7 +186,8 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport w
         val (admin, contestId) = (ac.admin, ac.contest.getId)
         val flaggedEmail = Unique.email("flagged")
         val mail = new RecordingMail
-        val failingFlag = new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
+        val failingFlag = new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+          links = new RouteAccountLinks) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override protected def recordMailSent(changeId: Long, sent: Boolean): Unit =
             throw new SQLException(s"flag of $flaggedEmail", new IOException("connection reset"))

@@ -7,6 +7,7 @@ import play.api.Logger
 import play.api.http.HeaderNames.CACHE_CONTROL
 import play.api.mvc._
 import play.api.mvc.request.{Cell, RequestAttrKey}
+import services.LoginNames
 
 import java.util.Locale
 import javax.inject.{Inject, Singleton}
@@ -103,7 +104,7 @@ class SessionLifetimeFilter(
   private def upgraded(session: Session, at: Long, logged: Boolean): Option[Session] =
     for {
       name <- session.get(Secured.UserName)
-      user <- PoolTxRunner.read(implicit s => User.byUserName(Secured.normalizeUserName(name)))
+      user <- PoolTxRunner.read(implicit s => User.byUserName(LoginNames.normalize(name)))
       if Secured.sessionMatches(user, session.get(Secured.AuthVersion), session.get(Secured.AccountId))
     } yield {
       if (logged) logger.info(s"session_upgraded accountId=${user.getId}")

@@ -1,6 +1,7 @@
 package testkit
 
 import ch.qos.logback.classic.spi.ThrowableProxyUtil
+import controllers.RouteAccountLinks
 import controllers.{LoginController, UserController}
 import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
@@ -58,7 +59,7 @@ trait AccountTestSupport {
 
   def userServiceWith(mail: RecordingMail, configuration: Configuration,
       passwords: PasswordUse = PasswordUse.On): UserService =
-    new UserService(mail, configuration, passwords = passwords, tx = PoolTxRunner) {
+    new UserService(mail, configuration, passwords = passwords, tx = PoolTxRunner, links = new RouteAccountLinks) {
       override protected def mailInBackground(send: => Unit): Unit = send
     }
 

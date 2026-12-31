@@ -234,7 +234,7 @@ object EditRound {
     else Invalid(ValidationError(WorstMarkRatedOnly))
   }
 
-  val WorstMarkRatedOnly = "error.worst.mark.rated.only"
+  val WorstMarkRatedOnly: String = RoundService.WorstMarkRatedOnly
 
   /** A directions or coordinator note text (V119) of at most [[Round.DetailsMaxLength]] UTF-16 code units
     * as stored ([[Round.detailText]]: its line breaks as one character each, as a textarea's `maxlength`

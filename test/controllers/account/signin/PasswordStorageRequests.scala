@@ -31,7 +31,8 @@ trait PasswordStorageRequests { this: AppDbSpecBase with Mockito =>
     MessageDigest.getInstance("SHA-1").digest(password.getBytes(UTF_8)).map(b => f"${b & 0xff}%02x").mkString
 
   protected def userService(implicit app: Application) =
-    new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner)
+    new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+      links = new RouteAccountLinks)
 
   protected def loginController(implicit app: Application) =
     new LoginController(userService, app.injector.instanceOf[ControllerComponents],

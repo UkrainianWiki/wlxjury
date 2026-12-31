@@ -720,7 +720,8 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
     */
   private def serviceWith(mail: RecordingMail, before: Long => Unit = _ => (),
       after: UserService.SearchAdded => UserService.SearchAdded = identity)(implicit app: Application): UserService =
-    new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
+    new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+      links = new RouteAccountLinks) {
       override protected def mailInBackground(send: => Unit): Unit = send
       override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
           role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,

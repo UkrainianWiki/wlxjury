@@ -1,6 +1,5 @@
 package services.imports
 
-import controllers.Secured
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache, RoundImageCounts, RoundWrites}
 import org.scalawiki.dto.MwException
 import org.scalawiki.dto.Page
@@ -8,6 +7,7 @@ import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc.DBSession
 import services.ImageService
+import services.LogSafe
 import services.jobs._
 import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
@@ -430,13 +430,13 @@ object ImageImportHandler {
   }
 
   /** The summary of a done import (INFO, `services.imports`, operations §1): key-value, the
-    * source quoted ([[controllers.Secured.logValue]]). `titles`: the files of a pasted list (0:
+    * source quoted ([[services.LogSafe.logValue]]). `titles`: the files of a pasted list (0:
     * the source's files); `byCountry`: whether a page's files were limited to those in the
     * contest's country categories (`-`: not a page, or not decided).
     */
   def doneLine(jobId: Long, p: ImportParams, st: ImportState): String =
     s"import_done job=$jobId contestId=${p.contestId} mode=${p.mode} " +
-      s"source=${Secured.logValue(p.source)} titles=${p.titleCount} seen=${st.seen} " +
+      s"source=${LogSafe.logValue(p.source)} titles=${p.titleCount} seen=${st.seen} " +
       s"inserted=${st.inserted} linked=${st.linked} updated=${st.updated} " +
       s"monumentIdsChanged=${st.monumentIdsChanged} missing=${st.missing} " +
       s"notInCountries=${st.notInCountries} byCountry=${st.byCountry.fold("-")(_.toString)} " +

@@ -1,6 +1,5 @@
 package services
 
-import controllers.Secured
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PoolTxRunner, User, UserContestJdbc}
 import play.api.Logger
 import play.api.i18n.Messages
@@ -203,7 +202,7 @@ object AddFromContest {
     }
     val comment = UserService.fromContestComment(source.getId)
     val cId = contest.getId
-    lazy val reference = Secured.newReference()
+    lazy val reference = LogSafe.newReference()
     var failed = false
 
     def logFailure(id: Long, e: Throwable, step: String): Unit = {

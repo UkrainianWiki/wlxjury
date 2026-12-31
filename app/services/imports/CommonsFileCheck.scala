@@ -1,10 +1,10 @@
 package services.imports
 
-import controllers.Secured
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner, RoundImageCounts, WriteTx}
 import org.scalawiki.dto.Page
 import play.api.Logging
 import scalikejdbc.DB
+import services.LogSafe
 import ua.org.wikimedia.wlx.jury.Image
 
 import java.util.concurrent.atomic.AtomicBoolean
@@ -248,20 +248,20 @@ class CommonsFileCheck(
       results
     } catch {
       case NonFatal(e) =>
-        logger.warn(s"Could not check ${images.size} files on Commons: ${Secured.logValue(e.toString)}")
+        logger.warn(s"Could not check ${images.size} files on Commons: ${LogSafe.logValue(e.toString)}")
         images.map(_.pageId -> FileCheck.Unknown).toMap
     }
 
   /** Left out of the answer, but not missing on Commons: most likely its page didn't parse. */
   private def unparsed(stored: Image): FileCheck = {
-    logger.warn(s"Commons left page ${stored.pageId} (${Secured.logValue(stored.title)}) out of its answer, but doesn't say it is missing")
+    logger.warn(s"Commons left page ${stored.pageId} (${LogSafe.logValue(stored.title)}) out of its answer, but doesn't say it is missing")
     FileCheck.Unknown
   }
 
   private def compare(stored: Image, p: Page): FileCheck =
     p.images.headOption match {
       case None =>
-        logger.warn(s"Commons has page ${stored.pageId} (${Secured.logValue(p.title)}) without a file")
+        logger.warn(s"Commons has page ${stored.pageId} (${LogSafe.logValue(p.title)}) without a file")
         FileCheck.Unknown
       case Some(info) =>
         val current = stored.copy(
@@ -304,7 +304,7 @@ class CommonsFileCheck(
         catch {
           case NonFatal(e) =>
             logger.warn(
-              s"Could not settle the votes of ${deleted.size} files deleted on Commons: ${Secured.logValue(e.toString)}")
+              s"Could not settle the votes of ${deleted.size} files deleted on Commons: ${LogSafe.logValue(e.toString)}")
             Nil
         }
       RoundImageCounts.invalidate(rounds ++ settled: _*)
@@ -312,12 +312,12 @@ class CommonsFileCheck(
         val former = stored(image.pageId).title
         if (former != image.title)
           logger.info(
-            s"Commons file ${image.pageId} was renamed: ${Secured.logValue(former)} -> ${Secured.logValue(image.title)}")
-        else logger.info(s"Commons file ${image.pageId} (${Secured.logValue(image.title)}) changed")
+            s"Commons file ${image.pageId} was renamed: ${LogSafe.logValue(former)} -> ${LogSafe.logValue(image.title)}")
+        else logger.info(s"Commons file ${image.pageId} (${LogSafe.logValue(image.title)}) changed")
       }
       deleted.foreach(id =>
         logger.info(
-          s"Commons file $id (${Secured.logValue(stored(id).title)}) was deleted; its votes are moved aside"))
+          s"Commons file $id (${LogSafe.logValue(stored(id).title)}) was deleted; its votes are moved aside"))
     }
   }
 }

@@ -3,7 +3,6 @@ package services
 import db.scalikejdbc.DbTime
 import db.scalikejdbc.{AccountChangeJdbc, User}
 import play.api.i18n.Messages
-import play.api.mvc.{Cookie, RequestHeader, Result}
 import scalikejdbc._
 
 import java.time.Instant
@@ -19,20 +18,14 @@ import java.time.Instant
   * do. Also a later change of a role without access to one with access by someone else
   * ([[isPromotion]], any comment), and a removal from a contest by someone else (`membership_removed`, the
   * remove-member plan's D5: an in-app notice only, no mail). No table of their own: the owner dismisses them in this browser
-  * (a cookie with the newest row's id they saw, [[CookieName]]); at sign-in a session flag
-  * ([[SessionKey]]) shows a bar under the navbar that leads to the list on their own profile.
+  * (a cookie with the newest row's id they saw, `controllers.NoticeCookies`); at sign-in a session flag
+  * shows a bar under the navbar that leads to the list on their own profile.
   */
 object AccountNotices {
 
   /** The notices of the last 30 days, at most [[MaxShown]]. */
   val ShownDays = 30
   val MaxShown = 10
-
-  /** The session flag set at sign-in while the account has notices to see. */
-  val SessionKey = "accountNotices"
-
-  /** The cookie of the newest notice dismissed in this browser: `<accountId>.<changeId>`. */
-  val CookieName = "wlx_notices_seen"
 
   /** An add from search: into `contestName` (its id) by `byName` (blank if the actor has none),
     * with `role`; `invited`: the role waits for an invitation; `changedFrom`: not an add but a
@@ -86,29 +79,6 @@ object AccountNotices {
           changedFrom = rs.stringOpt(14).filter(old => !removed && isPromotion(Some(old), rs.stringOpt(7))),
           removed = removed)
       }.list.apply()
-
-  /** The newest notice id dismissed in this browser by `accountId` (0: none). */
-  def seenUpTo(request: RequestHeader, accountId: Long): Long =
-    request.cookies.get(CookieName).map(_.value).flatMap { v =>
-      v.split('.') match {
-        case Array(id, change) if id == accountId.toString => change.toLongOption
-        case _                                             => None
-      }
-    }.getOrElse(0L)
-
-  /** The account's notices not dismissed in this browser. */
-  def pendingFor(request: RequestHeader, user: User)(implicit session: DBSession): Seq[Notice] =
-    user.id.fold(Seq.empty[Notice])(id => pending(id, seenUpTo(request, id)))
-
-  /** `result` with the notices up to `changeId` dismissed in this browser, the session flag gone;
-    * the cookie `Secure` as the session's is (`secure`).
-    */
-  def dismissed(result: Result, accountId: Long, changeId: Long, secure: Boolean)(
-      implicit request: RequestHeader): Result =
-    result
-      .withCookies(Cookie(CookieName, s"$accountId.$changeId", maxAge = Some(ShownDays * 86400), path = "/",
-        secure = secure, httpOnly = true, sameSite = Some(Cookie.SameSite.Lax)))
-      .removingFromSession(SessionKey)
 
   /** The sentence of what the role does for its owner: an invitation's, a role that opens the
     * contest's pages, or one that doesn't ([[User.INACTIVE_ROLES]]: nothing for them to do); the

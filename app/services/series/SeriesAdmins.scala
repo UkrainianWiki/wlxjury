@@ -1,6 +1,5 @@
 package services.series
 
-import controllers.Secured
 import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountJoinJdbc,

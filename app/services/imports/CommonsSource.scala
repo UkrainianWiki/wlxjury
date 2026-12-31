@@ -1,6 +1,5 @@
 package services.imports
 
-import controllers.Secured
 import org.scalawiki.MwBot
 import org.scalawiki.dto.Image
 import org.scalawiki.dto.cmd.Action
@@ -22,6 +21,7 @@ import org.scalawiki.dto.cmd.query.{Generator, PageIdsParam, Query, QueryParam, 
 import org.scalawiki.dto.{MwException, Namespace, Page}
 import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
+import services.LogSafe
 
 import java.time.Instant
 import java.util.concurrent.TimeoutException
@@ -240,7 +240,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       case other                    => WikiTitle.isLegal(other.title)
     }
     if (!legal)
-      throw MwException("invalidtitle", s"Not a title: ${Secured.logValue(source.title)}")
+      throw MwException("invalidtitle", s"Not a title: ${LogSafe.logValue(source.title)}")
     val (module, generatorTitle, pageTitle) = source match {
       case ImportSource.Category(t)  => ("categorymembers", Some(t), None)
       case ImportSource.Template(t)  => ("embeddedin", Some(t), None)
@@ -292,7 +292,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       catch {
         case e: MwException if e.code == TooManyValues && values.size > CommonsLogin.Limit =>
           login.invalidate()
-          logger.warn(s"${bot.host}: ${values.size} values refused (${Secured.logValue(String.valueOf(e.info))}); fetching ${CommonsLogin.Limit} per request")
+          logger.warn(s"${bot.host}: ${values.size} values refused (${LogSafe.logValue(String.valueOf(e.info))}); fetching ${CommonsLogin.Limit} per request")
           values.grouped(CommonsLogin.Limit).flatMap(request).toSeq
       }
 
@@ -334,7 +334,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
           } yield id -> CommonsSource.FirstUpload(oldest.date.map(_.toInstant), oldest.uploader.flatMap(_.login))).toMap)
       } catch {
         case NonFatal(e) =>
-          val reference = Secured.newReference()
+          val reference = LogSafe.newReference()
           // the API error's code only, never its text or the request: no titles, no user names. A
           // parse failure comes as an MwException whose "code" is the parser's message (with the body)
           val code = e match {
@@ -343,7 +343,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
             case other => other.getClass.getSimpleName
           }
           logger.warn(
-            s"first_upload_lookup_failed files=${ids.size} code=${Secured.logValue(code)} ref=$reference")
+            s"first_upload_lookup_failed files=${ids.size} code=${LogSafe.logValue(code)} ref=$reference")
           Left(reference)
       }
     }

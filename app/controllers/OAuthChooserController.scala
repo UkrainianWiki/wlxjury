@@ -6,6 +6,7 @@ import play.api.Logger
 import play.api.i18n.I18nSupport
 import play.api.mvc._
 import scalikejdbc.DBSession
+import services.LoginNames
 import services.oauth.{ExternalProfile, IdentityLinker, OAuthProviders}
 import services.{AccountTokenService, LinkHost, PasswordHasher, UserService}
 
@@ -77,7 +78,7 @@ class OAuthChooserController @Inject() (
         (user, name, direct, hash) <- tx.read { implicit s =>
           User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u))
             .map(u =>
-              (u, OAuthController.loginName(u), IdentityLinker.choosableDirectly(u), passwordProof(u)))
+              (u, LoginNames.of(u), IdentityLinker.choosableDirectly(u), passwordProof(u)))
         }
       } yield (c, user, name, direct, hash)).fold(refused("oauth.choose.expired")) {
         case (c, user, name, direct, hash) =>
@@ -105,7 +106,7 @@ class OAuthChooserController @Inject() (
                   case _: PasswordHasher.Busy => back.flashing(OAuthController.FlashError -> "oauth.busy")
                 }
             case "mail" if user.emailVerified =>
-              implicit val linkHost: LinkHost = LinkHost.of(request)
+              implicit val linkHost: LinkHost = LinkHosts.of(request)
               val name = c.profile.username.getOrElse("")
               val sent =
                 userService.sendChooseLink(user, name, token => routes.OAuthChooserController.confirmPage(token).url)
@@ -140,7 +141,7 @@ class OAuthChooserController @Inject() (
         AccountTokenService.useChooseLink(token) match {
           case Right(user) if c.options.exists(_._2 == user.getId) =>
             // a read of its own: after the link's acceptance; root or a series admin is never linked so
-            tx.read(implicit s => Option.unless(User.isProtectedTarget(user))(OAuthController.loginName(user)))
+            tx.read(implicit s => Option.unless(User.isProtectedTarget(user))(LoginNames.of(user)))
               .fold {
                 authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=mail reason=not_this_choice")
                 linkPage(refused("oauth.choose.expired"))
@@ -198,7 +199,7 @@ class OAuthChooserController @Inject() (
     * own (F1: "ask your organizer").
     */
   private def entry(option: String, user: User)(implicit session: DBSession): Entry = {
-    val signable = OAuthController.loginName(user).isDefined
+    val signable = LoginNames.of(user).isDefined
     val direct = signable && IdentityLinker.choosableDirectly(user)
     val contests =
       if (!direct) Nil

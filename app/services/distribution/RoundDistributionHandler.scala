@@ -1,11 +1,11 @@
 package services.distribution
 
-import controllers.Secured
 import db.scalikejdbc._
 import org.scalawiki.dto.MwException
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
+import services.LogSafe
 import services.imports.{CommonsSource, FirstUploadIntake, ImageText, ImportSource}
 import services.imports.{FirstUploadBackfillHandler, WikiTitle}
 import services.jobs._
@@ -542,7 +542,7 @@ class RoundDistributionHandler @Inject() (
           case mw: MwException if mw.code == "invalidtitle" =>
             JobError(CategoryInvalidKey, Seq(asking.getOrElse(categories.mkString(", "))))
           case _ =>
-            val reference = Secured.newReference()
+            val reference = LogSafe.newReference()
             logger.error(s"commons_category_unread roundId=${round.getId} sourceId=$sourceId ref=$reference", e)
             JobError(CategoryUnavailableKey, Seq(categories.mkString(", ")), Some(reference))
         }

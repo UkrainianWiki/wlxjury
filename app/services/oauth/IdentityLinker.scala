@@ -197,7 +197,7 @@ object IdentityLinker {
     * no identity is left. In two queries at most. What the users page and the edit page tell of the account. A wiki
     * name that more than one account has isn't covered: a first sign-in by it offers the choice of an account
     * ([[LinkError.Choose]]) or is refused, and a linked identity's sign-in is refused as [[LinkError.Ambiguous]], as
-    * the name is no login of one account ([[controllers.OAuthController.loginName]]).
+    * the name is no login of one account ([[services.LoginNames.of]]).
     */
   def signInWithWikimedia(accounts: Seq[User], passwords: PasswordUse)(implicit session: DBSession): Set[Long] = {
     val wikiOnly = accounts.filter(u => u.emailLo.isEmpty && u.wikiAccount.exists(_.trim.nonEmpty))

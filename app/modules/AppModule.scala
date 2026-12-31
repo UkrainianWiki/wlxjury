@@ -1,16 +1,13 @@
 package modules
 
 import com.google.inject.{AbstractModule, Provides, Singleton}
-import controllers.KOATUU
+import controllers.{KOATUU, RouteAccountLinks}
 import db.scalikejdbc.SqlLogging
 import db.scalikejdbc.{ImageJdbc, PasswordUse, PoolTxRunner, Round, TxRunner}
 import db.{ImageRepo, RoundRepo}
 import org.scalawiki.MwBot
 import play.api.inject.ApplicationLifecycle
 import play.api.{Configuration, Environment, Logging}
-import services.CriteriaSwitch
-import services.LocalImageCacheService
-import services.PasswordHasher
 import services.imports.{
   AnonymousBots,
   CommonsFileCheck,
@@ -22,6 +19,7 @@ import services.imports.{
 }
 import services.jobs.JobScheduler
 import services.oauth.OAuthSettings
+import services.{AccountLinks, CriteriaSwitch, LocalImageCacheService, PasswordHasher, SMTPOrWikiMail, SendMail}
 
 import scala.concurrent.Future
 
@@ -44,6 +42,9 @@ class AppModule(environment: Environment, configuration: Configuration)
     val oauth = new OAuthSettings(configuration)
     bind(classOf[PasswordUse]).toInstance(
       PasswordUse.from(configuration, oauth.googleConfigured || oauth.wikimediaConfigured))
+    // what the account mails need of the application: how a mail goes out, and their links' pages
+    bind(classOf[SendMail]).to(classOf[SMTPOrWikiMail])
+    bind(classOf[AccountLinks]).to(classOf[RouteAccountLinks])
     bind(classOf[CommonsSource]).to(classOf[MwCommonsSource])
     bind(classOf[MonumentListSource]).to(classOf[MwMonumentListSource])
     // eager: started with the app, it takes over the jobs a previous run left

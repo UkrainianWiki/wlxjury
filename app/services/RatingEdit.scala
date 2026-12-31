@@ -56,7 +56,7 @@ object RatingEdit {
     * @param criteriaRatedOnly refused: other criteria for a yes/no or comments-only round
     *                          ([[ua.org.wikimedia.wlx.jury.Criterion.RatedOnly]]); never for Distribute, which ignores them
     * @param worstMarkRefused  refused: a worst mark posted on for a round that is not rated, or has criteria
-    *                          ([[controllers.EditRound.WorstMarkRatedOnly]])
+    *                          ([[RoundService.WorstMarkRatedOnly]])
     */
   final case class Plan(
       rates: Rates,

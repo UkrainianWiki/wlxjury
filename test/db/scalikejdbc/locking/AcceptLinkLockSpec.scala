@@ -1,6 +1,7 @@
 package db.scalikejdbc
 package locking
 
+import controllers.RouteAccountLinks
 import db.scalikejdbc.PasswordUse
 import play.api.Configuration
 import play.api.i18n.Messages
@@ -46,7 +47,8 @@ class AcceptLinkLockSpec extends DbSpec with SerialGroup {
       val profile = ExternalProfile(OAuthProviders.Google, s"g${Unique.tag()}", Some(Unique.email("holder")), true)
       val added = new CountDownLatch(1)
       val go = new CountDownLatch(1)
-      val users = new UserService(new RecordingMail, Configuration.empty, PasswordUse.On, new HeldBeforeCommit(added, go))
+      val users = new UserService(new RecordingMail, Configuration.empty, PasswordUse.On, new HeldBeforeCommit(added, go),
+        links = new RouteAccountLinks)
 
       val adding = Future(users.addAccountToContest(TestData.createRoot(), juror.getId, other, "jury"))
       added.await(30, TimeUnit.SECONDS) must beTrue

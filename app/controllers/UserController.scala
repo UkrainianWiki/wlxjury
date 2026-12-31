@@ -46,7 +46,7 @@ import services.{
   UserService,
   WikiTakenPanel
 }
-import services.{CommonsLinks, LinkHost, LogSafe}
+import services.{AccountEditing, CommonsLinks, LinkHost, LogSafe}
 import spray.util.pimpFuture
 import ua.org.wikimedia.wlx.jury._
 
@@ -73,7 +73,7 @@ class UserController @Inject() (cc: ControllerComponents,
     * ([[UserService.linkUrl]]).
     */
   private implicit def linkHostOf(implicit request: RequestHeader): LinkHost =
-    LinkHost.of(request)
+    LinkHosts.of(request)
 
   /** A refused role value: the editor's and the target's account ids, never the value. */
   private val rolesLogger = Logger("security.roles")
@@ -561,7 +561,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val (tokens, identities, notices, usablePassword, passwordsAllowed) = tx.read { implicit s =>
       val (hash, allowed) = ownPassword(user)
       (Option.when(user.hasRole(User.ROOT_ROLE))(ApiTokenJdbc.findByUser(user.getId)),
-        UserIdentityJdbc.findByUser(user.getId), AccountNotices.pendingFor(request, user), hash.nonEmpty, allowed)
+        UserIdentityJdbc.findByUser(user.getId), NoticeCookies.pendingFor(request, user), hash.nonEmpty, allowed)
     }
     val card = tokens.map(ApiTokensCard(_, tokenForm, newToken, nonce, notice))
     val linkNonce = ApiTokensCard.newNonce()
@@ -577,7 +577,7 @@ class UserController @Inject() (cc: ControllerComponents,
     status(views.html.editUser(user, userForm.getOrElse(editUserForm.fill(withTheme)), user.currentContest, card,
       Some(linked), passwordOff = !passwordsAllowed, confirm = confirm,
       returnTo = UserController.requestReturnTo(request), accountNotices = notices))
-      .withSession(if (notices.isEmpty) withNonces - AccountNotices.SessionKey else withNonces)
+      .withSession(if (notices.isEmpty) withNonces - NoticeCookies.SessionKey else withNonces)
   }
 
   /** The hash one's own current password is checked against, if the account has a password to use ([[User.usableHash]]),
@@ -992,7 +992,8 @@ class UserController @Inject() (cc: ControllerComponents,
       val (name, others) = wikiTakenBy.get
       refused(Some("wikiAccount"), "wiki.account.taken",
         wikiTaken = Option.when(!own)(tx.read(implicit s =>
-          WikiTakenPanel.build(user, editedUser, name, others, formUser.roles.headOption))))
+          WikiTakenPanel.build(user, editedUser, name, others, formUser.roles.headOption,
+            AccountJoinController.previewUrl))))
     } else if (!own && emailChanged && editedUser.password.nonEmpty && formUser.email.trim.isEmpty) {
       // an account with a password keeps an address to sign in with
       refused(Some("email"), "error.required")
@@ -1181,7 +1182,7 @@ class UserController @Inject() (cc: ControllerComponents,
           // retired (A-4) since the page was read: nothing of the form is written
           if (locked.exists(_.deletedAt.nonEmpty)) throw new UserController.Refused("account.retired.meanwhile")
           // the account may have joined another contest since the checks: decided again under its lock
-          if (mayEdit && !locked.exists(UserController.mayEditAccountNow(user, _)))
+          if (mayEdit && !locked.exists(AccountEditing.mayEditAccountNow(user, _)))
             throw new UserController.Refused("user.in.other.contests")
           // an account an account join holds (J-2): no role change meanwhile (read under its row lock,
           // which the join's start takes too)
@@ -1374,7 +1375,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val upTo = request.body.asFormUrlEncoded.flatMap(_.get("upTo")).flatMap(_.headOption).flatMap(_.toLongOption)
     val newest =
       tx.read(implicit s => AccountNotices.pending(user.getId, 0L)).headOption.map(_.changeId).getOrElse(0L)
-    AccountNotices.dismissed(Redirect(routes.UserController.editUser(user.getId)), user.getId,
+    NoticeCookies.dismissed(Redirect(routes.UserController.editUser(user.getId)), user.getId,
       upTo.fold(newest)(math.min(_, newest)), secure = themeCookies.secure)
   }
 
@@ -2208,19 +2209,6 @@ object UserController {
         val text = Option(s.getMessage).getOrElse("")
         s.getErrorCode == 1062 && (text.contains("for key 'email'") || text.contains("for key 'users.email'"))
       case _ => false
-    }
-
-  /** [[UserController.canEditAccount]] again, read with the transaction's session under the
-    * account's row lock (`account` as locked): root, oneself, or an admin of every contest the
-    * account is in or worked in, never a root account.
-    */
-  def mayEditAccountNow(actor: User, account: User)(implicit session: DBSession): Boolean =
-    actor.hasRole(User.ROOT_ROLE) || actor.id == account.id || !User.isProtectedTarget(account) && {
-      // real Admin rows, and the contests the actor's live series grants reach (CA17)
-      val adminOf = UserContestJdbc.findByUser(actor.getId).filter(_.role == User.ADMIN_ROLE).map(_.contestId).toSet ++
-        SeriesAdminJdbc.seriesAccountContests(actor.getId)
-      (UserContestJdbc.findByUser(account.getId).map(_.contestId) ++ User.contestsWorkedIn(account.getId))
-        .forall(adminOf.contains)
     }
 
   /** Whether a change to `role` waits for an invitation of `account`, whose role in the contest is

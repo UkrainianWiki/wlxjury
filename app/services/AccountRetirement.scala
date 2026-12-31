@@ -1,6 +1,5 @@
 package services
 
-import controllers.UserController
 import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.{AccountChangeJdbc, ApiTokenJdbc, ScreenProfileJdbc, User, UserContestJdbc, WriteTx}
 import play.api.Logger
@@ -14,7 +13,7 @@ import services.jobs.JobStatus
   * `users.deleted_at`; the account join's J-2 reuses [[retireIn]].
   *
   * '''Who and which account:''' the actor may change the account
-  * ([[controllers.UserController.mayEditAccountNow]]: root, or an admin of every contest it is in
+  * ([[AccountEditing.mayEditAccountNow]]: root, or an admin of every contest it is in
   * or worked in), it is neither the actor nor root, and, unless the actor is root, it holds no
   * active membership or live invitation with a role other than `jury` or `organizer`
   * ([[ShareLinkService.handOverRefusal]]'s rule): an admin account is retired by root only. And,
@@ -124,7 +123,7 @@ object AccountRetirement {
     // a series admin (a protected target, contest series plan §3.3): root's only
     else if (!current.exists(isRoot) && User.isProtectedTarget(account)) Some(RootAccount)
     else current.filterNot(isRoot).flatMap { a =>
-      if (!UserController.mayEditAccountNow(a, account) || !tiedTo(account.getId, contestId))
+      if (!AccountEditing.mayEditAccountNow(a, account) || !tiedTo(account.getId, contestId))
         Some(NotAllowed)
       else ShareLinkService.handOverRefusal(a, account) match {
         case None                              => None

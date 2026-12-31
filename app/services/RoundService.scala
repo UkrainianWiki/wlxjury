@@ -1,7 +1,6 @@
 package services
 
 import controllers.RoundStat
-import controllers.{EditRound, RoundController}
 import db.RoundRepo
 import db.scalikejdbc.Round.RoundStatRow
 import db.scalikejdbc.{
@@ -603,7 +602,7 @@ class RoundService @Inject() (
                     // its key and arguments, which the page translates into round.rates.locked
                     // (RoundEditState.refusalText). The criteria's own lock (RoundCriterion.updateIn) follows
                     if (edit.ruleApplies) RoundService.ratingChangeRefusal(current)(s).foreach(e =>
-                      throw ReviewRefused(RoundController.RatesLockedKey, e.key +: e.args))
+                      throw ReviewRefused(RoundService.RatesLockedKey, e.key +: e.args))
                     if (edit.criteriaChanged) {
                       Criterion.validationError(edit.criteria, edit.rated,
                         ids => CriterionJdbc.existing(ids)(s)).foreach(key =>
@@ -611,7 +610,7 @@ class RoundService @Inject() (
                       RoundCriterion.updateIn(roundId, edit.criteria)(s).left.foreach(r =>
                         throw ReviewRefused(r.messageKey, Nil))
                     }
-                    if (edit.worstMarkRefused) throw ReviewRefused(EditRound.WorstMarkRatedOnly, Nil)
+                    if (edit.worstMarkRefused) throw ReviewRefused(RoundService.WorstMarkRatedOnly, Nil)
                     if (edit.ratingChanged) Round.updateRates(roundId, edit.rates)(s)
                     // its score rule, read by a round taking its files (decision Q2): refused while a change to that
                     // round is half applied (a plain read: those rounds aren't in this distribution's locks)
@@ -1329,7 +1328,7 @@ object RoundService {
     *  - the criteria: with the rating, under [[ratingChangeRefusal]] when they change (the maintainer, 2026-12-18), then
     *    [[RoundCriterion.updateIn]] (refused once the round runs or has a vote), only for a rated round
     *    (`error.criteria.rated.only`), checked by [[ua.org.wikimedia.wlx.jury.Criterion.validationError]] when they change;
-    *  - the worst mark only for a rated round without criteria ([[controllers.EditRound.WorstMarkRatedOnly]], refused
+    *  - the worst mark only for a rated round without criteria ([[RoundService.WorstMarkRatedOnly]], refused
     *    only when posted on; a stored one the round can't have is cleared, the maintainer, 2026-12-18);
     *  - the file score rule: refused while a change to a round taking its files is half applied
     *    ([[distribution.RoundJobGate.scoreRuleRefusal]]).
@@ -1372,7 +1371,7 @@ object RoundService {
     // the rule (the rating or the criteria changed), read again under the lock: a vote cast since the page was shown
     // refuses it here
     if (edit.ruleApplies) ratingChangeRefusal(fresh).foreach(e =>
-      refuse(RoundController.RatesLockedKey, e.key +: e.args: _*))
+      refuse(RoundService.RatesLockedKey, e.key +: e.args: _*))
     if (edit.criteriaChanged) {
       // other criteria posted for a yes/no or comments-only round (the round form's error.criteria.rated.only)
       if (edit.criteriaRatedOnly) refuse(Criterion.RatedOnly)
@@ -1380,7 +1379,7 @@ object RoundService {
         ids => CriterionJdbc.existing(ids)).foreach(key =>
         refuse(key, Criterion.MinPerRound.toString, Criterion.MaxPerRound.toString))
     }
-    if (edit.worstMarkRefused) refuse(EditRound.WorstMarkRatedOnly)
+    if (edit.worstMarkRefused) refuse(RoundService.WorstMarkRatedOnly)
     val averageRule = change.averageRule.getOrElse(fresh.averageRule)
     if (averageRule != fresh.averageRule)
       distribution.RoundJobGate.scoreRuleRefusal(fresh, Round.findByContestIn(fresh.contestId)).foreach(e =>
@@ -1450,6 +1449,12 @@ object RoundService {
 
   /** The Rating section's settings changed since its page: its Save's refusal, the section shown as they are now. */
   val RatingStaleKey = "round.rating.stale"
+
+  /** A rating type change refused: the round left its setup meanwhile (#184). */
+  val RatesLockedKey = "round.rates.locked"
+
+  /** The worst mark set where a round has none: only a rated round without criteria does. */
+  val WorstMarkRatedOnly = "error.worst.mark.rated.only"
 
   /** D18: the round is in review and its previous rounds' votes changed since its latest fill read
     * them ([[RoundDistributionHandler.prevFingerprint]]). False without previous rounds, or for a

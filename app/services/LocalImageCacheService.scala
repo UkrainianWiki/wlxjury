@@ -2,7 +2,6 @@ package services
 
 import com.typesafe.config.ConfigMemorySize
 import controllers.Global
-import controllers.Secured.{logValue => q}
 import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, PoolTxRunner}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
@@ -12,6 +11,7 @@ import org.apache.pekko.stream.KillSwitches
 import org.apache.pekko.stream.scaladsl._
 import play.api.libs.json.{Json, Reads, Writes}
 import play.api.{Configuration, Logging}
+import services.LogSafe.{logValue => q}
 import services.imports.{CommonsFileCheck, FileCheck}
 import services.jobs.JobError
 import ua.org.wikimedia.wlx.jury.{Image, ImageUtil, ThumbSizes}

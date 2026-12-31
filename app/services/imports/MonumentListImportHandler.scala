@@ -1,11 +1,11 @@
 package services.imports
 
-import controllers.Secured
 import db.scalikejdbc.MonumentJdbc
 import org.scalawiki.wlx.dto.{Contest, ContestType, Country, Monument, SpecialNomination}
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc.DBSession
+import services.LogSafe
 import services.jobs._
 import services.regions.ContestKind
 import ua.org.wikimedia.wlx.jury.ContestJury
@@ -188,7 +188,7 @@ class MonumentListImportHandler @Inject() (lists: MonumentListSource, config: Co
     if (next.source < p.sources.size) StepResult.Continue(Json.toJsObject(next), progress)
     else {
       logger.info(
-        s"monument_lists_done job=${job.id} contestId=${p.contestId} lists=${Secured.logValue(p.lists)} " +
+        s"monument_lists_done job=${job.id} contestId=${p.contestId} lists=${LogSafe.logValue(p.lists)} " +
           s"pages=${next.pages} monuments=${next.monuments}")
       StepResult.Done(Json.toJsObject(next), progress)
     }

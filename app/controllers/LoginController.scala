@@ -12,9 +12,10 @@ import play.api.mvc._
 import play.twirl.api.Html
 import scalikejdbc.DBSession
 import services.ContestStyles
+import services.LoginNames
 import services.PasswordSignIn
 import services.oauth.OAuthSettings
-import services.{AccountTokenService, PasswordHasher, ShareLinkService, UserService}
+import services.{AccountTokenService, PasswordHasher, UserService}
 import ua.org.wikimedia.wlx.jury.LoginText
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -132,12 +133,12 @@ class LoginController @Inject() (
   /** The name the session keeps for `user`, signed in with `login`: one that names this account
     * as [[Secured.sessionUser]] resolves a session (exactly, no underscores as spaces): the login
     * as typed, else with underscores as spaces (a wiki account `Foo_Bar` stored as `Foo Bar`),
-    * else the account's own login name ([[OAuthController.loginName]]).
+    * else the account's own login name ([[LoginNames.of]]).
     */
   private def sessionLogin(user: User, login: String)(implicit session: DBSession): String =
     Seq(login, login.replace('_', ' ')).distinct
-      .find(name => User.byUserName(Secured.normalizeUserName(name)).exists(_.id == user.id))
-      .orElse(OAuthController.loginName(user))
+      .find(name => User.byUserName(LoginNames.normalize(name)).exists(_.id == user.id))
+      .orElse(LoginNames.of(user))
       .getOrElse(login)
 
   /** An invitation's or a password link's page: the form that sets the password and the Google and
@@ -195,7 +196,7 @@ class LoginController @Inject() (
 
   /** An account without an email signs in by its wiki account (a shared link's): the page says so. */
   private def wikiLogin(user: User)(implicit session: DBSession): Option[String] =
-    if (user.emailLo.nonEmpty) None else ShareLinkService.loginName(user)
+    if (user.emailLo.nonEmpty) None else LoginNames.of(user)
 
   /** Sets the password with an invitation or a password link (a POST with the CSRF token):
     * proves the email, ends the account's other sessions and API tokens, gives the roles of

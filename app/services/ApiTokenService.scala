@@ -1,6 +1,5 @@
 package services
 
-import controllers.Secured
 import db.scalikejdbc.{AccountJoinJdbc, ApiToken, ApiTokenJdbc, ApiTokenScope, PoolTxRunner, User, WriteTx}
 import play.api.Logging
 import scalikejdbc.DBSession
@@ -61,7 +60,7 @@ object ApiTokenService extends Logging {
     token
   }
 
-  /** The token's record and its user, in their latest contest ([[Secured.inCurrentContest]],
+  /** The token's record and its user, in their latest contest ([[ContestMemberships.inCurrentContest]],
     * as a session without a current contest), if the token is usable: well-formed, known,
     * neither revoked nor expired, of a scope this binary knows, and its user neither deleted nor
     * retired by an account join in progress (any scope). Records
@@ -81,7 +80,7 @@ object ApiTokenService extends Logging {
       // after it
       PoolTxRunner.read { implicit s =>
         ApiTokenJdbc.findByHash(hash(token)) match {
-          case None => refused(info = true, "unknown", s"prefix=${Secured.logValue(displayPrefix(token))}")
+          case None => refused(info = true, "unknown", s"prefix=${LogSafe.logValue(displayPrefix(token))}")
           case Some(found) if found.revoked => refused(info = false, "revoked", s"tokenId=${found.id}")
           case Some(found) if found.expired => refused(info = false, "expired", s"tokenId=${found.id}")
           // a scope this binary doesn't know (a newer release's, after a backout): never taken as full
@@ -95,7 +94,7 @@ object ApiTokenService extends Logging {
               case Some(user) if AccountJoinJdbc.retiring(user.id.toSeq).nonEmpty =>
                 refused(info = false, "account_retiring", s"tokenId=${found.id}")
               // with its memberships, in the same read
-              case Some(user) => Some(found -> Secured.inCurrentContest(user, None))
+              case Some(user) => Some(found -> ContestMemberships.inCurrentContest(user, None))
             }
         }
       }.map { case (found, user) =>

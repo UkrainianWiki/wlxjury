@@ -1,6 +1,5 @@
 package services
 
-import controllers.AccountJoinController
 import db.scalikejdbc.{CoiMembers, User}
 import play.api.Logger
 import scalikejdbc.DBSession
@@ -67,11 +66,13 @@ object WikiTakenPanel {
 
   /** The panel for `actor`'s refused save of `edited` (the account as the page shows it, in its
     * contest) with `wikiAccount`, which `others` (the non-deleted accounts with it,
-    * [[User.otherAccountsWithWikiAccount]]) have. `role`: the form's. Logged at INFO on
+    * [[User.otherAccountsWithWikiAccount]]) have. `role`: the form's. `joinPage`: the address of the
+    * join's preview for accounts, from a contest. Logged at INFO on
     * `security.account` by ids only (`wiki_taken_panel byAccountId= accountId= contestId= shown=
     * notShown=`), as a search is.
     */
-  def build(actor: User, edited: User, wikiAccount: String, others: Seq[User], role: Option[String])(implicit
+  def build(actor: User, edited: User, wikiAccount: String, others: Seq[User], role: Option[String],
+      joinPage: (Option[Long], Seq[Long]) => String)(implicit
       session: DBSession): Panel = {
     val adminOf = AccountSearch.administered(actor)
     // the add goes to the page's contest, if the actor administers it (checked again on the POST)
@@ -88,7 +89,7 @@ object WikiTakenPanel {
     def joinUrl(other: User): Option[String] =
       stored.filter(e => AccountJoin.mayPerform(actor, Seq(e, other)))
         .filter(_ => contestId.nonEmpty || AccountSearch.isRoot(actor))
-        .map(e => AccountJoinController.previewUrl(contestId, Seq(e.getId, other.getId)))
+        .map(e => joinPage(contestId, Seq(e.getId, other.getId)))
     Panel(
       wikiAccount,
       shown.map { f =>

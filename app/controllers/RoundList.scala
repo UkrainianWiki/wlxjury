@@ -2,7 +2,7 @@ package controllers
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Keyset, Limit, SelectionQuery}
 import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
-import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, RoundCounts, User, VoteSql}
+import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, RoundCounts, User}
 import graphql.ImageCursor
 import play.api.mvc.{Cookie, Flash, RequestHeader}
 import scalikejdbc.DBSession
@@ -10,155 +10,10 @@ import services.places.PlaceScheme
 import services.{CutPicker, TopNCandidates}
 import ua.org.wikimedia.wlx.jury.ImageWithRating.{RankKey, Ranks}
 import ua.org.wikimedia.wlx.jury.{AverageRule, CommentJdbc}
-import ua.org.wikimedia.wlx.jury.{BinaryOrder, Comment, ImageWithRating, ThumbSizes, Vote}
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, Comment, ImageWithRating, ThumbSizes}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
-
-/** Which of a round's files a list has, by the viewer's votes on them: all, the unrated, the
-  * rated (a rated round's: any vote, stars or a ✗; the filter is a rated round's only), or those
-  * of one rate (a binary round's selected or rejected, a rated round's stars).
-  *
-  * @param param its value of a list URL's `filter`
-  */
-sealed abstract class VoteFilter(val param: String) {
-
-  /** As [[SelectionQuery]] has it. */
-  def rate: Option[Int] = None
-  def rated: Option[Boolean] = None
-
-  /** Whether a file of this rate is in the list, as the query's `rate` and `rated` have it: rated
-    * is a rated round's any vote (a ✗ included), a yes/no round's (`binary`) yes, as
-    * `SelectionQuery.grades` reads them.
-    */
-  def matches(rate: Int, binary: Boolean): Boolean =
-    this.rate.forall(_ == rate) && rated.forall(r =>
-      if (!r) Vote.isUnrated(rate) else if (binary) Vote.isPositive(rate) else Vote.isVoted(rate))
-
-  /** The filter in a round: itself if a round of its kind has it ([[VoteFilter.ofRound]]),
-    * else all files. A binary round's selected (`Rate(1)`) is not a rated round's "rated 1",
-    * nor the rated a binary round's selected: each goes by the round's kind, so a list
-    * switched to a round of the other kind, or a URL of the other kind's filter, shows one of
-    * the round's tabs.
-    */
-  def in(round: Round): VoteFilter = if (VoteFilter.ofRound(round).contains(this)) this else VoteFilter.All
-}
-
-object VoteFilter {
-
-  case object All extends VoteFilter("all")
-
-  case object Unrated extends VoteFilter("unrated") {
-    override def rate: Option[Int] = Some(0)
-  }
-
-  case object Rated extends VoteFilter("rated") {
-    override def rated: Option[Boolean] = Some(true)
-  }
-
-  final case class Rate(value: Int)
-      extends VoteFilter(value match {
-        case 1  => "selected"
-        case -1 => "rejected"
-        case n  => n.toString
-      }) {
-    override def rate: Option[Int] = Some(value)
-  }
-
-  def ofRate(rate: Int): VoteFilter = if (rate == 0) Unrated else Rate(rate)
-
-  /** A round's filters, as its tabs have them: all files and the unrated, and the selected and
-    * rejected (a binary round) or the rated: no link names one rate of a rated round.
-    */
-  def ofRound(round: Round): Seq[VoteFilter] =
-    Seq(All, Unrated) ++ (if (round.isBinary) Seq(Rate(1), Rate(-1)) else Seq(Rated))
-
-  def parse(param: String): Option[VoteFilter] = param match {
-    case "all"      => Some(All)
-    case "unrated"  => Some(Unrated)
-    case "rated"    => Some(Rated)
-    case "selected" => Some(Rate(1))
-    case "rejected" => Some(Rate(-1))
-    case n          => n.toIntOption.map(ofRate)
-  }
-
-  /** A request's `filter`, else the `rate` or `rated` of older URLs; all files if none. */
-  def of(request: RequestHeader): VoteFilter =
-    request.getQueryString("filter").flatMap(parse)
-      .orElse(request.getQueryString("rate").flatMap(_.toIntOption).map(ofRate))
-      .orElse(request.getQueryString("rated").flatMap(_.toBooleanOption).map(if (_) Rated else Unrated))
-      .getOrElse(All)
-}
-
-/** The order of a list's files.
-  *
-  * @param param   its value of a list URL's `sort`
-  * @param columns its ORDER BY columns and directions (1 ascending, -1 descending)
-  */
-sealed abstract class ListOrder(val param: String, val columns: Seq[(String, Int)]) {
-
-  /** Its label in an order menu: `sort.<param>`, a binary order's own. */
-  def messageKey: String = s"sort.$param"
-
-  /** By when the juror last voted on the files ([[ListOrder.LatestVote]], [[ListOrder.OldestVote]]):
-    * a juror's own list's; all the jurors' votes together are by rate instead.
-    */
-  def byVoteTime: Boolean = false
-}
-
-object ListOrder {
-
-  /** By monument, then page id: a vote never moves a file. */
-  case object FileOrder extends ListOrder("file", Seq("s.monument_id" -> 1, "s.page_id" -> 1))
-
-  /** The highest rated first; files of a rate in file order. */
-  case object ByRate extends ListOrder("rate", Seq("rate" -> -1, "s.monument_id" -> 1, "s.page_id" -> 1))
-
-  /** A juror's unrated files after the rated (0, then 1), in either order by time. */
-  val UnratedLast: String = s"(${VoteSql.unrated().value})"
-
-  /** A vote's time (`vote.voted_at`, V97) as a number, exact to the millisecond and
-    * independent of the session's time zone; 0 for a vote without one (rated before V97, or
-    * unrated), before any real time: an untimed rated vote is older than every timed one. Never
-    * NULL, as the large view's places in the order (`ImageDbNew.Keyset`) need.
-    */
-  val VoteTime: String = "COALESCE(UNIX_TIMESTAMP(s.voted_at), 0)"
-
-  /** A juror's files by when they last changed their rate, the latest first; the untimed rated
-    * after the timed, the unrated last; files of the same time in file order, so pages are stable.
-    */
-  case object LatestVote
-      extends ListOrder("latest-vote", Seq(UnratedLast -> 1, VoteTime -> -1) ++ FileOrder.columns) {
-    override def byVoteTime: Boolean = true
-  }
-
-  /** As [[LatestVote]], the oldest first: the untimed rated first, the unrated still last. */
-  case object OldestVote
-      extends ListOrder("oldest-vote", Seq(UnratedLast -> 1, VoteTime -> 1) ++ FileOrder.columns) {
-    override def byVoteTime: Boolean = true
-  }
-
-  /** A yes/no round's files by all the jurors' votes together, ties by page id: a list of
-    * them all ([[RoundList.aggregateBinary]]); by rate in any other list.
-    */
-  final case class Binary(order: BinaryOrder) extends ListOrder(order.param, order.columns :+ ("s.page_id" -> 1)) {
-    override def messageKey: String = order.messageKey
-  }
-
-  /** The comments report's files by their latest comment in its scope ([[CommentScope]]), the
-    * latest first; then in file order. Its column needs the round's contest and the scope, so a
-    * list gives it ([[RoundList.orderColumns]], `SelectionQuery.latestComment`); only the
-    * comments report ([[GalleryView.comments]]) has it, another view's list is by rate instead.
-    */
-  case object LatestComment extends ListOrder("latest-comment", Nil)
-
-  // lazy: LatestVote and OldestVote read UnratedLast and VoteTime, so either initialised first
-  // initialises ListOrder, whose eager list would then hold it as null
-  lazy val all: Seq[ListOrder] =
-    Seq(FileOrder, ByRate, LatestVote, OldestVote, LatestComment) ++ BinaryOrder.all.map(Binary)
-
-  def parse(param: String): Option[ListOrder] = all.find(_.param == param)
-}
 
 /** How a list is shown: as a gallery (a binary round's tiles to vote on, a rated round's
   * thumbnails with their stars), by rate, as a file list, as CSV, or as the comments report
@@ -597,7 +452,7 @@ final case class RoundList(
   def ranks(files: Seq[ImageWithRating])(implicit session: DBSession): Seq[String] = ranks(files, rankCounts())
 
   /** The cut a rating view shows between its files `n` and n + 1 (`?cut=n`, from the round form's cut
-    * control, services.CutPicker.viewUrl), named as the control names it ("top 88 · score ≥ 8.0"), from
+    * control, CutPickerLinks.viewUrl), named as the control names it ("top 88 · score ≥ 8.0"), from
     * the list's rank `counts` ([[rankCounts]]): only in all the jurors' votes on the round's files, with
     * no filter, by rate (a yes/no round's by its [[BinaryOrder]]), and only between two different scores
     * (a rated round's average under its rule, or its sum; a yes/no round's level), where the control
@@ -1058,28 +913,6 @@ final class CountsSession {
   override def toString: String = "CountsSession"
 }
 
-/** A juror's files in a round by top-level region (None: without a monument id) and rate
-  * ([[db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery.regionRateCounts]]).
-  */
-final case class JurorCounts(byRegionRate: Map[(Option[String], Int), Int], binary: Boolean = false) {
-
-  /** The files per rate: the juror's tabs ([[RateDistribution]]). */
-  def rates: Map[Int, Int] = byRegionRate.groupMapReduce(_._1._2)(_._2)(_ + _)
-
-  /** The files the filter lists per region, every region of the juror's files kept (0 if
-    * none), without the files without a monument id: the region nav's counts.
-    */
-  def regions(filter: VoteFilter): Map[String, Int] =
-    byRegionRate.toSeq.collect { case ((Some(region), rate), n) => region -> (if (filter.matches(rate, binary)) n else 0) }
-      .groupMapReduce(_._1)(_._2)(_ + _)
-
-  /** The files the filter lists, in the region or in all of them: the list's total. */
-  def total(filter: VoteFilter, region: Option[String]): Int =
-    byRegionRate.toSeq.collect {
-      case ((r, rate), n) if region.forall(r.contains) && filter.matches(rate, binary) => n
-    }.sum
-}
-
 /** A large view's file (`files(index)`, at `position` in its list) and the files around it,
   * which its keys and buttons move among; `ahead`, the list's files after those, which only
   * its strip of following files shows.
@@ -1139,6 +972,14 @@ object Neighbourhood {
 }
 
 object RoundList {
+
+  /** A request's `filter`, else the `rate` or `rated` of older URLs; all files if none. */
+  def filterOf(request: RequestHeader): VoteFilter =
+    request.getQueryString("filter").flatMap(VoteFilter.parse)
+      .orElse(request.getQueryString("rate").flatMap(_.toIntOption).map(VoteFilter.ofRate))
+      .orElse(
+        request.getQueryString("rated").flatMap(_.toBooleanOption).map(if (_) VoteFilter.Rated else VoteFilter.Unrated))
+      .getOrElse(VoteFilter.All)
 
   /** The fragment of a list's page with a file (Back and Esc from its large view): `#file-<pageId>`,
     * which matches no element id, so the browser does not jump the file to the top edge, taking
@@ -1218,7 +1059,7 @@ object RoundList {
   val CommentsPageSize = 20
 
   /** A list's files to a page, by its view ([[RoundList.pageSize]]); the round form's cut link computes
-    * the rating view's page with it (services.CutPicker.viewUrl).
+    * the rating view's page with it (CutPickerLinks.viewUrl).
     */
   def pageSizeOf(view: GalleryView): Int =
     if (view == GalleryView.FileList) FileListPageSize
@@ -1329,7 +1170,7 @@ object RoundList {
       round,
       asUserId,
       Some(region).filterNot(r => r == "all" || r == GroupedRegion || monument.isDefined),
-      VoteFilter.of(request).in(round),
+      filterOf(request).in(round),
       // by the latest comment only in the comments report
       requestedOrder.filter(o => o != ListOrder.LatestComment || shown.comments)
         .getOrElse(defaultOrder(viewer, asUserId, shown)),

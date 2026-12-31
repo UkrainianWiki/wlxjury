@@ -960,7 +960,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         val ac = adminContest()
         val (contestId, admin) = (ac.contest.getId, ac.admin)
         val failing =
-          new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
+          new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+            links = new RouteAccountLinks) {
             override protected def mailInBackground(send: => Unit): Unit = send
             override def addToContest(creator: User, formUser: User, contestOpt: Option[ContestJury],
                 sendInvitation: Boolean)(
