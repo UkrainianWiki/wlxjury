@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** proposed; the decisions below are open.
+**State:** approved by the maintainer (2026-12-31) with all four decisions as recommended. Built natively, one independent review for each pull request.
 
 **Goal:** Who is signed in and who may do what is an sbt module of its own, `web-auth`, that the APIs can use without the pages.
 
@@ -24,12 +24,12 @@ In a throwaway worktree at `02a00be5` the split, the module and the moves were m
 
 Not tried: the full suite, `sbt run`, the release and the browser specs.
 
-## Decisions for the maintainer
+## Decisions (the maintainer, 2026-12-31)
 
-1. **Two pull requests again:** the split, then the move. *Recommended:* the first is where a mistake could be, and it stays small to read; the second is renames and build work.
-2. **The class gets the new name, `SecuredController`;** the object stays `Secured`. *Recommended:* the class is named in about 40 places, all one-line changes, the object in about 1,500, most of them tests, and the guards look for its name. The docs' "a `Secured` builder" becomes "a `SecuredController` builder" where they define it.
-3. **The page's colour set goes along** (`PageStyle`, `ThemeCookies`), because the switch to a resource's contest moves the page's colours with it (`Secured.switchingContest`). It isn't the session's matter, strictly. *Recommended* nevertheless: the alternative moves the contest switch out of `Secured` and changes about 40 call sites in the code that must not change its behaviour.
-4. **The session's lifetime filter goes along, the CSRF module doesn't.** The design names CSRF helpers under `web-auth`, but `CsrfModule` asks `api.ApiAuth` and uses Play's filters, so it belongs above both. *Recommended:* it stays in the root, which wires `api` and `web` together.
+1. **Two pull requests again:** the split, then the move. The first is where a mistake could be, and it stays small to read; the second is renames and build work.
+2. **The class gets the new name, `SecuredController`;** the object stays `Secured`. The class is named in about 40 places, all one-line changes, the object in about 1,500, most of them tests, and the guards look for its name. The docs' "a `Secured` builder" becomes "a `SecuredController` builder" where they define it.
+3. **The page's colour set goes along** (`PageStyle`, `ThemeCookies`), because the switch to a resource's contest moves the page's colours with it (`Secured.switchingContest`). It isn't the session's matter, strictly. The alternative would move the contest switch out of `Secured` and change about 40 call sites in the code that must not change its behaviour.
+4. **The session's lifetime filter goes along, the CSRF module doesn't.** The design names CSRF helpers under `web-auth`, but `CsrfModule` asks `api.ApiAuth` and uses Play's filters, so it belongs above both. It stays in the root, which wires `api` and `web` together.
 
 ## Global Constraints
 
