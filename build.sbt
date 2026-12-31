@@ -221,7 +221,7 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
   }
 remoteCacheKey(Compile,
   Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value,
-    (services / Compile / remoteCacheId).value)))
+    (services / Compile / remoteCacheId).value, (webAuth / Compile / remoteCacheId).value)))
 remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
@@ -371,10 +371,36 @@ lazy val services =
     )
     .configure(fullNamesWart)
 
+// Who is signed in and who may do what: the session, the permissions and the denials, the execution contexts and the
+// request timing (docs/plans/2026-12-31-web-auth-module-plan.md), on services and without pages, routes or Play's
+// filters, so that the APIs can use it without the pages. As core, it keeps the app's packages and folder layout, below
+// web-auth/app/, and its specs are the root's.
+lazy val webAuth =
+  (project in file("web-auth"))
+    .dependsOn(services)
+    .settings(
+      name := "wlxjury-web-auth",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries,
+      sharedResolution,
+      remoteCacheKey(Compile, Def.task(Seq((services / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
 lazy val root =
   (project in file("."))
-    .dependsOn(flow, core, services)
-    .aggregate(flow, core, services, warts)
+    .dependsOn(flow, core, services, webAuth)
+    .aggregate(flow, core, services, webAuth, warts)
     .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
       PlayScala,
@@ -627,7 +653,7 @@ lazy val coreLibraries: Seq[ModuleID] = Seq(
   "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll (ScalawikiPlayJson2 ++ ScalawikiCharts: _*)
 )
 
-// What services' classes are compiled against beside those, which the root's use too.
+// What services' classes are compiled against beside those, which web-auth's and the root's use too.
 lazy val servicesLibraries: Seq[ModuleID] = Seq(
   "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
   "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
@@ -694,7 +720,7 @@ libraryDependencies ++= coreLibraries ++ servicesLibraries ++ Seq(
   "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
 )
 
-// How the root, core and services resolve their libraries: a module's own classpath has none that the release leaves out.
+// How the root and its modules resolve their libraries: a module's own classpath has none that the release leaves out.
 lazy val sharedResolution: Seq[Setting[_]] = Seq(
   // Bintray (and with it JCenter) shut down in 2021; every dependency is on Maven Central.
   // scalawiki comes from ~/.ivy2/local (sbt's default, where scalawiki's publishLocal goes)
