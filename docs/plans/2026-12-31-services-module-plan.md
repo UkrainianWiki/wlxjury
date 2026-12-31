@@ -84,7 +84,7 @@ Not tried: the application and the tests against the split build. M1's trial and
 
 - [ ] **Step 2:** sbt: `testOnly` that spec: fails to compile, `logValue` is not a member of `LogSafe`. In the same run, with the test left out: `testOnly controllers.account.* controllers.site.* services.*`; note the totals.
 - [ ] **Step 3:** Make the changes above.
-- [ ] **Step 4:** `grep -rnE "import (modules|play\.api\.mvc|controllers\.(routes|AccountJoinController|GalleryView))" app/services` prints nothing.
+- [ ] **Step 4:** `grep -rnE "^\s*import (modules|play\.api\.mvc|controllers)\b" app/services` lists none of `modules`, `play.api.mvc` and `controllers.{routes, AccountJoinController, GalleryView}`, nor a grouped import (`controllers.{…}`) with one of them.
 - [ ] **Step 5:** sbt: the tests of step 2, with `views.round.* controllers.gallery.* controllers.round.edit.* modules.* security.*`: 0 failed, step 2's totals and one more.
 - [ ] **Step 6:** Commit "Cuts for services: links, log values and cookies without requests".
 
@@ -108,12 +108,12 @@ Not tried: the application and the tests against the split build. M1's trial and
 ### Task 3: The lists' values and the texts
 
 **Files:**
-- Create: `app/controllers/{VoteFilter,ListOrder,RateDistribution,RoundStat}.scala`, `app/graphql/ImageCursor.scala`, each with the code cut from `RoundList`, `GalleryController`, `RoundController` and `RoundQueries`
+- Create: `app/controllers/{VoteFilter,ListOrder,JurorCounts,RateDistribution,RoundStat}.scala`, `app/graphql/ImageCursor.scala`, each with the code cut from `RoundList`, `GalleryController`, `RoundController` and `RoundQueries`
 - Modify: those four, `app/controllers/EditRound.scala`, `app/services/{RoundService,RatingEdit}.scala`
 
 **Interfaces, produced:**
-- The five types as they are, in files of their own that import nothing of `play.api.mvc` or `controllers.routes`.
-- `VoteFilter.of(request)` becomes `RoundList`'s, private: its only caller.
+- The six types as they are (`JurorCounts`, a juror's counts by region and rate, since `RateDistribution` is made from it; the trial's stand-in hid that), in files of their own that import nothing of `play.api.mvc` or `controllers.routes`.
+- `VoteFilter.of(request)` becomes `RoundList.filterOf(request)`: its only caller but for a spec.
 - `RoundService.RatesLockedKey = "round.rates.locked"` and `RoundService.WorstMarkRatedOnly = "error.worst.mark.rated.only"`; `RoundController`'s and `EditRound`'s are defined by them.
 
 - [ ] **Step 1:** Make the changes.
@@ -132,7 +132,7 @@ Starts from `master` with the first PR merged.
 
 **Files:**
 - Modify: `build.sbt`, `project/BuildIdentity.scala` (`SourcePaths` gets `"services"`), `test/deployment/BuildIdentitySpec.scala`, `test/testkit/AppClasses.scala` (`classOf[UserService]` beside the two there), `.github/workflows/ci.yml` (`PATHS`)
-- Move to `services/app/`, same path below it: `app/services/**`; `app/ua/org/wikimedia/wlx/jury/cmd/**`; `app/controllers/{Global,VoteFilter,ListOrder,RateDistribution,RoundStat}.scala`; `app/graphql/ImageCursor.scala`; `app/views/{JobTitleText,RoundLabel}.scala`
+- Move to `services/app/`, same path below it: `app/services/**`; `app/ua/org/wikimedia/wlx/jury/cmd/**`; `app/controllers/{Global,VoteFilter,ListOrder,JurorCounts,RateDistribution,RoundStat}.scala`; `app/graphql/ImageCursor.scala`; `app/views/{JobTitleText,RoundLabel}.scala`
 - Create: `test/security/data/ServicesModuleSpec.scala`
 
 **The project,** modelled on `core`: `name := "wlxjury-services"`, `.dependsOn(core)`, `coreLibraries`, `sharedResolution`, the remote cache's settings with `core`'s id as its upstream. The root depends on and aggregates it, and has its id in its own `remoteCacheKey(Compile, …)`. Its seven libraries become a shared list, `servicesLibraries`, that the root uses too, so each version is written once; `play-jdbc-api` is at `playVersion`. The webp reader stays with the root: it is found at run time.
@@ -140,7 +140,7 @@ Starts from `master` with the first PR merged.
 **The rules of `ServicesModuleSpec`,** over `services/app`, sharing `CoreModuleSpec`'s scan where the rules are the same:
 
 - none of `play.api.mvc`, `play.api.routing`, `play.api.http`, `play.api.libs.ws`, `play.filters`, `views.html`, `controllers.routes`, `modules`, `api`, `sttp.tapir`, `sangria`;
-- the files outside `services/` and `ua/` are exactly the eight listed above: a new one is a decision;
+- the files outside `services/` and `ua/` are exactly the nine listed above: a new one is a decision;
 - `app/services` doesn't exist: a file left there by a merge would compile in the root unnoticed;
 - each rule is shown to refuse a planted line.
 
