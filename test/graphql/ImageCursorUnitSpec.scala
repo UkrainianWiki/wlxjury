@@ -1,6 +1,6 @@
 package graphql
 
-import controllers.{ListOrder, RoundList, VoteFilter}
+import controllers.{ListOrder, RoundQuery, VoteFilter}
 import db.scalikejdbc.Round
 import org.specs2.mutable.Specification
 import play.api.libs.json.{JsArray, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
@@ -16,7 +16,7 @@ import java.util.Base64
   * place it was made for, in every order and filter, and only to the list it was made for: another round's, order's,
   * filter's or juror's list refuses it, as it refuses anything that is no cursor of the order's columns. The refusal
   * only checks that the cursor belongs to the list asked for; whose votes a page has is the query's, built from the
-  * request's own arguments (`galleryAccess`, `RoundList(round, asUserId, filter, order)`), whatever the cursor says. A
+  * request's own arguments (`galleryAccess`, `RoundQuery(round, asUserId, filter, order)`), whatever the cursor says. A
   * value tampered with is a value of its column, never SQL text.
   *
   * That `roundImages` passes the request's round, order, filter and juror, and answers a refused cursor `BAD_INPUT`
@@ -35,7 +35,7 @@ class ImageCursorUnitSpec extends Specification {
 
   /** The columns `roundImages` orders a juror's list by, as it builds it. */
   private def columns(round: Round, order: ListOrder, filter: VoteFilter): Seq[(String, Int)] =
-    RoundList(round, JurorId, filter = filter, order = order).query.order
+    RoundQuery(round, JurorId, filter = filter, order = order).query.order
 
   /** A place's values for `columns`: the monument id, a vote's rate, the page id last. */
   private def place(columns: Seq[(String, Int)], pageId: Long, monument: Option[String] = Some(Monument)) =

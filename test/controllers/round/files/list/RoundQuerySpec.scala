@@ -84,6 +84,14 @@ class RoundQuerySpec extends Specification {
       report.query.order ===
         ((SelectionQuery.latestComment(1, Some(7), Some(4), Seq(9L)) -> -1) +: inFileOrder)
     }
+
+    "in the organisers' report, of all the jurors' votes, take the latest comment too" in {
+      val latest = (SelectionQuery.latestComment(1, Some(7), None, Nil) -> -1) +: inFileOrder
+      val latestBinary = (SelectionQuery.latestComment(1, Some(8), None, Nil) -> -1) +: inFileOrder
+      Seq(GalleryView.Comments, GalleryView.CommentsCsv).flatMap(v =>
+        Seq(rated, binary).map(r => RoundList(r, 0, view = v, order = ListOrder.LatestComment).query.order)) ===
+        Seq(latest, latestBinary, latest, latestBinary)
+    }
   }
 
   "all the jurors' list" should {
@@ -105,7 +113,26 @@ class RoundQuerySpec extends Specification {
     }
   }
 
+  "a list by rate" should {
+    "have the gallery's files" in {
+      list.copy(view = GalleryView.ByRate).query === jurorsRated
+    }
+  }
+
+  "a query without a list (GraphQL's)" should {
+    "be the default list's, a juror's and all the jurors'" in {
+      Seq(RoundQuery(rated, 3).query, RoundQuery(binary, 0).query) ===
+        Seq(RoundList(rated, 3).query, RoundList(binary, 0).query)
+    }
+  }
+
   "a file list and a CSV" should {
+    "in a yes/no round be by the chosen order of the approvals" in {
+      Seq(GalleryView.FileList, GalleryView.Csv).map(v =>
+        RoundList(binary, 0, view = v, order = ListOrder.Binary(BinaryOrder.Difference)).query.order) ===
+        Seq.fill(2)(BinaryOrder.Difference.columns :+ ("s.page_id" -> 1))
+    }
+
     "have each juror's vote, by the rank whatever the order" in {
       val details = SelectionQuery(roundId = Some(7), groupWithDetails = true, filesByVotes = true, tally = true,
         grades = true, order = RankKey.of(rated).columns ++ inFileOrder)
