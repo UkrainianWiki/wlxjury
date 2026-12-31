@@ -28,7 +28,7 @@ import scala.util.Try
 object RoundLineage {
 
   /** The manual label that puts a round's track in the Main group (decision 4), as stored. */
-  val MainLabel = "Main"
+  val MainLabel: String = Round.MainTrackLabel
 
   /** Main as each of the app's languages names it (`round.track.main` of play.i18n.langs' messages
     * files), lower case: the names Round.trackLabel takes for Main (RoundController.trackMainNames),

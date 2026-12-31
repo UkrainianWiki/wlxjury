@@ -45,17 +45,6 @@ final case class Job(
   def failure: Option[JobError] = error.map(JobError.decode)
 }
 
-object JobStatus {
-  val Queued = "queued"
-  val Running = "running"
-  val Failed = "failed"
-  val Done = "done"
-  val Cancelled = "cancelled"
-
-  /** The statuses in which a job holds its subject (the unique active_dedupe_key). */
-  val active: Set[String] = Set(Queued, Running)
-}
-
 /** What a step reports about the job's progress, e.g. 40,000 of 115,101 images. */
 final case class Progress(done: Option[Long] = None, total: Option[Long] = None, unit: Option[String] = None)
 

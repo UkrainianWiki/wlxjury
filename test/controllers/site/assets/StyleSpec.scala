@@ -209,7 +209,7 @@ class StyleSpec extends ScopedAppDbSpec with Mockito {
         val filter = app.injector.instanceOf[StyleCookieFilter]
         def pageWith(headers: (String, String)*) = EssentialAction(_ =>
           Accumulator.done(
-            Results.Ok("page").withHeaders(headers: _*).addAttr(Style.Shown, Style.Autumn: Style)))
+            Results.Ok("page").withHeaders(headers: _*).addAttr(PageStyle.Shown, Style.Autumn: Style)))
         def run(headers: (String, String)*): Future[Result] =
           runChecked(filter(pageWith(headers: _*)))(FakeRequest(GET, "/x"))(app.materializer)
         styleCookie(run(CACHE_CONTROL -> "public, max-age=60")) must beNone

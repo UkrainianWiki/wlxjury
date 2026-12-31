@@ -1,6 +1,7 @@
 package controllers
 package account.own
 
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.{
   AccountTokenJdbc,
   ContestJuryJdbc,
@@ -18,7 +19,7 @@ import play.api.mvc.{ControllerComponents, Result, Results, Session}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc.DB
-import services.PasswordHasher
+import services.PasswordSignIn
 import services.oauth.{ExternalProfile, OAuthProviders, OAuthSettings}
 import testkit.Fixtures.verifiedRoot
 import testkit.{RecordingMail, ScopedAppDbSpec, TestData, Unique}
@@ -65,13 +66,14 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
   "a holder without a usable password, passwords allowed [J-42]" should {
 
     "set a first password with a fresh proof, which counts no more" in testDbApp { implicit app =>
-      forall(Seq(juror(), retired(PasswordHasher.RetiredLegacy))) { user =>
+      forall(Seq(juror(), retired(StoredPassword.RetiredLegacy))) { user =>
         val before = proven(user)
         val result = save(user, before, profiles(), "password" -> NewPassword)
         val session = after(result, before)
         val account = stored(user)
 
-        (status(result) === SEE_OTHER) and (User.login(user.email, NewPassword, PasswordUse.On) must beSome) and
+        (status(result) === SEE_OTHER) and (PasswordSignIn.login(user.email, NewPassword,
+          PasswordUse.On) must beSome) and
           (account.authVersion === user.authVersion + 1) and (actsAs(session) === Some(user.getId)) and
           (ProviderProof.valid(session, account) must beFalse) and
           // a second one needs the password now, whatever the proof
@@ -92,7 +94,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
       val mail = new RecordingMail
       val address = Unique.email("new")
       val result = save(user, proven(user), profiles(mail), "password" -> NewPassword, "email" -> address)
-      (status(result) === SEE_OTHER) and (User.login(user.email, NewPassword, PasswordUse.On) must beSome) and
+      (status(result) === SEE_OTHER) and (PasswordSignIn.login(user.email, NewPassword, PasswordUse.On) must beSome) and
         (mail.recipients === Seq(address)) and (stored(user).email === user.email) and
         (AccountTokenJdbc.findByUser(user.getId).filter(_.live).map(_.email) === Seq(address))
     }

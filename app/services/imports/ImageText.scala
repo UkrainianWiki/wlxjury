@@ -1,6 +1,6 @@
 package services.imports
 
-import db.scalikejdbc.{CoiMembers, ImageJdbc}
+import db.scalikejdbc.ImageJdbc
 import org.scalawiki.dto.{Image => SImage, Namespace, Page}
 import org.scalawiki.wikitext.TemplateParser
 import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
@@ -16,26 +16,9 @@ object ImageText {
   def namedParam(text: String, templateName: String, paramName: String): Option[String] =
     TemplateParser.parseOne(text, Some(templateName)).flatMap(_.getParamOpt(paramName))
 
-  /** The longest author `images.author` (`varchar(255)`) holds. */
-  val MaxAuthor = 255
-
-  /** Who a file's page text says its author is. */
-  sealed trait Author
-
-  object Author {
-
-    /** The user it links to, else the author's text without markup (`Image.parseUser`); a
-      * photographer's credit template (`{{Yuriy Kvach}}`) as it is, resolved by
-      * [[withAuthors]].
-      */
-    final case class Named(name: String) extends Author
-
-    /** `{{Unknown|author}}` and the like: nobody, not even the uploader. */
-    case object Unknown extends Author
-
-    /** No author, or `Я` ("me", uk.wikipedia's `{{Зображення}}`): the original uploader. */
-    case object Uploader extends Author
-  }
+  /** Who a file's page text says its author is ([[StoredAuthors.Author]]). */
+  type Author = StoredAuthors.Author
+  val Author: StoredAuthors.Author.type = StoredAuthors.Author
 
   /** The author of the page text, as scalawiki reads it (`Image.fromPageRevision`):
     * `{{Information}}`'s `author`, else `{{Зображення}}`'s `Автор`.
@@ -49,11 +32,8 @@ object ImageText {
     }
   }
 
-  /** An author as stored: normalized as MediaWiki normalizes user names
-    * ([[CoiMembers.normalize]]), at most [[MaxAuthor]] characters; none if empty.
-    */
-  def storedAuthor(name: String): Option[String] =
-    Some(CoiMembers.normalize(name).take(MaxAuthor).trim).filter(_.nonEmpty)
+  /** An author as stored ([[StoredAuthors.storedAuthor]]). */
+  def storedAuthor(name: String): Option[String] = StoredAuthors.storedAuthor(name)
 
   /** The image with what its page's text gives: the monument id (the template's first
     * parameter), the description of {{Information}} and the author it names ([[author]]:

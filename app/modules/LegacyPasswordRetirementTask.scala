@@ -17,7 +17,7 @@ import scala.util.control.NonFatal
   * the start, then every `wlxjury.legacyPasswords.checkEvery`; off if
   * `wlxjury.legacyPasswords.retire` is false (the tests' config: specs call [[runOnce]]). A
   * legacy hash stops signing in at the end of the grace period whether this has run or not
-  * ([[db.scalikejdbc.User.login]]). Logs the number replaced, never a hash or an account.
+  * ([[services.PasswordSignIn.login]]). Logs the number replaced, never a hash or an account.
   *
   * @param retire    replaces the hashes if it is time; the number replaced
   * @param graceLeft the grace period's time left ([[LegacyPasswordRetirementJdbc.secondsLeft]]):

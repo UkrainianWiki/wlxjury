@@ -276,7 +276,7 @@
                                 <div class="btn-group-vertical">
                                 @for(choice <- controllers.Style.Choices) {
                                     <input type="radio" class="btn-check" name="@field.name" id="style-@controllers.Style.choiceValue(choice)" value="@controllers.Style.choiceValue(choice)" autocomplete="off"@if(choice == chosen){ checked}>
-                                    <label class="btn btn-outline-secondary text-start" for="style-@controllers.Style.choiceValue(choice)">@controllers.Style.label(choice, controllers.Style.contestSet(req))</label>
+                                    <label class="btn btn-outline-secondary text-start" for="style-@controllers.Style.choiceValue(choice)">@controllers.Style.label(choice, controllers.PageStyle.contestSet(req))</label>
                                 }
                                 </div>
                             </fieldset>

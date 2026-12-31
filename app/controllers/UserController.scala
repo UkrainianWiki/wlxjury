@@ -553,7 +553,7 @@ class UserController @Inject() (cc: ControllerComponents,
       notice: Option[String] = None
   )(implicit request: Request[_]): Result = {
     val withTheme =
-      if (user.theme.flatMap(Theme.find).isEmpty) user.copy(theme = Some(Theme.of(request).value)) else user
+      if (user.theme.flatMap(Theme.find).isEmpty) user.copy(theme = Some(ThemeCookies.of(request).value)) else user
     val nonce = ApiTokensCard.newNonce()
     // root only for now (the user, 2026-11-05): almost nothing can be done through the API yet,
     // and only by root, so nobody else gets the card ([[createApiToken]] refuses them too)
@@ -2259,5 +2259,3 @@ object UserController {
   /** An account's edit page shows its latest 5 links that set the password. */
   val LinksShown = 5
 }
-
-case class Greeting(text: Option[String], use: Boolean)

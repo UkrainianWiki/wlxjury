@@ -117,12 +117,12 @@ class AcceptLinkByProviderSpec extends ScopedDbSpec {
       val user = account(verified = true)
       TestData.createApiToken(user.getId, "cli", Some(90))
       val (_, token) = passwordLink(user)
-      User.login(user.email, TestPasswords.Secret, PasswordUse.On).flatMap(_.id) === user.id
+      PasswordSignIn.login(user.email, TestPasswords.Secret, PasswordUse.On).flatMap(_.id) === user.id
 
       accept(token, google()) must beRight
       val now = stored(user)
       now.password must beNone
-      User.login(user.email, TestPasswords.Secret, PasswordUse.On) must beNone
+      PasswordSignIn.login(user.email, TestPasswords.Secret, PasswordUse.On) must beNone
       now.authVersion === user.authVersion + 1
       ApiTokenJdbc.findByUser(user.getId).map(_.revoked) === Seq(true)
     }

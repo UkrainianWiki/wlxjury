@@ -647,7 +647,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
 
 object RoundMembershipHandler {
 
-  val Kind = "round_membership"
+  val Kind = RoundJobKinds.Membership
 
   object Phase {
     val Uploads = "uploads"

@@ -14,6 +14,7 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import services.CommonsLinks
+import services.PasswordSignIn
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.TestData
 import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
@@ -73,12 +74,12 @@ class OwnAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
         status(
           save(mail, juror, contest.id, own(juror, "password" -> "new-password", "currentPassword" -> "wrong"): _*)) ===
           BAD_REQUEST
-        User.login(juror.email, "old-password", PasswordUse.On) must beSome
+        PasswordSignIn.login(juror.email, "old-password", PasswordUse.On) must beSome
 
         status(save(mail, juror, contest.id,
           own(juror, "password" -> "new-password", "currentPassword" -> "old-password"): _*)) === SEE_OTHER
-        User.login(juror.email, "new-password", PasswordUse.On) must beSome
-        User.login(juror.email, "old-password", PasswordUse.On) must beNone
+        PasswordSignIn.login(juror.email, "new-password", PasswordUse.On) must beSome
+        PasswordSignIn.login(juror.email, "old-password", PasswordUse.On) must beNone
       }
     }
 
@@ -130,7 +131,7 @@ class OwnAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
         after.emailVerified must beTrue
         after.authVersion === 1
         Secured.sessionUser(newEmail, None, Some("0"), None) must beNone
-        User.login(newEmail, "pw-juror", PasswordUse.On) must beSome
+        PasswordSignIn.login(newEmail, "pw-juror", PasswordUse.On) must beSome
 
         status(confirm(token)) === NOT_FOUND
       }
@@ -203,7 +204,7 @@ class OwnAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
         status(save(mail, admin, contest.id, other(juror, contest.getId, "jury", "email" -> fixed): _*)) === SEE_OTHER
         reloaded(juror).email === fixed
         reloaded(juror).emailVerified must beFalse
-        User.login(fixed, "pw-juror", PasswordUse.On) must beSome
+        PasswordSignIn.login(fixed, "pw-juror", PasswordUse.On) must beSome
         mail.sent must beEmpty // its former address was unverified: no notice
 
         // the add row with a typo; the invitation to it is replaced by one to the fixed address
@@ -239,7 +240,7 @@ class OwnAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
 
         status(save(mail, root, None, other(juror, contest.getId, "jury", "email" -> moved): _*)) === SEE_OTHER
         reloaded(juror).email === moved
-        User.login(moved, "pw-juror", PasswordUse.On) must beSome
+        PasswordSignIn.login(moved, "pw-juror", PasswordUse.On) must beSome
         mail.recipients === Seq(juror.email)
         mail.sent.last._4 must not(contain("http"))
       }

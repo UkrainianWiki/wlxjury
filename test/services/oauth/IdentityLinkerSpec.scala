@@ -1,8 +1,9 @@
 package services.oauth
 
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import scalikejdbc._
-import services.{AccountTokenService, PasswordHasher}
+import services.AccountTokenService
 import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
@@ -83,7 +84,7 @@ class IdentityLinkerSpec extends ScopedDbSpec {
       }
       def unlinked(u: User): User = { UserIdentityJdbc.deleteByUser(u.getId) === 1; u }
       def retired(u: User): User = {
-        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${u.getId}".update.apply()
+        sql"UPDATE users SET password = ${StoredPassword.RetiredLegacy} WHERE id = ${u.getId}".update.apply()
         u
       }
       val both = linked("Both", OAuthProviders.Google)

@@ -1268,7 +1268,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
 
 object RoundRebalanceHandler {
 
-  val Kind = "round_rebalance"
+  val Kind = RoundJobKinds.Rebalance
 
   /** An add or a reassign queued by this build: its first "stop" writes its entry in the round's change log and its
     * end writes another ([[services.distribution.RoundRebalanceHandler]]); a job queued before has none, and writes
@@ -1282,7 +1282,7 @@ object RoundRebalanceHandler {
     * [[RoundDistributionHandler.requireNoPreviousRebalance]], [[RoundStartBlock.latestJobs]], the Rounds page,
     * [[controllers.RoundFormWait]], [[services.AccountRetirement.RoundJobKinds]]).
     */
-  val PausingKinds: Seq[String] = Seq(Kind, RoundMembershipHandler.Kind, RoundConflictsHandler.Kind)
+  val PausingKinds: Seq[String] = RoundJobKinds.Pausing
 
   /** Files per "give" step when `jobs.roundRebalance.chunkRows` isn't set: a 22,577-file round in
     * about 12 steps.

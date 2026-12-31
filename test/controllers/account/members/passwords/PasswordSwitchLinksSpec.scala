@@ -2,6 +2,7 @@ package controllers
 package account.members.passwords
 
 import controllers.account.signin.FakeOAuth
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.{
   AccountToken,
   AccountTokenJdbc,
@@ -23,9 +24,10 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
+import services.PasswordSignIn
 import services.UserService.{JoinedContest, Mail}
 import services.oauth.{OAuthProviders, OAuthSettings}
-import services.{AccountTokenService, LinkHost, PasswordHasher, ShareLinkService, UserService}
+import services.{AccountTokenService, LinkHost, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.SignIn._
 import testkit.{LogCapture, OfflineWikiAccounts, RecordingMail, ScopedAppDbSpec, TestData, Unique}
@@ -194,7 +196,7 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       (shown.select("#set-password").size === 1) and (shown.select("#passwords-off").size === 0) and
         (status(post(users().saveUser(), by, Some(c), form(user, c, "password" -> "a-new-password"): _*)) ===
           SEE_OTHER) and
-        (User.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
+        (PasswordSignIn.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
     }
 
     "be refused under the account's lock, the switch gone off after the form's check" in testDbApp { _ =>
@@ -423,7 +425,7 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       val token = invitation(user, into, Some("jury"))
       val sent = setPassword(token, "a-new-password", login())
       (session(sent).get(Secured.AccountId) === Some(user.getId.toString)) and
-        (User.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
+        (PasswordSignIn.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
     }
 
     "into a contest that is on, by a former admin of it, set no password: no role comes with it" in oauthApp {
@@ -468,16 +470,16 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       implicit app =>
         def retired(c: ContestJury): (User, String) = {
           val user = TestData.createAccount(User("Old", Unique.email("old"),
-            password = Some(PasswordHasher.RetiredLegacy), emailVerifiedAt = Some(ZonedDateTime.now)))
+            password = Some(StoredPassword.RetiredLegacy), emailVerifiedAt = Some(ZonedDateTime.now)))
           TestData.addMembership(user.getId, c.getId, "jury")
           (user, invitation(user, c))
         }
         val (replaced, link) = retired(contest(on = true))
         val (kept, offLink) = retired(contest(on = false))
         (status(setPassword(link, "a-new-password", login())) === SEE_OTHER) and
-          (User.login(replaced.email, "a-new-password", PasswordUse.On).flatMap(_.id) === replaced.id) and
+          (PasswordSignIn.login(replaced.email, "a-new-password", PasswordUse.On).flatMap(_.id) === replaced.id) and
           refusedHere(setPassword(offLink, "a-new-password", login()), offLink) and
-          (hashOf(kept) === Some(PasswordHasher.RetiredLegacy))
+          (hashOf(kept) === Some(StoredPassword.RetiredLegacy))
     }
   }
 

@@ -1,5 +1,6 @@
 package services
 
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, User, UserIdentity, UserIdentityJdbc}
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
@@ -115,7 +116,7 @@ class SignInWaysSpec extends ScopedDbSpec {
       val on = contest()
       // the other contest that is on helps nobody without a password
       val none = member(None, first -> "jury", on -> "jury")
-      val retired = member(Some(PasswordHasher.RetiredLegacy), second -> "jury")
+      val retired = member(Some(StoredPassword.RetiredLegacy), second -> "jury")
       neverIn(first, none) and neverIn(second, retired)
     }
 
@@ -173,7 +174,7 @@ class SignInWaysSpec extends ScopedDbSpec {
     "be left out, and counted, where they had a legacy password, retired since: somebody has held the account" in {
       val id = contest()
       val user = byWikiAccount(id)
-      sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${user.getId}".update.apply()
+      sql"UPDATE users SET password = ${StoredPassword.RetiredLegacy} WHERE id = ${user.getId}".update.apply()
       (leftOut(id, Seq(Wikimedia)) === Seq(user.getId -> false)) and
         (SignInWays.leftOutCounts(Seq(id), Seq(Wikimedia), PasswordUse.On) === Map(id -> 1))
     }
@@ -200,7 +201,7 @@ class SignInWaysSpec extends ScopedDbSpec {
       withWiki(u => UserIdentityJdbc.delete(u.getId, Wikimedia, link(u, Wikimedia)): Unit)
       withWiki(u => User.verifyWikiAccount(u.getId, u.wikiAccount.get))
       withWiki(u =>
-        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${u.getId}".update.apply(): Unit)
+        sql"UPDATE users SET password = ${StoredPassword.RetiredLegacy} WHERE id = ${u.getId}".update.apply(): Unit)
       withWiki(u => User.setEmail(u.getId, Unique.email("added"), verified = false))
       member(None, id -> "jury")
       val members = User.findByContest(id)

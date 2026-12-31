@@ -1,13 +1,13 @@
 package controllers
 package account.own
 
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.User
 import org.jsoup.nodes.{Document, Element}
 import org.specs2.matcher.MatchResult
 import play.api.Application
 import play.api.mvc.{Result, Session}
 import play.api.test._
-import services.PasswordHasher
 import services.oauth.{OAuthProvider, OAuthProviders, OAuthSettings}
 import testkit.{ScopedAppDbSpec, TestData, Unique}
 
@@ -95,7 +95,7 @@ class UnlinkLastSpec extends ScopedAppDbSpec with OwnProfileRequests {
 
     "warn at the last one's button, with no password, a switched-off or a retired one, and do it from there" in
       testDbApp { implicit app =>
-        forall(Seq(juror(), juror(Some(Secret), passwordsOn = false), retired(PasswordHasher.RetiredLegacy))) { user =>
+        forall(Seq(juror(), juror(Some(Secret), passwordsOn = false), retired(StoredPassword.RetiredLegacy))) { user =>
           val google = link(user, Google)
           val page = card(user)
           (warned(page, google) must beTrue) and done(press(user, page, Google, google), Google, google)
@@ -144,7 +144,7 @@ class UnlinkLastSpec extends ScopedAppDbSpec with OwnProfileRequests {
 
     "be refused for root's last one, which no invitation could replace, whatever the form says" in testDbApp {
       implicit app =>
-        forall(Seq(rootWith(None), rootWith(Some(PasswordHasher.RetiredLegacy)))) { root =>
+        forall(Seq(rootWith(None), rootWith(Some(StoredPassword.RetiredLegacy)))) { root =>
           val google = link(root, Google)
           val shown = card(root).select("#linked-accounts")
           (shown.text must contain(RootOnly)) and (shown.text must not(contain(Warning))) and

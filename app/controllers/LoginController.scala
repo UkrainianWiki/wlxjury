@@ -12,6 +12,7 @@ import play.api.mvc._
 import play.twirl.api.Html
 import scalikejdbc.DBSession
 import services.ContestStyles
+import services.PasswordSignIn
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, PasswordHasher, ShareLinkService, UserService}
 import ua.org.wikimedia.wlx.jury.LoginText
@@ -115,8 +116,7 @@ class LoginController @Inject() (
       formWithErrors => noStore(BadRequest(loginPage(formWithErrors, returnTo))),
       { case (login, password) =>
         try {
-          User
-            .login(login, password, passwords, deadline)
+          PasswordSignIn.login(login, password, passwords, deadline)
             .map(user => signedIn(user, implicit s => sessionLogin(user, login), returnTo, keepSignedIn))
             .getOrElse(
               noStore(BadRequest(loginPage(bound.withGlobalError("invalid.user.or.password"), returnTo)))
@@ -191,7 +191,7 @@ class LoginController @Inject() (
     */
   private def inLinkContestStyle(link: AccountToken)(page: Request[AnyContent] => Result)(implicit
       request: Request[AnyContent]): Result =
-    page(link.contestId.fold(request)(id => request.addAttr(Style.Page, PageStyle.fixed(ContestStyles.byId(id)))))
+    page(link.contestId.fold(request)(id => request.addAttr(PageStyle.Page, PageStyle.fixed(ContestStyles.byId(id)))))
 
   /** An account without an email signs in by its wiki account (a shared link's): the page says so. */
   private def wikiLogin(user: User)(implicit session: DBSession): Option[String] =
@@ -379,7 +379,7 @@ class LoginController @Inject() (
     Ok(views.html.errorPage(Some(user), "error.title", messageKey))
   }
 
-  /** The password is checked once, by [[auth]] ([[User.login]]), not by the form. */
+  /** The password is checked once, by [[auth]] ([[services.PasswordSignIn.login]]), not by the form. */
   val loginForm: Form[(String, String)] = Form(
     tuple(
       // an email or wiki account as pasted: without surrounding spaces, tabs or non-breaking

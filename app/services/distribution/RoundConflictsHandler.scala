@@ -455,8 +455,7 @@ class RoundConflictsHandler @Inject() (config: Configuration)
 
 object RoundConflictsHandler {
 
-  /** A constant (inlined where read: `RoundRebalanceHandler.PausingKinds` reads it while its object starts). */
-  final val Kind = "round_conflicts"
+  final val Kind = RoundJobKinds.Conflicts
 
   /** Files per "apply" step when `jobs.roundConflicts.chunkFiles` isn't set: at 20 jurors, at most 10,000 vote rows,
     * under the distribution's 15,000 (db practices §5.5).

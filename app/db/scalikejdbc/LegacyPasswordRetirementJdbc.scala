@@ -1,7 +1,6 @@
 package db.scalikejdbc
 
 import scalikejdbc._
-import services.PasswordHasher
 
 import java.sql.SQLException
 import scala.util.control.NonFatal
@@ -11,7 +10,7 @@ import scala.util.control.NonFatal
   */
 object LegacyPasswordRetirementJdbc {
 
-  /** A legacy hash as stored ([[PasswordHasher.isLegacy]]; any case, as MariaDB compares here). */
+  /** A legacy hash as stored ([[StoredPassword.isLegacy]]; any case, as MariaDB compares here). */
   private[scalikejdbc] val LegacyPattern = "^[0-9a-f]{40}$"
 
   /** A chunk of [[retire]] failed after `replaced` hashes were replaced (and recorded) by the
@@ -34,10 +33,10 @@ object LegacyPasswordRetirementJdbc {
       case e: SQLException if e.getErrorCode == 1146 || e.getSQLState == "42S02" => None
     }
 
-  /** Whether the grace period is over: a legacy hash no longer signs in ([[User.login]]). */
+  /** Whether the grace period is over: a legacy hash no longer signs in ([[services.PasswordSignIn.login]]). */
   def over()(implicit session: DBSession): Boolean = secondsLeft().exists(_ <= 0)
 
-  /** If the grace period is over, replaces every legacy hash by [[PasswordHasher.RetiredLegacy]]
+  /** If the grace period is over, replaces every legacy hash by [[StoredPassword.RetiredLegacy]]
     * and records the accounts in `legacy_password_retired` (organizers see them in the users
     * list and invite them again; root can send a password link); the number replaced. The
     * accounts are read without locks, then each chunk is replaced in a transaction of its own,
@@ -66,11 +65,11 @@ object LegacyPasswordRetirementJdbc {
     */
   private def retireChunk(chunk: Seq[Long])(implicit q: QuietSession): Int = {
     implicit val session: DBSession = q.session
-    val replaced = sql"""UPDATE users SET password = ${PasswordHasher.RetiredLegacy}
+    val replaced = sql"""UPDATE users SET password = ${StoredPassword.RetiredLegacy}
                         WHERE id IN ($chunk) AND password REGEXP $LegacyPattern""".update.apply()
     if (replaced > 0)
       sql"""INSERT IGNORE INTO legacy_password_retired (user_id, retired_at)
-          SELECT id, NOW(3) FROM users WHERE id IN ($chunk) AND password = ${PasswordHasher.RetiredLegacy}"""
+          SELECT id, NOW(3) FROM users WHERE id IN ($chunk) AND password = ${StoredPassword.RetiredLegacy}"""
         .update.apply()
     replaced
   }

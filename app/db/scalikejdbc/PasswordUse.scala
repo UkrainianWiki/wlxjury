@@ -2,7 +2,6 @@ package db.scalikejdbc
 
 import play.api.Configuration
 import scalikejdbc._
-import services.PasswordHasher
 
 /** The installation's switch, and whether an account may use a password (modularization P2,
   * docs/plans/2026-12-30-password-switches-plan.md). While the installation's is off, nobody may. While it is on, an
@@ -84,7 +83,7 @@ object PasswordUse {
     * database.
     */
   def storedUsable()(implicit session: DBSession): SQLSyntax = {
-    val stored = sqls"u.password IS NOT NULL AND u.password <> ${PasswordHasher.RetiredLegacy}"
+    val stored = sqls"u.password IS NOT NULL AND u.password <> ${StoredPassword.RetiredLegacy}"
     if (User.legacyGraceOver()) sqls"($stored AND u.password NOT REGEXP ${LegacyPasswordRetirementJdbc.LegacyPattern})"
     else sqls"($stored)"
   }

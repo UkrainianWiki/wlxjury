@@ -3,7 +3,6 @@ package user
 
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
-import services.PasswordHasher
 import testkit.{ScopedDbSpec, TestData, TestPasswords, Unique}
 
 /** Whether an account may use a password ([[PasswordUse]]): by the installation's switch and by the switches of the
@@ -151,7 +150,7 @@ class PasswordUseSpec extends ScopedDbSpec {
       (PasswordUse.On.usable(account(hash, on)) must beTrue) and
         (PasswordUse.On.usable(account(hash, off)) must beFalse) and
         (PasswordUse.Off.usable(account(hash, on)) must beFalse) and
-        (PasswordUse.On.usable(account(Some(PasswordHasher.RetiredLegacy), on)) must beFalse) and
+        (PasswordUse.On.usable(account(Some(StoredPassword.RetiredLegacy), on)) must beFalse) and
         (PasswordUse.On.usable(account(None, on)) must beFalse)
     }
   }

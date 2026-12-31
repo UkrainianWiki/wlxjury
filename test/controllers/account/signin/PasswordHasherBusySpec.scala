@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.AccountTokenService
 import services.PasswordHasher
+import services.PasswordSignIn
 import services.oauth.OAuthSettings
 import testkit.{AppDbSpec, SerialGroup, TestData, Unique}
 
@@ -51,9 +52,10 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
         TestData.addMembership(juror.getId, contestId, "jury")
         ContestJuryJdbc.setPasswordsOn(contestId, on = false)
         withEveryTurnTaken {
-          User.login(juror.email, "strong", PasswordUse.On, System.nanoTime() - 1) must throwA[PasswordHasher.Busy]
+          PasswordSignIn.login(juror.email, "strong", PasswordUse.On, System.nanoTime() - 1) must throwA[
+            PasswordHasher.Busy]
         }
-        User.login(juror.email, "strong", PasswordUse.On) must beNone
+        PasswordSignIn.login(juror.email, "strong", PasswordUse.On) must beNone
       }
     }
   }

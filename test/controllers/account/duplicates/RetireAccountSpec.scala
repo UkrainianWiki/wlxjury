@@ -12,6 +12,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import services.PasswordSignIn
 import services.{AccountRetirement, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
@@ -143,7 +144,7 @@ class RetireAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
         mail.sent must beEmpty
 
         // signed in nowhere: by its old address, its wiki account, or an old session
-        User.login(editedEmail, "secret", PasswordUse.On) must beNone
+        PasswordSignIn.login(editedEmail, "secret", PasswordUse.On) must beNone
         User.byUserName(oldName) must beNone
         Secured.sessionUser(editedEmail, Some(c.toString), Some(versionBefore.toString),
           Some(edited.getId.toString)) must

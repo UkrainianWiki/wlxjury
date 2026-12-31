@@ -18,6 +18,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
+import services.PasswordSignIn
 import services.{AccountTokenService, LinkHost, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
@@ -299,7 +300,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
 
         status(accept(mail.lastToken, "new-password")) === SEE_OTHER
         roles(invitee.getId) must beEmpty
-        User.login(invitee.email, "new-password", PasswordUse.On) must beSome
+        PasswordSignIn.login(invitee.email, "new-password", PasswordUse.On) must beSome
       }
     }
   }

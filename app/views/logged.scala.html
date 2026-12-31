@@ -67,8 +67,8 @@
            contest (naming the set it gives here, Style.label), Wikimedia Codex, Spring, Autumn; the
            page it comes back to shows the set and writes the style cookie. The current choice of each
            is marked (aria-current); the toggle names the mode and the set the page shows *@
-        @defining(controllers.Theme.of(request)) { current =>
-        @defining(controllers.Style.forPage(request)) { shown =>
+        @defining(controllers.ThemeCookies.of(request)) { current =>
+        @defining(controllers.PageStyle.forPage(request)) { shown =>
         @defining(user.style.flatMap(controllers.Style.find)) { chosen =>
         @defining(Messages("theme.switch", Messages("theme." + current.value), Messages("style." + shown.value))) { label =>
         @defining(controllers.Secured.safeLocalPath(Option.when(backHere && request.method == "GET")(request.uri))) { back =>
@@ -100,7 +100,7 @@
                             <input type="hidden" name="returnTo" value="@path">
                         }
                         @for(choice <- controllers.Style.Choices) {
-                            <button type="submit" name="style" value="@controllers.Style.choiceValue(choice)" class="dropdown-item@if(choice == chosen){ active}"@if(choice == chosen){ aria-current="true"}>@controllers.Style.label(choice, controllers.Style.contestSet(request))</button>
+                            <button type="submit" name="style" value="@controllers.Style.choiceValue(choice)" class="dropdown-item@if(choice == chosen){ active}"@if(choice == chosen){ aria-current="true"}>@controllers.Style.label(choice, controllers.PageStyle.contestSet(request))</button>
                         }
                     </form>
                 </li>

@@ -20,6 +20,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import services.PasswordSignIn
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
@@ -137,8 +138,8 @@ class AccountOverrideSpec extends ScopedAppDbSpec with AccountTestSupport {
         changed.email === newEmail
         changed.emailVerified must beFalse
         // the same password, with the new address; the old address signs in no more
-        User.login(newEmail, "pw-juror", PasswordUse.On) must beSome
-        User.login(juror.email, "pw-juror", PasswordUse.On) must beNone
+        PasswordSignIn.login(newEmail, "pw-juror", PasswordUse.On) must beSome
+        PasswordSignIn.login(juror.email, "pw-juror", PasswordUse.On) must beNone
         authVersion(juror.getId) must not(beEqualTo(version))
         UserIdentityJdbc.findByUser(juror.getId) must beEmpty
         // its existing membership stays: it still votes in its rounds
@@ -173,7 +174,7 @@ class AccountOverrideSpec extends ScopedAppDbSpec with AccountTestSupport {
           SEE_OTHER
         mail.sent must beEmpty
         reloaded(first).email === firstNew
-        User.login(firstNew, "pw-1", PasswordUse.On) must beSome
+        PasswordSignIn.login(firstNew, "pw-1", PasswordUse.On) must beSome
         log(first.getId).map(e => (e.field, e.mailSent)) === Seq((AccountChangeJdbc.Email, Some(false)))
 
         val ticked = save(mail, admin, Some(contestId),
@@ -184,7 +185,7 @@ class AccountOverrideSpec extends ScopedAppDbSpec with AccountTestSupport {
         mail.recipients === Seq(secondNew)
         AccountTokenService.check(mail.lastToken, AccountTokenJdbc.SetsPassword) must beRight
         // until the invitation is used, the password still signs in
-        User.login(secondNew, "pw-2", PasswordUse.On) must beSome
+        PasswordSignIn.login(secondNew, "pw-2", PasswordUse.On) must beSome
         log(second.getId).map(e => (e.field, e.mailSent)) ===
           Seq((AccountChangeJdbc.Invitation, Some(true)), (AccountChangeJdbc.Email, Some(false)))
       }
@@ -200,7 +201,7 @@ class AccountOverrideSpec extends ScopedAppDbSpec with AccountTestSupport {
 
         status(save(mail, root, None, form(juror, Some(contestId), "jury", "email" -> moved): _*)) === SEE_OTHER
         reloaded(juror).email === moved
-        User.login(moved, "pw-juror", PasswordUse.On) must beSome
+        PasswordSignIn.login(moved, "pw-juror", PasswordUse.On) must beSome
         mail.recipients === Seq(juror.email) // the notice only, no confirmation link
         mail.sent.head._4 must not(contain("http"))
         log(juror.getId).map(e => (e.field, e.actorId, e.contestId)) === Seq(
@@ -244,7 +245,7 @@ class AccountOverrideSpec extends ScopedAppDbSpec with AccountTestSupport {
 
           reloaded(juror).email === juror.email
           reloaded(shared).email === shared.email
-          User.login(juror.email, "pw-juror", PasswordUse.On) must beSome
+          PasswordSignIn.login(juror.email, "pw-juror", PasswordUse.On) must beSome
           mail.sent must beEmpty
           // the changes by the example's admin, of its accounts or in its contests: other examples' rows stay
           sql"""SELECT COUNT(*) FROM account_change WHERE actor_id = ${admin.getId}
@@ -450,7 +451,7 @@ class AccountOverrideSpec extends ScopedAppDbSpec with AccountTestSupport {
         flash(added).get("users-added") must beSome(contain("Accounts no invitation can be sent to"))
         mail.recipients === Seq(adminB.email)
         AccountTokenJdbc.findByUser(adminB.getId).filter(_.live) must beEmpty
-        User.login(alias, "pw-b", PasswordUse.On) must beSome
+        PasswordSignIn.login(alias, "pw-b", PasswordUse.On) must beSome
 
         // root may: the address is the one root wants
         val root = verifiedRoot()

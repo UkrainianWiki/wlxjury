@@ -6,7 +6,6 @@ import play.api.data.validation.{Constraints, Invalid, Valid}
 import scalikejdbc._
 import scalikejdbc.orm.CRUDMapper
 import scalikejdbc.{DBSession, ResultName, WrappedResultSet, insert, select, sqls}
-import services.PasswordHasher
 import ua.org.wikimedia.wlx.jury.{HasId, LoginText}
 
 import java.lang.{Long => JLong}
@@ -105,13 +104,13 @@ case class User(
   def mayTakeAccessRole: Boolean = isRoot || hasRole(User.ROOT_ROLE) || emailVerified || password.isEmpty
 
   /** Whether the account has a password its owner can sign in with: not none, and not a legacy
-    * hash retired after its grace period ([[PasswordHasher.RetiredLegacy]], P8), which only a
+    * hash retired after its grace period ([[StoredPassword.RetiredLegacy]], P8), which only a
     * link (an invitation, root's password link) replaces.
     */
-  def hasUsablePassword: Boolean = password.exists(_ != PasswordHasher.RetiredLegacy)
+  def hasUsablePassword: Boolean = password.exists(_ != StoredPassword.RetiredLegacy)
 
   /** Whether the account's legacy hash was retired after its grace period (P8). */
-  def passwordRetired: Boolean = password.contains(PasswordHasher.RetiredLegacy)
+  def passwordRetired: Boolean = password.contains(StoredPassword.RetiredLegacy)
 
   def currentContest: Option[Long] = contestId
 
@@ -430,27 +429,6 @@ object User extends CRUDMapper[User] {
     sb.toString()
   }
 
-  /** The user with the login (an email, else a wiki account) and password, if they match
-    * ([[PasswordHasher.check]]). A legacy SHA-1 hash, or a bcrypt hash of a lower cost, is
-    * replaced by a new bcrypt hash on success, unless the password was changed meanwhile. A
-    * legacy hash never matches after its grace period (P8, [[legacyGraceOver]]), nor does any
-    * where the account may use no password (`passwords`): refused as a wrong one, checked all the same.
-    * Throws [[PasswordHasher.Busy]] if no turn to check comes before `deadline`.
-    */
-  def login(username: String, password: String, passwords: PasswordUse,
-      deadline: Long = PasswordHasher.default.deadline()): Option[User] = {
-    // the account and its usable hash in one read, before the check (slow by design: outside the read)
-    val (user, hash) = PoolTxRunner.read { implicit s =>
-      val user = byUserName(username, underscoresAsSpaces = true)
-      (user, user.flatMap(usableHash(_, passwords)))
-    }
-    PasswordHasher.default.check(hash, password, deadline) match {
-      case PasswordHasher.Accepted(rehash) =>
-        for (u <- user; stored <- hash) yield rehash.fold(u)(upgradeHash(u, stored, _)())
-      case PasswordHasher.Rejected => None
-    }
-  }
-
   /** The account's stored hash to check a password against (a sign-in, the current password of
     * one's own change): none after the grace period if it is a legacy one (P8), whether or not
     * the retirement has replaced it yet ([[User.hasUsablePassword]]); none either where the account
@@ -461,7 +439,7 @@ object User extends CRUDMapper[User] {
 
   /** [[usableHash]] without the switches; `graceOver` ([[legacyGraceOver]]) is asked for a legacy hash only. */
   private[scalikejdbc] def signingInHash(user: User, graceOver: => Boolean): Option[String] =
-    user.password.filter(_ => user.hasUsablePassword).filterNot(h => PasswordHasher.isLegacy(h) && graceOver)
+    user.password.filter(_ => user.hasUsablePassword).filterNot(h => StoredPassword.isLegacy(h) && graceOver)
 
   /** Whether legacy hashes no longer sign in ([[LegacyPasswordRetirementJdbc.over]]): read at
     * each legacy sign-in (rare: each one replaces its hash). Never without the grace period's
@@ -488,10 +466,11 @@ object User extends CRUDMapper[User] {
   private def replaceHashAtOnce(id: Long, expected: String, hash: String): Boolean =
     PoolTxRunner.quiet.autoCommit(implicit q => replaceHash(id, expected, hash))
 
-  /** The signed-in user after storing `hash` in place of `stored`; a failure to store it
-    * (a lock timeout, a read-only database) doesn't fail the sign-in: the next one tries again.
+  /** For a sign-in ([[services.PasswordSignIn]]) alone: the signed-in user after storing `hash` in place of
+    * `stored`; a failure to store it (a lock timeout, a read-only database) doesn't fail the sign-in: the next
+    * one tries again.
     */
-  private[db] def upgradeHash(user: User, stored: String, hash: String)(
+  def upgradeHash(user: User, stored: String, hash: String)(
       replace: (Long, String, String) => Boolean = replaceHashAtOnce): User =
     try {
       if (replace(user.getId, stored, hash)) {
@@ -1122,7 +1101,7 @@ object User extends CRUDMapper[User] {
       }
     }
 
-  /** Stores a hash made by [[PasswordHasher.hash]] (to hash before writing anything else), one's own
+  /** Stores a hash made by [[services.PasswordHasher.hash]] (to hash before writing anything else), one's own
     * change: only while the account is as `proven`, read with the session and the current password
     * checked ([[lockUnchanged]]), and may use a password (`passwords`, asked under that lock: the switches may have
     * gone off since the form was checked), in the caller's transaction. A new password ends every session of the account

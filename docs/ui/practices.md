@@ -118,8 +118,8 @@ renders `data-wlx-style="spring"` or `"autumn"` on `<html>` beside `data-bs-them
 always knows the set, so no script sets it and no frame shows another. A signed-in page's set is the user's choice
 (`users.style`, V126, POST `/style` with `contest` for "As the contest"), else the default of the contest the page runs
 in (`services.ContestStyles`: the series' type, else the campaign's, else the name's; WLE Spring, WLM Autumn, any other
-Codex), else Codex without a contest: `Secured`'s page builders put it on the request (`Style.Page`) before the action,
-an action's own switch moves it, and the layout reads `Style.forPage`. Such a page GET writes the HttpOnly `style`
+Codex), else Codex without a contest: `Secured`'s page builders put it on the request (`PageStyle.Page`) before the action,
+an action's own switch moves it, and the layout reads `PageStyle.forPage`. Such a page GET writes the HttpOnly `style`
 cookie of what it showed when that changed (`modules.StyleCookieFilter`); a signed-out page shows that cookie's set,
 an invitation its contest's. The browser fixture fixes a set on any page with its own cookie (`wlx-fixture-style`,
 `gatling.setup.FixtureStyleFilter`), for the colour checks on shared accounts. Users choose the set in the
