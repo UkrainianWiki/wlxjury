@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** approved by the maintainer (2026-12-31) with all five decisions as recommended. The cuts are merged (#700); the modules are built.
+**State:** approved by the maintainer (2026-12-31) with all five decisions as recommended. Merged: the cuts (#700) and the modules (#701).
 
 **Goal:** The REST API and the GraphQL API are sbt modules of their own, `api` and `graphql`, that know nothing of the server-rendered pages.
 
