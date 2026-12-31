@@ -2299,7 +2299,7 @@ the tests show only some of it. Tests cite stories:
   router or a Play app (or the controller with its database) for a catalogue flow: most of
   `test/controllers/` and the request-level ones of `test/views/` and `test/security/`, about 40
   files, one tag per block where possible. *Not tagged:* `test/db/`, `test/services/`,
-  `test/org/`, `test/stress/`, `test/gatling/`, template-rendering view specs, parity specs, the
+  `test/ua/`, `test/stress/`, `test/gatling/`, template-rendering view specs, parity specs, the
   source-scan guards (`RawSqlSpec`, `LogHygieneSpec` …), form-mapping unit specs and Jest. *Why:*
   a unit test shows a rule, not a story; tagging ~2,000 examples would make the matrix noisy and
   the tags churn with every refactor. A story whose only tests are service specs says so in Notes.
