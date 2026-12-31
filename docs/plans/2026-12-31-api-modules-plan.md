@@ -50,7 +50,7 @@ Measured on the trial's compiled classes: the highest module each of the 607 tim
 | root | 257 | 282 | 765 s |
 
 - **325 of 607 specs** (533 of 1,298 s) need nothing of the root.
-- **The shared helpers are in the way.** No spec that uses the shared test database stays in `core`: the harness itself uses `services`. `testkit` has to be divided first.
+- **The shared helpers are in the way.** No spec that uses the shared test database stays in `core`: the harness itself uses `services`, in two places (`testkit.LiveWikimedia` takes `Global`, `db.scalikejdbc.TestDb` takes `ImageService`). The harness has to be divided first.
 - **97 specs need neither the database nor Play's test library** (50 in `core`, 46 in `services`, 1 in `web-auth`). They can move first.
 
 This is also step G, "test-only split", of the [test cost plan](2026-11-30-test-framework-evaluation.md) §5.4, next in its order. It looked for a border between groups of specs; the modules are that border now.
