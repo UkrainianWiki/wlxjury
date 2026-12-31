@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2's [plan](2026-12-31-services-module-plan.md) is approved.
+P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` ([plan](2026-12-31-services-module-plan.md)): the cuts (#694), then the module.
 
 ## 1. Why, and what is decided
 
@@ -72,7 +72,7 @@ root (wiring, configuration, the /api mount)
 | Module | Holds | Must not contain |
 |---|---|---|
 | `core` | `ua.org.wikimedia.wlx.jury`, `db`, the values stored in a row (`Theme`, `Style`'s value, `FeatureFlag`, `TileLoading`, `Greeting`), `WikiTitle`, job kinds; a password hash only as a stored text | requests, pages, HTTP clients, bcrypt |
-| `services` | the business rules, jobs, imports, the gallery's query values (`ListOrder`, `VoteFilter`, `RoundList`, `ImageCursor`), the account, invitation and link rules, the Wikimedia provider, and the interfaces `Passwords`, `Mailer` and `OAuthProvider` | `Request`, `Result`, templates, reverse routes |
+| `services` | the business rules, jobs, imports, the gallery's query values (`ListOrder`, `VoteFilter`, `ImageCursor`; `RoundList` is split in M4), the account, invitation and link rules, the Wikimedia provider, and the interfaces `Passwords`, `Mailer` and `OAuthProvider` | `Request`, `Result`, templates, reverse routes |
 | `web-auth` | the session, the permission decisions of `Secured`, CSRF helpers, the execution contexts, request timing | templates |
 | `api` | Tapir's REST endpoints, `ApiAuth`, `CallerRoutes` | pages, Sangria |
 | `graphql` | Sangria and the schema | pages |
@@ -103,8 +103,8 @@ Rules for all of them:
 - **Routes.** Play generates `controllers.routes` in the project that owns a routes file, so two modules with
   controllers in the package `controllers` can't each have one. All of today's routes go to `web` in one file; the
   root's `conf/routes` only mounts `/api` and then `web`'s router, in that order, since `web` ends with a catch-all.
-  `services` builds links from reverse routes in `UserService` and `CutPicker`: those become an interface that `web`
-  implements. M5 starts with a trial of this on a few routes, since it is from Play's rules and not yet tried here.
+  `services` built links from reverse routes in `UserService` and `CutPicker`. The mails' are now an interface
+  (`services.AccountLinks`), implemented beside the routes; the cut's are the controllers' (M2's decision 4). M5 starts with a trial of this on a few routes, since it is from Play's rules and not yet tried here.
 - **`ApiRouter` moves to the root,** since it takes both `Api` and `GraphQLController`. `ApiRouterGuardSpec` keeps its
   assertions.
 - **All modules are in the one ZIP.** What an installation offers is configuration (§5, §6), not another build.
@@ -241,7 +241,7 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 | M3 `web-auth` | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec`, `SeriesReachGuardSpec` and the negative tests pass unchanged |
 | M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
 | M5 `web` | The Twirl pages and controllers leave the root | the root holds wiring, configuration and the `/api` mount |
-| M6 `accounts` | `accounts-password` and `accounts-email` split off. Their interfaces are made in M1 (the hash check leaves `User`) and M2 (`Mailer`) | the application starts with neither bound, and offers Wikimedia sign-in and shared links |
+| M6 `accounts` | `accounts-password` and `accounts-email` split off. Their interfaces are made in M1 (the hash check leaves `User`) and M2 (`Mailer`, which is `services.SendMail`) | the application starts with neither bound, and offers Wikimedia sign-in and shared links |
 
 M0's result: a violation planted in `flow` was found by each of `RawSqlSpec`, `LogHygieneSpec`, `ErrorTextSpec`,
 `ExportsSpec`, `RawHtmlSinksSpec` and `AnonymousBotsSpec`, and `flow` itself had no hit in any guard.

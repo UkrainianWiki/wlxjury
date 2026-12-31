@@ -281,8 +281,8 @@ views or check their links, and the controller and security specs that use them 
 `views.…`; unlike a `controllers.testkit`, a package `views` hides nothing.
 
 **1.8b A service spec goes in its service's package.** `test/services` is grouped as
-`app/services` is: a spec of `services.X` code is in `services.X`. The specs of the services in
-`app/services` itself are grouped by what they test, and a package over about 15 files is split one
+`services/app/services` is: a spec of `services.X` code is in `services.X`. The specs of the services in
+`services/app/services` itself are grouped by what they test, and a package over about 15 files is split one
 level further, as §1.8's are:
 
 | Package | Its specs |
@@ -296,7 +296,7 @@ level further, as §1.8's are:
 | `services.imports` | the import jobs: a contest's files, winners pages, monument lists, authors, first uploads, the file check and deleted files, contests from a category; the fake sources |
 | `services.imports.commons` | the Commons client: the anonymous bots and the test config's anonymity, the login, the API's paging, the live monument lists |
 | `services.imports.text` | the text of a page or a pasted list: titles, authors, countries, monument ids |
-| `services.jobs`, `services.oauth`, `services.series`, `services.diagnostics`, `services.regions`, `services.places` | their `app/services` package |
+| `services.jobs`, `services.oauth`, `services.series`, `services.diagnostics`, `services.regions`, `services.places` | their `services/app/services` package |
 | `services` | the helpers that specs of several packages (and controller and DAO specs) share: `TestRoundServices`, `TestImportServices`, `TestConflicts`, `FakeWikimedia`, `NoLiveWikimedia` |
 
 A spec opens with one chained clause per level, `package services` and then `package round` (or
@@ -312,7 +312,7 @@ the kind of rule its specs check:
 | Package | Its specs |
 |---|---|
 | `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach |
-| `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the module `core` may name and hold (`CoreModuleSpec`) |
+| `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the modules `core` and `services` may name and hold (`CoreModuleSpec`, `ServicesModuleSpec`) |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
 | `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
 
@@ -1715,8 +1715,8 @@ pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02),
 that changes its paths or is labelled `query-plans` (the maintainer, 2026-12-23). `ci.yml`'s step "Query plans in this
 run?" lists the PR's files (`git diff` against the merge commit's first parent) and runs it when one is under its
 paths: the SQL its scenarios run (the DAOs `core/app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
-`CriteriaRate` in `core/app/ua/org/wikimedia/wlx/jury/`; `RoundService` and `app/services/distribution/`, whose distribution its
-scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
+`CriteriaRate` in `core/app/ua/org/wikimedia/wlx/jury/`; `RoundService` and `distribution/` in
+`services/app/services/`, whose distribution its scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
 database and seed share with the shared one (the tests' pool `HikariTestPool`, its nesting guard `NestedBorrows`,
 `SharedTestDb`, `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, and `test/plans/`). The step's log names
 the files that matched; a failed `git diff` or `grep` fails the step rather than leaving the spec out. Of the 200

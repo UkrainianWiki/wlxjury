@@ -2,6 +2,7 @@ package testkit
 
 import controllers.Secured
 import db.scalikejdbc.User
+import services.UserService
 
 import java.nio.file.{Path, Paths}
 
@@ -15,8 +16,8 @@ object AppClasses {
   def locationOf(c: Class[_]): Option[Path] =
     Option(c.getProtectionDomain.getCodeSource).flatMap(cs => Option(cs.getLocation)).map(url => Paths.get(url.toURI))
 
-  /** Where the application's classes are: `core`'s and the root project's, not the tests'. */
-  lazy val locations: Seq[Path] = Seq[Class[_]](classOf[User], classOf[Secured]).map { c =>
+  /** Where the application's classes are: `core`'s, `services`' and the root project's, not the tests'. */
+  lazy val locations: Seq[Path] = Seq[Class[_]](classOf[User], classOf[UserService], classOf[Secured]).map { c =>
     locationOf(c).getOrElse(throw new IllegalStateException(s"No code source for ${c.getName}"))
   }.distinct
 
