@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** for the maintainer's decision (2026-12-31). A trial was made in full; the decisions below are open.
+**State:** approved by the maintainer (2026-12-31) with all five decisions as recommended.
 
 **Goal:** The specs that need nothing of the root are in the module they test and compile against that module alone. A full run stays one run, as fast as today.
 
@@ -34,7 +34,7 @@ In a throwaway worktree at `ba7a75de` the files were moved, the build was change
 
 Not tried: coverage, the shared cache for the modules' specs, the browser fixture server, CI.
 
-## Decisions for the maintainer
+## Decisions (the maintainer, 2026-12-31: all as recommended)
 
 1. **Do it now, before M5?** *Recommended: yes.* The gain is order rather than speed, and the price is moving 264 files. M5 would otherwise move the pages' specs with no pattern. The alternative is to leave all specs in the root for good and go on with M5.
 2. **One run by the root** (`test`, `testOnly` and the durations as today; the modules compile their specs), or each module running its own? *Recommended: one run.* With a run for each module, the forks of each would have to be balanced apart, each with its own database container. A module's own `testOnly` still works.

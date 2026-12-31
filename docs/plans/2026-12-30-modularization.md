@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` is merged ([plan](2026-12-31-web-auth-module-plan.md), #696, #697, #698). M4 `api` and `graphql` is merged ([plan](2026-12-31-api-modules-plan.md), #699, #700, #701). The step for the tests, `module-tests`, has a [plan](2026-12-31-module-tests-plan.md) for decision.
+P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` is merged ([plan](2026-12-31-web-auth-module-plan.md), #696, #697, #698). M4 `api` and `graphql` is merged ([plan](2026-12-31-api-modules-plan.md), #699, #700, #701). The step for the tests, `module-tests`, has an approved [plan](2026-12-31-module-tests-plan.md) (#702).
 
 ## 1. Why, and what is decided
 
