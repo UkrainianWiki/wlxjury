@@ -10,7 +10,7 @@ object BuildIdentity {
   private val Migration = "V([0-9]+(?:[._][0-9]+)*)__.+\\.sql".r
 
   /** Inputs that end up in a release, for detecting tracked and untracked changes. */
-  val SourcePaths: Seq[String] = Seq("app", "conf", "public", "project", "build.sbt", "flow")
+  val SourcePaths: Seq[String] = Seq("app", "conf", "public", "project", "build.sbt", "flow", "core")
 
   /** @param commit    short HEAD hash, or None without git
     * @param dirty     any tracked or untracked change under [[SourcePaths]]
