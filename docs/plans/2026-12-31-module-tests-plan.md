@@ -57,13 +57,14 @@ Not tried: coverage, the shared cache for the modules' specs, the browser fixtur
 
 ### Task 1: One reader of the tests
 
-**Files:** `build.sbt`, `test/security/{SourceScan,SourceScanSpec}.scala`, `test/security/data/{CoreModuleSpec,SessionDefaultsSpec}.scala`, `test/testkit/{ClassRefs,SpecMembersSpec,SpecBasesSpec,SerialGroupSpec,ExamplesAtOnceSpec}.scala`, `.github/workflows/{ci,browser}.yml`
+**Files:** `build.sbt`, `test/security/{SourceScan,SourceScanSpec}.scala`, `test/testkit/{ClassRefs,ClassRefsSpec,AppClasses}.scala`, `test/deployment/BuildIdentitySpec.scala`, `scripts/story-coverage.py`
 
 - `build.sbt` gives the test JVMs `-Dwlxjury.test-roots`, the test source folders of the application and every project it depends on that has the app's packages, as `wlxjury.source-roots` does for the main sources.
 - `SourceScan.read("test")` and `read("test/x")` read all of them, a path starting at `test/` whatever the module, so allowlists stay right. The same path in two modules is an error, and so is a folder without a Scala file.
 - `ClassRefs.testClasses` reads the compiled classes of every such folder; one class in two of them is an error.
 - A spec that reads `test/` past `SourceScan` is refused, as `SourceScanSpec` does for `app/`. Resources (`test/resources/`) are not sources and stay as they are.
-- The two workflows and `CoreModuleSpec` name harness files by path (`SharedTestDb.scala`, for the MariaDB image and the query plans' paths): they accept the file in any module's `test/`, and `CoreModuleSpec` still checks that each exists.
+- `scripts/story-coverage.py` reads the story IDs of `<module>/test/` too; a spec that moves would lose its story without a failure.
+- Not here, a change from the first version: the two workflows that name harness files by path (`SharedTestDb.scala`, for the MariaDB image and the query plans' paths). They fail when such a file moves, so they change with the move (Task 3).
 
 - [ ] **Step 1:** Write the examples of `SourceScanSpec` for several test folders (all read, paths from `test/`, twice the same path refused, an empty folder refused); see them fail.
 - [ ] **Step 2:** Make the change. sbt: `testOnly security.* testkit.* deployment.*`: 0 failed.
@@ -94,8 +95,8 @@ Not tried: coverage, the shared cache for the modules' specs, the browser fixtur
 
 - [ ] **Step 1:** `git mv`, in one commit that only moves. sbt: `core/Test/compile`, `services/Test/compile`, `Test/compile`. A file that doesn't compile goes one module up.
 - [ ] **Step 2:** The names of Task 2's step 1 are the same, with `flow`'s added.
-- [ ] **Step 3:** Write `test/testkit/ModuleTestsSpec.scala`: a spec of `core` or `services` doesn't start the application or read the sources, and no file of the same path is left in the root. See it fail with one planted.
-- [ ] **Step 4:** The guards read as many files and classes as in Task 1's step 3.
+- [ ] **Step 3:** The harness files' paths in `.github/workflows/{ci,browser}.yml`; `CoreModuleSpec` passes. Write `test/testkit/ModuleTestsSpec.scala`: a spec of `core` or `services` doesn't start the application or read the sources, and no file of the same path is left in the root. See it fail with one planted.
+- [ ] **Step 4:** The guards read the same files (`SourceScan`'s paths, by name) and the same classes as in Task 1's step 3, and `ModuleTestsSpec` beside them.
 - [ ] **Step 5:** sbt: `testOnly security.* testkit.* deployment.*`: 0 failed.
 
 ### Task 4: The documents
@@ -104,7 +105,7 @@ Not tried: coverage, the shared cache for the modules' specs, the browser fixtur
 
 ### Task 5: The whole
 
-- [ ] **Step 1:** The full suite with `fmtCheck`, alone on the computer if possible: the number of examples is that of `master` plus this plan's own. Its time against `master`'s in the same conditions: no more than 5 % longer; otherwise stop and report.
+- [ ] **Step 1:** The full suite with `fmtCheck`, alone on the computer if possible: the number of examples is that of `master` plus this plan's own. Its time against `master`'s in the same conditions: no slower, where a difference within 5 % is the measurement's own; otherwise stop and report.
 - [ ] **Step 2:** `coverage` over a few specs of each module, then `coverageAggregate`: the modules' lines are counted. In CI, the total is within 0.1 points of `master`'s.
 - [ ] **Step 3:** `pushRemoteCache`, then `pullRemoteCache` and `Test/compile` in a fresh worktree: nothing is compiled.
 - [ ] **Step 4:** `Gatling/compile`, `Jmh/compile`; the browser fixture server starts and `health.spec.js` passes.
