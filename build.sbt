@@ -219,7 +219,9 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
         (config / unmanagedResources).value) ++ jars
     Hash.toHex(Hash(parts.mkString("\n")))
   }
-remoteCacheKey(Compile, Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value)))
+remoteCacheKey(Compile,
+  Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value,
+    (services / Compile / remoteCacheId).value)))
 remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
@@ -344,10 +346,35 @@ lazy val core =
     )
     .configure(fullNamesWart)
 
+// The business rules, the jobs, the imports and the bots, and the values of the lists that they and the pages share
+// (docs/plans/2026-12-31-services-module-plan.md), on core and without requests, pages, routes or Guice's wiring. As
+// core, it keeps the app's packages and folder layout, below services/app/, and its specs are the root's.
+lazy val services =
+  (project in file("services"))
+    .dependsOn(core)
+    .settings(
+      name := "wlxjury-services",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries,
+      sharedResolution,
+      remoteCacheKey(Compile, Def.task(Seq((core / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
 lazy val root =
   (project in file("."))
-    .dependsOn(flow, core)
-    .aggregate(flow, core, warts)
+    .dependsOn(flow, core, services)
+    .aggregate(flow, core, services, warts)
     .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
       PlayScala,
@@ -555,6 +582,8 @@ val ScalawikiVersion = "0.7.0-SNAPSHOT"
 val PlayMailerVersion = "10.1.0"
 // The version play-mailer brings, for core, which parses pasted addresses with it: update both together
 val JakartaMailVersion = "1.6.7"
+// The version scalikejdbc-play-dbapi-adapter brings, for services, which reads Play's DBApi: update both together
+val PlayJdbcApiVersion = "3.0.3"
 // the Play sbt plugin's version (project/plugins.sbt) sets Play's; keep this in step
 val playVersion = "3.0.12"
 // Login with Google and Wikimedia accounts (services.oauth): PKCE, state, nonce, the token exchange
@@ -598,7 +627,24 @@ lazy val coreLibraries: Seq[ModuleID] = Seq(
   "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll (ScalawikiPlayJson2 ++ ScalawikiCharts: _*)
 )
 
-libraryDependencies ++= coreLibraries ++ Seq(
+// What services' classes are compiled against beside those, which the root's use too.
+lazy val servicesLibraries: Seq[ModuleID] = Seq(
+  "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
+  "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
+  "com.nimbusds" % "oauth2-oidc-sdk" % NimbusOAuthVersion,
+  "org.playframework" %% "play-mailer" % PlayMailerVersion,
+  // the readiness check's DBApi; the pool behind it is the root's
+  "org.playframework" %% "play-jdbc-api" % PlayJdbcApiVersion,
+  // CSV reading and writing (controllers.Csv, services.distribution.RoundListCsv): FastCSV 4.4.1 (MIT, no
+  // dependencies; released 2026-11-08), the maintainer's choice of 2026-11-30 (#258): a single-pass reader with
+  // explicit limits, an unclosed quote refused (allowUnclosedQuote(false)), and the exports' bytes unchanged.
+  // scala-csv is no longer a direct dependency; scalawiki-wlx still brings it (2.0.0) for its own code.
+  "de.siegmar" % "fastcsv" % "4.4.1",
+  // Password hashes (services.PasswordHasher): bcrypt $2b$, cost from password.bcrypt.cost
+  "at.favre.lib" % "bcrypt" % "0.10.2"
+)
+
+libraryDependencies ++= coreLibraries ++ servicesLibraries ++ Seq(
   // The webjars' files are served by controllers.WebJars from META-INF/resources/webjars, with
   // no locator: webjars-play (and its webjars-locator chain) isn't needed
   "org.webjars" % "jquery" % "3.7.1",
@@ -616,21 +662,10 @@ libraryDependencies ++= coreLibraries ++ Seq(
   "org.scalikejdbc" %% "scalikejdbc-test" % ScalikejdbcVersion % Test,
   "org.flywaydb" % "flyway-mysql" % FlywayVersion,
   "org.mariadb.jdbc" % "mariadb-java-client" % "3.5.3",
-  "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
-  "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
-  "com.nimbusds" % "oauth2-oidc-sdk" % NimbusOAuthVersion,
-  "org.playframework" %% "play-mailer" % PlayMailerVersion,
   "org.playframework" %% "play-mailer-guice" % PlayMailerVersion,
-  // CSV reading and writing (controllers.Csv, services.distribution.RoundListCsv): FastCSV 4.4.1 (MIT, no
-  // dependencies; released 2026-11-08), the maintainer's choice of 2026-11-30 (#258): a single-pass reader with
-  // explicit limits, an unclosed quote refused (allowUnclosedQuote(false)), and the exports' bytes unchanged.
-  // scala-csv is no longer a direct dependency; scalawiki-wlx still brings it (2.0.0) for its own code.
-  "de.siegmar" % "fastcsv" % "4.4.1",
   // ImageIO needs a WebP reader to resize Commons images for the thumbnail cache.
   "com.twelvemonkeys.imageio" % "imageio-webp" % "3.15.3",
   "uk.org.lidalia" % "sysout-over-slf4j" % "1.0.2",
-  // Password hashes (services.PasswordHasher): bcrypt $2b$, cost from password.bcrypt.cost
-  "at.favre.lib" % "bcrypt" % "0.10.2",
   "com.softwaremill.sttp.tapir" %% "tapir-core" % TapirVersion,
   // the REST API (api.ApiRouter) on Play's own server, through its filters; Play's Pekko
   // HTTP server stays out (the app runs on Netty)
