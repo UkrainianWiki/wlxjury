@@ -60,11 +60,5 @@ object AppClasses {
   /** The application's classes, by internal name; read anew each time, held by the caller alone (as
     * [[ClassRefs.testClasses]]).
     */
-  def read(): Map[String, ClassRefs.ClassInfo] =
-    locations.map(ClassRefs.read).reduce { (all, more) =>
-      // two modules with one class: the class path's order would decide which one runs
-      val twice = all.keySet.intersect(more.keySet)
-      if (twice.nonEmpty) throw new IllegalStateException(s"In two modules: ${twice.toSeq.sorted.mkString(", ")}")
-      all ++ more
-    }
+  def read(): Map[String, ClassRefs.ClassInfo] = ClassRefs.readAll(locations)
 }
