@@ -102,8 +102,8 @@ coverageFailOnMinimum := false
 // The shared sbt 1 remote cache (workflow practices §4.8; docs/plans/2026-11-30-test-framework-evaluation.md §14):
 // off unless -Dwlxjury.remote-cache=<folder> or WLXJURY_REMOTE_CACHE=<folder> names a folder outside the
 // repository, which the worktrees share. `pushRemoteCache` stores the Compile and Test classes of the
-// application and its modules there with their Zinc analysis, `pullRemoteCache` fetches them before a compile. An entry is
-// found by a key of everything its classes are compiled from (remoteCacheKey below); Zinc then checks each
+// application and its modules there with their Zinc analysis, `pullRemoteCache` fetches them before a compile.
+// An entry is found by a key of everything its classes are compiled from (remoteCacheKey below); Zinc then checks each
 // source and library against the analysis as in any incremental compile, so an entry that doesn't match
 // recompiles what differs.
 lazy val remoteCacheDir: Option[File] =
@@ -226,8 +226,8 @@ remoteCachePush(Test)
 remoteCacheOffSettings
 
 // The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
-// warts/ and run by the compiler on the main code of the application and its modules, tests and Gatling simulations. Each hit is a compile
-// error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
+// warts/ and run by the compiler on the main code of the application and its modules, the tests and the Gatling
+// simulations. Each hit is a compile error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
 // WartRemover out of the projects altogether (the compile and its options, the remote cache key, as without it).
 lazy val fullNames: Option[String] =
   sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).getOrElse("error") match {
@@ -284,10 +284,12 @@ lazy val warts =
       ),
       // the spec's compiler reads its classpath from java.class.path, which a forked JVM sets to the test classpath
       Test / fork := true,
-      // the shared compile cache is the application's and its modules' (workflow practices §4.8): the wart compiles in seconds, and
-      // sbt's own push would overwrite an entry in place
+      // the shared compile cache is the application's and its modules' (workflow practices §4.8): the wart
+      // compiles in seconds, and sbt's own push would overwrite an entry in place
       pullRemoteCache := {},
-      pushRemoteCache := {}
+      pushRemoteCache := {},
+      // not the application's code: coverageAggregate counts every aggregated project it instruments
+      coverageEnabled := false
     )
 
 lazy val flow =

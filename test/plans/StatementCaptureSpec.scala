@@ -6,6 +6,7 @@ import org.specs2.mutable.Specification
   * a statement's caller is the first frame of the application's code.
   */
 class StatementCaptureSpec extends Specification {
+  sequential
 
   "a statement's caller" should {
     "be found in every module of the application" in {

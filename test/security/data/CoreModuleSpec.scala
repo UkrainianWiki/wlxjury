@@ -14,6 +14,7 @@ import scala.util.matching.Regex
   * plans, whose paths a moved file leaves without a word.
   */
 class CoreModuleSpec extends Specification {
+  sequential
 
   private lazy val core = SourceScan.files("core/app", ".scala")
 
@@ -21,7 +22,8 @@ class CoreModuleSpec extends Specification {
   private val Web: Regex =
     ("""\bplay\.api\.(?:mvc|routing|http|libs\.ws|cache|inject)\b""" +
       """|\bplay\.api\.(?:libs\.)?\{[^}]*\b(?:mvc|routing|http|ws|cache|inject)\b""" +
-      """|\borg\.apache\.pekko\b|\bat\.favre\b|\bjava\.net\.http\b""" +
+      """|\borg\.apache\.pekko\b|\bat\.favre\b|\bplay\.mvc\b""" +
+      """|\bjava\.net\.(?:http\b|URL\b|HttpURLConnection\b|URLConnection\b)""" +
       """|(?m:^)\s*import\s+(?:_root_\.)?(?:views|modules|api|graphql)\.""").r
 
   /** scalawiki, but for the values of its `dto` packages: its bots are HTTP clients. */
@@ -35,6 +37,8 @@ class CoreModuleSpec extends Specification {
       Set("SourceName", "StoredAuthors", "WikiTitle").map(n => s"services/imports/$n.scala") ++
       Set("JobStatus", "RoundJobKinds").map(n => s"services/jobs/$n.scala")
 
+  private val Group: Regex = """([^(]*)\(([^()]*)\)(.*)""".r
+
   private def planted(text: String) = Seq(SourceScan.Source("core/app/db/T.scala", text))
 
   "the module core" should {
@@ -44,11 +48,16 @@ class CoreModuleSpec extends Specification {
     }
 
     "be refused each of them (the scan is not vacuous)" in {
-      (forall(Seq("import play.api.mvc.Request", "import play.api.{mvc, Logger}", "import play.api.libs.ws.WSClient",
+      (forall(Seq("import play.api.mvc.Request", "import play.api.{mvc, Logger}",
+        "import play.api.{\n  Logger,\n  mvc => m\n}", "import play.api.mvc.{Request => R}", "import java.net.URL",
+        "import play.api.libs.ws.WSClient",
         "import org.apache.pekko.actor.ActorSystem", "import views.html.main", "  import _root_.modules.AppModule",
         "import at.favre.lib.crypto.bcrypt.BCrypt"))(
         t => SourceScan.hits(planted(t), Web) must not(beEmpty))) and
-        (forall(Seq("import org.scalawiki.MwBot", "import org.scalawiki.wlx.query.MonumentQuery"))(t =>
+        (forall(
+          Seq("import org.scalawiki.MwBot", "import org.scalawiki.wlx.query.MonumentQuery",
+            "import org.scalawiki.{dto, MwBot}")
+        )(t =>
           SourceScan.hits(planted(t), WikiClient) must not(beEmpty))) and
         (forall(Seq("import play.api.libs.json.Json", "import play.api.Logger"))(t =>
           SourceScan.hits(planted(t), Web) must beEmpty)) and
@@ -74,10 +83,16 @@ class CoreModuleSpec extends Specification {
       }._1.reverse
     }
 
-    "each be of files that exist, core's DAOs among them" in {
+    /** `a/(B|C)\.scala$` as `a/B\.scala$` and `a/C\.scala$`: a file that moves is missed beside one that stays. */
+    def named(path: String): Seq[String] = path match {
+      case Group(before, inner, after) => inner.split('|').toSeq.flatMap(i => named(before + i + after))
+      case _                           => Seq(path)
+    }
+
+    "each be of files that exist, every named one, core's DAOs among them" in {
       val workflow = new String(Files.readAllBytes(Paths.get(".github/workflows/ci.yml")), UTF_8)
       val pattern = """PATHS: >-\s+(\S+)""".r.findFirstMatchIn(workflow).map(_.group(1)).getOrElse("")
-      val paths = alternatives(pattern)
+      val paths = alternatives(pattern).flatMap(named)
       def matches(path: String): Boolean = {
         val folder = Paths.get(path.takeWhile(!"(\\[.".contains(_)).reverse.dropWhile(_ != '/').reverse)
         Files.isDirectory(folder) && {
@@ -87,7 +102,8 @@ class CoreModuleSpec extends Specification {
           finally walk.close()
         }
       }
-      (paths must contain("core/app/db/scalikejdbc/")) and (paths.filterNot(matches) must beEmpty)
+      (paths must contain(allOf("core/app/db/scalikejdbc/",
+        "core/app/ua/org/wikimedia/wlx/jury/CriteriaRate\\.scala$"))) and (paths.filterNot(matches) must beEmpty)
     }
   }
 }

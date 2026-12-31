@@ -30,7 +30,7 @@ object SourceScan {
     listed
   }
 
-  /** The source folders of the application and its modules: `app`, `flow/src/main/scala`. */
+  /** The source folders of the application and its modules: `app`, `core/app`, `flow/src/main/scala`. */
   lazy val roots: Seq[String] = rootsOf(sys.props.get(RootsProperty))
 
   /** The files under `root` with these extensions, their text as it is.

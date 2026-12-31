@@ -246,9 +246,10 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 M0's result: a violation planted in `flow` was found by each of `RawSqlSpec`, `LogHygieneSpec`, `ErrorTextSpec`,
 `ExportsSpec`, `RawHtmlSinksSpec` and `AnonymousBotsSpec`, and `flow` itself had no hit in any guard.
 
-M1 took care of two of M0's findings (`security.data.CoreModuleSpec`, `testkit.AppClasses`): `ci.yml`'s list of paths that decides whether a PR runs `QueryPlanSpec` started at `app/db/`, so after
-the move it would have skipped those runs without a word; `MapperColumnsSpec` read the compiled classes of one place only,
-so it wouldn't have seen mappers in another module. For the step that moves the templates:
+M1 took care of two of M0's findings (`security.data.CoreModuleSpec`, `testkit.AppClasses`): `ci.yml`'s list of
+paths that decides whether a PR runs `QueryPlanSpec` started at `app/db/`, so after the move it would have skipped
+those runs without a word; `MapperColumnsSpec` read the compiled classes of one place only, so it wouldn't have seen
+mappers in another module. For the step that moves the templates:
 `scripts/deployment/test_release_script.py` and `javascript-test/theme-switch.test.js` each read one of them by path.
 
 Left for M5: `conf/routes` is read by path in `RetiredRoundPagesSpec`, `ApiRouterGuardSpec`, `SecurityHeadersSpec`
