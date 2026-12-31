@@ -174,7 +174,7 @@ In `ServicesModuleSpec` and `WebAuthModuleSpec` the check that the scan isn't va
 
 - [ ] **Step 1:** The full suite with `fmtCheck`: 0 failed.
 - [ ] **Step 2:** `sbt run`: a changed line in `api/app/` and in `graphql/app/` is picked up at the next request, and a compile error there shows Play's error page.
-- [ ] **Step 3:** `sbt dist`: the ZIP has both modules' jars. Its application starts, with `-Dwlxjury.allowedHosts=localhost`, `-Ddb.default.migration.auto=true` and an empty database, and answers `/health/ready` with 200, `/api/docs/` with Swagger UI, and `/api/contests` and `POST /api/graphql` with 401 when signed out.
+- [ ] **Step 3:** `sbt dist`: the ZIP has both modules' jars. Its application starts, with `-Dwlxjury.allowedHosts=localhost`, `-Ddb.default.migration.auto=true` and an empty database, and answers `/health/ready` with 200, `/api/docs/` with Swagger UI, `/api/contests` signed out with 401, and `POST /api/graphql` with 403 (`csrf`) without a session or token and 401 with an unknown Bearer token.
 - [ ] **Step 4:** The browser specs of the lists and the guards, Chromium and Firefox.
 - [ ] **Step 5:** An independent review; push, open the PR.
 
