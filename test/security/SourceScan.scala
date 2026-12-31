@@ -31,7 +31,7 @@ object SourceScan {
   }
 
   /** The source folders of the application and its modules: `app`, `core/app`, `services/app`,
-    * `web-auth/app`, `flow/src/main/scala`.
+    * `web-auth/app`, `api/app`, `graphql/app`, `flow/src/main/scala`.
     */
   lazy val roots: Seq[String] = rootsOf(sys.props.get(RootsProperty))
 

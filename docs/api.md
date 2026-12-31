@@ -1,6 +1,6 @@
 # REST API
 
-The jury tool serves a small REST API under `/api` (Tapir, `app/api/Api.scala`). Swagger UI
+The jury tool serves a small REST API under `/api` (Tapir, `api/app/api/Api.scala`). Swagger UI
 and the OpenAPI document are public at `/api/docs` (`/api/docs/docs.yaml`); they hold no data.
 
 So far the API has the contest endpoints, for root only, as the contest pages are, and
@@ -117,7 +117,7 @@ Errors are JSON, with a fixed code and never the request's text:
 
 ## For developers
 
-- **Serving.** Tapir's Play interpreter (`tapir-play-server`) serves `app/api/Api.scala` under
+- **Serving.** Tapir's Play interpreter (`tapir-play-server`) serves `api/app/api/Api.scala` under
   `/api` (`-> /api api.ApiRouter` in `conf/routes`), so requests pass Play's filters and run on
   the blocking dispatcher for JDBC.
 - **Who calls** (`api.ApiAuth.caller`): an `Authorization` header must be `Bearer <personal

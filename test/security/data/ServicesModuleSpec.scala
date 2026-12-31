@@ -1,10 +1,11 @@
 package security
 package data
 
-import controllers.SecuredController
 import org.specs2.mutable.Specification
 import services.UserService
 import testkit.AppClasses
+
+import java.nio.file.Path
 
 /** What the module `services` (the business rules, jobs and imports) may hold: no request, page, route or wiring, and
   * of the application's upper packages only the values that its rules use or make. Play's library brings `play.api.mvc`
@@ -22,19 +23,18 @@ class ServicesModuleSpec extends Specification {
       .map(n => s"controllers/$n.scala") ++ Set("graphql/ImageCursor.scala") ++
       Set("JobTitleText", "RoundLabel").map(n => s"views/$n.scala")
 
-  private def namingWeb(c: Class[_]) =
-    AppClasses.naming(AppClasses.locationOf(c).get, AppClasses.WebPackages.mkString("|").r)
+  private def namingWeb(classes: Path) = AppClasses.naming(classes, AppClasses.WebPackages.mkString("|").r)
 
   "the module services" should {
 
     "use no request, page, route, wiring or API library" in {
-      namingWeb(classOf[UserService]) must beEmpty
+      namingWeb(AppClasses.locationOf(classOf[UserService]).get) must beEmpty
     }
 
-    "be refused them: the root's classes use them (the scan is not vacuous)" in {
-      val root = namingWeb(classOf[SecuredController])
-      (root.get("controllers/SecuredController.class") must beSome[Set[String]].which(_.contains("play/api/mvc/"))) and
-        (root.values.flatten.toSet must contain(allOf("play/api/routing/", "play/api/http/", "play/api/inject/",
+    "be refused them: the classes above use them (the scan is not vacuous)" in {
+      val upper = AppClasses.upperLocations.map(namingWeb).reduce(_ ++ _)
+      (upper.get("controllers/SecuredController.class") must beSome[Set[String]].which(_.contains("play/api/mvc/"))) and
+        (upper.values.flatten.toSet must contain(allOf("play/api/routing/", "play/api/http/", "play/api/inject/",
           "play/core/", "play/filters/", "play/twirl/", "sttp/tapir/", "sangria/", "com/google/inject/")))
     }
 

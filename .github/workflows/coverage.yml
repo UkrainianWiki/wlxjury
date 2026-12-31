@@ -81,7 +81,7 @@ jobs:
         # specs and, through build.sbt's jsTest, Jest with --coverage. One MariaDB, production's
         # 10.6: coverage does not depend on the server version. The specs run in 3 forked JVMs, as in
         # ci.yml (testing practices §8.5); each writes its own measurement files. coverageAggregate
-        # reads them all and writes one report of the application and its modules (core, services, web-auth, flow) where
+        # reads them all and writes one report of the application and its modules (core, services, web-auth, api, graphql, flow) where
         # coverageReport would write the application's alone.
         run: >-
           env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD

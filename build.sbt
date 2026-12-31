@@ -221,7 +221,8 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
   }
 remoteCacheKey(Compile,
   Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value,
-    (services / Compile / remoteCacheId).value, (webAuth / Compile / remoteCacheId).value)))
+    (services / Compile / remoteCacheId).value, (webAuth / Compile / remoteCacheId).value,
+    (api / Compile / remoteCacheId).value, (graphql / Compile / remoteCacheId).value)))
 remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
@@ -397,10 +398,60 @@ lazy val webAuth =
     )
     .configure(fullNamesWart)
 
+// The REST API's endpoints, its caller's session or token and the JSON (docs/plans/2026-12-31-api-modules-plan.md), on
+// web-auth and without pages: api.ApiRouter, which serves it under /api, is the root's. As core, it keeps the app's
+// packages and folder layout, below api/app/, and its specs are the root's.
+lazy val api =
+  (project in file("api"))
+    .dependsOn(webAuth)
+    .settings(
+      name := "wlxjury-api",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries,
+      sharedResolution,
+      remoteCacheKey(Compile, Def.task(Seq((webAuth / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
+// GraphQL (POST /api/graphql): the schema, its queries and limits, and the controller, on api, whose caller it takes,
+// and without pages. As core, it keeps the app's packages and folder layout, below graphql/app/, and its specs are
+// the root's.
+lazy val graphql =
+  (project in file("graphql"))
+    .dependsOn(api)
+    .settings(
+      name := "wlxjury-graphql",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries,
+      sharedResolution,
+      remoteCacheKey(Compile, Def.task(Seq((api / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
 lazy val root =
   (project in file("."))
-    .dependsOn(flow, core, services, webAuth)
-    .aggregate(flow, core, services, webAuth, warts)
+    .dependsOn(flow, core, services, webAuth, api, graphql)
+    .aggregate(flow, core, services, webAuth, api, graphql, warts)
     .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
       PlayScala,
@@ -653,7 +704,7 @@ lazy val coreLibraries: Seq[ModuleID] = Seq(
   "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll (ScalawikiPlayJson2 ++ ScalawikiCharts: _*)
 )
 
-// What services' classes are compiled against beside those, which web-auth's and the root's use too.
+// What services' classes are compiled against beside those, which the modules' above it and the root's use too.
 lazy val servicesLibraries: Seq[ModuleID] = Seq(
   "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
   "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
@@ -670,7 +721,27 @@ lazy val servicesLibraries: Seq[ModuleID] = Seq(
   "at.favre.lib" % "bcrypt" % "0.10.2"
 )
 
-libraryDependencies ++= coreLibraries ++ servicesLibraries ++ Seq(
+// What api's classes are compiled against beside those: Tapir. The root lists it, and Sangria, for its tests.
+lazy val apiLibraries: Seq[ModuleID] = Seq(
+  "com.softwaremill.sttp.tapir" %% "tapir-core" % TapirVersion,
+  // the REST API (api.ApiRouter) on Play's own server, through its filters; Play's Pekko
+  // HTTP server stays out (the app runs on Netty)
+  "com.softwaremill.sttp.tapir" %% "tapir-play-server" % TapirVersion excludeAll (
+    ExclusionRule("org.playframework", "play-pekko-http-server_2.13")
+  ),
+  "com.softwaremill.sttp.tapir" %% "tapir-json-play" % TapirVersion,
+  "com.softwaremill.sttp.tapir" %% "tapir-swagger-ui-bundle" % TapirVersion
+)
+
+// And graphql's.
+lazy val graphqlLibraries: Seq[ModuleID] = Seq(
+  // GraphQL (graphql.GraphQLController at POST /api/graphql, docs/plans/2026-11-24-graphql-sangria.md):
+  // the core only, without sangria-derivation's macros; JSON through graphql.PlayJsonMarshalling,
+  // not sangria-play-json, which brings the old com.typesafe.play play-json beside Play 3's
+  "org.sangria-graphql" %% "sangria-core" % "4.1.0"
+)
+
+libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries ++ Seq(
   // The webjars' files are served by controllers.WebJars from META-INF/resources/webjars, with
   // no locator: webjars-play (and its webjars-locator chain) isn't needed
   "org.webjars" % "jquery" % "3.7.1",
@@ -692,18 +763,6 @@ libraryDependencies ++= coreLibraries ++ servicesLibraries ++ Seq(
   // ImageIO needs a WebP reader to resize Commons images for the thumbnail cache.
   "com.twelvemonkeys.imageio" % "imageio-webp" % "3.15.3",
   "uk.org.lidalia" % "sysout-over-slf4j" % "1.0.2",
-  "com.softwaremill.sttp.tapir" %% "tapir-core" % TapirVersion,
-  // the REST API (api.ApiRouter) on Play's own server, through its filters; Play's Pekko
-  // HTTP server stays out (the app runs on Netty)
-  "com.softwaremill.sttp.tapir" %% "tapir-play-server" % TapirVersion excludeAll (
-    ExclusionRule("org.playframework", "play-pekko-http-server_2.13")
-  ),
-  "com.softwaremill.sttp.tapir" %% "tapir-json-play" % TapirVersion,
-  "com.softwaremill.sttp.tapir" %% "tapir-swagger-ui-bundle" % TapirVersion,
-  // GraphQL (graphql.GraphQLController at POST /api/graphql, docs/plans/2026-11-24-graphql-sangria.md):
-  // the core only, without sangria-derivation's macros; JSON through graphql.PlayJsonMarshalling,
-  // not sangria-play-json, which brings the old com.typesafe.play play-json beside Play 3's
-  "org.sangria-graphql" %% "sangria-core" % "4.1.0",
   guice,
   filters,
   specs2 % Test,
