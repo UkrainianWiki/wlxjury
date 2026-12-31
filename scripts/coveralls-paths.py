@@ -5,7 +5,8 @@ Coveralls matches a report's files to the repository by path. scoverage's Cobert
 each file relative to one of its <source> directories (`ErrorHandler.scala`, under `app/`), and
 Jest's lcov relative to npm's working directory, javascript-test/ (`../public/javascripts/x.js`).
 This writes target/coveralls/cobertura.xml and target/coveralls/lcov.info with `app/...`, `core/app/...`,
-`services/app/...`, `web-auth/app/...` and `public/...` paths; a path it can't place on an existing file is left as it is.
+`services/app/...`, `web-auth/app/...`, `api/app/...`, `graphql/app/...` and `public/...` paths; a path it can't
+place on an existing file is left as it is.
 
     python3 scripts/coveralls-paths.py [--root DIR]
 """

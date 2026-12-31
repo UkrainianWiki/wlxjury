@@ -311,7 +311,7 @@ the kind of rule its specs check:
 
 | Package | Its specs |
 |---|---|
-| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the module `web-auth` may use and hold (`WebAuthModuleSpec`) |
+| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the modules `web-auth`, `api` and `graphql` may use and hold (`WebAuthModuleSpec`, `ApiModulesSpec`) |
 | `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the modules `core` and `services` may name and hold (`CoreModuleSpec`, `ServicesModuleSpec`) |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
 | `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |

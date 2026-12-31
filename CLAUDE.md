@@ -152,9 +152,11 @@ services/app/          # The sbt module `services`, on core: no requests, pages,
 web-auth/app/          # The sbt module `web-auth`, on services: requests and sessions, but no pages, routes or Play filters (security.access.WebAuthModuleSpec)
   controllers/         # Secured (the session's user, permissions, denials), SessionLifetime, the page's colour set
   modules/             # Execution contexts, request timing, the session lifetime's filter
+api/app/api/           # The sbt module `api`, on web-auth: the Tapir REST endpoints and their caller (ApiAuth), no pages (security.access.ApiModulesSpec)
+graphql/app/graphql/   # The sbt module `graphql`, on api: the Sangria schema, its queries and limits, GraphQLController; no pages
 app/
   controllers/         # Play MVC controllers (extend SecuredController)
-  api/                 # Tapir REST endpoints (contests CRUD + Swagger UI at /api/...)
+  api/                 # ApiRouter alone: serves the module api's endpoints and Swagger UI under /api
   modules/             # Guice DI: AppModule binds RoundRepo→Round, ImageRepo→ImageJdbc
   views/               # Twirl templates
 flow/                  # The round pages' flow model, an sbt module of its own without dependencies:
@@ -186,7 +188,7 @@ Session-based auth via the Play session cookie (the user name, the account's id 
 
 ### REST API and Commons
 
-- **REST API:** Tapir endpoints in `app/api/Api.scala`, served under `/api` by `api.ApiRouter` through Play's filters (allowed hosts included); Swagger UI at `/api/docs`. `api.ApiAuth` takes a personal Bearer token (root creates them; a read-only, server-only scope exists) or the session, with the `Secured` permissions; a session's write needs the CSRF header, a Bearer request without a session cookie skips CSRF ([api.md](docs/api.md), secure-coding §9 and §11).
+- **REST API:** Tapir endpoints in `api/app/api/Api.scala`, served under `/api` by `api.ApiRouter` through Play's filters (allowed hosts included); Swagger UI at `/api/docs`. `api.ApiAuth` takes a personal Bearer token (root creates them; a read-only, server-only scope exists) or the session, with the `Secured` permissions; a session's write needs the CSRF header, a Bearer request without a session cookie skips CSRF ([api.md](docs/api.md), secure-coding §9 and §11).
 - **Wikimedia Commons:** `scalawiki-core` and `scalawiki-wlx`, published locally from the commit in `project/scalawiki.sha`, provide the Commons API client (`MwBot`); bots are anonymous except production's optional bot password ([integrations](docs/integrations/practices.md) §1–§2).
 
 ## Where the details are
