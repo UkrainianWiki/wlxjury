@@ -324,7 +324,7 @@ object RoundJurorsPage {
   private def viewerOf(sessionUser: User, round: Round)(implicit session: DBSession): Option[Viewer] =
     RoundViewers.of(sessionUser, round).filter(Viewers)
 
-  /** What `flow.RoundActions` says of the round's `action` for `sessionUser` now (the user as the action's [[Secured]]
+  /** What `flow.RoundActions` says of the round's `action` for `sessionUser` now (the user as the action's [[SecuredController]]
     * builder passes them): Hidden for anyone but the round's admins and root, whose facts are then not read. Also
     * the statistics' Pause/Resume ([[RoundController.roundStat]]).
     */

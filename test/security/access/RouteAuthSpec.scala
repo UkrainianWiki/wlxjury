@@ -4,7 +4,7 @@ package access
 import org.specs2.mutable.Specification
 import views.AppRoutes
 
-/** G2 (P0 3, WJ-F2.4): every routed action is built with a `Secured` builder (`withAuth`,
+/** G2 (P0 3, WJ-F2.4): every routed action is built with a `SecuredController` builder (`withAuth`,
   * `withAuthForm`, `withAuthOn`, `withAuthJson`, `withAuthJsonOn`), directly or through a helper of the same
   * file, or is listed here: public, or checking the session itself. The API (`-> /api`) is
   * not in the router's documentation; `api.ApiSpec` covers its authentication. G2b
@@ -15,7 +15,7 @@ class RouteAuthSpec extends Specification {
 
   import RouteAuthSpec._
 
-  /** A Secured builder, or an unchecked way to build an action (`Action`, `EssentialAction {…}`,
+  /** A `SecuredController` builder, or an unchecked way to build an action (`Action`, `EssentialAction {…}`,
     * `actionBuilder`).
     */
   private val Builder =
@@ -171,7 +171,7 @@ class RouteAuthSpec extends Specification {
   }
 
   "every routed action" should {
-    "use a Secured builder, or be listed as public or checking the session itself" in {
+    "use a SecuredController builder, or be listed as public or checking the session itself" in {
       val unchecked = for {
         route <- AppRoutes.all
         action = route.action

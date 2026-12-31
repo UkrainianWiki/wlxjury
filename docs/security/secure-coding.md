@@ -959,7 +959,7 @@ sign-ups in flight get 503 at once); `ApiTokenService.MaxActive` (20 tokens per 
 account's row lock); `ImageProxyController` (`MaxAllowedPx`, `MaxViewers`); the email-change
 request (one live link, one per 60 s). Request bodies keep Play's 100 KB, except the round form's
 actions, which carry a file list (`RoundSourceController.MaxFormBytes`, 2 MB, through
-`Secured.withAuthOn`'s `maxBodyBytes` or `parser`; a list of up to 100,000 lines, about 30,000 of them
+`SecuredController.withAuthOn`'s `maxBodyBytes` or `parser`; a list of up to 100,000 lines, about 30,000 of them
 typed or pasted within the 2 MB). The
 body is read before the session is checked, as for every action: such a request needs a valid CSRF
 token (the filter runs first) but not a signed-in account, so up to 2 MB is buffered for it. The round form is

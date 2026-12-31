@@ -419,7 +419,7 @@ change; cache invalidation via `ctx.afterCommit`. Register it in `modules.JobSch
 Tests run jobs inline (testing §1.3).
 
 **5.6 Blocking JDBC and the pool budget.** JDBC blocks its thread: actions with database work
-run on the blocking dispatcher (`Secured.withAuthOn(blocking)`, `blocking-dispatcher` 8
+run on the blocking dispatcher (`SecuredController.withAuthOn(blocking)`, `blocking-dispatcher` 8
 threads; `vote-dispatcher` 4; `sign-in-dispatcher` 4; job workers 2 + fetch workers 2), never on
 Play's default pool. The votes have their own dispatcher since the airtight pause (§7.1): their
 gate may wait up to `Round.VoteGateWait` (`wlxjury.votes.gateWaitSeconds`, 3 s) for a structural writer of the round, and on the

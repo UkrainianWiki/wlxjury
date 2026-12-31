@@ -8,7 +8,7 @@
 // language (its data-async-* texts):
 //   401 {error: "unauthenticated"}           signed out
 //   403 {error: "csrf", reference}           the CSRF filter (CsrfErrorHandler): a stale page
-//   403 {error: "forbidden", reference}      a denial (Secured.onUnAuthorizedJson), its reference
+//   403 {error: "forbidden", reference}      a denial (SecuredController.onUnAuthorizedJson), its reference
 //   404 {error: "round_not_found", reference}  what the form acts on is gone (another contest's round):
 //                                            as a denial, reload the page, with its reference
 //   anything else, or no answer             a generic failure, with the reference if any.
