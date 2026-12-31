@@ -311,7 +311,7 @@ the kind of rule its specs check:
 
 | Package | Its specs |
 |---|---|
-| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach |
+| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the module `web-auth` may use and hold (`WebAuthModuleSpec`) |
 | `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the modules `core` and `services` may name and hold (`CoreModuleSpec`, `ServicesModuleSpec`) |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
 | `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
@@ -335,7 +335,7 @@ which also refuses a module's folder that isn't its `app`, and a walk of `app/` 
 `test/`. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
 module can't use a helper of the application's tests.
 A spec that reads the application's compiled classes reads them through `testkit.AppClasses`, for the same
-reason: the classes of `services` are in two folders (`testkit.AppClassesSpec` counts the modules).
+reason: the classes of `services`, `controllers` and `modules` are in several folders (`testkit.AppClassesSpec` counts the modules).
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,

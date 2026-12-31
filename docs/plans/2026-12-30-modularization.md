@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth`: [plan](2026-12-31-web-auth-module-plan.md) approved.
+P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` ([plan](2026-12-31-web-auth-module-plan.md), #696): the split (#697), then the module.
 
 ## 1. Why, and what is decided
 
@@ -73,7 +73,7 @@ root (wiring, configuration, the /api mount)
 |---|---|---|
 | `core` | `ua.org.wikimedia.wlx.jury`, `db`, the values stored in a row (`Theme`, `Style`'s value, `FeatureFlag`, `TileLoading`, `Greeting`), `WikiTitle`, job kinds; a password hash only as a stored text | requests, pages, HTTP clients, bcrypt |
 | `services` | the business rules, jobs, imports, the gallery's query values (`ListOrder`, `VoteFilter`, `ImageCursor`; `RoundList` is split in M4), the account, invitation and link rules, the Wikimedia provider, and the interfaces `Passwords`, `Mailer` and `OAuthProvider` | `Request`, `Result`, templates, reverse routes |
-| `web-auth` | the session, the permission decisions of `Secured`, CSRF helpers, the execution contexts, request timing | templates |
+| `web-auth` | the session and its lifetime, the permission decisions of `Secured`, the page's colour set (the contest switch moves it), the execution contexts, request timing; the CSRF module stays in the root (M3's decision 4) | templates, routes, Play's filters |
 | `api` | Tapir's REST endpoints, `ApiAuth`, `CallerRoutes` | pages, Sangria |
 | `graphql` | Sangria and the schema | pages |
 | `web` | the Twirl pages, their controllers and routes, `Secured`'s action builders with the refusal pages | SQL |
