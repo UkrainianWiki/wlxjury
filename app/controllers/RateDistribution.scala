@@ -47,7 +47,7 @@ object RateDistribution {
     new RateDistribution(counts.total(_, region), counts.byRegionRate.nonEmpty)
 
   /** Each choice's count read on its own (a round of sub-regions in one of them, whose juror
-    * counts are by top-level region: one count per choice, [[RoundList.count]]); a choice not
+    * counts are by top-level region: one count per choice, `RoundList.count`); a choice not
     * given counts 0.
     */
   def ofChoices(counts: Map[VoteFilter, Int], hasFiles: Boolean): RateDistribution =

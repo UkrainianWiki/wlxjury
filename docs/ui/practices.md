@@ -236,7 +236,7 @@ plan §3.6, Q20).
 batches of `n` files (`controllers.TileBatch`: the URL's `n`, else the window's size the page's script stored in the
 `wlx-tiles` cookie, else the client hints `Sec-CH-Viewport-Width` / `-Height` the page asks for with `Accept-CH`, else
 15; capped 10–80). Every link of the list carries `n` (`RoundList.params`: its pages, `atUrl`, `largeUrl`, the round
-form's cut link, `CutPicker.viewUrl`), so a URL means the same files with or without script, and on Pages. The page
+form's cut link, `CutPickerLinks.viewUrl`), so a URL means the same files with or without script, and on Pages. The page
 ends in `snippets/tileMore`: the link to the next page, whose tiles alone `tile-loader.js` reads from the batch route
 (`/…/page/:page/tiles`, `X-Wlx-Chunk: 1`; a juror's list goes on from its last file's cursor, `after=`, so a vote
 between batches skips no file; all the jurors' list and a juror's sub-region list, which joins the monuments, by

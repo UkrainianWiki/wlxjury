@@ -430,7 +430,7 @@ object ImageImportHandler {
   }
 
   /** The summary of a done import (INFO, `services.imports`, operations §1): key-value, the
-    * source quoted ([[controllers.LogSafe.logValue]]). `titles`: the files of a pasted list (0:
+    * source quoted ([[services.LogSafe.logValue]]). `titles`: the files of a pasted list (0:
     * the source's files); `byCountry`: whether a page's files were limited to those in the
     * contest's country categories (`-`: not a page, or not decided).
     */

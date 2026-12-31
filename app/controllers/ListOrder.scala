@@ -52,16 +52,16 @@ object ListOrder {
   }
 
   /** A yes/no round's files by all the jurors' votes together, ties by page id: a list of
-    * them all ([[RoundList.aggregateBinary]]); by rate in any other list.
+    * them all (`RoundList.aggregateBinary`); by rate in any other list.
     */
   final case class Binary(order: BinaryOrder) extends ListOrder(order.param, order.columns :+ ("s.page_id" -> 1)) {
     override def messageKey: String = order.messageKey
   }
 
-  /** The comments report's files by their latest comment in its scope ([[CommentScope]]), the
+  /** The comments report's files by their latest comment in its scope (`CommentScope`), the
     * latest first; then in file order. Its column needs the round's contest and the scope, so a
-    * list gives it ([[RoundList.orderColumns]], `SelectionQuery.latestComment`); only the
-    * comments report ([[GalleryView.comments]]) has it, another view's list is by rate instead.
+    * list gives it (`RoundList.orderColumns`, `SelectionQuery.latestComment`); only the
+    * comments report (`GalleryView.comments`) has it, another view's list is by rate instead.
     */
   case object LatestComment extends ListOrder("latest-comment", Nil)
 

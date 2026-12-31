@@ -11,7 +11,7 @@ import ua.org.wikimedia.wlx.jury.Vote
   */
 sealed abstract class VoteFilter(val param: String) {
 
-  /** As [[SelectionQuery]] has it. */
+  /** As [[db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery]] has it. */
   def rate: Option[Int] = None
   def rated: Option[Boolean] = None
 

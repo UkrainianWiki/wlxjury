@@ -10,7 +10,7 @@ import scala.util.matching.Regex
   *
   *  - `withSeries` (a session's series reach) is called only from `Secured.sessionUser` and
   *    `LoginResults`: never for an API token (`ApiTokenService`) or root's edit form
-  *    (`UserController.editableUser`), which keep `Secured.inCurrentContest`, raw;
+  *    (`UserController.editableUser`), which keep `ContestMemberships.inCurrentContest`, raw;
   *  - the session's series reach (`seriesContests`, `derivedRoles`, `seriesGranted`, and what reads
   *    them) is read only by `Secured`, `JurorContests`, the series controller and GraphQL's context
   *    (the last two through Secured's helpers: `seriesReachOf`, `seriesContestIds`), `User` defining it;

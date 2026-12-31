@@ -13,7 +13,7 @@ import services.jobs.JobStatus
   * `users.deleted_at`; the account join's J-2 reuses [[retireIn]].
   *
   * '''Who and which account:''' the actor may change the account
-  * ([[controllers.AccountEditing.mayEditAccountNow]]: root, or an admin of every contest it is in
+  * ([[AccountEditing.mayEditAccountNow]]: root, or an admin of every contest it is in
   * or worked in), it is neither the actor nor root, and, unless the actor is root, it holds no
   * active membership or live invitation with a role other than `jury` or `organizer`
   * ([[ShareLinkService.handOverRefusal]]'s rule): an admin account is retired by root only. And,
