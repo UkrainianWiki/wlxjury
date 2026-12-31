@@ -3,7 +3,7 @@ package account.members.passwords
 
 import ch.qos.logback.classic.Level
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.{ControllerComponents, Result}
@@ -104,8 +104,8 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
         redirectLocation(result) === Some(routes.UserController.users(Some(contestId)).url)
         flash(result).get("users-added") must beSome(contain("Password set."))
         val stored = storedHash(juror) // read before a sign-in, which may rehash it
-        User.login(juror.email, newPassword).flatMap(_.id) === juror.id
-        User.login(juror.email, oldPassword) must beNone
+        User.login(juror.email, newPassword, PasswordUse.On).flatMap(_.id) === juror.id
+        User.login(juror.email, oldPassword, PasswordUse.On) must beNone
         Secured.sessionUser(juror.email, Some(contestId.toString), oldVersion, juror.id.map(_.toString)) must beNone
         ApiTokenService.authenticate(apiToken) must beNone
         UserIdentityJdbc.findByUser(juror.getId) must beEmpty
@@ -140,8 +140,8 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
           (status(a), status(r))
         }
         results === ((SEE_OTHER, SEE_OTHER))
-        User.login(admin.email, "admin-password").flatMap(_.id) === admin.id
-        User.login(otherRoot.email, "root-password").flatMap(_.id) === otherRoot.id
+        User.login(admin.email, "admin-password", PasswordUse.On).flatMap(_.id) === admin.id
+        User.login(otherRoot.email, "root-password", PasswordUse.On).flatMap(_.id) === otherRoot.id
         reloaded(otherRoot).isRoot must beTrue
         reloaded(otherRoot).emailVerified must beFalse
         roles(admin.getId) === Seq(UserContest(admin.getId, contestId, "admin"))
@@ -196,9 +196,11 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
         status(own) === BAD_REQUEST
         contentAsString(own) must contain("The current password is not correct.")
 
-        targets.map { case (u, password) => User.login(u.email, password).flatMap(_.id) } === targets.map(_._1.id)
+        targets.map { case (u, password) =>
+          User.login(u.email, password, PasswordUse.On).flatMap(_.id)
+        } === targets.map(_._1.id)
         targets.map { case (u, _) => reloaded(u).authVersion } === targets.map { case (u, _) => versions(u.getId) }
-        User.login(admin10.email, "taken-over") must beNone
+        User.login(admin10.email, "taken-over", PasswordUse.On) must beNone
         // no field where it would be refused
         editPage(admin10, coAdmin.getId, Some(contestId)) must not(contain("id=\"set-password\""))
         editPage(admin10, both.getId, Some(contestId)) must not(contain("id=\"set-password\""))
@@ -219,10 +221,10 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
         status(
           save(juror, Some(contestId),
             form(organizer, Some(contestId), "organizer", "password" -> "taken-over"): _*)) === FORBIDDEN
-        User.login(juror.email, "pw-juror").flatMap(_.id) === juror.id
-        User.login(organizer.email, "pw-organizer").flatMap(_.id) === organizer.id
-        User.login(juror.email, "taken-over") must beNone
-        User.login(organizer.email, "taken-over") must beNone
+        User.login(juror.email, "pw-juror", PasswordUse.On).flatMap(_.id) === juror.id
+        User.login(organizer.email, "pw-organizer", PasswordUse.On).flatMap(_.id) === organizer.id
+        User.login(juror.email, "taken-over", PasswordUse.On) must beNone
+        User.login(organizer.email, "taken-over", PasswordUse.On) must beNone
       }
     }
 
@@ -251,7 +253,7 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
         status(withEmail) === BAD_REQUEST
         contentAsString(withEmail) must contain("in separate saves")
 
-        User.login(juror.email, "old-password").flatMap(_.id) === juror.id
+        User.login(juror.email, "old-password", PasswordUse.On).flatMap(_.id) === juror.id
         reloaded(juror).email === juror.email
         reloaded(juror).authVersion === version
         reloaded(juror).emailVerified must beTrue
@@ -269,7 +271,8 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
-          app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
+          tx = PoolTxRunner)
 
         for (by <- Seq(root, admin)) {
           val refused =
@@ -320,8 +323,8 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
         }
         roles(juror.getId) === Seq(UserContest(juror.getId, contestId, "jury"))
         reloaded(juror).isRoot must beFalse
-        User.login(juror.email, "old-password").flatMap(_.id) === juror.id
-        User.login(juror.email, "chosen-password") must beNone
+        User.login(juror.email, "old-password", PasswordUse.On).flatMap(_.id) === juror.id
+        User.login(juror.email, "chosen-password", PasswordUse.On) must beNone
         reloaded(juror).authVersion === version
         reloaded(juror).emailVerified must beTrue
       }
@@ -335,7 +338,7 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
 
         val result = save(root, None, form(loner, None, User.FORM_ROLES.head, "password" -> "loner-password"): _*)
         status(result) === SEE_OTHER
-        User.login(loner.email, "loner-password").flatMap(_.id) === loner.id
+        User.login(loner.email, "loner-password", PasswordUse.On).flatMap(_.id) === loner.id
         UserContestJdbc.findByUser(loner.getId) must beEmpty
         reloaded(loner).isRoot must beFalse
       }
@@ -352,12 +355,12 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
         TestData.addMembership(juror.getId, otherId, "jury")
         val (result, lines) = accountLog(LogCapture.ids(accounts = Seq(juror.getId))) {
           AccountTokenService.setPasswordByAdmin(actor, juror.getId, Some(contestId), hash("late-password"),
-            wikimediaSignIn = false)
+            wikimediaSignIn = false, passwords = PasswordUse.On)
         }
         result must beLeft(ShareLinkService.OtherContest: ShareLinkService.Refusal)
         lines must contain(s"password_set_by_admin_refused reason=share_link_other_contest accountId=${juror.getId} " +
           s"byAccountId=${admin.getId}")
-        User.login(juror.email, "old-password").flatMap(_.id) === juror.id
+        User.login(juror.email, "old-password", PasswordUse.On).flatMap(_.id) === juror.id
         reloaded(juror).emailVerified must beTrue
       }
     }
@@ -383,8 +386,8 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
           "reason=share_link_target_role.*"))
         lines must contain(beMatching(s"authorization_denied .*resource=\"account:${inactive.getId}\" .*" +
           "reason=share_link_reset_not_active_member.*"))
-        User.login(coAdmin.email, "pw-coadmin").flatMap(_.id) === coAdmin.id
-        User.login(inactive.email, "pw-inactive").flatMap(_.id) === inactive.id
+        User.login(coAdmin.email, "pw-coadmin", PasswordUse.On).flatMap(_.id) === coAdmin.id
+        User.login(inactive.email, "pw-inactive", PasswordUse.On).flatMap(_.id) === inactive.id
       }
     }
 
@@ -401,8 +404,8 @@ class AdminSetPasswordSpec extends ScopedAppDbSpec with AccountTestSupport {
             .withFormUrlEncodedBody(form(juror, None, "no", "password" -> "taken-over"): _*))
           .get
         status(refused) === FORBIDDEN
-        User.login(juror.email, "old-password").flatMap(_.id) === juror.id
-        User.login(juror.email, "taken-over") must beNone
+        User.login(juror.email, "old-password", PasswordUse.On).flatMap(_.id) === juror.id
+        User.login(juror.email, "taken-over", PasswordUse.On) must beNone
       }
     }
   }

@@ -1,7 +1,15 @@
 package services.series
 
 import controllers.SeriesController
-import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{
+  AccountChangeJdbc,
+  CoiMembers,
+  ContestJuryJdbc,
+  PasswordUse,
+  SeriesAdminJdbc,
+  User,
+  UserContestJdbc
+}
 import db.scalikejdbc.{AccountTokenJdbc, SeriesGrant}
 import org.intracer.wmua.ContestJury
 import org.specs2.matcher.MatchResult
@@ -331,7 +339,7 @@ class SeriesAdminsSpec extends ScopedDbSpec {
     * live, its account not deleted).
     */
   private val LiveReaders = Set("liveBySeries", "liveInSeries", "liveByUser", "liveGrant", "seriesContests",
-    "seriesAccountContests", "liveForContest")
+    "seriesAccountContests", "liveForContest", "holdsLiveGrant")
 
   /** SeriesAdminJdbc's readers of held grants: protection (every unrevoked grant). */
   private val HeldReaders = Set("hasHeldGrant", "withHeldGrant", "holdsGrantOnContest")
@@ -407,7 +415,11 @@ class SeriesAdminsSpec extends ScopedDbSpec {
         "seriesAccountContests" -> ((SeriesAdminJdbc.seriesAccountContests(live.getId) === Set(c.getId)) and
           none(u => SeriesAdminJdbc.seriesAccountContests(u.getId))),
         "liveForContest" -> ((SeriesAdminJdbc.liveForContest(c.getId).map(_.id) === liveGrant) and
-          (SeriesAdminJdbc.liveForContest(rc.getId) must beEmpty))
+          (SeriesAdminJdbc.liveForContest(rc.getId) must beEmpty)),
+        // a condition for a query of accounts, which leaves the deleted ones out itself
+        "holdsLiveGrant" -> (sql"""SELECT u.id FROM users u WHERE u.id IN (${(live +: others).map(_.getId)})
+            AND u.deleted_at IS NULL AND ${SeriesAdminJdbc.holdsLiveGrant(sqls"u.id")}""".map(
+          _.long(1)).list() === Seq(live.getId))
       )
       // protection: every unrevoked grant, the waiting one, those of the retired series and the deleted account's
       // too (the held condition reads revoked_at alone), not the revoked one
@@ -466,7 +478,7 @@ class SeriesAdminsSpec extends ScopedDbSpec {
       ContestSeries.retireSeries(sid, r.getId, None) must beRight
       ContestSeries.unretireSeries(sid, r.getId, None) must beRight // the grant waits
       val before = SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, sid))
-      val accepted = AccountTokenService.acceptPasswordLink(token, "new-hash")
+      val accepted = AccountTokenService.acceptPasswordLink(token, "new-hash", passwords = PasswordUse.On)
       (before must beFalse) and (accepted must beRight) and
         (AccountChangeJdbc.findByUser(a.getId, None, 10).filter(_.field == AccountChangeJdbc.Password)
           .map(e => (e.actorId, e.newValue)) === Seq(

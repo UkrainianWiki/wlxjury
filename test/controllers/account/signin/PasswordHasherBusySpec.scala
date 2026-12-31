@@ -2,7 +2,7 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.User
-import db.scalikejdbc.{AccountTokenJdbc, PoolTxRunner, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, PoolTxRunner, UserIdentity, UserIdentityJdbc}
 import modules.SignInExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
@@ -40,6 +40,20 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
           signedIn(result) must beFalse
         }
         signedIn(signIn(user.email, "strong")) must beTrue
+      }
+    }
+
+    "wait for a turn as well where the account may use no password: refused as a wrong one, at its cost" in {
+      testDbApp { implicit app =>
+        val contestId = newContest().getId
+        val juror = TestData.createAccount(User("Juror", Unique.email("juror"),
+          password = Some(PasswordHasher.default.hash("strong"))))
+        TestData.addMembership(juror.getId, contestId, "jury")
+        ContestJuryJdbc.setPasswordsOn(contestId, on = false)
+        withEveryTurnTaken {
+          User.login(juror.email, "strong", PasswordUse.On, System.nanoTime() - 1) must throwA[PasswordHasher.Busy]
+        }
+        User.login(juror.email, "strong", PasswordUse.On) must beNone
       }
     }
   }
@@ -93,7 +107,7 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
             "oauth.google.clientId" -> "google-client",
             "oauth.google.clientSecret" -> "google-secret",
             "oauth.google.hosts" -> Seq(host)))),
-          tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner)
         val invitee = TestData.createAccount(User("Late", Unique.email("late")))
         val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email)
         val request = FakeRequest(POST, "/invitation").withHeaders(HOST -> host).withFormUrlEncodedBody(
@@ -118,6 +132,27 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
         (1 to limit).map(_ => hasher.admit()).forall(identity) must beTrue
         try offersNone(call(offering.acceptInvitation(), request))
         finally (1 to limit).foreach(_ => hasher.leave())
+      }
+    }
+
+    "a link's page say so without a password field while the installation's passwords are off" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val off = new LoginController(userService, app.injector.instanceOf[ControllerComponents],
+          app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.Off, tx = PoolTxRunner)
+        val request = FakeRequest(POST, "/invitation").withFormUrlEncodedBody("token" -> "any",
+          "password" -> "late-password", "repeat.password" -> "late-password").withCSRFToken
+        val hasher = PasswordHasher.default
+        val limit = hasher.settings.maxQueued
+        (1 to limit).map(_ => hasher.admit()).forall(identity) must beTrue
+        try {
+          val result = call(off.acceptInvitation(), request)
+          (status(result) === SERVICE_UNAVAILABLE) and
+            (contentAsString(result) must contain("Too many sign-ins at once")) and
+            (contentAsString(result) must not(contain("type=\"password\""))) and
+            // no link was read: nothing is said of the ways it offers
+            (contentAsString(result) must not(contain("offers no other way to sign in")))
+        } finally (1 to limit).foreach(_ => hasher.leave())
       }
     }
 

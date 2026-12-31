@@ -1,6 +1,7 @@
 package controllers
 package account.signin
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.User
 import org.specs2.mock.Mockito
 import play.api.i18n.{Lang, MessagesImpl}
@@ -33,23 +34,23 @@ class PasswordWritePathsSpec extends AppDbSpec with Mockito with PasswordStorage
           User("Given", given, roles = Set("jury"), password = Some("given-password")), Some(contest))(
           messages)
         stored(givenUser.getId) must beNone
-        User.login(given, "given-password") must beNone
+        User.login(given, "given-password", PasswordUse.On) must beNone
         status(acceptLink(givenUser, "accepted-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
-        User.login(given, "accepted-password").flatMap(_.id) === givenUser.id
+        User.login(given, "accepted-password", PasswordUse.On).flatMap(_.id) === givenUser.id
 
         // the own profile
         status(saveProfile(first, "changed-password")) === SEE_OTHER
         stored(first.getId) must beSome(beMatching(Bcrypt4))
-        User.login(first.email, "changed-password").flatMap(_.id) === first.id
-        User.login(first.email, "strong") must beNone
+        User.login(first.email, "changed-password", PasswordUse.On).flatMap(_.id) === first.id
+        User.login(first.email, "strong", PasswordUse.On) must beNone
 
         // root's password link
         val before = stored(givenUser.getId)
         status(acceptLink(givenUser, "reset-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
         stored(givenUser.getId) !== before
-        User.login(given, "accepted-password") must beNone
+        User.login(given, "accepted-password", PasswordUse.On) must beNone
 
         // a legacy hash, rehashed by signing in
         val old = root(Unique.email("legacy"), legacy("legacy-password"))

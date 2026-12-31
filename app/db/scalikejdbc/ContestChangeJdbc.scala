@@ -68,10 +68,18 @@ object ContestChangeJdbc {
     */
   val RoundTrackChanged = "round_track_changed"
 
+  /** The contest's passwords switched on or off (V133, [[ContestJuryJdbc.setPasswordsOn]]). */
+  val Passwords = "passwords"
+
   /** The kinds about a contest or a series (V109); the split kinds are written by CY-4 only. */
   val ContestKinds: Seq[String] =
     Seq(Created, Identity, SeriesAssigned, SeriesUnassigned, SeriesChanged, SplitOut, SplitIn, SplitUndone, Retired,
       Unretired)
+
+  /** A contest's own settings (V133). Not among [[ContestKinds]]: [[latestOf]] reads those to tell whether "Undo batch"
+    * is still possible, which a setting's change must not prevent.
+    */
+  val SettingKinds: Seq[String] = Seq(Passwords)
 
   /** A round's open state changed by an account that judges it (V112, [[RoundJurorChanges]]). */
   val RoundJurorKinds: Seq[String] = Seq(RoundJurorStopped, RoundJurorReopened, RoundJurorClosed)
@@ -83,7 +91,7 @@ object ContestChangeJdbc {
   val RoundKinds: Seq[String] = RoundJurorKinds ++ RoundSettingKinds
 
   /** The kinds the check allows. */
-  val Kinds: Seq[String] = ContestKinds ++ RoundKinds
+  val Kinds: Seq[String] = ContestKinds ++ SettingKinds ++ RoundKinds
 
   val CommentMaxLength = 500
 
@@ -213,7 +221,7 @@ object ContestChangeJdbc {
           AND JSON_EXTRACT(detail, '$$.topImagesBasis') IS NOT NULL ORDER BY id DESC LIMIT 1"""
       .map(extract).single.apply().flatMap(c => (c.detail \ RoundChanges.TopImagesBasis).asOpt[JsObject])
 
-  /** The latest change of each of the contests (its id), of the contest's own kinds (not its
+  /** The latest change of each of the contests (its id), of [[ContestKinds]] (not its settings' or its
     * rounds'), for an undo to tell what changed since.
     */
   def latestOf(contestIds: Seq[Long])(implicit session: DBSession): Map[Long, ContestChange] =

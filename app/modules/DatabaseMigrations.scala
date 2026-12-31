@@ -16,7 +16,7 @@ import javax.inject.{Inject, Singleton}
   * singleton, and in Prod's PRODUCTION stage Play builds the router and its controllers early.
   * What uses the database at the start takes this as a constructor dependency, so it is built
   * after the migrations have run and the column names are read: [[JobSchedulerProvider]],
-  * [[LegacyPasswordRetirementTask]], [[RoundCountsTask]] (modules.MigrationOrderSpec). A new one must do the same.
+  * [[LegacyPasswordRetirementTask]], [[RoundCountsTask]], [[PasswordUseStartupReport]] (modules.MigrationOrderSpec). A new one must do the same.
   *
   * The column names are read through ScalikeJDBC's default pool, which `PlayDBApiAdapter` registers at its
   * construction (Play's pool): it is built first here, since Guice doesn't order it before this either. An app

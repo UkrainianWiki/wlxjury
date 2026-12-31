@@ -91,6 +91,25 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     sql"UPDATE contest_jury SET thumb_sizes = ${sizes.key} WHERE id = $contestId AND thumb_sizes <> ${sizes.key}"
       .update() > 0
 
+  /** Whether the contest has passwords on (V133), None for a contest not found. Not a field of [[ContestJury]], so that
+    * no other save of a contest writes it. Whether an account may use a password: [[PasswordUse]].
+    */
+  def passwordsOn(contestId: Long)(implicit session: DBSession): Option[Boolean] =
+    sql"SELECT passwords_on FROM contest_jury WHERE id = $contestId".map(_.boolean(1)).single()
+
+  /** The contests with passwords off (V133), retired ones too: their switches count as the others' do
+    * ([[PasswordUse]]).
+    */
+  def passwordsOff()(implicit session: DBSession): Set[Long] =
+    sql"SELECT id FROM contest_jury WHERE NOT passwords_on".map(_.long(1)).list().toSet
+
+  /** Switches the contest's passwords on or off (V133), in the caller's session: no hash changes, no session ends.
+    *
+    * @return whether it changed
+    */
+  def setPasswordsOn(contestId: Long, on: Boolean)(implicit session: DBSession): Boolean =
+    sql"UPDATE contest_jury SET passwords_on = $on WHERE id = $contestId AND passwords_on <> $on".update() > 0
+
   /** Sets the contest's source of files: the text only. Its category (its list of files) is
     * never looked up by the source's title: that made contests with the same source, or with none
     * (the empty title), share one list. Only an import sets it, to the contest's own

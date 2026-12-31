@@ -95,6 +95,9 @@ const TOUR = [
   }],
   ['contest images', 'admin', (f) => `/contest/${f.contestId}/images`],
   ['contests', 'root', () => '/contests'],
+  // the passwords' switches (A-46, R-07), read only here: without a provider on this host, no button
+  ["a contest's passwords", 'admin', (f) => `/admin/contests/${f.contestId}/sign-in`],
+  ['passwords in the installation', 'root', () => '/admin/sign-in'],
 ];
 
 const summarize = (violations) => violations.map((v) => ({

@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{TxRunner, User, UserIdentityJdbc}
+import db.scalikejdbc.{PasswordUse, TxRunner, User, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import play.api.Logger
 import play.api.i18n.I18nSupport
@@ -35,6 +35,7 @@ class OAuthController @Inject() (
     blocking: BlockingExecutionContext,
     cc: ControllerComponents,
     val themeCookies: ThemeCookies,
+    passwords: PasswordUse,
     val tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
@@ -64,6 +65,16 @@ class OAuthController @Inject() (
         }
   }
 
+  /** Leaves for the provider, to confirm that the session's user is the account's holder ([[ProviderProof]]): only from
+    * the own profile, as [[link]]. The callback only adds the proof to the session ([[confirmed]]).
+    */
+  def confirm(provider: String, n: Option[String] = None): EssentialAction = withAuthOn(blocking)(_ => true) {
+    user => implicit request =>
+      val flowData = Map(Mode -> ConfirmMode, LinkUser -> user.getId.toString)
+      if (fromPage(LinkNonceKey, n)) start(provider, flowData)
+      else failure(provider, flowData, "oauth.failed", "confirm_not_from_profile", None)
+  }
+
   /** Leaves for the provider, to accept an invitation or a password link with the account signed in with there: only
     * from the link's own page, the last one opened in this browser (its nonce `n`, and no cross-site
     * `Sec-Fetch-Site`), and with the link that page put in the session ([[OAuthController.offer]]), never one of the
@@ -86,11 +97,6 @@ class OAuthController @Inject() (
     n.exists(v => request.session.get(nonceKey).contains(v)) &&
       request.headers.get("Sec-Fetch-Site").forall(site => site == "same-origin" || site == "none")
 
-  /** Why the session's user may not link an identity now, if they may not (B1). */
-  private def linkRefusal(user: User): Option[(String, String)] =
-    if (!user.mayTakeAccessRole) Some("oauth.link.unverified" -> "link_account_unverified")
-    else None
-
   /** Where the provider sends the user back to. */
   def callback(provider: String): Action[AnyContent] = Action.async { implicit request =>
     Future(callbackPage(finish(provider)))(blocking)
@@ -100,23 +106,39 @@ class OAuthController @Inject() (
     * every session of the account ends but this one, which keeps the new version (B5: a session
     * signed in with the identity, perhaps in someone else's browser, ends with it). Only while the
     * account is as this session found it ([[User.lockUnchanged]]): a session ended meanwhile unlinks
-    * nothing and gets no new version.
+    * nothing and gets no new version. The account's last way to sign in ([[LinkedAccountsCard.lastWayIn]]), decided
+    * under its row's lock, goes only by a form that said so (form field `last`): with two tabs open, the second
+    * unlinking may have become the last. Root's never goes ([[LinkedAccountsCard.lastKey]]).
     */
   def unlink(provider: String): EssentialAction = withAuthOn(blocking)(_ => true) { user => implicit request =>
-    val subject = request.body.asFormUrlEncoded.flatMap(_.get("subject")).flatMap(_.headOption)
+    val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
+    val subject = form.get("subject").flatMap(_.headOption)
+    val warned = form.get("last").exists(_.headOption.contains("true"))
     // the unlink and the sessions' end commit together: an unlink without it couldn't be
     // repaired by a retry (the identity is no longer the user's, so a retry ends nothing)
     val unlinked: Either[String, Option[Int]] = tx.localTx { implicit s =>
       // the account's row first, as every writer of users and user_identity (db §7.1)
-      if (User.lockUnchanged(user).isEmpty) Left("account_changed")
-      else if (!subject.exists(UserIdentityJdbc.delete(user.getId, provider, _))) Left("not_linked")
-      else Right(User.endSessionsIn(user.getId))
+      User.lockUnchanged(user).toRight("account_changed").flatMap { account =>
+        val identities = UserIdentityJdbc.findByUser(account.getId)
+        identities.find(i => i.provider == provider && subject.contains(i.subject)).toRight("not_linked").flatMap {
+          identity =>
+            if ((!warned || account.isRoot) &&
+                LinkedAccountsCard.lastWayIn(identity, identities, oauthSettings.providersFor(request.host),
+                  User.usableHash(account, passwords).nonEmpty)) Left(if (account.isRoot) RootsLastWayIn else LastWayIn)
+            else if (!UserIdentityJdbc.delete(account.getId, provider, identity.subject)) Left("not_linked")
+            else Right(User.endSessionsIn(account.getId))
+        }
+      }
     }
     val back = Redirect(routes.UserController.editUser(user.getId))
     unlinked match {
       case Left(reason) =>
         log.info(s"oauth_unlink_refused accountId=${user.getId} reason=$reason")
-        back.flashing(FlashError -> "oauth.failed")
+        back.flashing(FlashError -> (reason match {
+          case LastWayIn      => LinkedAccountsCard.lastKey(root = false)
+          case RootsLastWayIn => LinkedAccountsCard.lastKey(root = true)
+          case _              => "oauth.failed"
+        }))
       case Right(version) =>
         log.info(s"oauth_unlinked provider=${Secured.logValue(provider)} accountId=${user.getId} sessionsEnded=true")
         val result = back.flashing(FlashSuccess -> "oauth.unlinked")
@@ -238,8 +260,9 @@ class OAuthController @Inject() (
                 case None          => fail("oauth.busy", "busy")
                 case Some(profile) =>
                   flowData.get(Mode) match {
-                    case Some(LinkMode)   => linked(profile, flowData, fail(_, _))
-                    case Some(AcceptMode) =>
+                    case Some(LinkMode)    => linked(profile, flowData, fail(_, _))
+                    case Some(ConfirmMode) => confirmed(profile, flowData, fail(_, _))
+                    case Some(AcceptMode)  =>
                       accepted(profile, flowData, (key, reason, accountId) => fail(key, reason, accountId = accountId))
                     case _ => signedInWith(profile, flowData, fail(_, _))
                   }
@@ -274,7 +297,7 @@ class OAuthController @Inject() (
         if (user.isRoot) log.warn(s"oauth_signin provider=${profile.provider} accountId=${user.getId} root=true")
         else log.info(s"oauth_signin provider=${profile.provider} accountId=${user.getId}")
         // no checkbox on a link: kept signed in, the sign-in form's default
-        signedIn(user, _ => name, flowData.get(ReturnTo), keep = true)
+        ProviderProof.ofSignIn(signedIn(user, _ => name, flowData.get(ReturnTo), keep = true), user)
       case Left(error) =>
         fail(error.messageKey, error.reason)
     }
@@ -318,6 +341,26 @@ class OAuthController @Inject() (
         }
     }
 
+  /** Adds the proof to the session ([[ProviderProof]]) if the identity is linked to the account of the user who asked,
+    * who must still be the session's, as in [[linked]]. Nothing else changes: no sign-in, no link, whoever the identity
+    * is. The account is read before its identity: one unlinked since raises the version, which ends the proof.
+    */
+  private def confirmed(profile: ExternalProfile, flowData: Map[String, String], fail: (String, String) => Result)(
+      implicit request: RequestHeader): Result =
+    Secured.sessionUserOf(request).filter(u => flowData.get(LinkUser).contains(u.getId.toString)) match {
+      case None       => fail("oauth.failed", "confirm_session_changed")
+      case Some(user) =>
+        val own = tx.read(implicit s => UserIdentityJdbc.find(profile.provider, profile.subject))
+          .exists(_.userId == user.getId)
+        if (!own) fail("oauth.confirm.other", "confirm_identity_not_linked")
+        else {
+          log.info(s"oauth_confirmed provider=${profile.provider} accountId=${user.getId}")
+          Redirect(routes.UserController.editUser(user.getId))
+            .withSession(request.session -- FlowKeys + ProviderProof.stamp(user.authVersion))
+            .flashing(FlashSuccess -> ProviderProof.Confirmed)
+        }
+    }
+
   /** Accepts the invitation or password link the flow left with ([[accept]]), for the link's account, whoever is
     * signed in in this browser, and signs in to it as accepting it with a password does
     * ([[LoginController.acceptInvitation]]): in the invitation's contest, a new session that keeps nothing of this
@@ -351,10 +394,10 @@ class OAuthController @Inject() (
           case NonFatal(e) =>
             log.error(s"wiki_account_verify_failed accountId=${account.getId} error=${e.getClass.getName}")
         }
-        signedInByLink(account, link)
+        ProviderProof.ofSignIn(signedInByLink(account, link), account)
     }
 
-  /** A redirect back to the sign-in page, or to the own profile for a link, with the message, so
+  /** A redirect back to the sign-in page, or to the own profile for a link or a confirmation, with the message, so
     * that the callback's code does not stay in the address bar; logs why (ids and our own codes
     * only; a provider's error text never): `accountId`, the account of the link that was not accepted.
     */
@@ -375,7 +418,7 @@ class OAuthController @Inject() (
         s" detail=${Secured.logValue(e.getMessage)} cause=${Option(e.getCause).fold("none")(_.getClass.getName)}"))
     val session = request.session -- FlowKeys
     (flowData.get(Mode), flowData.get(LinkUser).flatMap(_.toLongOption)) match {
-      case (Some(LinkMode), Some(userId)) =>
+      case (Some(LinkMode | ConfirmMode), Some(userId)) =>
         Redirect(routes.UserController.editUser(userId)).withSession(session).flashing(FlashError -> messageKey)
       case _ =>
         Redirect(routes.LoginController.login(Secured.safeLocalPath(flowData.get(ReturnTo))))
@@ -387,6 +430,13 @@ class OAuthController @Inject() (
 
 object OAuthController {
 
+  /** Why the user may not link an identity to their account now, if they may not (B1): the message's key and the log's
+    * reason.
+    */
+  def linkRefusal(user: User): Option[(String, String)] =
+    if (!user.mayTakeAccessRole) Some("oauth.link.unverified" -> "link_account_unverified")
+    else None
+
   /** The session's login name: one that names this account alone ([[User.byUserName]], as
     * [[Secured.sessionUser]] reads it), its email first, else its wiki account; None if neither
     * does (a wiki account two accounts have).
@@ -394,6 +444,10 @@ object OAuthController {
   def loginName(user: User)(implicit session: DBSession): Option[String] =
     (Option(user.emailLo).filter(_.nonEmpty).toSeq ++ user.wikiAccount.map(_.trim).filter(_.nonEmpty))
       .find(name => User.byUserName(Secured.normalizeUserName(name)).exists(_.id == user.id))
+
+  /** The log's reason of an unlinking refused because the form didn't say that it was the last way in. */
+  private val LastWayIn = "last_way_in"
+  private val RootsLastWayIn = "last_way_in_of_root"
 
   val Provider = "oauth.provider"
   val StateKey = "oauth.state"
@@ -410,7 +464,7 @@ object OAuthController {
   val FlowKeys: Seq[String] =
     Seq(Provider, StateKey, Verifier, NonceKey, StartedAt, Mode, LinkUser, ReturnTo, AcceptedLink)
 
-  /** The own profile's nonce for its Link buttons (M3), set by each rendering of the profile. */
+  /** The own profile's nonce for its Link and "Confirm with ..." buttons (M3), set by each rendering of the profile. */
   val LinkNonceKey = "oauth.link.nonce"
 
   /** The link whose page was opened last in this browser, by its value's hash, and that page's nonce for its Google
@@ -425,15 +479,18 @@ object OAuthController {
 
   val LoginMode = "login"
   val LinkMode = "link"
+  val ConfirmMode = "confirm"
   val AcceptMode = "accept"
 
-  private val Modes = Set(LoginMode, LinkMode, AcceptMode)
+  private val Modes = Set(LoginMode, LinkMode, ConfirmMode, AcceptMode)
 
   /** The flash keys the sign-in and profile pages show the outcome of a sign-in or link with. */
   val FlashSuccess = "oauth-success"
   val FlashError = "oauth-error"
 
-  /** The messages those flashes may hold; the pages show no other. */
+  /** The messages those flashes may hold; the pages show no other ([[ProviderProof.Confirmed]] is shown where the
+    * profile asked for it).
+    */
   val MessageKeys: Set[String] = Set(
     "oauth.failed", "oauth.cancelled", "oauth.busy", "oauth.no.account", "oauth.ambiguous", "oauth.unverified",
     "oauth.linked.other", "oauth.linked", "oauth.linked.wiki.set", "oauth.linked.wiki.taken", "oauth.unlinked",
@@ -441,6 +498,7 @@ object OAuthController {
     "oauth.wiki.other.identity", "oauth.wiki.ask.organizer", "oauth.linked.wiki.other",
     "oauth.choose.expired", "oauth.choose.password.wrong", "oauth.choose.mail.sent", "oauth.choose.mail.not.sent",
     "oauth.choose.proof.needed", "oauth.choose.link.invalid", "oauth.unlinked.before", "oauth.choose.ask.organizer",
-    "oauth.choose.too.many", "oauth.accept.link.invalid", "oauth.accept.page.old"
+    "oauth.choose.too.many", "oauth.accept.link.invalid", "oauth.accept.page.old",
+    "oauth.confirm.other", "oauth.unlink.last", "oauth.unlink.last.root"
   )
 }

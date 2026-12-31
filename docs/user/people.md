@@ -21,10 +21,13 @@ Badges after a member's wiki account or email:
   person. Anyone could have typed it.
 - **unverified** after an email: the person hasn't accepted an invitation yet.
 - **password expired**: the person's password was set before version 26.11 and has stopped
-  working. They need a link to set a new one.
+  working. They need an invitation or a link to set a new one.
 
 The envelope button next to these badges sends the invitation again, with a link to set a
-password.
+password, or to sign in with Google or Wikimedia where the tool offers them.
+
+**Passwords in this contest** opens the page where an admin [switches passwords
+off](signing-in.md#a-contest-passwords) for the contest, or on again.
 
 A member whose role makes their own photos [conflicts of interest](conflicts.md#o-conflicts), but
 who has no wiki account, shows **no wiki account, can't be checked for conflicts of interest**:
@@ -54,8 +57,9 @@ contest](accounts.md#a-roles)).
   mailed link) joins your contest with the role at once. Nothing is changed in the account itself.
 - An email whose account has no password joins at once too, with the role. If it signs in with
   Google or Wikimedia, it needs nothing more (with the box ticked it gets the contest's greeting);
-  otherwise an invitation lets its owner set a password, and the page counts them as joined
-  "without a password yet", not as invited.
+  otherwise an invitation gives its owner a way to sign in, and the page counts them as joined
+  "without a way to sign in yet", not as invited. The same goes for an account whose password is
+  [switched off](signing-in.md#a-contest-passwords).
 - An account that hasn't proved its email, for example one made unverified by a shared link,
   gets an invitation instead, and the role applies when they accept it. If you leave the box
   unticked, the invitation waits in the invitations list as **Not sent**, for you to send or
@@ -73,8 +77,8 @@ The page then tells you:
 
 - how many accounts were created;
 - how many people joined, and how many were members already;
-- of those who joined, how many have no password yet (the role is theirs already; the invitation
-  only lets them set a password);
+- of those who joined, how many are without a way to sign in yet (the role is theirs already; the
+  invitation only gives them a way to sign in);
 - how many invitations were not emailed because the box was unticked;
 - any invitations that could not be sent.
 
@@ -152,8 +156,8 @@ To add an account you found, pick its **Role** and press **Add to this contest**
 if you had typed its email in the add row (see [Adding a person](#a-add-person)):
 
 - an account whose owner proved its email joins at once;
-- an account with an email but no password joins at once, and needs an invitation to set its
-  password, unless it signs in with Google or Wikimedia (a sign-in this site offers): then it needs
+- an account with an email but no password joins at once, and needs an invitation to get a way to
+  sign in, unless it signs in with Google or Wikimedia (a sign-in this site offers): then it needs
   none, and nothing is made for it. If you may not send it that invitation (only root may), the
   page says so, and its owner's email tells them to ask for root's link;
 - an account with neither an email nor a password joins at once. No invitation can reach it: the
@@ -165,7 +169,7 @@ if you had typed its email in the add row (see [Adding a person](#a-add-person))
 **Send an invitation email**, next to the button, is unticked by default. Ticked, the mail goes
 from the tool's own address, not yours. If you leave it unticked, an invitation that gives the
 role waits in the invitations list as **Not sent**, for you to send or share. For an account that
-only needs a password, none is made: send it with the envelope button, or create a link to share,
+only needs a way to sign in, none is made: send it with the envelope button, or create a link to share,
 from the users page.
 
 Whether you can [share a link](invitations.md#a-share-link) or [set a
@@ -265,7 +269,7 @@ root.
 
 The users page then says:
 
-- how many people joined, and of those, how many have no password yet;
+- how many people joined, and of those, how many are without a way to sign in yet;
 - how many were invited, as their email isn't verified yet, with what to do about it;
 - how many were given the Admin role;
 - how many were skipped, and why.

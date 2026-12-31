@@ -5,7 +5,7 @@ import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.RoleAllowlistMigration
 import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{User, UserContestJdbc}
+import db.scalikejdbc.{PasswordUse, User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -39,11 +39,12 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
 
   private def mailer = mock[SMTPOrWikiMail]
 
-  private def userService(implicit app: Application) = new UserService(mailer, app.configuration, tx = PoolTxRunner)
+  private def userService(implicit app: Application) =
+    new UserService(mailer, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner)
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
 
   private def messages = MessagesImpl(Lang("en"), Helpers.stubMessagesApi())
 
@@ -495,14 +496,14 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
         val newEmail = Unique.email("new")
         val ac = adminContest(unusablePassword = true)
         val (admin, cid) = (ac.admin, ac.contest.getId)
-        val failing = new UserService(mailer, app.configuration, tx = PoolTxRunner) {
+        val failing = new UserService(mailer, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
           override def createNewUser(user: User, formUser: User, sendInvitation: Boolean)(
               implicit messages: Messages,
               linkHost: LinkHost) =
             throw new IllegalArgumentException("something else")
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         implicit val mat: Materializer = app.materializer
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")

@@ -1,6 +1,7 @@
 package controllers
 package contest.series
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
@@ -271,7 +272,7 @@ class SeriesAdminAuthorizationSpec extends ScopedAppDbSpec {
         TestData.addMembership(f.saT.getId, f.cNow.getId, "jury")
         val c = new UserController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[UserService], app.injector.instanceOf[BlockingExecutionContext],
-          tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner)
         (c.canEditAccount(session, f.juror) must beTrue) and
           (c.canEditAccount(session, f.candidate) must beTrue) and
           (c.canEditAccount(session, elsewhere) must beFalse) and
@@ -295,14 +296,17 @@ class SeriesAdminAuthorizationSpec extends ScopedAppDbSpec {
         def invite(u: User) = TestData.createLink(u.getId, AccountTokenJdbc.Invitation, u.email, f.cNow.id,
           Some(User.JURY_ROLE), f.sa.id)._2
         val (t1, t2, t3) = (invite(first), invite(second), invite(third))
-        val accepted = AccountTokenService.acceptPasswordLink(t1, PasswordHasher.default.hash("secret-1"))
+        val accepted =
+          AccountTokenService.acceptPasswordLink(t1, PasswordHasher.default.hash("secret-1"), passwords = PasswordUse.On)
         // the series retired: the grant gives nothing, so the inviter may no longer give the role (mayGrant)
         ContestSeries.retireSeries(f.s, f.root.getId, None) must beRight
-        val noRole = AccountTokenService.acceptPasswordLink(t2, PasswordHasher.default.hash("secret-2"))
+        val noRole =
+          AccountTokenService.acceptPasswordLink(t2, PasswordHasher.default.hash("secret-2"), passwords = PasswordUse.On)
         // revoked: the links it made in the series' contests stop working (the security review of #140, L2)
         SeriesAdmins.revoke(f.root, SeriesAdminJdbc.findBySeries(f.s).find(_.userId == f.sa.getId).get.id,
           chain = false) must beRight
-        val dead = AccountTokenService.acceptPasswordLink(t3, PasswordHasher.default.hash("secret-3"))
+        val dead =
+          AccountTokenService.acceptPasswordLink(t3, PasswordHasher.default.hash("secret-3"), passwords = PasswordUse.On)
         (accepted must beRight) and (noRole must beRight) and (dead must beLeft) and
           (UserContestJdbc.find(first.getId, f.cNow.getId).map(_.role) must beSome(User.JURY_ROLE)) and
           (UserContestJdbc.find(second.getId, f.cNow.getId) must beNone) and
@@ -382,7 +386,7 @@ class SeriesAdminAuthorizationSpec extends ScopedAppDbSpec {
         ContestSeries.unretireSeries(f.s, f.root.getId, None) must beRight
         val c = new UserController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[UserService], app.injector.instanceOf[BlockingExecutionContext],
-          tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner)
         writes and (UserController.seriesRoleWriteAllowed(f.admin, inLast, User.JURY_ROLE) must beFalse) and
           (c.canEditAccount(Secured.inCurrentContest(User.findById(f.admin.getId).get, Some(f.cNow.getId.toString)),
             f.sa) must beFalse)

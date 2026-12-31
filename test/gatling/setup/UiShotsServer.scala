@@ -1,7 +1,17 @@
 package gatling.setup
 
 import controllers.SessionLifetime
-import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Rates, Round, RoundImageJdbc, User, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{
+  AccountTokenJdbc,
+  ContestJuryJdbc,
+  ImageJdbc,
+  Rates,
+  Round,
+  RoundImageJdbc,
+  User,
+  UserIdentity,
+  UserIdentityJdbc
+}
 import org.intracer.wmua.CriteriaRate
 import org.intracer.wmua.cmd.FilterReason
 import play.api.libs.json.Json
@@ -10,7 +20,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.diagnostics.ContestHealth
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler, RoundSourceSnapshot}
-import services.{ImageService, PasswordHasher, RoundService}
+import services.{AccountTokenService, ImageService, PasswordHasher, RoundService}
 import testkit.TestData
 
 import java.io.File
@@ -80,6 +90,8 @@ object UiShotsServer {
     // the browser tests' colour set filter (FixtureStyleFilter), in this server's app only: set before the fixture
     // object builds its app, which the next line starts; the load tests never set it
     sys.props(FixtureStyleFilter.Property) = "on"
+    // Google sign-in on 127.0.0.1 (GatlingTestFixture.providerConfig), for passwords.spec.js
+    sys.props("ui.provider") = "on"
     val f = GatlingTestFixture
     implicit val session: DBSession = AutoSession
 
@@ -467,6 +479,39 @@ object UiShotsServer {
         s"""{"id": $id, "name": ${q(s"Closed Round Juror $n")}, "login": ${q(email)}, "password": ${q(password)}, """ +
           s""""roundId": ${round.getId}}"""
       }
+    }
+    // contests whose passwords passwords.spec.js switches off and on again (A-46): one per engine, with an admin and
+    // a juror who have only a password, a juror who has one and a linked Google account, an organizer nobody has signed
+    // in as, and somebody invited by a mailed link. Not in the guides' screenshot mode; in this run's container only
+    val passwordContests: Seq[String] = if (f.docsPhotos.nonEmpty) Nil
+    else (1 to 3).map { n =>
+      val name = s"UI passwords $n"
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
+      def account(who: String, role: Option[String], password: Boolean = true): (Long, String) = {
+        val email = s"passwords-${who.toLowerCase.replace(' ', '-')}-$n@ui-shots.test"
+        val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          TestData.createAccountIn(User(s"$who $n", email, None, role.toSet,
+            Option.when(password)(PasswordHasher.default.hash(s"passwords-$n-pass")), role.map(_ => contest),
+            emailVerifiedAt = Option.when(password)(ZonedDateTime.now)))
+            .getId)
+        val login = s"""{"id": $id, "name": ${q(s"$who $n")}, "login": ${q(email)}, """ +
+          s""""password": ${q(s"passwords-$n-pass")}}"""
+        id -> login
+      }
+      val (_, admin) = account("Admin Olha", Some(User.ADMIN_ROLE))
+      val (_, juror) = account("Juror Taras", Some(User.JURY_ROLE))
+      val (linkedId, linked) = account("Juror Marta", Some(User.JURY_ROLE))
+      if (UserIdentityJdbc.findByUser(linkedId).isEmpty)
+        UserIdentityJdbc.create(UserIdentity("google", s"passwords-$n", linkedId,
+          Some(s"marta-$n@gmail.ui-shots.test"), Some(s"Marta $n")))
+      val (_, newcomer) = account("Organizer Ivan", Some("organizer"), password = false)
+      val (invitedId, _) = account("Juror Lesia", None, password = false)
+      val invited = User.findById(invitedId).getOrElse(sys.error(s"no account $invitedId"))
+      val (_, token) = AccountTokenService.create(invitedId, AccountTokenJdbc.Invitation, invited.emailLo,
+        contestId = Some(contest), role = Some(User.JURY_ROLE))
+      s"""{"contestId": $contest, "admin": $admin, "juror": $juror, "linked": $linked, "newcomer": $newcomer, """ +
+        s""""invitation": ${q(s"/invitation/$token")}}"""
     }
     // a running round of one juror per file with one juror, who has unrated files (organizer.spec.js,
     // the maintainer's note of 2026-11-19): no "Reassign files…" for them, and the reassign page opened
@@ -962,6 +1007,7 @@ object UiShotsServer {
          |  "docsCriteria": ${docsCriteria.fold("null") { case (r, p) => s"""{"roundId": $r, "pageId": $p}""" }},
          |  "docs": ${docs.getOrElse("null")},
          |  "closedRoundJurors": [${closedRoundJurors.mkString(", ")}],
+         |  "passwordContests": [${passwordContests.mkString(", ")}],
          |  "aloneRound": ${aloneRound.fold("null") { case (r, j) => s"""{"roundId": $r, "jurorId": $j}""" }},
          |  "conflictsRoundId": ${conflictsRound.getOrElse(0L)},
          |  "marksContest": ${marksContest.fold("null") { case (c, files) =>

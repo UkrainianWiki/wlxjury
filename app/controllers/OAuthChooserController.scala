@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User, UserContestJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, PasswordUse, TxRunner, User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import play.api.Logger
 import play.api.i18n.I18nSupport
@@ -35,6 +35,7 @@ class OAuthChooserController @Inject() (
     cc: ControllerComponents,
     val themeCookies: ThemeCookies,
     userService: UserService,
+    passwords: PasswordUse,
     val tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
@@ -71,11 +72,12 @@ class OAuthChooserController @Inject() (
       (for {
         c <- choice(request.session, flow)
         id <- c.options.collectFirst { case (o, id) if o == form.getOrElse("option", "") => id }
-        // the account, its login name of its own, whether it may be chosen directly and its usable
-        // password hash, in one read
+        // the account, its login name of its own, whether it may be chosen directly, and the hash a password
+        // proves it with, if it may, in one read
         (user, name, direct, hash) <- tx.read { implicit s =>
           User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u))
-            .map(u => (u, OAuthController.loginName(u), IdentityLinker.choosableDirectly(u), User.usableHash(u)))
+            .map(u =>
+              (u, OAuthController.loginName(u), IdentityLinker.choosableDirectly(u), passwordProof(u)))
         }
       } yield (c, user, name, direct, hash)).fold(refused("oauth.choose.expired")) {
         case (c, user, name, direct, hash) =>
@@ -84,8 +86,8 @@ class OAuthChooserController @Inject() (
             // F1: an account without a login name of its own can't be signed in to: nothing is linked
             case _ if !signable =>
               back.flashing(OAuthController.FlashError -> "oauth.choose.ask.organizer")
-            case "direct" if direct                => linkAndSignIn(c, user, name, proven = false)
-            case "password" if passwordProof(user) =>
+            case "direct" if direct          => linkAndSignIn(c, user, name, proven = false)
+            case "password" if hash.nonEmpty =>
               if (Failures.count(flow) >= MaxPasswordFailures)
                 back.flashing(OAuthController.FlashError -> "oauth.choose.too.many")
               else
@@ -155,11 +157,12 @@ class OAuthChooserController @Inject() (
   private def linkPage(result: Result): Result =
     result.withHeaders(CACHE_CONTROL -> "no-store", "Referrer-Policy" -> "no-referrer")
 
-  /** Whether the chooser offers a password proof for the account: a usable password, and nobody
-    * but its email's owner can hold it (F4: a pre-claimer's password with an unverified email is
-    * no proof).
+  /** The hash the chooser checks a password proof of the account against, None where it offers none: a usable
+    * password it may use ([[User.usableHash]]), and nobody but its email's owner can hold it (F4: a
+    * pre-claimer's password with an unverified email is no proof).
     */
-  private def passwordProof(user: User): Boolean = user.hasUsablePassword && user.mayTakeAccessRole
+  private def passwordProof(user: User)(implicit session: DBSession): Option[String] =
+    if (user.mayTakeAccessRole && user.hasUsablePassword) User.usableHash(user, passwords) else None
 
   /** The session's login name (`name`, read by the caller) first (F1: a refusal links nothing), then
     * the link and sign-in. `proven`: the account's password, or its mailed link, was given.
@@ -174,7 +177,7 @@ class OAuthChooserController @Inject() (
             if (linked.isRoot)
               log.warn(s"oauth_signin provider=wikimedia accountId=${linked.getId} root=true via=chooser")
             else log.info(s"oauth_signin provider=wikimedia accountId=${linked.getId} via=chooser")
-            signedIn(linked, _ => name, c.returnTo, keep = true)
+            ProviderProof.ofSignIn(signedIn(linked, _ => name, c.returnTo, keep = true), linked)
         }
       }
     catch {
@@ -203,7 +206,7 @@ class OAuthChooserController @Inject() (
         ContestJuryJdbc.findById(m.contestId).map(c => c.fullName -> m.role)
       }
     Entry(option, user.wikiAccount.getOrElse(""), Option(user.emailLo).filter(_.nonEmpty).map(maskEmail),
-      contests, direct, signable && !direct && passwordProof(user),
+      contests, direct, signable && !direct && passwordProof(user).nonEmpty,
       signable && !direct && user.emailVerified && user.emailLo.nonEmpty)
   }
 }

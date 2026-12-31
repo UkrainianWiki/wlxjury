@@ -35,7 +35,8 @@ object SessionLifetime {
     * contest), keeping what is not the sign-in's (the CSRF token, the token form's nonce).
     */
   val SignInKeys: Seq[String] =
-    Seq(Secured.UserName, Secured.AccountId, Secured.AuthVersion, Secured.CurrentContestId, IssuedAt, LastSeen, Keep)
+    Seq(Secured.UserName, Secured.AccountId, Secured.AuthVersion, Secured.CurrentContestId, IssuedAt, LastSeen, Keep,
+      ProviderProof.SessionKey)
 
   /** @param absolute   the longest a session lasts from sign-in
     * @param idle       the longest a session lasts without a request

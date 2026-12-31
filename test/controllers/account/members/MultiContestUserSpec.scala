@@ -2,7 +2,7 @@ package controllers
 package account.members
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{Round, RoundUser, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{PasswordUse, Round, RoundUser, User, UserContest, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
@@ -33,11 +33,11 @@ class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
     User.findAllBy(sqls"LOWER(${User.u.email}) REGEXP ${s"\\Q${email.takeWhile(_ != '@').toLowerCase}\\E([^0-9]|$$)"}")
 
   private def userService(mail: SMTPOrWikiMail)(implicit app: Application) =
-    new UserService(mail, app.configuration, tx = PoolTxRunner)
+    new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner)
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mailer),
-      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
 
   private def messages(implicit app: Application) =
     MessagesImpl(Lang("en"), Helpers.stubMessagesApi(Map("en" -> Map("password.existing" -> "EXISTING"))))
@@ -166,7 +166,7 @@ class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
 
         status(save(admin, first, form(erin, first, "jury", Some("new-password")): _*)) === SEE_OTHER
 
-        User.login(erin.email, "new-password").flatMap(_.id) === erin.id
+        User.login(erin.email, "new-password", PasswordUse.On).flatMap(_.id) === erin.id
         UserContestJdbc.findByUser(erin.getId) ===
           Seq(UserContest(erin.getId, second, "organizer"), UserContest(erin.getId, first, "jury"))
       }

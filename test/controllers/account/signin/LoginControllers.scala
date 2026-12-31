@@ -1,6 +1,7 @@
 package controllers
 package account.signin
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import modules.SignInExecutionContext
 import org.specs2.mock.Mockito
@@ -16,13 +17,15 @@ import testkit.AppDbSpecBase
 trait LoginControllers { this: AppDbSpecBase with Mockito =>
 
   protected def userService(implicit app: Application) =
-    new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)
+    new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner)
   protected def signIn(implicit app: Application) = app.injector.instanceOf[SignInExecutionContext]
 
   protected def login(implicit app: Application) =
-    new LoginController(userService, Helpers.stubControllerComponents(), signIn, tx = PoolTxRunner)
+    new LoginController(userService, Helpers.stubControllerComponents(), signIn, passwords = PasswordUse.On,
+      tx = PoolTxRunner)
 
   /** With the app's messages, for the pages' text. */
   protected def appLogin(implicit app: Application) =
-    new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn, tx = PoolTxRunner)
+    new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn, passwords = PasswordUse.On,
+      tx = PoolTxRunner)
 }

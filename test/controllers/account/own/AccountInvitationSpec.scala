@@ -2,7 +2,16 @@ package controllers
 package account.own
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{AccountTokenJdbc, LockWaits, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{
+  AccountTokenJdbc,
+  LockWaits,
+  PasswordUse,
+  User,
+  UserContest,
+  UserContestJdbc,
+  UserIdentity,
+  UserIdentityJdbc
+}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
@@ -62,7 +71,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
     val config = app.configuration ++ Configuration("oauth.google.clientId" -> "google-client",
       "oauth.google.clientSecret" -> "google-secret", "oauth.google.hosts" -> hosts)
     val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-      userServiceWith(mail, config), app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+      userServiceWith(mail, config), app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On,
+      tx = PoolTxRunner)
     call(controller.saveUser(),
       FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody("contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true",
@@ -143,7 +153,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         tokenRows(newEmail, admin.email) === List((AccountTokenService.hash(token), AccountTokenJdbc.Invitation, None))
         sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
           .map(_.long(1)).single() === Some(0L)
-        User.login(newEmail, "") must beNone
+        User.login(newEmail, "", PasswordUse.On) must beNone
       }
     }
 
@@ -195,13 +205,13 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         session(accepted).get(Secured.AuthVersion) === Some(user.authVersion.toString)
         session(accepted).get(Secured.AccountId) === user.id.map(_.toString)
         user.emailVerified must beTrue
-        User.login(newEmail, "new-password").flatMap(_.id) === user.id
+        User.login(newEmail, "new-password", PasswordUse.On).flatMap(_.id) === user.id
 
         val again = accept(token, "taken-over")
         status(again) === NOT_FOUND
         contentAsString(again) must contain("The link is invalid, has expired or has been used already.")
         status(invitationPage(token)) === NOT_FOUND
-        User.login(newEmail, "taken-over") must beNone
+        User.login(newEmail, "taken-over", PasswordUse.On) must beNone
       }
     }
 
@@ -274,7 +284,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         status(added) === SEE_OTHER
         flash(added).get("users-added") must beSome(contain("Invited (role given once they accept): 1."))
         roles(claimed.getId) must beEmpty
-        User.login(victimEmail, "claimer-password").map(Secured.inCurrentContest(_, None).contestId) ===
+        User.login(victimEmail, "claimer-password", PasswordUse.On).map(Secured.inCurrentContest(_, None).contestId) ===
           Some(None)
         tokenRows(victimEmail, admin.email).map(r => (r._2, r._3)) === List((AccountTokenJdbc.Invitation, Some("jury")))
         mail.recipients === Seq(victimEmail)
@@ -288,8 +298,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
 
         status(accept(mail.lastToken, "owner-password")) === SEE_OTHER
         roles(claimed.getId) === Seq(UserContest(claimed.getId, contestId, "jury"))
-        User.login(victimEmail, "claimer-password") must beNone
-        User.login(victimEmail, "owner-password") must beSome
+        User.login(victimEmail, "claimer-password", PasswordUse.On) must beNone
+        User.login(victimEmail, "owner-password", PasswordUse.On) must beSome
         // the claimer's session (version 0) and API token end
         Secured.sessionUser(victimEmail, Some(contestId.toString), None, None) must beNone
         Secured.sessionUser(victimEmail, Some(contestId.toString), Some("1"), None).map(_.contestRole) === Some(
@@ -381,8 +391,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         // counted as joined, not invited: the role is given already, the invitation only sets a password
         val text = flash(passwordless).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
-        text must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
-          "the invitation only lets them set a password.")
+        text must contain("Of those who joined, without a way to sign in yet: 1. The role is theirs already; " +
+          "the invitation only gives them a way to sign in.")
         text must not(contain("Invited (role given once they accept)"))
       }
     }
@@ -417,7 +427,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         mail.sent.head._4 must contain("none needed: sign in with your Google or Wikimedia account, as you do now")
         val text = flash(r).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
-        text must not(contain("without a password yet"))
+        text must not(contain("without a way to sign in yet"))
         text must not(contain("Invitations"))
 
         mail.sent.clear()
@@ -434,7 +444,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
           Seq((AccountTokenJdbc.Invitation, None))
         mail.sent.map(_._2.email).toSeq === Seq(unlinkedEmail)
         mail.sent.head._4 must contain("/invitation/")
-        flash(gone).get("users-added") must beSome(contain("Of those who joined, without a password yet: 1."))
+        flash(gone).get("users-added") must beSome(contain("Of those who joined, without a way to sign in yet: 1."))
       }
     }
 
@@ -461,7 +471,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         AccountTokenJdbc.findByUser(off.getId).map(t => (t.purpose, t.role)) === Seq((AccountTokenJdbc.Invitation, None))
         mail.recipients === Seq(offEmail)
         mail.sent.head._4 must contain("/invitation/")
-        flash(r).get("users-added") must beSome(contain("Of those who joined, without a password yet: 1."))
+        flash(r).get("users-added") must beSome(contain("Of those who joined, without a way to sign in yet: 1."))
 
         // Google offered on another host only
         mail.sent.clear()
@@ -558,7 +568,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
             flash(result).get("users-added") must beNone
             roles(member.getId) === Seq(UserContest(member.getId, contestId, to))
             AccountTokenJdbc.findByUser(member.getId) must beEmpty
-            User.login(member.email, "their-password").flatMap(_.id) === member.id
+            User.login(member.email, "their-password", PasswordUse.On).flatMap(_.id) === member.id
             User.findById(member.getId).map(u => (u.emailVerified, u.authVersion)) === Some((false, member.authVersion))
         }
         mail.sent must beEmpty
@@ -808,7 +818,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         status(reinvite(retired.getId)) === SEE_OTHER
         mail.recipients === Seq(retiredEmail)
         status(accept(mail.lastToken, "new-password")) === SEE_OTHER
-        User.login(retiredEmail, "new-password").flatMap(_.id) === retired.id
+        User.login(retiredEmail, "new-password", PasswordUse.On).flatMap(_.id) === retired.id
 
         // added to another contest: an invitation, not the "use your password" greeting
         status(add(mail, admin10, contestId, elsewhereEmail)) === SEE_OTHER
@@ -816,7 +826,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         AccountTokenJdbc.findByUser(elsewhere.getId).map(t => (t.purpose, t.contestId)) ===
           Seq((AccountTokenJdbc.Invitation, Some(contestId)))
         status(accept(mail.lastToken, "elsewhere-password")) === SEE_OTHER
-        User.login(elsewhereEmail, "elsewhere-password").flatMap(_.id) === elsewhere.id
+        User.login(elsewhereEmail, "elsewhere-password", PasswordUse.On).flatMap(_.id) === elsewhere.id
       }
     }
 
@@ -863,14 +873,14 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         mail.recipients === Seq(jurorEmail)
         val token = mail.lastToken
         lines.filter(l => l.contains("@") || l.contains(token)) must beEmpty
-        User.login(jurorEmail, "old-password") must beSome
+        User.login(jurorEmail, "old-password", PasswordUse.On) must beSome
 
         status(invitationPage(token)) === OK
         status(accept(token, "new-password")) === SEE_OTHER
-        User.login(jurorEmail, "old-password") must beNone
-        User.login(jurorEmail, "new-password") must beSome
+        User.login(jurorEmail, "old-password", PasswordUse.On) must beNone
+        User.login(jurorEmail, "new-password", PasswordUse.On) must beSome
         status(accept(token, "again-password")) === NOT_FOUND
-        User.login(jurorEmail, "again-password") must beNone
+        User.login(jurorEmail, "again-password", PasswordUse.On) must beNone
         roles(juror.getId) === Seq(UserContest(juror.getId, contestId, "jury"))
       }
     }
@@ -893,7 +903,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(token)}"
           .update.apply() === 1
         status(accept(token, "new-password")) === NOT_FOUND
-        User.login(jurorEmail, "old-password") must beSome
+        User.login(jurorEmail, "old-password", PasswordUse.On) must beSome
       }
     }
 
@@ -946,17 +956,18 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport with Seria
         implicit val mat: Materializer = app.materializer
         val ac = adminContest()
         val (contestId, admin) = (ac.contest.getId, ac.admin)
-        val failing = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
-          override protected def mailInBackground(send: => Unit): Unit = send
-          override def addToContest(creator: User, formUser: User, contestOpt: Option[ContestJury],
-              sendInvitation: Boolean)(
-              implicit messages: Messages, linkHost: LinkHost): UserService.Added =
-            if (formUser.email == brokenEmail)
-              throw new SQLException(s"Duplicate entry '$brokenEmail' for key 'email'")
-            else super.addToContest(creator, formUser, contestOpt, sendInvitation)
-        }
+        val failing =
+          new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
+            override protected def mailInBackground(send: => Unit): Unit = send
+            override def addToContest(creator: User, formUser: User, contestOpt: Option[ContestJury],
+                sendInvitation: Boolean)(
+                implicit messages: Messages, linkHost: LinkHost): UserService.Added =
+              if (formUser.email == brokenEmail)
+                throw new SQLException(s"Duplicate entry '$brokenEmail' for key 'email'")
+              else super.addToContest(creator, formUser, contestOpt, sendInvitation)
+          }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val (result, entries) = accountLogWithThrowables(LogCapture.everyThread) {
           val r = call(controller.importUsers(Some(contestId)),
             FakeRequest(POST, s"/admin/importusers?contestId=$contestId").signedInAs(admin, Some(contestId))

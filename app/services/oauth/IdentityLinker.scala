@@ -1,6 +1,6 @@
 package services.oauth
 
-import db.scalikejdbc.{PoolTxRunner, User, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{PasswordUse, PoolTxRunner, User, UserIdentity, UserIdentityJdbc}
 import org.intracer.wmua.LoginText
 import play.api.Logger
 import scalikejdbc._
@@ -190,17 +190,19 @@ object IdentityLinker {
       if (sameWikiAccount(locked, profile)) unheldOrOwn(locked, profile) else Left(LinkError.NoAccount)
     }
 
-  /** Those of the accounts without an email or a usable password that a Wikimedia sign-in by their wiki account
-    * signs in to, as [[resolve]] decides: by a linked Wikimedia identity of that name, or, for an account nobody has
-    * ever held ([[User.unclaimed]]), by the name alone. Not one that has, or had, other identities only, one linked
-    * to a Wikimedia account of another name, nor one whose wiki account is verified though no identity is left. In one
-    * query at most. What the users page and the edit page tell of the account. A wiki name that more than one account
-    * has isn't covered: a first sign-in by it offers the choice of an account ([[LinkError.Choose]]) or is refused, and
-    * a linked identity's sign-in is refused as [[LinkError.Ambiguous]], as the name is no login of one account
-    * ([[controllers.OAuthController.loginName]]).
+  /** Those of the accounts without an email or a password they may use ([[PasswordUse.usable]]) that a Wikimedia
+    * sign-in by their wiki account signs in to, as [[resolve]] decides: by a linked Wikimedia identity of that name,
+    * or, for an account nobody has ever held ([[User.unclaimed]]), by the name alone. Not one that has, or had, other
+    * identities only, one linked to a Wikimedia account of another name, nor one whose wiki account is verified though
+    * no identity is left. In two queries at most. What the users page and the edit page tell of the account. A wiki
+    * name that more than one account has isn't covered: a first sign-in by it offers the choice of an account
+    * ([[LinkError.Choose]]) or is refused, and a linked identity's sign-in is refused as [[LinkError.Ambiguous]], as
+    * the name is no login of one account ([[controllers.OAuthController.loginName]]).
     */
-  def signInWithWikimedia(accounts: Seq[User])(implicit session: DBSession): Set[Long] = {
-    val asked = accounts.filter(u => u.emailLo.isEmpty && !u.hasUsablePassword && u.wikiAccount.exists(_.trim.nonEmpty))
+  def signInWithWikimedia(accounts: Seq[User], passwords: PasswordUse)(implicit session: DBSession): Set[Long] = {
+    val wikiOnly = accounts.filter(u => u.emailLo.isEmpty && u.wikiAccount.exists(_.trim.nonEmpty))
+    val usable = passwords.usableAmong(wikiOnly)
+    val asked = wikiOnly.filterNot(u => usable.contains(u.getId))
     val identities = UserIdentityJdbc.findAnyOf(asked.map(_.getId))
     asked.filter { u =>
       identities.getOrElse(u.getId, Nil) match {
@@ -208,6 +210,27 @@ object IdentityLinker {
         case ids => ids.exists { case (identity, unlinked) => !unlinked && sameWikiAccount(u, profileOf(identity)) }
       }
     }.map(_.getId).toSet
+  }
+
+  /** The wiki account of the account `u` if nobody has ever held it, else NULL: [[User.unclaimed]] in SQL, for a list or
+    * a count of many accounts ([[services.SignInWays]]). Whether a first Wikimedia sign-in by the name is then linked
+    * to it: [[soleByName]].
+    */
+  val unclaimedWikiAccount: SQLSyntax =
+    sqls"""IF(u.password IS NULL AND COALESCE(u.email, '') = '' AND u.wiki_account_verified_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM user_identity held WHERE held.user_id = u.id), u.wiki_account, NULL)"""
+
+  /** Those of the accounts, each with its wiki account, whose name no other live account has, as [[wikiAccountUsers]]
+    * reads one name; in one query. A first sign-in by a name that several have offers a choice, or is refused.
+    */
+  def soleByName(accounts: Seq[(Long, String)])(implicit session: DBSession): Set[Long] = {
+    val named = accounts.flatMap { case (id, account) => normalized(account).map(id -> _) }
+    if (named.isEmpty) Set.empty
+    else {
+      val holders = accountsNamed(named.map(_._2).distinct).flatMap(u => u.wikiAccount.flatMap(normalized))
+        .groupBy(identity).view.mapValues(_.size).toMap
+      named.collect { case (id, name) if holders.get(name).contains(1) => id }.toSet
+    }
   }
 
   /** Whether the chooser may link the account without a proof: the same rule as a by-name first
@@ -362,15 +385,17 @@ object IdentityLinker {
     * only narrows the rows down.
     */
   def wikiAccountUsers(username: String)(implicit session: DBSession): Seq[User] =
-    User.normalizeWikiAccount(username).toOption.flatten.fold(Seq.empty[User]) { name =>
-      val u = User.u
-      User
-        .findAllBy(
-          sqls"REPLACE(TRIM(${u.wikiAccount}), '_', ' ') IN (${name}, ${"User:" + name})"
-            .and(User.isNotDeleted)
-        )
-        .filter(_.wikiAccount.flatMap(User.normalizeWikiAccount(_).toOption.flatten).contains(name))
-    }
+    normalized(username).fold(Seq.empty[User])(name =>
+      accountsNamed(Seq(name)).filter(_.wikiAccount.flatMap(normalized).contains(name)))
+
+  private def normalized(name: String): Option[String] = User.normalizeWikiAccount(name).toOption.flatten
+
+  /** The rows [[wikiAccountUsers]] narrows down to for these normalized names: a name must still be compared. */
+  private def accountsNamed(names: Seq[String])(implicit session: DBSession): Seq[User] = {
+    val u = User.u
+    User.findAllBy(
+      sqls"REPLACE(TRIM(${u.wikiAccount}), '_', ' ') IN (${names ++ names.map("User:" + _)})".and(User.isNotDeleted))
+  }
 
   /** The identity as a sign-in last had it. */
   private def profileOf(identity: UserIdentity): ExternalProfile =

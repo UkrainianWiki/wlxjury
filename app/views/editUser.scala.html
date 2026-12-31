@@ -8,6 +8,8 @@
         mayShareLink: Boolean = false,
         signsInWithWikimedia: Option[String] = None,
         maySetPassword: Boolean = false,
+        passwordOff: Boolean,
+        confirm: Option[controllers.ConfirmIdentity] = None,
         notice: Option[String] = None,
         changes: Seq[services.AccountChangeLog.Row] = Nil,
         returnTo: Option[String] = None,
@@ -283,10 +285,39 @@
                         </fieldset>
                     }
 
-                    @* one's own password: a new one, and the current one for it or for a new email (N2).
+                    @* one's own password: a new one, and the current one for it or for a new email (N2); without a
+                       password to use (`confirm`), "Confirm with ..." instead, and the new one once confirmed.
                        Another account's: "Set password" where a link to share would be allowed
-                       (maySetPassword, UserController.setPasswordRefusal); blank changes nothing *@
+                       (maySetPassword, UserController.setPasswordRefusal); blank changes nothing. Said instead, and
+                       root's reset left out, where the account may use none (passwordOff) *@
                     @if(ownProfile) {
+                        @for(c <- confirm) {
+                            <div class="mb-3" id="confirm-identity">
+                            @if(passwordOff && editUserForm("password").errors.isEmpty) {
+                                <p class="form-text" id="passwords-off">@Messages("password.own.switched.off")</p>
+                            }
+                            @if(c.confirmed) {
+                                @if(flash.get(controllers.OAuthController.FlashSuccess).contains(controllers.ProviderProof.Confirmed)) {
+                                    <div class="alert alert-success" role="status">@Messages(if (passwordOff) "profile.confirmed.email" else controllers.ProviderProof.Confirmed)</div>
+                                }
+                            } else {
+                                @defining(editUserForm("currentPassword").errors.headOption) { needed =>
+                                @for(error <- needed) {<div class="alert alert-danger" role="alert" id="currentPassword_error">@Messages(error.message, error.args: _*)</div>}
+                                @if(c.providers.nonEmpty) {
+                                    <p class="mb-2" id="confirm-explain">@Messages(if (passwordOff) "profile.confirm.explain.email" else "profile.confirm.explain")</p>
+                                    @for(provider <- c.providers) {
+                                        <a id="confirm-@provider" class="btn btn-outline-secondary btn-sm" href="@routes.OAuthController.confirm(provider, Some(c.nonce))" aria-describedby="confirm-explain">@Messages(s"oauth.confirm.$provider")</a>
+                                    }
+                                } else if(c.linkFirst.nonEmpty) {
+                                    <p class="form-text">@Messages(c.linkFirst.get)</p>
+                                } else if(needed.isEmpty) {
+                                    <p class="form-text">@Messages("profile.confirm.needed")</p>
+                                }
+                                }
+                            }
+                            </div>
+                        }
+                        @if(confirm.isEmpty) {
                         <div class="mb-3">
                             <label for="currentPassword" class="form-label">@Messages("current.password")</label>
                             @defining(editUserForm("currentPassword").errors) { currentErrors =>
@@ -295,6 +326,8 @@
                             @for(error <- currentErrors.headOption) {<div class="invalid-feedback" id="currentPassword_error">@Messages(error.message, error.args: _*)</div>}
                             }
                         </div>
+                        }
+                        @if(confirm.forall(_.confirmed) && !passwordOff) {
                         <div class="mb-3">
                             <label for="password" class="form-label">@Messages("new.password")</label>
                             @defining(editUserForm("password").errors) { passwordErrors =>
@@ -302,6 +335,10 @@
                             @for(error <- passwordErrors.headOption) {<div class="invalid-feedback" id="password_error">@Messages(error.message, error.args: _*)</div>}
                             }
                         </div>
+                        } else {
+                            @* a password sent by hand, or by a form from before *@
+                            @for(error <- editUserForm("password").errors.headOption) {<div class="alert alert-danger" role="alert" id="password_error">@Messages(error.message, error.args: _*)</div>}
+                        }
                     } else {
                         @if(maySetPassword && !editUserForm("id").value.contains("0")) {
                         <div class="mb-3" id="set-password">
@@ -312,6 +349,9 @@
                             @for(error <- passwordErrors.headOption) {<div class="invalid-feedback" id="password_error">@Messages(error.message, error.args: _*)</div>}
                             }
                         </div>
+                        }
+                        @if(passwordOff) {
+                            <p class="form-text" id="passwords-off">@Messages(if (editedAccount.exists(_.isRoot)) "password.switched.off.root" else "password.switched.off")</p>
                         }
                         @if(user.hasRole(User.ROOT_ROLE) && !editUserForm("id").value.contains("0")) {
                             @flash.get("password-reset").map { msg =>
@@ -324,7 +364,7 @@
 
                             @* the reset and end-sessions forms are after this one (forms do not nest): the form
                                attribute submits them *@
-                            <p><button type="submit" form="reset-password" class="btn btn-outline-secondary">@Messages("reset.password")</button>
+                            <p>@if(!passwordOff) {<button type="submit" form="reset-password" class="btn btn-outline-secondary">@Messages("reset.password")</button>}
                                <button type="submit" form="end-sessions" class="btn btn-outline-danger">@Messages("sessions.end")</button></p>
                         }
                     }

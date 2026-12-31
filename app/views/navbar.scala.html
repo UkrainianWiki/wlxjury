@@ -387,8 +387,8 @@
    page has no list *@
 @staffBar(round: Round) = @{ views.NavbarFacts.staffBarMayShow(user, asUserId, list.isDefined, round) && facts.othersVotesVisible }
 
-@* The pages the viewer may open (the Pages menu): contests and all users (root; all users outside
-   a contest), the contest's files, its users and rounds (admins), and the statistics (those who
+@* The pages the viewer may open (the Pages menu): contests, all users and passwords (root; the last two
+   outside a contest), the contest's files, its users and rounds (admins), and the statistics (those who
    may see a round's): (url, message key, icon, element id). None for a juror.
    The statistics are on every page of the contest (the maintainer, 2026-11-14: they no longer
    wait for a page with rounds, which kept the bar short): the round of the page (its list's, or
@@ -403,7 +403,8 @@
       val rootItems =
         if (!root) Nil
         else Seq((routes.ContestController.list().url, "contests", "bi-trophy", "menu-contests")) ++
-          (if (contestId.isEmpty) Seq((routes.UserController.allUsers().url, "users", "bi-people", "menu-all-users")) else Nil)
+          (if (contestId.isEmpty) Seq((routes.UserController.allUsers().url, "users", "bi-people", "menu-all-users"),
+            (routes.SignInSwitchController.installation().url, "installation.sign.in.menu", "bi-key", "menu-passwords")) else Nil)
       val files = contestId.filter(c => user.canViewContestFiles(c))
         .map(c => (routes.GalleryController.contestFiles(c).url, "contest.files", "bi-images", "menu-contest-files")).toSeq
       val admin =

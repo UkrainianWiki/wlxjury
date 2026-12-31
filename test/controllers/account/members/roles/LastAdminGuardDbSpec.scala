@@ -2,7 +2,7 @@ package controllers
 package account.members.roles
 
 import LastAdminGuardFixture.{admin, dropped, invitation, role}
-import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User, UserContestJdbc}
 import scalikejdbc.DBSession
 import services.AccountTokenService
 import testkit.Fixtures.verifiedRoot
@@ -36,7 +36,7 @@ class LastAdminGuardDbSpec extends ScopedDbSpec with AccountTestSupport {
       invitation(b, "jury", b, c.getId)
       val (set, log) = accountLog(LogCapture.ids(contests = c.id, accounts = b.id))(
         AccountTokenService.setPasswordByAdmin(verifiedRoot(), b.getId, c.id,
-          hash("a new secret 1"), wikimediaSignIn = false)
+          hash("a new secret 1"), wikimediaSignIn = false, passwords = PasswordUse.On)
       )
       (set must beRight) and (role(b, c.getId) === Some(User.ADMIN_ROLE)) and (dropped(log, b, c.getId) must beTrue)
     }

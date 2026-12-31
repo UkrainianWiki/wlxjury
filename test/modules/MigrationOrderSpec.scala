@@ -52,7 +52,7 @@ class MigrationOrderSpec extends Specification with SerialGroup {
   /** The DB users bound eagerly or started at construction, which must come after the migrations. */
   private val dbUsers =
     Seq(classOf[JobSchedulerProvider], classOf[JobScheduler], classOf[LegacyPasswordRetirementTask],
-      classOf[RoundCountsTask])
+      classOf[RoundCountsTask], classOf[PasswordUseStartupReport])
 
   /** The mappers' tables, ImageJdbc's "images" read by ImageDbNew (ImageJdbc names its columns itself). */
   private val mapperTables = Seq("category", "category_members", "comment", "contest_jury", "criteria_rate", "images",
@@ -120,10 +120,10 @@ class MigrationOrderSpec extends Specification with SerialGroup {
 
     "have each of them depend on the migrations by its constructor" in {
       // the structural guarantee, independent of the order Guice happened to take
-      foreach(Seq(classOf[JobSchedulerProvider], classOf[LegacyPasswordRetirementTask], classOf[RoundCountsTask])) {
-        c =>
-          val deps = InjectionPoint.forConstructorOf(c).getDependencies.asScala.map(_.getKey)
-          deps must contain(Key.get(classOf[DatabaseMigrations]))
+      foreach(Seq(classOf[JobSchedulerProvider], classOf[LegacyPasswordRetirementTask], classOf[RoundCountsTask],
+        classOf[PasswordUseStartupReport])) { c =>
+        val deps = InjectionPoint.forConstructorOf(c).getDependencies.asScala.map(_.getKey)
+        deps must contain(Key.get(classOf[DatabaseMigrations]))
       }
     }
   }

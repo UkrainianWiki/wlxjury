@@ -1169,4 +1169,65 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V133's rollback SQL after reopen (the script's last comment): the switches' entries deleted, V115's kinds back,
+    * the column dropped, the history row deleted.
+    */
+  private val v133Rollback = Seq(
+    "DELETE FROM contest_change WHERE kind = 'passwords'",
+    "ALTER TABLE contest_change DROP CONSTRAINT IF EXISTS contest_change_kind_chk, " +
+      "ADD CONSTRAINT contest_change_kind_chk CHECK (kind IN ('created', 'identity', 'series_assigned', " +
+      "'series_unassigned', 'series_changed', 'split_out', 'split_in', 'split_undone', 'retired', 'unretired', " +
+      "'round_juror_stopped', 'round_juror_reopened', 'round_juror_closed', 'round_created', 'round_changed', " +
+      "'round_filters_reapplied', 'round_track_changed'))",
+    "ALTER TABLE contest_jury DROP COLUMN IF EXISTS passwords_on",
+    "DELETE FROM flyway_schema_history WHERE version = '133'"
+  )
+
+  "V133's password switch of a contest" should {
+    "leave every contest on, keep the log's kinds and take the new one, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "133").last
+      val previous = startAt(before, "fw_v133")
+      // every kind the release before wrote (V115's)
+      val kinds = Seq("created", "identity", "series_assigned", "series_unassigned", "series_changed", "split_out",
+        "split_in", "split_undone", "retired", "unretired", "round_juror_stopped", "round_juror_reopened",
+        "round_juror_closed", "round_created", "round_changed", "round_filters_reapplied", "round_track_changed")
+      def log(kind: String) = Try(Using.resource(connect("fw_v133"))(c =>
+        run(c, Seq(s"INSERT INTO contest_change (contest_id, actor_id, kind) VALUES (1, 1, '$kind')"))))
+      def logged = Using.resource(connect("fw_v133"))(c =>
+        rows(c, "SELECT kind FROM contest_change ORDER BY id")(_.getString(1)))
+      def switches = Using.resource(connect("fw_v133"))(c =>
+        rows(c, "SELECT id, passwords_on FROM contest_jury ORDER BY id")(rs => (rs.getLong(1), rs.getInt(2))))
+      Using.resource(connect("fw_v133"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLM', 2026, 'Ukraine'), " +
+              "(2, 'WLE', 2026, 'Ukraine')")))
+      val written = kinds.filter(log(_).isSuccess)
+      val tooEarly = log("passwords")
+      flyway("fw_v133", production.copy(target = Some("133"))).migrate().success must beTrue
+      val once = schema("fw_v133")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      // the forward step on the walk too, as production takes it (walkTo)
+      val walked = tablesOnly(walkTo("133"))
+      val existing = switches
+      Using.resource(connect("fw_v133"))(c => run(c, Seq("UPDATE contest_jury SET passwords_on = 0 WHERE id = 2")))
+      val taken = log("passwords").isSuccess
+      (written === kinds) and (tooEarly must beFailedTry) and
+        (walked === tablesOnly(once)) and (history("fw_v133").map(_.split(" \\| ")(1)) === upTo("133")) and
+        (existing === List((1L, 1), (2L, 1))) and (taken must beTrue) and (log("password") must beFailedTry) and
+        (logged === (kinds :+ "passwords").toList) and
+        {
+          Using.resource(connect("fw_v133"))(c => run(c, statements("V133__Contest_passwords_switch.sql")))
+          (tablesOnly(schema("fw_v133")) === tablesOnly(once)) and (switches === List((1L, 1), (2L, 0))) and
+            (logged === (kinds :+ "passwords").toList)
+        } and {
+          Using.resource(connect("fw_v133"))(c => run(c, v133Rollback))
+          (history("fw_v133").map(_.split(" \\| ")(1)) === upTo(before)) and (logged === kinds.toList) and
+            (tablesOnly(schema("fw_v133")) === tablesOnly(previous)) and
+            (flyway("fw_v133", production.copy(target = Some("133"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v133")) === tablesOnly(once))
+        }
+    }
+  }
+
 }

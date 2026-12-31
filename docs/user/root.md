@@ -75,6 +75,8 @@ Root is the tool's own administrator account, not a role in a contest. Only root
   adding a juror) ended without cleaning up. Release makes it active again if it was before. The
   [round's header](rounds.md#a-round-menu) has the same **Release**.
   **Repair every round's file list** lists such rounds too.
+- See the state of passwords in the whole installation, on **Passwords** in the pages menu: see
+  [Passwords in the whole installation](#a-installation-passwords).
 - Work in any contest without being a member of it.
 
 The first root account is made when the tool is first set up; that is in the [deployment
@@ -142,6 +144,22 @@ links, so you can bookmark a filtered list or share it with another root.
 With every menu on **All** the page also lists the accounts in no contest. Root accounts are
 listed only under **All**, unless they are also a member of a contest with a role there: root is
 not a role of a contest.
+
+<a id="a-installation-passwords"></a>
+## Passwords in the whole installation
+
+**Passwords**, in the pages menu outside a contest, shows whether passwords are switched on for the
+installation. This page only shows it: operators change the setting `wlxjury.auth.passwords` in the server's
+configuration, with a restart (see the [deployment guide](../deployment.md#passwords)). Switched off,
+nobody can use a password, root included, whatever the contests' own switches say.
+
+It shows how many accounts have no way to sign in without a password. Counted are root accounts, series
+admins and the active members of any contest, retired ones too. An account that is none of these isn't counted.
+Below it are the contests, each with its own switch, the number of its active members left without a way to sign in, and
+a link to its page (see [Switching passwords off for a contest](signing-in.md#a-contest-passwords)).
+
+Before the operators switch passwords off, link Google or Wikimedia on your own profile, and get the
+number close to zero.
 
 <a id="a-normalize-authors"></a>
 ## Normalizing stored authors

@@ -3,7 +3,7 @@ package account.members
 
 import db.UsersPasswordNullableMigration
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{PasswordUse, User, UserContest, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -186,13 +186,13 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport w
         val (admin, contestId) = (ac.admin, ac.contest.getId)
         val flaggedEmail = Unique.email("flagged")
         val mail = new RecordingMail
-        val failingFlag = new UserService(mail, app.configuration, tx = PoolTxRunner) {
+        val failingFlag = new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override protected def recordMailSent(changeId: Long, sent: Boolean): Unit =
             throw new SQLException(s"flag of $flaggedEmail", new IOException("connection reset"))
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failingFlag,
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val (result, entries) = accountLogWithThrowables(LogCapture.everyThread) {
           val r = call(controller.saveUser(),
             FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))

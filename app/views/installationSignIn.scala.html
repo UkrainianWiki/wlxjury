@@ -1,0 +1,49 @@
+@(
+        user: db.scalikejdbc.User,
+        installationOn: Boolean,
+        accounts: Int,
+        contests: Seq[controllers.SignInSwitchController.ContestState],
+        providerOffered: Boolean
+)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@* Root's page of the installation's password switch (docs/plans/2026-12-30-password-switches-plan.md;
+   SignInSwitchController.installation): its state and where it is set, how many accounts have no way to sign in without
+   a password and what the number counts, and each contest with its state, its number and a link to its own page.
+   Read only: no form, no script *@
+@mainAdmin("installation.sign.in.title", user, user.getId) {
+    <h1 class="h3">@Messages("installation.sign.in.title") @snippets.helpLink("installation-passwords")</h1>
+    <p id="installation-state"><strong>@Messages(if (installationOn) "installation.sign.in.state.on" else "installation.sign.in.state.off")</strong></p>
+    <p id="installation-setting">@Messages("installation.sign.in.setting", db.scalikejdbc.PasswordUse.Key)</p>
+
+    <p class="mb-1" id="installation-left-out"><strong>@Messages("installation.sign.in.left.out", accounts)</strong></p>
+    @if(!providerOffered) {
+        <p class="mb-1" id="installation-no-provider">@Messages("installation.sign.in.no.provider")</p>
+    }
+    <p class="form-text mb-1" id="installation-counted">@Messages("installation.sign.in.counted")</p>
+    @if(providerOffered) {
+        <p class="form-text" id="installation-may">@Messages("installation.sign.in.may")</p>
+    }
+
+    @if(contests.nonEmpty) {
+        <h2 class="h4 mt-4" id="installation-contests-heading">@Messages("contests")</h2>
+        <div class="table-responsive">
+        <table class="table table-striped table-sm" id="installation-contests" aria-labelledby="installation-contests-heading">
+            <thead>
+                <tr>
+                    <th scope="col">@Messages("contest")</th>
+                    <th scope="col">@Messages("installation.sign.in.passwords")</th>
+                    <th scope="col">@Messages("installation.sign.in.members")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for(c <- contests) {
+                    <tr data-contest="@c.contest.getId">
+                        <th scope="row" class="fw-normal"><a href="@routes.SignInSwitchController.contest(c.contest.getId)">@c.contest.fullName</a>@if(c.contest.retired) { <span class="badge text-bg-secondary">@Messages("contest.retired")</span>}</th>
+                        <td>@Messages(if (c.on) "installation.sign.in.on" else "installation.sign.in.off")</td>
+                        <td>@c.leftOut</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+}

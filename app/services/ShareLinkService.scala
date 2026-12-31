@@ -5,6 +5,7 @@ import db.scalikejdbc.{AccountChangeJdbc, SeriesAdminJdbc}
 import db.scalikejdbc.{
   AccountToken,
   AccountTokenJdbc,
+  PasswordUse,
   PoolTxRunner,
   User,
   UserContest,
@@ -55,7 +56,7 @@ object ShareLinkService {
   /** Not a member or pending invitee of the contest, or deleted (404). */
   case object NotInContest extends Refusal("not_in_contest", forbidden = false)
 
-  /** An invitation for an account whose email is verified and has a usable password (400). */
+  /** An invitation for an account whose email is verified and has a password it may use (400). */
   case object NotNeeded extends Refusal("invitation_not_needed", forbidden = false)
 
   /** Without an email and a wiki account that names it alone: nobody could sign in (400). */
@@ -63,6 +64,11 @@ object ShareLinkService {
 
   /** Without an email while Wikimedia sign-in is offered: it signs in with Wikimedia (400). */
   case object SignsInWithWikimedia extends Refusal("signs_in_with_wikimedia", forbidden = false)
+
+  /** A password link, or a password set, for an account that may use none ([[db.scalikejdbc.PasswordUse]]): an
+    * invitation is accepted with Google or Wikimedia instead (400).
+    */
+  case object PasswordsOff extends Refusal("share_link_passwords_off", forbidden = false)
   case object NotAdmin extends Refusal("share_link_not_admin", forbidden = true)
   case object OwnAccount extends Refusal("share_link_own_account", forbidden = true)
   case object TargetRoot extends Refusal("share_link_target_root", forbidden = true)
@@ -145,13 +151,18 @@ object ShareLinkService {
 
   /** The checks that are not about who asks: an invitation only for an account that needs one
     * (as a mailed one), no password for an account without an email where Wikimedia sign-in is
-    * offered, and a name to sign in with.
+    * offered, a name to sign in with, and a password link only for an account that may use one
+    * (`mayUsePassword`, [[PasswordUse.allowed]]). A password that signs nobody in (`usablePassword`,
+    * [[PasswordUse.usable]]: switched off, or a legacy one after its grace period) is no way in, so its account needs
+    * an invitation.
     */
-  private def needRefusal(account: User, purpose: String, wikimediaSignIn: Boolean)(implicit
-      session: DBSession): Option[Refusal] =
-    if (purpose == AccountTokenJdbc.Invitation && account.emailVerified && account.hasUsablePassword) Some(NotNeeded)
+  private def needRefusal(account: User, purpose: String, wikimediaSignIn: Boolean, mayUsePassword: => Boolean,
+      usablePassword: => Boolean)(implicit session: DBSession): Option[Refusal] =
+    if (purpose == AccountTokenJdbc.Invitation && account.emailVerified && usablePassword)
+      Some(NotNeeded)
     else if (account.emailLo.isEmpty && wikimediaSignIn) Some(SignsInWithWikimedia)
     else if (loginName(account).isEmpty) Some(NoLogin)
+    else if (purpose == AccountTokenJdbc.PasswordReset && !mayUsePassword) Some(PasswordsOff)
     else None
 
   /** Why `actor` may not hand `account` a set-password link, in any contest, a new admin's
@@ -178,16 +189,16 @@ object ShareLinkService {
     }
 
   /** [[refusal]], then the checks that are not about who asks. */
-  def mayCreate(actor: User, account: User, purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean)(implicit
-      session: DBSession
-  ): Option[Refusal] =
-    refusal(actor, account, purpose, contestId).orElse(needRefusal(account, purpose, wikimediaSignIn))
+  def mayCreate(actor: User, account: User, purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean,
+      passwords: PasswordUse)(implicit session: DBSession): Option[Refusal] =
+    refusal(actor, account, purpose, contestId).orElse(needRefusal(account, purpose, wikimediaSignIn,
+      passwords.allowed(account.getId), passwords.usable(account)))
 
   /** The accounts `actor` may create a link of `purpose` for in the contest ([[mayCreate]]), in a
     * few queries for the whole list (the users page's icons; the POST checks again).
     */
-  def mayCreateFor(actor: User, accounts: Seq[User], purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean)(
-      implicit session: DBSession): Set[Long] =
+  def mayCreateFor(actor: User, accounts: Seq[User], purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean,
+      passwords: PasswordUse)(implicit session: DBSession): Set[Long] =
     if (accounts.isEmpty) Set.empty
     else {
       val ids = accounts.map(_.getId)
@@ -196,11 +207,15 @@ object ShareLinkService {
       val workedIn = User.contestsWorkedInBy(ids)
       lazy val adminOf = adminContests(actor)
       lazy val everLinked = UserIdentityJdbc.everLinkedOf(ids)
+      lazy val mayUsePassword = passwords.allowedAmong(ids)
+      lazy val usablePassword = passwords.usableAmong(accounts)
       accounts.filter { account =>
         val ties = Ties(memberships.getOrElse(account.getId, Nil), invitations.getOrElse(account.getId, Nil),
           workedIn.getOrElse(account.getId, Nil))
         refusalOf(actor, adminOf, account, ties, purpose, contestId, everLinked.contains(account.getId))
-          .orElse(needRefusal(account, purpose, wikimediaSignIn)).isEmpty
+          .orElse(needRefusal(account, purpose, wikimediaSignIn, mayUsePassword.contains(account.getId),
+            usablePassword.contains(account.getId)))
+          .isEmpty
       }.map(_.getId).toSet
     }
 
@@ -229,15 +244,15 @@ object ShareLinkService {
     * ([[mayCreate]]); root's link for their own account only while it is as `actor`, read with the
     * session, was ([[User.unchangedSince]]). The link, its token and the account, or why not.
     */
-  def create(actor: User, accountId: Long, purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean)
-      : Either[Refusal, (AccountToken, String, User)] = {
+  def create(actor: User, accountId: Long, purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean,
+      passwords: PasswordUse): Either[Refusal, (AccountToken, String, User)] = {
     require(AccountTokenJdbc.SetsPassword.contains(purpose), "a link that sets the password")
     val result = PoolTxRunner.localTx { implicit session =>
       User.lockRow(accountId).toRight(NotInContest).flatMap { account =>
         // one's own account handed over, or its sessions ended, since the session was checked
         val stale = actor.id.contains(accountId) && !account.unchangedSince(actor)
         val refused =
-          if (stale) Some(OwnAccount) else mayCreate(actor, account, purpose, contestId, wikimediaSignIn)
+          if (stale) Some(OwnAccount) else mayCreate(actor, account, purpose, contestId, wikimediaSignIn, passwords)
         refused.toLeft(()).flatMap { _ =>
           val invitation = purpose == AccountTokenJdbc.Invitation
           val pendingRole =

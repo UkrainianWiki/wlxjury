@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{
   AccountChangeJdbc,
@@ -457,7 +458,7 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         joined.added must beLike { case UserService.JoinedContest(_, UserService.Mail.NotAsked) => ok }
         joined.notice === UserService.SearchNotice.Sent
         UserContestJdbc.find(noPassword.getId, contestId) must beSome(UserContest(noPassword.getId, contestId, "jury"))
-        mail.sent.head._4 must contain("The role is yours already. To sign in, set a password with the invitation " +
+        mail.sent.head._4 must contain("The role is yours already. To sign in, open the invitation " +
           "or link the contest's admins send you.")
         mail.sent.head._4 must not(contain("once you accept the invitation"))
         AccountNotices.pending(noPassword.getId, 0L).map(n => (n.role, n.invited)) === Seq(("jury", false))
@@ -472,11 +473,11 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         mail.sent.exists(_._4.contains("/invitation/")) must beFalse
         mail.sent.exists(_._4.contains("You can open the contest the next time you sign in.")) must beTrue
 
-        // through the page: counted as joined, without a password yet
+        // through the page: counted as joined, without a way to sign in yet
         val other = person("Other", Unique.email("other", "example.org"), None, verified = false, password = None)
         val text = flash(add(admin, contestId, other.getId.toString)).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
-        text must contain("Of those who joined, without a password yet: 1.")
+        text must contain("Of those who joined, without a way to sign in yet: 1.")
         text must not(contain("Invited (role given once they accept)"))
       }
     }
@@ -501,10 +502,10 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         UserContestJdbc.find(refused.getId, contestId) must beSome(UserContest(refused.getId, contestId, "jury"))
         AccountTokenJdbc.findByUser(refused.getId) must beEmpty
         mail.recipients === Seq(refused.email)
-        mail.sent.head._4 must contain("you need a password link that only the tool's root administrator can create")
-        mail.sent.head._4 must not(contain("set a password with the invitation"))
+        mail.sent.head._4 must contain("you need a link that only the tool's root administrator can create")
+        mail.sent.head._4 must not(contain("open the invitation"))
 
-        // the page: joined, and the line that says to ask root, not "without a password yet"
+        // the page: joined, and the line that says to ask root, not "without a way to sign in yet"
         val other = person("Other Refused", Unique.email("other.refused", "example.org"), Some(otherId), password = None)
         UserIdentityJdbc.create(UserIdentity("google", s"g-other${Unique.tag()}", other.getId, Some(other.email)))
         UserIdentityJdbc.deleteByUser(other.getId)
@@ -512,7 +513,7 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         val text = flash(add(admin, contestId, other.getId.toString)).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
         text must contain("Accounts no invitation can be sent to")
-        text must not(contain("without a password yet"))
+        text must not(contain("without a way to sign in yet"))
       }
     }
 
@@ -523,16 +524,17 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         val (admin, contestId) = (ac.admin, ac.contest.getId)
         val gone = person("Gone", Unique.email("gone", "example.org"), None, password = None)
         // the join committed, then the account was retired before its invitation (A-4)
-        val retiring = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
-          override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
-              role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
-              fromSource: Option[Long])(
-              implicit messages: Messages, linkHost: LinkHost): UserService.SearchAdded =
-            UserService.SearchAdded(UserService.JoinedContest(User.findById(accountId).get, UserService.Mail.Retired),
-              UserService.SearchNotice.NotNeeded)
-        }
+        val retiring =
+          new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
+            override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
+                role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
+                fromSource: Option[Long])(
+                implicit messages: Messages, linkHost: LinkHost): UserService.SearchAdded =
+              UserService.SearchAdded(UserService.JoinedContest(User.findById(accountId).get, UserService.Mail.Retired),
+                UserService.SearchNotice.NotNeeded)
+          }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], retiring,
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val r = call(controller.addExistingAccount(Some(contestId)),
           FakeRequest(POST, s"/admin/users/add-existing?contestId=$contestId").withSession(
             sessionFor(admin, Some(contestId)): _*)
@@ -540,7 +542,7 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         val text = flash(r).get("users-added").get
         text must contain("Existing accounts added to the contest: 0.")
         text must contain("Not invited, the account having been retired meanwhile: 1.")
-        text must not(contain("without a password yet"))
+        text must not(contain("without a way to sign in yet"))
         UserService.confirmedOutcome(UserService.JoinedContest(gone, UserService.Mail.Retired),
           member = true) === "retired"
       }
@@ -715,7 +717,8 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
         def dismissWith(secure: Boolean) = call(
           new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
             app.injector.instanceOf[BlockingExecutionContext],
-            new ThemeCookies(SessionConfiguration(secure = secure)), tx = PoolTxRunner).dismissNotices(),
+            new ThemeCookies(SessionConfiguration(secure = secure)), passwords = PasswordUse.On,
+            tx = PoolTxRunner).dismissNotices(),
           FakeRequest(POST, "/users/notices/dismiss").withSession(flagged: _*).withCSRFToken)
         for (secure <- Seq(true, false))
           cookies(dismissWith(secure)).get(AccountNotices.CookieName).map(_.secure) must beSome(secure)

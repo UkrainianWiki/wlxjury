@@ -3,7 +3,7 @@ package account.signin
 
 import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{LockWaits, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{LockWaits, PasswordUse, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import modules.SignInExecutionContext
 import org.intracer.wmua.ContestJury
@@ -15,7 +15,7 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import services.oauth._
-import services.{LinkHost, UserService}
+import services.{LinkHost, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.Unique
@@ -37,11 +37,13 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
 
   private def loginPageController(implicit app: Application) =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
+      tx = PoolTxRunner)
 
   private def profileController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
-      app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
+      tx = PoolTxRunner)
 
   /** Another transaction that holds an account's `users` row for update (a chooser's link, say:
     * `IdentityLinker.linkChosen`), from [[hold]] until [[release]].
@@ -793,7 +795,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
         val (_, token) = TestData.createLink(claimed.getId, AccountTokenJdbc.Invitation,
           claimed.email, contest.id, Some("jury"), root.id)
 
-        AccountTokenService.acceptPasswordLink(token, hash("victims-password")).isRight must beTrue
+        AccountTokenService.acceptPasswordLink(token, hash("victims-password"),
+          passwords = PasswordUse.On).isRight must beTrue
 
         UserIdentityJdbc.findByUser(claimed.getId) must beEmpty
         google.profile = googleProfile(subj("g-attacker"), Unique.email("attacker", "gmail.com"))
@@ -840,17 +843,18 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
         // held once the link is mailed and recorded (its token's and its log row's writes, which read the account's row
         // in share mode, come before): the unlink comes after
         val holder = new AccountRowHolder(alice.getId)
-        val users = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
+        val users = new UserService(new RecordingMail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override def sendPasswordLink(root: User, account: User)(implicit messages: Messages,
-              linkHost: LinkHost): Boolean = {
+              linkHost: LinkHost): Either[ShareLinkService.Refusal, Boolean] = {
             val sent = super.sendPasswordLink(root, account)
             holder.hold()
             sent
           }
         }
         val resetting = new UserController(app.injector.instanceOf[ControllerComponents], users,
-          app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
+          tx = PoolTxRunner)
         val (waited, identitiesFree, done) = againstHeldRow(alice.getId, holder)(
           call(resetting.resetPassword(alice.getId),
             FakeRequest(POST, s"/users/${alice.getId}/password").withSession(signedInAs(root).data.toSeq: _*)

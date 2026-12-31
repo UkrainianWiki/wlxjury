@@ -433,14 +433,16 @@ object User extends CRUDMapper[User] {
   /** The user with the login (an email, else a wiki account) and password, if they match
     * ([[PasswordHasher.check]]). A legacy SHA-1 hash, or a bcrypt hash of a lower cost, is
     * replaced by a new bcrypt hash on success, unless the password was changed meanwhile. A
-    * legacy hash never matches after its grace period (P8, [[legacyGraceOver]]).
+    * legacy hash never matches after its grace period (P8, [[legacyGraceOver]]), nor does any
+    * where the account may use no password (`passwords`): refused as a wrong one, checked all the same.
     * Throws [[PasswordHasher.Busy]] if no turn to check comes before `deadline`.
     */
-  def login(username: String, password: String, deadline: Long = PasswordHasher.default.deadline()): Option[User] = {
+  def login(username: String, password: String, passwords: PasswordUse,
+      deadline: Long = PasswordHasher.default.deadline()): Option[User] = {
     // the account and its usable hash in one read, before the check (slow by design: outside the read)
     val (user, hash) = PoolTxRunner.read { implicit s =>
       val user = byUserName(username, underscoresAsSpaces = true)
-      (user, user.flatMap(usableHash(_)))
+      (user, user.flatMap(usableHash(_, passwords)))
     }
     PasswordHasher.default.check(hash, password, deadline) match {
       case PasswordHasher.Accepted(rehash) =>
@@ -451,10 +453,15 @@ object User extends CRUDMapper[User] {
 
   /** The account's stored hash to check a password against (a sign-in, the current password of
     * one's own change): none after the grace period if it is a legacy one (P8), whether or not
-    * the retirement has replaced it yet.
+    * the retirement has replaced it yet ([[User.hasUsablePassword]]); none either where the account
+    * may use no password ([[PasswordUse.allowed]]).
     */
-  def usableHash(user: User)(implicit session: DBSession): Option[String] =
-    user.password.filterNot(h => PasswordHasher.isLegacy(h) && legacyGraceOver())
+  def usableHash(user: User, passwords: PasswordUse)(implicit session: DBSession): Option[String] =
+    signingInHash(user, legacyGraceOver()).filter(_ => user.id.exists(passwords.allowed(_)))
+
+  /** [[usableHash]] without the switches; `graceOver` ([[legacyGraceOver]]) is asked for a legacy hash only. */
+  private[scalikejdbc] def signingInHash(user: User, graceOver: => Boolean): Option[String] =
+    user.password.filter(_ => user.hasUsablePassword).filterNot(h => PasswordHasher.isLegacy(h) && graceOver)
 
   /** Whether legacy hashes no longer sign in ([[LegacyPasswordRetirementJdbc.over]]): read at
     * each legacy sign-in (rare: each one replaces its hash). Never without the grace period's
@@ -1117,21 +1124,37 @@ object User extends CRUDMapper[User] {
 
   /** Stores a hash made by [[PasswordHasher.hash]] (to hash before writing anything else), one's own
     * change: only while the account is as `proven`, read with the session and the current password
-    * checked ([[lockUnchanged]]), in the caller's transaction. A new password ends every session of the account
-    * (auth_version + 1, S3); the new version (None: nothing stored, the account changed hands meanwhile), for the
-    * session that changed it to stay signed in with. API tokens stay (the user's decision: like MediaWiki's
+    * checked ([[lockUnchanged]]), and may use a password (`passwords`, asked under that lock: the switches may have
+    * gone off since the form was checked), in the caller's transaction. A new password ends every session of the account
+    * (auth_version + 1, S3); the new version, for the session that changed it to stay signed in with, or why nothing
+    * was stored. API tokens stay (the user's decision: like MediaWiki's
     * bot passwords). A hash upgrade of the same password ([[replaceHash]]) ends none. In the
     * caller's quiet session ([[TxRunner.quiet]]): the statement binds the hash.
     */
-  def setPasswordHash(proven: User, hash: String)(implicit q: QuietSession): Option[Int] = {
+  def setPasswordHash(proven: User, hash: String, passwords: PasswordUse)(implicit q: QuietSession): HashChange = {
     // the quiet session, for the statements below
     implicit val session: DBSession = q.session
-    lockUnchanged(proven).flatMap { account =>
+    lockUnchanged(proven).fold[HashChange](HashAccountChanged) { account =>
       val id = account.getId
-      sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
-      authVersionOf(id)
+      if (!passwords.allowed(id)) HashNotAllowed
+      else {
+        sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
+        authVersionOf(id).fold[HashChange](HashAccountChanged)(HashStored(_))
+      }
     }
   }
+
+  /** What [[setPasswordHash]] did. */
+  sealed trait HashChange
+
+  /** Stored; the account's new session version. */
+  final case class HashStored(authVersion: Int) extends HashChange
+
+  /** Nothing: the account isn't as the session found it (it may have changed hands). */
+  case object HashAccountChanged extends HashChange
+
+  /** Nothing: the account may use no password. */
+  case object HashNotAllowed extends HashChange
 
   /** Ends every session of the account (auth_version + 1), in the caller's transaction, with the
     * write it belongs to if any: "sign out everywhere", root's "end sessions" (S3). The new

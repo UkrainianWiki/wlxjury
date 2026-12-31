@@ -2,6 +2,7 @@ package controllers
 package account.signin
 
 import ch.qos.logback.classic.Level
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.jsoup.Jsoup
@@ -109,7 +110,8 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
 
   private def profiles(users: UserService, tx: TxRunner = PoolTxRunner)(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], users,
-      app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = tx)
+      app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
+      tx = tx)
 
   /** The own profile's form of `u` with `changes`, sent by the session `u` was read with. */
   private def saveOwn(controller: UserController, u: User, changes: (String, String)*)(implicit
@@ -206,7 +208,8 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
         val own = Session(signedInAs(alice).data ++ sessionOf(first).data)
         (status(first) === SEE_OTHER) and (status(second) === SEE_OTHER) and
           (flash(second).get("account-notice") === Some(notice)) and
-          (User.login(alice.email, "next-password").flatMap(_.id) === alice.id) and (actsAs(own) === alice.id) and
+          (User.login(alice.email, "next-password", PasswordUse.On).flatMap(_.id) === alice.id) and (actsAs(
+            own) === alice.id) and
           (contentAsString(call(profiles(userService(new RecordingMail)).editUser(alice.getId, None),
             FakeRequest(GET, s"/users/edit/${alice.getId}").withSession(own.data.toSeq: _*)
               .withFlash(flash(second).data.toSeq: _*).withCSRFToken)) must contain(notice))
@@ -220,7 +223,8 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
         "password" -> "next-password", "currentPassword" -> "old-password")
 
       (status(result) === SEE_OTHER) and (stored(alice).fullname === "Alice") and
-        (User.login(alice.email, "next-password").flatMap(_.id) === alice.id) and (mail.recipients === Seq(address)) and
+        (User.login(alice.email, "next-password", PasswordUse.On).flatMap(
+          _.id) === alice.id) and (mail.recipients === Seq(address)) and
         (actsAs(Session(signedInAs(alice).data ++ sessionOf(result).data)) === alice.id)
     }
   }
@@ -280,7 +284,7 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
       val tx = new HandedOverFirst(() => DB.localTx(implicit s => handOver(juror)), quietly = false)
       val accepting = new OAuthController(settings, new OAuthProviders(Seq(google, wikimedia)),
         app.injector.instanceOf[BlockingExecutionContext], app.injector.instanceOf[ControllerComponents],
-        ThemeCookies.default, tx = tx)
+        ThemeCookies.default, PasswordUse.On, tx = tx)
       val page = Session(OAuthController.offer(token, "n1").toMap)
       val flow = sessionOf(call(accepting.accept("wikimedia", Some("n1")), get("/oauth/wikimedia/accept", session = page)))
 
@@ -320,7 +324,8 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
       val root = verifiedRoot()
       DB.localTx(implicit s => handOver(root))
       def share(actor: User) =
-        ShareLinkService.create(actor, root.getId, AccountTokenJdbc.PasswordReset, None, wikimediaSignIn = false)
+        ShareLinkService.create(actor, root.getId, AccountTokenJdbc.PasswordReset, None, wikimediaSignIn = false,
+          passwords = PasswordUse.On)
 
       (share(root) must beLeft(ShareLinkService.OwnAccount: ShareLinkService.Refusal)) and
         (AccountTokenJdbc.findByUser(root.getId) must beEmpty) and (share(stored(root)) must beRight)

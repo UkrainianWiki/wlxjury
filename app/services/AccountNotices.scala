@@ -119,8 +119,8 @@ object AccountNotices {
     else if (User.INACTIVE_ROLES.contains(role)) "account.added.notice.no.access"
     else "account.added.notice.member"
 
-  /** The mail's sentence for an account that joined without a usable password: the role is given,
-    * and an invitation (or a shared link) only lets its owner set a password.
+  /** The mail's sentence for an account that joined without a password it may use: the role is given,
+    * and an invitation (or a shared link) only gives its owner a way to sign in, a password or a provider.
     */
   val NeedsPasswordKey = "account.added.notice.password"
 

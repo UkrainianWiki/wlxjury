@@ -21,6 +21,10 @@ in. The email address is their login. The role applies once the invitation is ac
 The page also has **Sign in with Google** and **Sign in with Wikimedia**. The person can accept the
 invitation with either, without choosing a password. Any account of theirs will do, whatever its
 address: it doesn't have to be the address you invited.
+
+If the person may not use a password (see [Switching passwords off for a
+contest](signing-in.md#a-contest-passwords)), the email and the page speak only of Google and Wikimedia,
+and the page has no password form.
 -->
 
 <a id="a-pending"></a>
@@ -97,6 +101,10 @@ password** link in that list.
   - every contest the account belongs to, has worked in or is invited into is a contest the admin
     administers.
 
+A person who may not use a password, because passwords are [switched
+off](signing-in.md#a-contest-passwords) for them, gets no link to reset one: send or share an invitation
+instead.
+
 A person who has no email can get a link only if they have a wiki account no other account has
 (it is their login), and only while Wikimedia sign-in is not set up for the tool. Once it is set
 up, they sign in with Wikimedia instead, the page says so, and a link already shared with them
@@ -107,7 +115,9 @@ stops working. A person with neither an email nor a wiki account of their own ca
 
 - The link is single-use: it works once, for the account it was made for. It expires like a
   mailed one, and the page shows **Expires**.
-- It is shown once, on the page **A link to set the password**, with a **Copy** button.
+- It is shown once, on the page **A link to set the password** (**A link to set a password or sign in**
+  where the link also works with Google or Wikimedia, **A link to sign in** where it works only with
+  them), with a **Copy** button.
   Reloading or resubmitting that page creates a new link and the one you copied stops working. If
   you lose a link, create another.
 - Creating a link cancels the account's earlier unused links of the same kind, mailed ones too,
@@ -158,7 +168,8 @@ used. Pass it on to the person only, and not in a public place.
 ### When a person can't use their Google or Wikimedia account any more
 
 Create a new link for them, if you may (see [Who can create a link](#a-share-link-who)), or ask root
-to mail one (**Reset password**): they accept it with another account or with a password.
+to mail one (**Reset password**): they accept it with another account or with a password. If
+passwords are switched off for them, send or share an invitation instead.
 
 If the account has no email and Wikimedia sign-in is set up, no link can be made for it. Type the
 person's email on their edit page and save first, then create the link. Saving a new email signs the
@@ -175,4 +186,6 @@ text, and shows a preview for each member. Without a greeting the tool sends its
 invitation.
 
 The email never contains a password. Where your text has `{{Password}}`, the email says "the one
-you choose with the link below"; the tool adds the link itself, after your text.
+you choose with the link below"; the tool adds the link itself, after your text. Your greeting is sent as
+you wrote it also where passwords are switched off: don't mention a password in it there. Without a
+greeting of your own, such a person gets the standard invitation, which doesn't.

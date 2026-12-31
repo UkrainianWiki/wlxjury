@@ -1,7 +1,7 @@
 package controllers
 
 import db.scalikejdbc.AccountToken
-import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, TxRunner, User}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, TxRunner, User}
 import modules.SignInExecutionContext
 import org.intracer.wmua.LoginText
 import play.api.Logger
@@ -36,6 +36,7 @@ class LoginController @Inject() (
     signIn: SignInExecutionContext,
     val themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
+    passwords: PasswordUse,
     val tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
@@ -60,11 +61,11 @@ class LoginController @Inject() (
     linkPage(NotFound(views.html.accountLinkInvalid()))
 
   /** The sign-in page, with the Google and Wikimedia buttons this host offers
-    * ([[OAuthSettings.providersFor]]).
+    * ([[OAuthSettings.providersFor]]), and the form unless the installation's passwords are switched off.
     */
   private def loginPage(form: Form[(String, String)], returnTo: Option[String], noAccounts: Boolean = false)(implicit
       request: RequestHeader): Html =
-    views.html.index(form, returnTo, noAccounts, oauthSettings.providersFor(request.host))
+    views.html.index(form, returnTo, noAccounts, oauthSettings.providersFor(request.host), passwords.installation)
 
   def login(returnTo: Option[String] = None): Action[AnyContent] = Action { implicit request =>
     val safeReturnTo = Secured.safeLocalPath(returnTo)
@@ -115,7 +116,7 @@ class LoginController @Inject() (
       { case (login, password) =>
         try {
           User
-            .login(login, password, deadline)
+            .login(login, password, passwords, deadline)
             .map(user => signedIn(user, implicit s => sessionLogin(user, login), returnTo, keepSignedIn))
             .getOrElse(
               noStore(BadRequest(loginPage(bound.withGlobalError("invalid.user.or.password"), returnTo)))
@@ -151,22 +152,25 @@ class LoginController @Inject() (
   }
 
   /** A link [[AccountTokenService.check]] accepted, and what its page shows: the account's wiki login
-    * ([[wikiLogin]]) and the contest's name.
+    * ([[wikiLogin]]), the contest's name and whether the account may use a password ([[PasswordUse.allowed]]).
     */
-  private case class CheckedLink(link: AccountToken, user: User, wiki: Option[String], contest: Option[String])
+  private case class CheckedLink(link: AccountToken, user: User, wiki: Option[String], contest: Option[String],
+      passwords: Boolean)
 
   /** The invitation or password link `token` with what its page shows, in one read, or why it is refused. */
   private def checkedLink(token: String): Either[AccountTokenService.Refusal, CheckedLink] =
     tx.read { implicit s =>
       AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured)
         .map { case (link, user) =>
-          CheckedLink(link, user, wikiLogin(user), link.contestId.flatMap(ContestJuryJdbc.findById(_)).map(_.fullName))
+          CheckedLink(link, user, wikiLogin(user), link.contestId.flatMap(ContestJuryJdbc.findById(_)).map(_.fullName),
+            passwords.allowed(user.getId))
         }
     }
 
   /** The page of the link `token`, accepted by [[checkedLink]]. Where this host offers Google or Wikimedia, its
     * buttons accept the link too: the page puts the link's hash and a nonce of its own in the session, beside what
-    * is there, and the buttons carry the nonce, never the link ([[OAuthController.offer]]).
+    * is there, and the buttons carry the nonce, never the link ([[OAuthController.offer]]). They are all it has
+    * where the account may use no password.
     */
   private def passwordLinkPage(status: Status, form: Form[(String, String, String)], token: String,
       checked: CheckedLink)(implicit request: Request[AnyContent]): Result =
@@ -175,7 +179,7 @@ class LoginController @Inject() (
       val providers = oauthSettings.providersFor(request.host)
         .map(provider => provider -> routes.OAuthController.accept(provider, Some(nonce)).url)
       val page = status(views.html.invitation(form, checked.user.password.isDefined, checked.link.purpose,
-        checked.wiki, checked.contest, providers))
+        checked.passwords, checked.wiki, checked.contest, providers))
       if (providers.isEmpty) page else page.addingToSession(OAuthController.offer(token, nonce): _*)
     })
 
@@ -196,13 +200,15 @@ class LoginController @Inject() (
   /** Sets the password with an invitation or a password link (a POST with the CSRF token):
     * proves the email, ends the account's other sessions and API tokens, gives the roles of
     * its pending invitations ([[AccountTokenService.acceptPasswordLink]]), and signs in. The
-    * hash is computed on `signIn` before anything is written.
+    * hash is computed on `signIn` before anything is written. Where the account may use no password
+    * ([[PasswordUse]]), also since the page was opened, nothing is: the page again, 409, with the ways left.
     */
   def acceptInvitation(): Action[AnyContent] = Action.async { implicit request =>
     val deadline = PasswordHasher.default.deadline()
     val bound = setPasswordForm.bindFromRequest()
+    // the form as it was sent, no link read: whether its account may set a password is decided once there is a turn
     admitted(busy(views.html.invitation(bound.withGlobalError("signin.busy"), hadPassword = false,
-      AccountTokenJdbc.Invitation)))(
+      AccountTokenJdbc.Invitation, passwords = passwords.installation)))(
       acceptInvitationResult(deadline))
   }
 
@@ -210,23 +216,33 @@ class LoginController @Inject() (
     val bound = setPasswordForm.bindFromRequest()
     val token = bound("token").value.getOrElse("")
     // the link checked in one read; the password's hash outside it, its acceptance in a transaction of its own
+    def switchedOff(checked: CheckedLink) = {
+      // "one of the buttons" only where the page has some
+      val reason =
+        if (oauthSettings.providersFor(request.host).isEmpty) "invitation.passwords.off.no.provider"
+        else "invitation.password.switched.off"
+      passwordLinkPage(Conflict, setPasswordForm.withGlobalError(reason), token, checked.copy(passwords = false))
+    }
     checkedLink(token) match {
-      case Left(_)        => linkInvalid
-      case Right(checked) =>
+      case Left(_)                              => linkInvalid
+      case Right(checked) if !checked.passwords => switchedOff(checked)
+      case Right(checked)                       =>
         bound.fold(
           formWithErrors => passwordLinkPage(BadRequest, formWithErrors, token, checked),
           { case (_, password, _) =>
             try {
               val hash = PasswordHasher.default.hash(password, deadline)
-              AccountTokenService.acceptPasswordLink(token, hash, oauthSettings.wikimediaConfigured) match {
-                case Left(_)                    => linkInvalid
-                case Right((accepted, account)) =>
+              AccountTokenService.acceptPasswordLink(token, hash, passwords, oauthSettings.wikimediaConfigured) match {
+                // switched off since the check above
+                case Left(AccountTokenService.PasswordsOff) => switchedOff(checked)
+                case Left(_)                                => linkInvalid
+                case Right((accepted, account))             =>
                   linkPage(signedInByLink(account, accepted))
               }
             } catch {
               case _: PasswordHasher.Busy =>
                 busy(views.html.invitation(bound.withGlobalError("signin.busy"), checked.user.password.isDefined,
-                  checked.link.purpose, checked.wiki))
+                  checked.link.purpose, checked.passwords, checked.wiki))
             }
           }
         )
@@ -259,13 +275,19 @@ class LoginController @Inject() (
   }
 
   /** The setup page of an empty installation (P20): only while no account exists and a setup
-    * token is configured; otherwise there is no such page.
+    * token is configured; otherwise there is no such page. While the installation's passwords are
+    * switched off it is refused: the root it makes could not sign in.
     */
   def setupView(): Action[AnyContent] = Action { implicit request =>
     if (admin.setupToken.isEmpty || User.count() > 0)
       NotFound(views.html.errorPage(None, "error.title", "error.not.found"))
+    else if (!passwords.installation) setupRefused
     else noStore(Ok(views.html.setup(setupForm)))
   }
+
+  /** 409: there is a setup page, once passwords are switched on. */
+  private def setupRefused(implicit request: RequestHeader): Result =
+    noStore(Conflict(views.html.errorPage(None, "error.title", "setup.passwords.off")))
 
   /** Creates the first account, root, with the setup token (compared in constant time) and the
     * email and password given; signs in. Of two concurrent submits, one creates it
@@ -279,9 +301,10 @@ class LoginController @Inject() (
   private[controllers] def setupResult(deadline: Long)(implicit request: Request[AnyContent]): Result = {
     def notFound = NotFound(views.html.errorPage(None, "error.title", "error.not.found"))
     admin.setupToken match {
-      case None                        => notFound
-      case Some(_) if User.count() > 0 => notFound
-      case Some(expected)              =>
+      case None                               => notFound
+      case Some(_) if User.count() > 0        => notFound
+      case Some(_) if !passwords.installation => setupRefused
+      case Some(expected)                     =>
         val bound = setupForm.bindFromRequest()
         bound.fold(
           formWithErrors => noStore(BadRequest(views.html.setup(formWithErrors))),

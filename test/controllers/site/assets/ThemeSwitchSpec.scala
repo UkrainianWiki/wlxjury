@@ -2,7 +2,7 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{User, UserContestJdbc}
+import db.scalikejdbc.{PasswordUse, User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
@@ -324,8 +324,8 @@ class ThemeSwitchSpec extends ScopedAppDbSpec with Mockito {
         implicit val mat: Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner),
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> w.ten.toString)

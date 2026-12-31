@@ -12,7 +12,7 @@ import db.scalikejdbc.{
   UserIdentity,
   UserIdentityJdbc
 }
-import db.scalikejdbc.{SeriesAdminJdbc, SeriesJdbc}
+import db.scalikejdbc.{PasswordUse, SeriesAdminJdbc, SeriesJdbc}
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
 import play.api.Application
@@ -644,8 +644,8 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
         (outcome.joined, outcome.invited, outcome.noPassword, outcome.noticed) === ((5, 0, 1, 4))
         val message = outcome.message
         message must contain("Joined the contest: 5.")
-        message must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
-          "the invitation only lets them set a password.")
+        message must contain("Of those who joined, without a way to sign in yet: 1. The role is theirs already; " +
+          "the invitation only gives them a way to sign in.")
         message must contain("Each person added will see a notice in the tool when they next sign in.")
 
         // the password invitation only where it signs in with nothing else
@@ -719,7 +719,7 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
     */
   private def serviceWith(mail: RecordingMail, before: Long => Unit = _ => (),
       after: UserService.SearchAdded => UserService.SearchAdded = identity)(implicit app: Application): UserService =
-    new UserService(mail, app.configuration, tx = PoolTxRunner) {
+    new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner) {
       override protected def mailInBackground(send: => Unit): Unit = send
       override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
           role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
@@ -763,9 +763,10 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
         case "fresh-invitee"              => invitation(shared = false)
         case "mailed-invitation-accepted" =>
           AccountTokenService.acceptPasswordLink(invitation(shared = false),
-            hash("chosen")).isRight must beTrue
+            hash("chosen"), passwords = PasswordUse.On).isRight must beTrue
         case "shared-link-accepted" =>
-          AccountTokenService.acceptPasswordLink(invitation(shared = true), hash("chosen")).isRight must beTrue
+          AccountTokenService.acceptPasswordLink(invitation(shared = true), hash("chosen"),
+            passwords = PasswordUse.On).isRight must beTrue
         case "google-only" =>
           // signed in with Google once: the invitation accepted by the provider, the identity linked
           invitation(shared = false)

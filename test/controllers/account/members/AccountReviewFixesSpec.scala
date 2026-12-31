@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.SharedTestDb
 import db.scalikejdbc.{
   AccountTokenJdbc,
@@ -298,7 +299,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
 
         status(accept(mail.lastToken, "new-password")) === SEE_OTHER
         roles(invitee.getId) must beEmpty
-        User.login(invitee.email, "new-password") must beSome
+        User.login(invitee.email, "new-password", PasswordUse.On) must beSome
       }
     }
   }

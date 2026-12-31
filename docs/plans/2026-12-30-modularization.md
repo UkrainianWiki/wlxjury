@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
-**State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670); P1 is
-built, its PR to follow (§7).
+**State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
+P1 (#672, #683); P2 is built, in review (#688, §7).
 
 ## 1. Why, and what is decided
 
@@ -269,12 +269,10 @@ belongs in the account change log, so a link accepted with a provider has an ent
 longer means "nobody's account": the rules that took it so now ask `User.unclaimed`, or `User.rootUnproven` for
 root, and P2, which makes such accounts common, has to check every new rule for it.
 
-Left for P2, both on the own profile:
-
-- A holder without a password can neither set a first password nor change the email there: both ask for the
-  current password.
-- Unlinking the last Google or Wikimedia account of an account without a password has no warning, though it is the
-  last way in.
+P2's state: built (`feature/password-switches`, V133), with what P1 left on the own profile: a holder without a usable
+password confirms with a linked Google or Wikimedia account in place of the current password, and unlinking the last way in is
+warned of. "Is being invited to" (§5) means a live invitation that would give a role. Both switches are on: when a
+contest or the installation is switched off is decided from the counts, once a provider is configured and tried.
 
 **Order:** P1 and M0 can start now, in parallel. P1 is useful alone: invitees with another address no longer need a
 password. P1 and P2 come before M6, so that the code that moves is final. When a contest or the installation is

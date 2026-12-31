@@ -1,7 +1,7 @@
 package controllers
 package account.signin
 
-import db.scalikejdbc.{AccountTokenJdbc, User, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User, UserIdentity, UserIdentityJdbc}
 import org.intracer.wmua.ContestJury
 import org.specs2.matcher.MatchResult
 import play.api.mvc.{Result, Session}
@@ -168,7 +168,9 @@ class OAuthAcceptSpec extends ScopedAppDbSpec with FakeOAuth {
     "refuse a link used, revoked or expired meanwhile" in oauthApp { implicit app => implicit oauth =>
       google.profile = googleProfile(subj("g-1"), Unique.email("personal", "gmail.com"))
       val meanwhile = Map[String, String => Any](
-        "used" -> (t => AccountTokenService.acceptPasswordLink(t, hash("their-password")).isRight must beTrue),
+        "used" -> (t =>
+          AccountTokenService.acceptPasswordLink(t, hash("their-password"),
+            passwords = PasswordUse.On).isRight must beTrue),
         "revoked" -> (t =>
           sql"UPDATE account_token SET revoked_at = NOW(3) WHERE token_hash = ${AccountTokenService.hash(t)}"
             .update.apply()),
