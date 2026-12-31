@@ -63,7 +63,8 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 `services.TestRoundServices` without an app). A spec of the scheduler itself
 (`JobSchedulerSpec`) builds its own.
 
-**1.4 A spec extends a base class, not the traits.** The bases are in `test/testkit/`:
+**1.4 A spec extends a base class, not the traits.** The bases are in the package `testkit`, of `services/test/` (the
+database's) and `test/` (those with the Play app, §1.8e):
 
 | Base | It is | For |
 |---|---|---|
@@ -280,7 +281,8 @@ package's specs read goes with them, one that several read stays in `views` besi
 views or check their links, and the controller and security specs that use them name them as
 `views.…`; unlike a `controllers.testkit`, a package `views` hides nothing.
 
-**1.8b A service spec goes in its service's package.** `test/services` is grouped as
+**1.8b A service spec goes in its service's package.** The package `services` of the specs (mostly in
+`services/test/services`, §1.8e) is grouped as
 `services/app/services` is: a spec of `services.X` code is in `services.X`. The specs of the services in
 `services/app/services` itself are grouped by what they test, and a package over about 15 files is split one
 level further, as §1.8's are:
@@ -339,8 +341,26 @@ module can't use a helper of the application's tests.
 A spec that reads the application's compiled classes reads them through `testkit.AppClasses`, for the same
 reason: the classes of `services`, `controllers` and `modules` are in several folders (`testkit.AppClassesSpec` counts the modules).
 
+**1.8e A spec goes in the lowest module that compiles it.** Its package stays the same (§1.7–§1.8c); only the folder
+differs, and `test/…` in these practices means the folder of any module:
+
+| Folder | Its specs and helpers |
+|---|---|
+| `core/test/` | what needs `core` alone, without the shared database: the domain, the texts, the migrations' rules; the gate of the specs in flight and the plain helpers (`Unique`, `LogCapture`) |
+| `services/test/` | what needs the services or the shared test database: the services, the jobs, the imports and the DAOs' specs, since the harness (`SharedTestDb`, `DbSpec`, `TestData`) refuses the live Wikimedia through classes of `services` |
+| `test/` | the rest: specs that start the application, of requests and pages, of `web-auth`, `api` and `graphql`; the guards that read all sources or classes; `deployment`, `plans`, `stress` and `gatling` |
+
+`services`' specs see `core`'s helpers, the root's see both. A helper goes to the lowest module with a spec that uses
+it. **The root runs them all:** `sbt test` and `testOnly` in the root take the specs of `flow`, `core` and `services`
+with their own, in the forks and with the balance of §8.5, and don't run the modules' tasks beside it. One module's
+specs run alone with `sbt core/test`, `sbt "services/testOnly services.jobs.*"`: compiled without the pages and the
+root's specs, in one fork, one spec at a time. `warts`' specs need a classpath of their own: `sbt test` runs them, but a `testOnly` reaches
+them only as `warts/testOnly`. *Why:* the compiler shows that a spec of `core` or `services` needs nothing above it.
+Enforced by the compiler; that such a spec starts no application, by `testkit.ModuleTestsSpec`; that a file isn't in
+two modules, by `security.SourceScan`.
+
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
-look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
+look in the package `testkit` (in `core/test/`, `services/test/` and `test/`, §1.8e): `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
 `request.signedInAs(user, contestId)`, and `request.signedInTo(cast, email)`, in the contest an
 `AuthzCast` signs its member in to), `AccountTestSupport.person` (an account with a role,
 a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
@@ -1598,7 +1618,7 @@ fixtures allow (the plan's §7).
 **3.1 Lock specs wait on `INNODB_TRX`, never on sleeps.** Hold the lock in one transaction, start
 the other on a thread, poll `information_schema.INNODB_TRX` until it shows `LOCK WAIT`, assert
 nothing changed, release, assert the outcome; then check that the spec fails without the lock.
-Every lock spec waits through `LockWaits` (`test/db/scalikejdbc/`), never a copy of its own, and
+Every lock spec waits through `LockWaits` (`services/test/db/scalikejdbc/`), never a copy of its own, and
 reads the view through it (`LockWaits.asRoot`): each read starts 120 ms after the JVM's last one
 ended (the view's cache keeps a read's rows for 100 ms), the first one 25 ms after the wait starts
 at the earliest. Where the example
@@ -1790,7 +1810,7 @@ parameters), and an imported name, `_root_`, `views.html`, a package reached by 
 and a definition under `@SuppressWarnings(Array("warts.NoQualifiedName"))` left alone. The reports are warnings, as
 at `-Dwlxjury.full-names=warn`, through a reporter that keeps one message per point as sbt's does, so that a compiler
 warning there cannot hide one. Each example compiles in a temporary folder it deletes afterwards. No database, no
-Play, a few seconds (`sbt warts/test`; `sbt test` runs it too). It forks, since its compiler reads the test classpath from `java.class.path`.
+Play, a few seconds (`sbt warts/test`; `sbt test` runs it too, `testOnly` in the root doesn't). It forks, since its compiler reads the test classpath from `java.class.path`.
 
 ## 5. Wikimedia, live and high-load tests
 
@@ -2050,7 +2070,7 @@ required check.
 the process's exit code decide. Full logs stay under `target/checks/`.
 
 **8.5 The suite runs in forks.** `Test / testGrouping` (`build.sbt`; the rules in
-`project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs into N groups, each
+`project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs, those of the modules too (§1.8e), into N groups, each
 a forked JVM with its own MariaDB container (§2.2; at its own address on Linux, §2.2a), and runs the N at once. The forks' heap is set
 by the build (`TestForks.ForkHeapMb`, 384m), so a plain `sbt test` is bounded too (without it a fork
 gets the JVM's default, a quarter of the memory available to it); a `-Xmx` in `Test / javaOptions`
@@ -2632,6 +2652,7 @@ accumulate until `target/browser-test/` is deleted.
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
 | 1.8d the sources read through `SourceScan`, from the build's list of modules | `security.SourceScanSpec` | enforced |
+| 1.8e a module's own specs need nothing above it, and start no application | the compiler; `testkit.ModuleTestsSpec` | enforced; that a spec could go lower: review |
 | 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
 | 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds the specs with what the scan can't see) | enforced |
 | 2.7 a spec of the serial group runs alone in its JVM with specs in flight | `testkit.SpecGateSpec` (the gate's rules; probe specs through specs2's runner and the gated framework, at once) | enforced |
