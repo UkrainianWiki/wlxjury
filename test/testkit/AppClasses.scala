@@ -1,7 +1,9 @@
 package testkit
 
+import api.ApiAuth
 import controllers.{Secured, SecuredController}
 import db.scalikejdbc.User
+import graphql.GraphQLSchema
 import services.UserService
 
 import java.nio.charset.StandardCharsets.ISO_8859_1
@@ -19,12 +21,20 @@ object AppClasses {
   def locationOf(c: Class[_]): Option[Path] =
     Option(c.getProtectionDomain.getCodeSource).flatMap(cs => Option(cs.getLocation)).map(url => Paths.get(url.toURI))
 
-  /** Where the application's classes are: `core`'s, `services`', `web-auth`'s and the root project's, not the tests'. */
+  /** Where the application's classes are: `core`'s, `services`', `web-auth`'s, `api`'s, `graphql`'s and the root
+    * project's, not the tests'.
+    */
   lazy val locations: Seq[Path] = Seq[Class[_]](classOf[User], classOf[UserService], Secured.getClass,
-    classOf[SecuredController]).map {
-    c =>
-      locationOf(c).getOrElse(throw new IllegalStateException(s"No code source for ${c.getName}"))
-  }.distinct
+    ApiAuth.getClass, GraphQLSchema.getClass, classOf[SecuredController]).map(required).distinct
+
+  /** Where the web layer's classes above `web-auth` are, which use all of [[WebPackages]] between them: what a module
+    * below is refused is shown on these, so that its scan is not vacuous.
+    */
+  lazy val upperLocations: Seq[Path] =
+    Seq[Class[_]](ApiAuth.getClass, GraphQLSchema.getClass, classOf[SecuredController]).map(required)
+
+  private def required(c: Class[_]): Path =
+    locationOf(c).getOrElse(throw new IllegalStateException(s"No code source for ${c.getName}"))
 
   /** Packages of requests, pages, routes, wiring and the API libraries, as class files name them: what a module below
     * the web layer doesn't use.

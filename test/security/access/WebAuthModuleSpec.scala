@@ -1,7 +1,7 @@
 package security
 package access
 
-import controllers.{Secured, SecuredController}
+import controllers.Secured
 import org.specs2.mutable.Specification
 import testkit.AppClasses
 
@@ -39,9 +39,10 @@ class WebAuthModuleSpec extends Specification {
       naming(Secured.getClass, Seq(Injection)).keySet === Set("modules/RequestTimingFilter.class")
     }
 
-    "be refused them: the root's classes use them (the scan is not vacuous)" in {
-      naming(classOf[SecuredController], refused).values.flatten.toSet must contain(allOf("play/api/routing/",
-        "play/core/", "play/filters/", "play/twirl/", "sttp/tapir/", "sangria/", "com/google/inject/"))
+    "be refused them: the classes above use them (the scan is not vacuous)" in {
+      AppClasses.upperLocations.flatMap(AppClasses.naming(_, refused.mkString("|").r).values.flatten).toSet must contain(
+        allOf("play/api/routing/",
+          "play/core/", "play/filters/", "play/twirl/", "sttp/tapir/", "sangria/", "com/google/inject/"))
     }
 
     // a new one is a decision, not a way around a compile error

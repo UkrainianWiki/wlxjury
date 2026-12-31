@@ -11,7 +11,7 @@ object BuildIdentity {
 
   /** Inputs that end up in a release, for detecting tracked and untracked changes. */
   val SourcePaths: Seq[String] = Seq("app", "conf", "public", "project", "build.sbt", "flow", "core", "services",
-    "web-auth")
+    "web-auth", "api", "graphql")
 
   /** @param commit    short HEAD hash, or None without git
     * @param dirty     any tracked or untracked change under [[SourcePaths]]
