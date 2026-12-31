@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** proposed; the decisions below are open.
+**State:** approved by the maintainer (2026-12-31) with all five decisions as recommended.
 
 **Goal:** The Twirl pages, their controllers and their routes are an sbt module of their own, `web`. The root keeps the wiring, the configuration and the mount of the APIs.
 
@@ -41,7 +41,7 @@ Not tried: the first PR alone (the split routes while both files are in the root
 - **It doesn't make Vue easier by itself** (the design, §4). What does is a rule in a service that both a page and an API can call.
 - Nothing gets faster by design; compile times were not compared.
 
-## Decisions for the maintainer
+## Decisions (the maintainer, 2026-12-31: all as recommended)
 
 1. **Two pull requests:** the routes and their guards, then the move? *Recommended: yes.* The first is where a guard could go blind, and it stays small to read. The second is then renames, the build and lists.
 2. **`public/` stays in the root?** *Recommended: yes.* Play serves a module's assets below another folder, so every asset's address would change, and Jest, ESLint, the coverage and the browser tests read `public/` by path. The alternative is a module that has its scripts beside its templates, for much more change. It can be done later by itself.
