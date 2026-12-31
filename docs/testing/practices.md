@@ -312,7 +312,7 @@ the kind of rule its specs check:
 | Package | Its specs |
 |---|---|
 | `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach |
-| `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category |
+| `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the module `core` may name and hold (`CoreModuleSpec`) |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
 | `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
 
@@ -332,7 +332,8 @@ named in a spec. A new module keeps its sources in `<module>/app/`, whose files 
 two modules are errors. `files` blanks the comments, `read` keeps the text as it is. *Why:* a guard
 that walks `app/` itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
 which also refuses a module's folder that isn't its `app`, and a walk of `app/` in another spec of
-`test/`. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
+`test/`. A spec that reads the application's compiled classes reads them through `testkit.AppClasses`, for the same
+reason: the classes of `services` are in two folders. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
 module can't use a helper of the application's tests.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
@@ -1712,8 +1713,8 @@ step: `round_image` from the cursor by its primary key, `images` by a lookup per
 pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02), and on a PR that can break it: one
 that changes its paths or is labelled `query-plans` (the maintainer, 2026-12-23). `ci.yml`'s step "Query plans in this
 run?" lists the PR's files (`git diff` against the merge commit's first parent) and runs it when one is under its
-paths: the SQL its scenarios run (the DAOs `app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
-`CriteriaRate` in `app/ua/org/wikimedia/wlx/jury/`; `RoundService` and `app/services/distribution/`, whose distribution its
+paths: the SQL its scenarios run (the DAOs `core/app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
+`CriteriaRate` in `core/app/ua/org/wikimedia/wlx/jury/`; `RoundService` and `app/services/distribution/`, whose distribution its
 scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
 database and seed share with the shared one (the tests' pool `HikariTestPool`, its nesting guard `NestedBorrows`,
 `SharedTestDb`, `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, and `test/plans/`). The step's log names
@@ -2259,8 +2260,8 @@ and what one run found.
 ## 9. Coverage
 
 **9.1 What it measures.** scoverage (statements, branches) for Scala, V8 for Jest (`coverage.yml`,
-job summary by `scripts/coverage-summary.py`; locally `sbt coverage test coverageReport`, then a
-new session before any benchmark or `dist`). It measures what runs, not what is asserted: a line
+job summary by `scripts/coverage-summary.py`; locally `sbt coverage test coverageAggregate`, one report of
+the application and its modules, then a new session before any benchmark or `dist`). It measures what runs, not what is asserted: a line
 run by a test without an assertion on its result counts as covered. Twirl templates are not
 measured (generated code is excluded; the hand-written `app/views/bs/` helpers are); the vendored,
 patched gallery (`unitegallery.js`, `ug-theme-tiles.js`) and `jquery.hotkeys`, `jquery.raty` are

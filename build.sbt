@@ -77,7 +77,7 @@ jsTest := {
 // Wire jsTest into the normal `sbt test` run.
 Test / test := (Test / test).dependsOn(jsTest).value
 
-// Scala coverage (sbt-scoverage), measured only by `sbt coverage test coverageReport` in the CI
+// Scala coverage (sbt-scoverage), measured only by `sbt coverage test coverageAggregate` in the CI
 // job "coverage" (plan: docs/plans/2026-11-03-ci-and-scalawiki-packages.md, "Test coverage").
 // Not measured: generated code, i.e. the Twirl templates and the routes and reverse routes.
 // The templates go by file only (below): views.html.bs also holds hand-written FieldView and
@@ -101,8 +101,8 @@ coverageFailOnMinimum := false
 // by paths from the repository's root: both are forked there.
 // The shared sbt 1 remote cache (workflow practices §4.8; docs/plans/2026-11-30-test-framework-evaluation.md §14):
 // off unless -Dwlxjury.remote-cache=<folder> or WLXJURY_REMOTE_CACHE=<folder> names a folder outside the
-// repository, which the worktrees share. `pushRemoteCache` stores the Compile and Test classes of both
-// projects there with their Zinc analysis, `pullRemoteCache` fetches them before a compile. An entry is
+// repository, which the worktrees share. `pushRemoteCache` stores the Compile and Test classes of the
+// application and its modules there with their Zinc analysis, `pullRemoteCache` fetches them before a compile. An entry is
 // found by a key of everything its classes are compiled from (remoteCacheKey below); Zinc then checks each
 // source and library against the analysis as in any incremental compile, so an entry that doesn't match
 // recompiles what differs.
@@ -226,7 +226,7 @@ remoteCachePush(Test)
 remoteCacheOffSettings
 
 // The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
-// warts/ and run by the compiler on both projects' main code, tests and Gatling simulations. Each hit is a compile
+// warts/ and run by the compiler on the main code of the application and its modules, tests and Gatling simulations. Each hit is a compile
 // error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
 // WartRemover out of the projects altogether (the compile and its options, the remote cache key, as without it).
 lazy val fullNames: Option[String] =
@@ -284,7 +284,7 @@ lazy val warts =
       ),
       // the spec's compiler reads its classpath from java.class.path, which a forked JVM sets to the test classpath
       Test / fork := true,
-      // the shared compile cache is the two projects' (workflow practices §4.8): the wart compiles in seconds, and
+      // the shared compile cache is the application's and its modules' (workflow practices §4.8): the wart compiles in seconds, and
       // sbt's own push would overwrite an entry in place
       pullRemoteCache := {},
       pushRemoteCache := {}
@@ -657,7 +657,7 @@ libraryDependencies ++= coreLibraries ++ Seq(
   "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
 )
 
-// How both projects resolve their libraries: core's own classpath has none that the release leaves out.
+// How the root and core resolve their libraries: core's own classpath has none that the release leaves out.
 lazy val sharedResolution: Seq[Setting[_]] = Seq(
   // Bintray (and with it JCenter) shut down in 2021; every dependency is on Maven Central.
   // scalawiki comes from ~/.ivy2/local (sbt's default, where scalawiki's publishLocal goes)
