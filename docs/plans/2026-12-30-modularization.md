@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683) and P2 (#688). M1's [plan](2026-12-31-core-module-plan.md) is approved.
+P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2's [plan](2026-12-31-services-module-plan.md) is proposed.
 
 ## 1. Why, and what is decided
 
@@ -237,7 +237,7 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 |---|---|---|
 | M0 `source-roots` ([plan](2026-12-30-source-roots-plan.md)) | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files, and what reads `conf/routes`, are gone through; a planted violation in `flow` is found by each guard that applies to it |
 | M1 `core` ([plan](2026-12-31-core-module-plan.md)) | Cut the 19 references of `db` and the domain; move both; the migrations stay in `conf/` | `core/compile` passes without Play's server on its classpath |
-| M2 `services` | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
+| M2 `services` ([plan](2026-12-31-services-module-plan.md)) | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
 | M3 `web-auth` | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec`, `SeriesReachGuardSpec` and the negative tests pass unchanged |
 | M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
 | M5 `web` | The Twirl pages and controllers leave the root | the root holds wiring, configuration and the `/api` mount |
