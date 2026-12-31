@@ -423,9 +423,9 @@ lazy val api =
     )
     .configure(fullNamesWart)
 
-// GraphQL (POST /api/graphql): the schema, its queries and limits, and the controller, on api, whose caller it takes, and
-// without pages. As core, it keeps the app's packages and folder layout, below graphql/app/, and its specs are the
-// root's.
+// GraphQL (POST /api/graphql): the schema, its queries and limits, and the controller, on api, whose caller it takes,
+// and without pages. As core, it keeps the app's packages and folder layout, below graphql/app/, and its specs are
+// the root's.
 lazy val graphql =
   (project in file("graphql"))
     .dependsOn(api)
@@ -721,7 +721,7 @@ lazy val servicesLibraries: Seq[ModuleID] = Seq(
   "at.favre.lib" % "bcrypt" % "0.10.2"
 )
 
-// What api's classes are compiled against beside those: Tapir, which the root's api.ApiRouter uses too.
+// What api's classes are compiled against beside those: Tapir. The root lists it, and Sangria, for its tests.
 lazy val apiLibraries: Seq[ModuleID] = Seq(
   "com.softwaremill.sttp.tapir" %% "tapir-core" % TapirVersion,
   // the REST API (api.ApiRouter) on Play's own server, through its filters; Play's Pekko

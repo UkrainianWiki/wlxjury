@@ -7,8 +7,6 @@ import graphql.GraphQLSchema
 import org.specs2.mutable.Specification
 import testkit.AppClasses
 
-import java.io.File
-
 /** What the modules `api` (the REST endpoints and who calls them) and `graphql` (the schema and its queries) may hold:
   * no page and no wiring, so that a front end of its own can use them without the pages, and each one's API library in
   * its module only. The modules' class files are checked, which name what they use however it was imported.
@@ -38,6 +36,7 @@ class ApiModulesSpec extends Specification {
 
   "the module api" should {
 
+    // Router.Routes in Api is a type alias, which leaves no trace in a class file
     "use no page, router, wiring, filter of Play's, server or Sangria" in {
       naming(ApiAuth.getClass, refused(ApiAuth.getClass)) must beEmpty
     }
@@ -63,6 +62,11 @@ class ApiModulesSpec extends Specification {
 
   "the modules api and graphql" should {
 
+    // the root has both libraries on its classpath, for the tests
+    "be the only ones to use Tapir and Sangria" in {
+      naming(classOf[SecuredController], Set(Tapir, Sangria)) must beEmpty
+    }
+
     "be read by the scan: each names its own library, and the root what both are refused" in {
       val both = refused(ApiAuth.getClass).intersect(refused(GraphQLSchema.getClass))
       (naming(ApiAuth.getClass, Set(Tapir)) must not(beEmpty)) and
@@ -74,7 +78,8 @@ class ApiModulesSpec extends Specification {
     // a file that a merge of an older branch leaves there would compile in the root, past the rules above
     "leave only the router in the root" in {
       (SourceScan.rootsHaving("app/api") must contain(exactly("app", "api/app"))) and
-        (new File("app/api").list.toSeq === Seq("ApiRouter.scala")) and
+        (SourceScan.files("app/api", ".scala").map(_.path).toSet ===
+          files("api").map(f => s"app/$f") + "app/api/ApiRouter.scala") and
         (SourceScan.rootsHaving("app/graphql") must contain(exactly("services/app", "graphql/app")))
     }
   }
