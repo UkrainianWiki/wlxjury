@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** proposed (2026-12-31); the five decisions below are open.
+**State:** approved by the maintainer (2026-12-31) with all five decisions as recommended.
 
 **Goal:** The REST API and the GraphQL API are sbt modules of their own, `api` and `graphql`, that know nothing of the server-rendered pages.
 
@@ -26,7 +26,7 @@ In a throwaway worktree at `207d0f5d` the cuts, both modules and the moves were 
 
 Not tried: the full suite, `sbt run`, the release and the browser specs.
 
-## Decisions (open)
+## Decisions (the maintainer, 2026-12-31: all as recommended)
 
 1. **Two pull requests again:** the cuts, then the move of both modules. *Recommended.* The first is where a mistake could be, and it stays small to read.
 2. **The list's query is one class, `controllers.RoundQuery`, in `services`,** which `RoundList` and GraphQL both use. *Recommended.* The alternative is that GraphQL builds its own `SelectionQuery`: less to move, but then a new order or filter on the pages could differ from GraphQL's, and a page's cursor holds the order's columns.
@@ -55,7 +55,7 @@ Measured on the trial's compiled classes: the highest module each of the 607 tim
 
 This is also step G, "test-only split", of the [test cost plan](2026-11-30-test-framework-evaluation.md) §5.4, next in its order. It looked for a border between groups of specs; the modules are that border now.
 
-**Proposed step, `module-tests`,** with a plan and a trial of its own:
+**The step, `module-tests`,** with a plan and a trial of its own:
 
 1. The harness as modules for tests only: what needs `core` alone, what needs `services`, and what starts the application.
 2. The specs without a database move to `<module>/test/`.

@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` is merged ([plan](2026-12-31-web-auth-module-plan.md), #696, #697, #698). M4's [plan](2026-12-31-api-modules-plan.md) is proposed, with a step for the tests after it.
+P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` is merged ([plan](2026-12-31-web-auth-module-plan.md), #696, #697, #698). M4's [plan](2026-12-31-api-modules-plan.md) is approved (#699), with a step for the tests, `module-tests`, after it.
 
 ## 1. Why, and what is decided
 
@@ -239,7 +239,8 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 | M1 `core` ([plan](2026-12-31-core-module-plan.md)) | Cut the 19 references of `db` and the domain; move both; the migrations stay in `conf/` | `core/compile` passes without Play's server on its classpath |
 | M2 `services` ([plan](2026-12-31-services-module-plan.md)) | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
 | M3 `web-auth` ([plan](2026-12-31-web-auth-module-plan.md)) | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec` and the negative tests pass unchanged, `SeriesReachGuardSpec` with its entry of `Secured.scala` divided between the two files |
-| M4 `api`, `graphql` ([plan](2026-12-31-api-modules-plan.md), proposed) | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
+| M4 `api`, `graphql` ([plan](2026-12-31-api-modules-plan.md)) | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
+| `module-tests` ([M4's plan](2026-12-31-api-modules-plan.md), "The tests") | The test harness divided; the specs that need nothing of the root move to their modules. A plan and a trial of its own | the same number of examples; a full run no slower |
 | M5 `web` | The Twirl pages and controllers leave the root | the root holds wiring, configuration and the `/api` mount |
 | M6 `accounts` | `accounts-password` and `accounts-email` split off. Their interfaces are made in M1 (the hash check leaves `User`) and M2 (`Mailer`, which is `services.SendMail`) | the application starts with neither bound, and offers Wikimedia sign-in and shared links |
 
@@ -282,8 +283,7 @@ switched off is decided each time from the counts.
 
 **The build, in each M step:** the shared compile cache's keys, the warts, coverage, formatting,
 `BuildIdentity.SourcePaths` (or a change in a module wouldn't mark a build as dirty), Docker's layer of our own
-jars. `flow` is the model for each. The tests stay in the root at first; a module's pure specs move with it, the
-ones on the shared test database later or never.
+jars. `flow` is the model for each. The tests stay in the root until `module-tests`, between M4 and M5.
 
 **Beside the Scala 3 port (#608):** the port changes lines, these steps move files, and git merges the two if a move
 changes nothing else. Neither waits for the other; an M step is merged into the port's branch right after it lands.
