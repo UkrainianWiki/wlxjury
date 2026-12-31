@@ -112,8 +112,8 @@ Rules for all of them:
 ### What it does and doesn't do for Vue
 
 A module of Twirl pages doesn't make Vue easier by itself. What does is that a rule is in a service that returns
-values, which a page and an API can both call. So the rules leave the controllers in the `services` step, and `web`
-is split off afterwards. The decision of 2026-11-24 stands: components inside Twirl pages, no single-page
+values, which a page and an API can both call. M2 moved only what `services` itself needed; a rule that is still
+in a controller moves when an API or a component needs it ([M2's plan](2026-12-31-services-module-plan.md), decision 2). The decision of 2026-11-24 stands: components inside Twirl pages, no single-page
 application ([UI approach](../investigations/2026-11-24-ui-approach.md) §8). The framework is Vue (§9).
 
 ### The shared monuments and images module
@@ -238,7 +238,7 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 | M0 `source-roots` ([plan](2026-12-30-source-roots-plan.md)) | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files, and what reads `conf/routes`, are gone through; a planted violation in `flow` is found by each guard that applies to it |
 | M1 `core` ([plan](2026-12-31-core-module-plan.md)) | Cut the 19 references of `db` and the domain; move both; the migrations stay in `conf/` | `core/compile` passes without Play's server on its classpath |
 | M2 `services` ([plan](2026-12-31-services-module-plan.md)) | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
-| M3 `web-auth` ([plan](2026-12-31-web-auth-module-plan.md)) | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec`, `SeriesReachGuardSpec` and the negative tests pass unchanged |
+| M3 `web-auth` ([plan](2026-12-31-web-auth-module-plan.md)) | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec` and the negative tests pass unchanged, `SeriesReachGuardSpec` with its entry of `Secured.scala` divided between the two files |
 | M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |
 | M5 `web` | The Twirl pages and controllers leave the root | the root holds wiring, configuration and the `/api` mount |
 | M6 `accounts` | `accounts-password` and `accounts-email` split off. Their interfaces are made in M1 (the hash check leaves `User`) and M2 (`Mailer`, which is `services.SendMail`) | the application starts with neither bound, and offers Wikimedia sign-in and shared links |

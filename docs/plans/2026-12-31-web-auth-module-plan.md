@@ -77,7 +77,7 @@ Not tried: the full suite, `sbt run`, the release and the browser specs.
 }
 ```
 
-- [ ] **Step 2:** sbt: `testOnly` that spec: it doesn't compile, `identifier` is not a member of `LogSafe`. With the test left out, sbt: `testOnly security.* testkit.* controllers.site.* controllers.*AuthorizationSpec controllers.account.* api.* graphql.* views.site.*`; note the totals.
+- [ ] **Step 2:** sbt: `testOnly` that spec: it doesn't compile, `identifier` is not a member of `LogSafe`. With the test left out, sbt: `testOnly security.* testkit.* controllers.site.* controllers.*AuthorizationSpec controllers.account.* api.* graphql.* views.site.* services.site.*`; note the totals.
 - [ ] **Step 3:** Split the file and make the changes. Compare: the lines of the two new files, without imports, against the old file's. The only differences are the class's name and the lines of `supportLogger` and `identifier`.
 - [ ] **Step 4:** `SeriesReachGuardSpec` fails and names both files. Divide the entry: `Secured.scala` 3 (`realAdminOf`'s two lines and `realAdminIn`), `SecuredController.scala` 2 (the permission's definition). Nothing else in it changes.
 - [ ] **Step 5:** `object Secured` names no page: `grep -nE "views\.|routes\.|RoundList|Html" app/controllers/Secured.scala` finds comments only.
@@ -126,7 +126,7 @@ Starts from `master` with the first PR merged.
 
 - [ ] **Step 1:** The full suite with `fmtCheck`: 0 failed.
 - [ ] **Step 2:** `sbt run`: a changed line in `web-auth/app/` is picked up at the next request, and a compile error there shows Play's error page.
-- [ ] **Step 3:** `sbt dist`: the ZIP has `lib/org.intracer.wlxjury-web-auth-….jar`. Its application starts, with `-Dwlxjury.allowedHosts=localhost` and an empty database, and answers `/health/ready`.
+- [ ] **Step 3:** `sbt dist`: the ZIP has `lib/org.intracer.wlxjury-web-auth-….jar`. Its application starts, with `-Dwlxjury.allowedHosts=localhost`, `-Ddb.default.migration.auto=true` and an empty database, and answers `/health/ready`.
 - [ ] **Step 4:** The browser specs `access sign-in passwords guards navbar pages theme`, Chromium and Firefox.
 - [ ] **Step 5:** An independent review; push, open the PR.
 
@@ -137,4 +137,4 @@ What `api` and `graphql` still take from the pages' side after this: `ReadinessC
 ## Risks
 
 - **Open pull requests:** none of #608, #626 and #489 changes a file that moves here (checked 2026-12-31). A controller that a branch adds has to extend `SecuredController`; the compiler says so.
-- **Undo:** revert either PR; no data, setting or migration changes. Sessions go on: the keys and the cookie don't change.
+- **Undo:** revert the second PR, then the first if need be (the first alone would bring the class `Secured` back beside the module's object); no data, setting or migration changes. Sessions go on: the keys and the cookie don't change.
