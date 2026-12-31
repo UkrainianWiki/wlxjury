@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683) and P2 (#688). M1 has a [plan](2026-12-31-core-module-plan.md), not yet approved.
+P1 (#672, #683) and P2 (#688). M1's [plan](2026-12-31-core-module-plan.md) is approved.
 
 ## 1. Why, and what is decided
 
@@ -90,11 +90,12 @@ by sign-in method, several times the work, for code that is mostly shared betwee
 
 Rules for all of them:
 
-- **Packages keep their names.** A file moves to another folder and nothing else, so git follows it, an open PR
+- **Packages keep their names.** (But `org.intracer.wmua`, which becomes `ua.org.wikimedia.wlx.jury` before M1; the
+  maintainer, 2026-12-31.) A file moves to another folder and nothing else, so git follows it, an open PR
   merges, and imports stay.
 - **Sources are in `<module>/app/`,** with the tests' guards reading every module the build lists
   (`security.SourceScan`, M0): a guard's allowlist names `app/…` whichever module holds the file.
-- **One schema.** The migrations stay together in `core` with one Flyway history, whatever an installation uses.
+- **One schema.** The migrations stay together (in `conf/` until a second program uses `core`: M1's decision 1) with one Flyway history, whatever an installation uses.
   `users.email` is nullable since V67, so an installation without emails needs no other schema. `users.fullname` is
   not null: there it holds the wiki username. Moving emails to a table of their own is possible later and not
   needed for the modules.
@@ -235,7 +236,7 @@ Two tracks, independent of each other. A row is one PR or a few; each leaves `ma
 | Step | What | Done when |
 |---|---|---|
 | M0 `source-roots` ([plan](2026-12-30-source-roots-plan.md)) | One list of the source folders of all modules, given to the tests by the build; the path-based guards read it. A guard that finds no file in a listed folder fails | the 39 files, and what reads `conf/routes`, are gone through; a planted violation in `flow` is found by each guard that applies to it |
-| M1 `core` ([plan](2026-12-31-core-module-plan.md), proposed) | Cut the 19 references of `db` and the domain; move both and the migrations | `core/compile` passes without Play's server on its classpath |
+| M1 `core` ([plan](2026-12-31-core-module-plan.md)) | Cut the 19 references of `db` and the domain; move both and the migrations | `core/compile` passes without Play's server on its classpath |
 | M2 `services` | Cut the 31 references; the values out of the controllers' files, `ImageCursor` down; move | no `play.api.mvc` in the module |
 | M3 `web-auth` | Split `Secured`: decisions that return a value, and the builders that render. No rule changes | `RouteAuthSpec`, `SeriesReachGuardSpec` and the negative tests pass unchanged |
 | M4 `api`, `graphql` | Move both; Sangria and Tapir become their modules' libraries | neither has `views` on its classpath; `ApiRouter` is in the root |

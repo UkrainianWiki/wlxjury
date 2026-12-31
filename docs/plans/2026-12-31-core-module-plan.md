@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** proposed; the decisions below are open until the maintainer approves them.
+**State:** approved by the maintainer (2026-12-31) with all five decisions as recommended, and a sixth of theirs: the domain's package gets a new name first. Built natively, one independent review for each pull request.
 
 **Goal:** The database layer and the domain classes are an sbt module of their own, `core`, that compiles without the rest of the application.
 
@@ -22,19 +22,20 @@ The whole of it was tried in a throwaway worktree at `7ed8d0af`:
 
 - The full suite on the split build: 6,779 of 6,793 examples passed, 10 were skipped and 4 failed, all four about the folder layout: `SerialGroupSpec` (three, it reads the compiled classes of one place) and `BuildIdentitySpec` (`core` missing in its list). No guard's allowlist had to change. The trial had the migrations in `conf/` (decision 1) and the full-names wart as warnings.
 
-## Decisions for the maintainer
+## Decisions (the maintainer, 2026-12-31)
 
-1. **The migrations stay in `conf/db/migration/`,** unlike the design's §4, which puts them in `core`. The release's `conf/` folder is where `docs/deployment.md` has the operator run a migration's file by hand, and the build, 13 tests and tools and two CI workflows read them there. In `core` they would be inside a jar. Flyway finds them on the classpath either way. They can move when a second program uses `core`. *Recommended.*
-2. **Two pull requests:** the cuts, then the move. The second is then renames, the build and the paths, and quick to review. *Recommended.*
-3. **`JobJdbc` stays with the jobs** in the application and goes to `services` in M2. `core` gets only what its queries need: `JobStatus` and the kinds of a round's jobs. `Job` can't move yet, since its error texts know the handlers. *Recommended.*
-4. **`org.intracer.wmua.cmd` stays in the application** (the distribution's filters): one of its two files makes requests to Wikimedia. It goes to `services` in M2. *Recommended.*
-5. **The password check leaves `User`** for `services.PasswordSignIn`, an object with today's `User.login` unchanged. The interface `Passwords` comes in M6, when there is a second implementation. *Recommended.*
+1. **The migrations stay in `conf/db/migration/`,** unlike the design's §4, which puts them in `core`. The release's `conf/` folder is where `docs/deployment.md` has the operator run a migration's file by hand, and the build, 13 tests and tools and two CI workflows read them there. In `core` they would be inside a jar. Flyway finds them on the classpath either way. They can move when a second program uses `core`.
+2. **Two pull requests:** the cuts, then the move. The second is then renames, the build and the paths, and quick to review.
+3. **`JobJdbc` stays with the jobs** in the application and goes to `services` in M2. `core` gets only what its queries need: `JobStatus` and the kinds of a round's jobs. `Job` can't move yet, since its error texts know the handlers.
+4. **`org.intracer.wmua.cmd` stays in the application** (the distribution's filters): one of its two files makes requests to Wikimedia. It goes to `services` in M2.
+5. **The password check leaves `User`** for `services.PasswordSignIn`, an object with today's `User.login` unchanged. The interface `Passwords` comes in M6, when there is a second implementation.
+6. **`org.intracer.wmua` becomes `ua.org.wikimedia.wlx.jury`** (the maintainer's own), in a pull request of its own before the other two: it changes a line in about 570 files, which would hide everything else.
 
 ## Global Constraints
 
 - No behaviour changes. A test's assertion that has to change is a finding: stop and report it. Changed imports and changed receivers (`User.login` → `PasswordSignIn.login`) are expected.
 - No guard's rule or allowlist gets weaker. `app/…` paths in allowlists stay as they are (`security.SourceScan` reads `core/app/x` as `app/x`).
-- Packages keep their names. A moved file is moved with `git mv`, and its commit changes nothing else in it.
+- Packages keep their names, after Task 0. A moved file is moved with `git mv`, and its commit changes nothing else in it.
 - The jars of the release stay the same but for `core`'s own.
 - Imports, not full names. `sbt fmt` before each commit. Commits by `git commit -F <file> -- <paths>`.
 - sbt only through `python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")' '<command>'`. "sbt: X" below is that line with X as the command.
@@ -47,6 +48,22 @@ The whole of it was tried in a throwaway worktree at `7ed8d0af`:
 3. **CI skips the query plans** because its list of paths still says `app/db/`: a change of a query would merge unchecked. A test ties the list to the folders. Task 4.
 4. **A test that takes one folder of compiled classes for the whole application.** There are three, and only one of them failed in the trial: `StatementCapture` would name the wrong caller of a query without a word. They share one list of the places. Task 3.
 5. **Another jar in the release** (`core` must repeat the root's exclusions, or two play-json versions and a second connection pool come back). The jar lists are compared. Task 3.
+
+---
+
+## Before both: `cleanup/domain-package`
+
+### Task 0: The domain's package
+
+**Files:** `app/org/intracer/wmua/**` → `app/ua/org/wikimedia/wlx/jury/**` and `test/org/intracer/wmua/**` → `test/ua/org/wikimedia/wlx/jury/**`, by `git mv`; every other file that names the package or its folder.
+
+- [ ] **Step 1:** Replace `org.intracer.wmua` by `ua.org.wikimedia.wlx.jury`, and `org/intracer/wmua` by `ua/org/wikimedia/wlx/jury`, in `app`, `test`, `project/test-durations.tsv`, `.github`, `CLAUDE.md` and the practices docs.
+- **Never in `conf/db/migration/`:** six applied migrations name the package in a comment. Flyway compares their checksums, and a changed comment stops the start. History stays too: `docs/history`, `docs/plans` (but this plan), `CHANGELOG.md`.
+- The sbt organization `org.intracer` stays: it names our jars in the release and in Docker's layers, not a package.
+- [ ] **Step 2:** `test/plans/StatementCapture.scala`'s list of the application's packages gets `ua.org.wikimedia.` for `org.intracer.`. No test fails without it: a query's caller would be named wrongly.
+- [ ] **Step 3:** `git diff origin/master --stat -- conf` is empty, and `git grep -lE "org[./]intracer[./]wmua"` lists only those migrations and documents.
+- [ ] **Step 4:** sbt: `fmt` (the imports' order and line widths), then the full suite with `fmtCheck`: 0 failed, the totals of `master`.
+- [ ] **Step 5:** Commit "The domain's package is ua.org.wikimedia.wlx.jury"; push, open the PR. Its body has step 1's command, for a branch that merges `master` afterwards.
 
 ---
 
@@ -71,7 +88,7 @@ The whole of it was tried in a throwaway worktree at `7ed8d0af`:
 
 - [ ] **Step 1:** sbt: `testOnly controllers.account.signin.* controllers.site.* db.scalikejdbc.user.* services.site.*`; note the totals.
 - [ ] **Step 2:** Make the moves above and change the callers, tests included.
-- [ ] **Step 3:** `grep -nE "import (controllers|services)" app/db/scalikejdbc/{User,PasswordUse,LegacyPasswordRetirementJdbc,ContestJuryJdbc}.scala app/org/intracer/wmua/ContestJury.scala` lists only `controllers.{FeatureFlag, Style, Theme, TileLoading}` and `controllers.Greeting`: files that move along in Task 3.
+- [ ] **Step 3:** `grep -nE "import (controllers|services)" app/db/scalikejdbc/{User,PasswordUse,LegacyPasswordRetirementJdbc,ContestJuryJdbc}.scala app/ua/org/wikimedia/wlx/jury/ContestJury.scala` lists only `controllers.{FeatureFlag, Style, Theme, TileLoading}` and `controllers.Greeting`: files that move along in Task 3.
 - [ ] **Step 4:** The same tests as in step 1, with `controllers.account.*`, `views.site.*` and `security.*`: 0 failed, and step 1's specs with the same totals.
 - [ ] **Step 5:** Commit "Cuts for core: the colour values and the password check apart from requests and bcrypt".
 
@@ -108,8 +125,8 @@ The whole of it was tried in a throwaway worktree at `7ed8d0af`:
 
 - [ ] **Step 2:** sbt: `testOnly services.jobs.RoundJobKindsSpec`: fails to compile, `RoundJobKinds` not found.
 - [ ] **Step 3:** Make the changes above.
-- [ ] **Step 4:** `grep -rnE "^import (_root_\.)?(services|controllers|views|modules|api|graphql)\b" app/db app/org/intracer/wmua/*.scala` lists only `controllers.{FeatureFlag, Style, Theme, TileLoading}`, `controllers.Greeting`, `services.imports.{StoredAuthors, WikiTitle}`, `services.jobs.{JobStatus, RoundJobKinds}`.
-- [ ] **Step 5:** sbt: `testOnly services.* db.* org.intracer.* security.*`: 0 failed.
+- [ ] **Step 4:** `grep -rnE "^import (_root_\.)?(services|controllers|views|modules|api|graphql)\b" app/db app/ua/org/wikimedia/wlx/jury/*.scala` lists only `controllers.{FeatureFlag, Style, Theme, TileLoading}`, `controllers.Greeting`, `services.imports.{StoredAuthors, WikiTitle}`, `services.jobs.{JobStatus, RoundJobKinds}`.
+- [ ] **Step 5:** sbt: `testOnly services.* db.* ua.org.wikimedia.* security.*`: 0 failed.
 - [ ] **Step 6:** Commit "Cuts for core: job kinds, titles and authors without the handlers and the Commons client".
 - [ ] **Step 7:** The full suite with `fmtCheck`; push, open the PR.
 
@@ -123,7 +140,7 @@ Starts from `master` with the first PR merged.
 
 **Files:**
 - Modify: `build.sbt`, `project/BuildIdentity.scala` (`SourcePaths` gets `"core"`), `test/deployment/BuildIdentitySpec.scala`
-- Move to `core/app/`, same path below it: `app/db/**`; `app/org/intracer/wmua/*.scala` (not `cmd/`); `app/controllers/{Theme,Style,FeatureFlag,TileLoading,Greeting}.scala`; `app/services/imports/{WikiTitle,SourceName,StoredAuthors}.scala`; `app/services/jobs/{JobStatus,RoundJobKinds}.scala`
+- Move to `core/app/`, same path below it: `app/db/**`; `app/ua/org/wikimedia/wlx/jury/*.scala` (not `cmd/`); `app/controllers/{Theme,Style,FeatureFlag,TileLoading,Greeting}.scala`; `app/services/imports/{WikiTitle,SourceName,StoredAuthors}.scala`; `app/services/jobs/{JobStatus,RoundJobKinds}.scala`
 - Create: `test/testkit/AppClasses.scala`, `test/plans/StatementCaptureSpec.scala`
 - Modify: `test/testkit/SerialGroupSpec.scala`, `test/db/scalikejdbc/platform/MapperColumnsSpec.scala`, `test/plans/StatementCapture.scala`
 
@@ -156,7 +173,7 @@ Its libraries: `play`, `scalikejdbc`, `scalikejdbc-orm`, `flyway-core`, `scalawi
 - each folder in `ci.yml`'s `PATHS` exists, and `core/app/db/scalikejdbc/` is one of them.
 
 - [ ] **Step 1:** Write the spec. sbt: `testOnly security.CoreModuleSpec`: the third rule fails, `PATHS` still says `app/db/scalikejdbc/`. Plant `import play.api.mvc.Request` in a file of `core/app` and see the first fail; remove it.
-- [ ] **Step 2:** `PATHS`: `app/db/` → `core/app/db/` and `app/org/intracer/wmua/` → `core/app/org/intracer/wmua/`. The spec passes.
+- [ ] **Step 2:** `PATHS`: `app/db/` → `core/app/db/` and `app/ua/org/wikimedia/wlx/jury/` → `core/app/ua/org/wikimedia/wlx/jury/`. The spec passes.
 - [ ] **Step 3:** Coverage: `coverageReport coverageAggregate` instead of `coverageReport`, so that `core`'s statements stay in the total; the summary's file is the aggregate's. The PR's coverage comment must show about the same number of statements as `master`'s: a drop of a fifth means that `core` is missing.
 - [ ] **Step 4:** The documents. `python3 scripts/docs-links.py` passes.
 - [ ] **Step 5:** The full suite with `fmtCheck`. The browser specs `sign-in pages theme guards`, Chromium and Firefox. `sbt dist`: the ZIP has `lib/org.intracer.wlxjury-core-….jar` and `conf/db/migration/default/`.
@@ -164,6 +181,6 @@ Its libraries: `play`, `scalikejdbc`, `scalikejdbc-orm`, `flyway-core`, `scalawi
 
 ## Risks
 
-- **Open pull requests:** the Scala 3 port (#608) changes 14 files of `app/` and `build.sbt`, none of them moved here; six are edited by the first PR or near it. Merge `master` into it after each PR, as the design says.
+- **Open pull requests:** the Scala 3 port (#608) changes 14 files of `app/` and `build.sbt`, none of them moved here; six are edited by the first PR or near it. Merge `master` into it after each PR, as the design says. For Task 0, run the replacement on that branch first: the merge then has the same lines on both sides.
 - **A stale file left in `app/`** after a merge of an older branch: `SourceScan` refuses the same `app/` path in two modules, and names both files.
 - **Undo:** revert the second PR; no data, setting or migration changes.
