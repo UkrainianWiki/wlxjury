@@ -333,10 +333,11 @@ named in a spec. A new module keeps its sources in `<module>/app/`, whose files 
 `flow/src/main/scala/…`. A missing list, a listed folder without a Scala file and one `app/` path in
 two modules are errors. `"test"` is, in the same way, the tests of every module that has a `test` folder
 (`-Dwlxjury.test-roots`), seen as `test/…`, and `testkit.ClassRefs.testClasses` their compiled classes
-(`-Dwlxjury.test-classes`). `files` blanks the comments, `read` keeps the text as it is. *Why:* a guard
+(`-Dwlxjury.test-classes`). `files` blanks the comments, `read` keeps the text as it is.
+`SourceScan.routes` is `conf/routes` and the routes files it includes (`web.routes`, the pages'), wherever they are. *Why:* a guard
 that walks a folder itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
 which also refuses a module's folder that isn't its `app` or `test`, and a walk of `app/` or `test/`
-(but `test/resources/`) in another spec. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
+(but `test/resources/`) or a read of a routes file by path in another spec. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
 module can't use a helper of the application's tests.
 A spec that reads the application's compiled classes reads them through `testkit.AppClasses`, for the same
 reason: the classes of `services`, `controllers` and `modules` are in several folders (`testkit.AppClassesSpec` counts the modules).
@@ -1660,7 +1661,7 @@ scans the sources for a rule that holds over all of them, with its allowlist and
 may give a file the number of matches it is allowed (`CategoryOwnershipGuardSpec`,
 `SeriesReachGuardSpec`'s budgets): that counts a rule's hits, so a new site in a listed file is
 reviewed, and is not a copy of the code. Reading configuration or
-migrations as data (`conf/routes`'s entries, `application.conf` through `ConfigFactory`,
+migrations as data (the routes files' entries, `SourceScan.routes`, `application.conf` through `ConfigFactory`,
 migration SQL) is not code text. *Why:* a text copy breaks on every rewording or reformatting of
 correct code, and passes on a change that keeps the line but means something else (another route
 beside it, an equal bypass written differently). *Bad:* `must contain("private lazy val
@@ -2651,7 +2652,7 @@ accumulate until `target/browser-test/` is deleted.
 |---|---|---|
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
-| 1.8d the sources read through `SourceScan`, from the build's list of modules | `security.SourceScanSpec` | enforced |
+| 1.8d the sources read through `SourceScan`, from the build's list of modules; the routes through `SourceScan.routes` | `security.SourceScanSpec`, `RouteAuthSpec` (as many routes as the router has) | enforced |
 | 1.8e a module's own specs need nothing above it, and start no application | the compiler; `testkit.ModuleTestsSpec` | enforced; that a spec could go lower: review |
 | 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
 | 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds the specs with what the scan can't see) | enforced |

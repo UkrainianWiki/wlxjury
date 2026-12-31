@@ -407,7 +407,7 @@ below 576 px, and the files' counts end their column. The menu is positioned aga
 window (`data-bs-popper-config='{"strategy":"fixed"}'`), never clipped by the box.
 
 A round page's retired address (a page folded into a tab, a page moved) answers a redirect (303) to where its content
-lives now, from `controllers.RetiredRoundPages`, routed in the block "RETIRED ROUND PAGES" of `conf/routes`, never from
+lives now, from `controllers.RetiredRoundPages`, routed in the block "RETIRED ROUND PAGES" of `web.routes`, never from
 the page's own controller: a GET that only redirects, with the check of the page it was first, and one INFO line on
 `round.retired` with the address's fixed name and the account's, the round's and the contest's ids. Each route of the block says the release that retired it and where it
 leads. No template or script links one (`controllers.round.header.RetiredRoundPagesSpec`). The set goes at once, once the log shows

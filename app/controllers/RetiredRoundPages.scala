@@ -30,9 +30,9 @@ import javax.inject.Inject
   * maintainer reads the `round.retired` log four weeks after the release that has design D's step 6 (the Rounds row and
   * the clean-up), and says when. No date is set before then.
   *
-  * Removing the set, once the log shows the addresses unused, deletes together (the one list; `conf/routes` and
+  * Removing the set, once the log shows the addresses unused, deletes together (the one list; `web.routes` and
   * docs/ui/practices.md §3.7 point here):
-  *  - this class (with its helpers `choiceUrl` and `movedTo`) and the block "RETIRED ROUND PAGES" of `conf/routes`;
+  *  - this class (with its helpers `choiceUrl` and `movedTo`) and the block "RETIRED ROUND PAGES" of `web.routes`;
   *  - `controllers.round.header.RetiredRoundPagesSpec`, which holds the block and the class to each other;
   *  - the retired-address examples of `controllers.round.edit.steps.RoundRulesPageSpec` ("the retired address …/edit", "… …/info",
   *    "… …/source/edit");
