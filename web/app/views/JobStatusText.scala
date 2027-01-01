@@ -6,7 +6,7 @@ import services.jobs.{Job, JobStatus}
 import java.text.NumberFormat
 import java.util.Locale
 
-/** A background job's status line as `app/views/snippets/jobStatus.scala.html` first renders it, in
+/** A background job's status line as `web/app/views/snippets/jobStatus.scala.html` first renders it, in
   * the words public/javascripts/job-status.js (`formatJobStatus`) replaces it with on its first poll:
   * only the progress ("1,034 / 38,248 files (2%)…"), never the job's title, which the partial shows
   * once as its label. The counts in the job's details come with the poll.

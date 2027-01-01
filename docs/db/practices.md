@@ -1108,7 +1108,7 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 
 **Proposed, by value and cost** (not built):
 1. **Form length vs column length** (2.5, R225-1): high value, medium cost. A source scan
-   ratchet that every `text`/`nonEmptyText`/`email` mapping in `app/controllers` has
+   ratchet that every `text`/`nonEmptyText`/`email` mapping in `web/app/controllers` has
    `ColumnLength` (or `maxLength`) or an allowlist entry. Its DB half is built: `db.ColumnLengthSpec`
    holds the constants to their columns.
 2. **Log redaction** (1.6, R227-1): high value, medium cost: with the redacting converter, a

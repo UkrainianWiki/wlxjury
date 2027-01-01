@@ -1,6 +1,6 @@
 "use strict";
 
-// The stylesheets of the app's pages in the order app/views/layout.scala.html links them, with their media, so that
+// The stylesheets of the app's pages in the order web/app/views/layout.scala.html links them, with their media, so that
 // a test that reads a computed style resolves ties as the pages do: Bootstrap (the WebJar's 5.3.8, here the npm
 // package of the same version, package.json), Codex's tokens, codex-theme.css, theme.css, then main.css (screen
 // only). Bootstrap Icons' font is left out: it styles only the icons. A change of the layout's links changes this list.

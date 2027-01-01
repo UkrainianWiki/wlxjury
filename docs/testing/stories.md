@@ -3,7 +3,7 @@
 What each role does in the jury tool, one story per row, each with an ID that tests cite
 ([testing](practices.md) §9.4). Which tests show a story is **not** written here: it is generated
 by `python scripts/story-coverage.py` (the CI job's summary, and `target/story-coverage.md`), so it
-can't go stale. **Sources:** the [juror guide](../user/juror-guide.md), `conf/web.routes`, the
+can't go stale. **Sources:** the [juror guide](../user/juror-guide.md), `web/conf/web.routes`, the
 controllers, and the feature review of 2026-11-02 (plan
 [`2026-11-04-story-coverage.md`](../plans/2026-11-04-story-coverage.md) §1.4–§1.6).
 

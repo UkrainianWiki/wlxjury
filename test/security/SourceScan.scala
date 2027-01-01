@@ -35,7 +35,7 @@ object SourceScan {
   }
 
   /** The source folders of the application and its modules: `app`, `core/app`, `services/app`,
-    * `web-auth/app`, `api/app`, `graphql/app`, `flow/src/main/scala`.
+    * `web-auth/app`, `api/app`, `graphql/app`, `web/app`, `flow/src/main/scala`.
     */
   lazy val roots: Seq[String] = rootsOf(RootsProperty, sys.props.get(RootsProperty))
 
@@ -95,6 +95,9 @@ object SourceScan {
 
   private val App = "app"
   private val Tests = "test"
+
+  /** The files of the root project's own `app`, of any type, below it (`modules/AppModule.scala`). */
+  def rootFiles: Seq[String] = readFolder(App, Seq("")).map(_.path.stripPrefix(App + "/"))
 
   /** The module folders ([[roots]]) that keep Scala files in `folder`, a folder of `app` (`app/services`). */
   def rootsHaving(folder: String): Seq[String] =

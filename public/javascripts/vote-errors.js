@@ -1,7 +1,7 @@
 /**
  * What a juror is told when a vote on a gallery tile (tile-votes.js) fails, in the
  * page's language: the texts are rendered into the page as data-vote-* attributes of the
- * element with data-csrf-token (app/views/gallery.scala.html).
+ * element with data-csrf-token (web/app/views/gallery.scala.html).
  *
  * voteErrorMessage(status, body, texts) – pure: the message for the response's status
  *   and JSON body (null if it has none). selectWS answers

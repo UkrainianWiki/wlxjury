@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` is merged ([plan](2026-12-31-web-auth-module-plan.md), #696, #697, #698). M4 `api` and `graphql` is merged ([plan](2026-12-31-api-modules-plan.md), #699, #700, #701). The step for the tests, `module-tests`, is merged ([plan](2026-12-31-module-tests-plan.md), #702, #703, #704): the guards read every module's tests, and the specs of `core` and `services` are in `core/test/` and `services/test/`. M5 `web` has an approved [plan](2026-12-31-web-module-plan.md).
+P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` is merged ([plan](2026-12-31-web-auth-module-plan.md), #696, #697, #698). M4 `api` and `graphql` is merged ([plan](2026-12-31-api-modules-plan.md), #699, #700, #701). The step for the tests, `module-tests`, is merged ([plan](2026-12-31-module-tests-plan.md), #702, #703, #704): the guards read every module's tests, and the specs of `core` and `services` are in `core/test/` and `services/test/`. M5 `web` ([plan](2026-12-31-web-module-plan.md), #705): the routes are split and every guard reads them (#706), and the pages are in `web/`.
 
 ## 1. Why, and what is decided
 
@@ -104,7 +104,7 @@ Rules for all of them:
   controllers in the package `controllers` can't each have one. All of today's routes go to `web` in one file; the
   root's `conf/routes` only mounts `/api` and then `web`'s router, in that order, since `web` ends with a catch-all.
   `services` built links from reverse routes in `UserService` and `CutPicker`. The mails' are now an interface
-  (`services.AccountLinks`), implemented beside the routes; the cut's are the controllers' (M2's decision 4). M5 starts with a trial of this on a few routes, since it is from Play's rules and not yet tried here.
+  (`services.AccountLinks`), implemented beside the routes; the cut's are the controllers' (M2's decision 4). Done so in M5: `web/conf/web.routes`, included as `web.Routes`.
 - **`ApiRouter` moves to the root,** since it takes both `Api` and `GraphQLController`. `ApiRouterGuardSpec` keeps its
   assertions.
 - **All modules are in the one ZIP.** What an installation offers is configuration (§5, §6), not another build.
@@ -253,8 +253,9 @@ those runs without a word; `MapperColumnsSpec` read the compiled classes of one 
 mappers in another module. For the step that moves the templates:
 `scripts/deployment/test_release_script.py` and `javascript-test/theme-switch.test.js` each read one of them by path.
 
-Left for M5: `conf/routes` is read by path in `RetiredRoundPagesSpec`, `ApiRouterGuardSpec`, `SecurityHeadersSpec`
-and `AppRoutes`, and `flow.ViewScan` reads `app/views` by path. M5 moves both.
+M5 took care of what read the routes and the templates by path: the guards read every routes file through
+`SourceScan.routes`, and `flow.ViewScan`, the release script's test and Jest's read `web/app/views`. What may stay in
+the root's `app/` is a list (`security.access.WebModuleSpec`).
 
 M3 is the one with the most risk.
 

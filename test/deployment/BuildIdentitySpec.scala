@@ -19,8 +19,8 @@ class BuildIdentitySpec extends Specification {
   }
 
   "the sources of a release" should {
-    "include the modules flow, core, services, web-auth, api and graphql, whose jars are in the release" in {
-      val modules = Seq("core", "services", "web-auth", "api", "graphql")
+    "include the modules flow, core, services, web-auth, api, graphql and web, whose jars are in the release" in {
+      val modules = Seq("core", "services", "web-auth", "api", "graphql", "web")
       (BuildIdentity.SourcePaths must contain(allOf("flow" +: modules: _*))) and
         (SourceScan.roots must contain(allOf("flow/src/main/scala" +: modules.map(_ + "/app"): _*)))
     }
@@ -83,7 +83,7 @@ class BuildIdentitySpec extends Specification {
   "the source status" should {
     "count untracked files as changes" in {
       // `git status --porcelain` output; `git diff` reported nothing for these.
-      BuildIdentity.isDirty("?? app/views/error401.scala.html\n") must beTrue
+      BuildIdentity.isDirty("?? web/app/views/error401.scala.html\n") must beTrue
       BuildIdentity.isDirty(" M build.sbt\n") must beTrue
       BuildIdentity.isDirty("") must beFalse
       BuildIdentity.isDirty("\n") must beFalse
