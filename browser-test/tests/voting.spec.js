@@ -956,9 +956,11 @@ test.describe('the large view\'s comments link', () => {
     // the words screen readers read (the span has no role, so its accessible name would fall
     // back to its title)
     const words = voteChip.locator('.visually-hidden');
-    await expect(words).toHaveText(/^(Selected|Rejected), [A-Z][a-z]{2} \d{1,2}, \d\d:\d\d$/);
-    await expect(words).not.toContainText('Z');
     await expect(voteChip).toHaveAttribute('title', /^(Selected|Rejected), [A-Z][a-z]{2} \d{1,2}, \d{4}, \d\d:\d\d$/);
+    // the words have the year only when it isn't the current one: on January 1 the fixture's votes are last year's
+    const title = await voteChip.getAttribute('title');
+    const thisYear = await page.evaluate(() => new Date().getFullYear());
+    await expect(words).toHaveText(title.replace(`, ${thisYear},`, ','));
   });
 
   // Opened at its comments (the chips' links) while the file is still on its way: the file's box
