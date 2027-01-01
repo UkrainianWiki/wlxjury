@@ -235,10 +235,12 @@ remoteCacheOffSettings
 
 // The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
 // warts/ and run by the compiler on the main code of the application and its modules, the tests and the Gatling
-// simulations. Each hit is a compile error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
-// WartRemover out of the projects altogether (the compile and its options, the remote cache key, as without it).
+// simulations. =error makes each hit a compile error, =warn a warning, and =off leaves WartRemover out of the projects
+// altogether (the compile and its options, the remote cache key, as without it).
+// TODO the default is off, not error, only until warts/ is ported to Scala 3 (#608): the warts are Scala 2.13 compiler
+// plugins, and WartRemover's first release for Scala 3.9.0 is 3.7.0.
 lazy val fullNames: Option[String] =
-  sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).getOrElse("error") match {
+  sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).getOrElse("off") match {
     case "off"                      => None
     case level @ ("warn" | "error") => Some(level)
     case other                      =>

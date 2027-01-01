@@ -746,7 +746,7 @@ it.
 | 4.3 no credentials in CI | `TestConfigAnonymousSpec` (workflows) | enforced |
 | 5.3 trailers | review | planned: none |
 | 5.5 formatted commits | `sbt fmtCheck`; the optional `pre-commit` hook; CI's `scalafmt` job (`format.yml`), required on `master` | enforced (required check); the hook is opt-in |
-| 5.6 imports, not full names | the wart `warts.NoQualifiedName` (`-Dwlxjury.full-names`, default `error`) | enforced: compile error |
+| 5.6 imports, not full names | the wart `warts.NoQualifiedName` (`-Dwlxjury.full-names`) | not enforced until `warts/` is ported to Scala 3 (default `off`, #608); `error` again with it |
 | 6.1, 6.2 PR required, linear history, no force push or deletion on master | the `master` ruleset | enforced |
 | 6.2 squash as the only merge method; head branches deleted after the merge | the repository's merge settings | planned (pending maintainer settings) |
 | 6.4, 6.5 merges, no rebase or force push on PR branches | review | by convention only |
