@@ -1,0 +1,67 @@
+package security
+package access
+
+import modules.AppModule
+import org.specs2.mutable.Specification
+import services.{PasswordHasher, SMTPOrWikiMail}
+import testkit.AppClasses
+
+import java.nio.file.Path
+
+/** What only the modules `accounts-password` and `accounts-email` may use, and who may use them: an installation
+  * without passwords, mail or Google is put together by leaving their classes out, in the root's wiring, so nothing
+  * else may name them. The class files are checked, which name what they use however it was imported.
+  */
+class AccountModulesSpec extends Specification {
+  sequential
+
+  private val Bcrypt = "at/favre/"
+  private val Mailer = "play/api/libs/mailer/"
+
+  private val Passwords = Set("services/PasswordHasher")
+  private val Email = Set("services/SMTPOrWikiMail", "services/SendMailSMTP", "services/oauth/GoogleProvider",
+    "services/oauth/GoogleIdTokens")
+
+  private def location(c: Class[_]): Path = AppClasses.locationOf(c).get
+
+  private val password = location(classOf[PasswordHasher])
+  private val email = location(classOf[SMTPOrWikiMail])
+  private val root = location(classOf[AppModule])
+
+  /** The application's folders of classes, of all modules, where one names any of `names`. */
+  private def foldersNaming(names: Iterable[String]): Seq[Path] =
+    AppClasses.locations.filter(AppClasses.naming(_, names.mkString("|").r).nonEmpty)
+
+  /** The files of the root that name any of `names`. */
+  private def rootNaming(names: Iterable[String]): Set[String] =
+    AppClasses.naming(root, names.mkString("|").r).keySet.map(_.takeWhile(c => c != '$' && c != '.'))
+
+  "bcrypt" should {
+    "be used by accounts-password alone" in { foldersNaming(Seq(Bcrypt)) === Seq(password) }
+  }
+
+  "the mail library" should {
+    "be used by accounts-email alone" in { foldersNaming(Seq(Mailer)) === Seq(email) }
+  }
+
+  "the modules" should {
+
+    "be two, each with the sources it is for and no other" in {
+      def sources(module: String) =
+        SourceScan.files(s"$module/app", ".scala").map(_.path.stripPrefix(s"$module/app/")).toSet
+      (password !== email) and
+        (sources("accounts-password") === Set("services/PasswordHasher.scala")) and
+        (sources("accounts-email") === Set("services/SendMailSMTP.scala", "services/oauth/GoogleProvider.scala",
+          "services/oauth/GoogleIdTokens.scala"))
+    }
+
+    "be known to the root alone, and there to its bindings alone" in {
+      (foldersNaming(Passwords).toSet === Set(password, root)) and (foldersNaming(Email).toSet === Set(email, root)) and
+        (rootNaming(Passwords ++ Email) === Set("modules/AppModule"))
+    }
+
+    "use no request, page, route or wiring" in {
+      Seq(password, email).flatMap(AppClasses.naming(_, AppClasses.WebPackages.mkString("|").r)) must beEmpty
+    }
+  }
+}

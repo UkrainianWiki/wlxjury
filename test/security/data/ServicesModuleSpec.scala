@@ -46,7 +46,8 @@ class ServicesModuleSpec extends Specification {
 
     // a file that a merge of an older branch leaves there would compile in the root, past the rules above
     "leave no services or domain in the root" in {
-      (SourceScan.rootsHaving("app/services") must contain(exactly("core/app", "services/app"))) and
+      (SourceScan.rootsHaving("app/services") must contain(exactly("core/app", "services/app", "accounts-password/app",
+        "accounts-email/app"))) and
         (SourceScan.rootsHaving("app/ua") must contain(exactly("core/app", "services/app")))
     }
   }

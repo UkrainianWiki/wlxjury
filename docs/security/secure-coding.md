@@ -137,7 +137,7 @@ and error logging off (`TxRunner.QuietSettings`), so such a statement can't run 
 session; and, for specs only, `SpecSessions.asQuiet` on a spec's own session
 (`TestData.createAccountIn`), whose fixture hashes may be logged.
 
-**Guards.** `PasswordHasherSpec`, `PasswordsOffSpec`, `SignInBindingsSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
+**Guards.** `security.access.AccountModulesSpec` (bcrypt and `PasswordHasher` are in the module `accounts-password`, which only `AppModule` names), `WithoutPasswordsAndMailSpec`, `PasswordHasherSpec`, `PasswordsOffSpec`, `SignInBindingsSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
 retirement; no hash in the SQL log with ScalikeJDBC's logs on), `SetupSpec` (the same for the first
 root), `PasswordUseSpec`, `PasswordUseConfigSpec` and `PasswordSwitchSignInSpec` (the switches), `UserPasswordSpec` and `TxRunnerSpec` (the quiet sessions' contract),
 `security.data.SessionDefaultsSpec` (a `QuietSession` is made only in `TxRunner.scala` and the

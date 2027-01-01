@@ -56,12 +56,6 @@ class OAuthRouterSpec extends ScopedAppDbSpec with AccountTestSupport {
   private def request(method: String, path: String, s: Session = Session()) =
     FakeRequest(method, path).withHeaders(HOST -> Host, ACCEPT -> "text/html").withSession(s.data.toSeq: _*)
 
-  /** The session the response sets: S3's persistent cookie (the session filter's), or Play's. */
-  private def sessionSet(result: Future[Result])(implicit app: Application): Session = {
-    val baker = app.injector.instanceOf[SessionCookieBaker]
-    cookies(result).get(baker.COOKIE_NAME).map(c => baker.decodeFromCookie(Some(c))).getOrElse(session(result))
-  }
-
   "a Google sign-in through the release's filters" should {
     "leave under the release's CSP, sign in with a persistent S3 session, and end with an auth version bump" in {
       withOAuthApp { (a, google) =>

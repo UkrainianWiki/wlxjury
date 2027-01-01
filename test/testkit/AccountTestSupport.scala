@@ -10,11 +10,14 @@ import modules.{BlockingExecutionContext, SignInExecutionContext}
 import play.api.Application
 import play.api.Configuration
 import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
-import play.api.mvc.ControllerComponents
+import play.api.mvc.{ControllerComponents, Result, Session, SessionCookieBaker}
+import play.api.test.Helpers
+import play.api.test.Helpers.defaultAwaitTimeout
 import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 
 import java.time.ZonedDateTime
 import scala.collection.mutable.ArrayBuffer
+import scala.concurrent.Future
 
 /** A mailer that keeps what it is given (or fails, with `failing`): specs read the links in
   * the mails it got. Never sends anything.
@@ -56,6 +59,13 @@ trait OfflineWikiAccounts extends UserController {
 
 /** Controllers and helpers for the account specs: the app's messages, a recording mailer. */
 trait AccountTestSupport {
+
+  /** The session the response of a whole application sets: S3's persistent cookie (the session filter's), or Play's. */
+  def sessionSet(result: Future[Result])(implicit app: Application): Session = {
+    val baker = app.injector.instanceOf[SessionCookieBaker]
+    Helpers.cookies(result).get(baker.COOKIE_NAME).map(c => baker.decodeFromCookie(Some(c)))
+      .getOrElse(Helpers.session(result))
+  }
 
   def messagesOf(implicit app: Application): MessagesImpl =
     MessagesImpl(Lang("en"), app.injector.instanceOf[MessagesApi])
