@@ -70,12 +70,12 @@ class UserController @Inject() (cc: ControllerComponents,
     extends SecuredController(cc)
     with I18nSupport {
 
-  /** Links mailed while serving a request point at its host, if it is a configured one
-    * ([[UserService.linkUrl]]).
-    */
   /** Whether the installation sends mail: what the pages offer, and what a refused step says instead. */
   private def mailOn: Boolean = userService.mailOn
 
+  /** Links mailed while serving a request point at its host, if it is a configured one
+    * ([[UserService.linkUrl]]).
+    */
   private implicit def linkHostOf(implicit request: RequestHeader): LinkHost =
     LinkHosts.of(request)
 
@@ -122,12 +122,16 @@ class UserController @Inject() (cc: ControllerComponents,
               if (oauthSettings.wikimediaConfigured) IdentityLinker.signInWithWikimedia(users, passwords)
               else Set.empty[Long]
             val passwordOff = members.values.filter(u => u.hasUsablePassword && !usable(u.getId)).map(_.getId).toSet
+            // without mail: who may need a link that this admin may not create, so their row says to ask root
+            val askRoot =
+              if (mailOn || AccountSearch.isRoot(user)) Set.empty[Long]
+              else candidates.map(_.getId).toSet -- shareable -- signInWithWikimedia -- user.id
             (contest, users, (invitations ++ passwordLinks).sortBy(-_.id), accounts, shareable, passwordShareable,
-              seriesAdmins, addFromSources, signInWithWikimedia, passwordOff)
+              seriesAdmins, addFromSources, signInWithWikimedia, passwordOff, askRoot)
           }
         }.fold(Redirect(routes.LoginController.index)) { // TODO message
           case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources,
-                signInWithWikimedia, passwordOff) =>
+                signInWithWikimedia, passwordOff, askRoot) =>
             Ok(
               views.html.users(user,
                 wikiAccountInfo(users),
@@ -139,6 +143,7 @@ class UserController @Inject() (cc: ControllerComponents,
                 passwordShareable = passwordShareable,
                 signInWithWikimedia = signInWithWikimedia,
                 passwordOff = passwordOff,
+                askRoot = askRoot,
                 mailOn = mailOn,
                 commonsLinks = commonsLinks,
                 seriesAdmins = seriesAdmins,
@@ -729,7 +734,7 @@ class UserController @Inject() (cc: ControllerComponents,
               // no new account is made root, by anyone: root is given on Edit user, once its owner
               // has accepted the invitation (L2)
               rolesLogger.warn(s"refused root for a new account accountId=${user.getId}")
-              formErrors(bound.withGlobalError("root.new.account"))
+              formErrors(bound.withGlobalError(if (mailOn) "root.new.account" else "root.new.account.mail.off"))
             } else if (userId == 0) {
               if (user.isAdmin(formUser.contestId)) {
                 // an existing email joins the contest with its account, or is invited
@@ -1346,7 +1351,8 @@ class UserController @Inject() (cc: ControllerComponents,
     // another account's password, last: refused meanwhile, that refusal is the response
     val passwordRefusedNow = setOthersPassword.flatMap(set => set(otherFieldsChanged).left.toOption)
     if (passwordRefusedNow.nonEmpty) return passwordRefusedNow.get
-    if (setOthersPassword.nonEmpty) notices += Messages("password.set.by.admin.done")
+    if (setOthersPassword.nonEmpty) notices +=
+      Messages(if (mailOn) "password.set.by.admin.done" else "password.set.by.admin.done.mail.off")
 
     val notice = notices.result().mkString(" ")
     // one's own profile with a notice (an email change's link sent) shows it there, still

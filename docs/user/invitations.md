@@ -187,7 +187,9 @@ send an email: no **Send an invitation email**, no envelope button, no **Tell it
 - If you can't create a link for somebody, for example because they are also in a contest you don't
   administer, their row says to ask root. Someone who joined at once signs in as they do in their other
   contest. Someone whose role waits for an invitation needs a link from root, even if they can sign in.
-- A link you share doesn't prove an email address, so a new person's address stays **unverified**.
+- A link you share doesn't prove an email address, so a new person's address stays **unverified**, and a verified
+  one becomes unverified once its person uses such a link. They sign in as before, but can't link Google or Wikimedia
+  on their profile, and a further role waits for a link.
 - People added see a notice in the tool when they next sign in. Nobody is told by email of an add, a
   changed address or joined accounts: tell them yourself.
 - Your greeting isn't sent. Its page says so, and keeps what you save.

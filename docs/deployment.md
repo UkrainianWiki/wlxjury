@@ -496,7 +496,11 @@ a value other than `on` and `off`.
 
 What is lost ([for admins](user/invitations.md#a-no-email)):
 
-- Nobody's address is verified any more: only a mailed link proves one. An address verified before stays so.
+- No mailed link proves an address. One is still verified when a person without a password signs in with Google or
+  Wikimedia while a link waits for them, and the provider confirms that same address.
+- A verified address becomes unverified when its person uses a link to share, or an admin sets their password.
+  Until it is verified again, the person can't link Google or Wikimedia on their profile or be made root, and a
+  further role waits for a link.
 - Invitations mailed before still work until they expire; the start's log line `mail_use installation=off
   mailedInvitationsLive=<n>` counts them. So do password links and links for a new address.
 - Nobody changes their own address. A root account's is changed by another root: have a second one.

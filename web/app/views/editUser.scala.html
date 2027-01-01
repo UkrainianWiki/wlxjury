@@ -358,7 +358,7 @@
                             <label for="password" class="form-label">@Messages("password.set.by.admin")</label>@snippets.helpLink("set-password")
                             @defining(editUserForm("password").errors) { passwordErrors =>
                             <input type="password" class="form-control @if(passwordErrors.nonEmpty){is-invalid}" id="password" name="password" autocomplete="new-password" value="" aria-describedby="password_help@if(passwordErrors.nonEmpty){ password_error}" @if(passwordErrors.nonEmpty){aria-invalid="true"}>
-                            <div class="form-text" id="password_help">@Messages("password.set.by.admin.help")</div>
+                            <div class="form-text" id="password_help">@Messages(if (mailOn) "password.set.by.admin.help" else "password.set.by.admin.help.mail.off")</div>
                             @for(error <- passwordErrors.headOption) {<div class="invalid-feedback" id="password_error">@Messages(error.message, error.args: _*)</div>}
                             }
                         </div>

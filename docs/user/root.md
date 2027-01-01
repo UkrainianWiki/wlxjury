@@ -154,8 +154,9 @@ changes for admins](invitations.md#a-no-email) is the same for root, and besides
 - Only root can create a link for a person who is in contests of different admins, or for another admin who already signs in:
   the contest's admins are told to ask you.
 - **Reset password** is not offered: create a link to share on the person's edit page.
-- An email address can't be verified any more, so only an account that is verified already, or that nobody has signed
-  in to yet, can be [made root](#a-make-root).
+- No link proves an email address, and one you share takes the proof away from an address that had it. So only an
+  account that is verified still, or that nobody has signed in to yet, can be [made root](#a-make-root): tick
+  **Root (every contest)** before the person first signs in, then create a link to share on their edit page.
 - You can't change your own email address: another root can.
 
 <a id="a-installation-passwords"></a>

@@ -173,7 +173,7 @@ class MailOffSpec extends ScopedAppDbSpec with AccountTestSupport {
         "accountId" -> person1.getId.toString, s"role-${person1.getId}" -> "jury", "sendInvitation" -> "true")
       (mailControls(page) must beEmpty) and (page.select("#add-from-mail-off").size === 1) and
         (page.select("#add-from-notice").text must endWith("this site sends no email.")) and
-        (said(result) must contain("the role waits until they use a link you create in the list")) and
+        (said(result) must contain("the role waits until they use a link.")) and
         (said(result) must contain("Still without a link to sign in: 1.")) and
         (said(result) must not(contain("envelope"))) and
         (tokens(person1).map(_.unsent) === Seq(true)) and (mail.sent must beEmpty)
@@ -250,7 +250,7 @@ class MailOffSpec extends ScopedAppDbSpec with AccountTestSupport {
           "currentPassword" -> "secret"): _*)
       val refused = Jsoup.parse(contentAsString(result))
       (page.select("#email").hasAttr("readonly") must beTrue) and
-        (page.select("#edit-user").text must contain("ask your contest admin: this site sends no email")) and
+        (page.select("#edit-user").text must contain("ask a contest admin or root: this site sends no email")) and
         (page.select("#currentPassword_help").text === "Needed to change your password.") and
         (rootPage.select("#edit-user").text must contain("ask another root user: this site sends no email")) and
         (status(result) === BAD_REQUEST) and (refused.select("#email").attr("value") === juror.email) and
@@ -308,6 +308,8 @@ class MailOffSpec extends ScopedAppDbSpec with AccountTestSupport {
           (shares(page, joins) must beFalse) and (shares(page, waits) must beFalse) and
           (page.select(".pending-invitations .ask-root").text ===
             "The role waits for a link that only root can create: ask root.") and
+          (page.select(
+            s"tr:contains(${joins.email}) .ask-root").text === "If they can't sign in, ask root for a link.") and
           (rootsPage.select(".ask-root").size === 0) and (shares(rootsPage, waits) must beTrue) and
           (status(shared) === FORBIDDEN) and (status(byRoot) === OK) and (mail.sent must beEmpty)
       }
@@ -319,9 +321,29 @@ class MailOffSpec extends ScopedAppDbSpec with AccountTestSupport {
       val page = get(userController(new RecordingMailOff).users(ac.contest.id), ac.admin, ac.contest.id)
       page.select(s"tr:contains(${juror.email}) .ask-root").text === "If they can't sign in, ask root for a link."
     }
+
+    "not be the admin who reads the page, whatever their own address" in testDbApp { implicit app =>
+      val contest = newContest()
+      val admin = person("Admin", Unique.email("admin"), contest.id, "admin", verified = false)
+      val page = get(userController(new RecordingMailOff).users(contest.id), admin, contest.id)
+      (page.select(s"tr:contains(${admin.email})").size must be_>(0)) and (page.select(".ask-root").size === 0)
+    }
   }
 
   "the link to share" should {
+    "let in an account that root made root before anyone signed in to it, as the guide says" in testDbApp {
+      implicit app =>
+        val ac = adminContest()
+        val controller = userController(new RecordingMailOff)
+        val root = verifiedRoot()
+        val invitee = person("Invitee", Unique.email("invitee"), ac.contest.id, verified = false, password = None)
+        val granted = post(controller.saveUser(), root, ac.contest.id,
+          saved(invitee, ac.contest.getId, "jury", "root" -> "true", "rootWas" -> "false"): _*)
+        val shared = post(controller.sharePasswordLink(invitee.getId, ac.contest.id), root, ac.contest.id)
+        (status(granted) === SEE_OTHER) and (stored(invitee).isRoot must beTrue) and (status(shared) === OK) and
+          (tokens(invitee).count(_.live) === 1)
+    }
+
     "be made by nobody who may not make it with mail on" in testDbApp { implicit app =>
       val ac = adminContest()
       val (id, contestId) = (ac.contest.id, ac.contest.getId)
@@ -331,7 +353,6 @@ class MailOffSpec extends ScopedAppDbSpec with AccountTestSupport {
       TestData.addMembership(root.getId, contestId, "jury")
       val others = Seq(adminContest().admin, person("Organizer", Unique.email("organizer"), id, "organizer"),
         person("Another", Unique.email("another"), id), person("Inactive", Unique.email("inactive"), id, "no"))
-      def refused(result: Future[Result]) = status(result) must beOneOf(FORBIDDEN, SEE_OTHER, NOT_FOUND)
       val byOthers = others.flatMap(by =>
         Seq(post(controller.shareInvitation(juror.getId, contestId), by, id),
           post(controller.sharePasswordLink(juror.getId, id), by, id),
@@ -341,7 +362,8 @@ class MailOffSpec extends ScopedAppDbSpec with AccountTestSupport {
           None)
       val ofRoot = Seq(post(controller.shareInvitation(root.getId, contestId), ac.admin, id),
         post(controller.sharePasswordLink(root.getId, id), ac.admin, id))
-      (byOthers ++ ofRoot :+ signedOut).map(refused).reduce(_ and _) and
+      // a reinvite that is allowed answers a redirect too, so a denial is the 403 itself
+      ((byOthers ++ ofRoot).map(status(_)).distinct === Seq(FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
         ((byOthers ++ ofRoot :+ signedOut).map(r => contentAsString(r)).mkString must not(contain("/invitation/"))) and
         (tokens(juror) must beEmpty) and (tokens(root) must beEmpty)
     }

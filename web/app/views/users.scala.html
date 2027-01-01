@@ -13,6 +13,7 @@
         signInWithWikimedia: Set[Long] = Set.empty,
         passwordOff: Set[Long] = Set.empty,
         mailOn: Boolean,
+        askRoot: Set[Long] = Set.empty,
         usersBar: Option[controllers.UsersFilterBar] = None,
         commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
         seriesAdmins: Seq[String] = Nil,
@@ -20,9 +21,6 @@
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
     @import helper._
     @import controllers.UsersFilter
-
-@* whether an admin reads here, without mail, whom to ask for a link they may not create themselves *@
-@asksRoot = @{ !mailOn && !services.AccountSearch.isRoot(adminUser) }
 
 @* root's all-users page (`usersBar`, UsersFilter: the maintainer's decision of 2026-11-19): the
    contests page's Type, Country and Year menus (contestFilterMenus.scala.html) and a Role menu, in
@@ -181,12 +179,13 @@
                                                 <i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
                                             </button>
                                         </form>
-                                        } else if(asksRoot && !shareable.contains(user.getId)) {
-                                            @* a person this admin may create no link for either (services.ShareLinkService: also
-                                               in a contest that isn't theirs, say) *@
-                                            <span class="form-text ask-root">@Messages("users.mail.off.member")</span>
                                         }
                                     }
+                                }
+                                @* without mail, a person who may need a link this admin may not create (also in a
+                                   contest that isn't theirs, say: services.ShareLinkService) *@
+                                @if(askRoot.contains(user.getId)) {
+                                    <span class="form-text ask-root">@Messages("users.mail.off.member")</span>
                                 }
                                 @* a link to share instead of a mail, where this admin may create one *@
                                 @for(contest <- contestOpt; contestId <- contest.id; if shareable.contains(user.getId)) {
@@ -423,7 +422,7 @@
                                                 <button type="submit" class="btn btn-outline-secondary btn-sm share-link">@Messages("share.link.create")</button>
                                             </form>
                                         }
-                                        @if(asksRoot && !shareable.contains(link.userId)) {
+                                        @if(askRoot.contains(link.userId)) {
                                             <span class="form-text ask-root">@Messages(if (link.role.nonEmpty) "users.mail.off.waiting" else "users.mail.off.member")</span>
                                         }
                                         <form action="@routes.UserController.cancelInvitation(link.userId, contestId)" method="post" class="d-inline">

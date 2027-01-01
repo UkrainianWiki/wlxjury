@@ -44,7 +44,7 @@
                     <p class="mb-1">@Messages("users.import.problems.correct")</p>
                 }
                 @if(problems.exists(_.reference.nonEmpty)) {
-                    <p class="mb-1">@Messages("users.import.problems.retry")</p>
+                    <p class="mb-1">@Messages(if (mailOn) "users.import.problems.retry" else "users.import.problems.retry.mail.off")</p>
                 }
             </div>
         }
