@@ -223,10 +223,12 @@ remoteCacheKey(Compile,
   Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value,
     (services / Compile / remoteCacheId).value, (webAuth / Compile / remoteCacheId).value,
     (api / Compile / remoteCacheId).value, (graphql / Compile / remoteCacheId).value,
-    (web / Compile / remoteCacheId).value)))
+    (web / Compile / remoteCacheId).value, (accountsPassword / Compile / remoteCacheId).value,
+    (accountsEmail / Compile / remoteCacheId).value)))
 remoteCacheKey(Test,
   Def.task(Seq((Compile / remoteCacheId).value, (flow / Test / remoteCacheId).value,
-    (core / Test / remoteCacheId).value, (services / Test / remoteCacheId).value)))
+    (core / Test / remoteCacheId).value, (services / Test / remoteCacheId).value,
+    (accountsPassword / Test / remoteCacheId).value, (accountsEmail / Test / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
 remoteCacheOffSettings
@@ -273,7 +275,7 @@ def helpersRequestWart(p: Project): Project = fullNames match {
     )
 }
 
-// The specs of core and services (docs/plans/2026-12-31-module-tests-plan.md), in <module>/test/, with the parts of the
+// The specs of core, services and the account modules (docs/plans/2026-12-31-module-tests-plan.md), in <module>/test/, with the parts of the
 // harness they use: compiled against the module alone, and run by the root with its own (Test / definedTests below).
 // These settings are for a run of one module's specs, e.g. core/testOnly: in one fork, from the repository's root,
 // with the root's options and frameworks and the files that the root's classpath has from conf/ and test/resources/.
@@ -408,6 +410,8 @@ lazy val services =
       // as core's
       scalacOptions ++= Seq("-deprecation", "-unchecked"),
       libraryDependencies ++= coreLibraries ++ servicesLibraries,
+      // the fixture accounts' password hashes (testkit.TestPasswords), for the specs of the modules above too
+      libraryDependencies += bcryptLibrary % Test,
       sharedResolution,
       moduleTests,
       remoteCacheKey(Compile, Def.task(Seq((core / Compile / remoteCacheId).value))),
@@ -535,11 +539,64 @@ lazy val web =
     )
     .configure(fullNamesWart)
 
+// The password hasher (services.Passwords with bcrypt), on services. The root alone depends on it and binds it, unless the
+// installation's passwords are off (docs/plans/2027-01-01-accounts-modules-plan.md). As core, it keeps the app's packages
+// and folder layout, below accounts-password/app/, and its specs are in accounts-password/test/.
+lazy val accountsPassword =
+  (project in file("accounts-password"))
+    .dependsOn(services % "compile->compile;test->test")
+    .settings(
+      name := "wlxjury-accounts-password",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries :+ bcryptLibrary,
+      sharedResolution,
+      moduleTests,
+      remoteCacheKey(Compile, Def.task(Seq((services / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value, (services / Test / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart, helpersRequestWart)
+
+// The SMTP mailer (services.SendMail with play-mailer) and the sign-in with Google, which proves an email address, on
+// services. The root alone depends on it, and binds the mailer unless the installation's mail is off and makes the
+// provider when it has a client. Its layout is as accounts-password's.
+lazy val accountsEmail =
+  (project in file("accounts-email"))
+    .dependsOn(services % "compile->compile;test->test")
+    .settings(
+      name := "wlxjury-accounts-email",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries :+ mailerLibrary,
+      sharedResolution,
+      moduleTests,
+      remoteCacheKey(Compile, Def.task(Seq((services / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value, (services / Test / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart, helpersRequestWart)
+
 lazy val root =
   (project in file("."))
     .dependsOn(flow % "compile->compile;test->test", core % "compile->compile;test->test",
-      services % "compile->compile;test->test", webAuth, api, graphql, web)
-    .aggregate(flow, core, services, webAuth, api, graphql, web, warts)
+      services % "compile->compile;test->test", webAuth, api, graphql, web,
+      accountsPassword % "compile->compile;test->test", accountsEmail % "compile->compile;test->test")
+    .aggregate(flow, core, services, webAuth, api, graphql, web, accountsPassword, accountsEmail, warts)
     .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
       PlayScala,
@@ -797,17 +854,20 @@ lazy val servicesLibraries: Seq[ModuleID] = Seq(
   "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
   "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
   "com.nimbusds" % "oauth2-oidc-sdk" % NimbusOAuthVersion,
-  "org.playframework" %% "play-mailer" % PlayMailerVersion,
   // the readiness check's DBApi; the pool behind it is the root's
   "org.playframework" %% "play-jdbc-api" % PlayJdbcApiVersion,
   // CSV reading and writing (controllers.Csv, services.distribution.RoundListCsv): FastCSV 4.4.1 (MIT, no
   // dependencies; released 2026-11-08), the maintainer's choice of 2026-11-30 (#258): a single-pass reader with
   // explicit limits, an unclosed quote refused (allowUnclosedQuote(false)), and the exports' bytes unchanged.
   // scala-csv is no longer a direct dependency; scalawiki-wlx still brings it (2.0.0) for its own code.
-  "de.siegmar" % "fastcsv" % "4.4.1",
-  // Password hashes (services.PasswordHasher): bcrypt $2b$, cost from password.bcrypt.cost
-  "at.favre.lib" % "bcrypt" % "0.10.2"
+  "de.siegmar" % "fastcsv" % "4.4.1"
 )
+
+// accounts-password's alone: the password hashes (services.PasswordHasher), bcrypt $2b$, the cost from bcrypt.cost
+lazy val bcryptLibrary: ModuleID = "at.favre.lib" % "bcrypt" % "0.10.2"
+
+// accounts-email's alone: the SMTP mailer; its client's binding is the root's (play-mailer-guice)
+lazy val mailerLibrary: ModuleID = "org.playframework" %% "play-mailer" % PlayMailerVersion
 
 // What api's classes are compiled against beside those: Tapir. The root lists it, and Sangria, for its tests.
 lazy val apiLibraries: Seq[ModuleID] = Seq(

@@ -1,7 +1,7 @@
 # Modules of the application, and passwords that can be switched off (2026-12-30)
 
 **State:** design approved by the maintainer (2026-12-30), with one change (§9, decision 2). M0 is merged (#670), and
-P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` is merged ([plan](2026-12-31-web-auth-module-plan.md), #696, #697, #698). M4 `api` and `graphql` is merged ([plan](2026-12-31-api-modules-plan.md), #699, #700, #701). The step for the tests, `module-tests`, is merged ([plan](2026-12-31-module-tests-plan.md), #702, #703, #704): the guards read every module's tests, and the specs of `core` and `services` are in `core/test/` and `services/test/`. M5 `web` is merged ([plan](2026-12-31-web-module-plan.md), #705, #706, #707). M6 `accounts` has an approved [plan](2027-01-01-accounts-modules-plan.md).
+P1 (#672, #683) and P2 (#688). M1 is merged ([plan](2026-12-31-core-module-plan.md), #690, #691, #692). M2 `services` is merged ([plan](2026-12-31-services-module-plan.md), #693, #694, #695). M3 `web-auth` is merged ([plan](2026-12-31-web-auth-module-plan.md), #696, #697, #698). M4 `api` and `graphql` is merged ([plan](2026-12-31-api-modules-plan.md), #699, #700, #701). The step for the tests, `module-tests`, is merged ([plan](2026-12-31-module-tests-plan.md), #702, #703, #704): the guards read every module's tests, and the specs of `core` and `services` are in `core/test/` and `services/test/`. M5 `web` is merged ([plan](2026-12-31-web-module-plan.md), #705, #706, #707). M6 `accounts` ([plan](2027-01-01-accounts-modules-plan.md)) has its interfaces (#710) and the mail switch (#711) merged; its modules `accounts-password` and `accounts-email` are its last pull request, and the last of track M.
 
 ## 1. Why, and what is decided
 
@@ -77,8 +77,8 @@ root (wiring, configuration, the /api mount)
 | `api` | Tapir's REST endpoints, `ApiAuth`, `CallerRoutes`; `ApiRouter`, which mounts them, is the root's | pages, Sangria |
 | `graphql` | Sangria and the schema | pages, Tapir |
 | `web` | the Twirl pages, their controllers and routes, `Secured`'s action builders with the refusal pages | SQL |
-| `accounts-password` | `Passwords` implemented: bcrypt and its turns, the check at sign-in, the legacy hashes and their retirement | pages, routes |
-| `accounts-email` | `Mailer` by SMTP, and the Google provider | pages, routes |
+| `accounts-password` | `Passwords` implemented: bcrypt and its turns, the check of a stored hash, the legacy ones included. The retirement of these stays where it was: its SQL in `core`, its timer in the root (M6's decision 5) | pages, routes |
+| `accounts-email` | `SendMail` (the `Mailer` above) by SMTP, and the Google provider | pages, routes |
 
 The two account modules are **thin on purpose**. They hold the mechanism and its libraries; the pages stay in `web`,
 which shows a sign-in form, a mail box or a Google button only when its mechanism is there and offered. Moving the

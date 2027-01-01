@@ -313,7 +313,7 @@ the kind of rule its specs check:
 
 | Package | Its specs |
 |---|---|
-| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the modules `web-auth`, `api`, `graphql` and `web` may use and hold, and what stays in the root (`WebAuthModuleSpec`, `ApiModulesSpec`, `WebModuleSpec`) |
+| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the modules `web-auth`, `api`, `graphql` and `web` may use and hold, and what stays in the root (`WebAuthModuleSpec`, `ApiModulesSpec`, `WebModuleSpec`), and that bcrypt, the sending of mail and Google's provider are in `accounts-password` and `accounts-email` alone (`AccountModulesSpec`) |
 | `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the modules `core` and `services` may name and hold (`CoreModuleSpec`, `ServicesModuleSpec`) |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
 | `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
@@ -349,10 +349,11 @@ differs, and `test/…` in these practices means the folder of any module:
 |---|---|
 | `core/test/` | what needs `core` alone, without the shared database: the domain, the texts, the migrations' rules; the gate of the specs in flight and the plain helpers (`Unique`, `LogCapture`) |
 | `services/test/` | what needs the services or the shared test database: the services, the jobs, the imports and the DAOs' specs, since the harness (`SharedTestDb`, `DbSpec`, `TestData`) refuses the live Wikimedia through classes of `services` |
+| `accounts-password/test/`, `accounts-email/test/` | the specs of the hasher, and of the mailer and the real providers; what needs the JVM's hasher but no application (`testkit.PasswordSignIns`) |
 | `test/` | the rest: specs that start the application, of requests and pages, of `web-auth`, `api`, `graphql` and `web`; the guards that read all sources or classes; `deployment`, `plans`, `stress` and `gatling` |
 
-`services`' specs see `core`'s helpers, the root's see both. A helper goes to the lowest module with a spec that uses
-it. **The root runs them all:** `sbt test` and `testOnly` in the root take the specs of `flow`, `core` and `services`
+`services`' specs see `core`'s helpers, the account modules' see both, the root's see all. Fixture accounts' hashes come from `testkit.TestPasswords`, which needs no hasher. A helper goes to the lowest module with a spec that uses
+it. **The root runs them all:** `sbt test` and `testOnly` in the root take the specs of `flow`, `core`, `services` and the account modules
 with their own, in the forks and with the balance of §8.5, and don't run the modules' tasks beside it. One module's
 specs run alone with `sbt core/test`, `sbt "services/testOnly services.jobs.*"`: compiled without the pages and the
 root's specs, in one fork, one spec at a time. `warts`' specs need a classpath of their own: `sbt test` runs them, but a `testOnly` reaches
@@ -391,7 +392,7 @@ stays in the example too. A spec that sends an older or partial session on purpo
 which votes and comments), built from the builders; one over about 25 lines is split or uses
 them, and keeps in its own words only the state that is its subject (a raw row no DAO writes, a
 file set aside). A fixture account's password hash comes from `testkit.TestPasswords`
-(`secretHash`, `hash(password)`: the app's hasher at the tests' cost, once per password and JVM),
+(`secretHash`, `hash(password)`: bcrypt as the app's hasher makes it, at the tests' cost, once per password and JVM),
 which `member`, `person`, `adminContest`, `AuthzCast` and `phaseContest` use; only a spec of
 hashing itself (a salt, a cost, a legacy hash's upgrade, a changed password) calls
 `PasswordHasher`. *Why:* a copied helper drifts from its copies, and a long fixture hides what

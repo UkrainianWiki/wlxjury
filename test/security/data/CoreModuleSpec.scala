@@ -4,7 +4,7 @@ package data
 import controllers.SecuredController
 import db.scalikejdbc.User
 import org.specs2.mutable.Specification
-import services.UserService
+import services.{PasswordHasher, UserService}
 import testkit.AppClasses
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -49,7 +49,8 @@ class CoreModuleSpec extends Specification {
     }
 
     "be refused them: the modules above use them (the scan is not vacuous)" in {
-      val above = (naming(classOf[UserService]) ++ naming(classOf[SecuredController])).values.flatten.toSet
+      val above = Seq[Class[_]](classOf[UserService], classOf[SecuredController], classOf[PasswordHasher])
+        .flatMap(naming(_).values.flatten).toSet
       above must contain(allOf("play/api/mvc/", "play/twirl/", "org/apache/pekko/", "at/favre/",
         "org/scalawiki/MwBot"))
     }

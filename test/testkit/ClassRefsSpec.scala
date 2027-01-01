@@ -14,6 +14,10 @@ class ClassRefsSpec extends Specification with ExamplesAtOnce {
 
   import ClassRefs._
 
+  /** This spec's own folder of classes. */
+  private val testkitClasses =
+    Paths.get(getClass.getProtectionDomain.getCodeSource.getLocation.toURI).resolve("testkit")
+
   "the compiled test classes" should {
 
     "be of every module that keeps its tests in a test folder" in {
@@ -30,13 +34,13 @@ class ClassRefsSpec extends Specification with ExamplesAtOnce {
 
     "be refused for a folder without a class" in {
       val empty = Files.createTempDirectory("class-refs")
-      readAll(Seq(testClassesDirs.head.resolve("testkit"), empty)) must
+      readAll(Seq(testkitClasses, empty)) must
         throwAn[IllegalStateException](message = "No class in .*class-refs")
     }
 
     "be refused when two folders have the same class" in {
-      val dir = Paths.get(getClass.getProtectionDomain.getCodeSource.getLocation.toURI).resolve("testkit")
-      readAll(Seq(dir, dir)) must throwAn[IllegalStateException](message = "In two modules: .*testkit/ClassRefsSpec")
+      readAll(Seq(testkitClasses, testkitClasses)) must throwAn[IllegalStateException](
+        message = "In two modules: .*testkit/ClassRefsSpec")
     }
   }
 }

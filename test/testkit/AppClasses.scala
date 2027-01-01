@@ -5,7 +5,7 @@ import controllers.{Secured, SecuredController}
 import db.scalikejdbc.User
 import graphql.GraphQLSchema
 import modules.AppModule
-import services.UserService
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 
 import java.nio.charset.StandardCharsets.ISO_8859_1
 import java.nio.file.{Files, Path, Paths}
@@ -22,11 +22,12 @@ object AppClasses {
   def locationOf(c: Class[_]): Option[Path] =
     Option(c.getProtectionDomain.getCodeSource).flatMap(cs => Option(cs.getLocation)).map(url => Paths.get(url.toURI))
 
-  /** Where the application's classes are: `core`'s, `services`', `web-auth`'s, `api`'s, `graphql`'s, `web`'s and the
-    * root project's, not the tests'.
+  /** Where the application's classes are: `core`'s, `services`', `web-auth`'s, `api`'s, `graphql`'s, `web`'s, the
+    * account modules' and the root project's, not the tests'.
     */
   lazy val locations: Seq[Path] = Seq[Class[_]](classOf[User], classOf[UserService], Secured.getClass,
-    ApiAuth.getClass, GraphQLSchema.getClass, classOf[SecuredController], classOf[AppModule]).map(required).distinct
+    ApiAuth.getClass, GraphQLSchema.getClass, classOf[SecuredController], classOf[PasswordHasher],
+    classOf[SMTPOrWikiMail], classOf[AppModule]).map(required).distinct
 
   /** Where the web layer's classes above `web-auth` are, which use all of [[WebPackages]] between them: what a module
     * below is refused is shown on these, so that its scan is not vacuous.
