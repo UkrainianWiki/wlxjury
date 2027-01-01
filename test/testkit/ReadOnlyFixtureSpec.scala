@@ -213,7 +213,10 @@ final class WriteCheck(rebuild: () => Option[Throwable], scope: () => Option[Fix
 
   def apply[R: AsResult](r: => R): Result = {
     if (base == null) return Error("the write check has no baseline: the fixture's build ends in reset()")
-    broken.foreach(b => return Error(b))
+    broken match {
+      case Some(b) => return Error(b)
+      case None    => ()
+    }
     examples += 1
     val before = changes("since the last check, before this example")
     before.filterNot(_.schema).flatMap(_ => rebuild()) match {

@@ -324,8 +324,14 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val roundId = p.roundId
     val ids = (p.c.prevRounds.flatMap(_.id) :+ roundId).distinct.sorted
     lockRounds(st.frozen ++ ids)
-    val round = Round.findById(roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(roundId.toString))))
-    val pv = JobJdbc.findById(previewIdOf(job)).getOrElse(return failed(job, st, JobError(PreviewKey)))
+    val round = Round.findById(roundId) match {
+      case Some(round) => round
+      case None        => return failed(job, st, JobError(MissingKey, Seq(roundId.toString)))
+    }
+    val pv = JobJdbc.findById(previewIdOf(job)) match {
+      case Some(pv) => pv
+      case None     => return failed(job, st, JobError(PreviewKey))
+    }
     refusal(round, pv, SourcePreview.proposedOf(pv, round), stale = true, self = Some(job.id)) match {
       // the round changed since the preview (nothing frozen yet, nothing saved): out of date, not a failure
       case Some(error) if error.key == StaleKey =>
@@ -351,8 +357,14 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
   private def recheck(job: Job, ctx: StepContext, st: MembershipState, p: RoundSourcePreviewHandler.Prepared)(implicit
       session: DBSession): StepResult = {
     if (st.recheck.phase == SourcePreview.Phase.Rank && preview.cutRefusal(p).isDefined) {
-      val round = Round.findById(p.roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(p.roundId.toString))))
-      val pv = JobJdbc.findById(previewIdOf(job)).getOrElse(return failed(job, st, JobError(PreviewKey)))
+      val round = Round.findById(p.roundId) match {
+        case Some(round) => round
+        case None        => return failed(job, st, JobError(MissingKey, Seq(p.roundId.toString)))
+      }
+      val pv = JobJdbc.findById(previewIdOf(job)) match {
+        case Some(pv) => pv
+        case None     => return failed(job, st, JobError(PreviewKey))
+      }
       return endOutOfDate(job, ctx, st, round, pv, Seq(SourcePreview.Stale.Cut))
     }
     // the window's removals (its `unvoted` and `voted` files), every one: kept for "remove"
@@ -376,10 +388,16 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       session: DBSession): StepResult = {
     val roundId = p.roundId
     lockRounds(st.frozen :+ roundId)
-    val round = Round.findById(roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(roundId.toString))))
+    val round = Round.findById(roundId) match {
+      case Some(round) => round
+      case None        => return failed(job, st, JobError(MissingKey, Seq(roundId.toString)))
+    }
     // finalized, cancelled or its contest retired since "pause" (the round's lock held now): nothing changed
     if (!editable(round)) return failed(job, st, JobError(NotEditableKey, Seq(round.number.toString)))
-    val pv = JobJdbc.findById(previewIdOf(job)).getOrElse(return failed(job, st, JobError(PreviewKey)))
+    val pv = JobJdbc.findById(previewIdOf(job)) match {
+      case Some(pv) => pv
+      case None     => return failed(job, st, JobError(PreviewKey))
+    }
     val pvState = SourcePreview.stateOf(pv)
     val now = SourcePreview.Fingerprint(roundId, Some(pv.id), DistributionSource.currentSource(roundId).map(_._1),
       p.c.listSource, SourcePreview.settingsHashOf(round), SourcePreview.proposedHashOf(pv).getOrElse(""),
@@ -526,7 +544,10 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       session: DBSession): StepResult = {
     val roundId = p.roundId
     lockRounds(st.frozen :+ roundId)
-    val round = Round.findById(roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(roundId.toString))))
+    val round = Round.findById(roundId) match {
+      case Some(round) => round
+      case None        => return failed(job, st, JobError(MissingKey, Seq(roundId.toString)))
+    }
     val own = sql"""SELECT COUNT(*) FROM round_image WHERE round_id = $roundId
                     AND dq_code = ${RoundImageJdbc.DqCode.Source} AND dq_detail = ${detailOf(job)}"""
       .map(_.long(1)).single().getOrElse(0L)
