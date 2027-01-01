@@ -121,18 +121,25 @@ Not tried: the full suite, the release, the browser specs, the pages with mail o
 
 **Files:** move `PasswordHasher` to `accounts-password/app/services/`; `GoogleProvider`, `GoogleIdTokens` and the SMTP mailer to `accounts-email/app/services/`; modify `build.sbt`, `project/BuildIdentity.scala`, `AppClasses`, the lists in `AppClassesSpec`, `BuildIdentitySpec`, `ServicesModuleSpec`, `CoreModuleSpec` and `ClassRefsSpec`; create `test/security/access/AccountModulesSpec.scala`
 
-- [ ] **Step 1:** The specs that go with them: `PasswordHasherSpec` and `AcceptLinkByProviderSpec` to `accounts-password/test/`, `GoogleProviderSpec`, `GoogleIdTokensSpec` and `ProvidersSpec` to `accounts-email/test/`. `testkit.TestPasswords` makes its hashes with the bcrypt library itself, a test library of every module.
-- [ ] **Step 2:** `git mv`, one commit that only moves; then the build, modelled on `services` (with `moduleTests`), on `services % "compile->compile;test->test"`. bcrypt and play-mailer leave `servicesLibraries`.
-- [ ] **Step 3:** `AccountModulesSpec`: bcrypt is named by `accounts-password` alone, play-mailer and Google's provider by `accounts-email` alone, and the two modules only by the root; neither names a page or a route.
-- [ ] **Step 4:** The application with neither: a spec with passwords and mail off and Wikimedia configured signs a person in with Wikimedia, adds one, and lets them in by a shared link. It fails if `bcrypt` or the mailer is used.
-- [ ] **Step 5:** Plants, as in M5: a violation of `RawSqlSpec`, `LogHygieneSpec` and `ErrorTextSpec` in each module is found.
+- [x] **Step 1:** The specs that go with them: `PasswordHasherSpec` and `AcceptLinkByProviderSpec` to `accounts-password/test/`, `GoogleProviderSpec`, `GoogleIdTokensSpec` and `ProvidersSpec` to `accounts-email/test/`. `testkit.TestPasswords` makes its hashes with the bcrypt library itself, a test library of every module.
+- [x] **Step 2:** `git mv`, one commit that only moves; then the build, modelled on `services` (with `moduleTests`), on `services % "compile->compile;test->test"`. bcrypt and play-mailer leave `servicesLibraries`.
+- [x] **Step 3:** `AccountModulesSpec`: bcrypt is named by `accounts-password` alone, play-mailer and Google's provider by `accounts-email` alone, and the two modules only by the root; neither names a page or a route.
+- [x] **Step 4:** The application with neither: a spec with passwords and mail off and Wikimedia configured signs a person in with Wikimedia, adds one, and lets them in by a shared link. It fails if `bcrypt` or the mailer is used.
+- [x] **Step 5:** Plants, as in M5: a violation of `RawSqlSpec`, `LogHygieneSpec` and `ErrorTextSpec` in each module is found.
 
 ### Task 6: The whole application
 
-- [ ] **Step 1:** The full suite with `fmtCheck`; coverage in CI within 0.1 points of `master`'s.
-- [ ] **Step 2:** The shared cache in a fresh worktree; `sbt dist` and its start with the switches on, and with all off; the same third-party jars.
-- [ ] **Step 3:** The documents: CLAUDE.md's layers, testing §1.8a–§1.8e, workflow §4.8, `docs/deployment.md` (build ID), the design's §4 and §7, the roadmap.
-- [ ] **Step 4:** The review; the PR.
+- [x] **Step 1:** The full suite with `fmtCheck`; coverage in CI within 0.1 points of `master`'s.
+- [x] **Step 2:** The shared cache in a fresh worktree; `sbt dist` and its start with the switches on, and with all off; the same third-party jars.
+- [x] **Step 3:** The documents: CLAUDE.md's layers, testing §1.8a–§1.8e, workflow §4.8, `docs/deployment.md` (build ID), the design's §4 and §7, the roadmap.
+- [x] **Step 4:** The review; the PR.
+
+**Result.** Built as planned, with these differences:
+
+- The fixture accounts' hashes need bcrypt in the tests of `services`, and the modules above get it from there; it isn't a test library of each.
+- The application's spec is `WithoutPasswordsAndMailSpec`. Asking for a hash, or for a mail, fails it. That the root's wiring alone names the two modules' classes is `AccountModulesSpec`'s.
+- The SMTP mailer, which had no spec, has one (`SendMailSMTPSpec`).
+- The plants of step 5 were each found in both modules. The release has the same 189 third-party jars, and two more of our own. Unpacked and started on an empty database, it showed the password form with the switches on, and Wikimedia alone with passwords and mail off.
 
 ## Risks
 
