@@ -12,7 +12,7 @@ You don't sign up yourself. An admin of your contest adds you, and you get an em
 **Invitation to the … jury**, with a link. Or the admin sends you the link themselves, as on a site that sends
 no email.
 
-Open the link within the number of days the email says. A page, **Accept your invitation**, asks
+Open the link within the number of days the email says; a link from the admin works for 7 days. A page, **Accept your invitation**, asks
 you to choose a password. Type it in **New password** and again in **Repeat your password**, then
 press **Set password and sign in**. Your email address is your login from then on.
 
@@ -241,7 +241,8 @@ Setting a person's password is the same as the person using a link to share:
 - their **email and wiki account are marked unverified**: if another contest then adds the
   person by their email or wiki account, they get an invitation by email first, and accepting a
   mailed link verifies the address again (an add with [Add people from another of your
-  contests](people.md#a-add-from-contest) adds them at once all the same);
+  contests](people.md#a-add-from-contest) adds them at once all the same). On a site that [sends no
+  email](invitations.md#a-no-email) they get a link to share instead, which doesn't verify the address;
 - their linked Google and Wikimedia accounts are unlinked;
 - their unused links (invitations, password and email-change links) stop working. If the person
   had a pending invitation to a contest you administer, they get its role now.

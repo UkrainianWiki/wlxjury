@@ -637,7 +637,7 @@ production with the code that logs.
   before anything is written. The bound mailer throws, so a place that forgets to ask never answers "sent". It widens
   nobody's rights: who may create a link to share, and for whom, is `ShareLinkService`'s as before (a person in another
   admin's contest gets theirs from root), and a shared link still verifies no address (using one unverifies it). So nobody new becomes verified, but by a
-  provider that vouches for the account's own address (`AccountTokenService.acceptByProvider`), and the rules that ask for it (root, linking a sign-in, a role at once) refuse as they do for any unverified address.
+  link mailed before the switch went off or a provider that vouches for the account's own address (`AccountTokenService.acceptByProvider`), and the rules that ask for it (root, linking a sign-in, a role at once) refuse as they do for any unverified address.
   Guard: `MailOffSpec`.
 - **Mail and notices.** No mail without the admin's choice: invitations, greetings and owner notices
   are unticked boxes, sent from `UserService.systemSender`, never from the admin's address. Every add

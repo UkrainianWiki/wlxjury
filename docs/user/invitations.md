@@ -189,7 +189,8 @@ send an email: no **Send an invitation email**, no envelope button, no **Tell it
   contest. Someone whose role waits for an invitation needs a link from root, even if they can sign in.
 - A link you share doesn't prove an email address, so a new person's address stays **unverified**, and a verified
   one becomes unverified once its person uses such a link. They sign in as before, but can't link Google or Wikimedia
-  on their profile, and a further role waits for a link.
+  on their profile. If they have a password, a role in a contest where they have none waits for a link, unless
+  you [add them from another of your contests](people.md#a-add-from-contest).
 - People added see a notice in the tool when they next sign in. Nobody is told by email of an add, a
   changed address or joined accounts: tell them yourself.
 - Your greeting isn't sent. Its page says so, and keeps what you save.
