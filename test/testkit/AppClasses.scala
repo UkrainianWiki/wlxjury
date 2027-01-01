@@ -4,6 +4,7 @@ import api.ApiAuth
 import controllers.{Secured, SecuredController}
 import db.scalikejdbc.User
 import graphql.GraphQLSchema
+import modules.AppModule
 import services.UserService
 
 import java.nio.charset.StandardCharsets.ISO_8859_1
@@ -21,17 +22,17 @@ object AppClasses {
   def locationOf(c: Class[_]): Option[Path] =
     Option(c.getProtectionDomain.getCodeSource).flatMap(cs => Option(cs.getLocation)).map(url => Paths.get(url.toURI))
 
-  /** Where the application's classes are: `core`'s, `services`', `web-auth`'s, `api`'s, `graphql`'s and the root
-    * project's, not the tests'.
+  /** Where the application's classes are: `core`'s, `services`', `web-auth`'s, `api`'s, `graphql`'s, `web`'s and the
+    * root project's, not the tests'.
     */
   lazy val locations: Seq[Path] = Seq[Class[_]](classOf[User], classOf[UserService], Secured.getClass,
-    ApiAuth.getClass, GraphQLSchema.getClass, classOf[SecuredController]).map(required).distinct
+    ApiAuth.getClass, GraphQLSchema.getClass, classOf[SecuredController], classOf[AppModule]).map(required).distinct
 
   /** Where the web layer's classes above `web-auth` are, which use all of [[WebPackages]] between them: what a module
     * below is refused is shown on these, so that its scan is not vacuous.
     */
   lazy val upperLocations: Seq[Path] =
-    Seq[Class[_]](ApiAuth.getClass, GraphQLSchema.getClass, classOf[SecuredController]).map(required)
+    Seq[Class[_]](ApiAuth.getClass, GraphQLSchema.getClass, classOf[SecuredController], classOf[AppModule]).map(required)
 
   private def required(c: Class[_]): Path =
     locationOf(c).getOrElse(throw new IllegalStateException(s"No code source for ${c.getName}"))

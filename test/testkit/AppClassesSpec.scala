@@ -13,9 +13,8 @@ class AppClassesSpec extends Specification {
     "be read from every module that keeps its sources in an app folder" in {
       val modules = SourceScan.roots.filter(r => r == "app" || r.endsWith("/app"))
       (modules must contain(
-        allOf("app", "core/app", "services/app", "web-auth/app", "api/app",
-          "graphql/app"))) and (AppClasses.locations must haveSize(
-        modules.size))
+        allOf("app", "core/app", "services/app", "web-auth/app", "api/app", "graphql/app",
+          "web/app"))) and (AppClasses.locations must haveSize(modules.size))
     }
   }
 }

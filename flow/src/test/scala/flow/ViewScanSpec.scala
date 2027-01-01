@@ -8,7 +8,7 @@ import java.nio.file.{Files, Path, Paths}
 
 class ViewScanSpec extends Specification {
 
-  private lazy val scan = ViewScan.scan(Paths.get("app/views"))
+  private lazy val scan = ViewScan.scan(Paths.get("web/app/views"))
 
   private def folder(templates: (String, String)*): Path = {
     val dir = Files.createTempDirectory("flow-views")

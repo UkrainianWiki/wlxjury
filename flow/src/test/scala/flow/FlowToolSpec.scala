@@ -8,7 +8,7 @@ import java.nio.file.Paths
 class FlowToolSpec extends Specification {
 
   private val texts = new Texts(Texts.parse(read("conf/messages.en")))
-  private val scan = ViewScan.scan(Paths.get("app/views"))
+  private val scan = ViewScan.scan(Paths.get("web/app/views"))
 
   "the files the specs expect" should {
     "be the three the tool writes: each model's findings and the comparison" in {

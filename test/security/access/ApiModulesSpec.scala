@@ -4,6 +4,7 @@ package access
 import api.ApiAuth
 import controllers.SecuredController
 import graphql.GraphQLSchema
+import modules.AppModule
 import org.specs2.mutable.Specification
 import testkit.AppClasses
 
@@ -64,15 +65,16 @@ class ApiModulesSpec extends Specification {
 
     // the root has both libraries on its classpath, for the tests
     "be the only ones to use Tapir and Sangria" in {
-      naming(classOf[SecuredController], Set(Tapir, Sangria)) must beEmpty
+      (naming(classOf[SecuredController], Set(Tapir, Sangria)) must beEmpty) and
+        (naming(classOf[AppModule], Set(Tapir, Sangria)) must beEmpty)
     }
 
-    "be read by the scan: each names its own library, and the root what both are refused" in {
+    "be read by the scan: each names its own library, and the pages and the root what both are refused" in {
       val both = refused(ApiAuth.getClass).intersect(refused(GraphQLSchema.getClass))
       (naming(ApiAuth.getClass, Set(Tapir)) must not(beEmpty)) and
         (naming(GraphQLSchema.getClass, Set(Sangria)) must not(beEmpty)) and
-        (naming(classOf[SecuredController], both).values.flatten.toSet must contain(allOf(Pages, "play/twirl/",
-          "play/api/inject/", "play/core/", "play/filters/", "com/google/inject/")))
+        (Seq(classOf[SecuredController], classOf[AppModule]).flatMap(naming(_, both).values.flatten).toSet must contain(
+          allOf(Pages, "play/twirl/", "play/api/inject/", "play/core/", "play/filters/", "com/google/inject/")))
     }
 
     // a file that a merge of an older branch leaves there would compile in the root, past the rules above

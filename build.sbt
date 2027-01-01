@@ -81,7 +81,7 @@ Test / test := (Test / test).dependsOn(jsTest, warts / Test / test).value
 // job "coverage" (plan: docs/plans/2026-11-03-ci-and-scalawiki-packages.md, "Test coverage").
 // Not measured: generated code, i.e. the Twirl templates and the routes and reverse routes.
 // The templates go by file only (below): views.html.bs also holds hand-written FieldView and
-// Layout (app/views/bs/), which are measured.
+// Layout (web/app/views/bs/), which are measured.
 coverageExcludedPackages := Seq(
   "router\\..*",
   "controllers\\.javascript\\..*",
@@ -97,7 +97,7 @@ coverageFailOnMinimum := false
 // The round pages' flow model (docs/plans/2026-12-04-round-pages-d.md §4): the round's phases, the
 // viewers, the pages and their controls as values, and the rules that check them. No library
 // dependency, and only what Scala 2.13 and 3 share, so that it moves to Scala 3 by a recompile.
-// Its tests and its tool (flow.FlowTool) read app/views, conf/messages.en and docs/plans/flow-model
+// Its tests and its tool (flow.FlowTool) read web/app/views, conf/messages.en and docs/plans/flow-model
 // by paths from the repository's root: both are forked there.
 // The shared sbt 1 remote cache (workflow practices §4.8; docs/plans/2026-11-30-test-framework-evaluation.md §14):
 // off unless -Dwlxjury.remote-cache=<folder> or WLXJURY_REMOTE_CACHE=<folder> names a folder outside the
@@ -222,7 +222,8 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
 remoteCacheKey(Compile,
   Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value,
     (services / Compile / remoteCacheId).value, (webAuth / Compile / remoteCacheId).value,
-    (api / Compile / remoteCacheId).value, (graphql / Compile / remoteCacheId).value)))
+    (api / Compile / remoteCacheId).value, (graphql / Compile / remoteCacheId).value,
+    (web / Compile / remoteCacheId).value)))
 remoteCacheKey(Test,
   Def.task(Seq((Compile / remoteCacheId).value, (flow / Test / remoteCacheId).value,
     (core / Test / remoteCacheId).value, (services / Test / remoteCacheId).value)))
@@ -494,11 +495,51 @@ lazy val graphql =
     )
     .configure(fullNamesWart)
 
+// The pages (Twirl), their controllers and their routes (web/conf/web.routes, which conf/routes includes), with the
+// webjars they link (docs/plans/2026-12-31-web-module-plan.md), on web-auth and the flow model, and without the APIs,
+// which don't see it either. Twirl and Play's routes compiler by themselves: PlayScala would add a release and a run
+// of the module's own. As core, it keeps the app's packages and folder layout, below web/app/, and its specs are the
+// root's.
+lazy val web =
+  (project in file("web"))
+    .enablePlugins(SbtTwirl, RoutesCompiler)
+    .dependsOn(webAuth, flow)
+    .settings(
+      name := "wlxjury-web",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      Compile / unmanagedSourceDirectories := Seq((Compile / scalaSource).value),
+      Compile / resourceDirectory := baseDirectory.value / "conf",
+      Compile / TwirlKeys.compileTemplates / sourceDirectories := Seq((Compile / scalaSource).value),
+      // what the root has from PlayScala and its own settings
+      TwirlKeys.templateImports := (LocalRootProject / TwirlKeys.templateImports).value,
+      TwirlKeys.constructorAnnotations := (LocalRootProject / TwirlKeys.constructorAnnotations).value,
+      routesImport := (LocalRootProject / routesImport).value,
+      routesGenerator := (LocalRootProject / routesGenerator).value,
+      Compile / routes / sources := Seq((Compile / resourceDirectory).value / "web.routes"),
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries ++ webLibraries,
+      sharedResolution,
+      coverageExcludedPackages := (LocalRootProject / coverageExcludedPackages).value,
+      coverageExcludedFiles := (LocalRootProject / coverageExcludedFiles).value,
+      remoteCacheKey(Compile,
+        Def.task(Seq((webAuth / Compile / remoteCacheId).value, (flow / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
 lazy val root =
   (project in file("."))
     .dependsOn(flow % "compile->compile;test->test", core % "compile->compile;test->test",
-      services % "compile->compile;test->test", webAuth, api, graphql)
-    .aggregate(flow, core, services, webAuth, api, graphql, warts)
+      services % "compile->compile;test->test", webAuth, api, graphql, web)
+    .aggregate(flow, core, services, webAuth, api, graphql, web, warts)
     .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
       PlayScala,
@@ -788,6 +829,23 @@ lazy val graphqlLibraries: Seq[ModuleID] = Seq(
   "org.sangria-graphql" %% "sangria-core" % "4.1.0"
 )
 
+// And web's.
+lazy val webLibraries: Seq[ModuleID] = Seq(
+  // The webjars' files are served by controllers.WebJars from META-INF/resources/webjars, with
+  // no locator: webjars-play (and its webjars-locator chain) isn't needed
+  "org.webjars" % "jquery" % "3.7.1",
+  // Bootstrap 5's bundle JS includes Popper; Tom Select's complete build includes its two deps
+  "org.webjars" % "bootstrap" % "5.3.8" exclude ("org.webjars", "popper.js"),
+  "org.webjars.npm" % "bootstrap-icons" % "1.13.1",
+  // the same version as javascript-test/package.json's tom-select (the Jest tests'; JSON has no
+  // comments) and the templates' webjars/tom-select/2.6.2 paths: change them together.
+  // category-suggest.js reads Tom Select's internal refreshTimeout to cancel a refresh when a
+  // field is left; a version without it degrades (a quick Tab may focus the field again), but no
+  // value is lost
+  "org.webjars.npm" % "tom-select" % "2.6.2" excludeAll (ExclusionRule("org.webjars.npm")),
+  filters
+)
+
 // What the specs of every module are compiled against and run with.
 lazy val testLibraries: Seq[ModuleID] = Seq(
   "org.scalikejdbc" %% "scalikejdbc-test" % ScalikejdbcVersion % Test,
@@ -803,32 +861,21 @@ lazy val testLibraries: Seq[ModuleID] = Seq(
   "org.ow2.asm" % "asm" % "9.7.1" % Test
 )
 
-libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries ++ testLibraries ++ Seq(
-  // The webjars' files are served by controllers.WebJars from META-INF/resources/webjars, with
-  // no locator: webjars-play (and its webjars-locator chain) isn't needed
-  "org.webjars" % "jquery" % "3.7.1",
-  // Bootstrap 5's bundle JS includes Popper; Tom Select's complete build includes its two deps
-  "org.webjars" % "bootstrap" % "5.3.8" exclude ("org.webjars", "popper.js"),
-  "org.webjars.npm" % "bootstrap-icons" % "1.13.1",
-  // the same version as javascript-test/package.json's tom-select (the Jest tests'; JSON has no
-  // comments) and the templates' webjars/tom-select/2.6.2 paths: change them together.
-  // category-suggest.js reads Tom Select's internal refreshTimeout to cancel a refresh when a
-  // field is left; a version without it degrades (a quick Tab may focus the field again), but no
-  // value is lost
-  "org.webjars.npm" % "tom-select" % "2.6.2" excludeAll (ExclusionRule("org.webjars.npm")),
-  "org.scalikejdbc" %% "scalikejdbc-config" % ScalikejdbcVersion,
-  "org.scalikejdbc" %% "scalikejdbc-play-dbapi-adapter" % ScalikejdbcPlayVersion,
-  "org.flywaydb" % "flyway-mysql" % FlywayVersion,
-  "org.mariadb.jdbc" % "mariadb-java-client" % MariadbClientVersion,
-  "org.playframework" %% "play-mailer-guice" % PlayMailerVersion,
-  // ImageIO needs a WebP reader to resize Commons images for the thumbnail cache.
-  "com.twelvemonkeys.imageio" % "imageio-webp" % "3.15.3",
-  "uk.org.lidalia" % "sysout-over-slf4j" % "1.0.2",
-  guice,
-  filters,
-  "io.gatling.highcharts" % "gatling-charts-highcharts" % GatlingVersion % Test,
-  "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
-)
+libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries ++ webLibraries ++
+  testLibraries ++ Seq(
+    "org.scalikejdbc" %% "scalikejdbc-config" % ScalikejdbcVersion,
+    "org.scalikejdbc" %% "scalikejdbc-play-dbapi-adapter" % ScalikejdbcPlayVersion,
+    "org.flywaydb" % "flyway-mysql" % FlywayVersion,
+    "org.mariadb.jdbc" % "mariadb-java-client" % MariadbClientVersion,
+    "org.playframework" %% "play-mailer-guice" % PlayMailerVersion,
+    // ImageIO needs a WebP reader to resize Commons images for the thumbnail cache.
+    "com.twelvemonkeys.imageio" % "imageio-webp" % "3.15.3",
+    "uk.org.lidalia" % "sysout-over-slf4j" % "1.0.2",
+    guice,
+    filters,
+    "io.gatling.highcharts" % "gatling-charts-highcharts" % GatlingVersion % Test,
+    "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
+  )
 
 // How the root and its modules resolve their libraries: a module's own classpath has none that the release leaves out.
 lazy val sharedResolution: Seq[Setting[_]] = Seq(

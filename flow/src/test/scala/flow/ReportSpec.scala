@@ -8,7 +8,7 @@ import java.nio.file.Paths
 class ReportSpec extends Specification {
 
   private val texts = new Texts(Texts.parse(read("conf/messages.en")))
-  private val scan = ViewScan.scan(Paths.get("app/views"))
+  private val scan = ViewScan.scan(Paths.get("web/app/views"))
 
   private def report(name: String, model: FlowModel): String = {
     val findings = Rules.check(model, texts) ++ ViewScan.check(model, scan)

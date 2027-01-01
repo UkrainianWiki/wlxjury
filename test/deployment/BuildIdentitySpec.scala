@@ -83,7 +83,7 @@ class BuildIdentitySpec extends Specification {
   "the source status" should {
     "count untracked files as changes" in {
       // `git status --porcelain` output; `git diff` reported nothing for these.
-      BuildIdentity.isDirty("?? app/views/error401.scala.html\n") must beTrue
+      BuildIdentity.isDirty("?? web/app/views/error401.scala.html\n") must beTrue
       BuildIdentity.isDirty(" M build.sbt\n") must beTrue
       BuildIdentity.isDirty("") must beFalse
       BuildIdentity.isDirty("\n") must beFalse
