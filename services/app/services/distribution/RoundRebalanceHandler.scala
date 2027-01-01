@@ -363,8 +363,14 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val roundId = roundIdOf(job)
     val jurorId = jurorOf(job)
     val st = stateOf(job)
-    val run = lockRun(roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(roundId.toString))))
-    val round = Round.findById(roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(roundId.toString))))
+    val run = lockRun(roundId) match {
+      case Some(run) => run
+      case None      => return failed(job, st, JobError(MissingKey, Seq(roundId.toString)))
+    }
+    val round = Round.findById(roundId) match {
+      case Some(round) => round
+      case None        => return failed(job, st, JobError(MissingKey, Seq(roundId.toString)))
+    }
     val donors = donorsOf(job).filterNot(_ == jurorId)
     refusal(round, run, jurorId, donors, frozenByUs = st.frozen.contains(roundId)) match {
       case Some(error) => return failed(job, st, error)
@@ -712,9 +718,18 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       logger.warn(s"Job ${job.id} ($Kind): round $roundId refused: ${error.describe}")
       StepResult.Failed(error, Json.toJsObject(st), reassignProgress(st))
     }
-    val run = lockRun(roundId).getOrElse(return fail(JobError(MissingKey, Seq(roundId.toString))))
-    val round = Round.findById(roundId).getOrElse(return fail(JobError(MissingKey, Seq(roundId.toString))))
-    reassignRefusal(round, run, from, receivers, frozenByUs = st.frozen.contains(roundId)).foreach(e => return fail(e))
+    val run = lockRun(roundId) match {
+      case Some(run) => run
+      case None      => return fail(JobError(MissingKey, Seq(roundId.toString)))
+    }
+    val round = Round.findById(roundId) match {
+      case Some(round) => round
+      case None        => return fail(JobError(MissingKey, Seq(roundId.toString)))
+    }
+    reassignRefusal(round, run, from, receivers, frozenByUs = st.frozen.contains(roundId)) match {
+      case Some(e) => return fail(e)
+      case None    => ()
+    }
     val shares = round.distribution > 0
     val to = if (shares) receivers else Nil
     // every file to every juror (N = 0): a row of the juror is removed only where another active juror of the round
@@ -729,15 +744,26 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         // stopped (with every file to every juror the others aren't the job's receivers): one stopped,
         // removed or no longer a member meanwhile refuses, nothing changed; at each "stop", a Retry's too
         // the juror's account id, not their name, in job.error and the log lines (as FromKey and ReceiverKey)
-        aloneRefusal(round, from, from.toString).foreach(e => return fail(e))
+        aloneRefusal(round, from, from.toString) match {
+          case Some(e) => return fail(e)
+          case None    => ()
+        }
         // the receivers' users rows share-locked and re-checked (A-4), then their memberships (still jurors of the
         // contest), outside an account join (J-2), as the add checks its juror
         val accounts = (to :+ from).distinct
-        AccountJoinJdbc.joining(accounts).headOption.foreach(a => return fail(JobError(JoiningKey, Seq(a.toString))))
+        AccountJoinJdbc.joining(accounts).headOption match {
+          case Some(a) => return fail(JobError(JoiningKey, Seq(a.toString)))
+          case None    => ()
+        }
         val live = User.lockLiveJurors(round.contestId, to)
-        to.find(r => !live.contains(r)).foreach(r =>
-          return fail(JobError(ReceiverKey, Seq(r.toString, round.number.toString))))
-        AccountJoinJdbc.joining(accounts).headOption.foreach(a => return fail(JobError(JoiningKey, Seq(a.toString))))
+        to.find(r => !live.contains(r)) match {
+          case Some(r) => return fail(JobError(ReceiverKey, Seq(r.toString, round.number.toString)))
+          case None    => ()
+        }
+        AccountJoinJdbc.joining(accounts).headOption match {
+          case Some(a) => return fail(JobError(JoiningKey, Seq(a.toString)))
+          case None    => ()
+        }
         val frozen =
           if (st.frozen.contains(roundId)) st.frozen
           else { Round.freeze(Seq(roundId)); Seq(roundId) }
@@ -983,8 +1009,14 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       logger.warn(s"Job ${job.id} ($Kind): round $roundId refused: ${error.describe}")
       StepResult.Failed(error, Json.toJsObject(st), quorumProgress(st))
     }
-    val run = lockRun(roundId).getOrElse(return fail(JobError(MissingKey, Seq(roundId.toString))))
-    val round = Round.findById(roundId).getOrElse(return fail(JobError(MissingKey, Seq(roundId.toString))))
+    val run = lockRun(roundId) match {
+      case Some(run) => run
+      case None      => return fail(JobError(MissingKey, Seq(roundId.toString)))
+    }
+    val round = Round.findById(roundId) match {
+      case Some(round) => round
+      case None        => return fail(JobError(MissingKey, Seq(roundId.toString)))
+    }
     val frozenByUs = st.frozen.contains(roundId)
     val n = round.number.toString
     if (!st.committed) {
@@ -1001,8 +1033,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         .orElse(Option.when(round.distribution != quorumFrom(job))(JobError(RoundQuorum.ChangedKey, Seq(n))))
         .orElse(
           RoundJobGate.halfApplied(roundId).filterNot(_.id == job.id).map(j => JobError(RoundJobGate.keyOf(j), Seq(n))))
-        .orElse(outcomeChanged)
-        .foreach(e => return fail(e))
+        .orElse(outcomeChanged) match {
+        case Some(e) => return fail(e)
+        case None    => ()
+      }
       val frozen = if (frozenByUs) st.frozen else { Round.freeze(Seq(roundId)); Seq(roundId) }
       val checks = baseline(roundId, st.checks)
       val ratedBefore = st.ratedBefore.getOrElse(RoundQuorum.ratedRows(roundId))
@@ -1022,8 +1056,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       // the round still the job's: not taken by another job, set up again, retired, finished or given another N
       RoundRebalanceHandler.roundRefusal(round, run, frozenByUs)
         .orElse(Option.when(!RoundMembershipHandler.editable(round))(JobError(RoundQuorum.NotEditableKey, Seq(n))))
-        .orElse(Option.when(round.distribution != to)(JobError(RoundQuorum.ChangedKey, Seq(n))))
-        .foreach(e => return fail(e))
+        .orElse(Option.when(round.distribution != to)(JobError(RoundQuorum.ChangedKey, Seq(n)))) match {
+        case Some(e) => return fail(e)
+        case None    => ()
+      }
       st.phase match {
         case Phase.Trim   => quorumTrim(job, ctx, round, st, to)
         case Phase.Fill   => quorumFill(job, ctx, round, st, to)

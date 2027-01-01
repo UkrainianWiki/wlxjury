@@ -202,7 +202,10 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
     if (AccountRetirement.busyRefusal(p.joinedId).nonEmpty)
       return failed(st, JobError(RetireBusyKey, Seq(p.joinedId.toString)))
     // the performer, or (a Retry after the performer lost the right) the user who retried
-    val actor = finisher(p, st).getOrElse(return failed(st, JobError(PerformerKey, Seq(p.by.toString))))
+    val actor = finisher(p, st) match {
+      case Some(actor) => actor
+      case None        => return failed(st, JobError(PerformerKey, Seq(p.by.toString)))
+    }
     val by = actor.getId
     val mailsOwners = p.mailOwners && mail.on
     val outcome = savepoint {

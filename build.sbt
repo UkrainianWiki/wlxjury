@@ -791,6 +791,9 @@ ThisBuild / javacOptions += "UTF-8"
 // JDK API are 17's whatever JDK builds, so a newer local JDK can't slip in a newer API.
 ThisBuild / scalacOptions += "-release:17"
 ThisBuild / javacOptions ++= Seq("--release", "17")
+// A `return` inside a lambda ends the method by throwing, which a `Try` or a broad catch in between takes for a
+// failure, and Scala 3 drops it: an error
+ThisBuild / scalacOptions ++= Seq("-Xlint:nonlocal-return", "-Wconf:cat=lint-nonlocal-return:error")
 ThisBuild / javaOptions += "-Dfile.encoding=UTF-8"
 Universal / javaOptions += "-Dfile.encoding=UTF-8"
 
