@@ -12,10 +12,9 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
-import services.PasswordSignIn
-import services.{SMTPOrWikiMail, UserService}
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.Fixtures.adminContest
-import testkit.{ScopedAppDbSpec, TestData, Unique}
+import testkit.{PasswordSignIns, ScopedAppDbSpec, TestData, Unique}
 import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
@@ -39,7 +38,8 @@ class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mailer),
-      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+      hasher = PasswordHasher.default)
 
   private def messages(implicit app: Application) =
     MessagesImpl(Lang("en"), Helpers.stubMessagesApi(Map("en" -> Map("password.existing" -> "EXISTING"))))
@@ -168,7 +168,7 @@ class MultiContestUserSpec extends ScopedAppDbSpec with Mockito {
 
         status(save(admin, first, form(erin, first, "jury", Some("new-password")): _*)) === SEE_OTHER
 
-        PasswordSignIn.login(erin.email, "new-password", PasswordUse.On).flatMap(_.id) === erin.id
+        PasswordSignIns.login(erin.email, "new-password", PasswordUse.On).flatMap(_.id) === erin.id
         UserContestJdbc.findByUser(erin.getId) ===
           Seq(UserContest(erin.getId, second, "organizer"), UserContest(erin.getId, first, "jury"))
       }

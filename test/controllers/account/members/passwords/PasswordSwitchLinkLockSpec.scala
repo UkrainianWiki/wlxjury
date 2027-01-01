@@ -9,6 +9,7 @@ import play.api.mvc.ControllerComponents
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import services.PasswordHasher
 import testkit.Fixtures.verifiedRoot
 import testkit.{AppDbSpec, RecordingMail, SerialGroup, TestData, Unique}
 
@@ -34,7 +35,7 @@ class PasswordSwitchLinkLockSpec extends AppDbSpec with FakeOAuth with SerialGro
           Some("jury"), Some(verifiedRoot().getId))
         val login = new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[SignInExecutionContext], oauthSettings = settings, passwords = PasswordUse.On,
-          tx = PoolTxRunner)
+          tx = PoolTxRunner, hasher = PasswordHasher.default)
         val (held, go) = (new CountDownLatch(1), new CountDownLatch(1))
 
         val holder = Future(DB.localTx { implicit s =>

@@ -4,7 +4,7 @@ package ua.org.wikimedia.wlx.jury
   * spreadsheets and messengers it often comes with a leading space, a tab or an invisible
   * non-breaking space, which Java's `trim` (only chars up to U+0020) leaves.
   *
-  * Not for passwords: [[services.PasswordHasher.normalize]] keeps its ASCII trim, the input
+  * Not for passwords: [[services.Passwords.normalize]] keeps its ASCII trim, the input
   * of every existing hash.
   */
 object LoginText {

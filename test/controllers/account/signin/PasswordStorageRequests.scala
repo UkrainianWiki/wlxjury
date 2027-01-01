@@ -36,11 +36,13 @@ trait PasswordStorageRequests { this: AppDbSpecBase with Mockito =>
 
   protected def loginController(implicit app: Application) =
     new LoginController(userService, app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+      hasher = PasswordHasher.default)
 
   protected def userController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+      hasher = PasswordHasher.default)
 
   protected def signIn(login: String, password: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer

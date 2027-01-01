@@ -12,7 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import services.oauth.{ExternalProfile, OAuthProviders, OAuthSettings}
-import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, TestData, TestPasswords, Unique}
+import testkit.{AccountTestSupport, PasswordSignIns, RecordingMail, ScopedAppDbSpec, TestData, TestPasswords, Unique}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -43,7 +43,7 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
       implicit app: Application): LoginController =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
       app.injector.instanceOf[SignInExecutionContext], oauthSettings = offered, passwords = passwords,
-      tx = PoolTxRunner)
+      tx = PoolTxRunner, hasher = PasswordSignIns.hasherFor(passwords))
 
   private def signIn(login: String, password: String, to: LoginController)(implicit app: Application): Future[Result] =
     call(to.auth(),
@@ -207,7 +207,7 @@ class PasswordSwitchSignInSpec extends ScopedAppDbSpec with AccountTestSupport {
     def chosen(user: User, passwords: PasswordUse)(implicit app: Application): (Document, Future[Result], String) = {
       val chooser = new OAuthChooserController(app.injector.instanceOf[BlockingExecutionContext],
         app.injector.instanceOf[ControllerComponents], ThemeCookies.default, userService(new RecordingMail), passwords,
-        PoolTxRunner)
+        PoolTxRunner, hasher = PasswordSignIns.hasherFor(passwords))
       val subject = s"wm${Unique.tag()}"
       val profile = ExternalProfile(OAuthProviders.Wikimedia, subject, username = user.wikiAccount)
       val (flow, keys) = OAuthChooserController.start(profile, Seq(user), None)

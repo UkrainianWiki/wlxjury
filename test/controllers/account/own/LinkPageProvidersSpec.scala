@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import services.AccountTokenService
+import services.PasswordHasher
 import services.oauth.OAuthSettings
 import testkit.Fixtures.verifiedRoot
 import testkit.{RecordingMail, ScopedAppDbSpec, TestData, Unique}
@@ -35,7 +36,7 @@ class LinkPageProvidersSpec extends ScopedAppDbSpec with FakeOAuth {
   private def loginWith(offered: OAuthSettings)(implicit app: Application): LoginController =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
       app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, offered, passwords = PasswordUse.On,
-      tx = PoolTxRunner)
+      tx = PoolTxRunner, hasher = PasswordHasher.default)
 
   /** An account and a mailed link of it, an invitation into the contest if one is given. */
   private def withLink(contest: Option[ContestJury] = None, password: Option[String] = None): (User, String) = {

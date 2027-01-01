@@ -3,9 +3,8 @@ package account.members
 
 import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, PasswordUse, User}
 import scalikejdbc._
-import services.PasswordSignIn
 import services.{AccountTokenService, ApiTokenService}
-import testkit.{AccountTestSupport, ScopedDbSpec}
+import testkit.{AccountTestSupport, PasswordSignIns, ScopedDbSpec}
 import testkit.{TestData, Unique}
 
 /** The fixes of S2's independent review that hold on the database alone, without the Play app: a session ended
@@ -65,7 +64,7 @@ class AccountReviewFixesDbSpec extends ScopedDbSpec with AccountTestSupport {
       val name = Unique.wikiName("Some name")
       val user = account(Unique.email("user"), None, "no", password = Some("pw-user"), verified = true,
         wikiAccount = Some(name))
-      PasswordSignIn.login(name.replace(' ', '_'), "pw-user", PasswordUse.On).flatMap(_.id) === user.id
+      PasswordSignIns.login(name.replace(' ', '_'), "pw-user", PasswordUse.On).flatMap(_.id) === user.id
     }
 
     "list only pending invitations sent to the account's current address" in {

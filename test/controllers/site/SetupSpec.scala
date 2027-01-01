@@ -12,10 +12,9 @@ import play.api.mvc.{ControllerComponents, Result, SessionCookieBaker}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
-import services.PasswordSignIn
 import services.UserService
 import testkit.CleanTablesEachExample
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, SerialGroup, TestData}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, PasswordSignIns, RecordingMail, SerialGroup, TestData}
 
 import java.util.concurrent.{Callable, Executors}
 import scala.concurrent.Future
@@ -77,7 +76,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
         val root = User.findByEmail("root@example.com").head
         root.isRoot must beTrue
         root.emailVerified must beTrue
-        PasswordSignIn.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) === root.id
+        PasswordSignIns.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) === root.id
 
         status(route(app, FakeRequest(GET, "/setup")).get) === NOT_FOUND
         status(post(form(email = "second@example.com"): _*)) === NOT_FOUND
@@ -90,7 +89,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
         implicit val mat: Materializer = app.materializer
         val off = new LoginController(userServiceWith(new RecordingMail, app.configuration),
           app.injector.instanceOf[ControllerComponents], app.injector.instanceOf[SignInExecutionContext],
-          passwords = PasswordUse.Off, tx = PoolTxRunner)
+          passwords = PasswordUse.Off, tx = PoolTxRunner, hasher = PasswordSignIns.hasherFor(PasswordUse.Off))
         def refused(result: Future[Result]) =
           (status(result) === CONFLICT) and (contentAsString(result) must contain(
             "Switch passwords on (wlxjury.auth.passwords) to set up the first account."))
@@ -114,7 +113,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport with SerialGroup with 
 
         status(post(form(email = "\u00a0Root@Example.com\t\u00a0"): _*)) === SEE_OTHER
         User.findByEmail("root@example.com").map(_.isRoot) === Seq(true)
-        PasswordSignIn.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) must beSome
+        PasswordSignIns.login("root@example.com", "root-password", PasswordUse.On).flatMap(_.id) must beSome
       }
     }
 

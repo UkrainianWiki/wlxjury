@@ -11,15 +11,14 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
-import services.PasswordSignIn
 import services.oauth.OAuthSettings
-import services.{AccountTokenService, ApiTokenService}
+import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, OfflineWikiAccounts, RecordingMail, ScopedAppDbSpec, Unique}
+import testkit.{AccountTestSupport, OfflineWikiAccounts, PasswordSignIns, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -154,7 +153,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
 
         status(invitationPage(token)) === OK
         status(accept(token, "first-password")) === SEE_OTHER
-        PasswordSignIn.login(newEmail, "first-password", PasswordUse.On).flatMap(_.id) === invitee.id
+        PasswordSignIns.login(newEmail, "first-password", PasswordUse.On).flatMap(_.id) === invitee.id
         // a shared link proves no email; the membership stays
         reloaded(invitee).emailVerified must beFalse
         roles(invitee.getId) === Seq(UserContest(invitee.getId, contestId, "jury"))
@@ -188,7 +187,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
         val Seq(second) = linksIn(shareInvitation(mail, admin, pending.getId, contestId))
         status(accept(second, "new-password")) === SEE_OTHER
         roles(pending.getId) === Seq(UserContest(pending.getId, contestId, "organizer"))
-        PasswordSignIn.login(pendingEmail, "old-password", PasswordUse.On) must beNone
+        PasswordSignIns.login(pendingEmail, "old-password", PasswordUse.On) must beNone
       }
     }
 
@@ -210,7 +209,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
         val accepted = accept(token, "wiki-password")
         status(accepted) === SEE_OTHER
         session(accepted).get(Secured.UserName) must beSome(wikiName)
-        PasswordSignIn.login(wikiName, "wiki-password", PasswordUse.On).flatMap(_.id) === wiki.id
+        PasswordSignIns.login(wikiName, "wiki-password", PasswordUse.On).flatMap(_.id) === wiki.id
       }
     }
   }
@@ -235,15 +234,15 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
         val Seq(first) = linksIn(shareReset(mail, admin, juror.getId, Some(contestId)))
         val Seq(second) = linksIn(shareReset(mail, admin, juror.getId, Some(contestId)))
         mail.sent must beEmpty
-        PasswordSignIn.login(jurorEmail, "old-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(jurorEmail, "old-password", PasswordUse.On) must beSome
         // creating a link cuts nobody's sign-in: the identities go when it is used
         UserIdentityJdbc.findByUser(juror.getId).map(_.subject) === Seq(jurorSubject)
         status(accept(first, "new-password")) === NOT_FOUND // replaced by the second
         editPage(mail, admin, juror.getId, Some(contestId)) must contain("link-revoked").and(contain("link-active"))
 
         status(accept(second, "new-password")) === SEE_OTHER
-        PasswordSignIn.login(jurorEmail, "old-password", PasswordUse.On) must beNone
-        PasswordSignIn.login(jurorEmail, "new-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(jurorEmail, "old-password", PasswordUse.On) must beNone
+        PasswordSignIns.login(jurorEmail, "new-password", PasswordUse.On) must beSome
         Secured.sessionUser(jurorEmail, Some(contestId.toString), None, None) must beNone
         ApiTokenService.authenticate(apiToken) must beNone
         UserIdentityJdbc.findByUser(juror.getId) must beEmpty
@@ -265,7 +264,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
           .update.apply() === 1
         status(accept(token, "new-password")) === NOT_FOUND
         editPage(mail, root, juror.getId, Some(contestId)) must contain("link-expired")
-        PasswordSignIn.login(jurorEmail, "old-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(jurorEmail, "old-password", PasswordUse.On) must beSome
       }
     }
 
@@ -309,7 +308,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
         status(shared) === OK
         val Seq(token) = linksIn(shared)
         status(accept(token, "first-password")) === SEE_OTHER
-        PasswordSignIn.login(newEmail, "first-password", PasswordUse.On).flatMap(_.id) === added.id
+        PasswordSignIns.login(newEmail, "first-password", PasswordUse.On).flatMap(_.id) === added.id
         roles(added.getId) === Seq(UserContest(added.getId, contestId, "admin"))
         reloaded(added).emailVerified must beFalse
 
@@ -317,7 +316,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
         status(shareInvitation(mail, admin, added.getId, contestId)) === FORBIDDEN
         status(shareReset(mail, admin, added.getId, Some(contestId))) === FORBIDDEN
         usersPage(mail, admin, contestId) must not(contain(shareUrl))
-        PasswordSignIn.login(newEmail, "first-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(newEmail, "first-password", PasswordUse.On) must beSome
       }
     }
 
@@ -359,7 +358,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
         status(changeRole(mail, admin, organizer, contestId, "admin")) === SEE_OTHER
         roles(organizer.getId) === Seq(UserContest(organizer.getId, contestId, "admin"))
         status(accept(mailed, "first-password")) === SEE_OTHER
-        PasswordSignIn.login(organizerEmail, "first-password", PasswordUse.On).flatMap(_.id) === organizer.id
+        PasswordSignIns.login(organizerEmail, "first-password", PasswordUse.On).flatMap(_.id) === organizer.id
         roles(organizer.getId) === Seq(UserContest(organizer.getId, contestId, "admin"))
 
         // the new admin makes another person an admin, with a link to share
@@ -386,7 +385,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
 
         status(changeRole(mail, admin, organizer, contestId, "admin")) === SEE_OTHER
         roles(organizer.getId) === Seq(UserContest(organizer.getId, contestId, "admin"))
-        PasswordSignIn.login(organizerEmail, "first-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(organizerEmail, "first-password", PasswordUse.On) must beSome
         // an admin's account in use from now on
         status(shareInvitation(mail, admin, organizer.getId, contestId)) === FORBIDDEN
       }
@@ -664,7 +663,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
 
         // the address's owner accepts it: the password is theirs again and the email verified
         status(accept(mail.lastToken, "owner-password")) === SEE_OTHER
-        PasswordSignIn.login(jurorEmail, "holder-password", PasswordUse.On) must beNone
+        PasswordSignIns.login(jurorEmail, "holder-password", PasswordUse.On) must beNone
         reloaded(juror).emailVerified must beTrue
         roles(juror.getId).map(_.contestId).sorted === Seq(contestId, otherId)
       }
@@ -721,11 +720,11 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
         TestData.setRole(promoted.getId, contestId, "admin")
         status(invitationPage(toPromoted)) === NOT_FOUND
         status(accept(toPromoted, "new-password")) === NOT_FOUND
-        PasswordSignIn.login(promotedEmail, "old-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(promotedEmail, "old-password", PasswordUse.On) must beSome
 
         TestData.setRole(admin.getId, contestId, "jury")
         status(accept(toOther, "new-password")) === NOT_FOUND
-        PasswordSignIn.login(otherEmail, "old-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(otherEmail, "old-password", PasswordUse.On) must beSome
       }
     }
 
@@ -744,7 +743,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
           app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
-          tx = PoolTxRunner)
+          tx = PoolTxRunner, hasher = PasswordHasher.default)
           with OfflineWikiAccounts
 
         val page = contentAsString(call(controller.users(Some(contestId)),
@@ -781,7 +780,8 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           userService(new RecordingMail), app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default,
-          settings, passwords = PasswordUse.On, tx = PoolTxRunner) with OfflineWikiAccounts
+          settings, passwords = PasswordUse.On, tx = PoolTxRunner, hasher = PasswordHasher.default)
+          with OfflineWikiAccounts
         def request(path: String) = FakeRequest(GET, path).signedInAs(ac.admin, Some(contestId)).withCSRFToken
         def note(user: User) = s"Signs in with Wikimedia, as ${user.wikiAccount.get}"
 
@@ -814,7 +814,7 @@ class ShareLinkSpec extends ScopedAppDbSpec with AccountTestSupport {
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val login = new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
-          tx = PoolTxRunner)
+          tx = PoolTxRunner, hasher = PasswordHasher.default)
 
         status(call(login.invitation(token), FakeRequest(GET, s"/invitation/$token").withCSRFToken)) === NOT_FOUND
         status(call(login.acceptInvitation(),

@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
+import services.PasswordHasher
 import services.oauth._
 import testkit.TestData
 import testkit.Unique
@@ -50,7 +51,7 @@ class OAuthChooserSpec extends ScopedAppDbSpec with Results with AccountTestSupp
   private def chooser(mail: RecordingMail)(implicit app: Application) =
     new OAuthChooserController(app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents], ThemeCookies.default, userService(mail), PasswordUse.On,
-      PoolTxRunner)
+      PoolTxRunner, hasher = PasswordHasher.default)
 
   private def get(path: String, session: Session = Session()) =
     FakeRequest(GET, path).withHeaders(HOST -> Host).withSession(session.data.toSeq: _*)

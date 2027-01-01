@@ -10,6 +10,7 @@ import play.api.mvc.{ControllerComponents, Result, Session}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
+import services.PasswordHasher
 import services.oauth.{ExternalProfile, OAuthProvider, OAuthProviders, OAuthSettings}
 import testkit.{AppDbSpecBase, OfflineWikiAccounts, RecordingMail, TestData, Unique}
 
@@ -70,7 +71,7 @@ trait OwnProfileRequests extends FakeOAuth { this: AppDbSpecBase =>
       tx: TxRunner = PoolTxRunner)(implicit app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
       app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, offered, passwords = PasswordUse.On,
-      tx = tx) with OfflineWikiAccounts
+      tx = tx, hasher = PasswordHasher.default) with OfflineWikiAccounts
 
   protected def open(user: User, session: Session, offered: OAuthSettings = settings)(implicit
       app: Application): Future[Result] =

@@ -12,6 +12,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import services.PasswordHasher
 import services.UserService
 import testkit.CleanTablesEachExample
 import testkit.Fixtures.adminContest
@@ -193,7 +194,8 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport w
             throw new SQLException(s"flag of $flaggedEmail", new IOException("connection reset"))
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failingFlag,
-          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+          hasher = PasswordHasher.default)
         val (result, entries) = accountLogWithThrowables(LogCapture.everyThread) {
           val r = call(controller.saveUser(),
             FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))

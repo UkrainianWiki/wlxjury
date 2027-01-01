@@ -19,10 +19,10 @@ import play.api.mvc.{ControllerComponents, Result, Results, Session}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc.DB
-import services.PasswordSignIn
+import services.PasswordHasher
 import services.oauth.{ExternalProfile, OAuthProviders, OAuthSettings}
 import testkit.Fixtures.verifiedRoot
-import testkit.{RecordingMail, ScopedAppDbSpec, TestData, Unique}
+import testkit.{PasswordSignIns, RecordingMail, ScopedAppDbSpec, TestData, Unique}
 
 import scala.concurrent.Future
 
@@ -72,7 +72,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
         val session = after(result, before)
         val account = stored(user)
 
-        (status(result) === SEE_OTHER) and (PasswordSignIn.login(user.email, NewPassword,
+        (status(result) === SEE_OTHER) and (PasswordSignIns.login(user.email, NewPassword,
           PasswordUse.On) must beSome) and
           (account.authVersion === user.authVersion + 1) and (actsAs(session) === Some(user.getId)) and
           (ProviderProof.valid(session, account) must beFalse) and
@@ -94,7 +94,8 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
       val mail = new RecordingMail
       val address = Unique.email("new")
       val result = save(user, proven(user), profiles(mail), "password" -> NewPassword, "email" -> address)
-      (status(result) === SEE_OTHER) and (PasswordSignIn.login(user.email, NewPassword, PasswordUse.On) must beSome) and
+      (status(result) === SEE_OTHER) and (PasswordSignIns.login(user.email, NewPassword,
+        PasswordUse.On) must beSome) and
         (mail.recipients === Seq(address)) and (stored(user).email === user.email) and
         (AccountTokenJdbc.findByUser(user.getId).filter(_.live).map(_.email) === Seq(address))
     }
@@ -409,7 +410,7 @@ class ProviderProofSpec extends ScopedAppDbSpec with OwnProfileRequests {
         verified = true, wikiAccount = Some(Unique.wikiName("Chosen")))
       val chooser = new OAuthChooserController(app.injector.instanceOf[BlockingExecutionContext],
         app.injector.instanceOf[ControllerComponents], ThemeCookies.default, userService(new RecordingMail),
-        PasswordUse.On, PoolTxRunner)
+        PasswordUse.On, PoolTxRunner, hasher = PasswordHasher.default)
       val (flow, keys) = OAuthChooserController.start(
         ExternalProfile(OAuthProviders.Wikimedia, s"w${Unique.tag()}", username = user.wikiAccount), Seq(user), None)
       val choice = Session(keys.toMap)

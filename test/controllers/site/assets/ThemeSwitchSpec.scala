@@ -10,7 +10,7 @@ import play.api.Application
 import play.api.mvc.{ControllerComponents, Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.{SMTPOrWikiMail, UserService}
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.ScopedAppDbSpec
 import testkit.TestData
@@ -326,7 +326,8 @@ class ThemeSwitchSpec extends ScopedAppDbSpec with Mockito {
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
             links = new RouteAccountLinks),
-          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+          hasher = PasswordHasher.default)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> w.ten.toString)

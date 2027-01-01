@@ -41,7 +41,7 @@ import services.{
   ApiTokenService,
   LastAdminGuard,
   MembershipRemoval,
-  PasswordHasher,
+  Passwords,
   ShareLinkService,
   UserService,
   WikiTakenPanel
@@ -65,7 +65,8 @@ class UserController @Inject() (cc: ControllerComponents,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
     commonsLinks: CommonsLinks = CommonsLinks.default,
     passwords: PasswordUse,
-    tx: TxRunner)
+    tx: TxRunner,
+    hasher: Passwords)
     extends SecuredController(cc)
     with I18nSupport {
 
@@ -1015,12 +1016,12 @@ class UserController @Inject() (cc: ControllerComponents,
           if (needsProof && currentHash.isEmpty && !ProviderProof.valid(request.session, user))
             Left(refused(Some("currentPassword"), "profile.confirm.needed"))
           else if (needsProof && currentHash.nonEmpty && !currentPassword.exists(p =>
-              PasswordHasher.default.check(currentHash, p) != PasswordHasher.Rejected))
+              hasher.check(currentHash, p) != Passwords.Rejected))
             Left(refused(Some("currentPassword"), "password.current.wrong"))
           // one's own, or another account's where the rule passed (checked again when it is stored)
-          else Right(formUser.password.map(PasswordHasher.default.hash(_)))
+          else Right(formUser.password.map(hasher.hash(_)))
         } catch {
-          case _: PasswordHasher.Busy =>
+          case _: Passwords.Busy =>
             Left(passwordBusy(user, editUserForm.fill(formUser), own, editedUser.contestId,
               !own && passwordRefusal.isEmpty, passwordsOff))
         }
@@ -1667,7 +1668,7 @@ class UserController @Inject() (cc: ControllerComponents,
           if (e.trim.isEmpty) Valid else Constraints.emailAddress()(e)
         }),
       // a new password: not blank, at most 72 bytes (bcrypt's limit)
-      "password" -> optional(text.verifying(PasswordHasher.newPassword)),
+      "password" -> optional(text.verifying(Passwords.newPassword)),
       // exactly one contest role, never root ([[User.mayAssignRoles]]); no trimming, case
       // folding or lists. Empty or absent: no role given
       "roles" -> optional(text.verifying("error.invalid", User.isContestRole(_))),

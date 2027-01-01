@@ -13,8 +13,9 @@ import play.api.test._
 import services.AccountTokenService
 import services.PasswordHasher
 import services.PasswordSignIn
+import services.Passwords
 import services.oauth.OAuthSettings
-import testkit.{AppDbSpec, SerialGroup, TestData, Unique}
+import testkit.{AppDbSpec, PasswordSignIns, SerialGroup, TestData, Unique}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.Future
@@ -52,10 +53,11 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
         TestData.addMembership(juror.getId, contestId, "jury")
         ContestJuryJdbc.setPasswordsOn(contestId, on = false)
         withEveryTurnTaken {
-          PasswordSignIn.login(juror.email, "strong", PasswordUse.On, System.nanoTime() - 1) must throwA[
-            PasswordHasher.Busy]
+          PasswordSignIn.login(juror.email, "strong", PasswordUse.On, PasswordHasher.default,
+            System.nanoTime() - 1) must throwA[
+            Passwords.Busy]
         }
-        PasswordSignIn.login(juror.email, "strong", PasswordUse.On) must beNone
+        PasswordSignIns.login(juror.email, "strong", PasswordUse.On) must beNone
       }
     }
   }
@@ -109,7 +111,7 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
             "oauth.google.clientId" -> "google-client",
             "oauth.google.clientSecret" -> "google-secret",
             "oauth.google.hosts" -> Seq(host)))),
-          passwords = PasswordUse.On, tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner, hasher = PasswordHasher.default)
         val invitee = TestData.createAccount(User("Late", Unique.email("late")))
         val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email)
         val request = FakeRequest(POST, "/invitation").withHeaders(HOST -> host).withFormUrlEncodedBody(
@@ -140,13 +142,14 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
     "a link's page say so without a password field while the installation's passwords are off" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val none = new Passwords.Off(maxInFlight = 1)
         val off = new LoginController(userService, app.injector.instanceOf[ControllerComponents],
-          app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.Off, tx = PoolTxRunner)
+          app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.Off, tx = PoolTxRunner,
+          hasher = none)
         val request = FakeRequest(POST, "/invitation").withFormUrlEncodedBody("token" -> "any",
           "password" -> "late-password", "repeat.password" -> "late-password").withCSRFToken
-        val hasher = PasswordHasher.default
-        val limit = hasher.settings.maxQueued
-        (1 to limit).map(_ => hasher.admit()).forall(identity) must beTrue
+        val hasher = none
+        none.admit() must beTrue
         try {
           val result = call(off.acceptInvitation(), request)
           (status(result) === SERVICE_UNAVAILABLE) and
@@ -154,7 +157,34 @@ class PasswordHasherBusySpec extends AppDbSpec with Mockito with PasswordStorage
             (contentAsString(result) must not(contain("type=\"password\""))) and
             // no link was read: nothing is said of the ways it offers
             (contentAsString(result) must not(contain("offers no other way to sign in")))
+        } finally none.leave()
+      }
+    }
+
+    "the application's own sign-in and edit form be held to the same turns" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val user = root()
+        val before = stored(user.getId)
+        val hasher = PasswordHasher.default
+        val limit = hasher.settings.maxQueued
+        (1 to limit).map(_ => hasher.admit()).forall(identity) must beTrue
+        try {
+          val refused = call(app.injector.instanceOf[LoginController].auth(),
+            FakeRequest(POST, "/auth").withFormUrlEncodedBody("login" -> user.email, "password" -> "strong")
+              .withCSRFToken)
+          status(refused) === SERVICE_UNAVAILABLE
         } finally (1 to limit).foreach(_ => hasher.leave())
+        val edit = withEveryTurnTaken {
+          val r = call(app.injector.instanceOf[UserController].saveUser(),
+            as(user)(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(
+              "id" -> user.getId.toString, "fullname" -> "Root", "email" -> user.email, "password" -> "new-password",
+              "currentPassword" -> "strong").withCSRFToken)
+          status(r) // completes while the turns are taken
+          r
+        }
+        status(edit) === SERVICE_UNAVAILABLE
+        stored(user.getId) === before
       }
     }
 

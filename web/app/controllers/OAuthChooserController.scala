@@ -8,7 +8,7 @@ import play.api.mvc._
 import scalikejdbc.DBSession
 import services.LoginNames
 import services.oauth.{ExternalProfile, IdentityLinker, OAuthProviders}
-import services.{AccountTokenService, LinkHost, PasswordHasher, UserService}
+import services.{AccountTokenService, LinkHost, Passwords, UserService}
 
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -37,7 +37,8 @@ class OAuthChooserController @Inject() (
     val themeCookies: ThemeCookies,
     userService: UserService,
     passwords: PasswordUse,
-    val tx: TxRunner
+    val tx: TxRunner,
+    hasher: Passwords
 ) extends SecuredController(cc)
     with I18nSupport
     with LoginResults {
@@ -93,7 +94,7 @@ class OAuthChooserController @Inject() (
                 back.flashing(OAuthController.FlashError -> "oauth.choose.too.many")
               else
                 try {
-                  if (PasswordHasher.default.check(hash, form.getOrElse("password", "")) != PasswordHasher.Rejected)
+                  if (hasher.check(hash, form.getOrElse("password", "")) != Passwords.Rejected)
                     linkAndSignIn(c, user, name, proven = true)
                   else {
                     Failures.add(flow)
@@ -103,7 +104,7 @@ class OAuthChooserController @Inject() (
                   }
                 } catch {
                   // no turn to check the password: busy, not wrong (F4)
-                  case _: PasswordHasher.Busy => back.flashing(OAuthController.FlashError -> "oauth.busy")
+                  case _: Passwords.Busy => back.flashing(OAuthController.FlashError -> "oauth.busy")
                 }
             case "mail" if user.emailVerified =>
               implicit val linkHost: LinkHost = LinkHosts.of(request)

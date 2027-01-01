@@ -26,7 +26,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.UserService
-import services.{AccountNotices, LinkHost}
+import services.{AccountNotices, LinkHost, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
@@ -535,7 +535,8 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
                 UserService.SearchNotice.NotNeeded)
           }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], retiring,
-          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+          hasher = PasswordHasher.default)
         val r = call(controller.addExistingAccount(Some(contestId)),
           FakeRequest(POST, s"/admin/users/add-existing?contestId=$contestId").withSession(
             sessionFor(admin, Some(contestId)): _*)
@@ -719,7 +720,7 @@ class AccountSearchSpec extends ScopedAppDbSpec with AccountTestSupport {
           new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
             app.injector.instanceOf[BlockingExecutionContext],
             new ThemeCookies(SessionConfiguration(secure = secure)), passwords = PasswordUse.On,
-            tx = PoolTxRunner).dismissNotices(),
+            tx = PoolTxRunner, hasher = PasswordHasher.default).dismissNotices(),
           FakeRequest(POST, "/users/notices/dismiss").withSession(flagged: _*).withCSRFToken)
         for (secure <- Seq(true, false))
           cookies(dismissWith(secure)).get(NoticeCookies.CookieName).map(_.secure) must beSome(secure)

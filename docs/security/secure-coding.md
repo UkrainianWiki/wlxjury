@@ -107,7 +107,7 @@ gets the same answer from `PasswordUse.usable`: a retired hash is none, nor is a
   offer to set one and every "has no way to sign in" asks it (`allowed`, `usable`, `usableAmong`), and takes the
   `PasswordUse` as a parameter without a default, so that a new caller can't forget it: `PasswordSignIn.login`,
   `User.usableHash`, `ShareLinkService`, `AccountTokenService`, `UserService`. Root ignores the contests' switches. A refused
-  password that would be right gets the words, the status and the hashing time of a wrong one. One's own new password
+  password that would be right gets the words, the status and the time of a wrong one. One's own new password
   is asked about once more in the transaction that stores it (`User.setPasswordHash`).
   A live invitation that would give a role counts as its contest does, also when its sender can no longer give that
   role, until it expires (at most 7 days). Accepted: only the account's own holder gains by it (with
@@ -120,11 +120,14 @@ gets the same answer from `PasswordUse.usable`: a retired hash is none, nor is a
 
 A switch deletes no hash and ends no session, so that it can be undone.
 
-**Example.** `PasswordHasher.hash` / `PasswordHasher.check` (constant time, a dummy hash for
+**Example.** Code asks the injected `services.Passwords`, never `PasswordHasher.default`: `AppModule` binds the
+JVM's one hasher (a second would give out turns of its own), or `Passwords.Off`, which refuses every password
+at once for every account, where the installation's passwords are off (with the same limit in flight).
+`PasswordHasher.hash` / `PasswordHasher.check` (constant time, a dummy hash for
 unknown accounts, `bcrypt.maxConcurrent` turns). The cost is 12 (`bcrypt.*` in
 `application.conf`), never below 10 outside the tests' cost 4. A password is set only by
-`PasswordHasher.default.hash` and then `User.setPasswordHash`, hashing before anything is written
-(trimmed, at most 72 bytes: `PasswordHasher.newPassword` on forms); `PasswordSignIn.login` accepts a legacy
+`Passwords.hash` and then `User.setPasswordHash`, hashing before anything is written
+(trimmed, at most 72 bytes: `Passwords.newPassword` on forms); `PasswordSignIn.login` accepts a legacy
 SHA-1 hash once and replaces it. Sign-in and sign-up run on `SignInExecutionContext`. A statement
 that binds a password hash takes `(implicit q: QuietSession)`: `User.setPasswordHash`,
 `User.replaceHash`, `User.createWithHash` (`User.create` refuses a password), `User.createFirstRoot`, `AccountTokenService`'s proof of a link or an admin's
@@ -134,7 +137,7 @@ and error logging off (`TxRunner.QuietSettings`), so such a statement can't run 
 session; and, for specs only, `SpecSessions.asQuiet` on a spec's own session
 (`TestData.createAccountIn`), whose fixture hashes may be logged.
 
-**Guards.** `PasswordHasherSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
+**Guards.** `PasswordHasherSpec`, `PasswordsOffSpec`, `SignInBindingsSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
 retirement; no hash in the SQL log with ScalikeJDBC's logs on), `SetupSpec` (the same for the first
 root), `PasswordUseSpec`, `PasswordUseConfigSpec` and `PasswordSwitchSignInSpec` (the switches), `UserPasswordSpec` and `TxRunnerSpec` (the quiet sessions' contract),
 `security.data.SessionDefaultsSpec` (a `QuietSession` is made only in `TxRunner.scala` and the
