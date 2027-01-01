@@ -111,7 +111,7 @@ Not tried: the full suite, the release, the browser specs, the pages with mail o
 - [ ] **Step 2:** The services take the decision, the pages only show it (`Mail.NotAsked` is today's answer for an unsent invitation). One commit per row or two.
 - [ ] **Step 3:** The two persons of decision 6, in two contests, added by the admin of one: joined at once, and with a role waiting. No link is offered, the row says what each needs, root can make one. Negative cases for the shared link in the password link's place: another contest's admin, an organizer, a juror, signed out, a root account.
 - [ ] **Step 4:** The guides (`docs/user/`, the invitations page), `docs/deployment.md` (the mail section, the setting), `production.conf`'s comment, `docs/security/register.md`, a changelog fragment.
-- [ ] **Step 5:** The full suite; a browser spec of the users page with mail off; the review; the PR.
+- [ ] **Step 5:** The full suite; a browser spec of the users page with mail off; the review; the PR. (Built without the browser spec: CI runs one fixture server per engine, with mail on. The search script's template without the mail boxes has a unit test, `javascript-test/account-search.test.js`, `MailOffSpec` reads the pages, and the pages were checked once by hand in Chromium and Firefox with mail off.)
 
 ---
 

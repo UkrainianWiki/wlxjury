@@ -116,6 +116,17 @@ describe("account-search", () => {
         expect(memberCells[4].querySelector("form")).toBeNull();
     });
 
+    test("adds from a template without the mail boxes, as the page has it where the site sends no email", () => {
+        const box = page();
+        box.querySelector("#account-search-add").content.querySelectorAll('[data-id="send"], [data-for="send"], ' +
+            '[data-id="tell"], [data-for="tell"]').forEach((field) => field.remove());
+        renderResults(box, { results: [outside] });
+        const form = rows(box)[0].querySelector("form");
+        expect(form.querySelector('input[name="accountId"]').value).toBe("7");
+        expect(form.querySelector('label[data-for="role"]').htmlFor).toBe("account-search-role-7");
+        expect(form.querySelector('input[type="checkbox"]')).toBeNull();
+    });
+
     test("says no email for an account without one, and replaces the earlier results", () => {
         const box = page();
         renderResults(box, { results: [outside, member] });
