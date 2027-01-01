@@ -6,6 +6,7 @@ import com.typesafe.config.ConfigFactory
 import org.specs2.mutable.Specification
 import play.api.data.Form
 import play.api.data.Forms.{single, text}
+import testkit.TestPasswords
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
@@ -39,6 +40,10 @@ class PasswordHasherSpec extends Specification {
       fast.check(Some(stored), "correct horse") === Accepted(None)
       fast.check(Some(stored), "correct hors") === Rejected
       fast.check(Some(stored), "Correct horse") === Rejected
+    }
+
+    "be what the fixture accounts have: accepted by the application's hasher without a rehash (TestPasswords)" in {
+      PasswordHasher.default.check(Some(TestPasswords.secretHash), TestPasswords.Secret) === Accepted(None)
     }
 
     "trim the password when it is set and when it is checked, as sign-in always did" in {

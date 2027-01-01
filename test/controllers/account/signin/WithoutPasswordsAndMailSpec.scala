@@ -15,9 +15,11 @@ import testkit.{CsrfTestApp, RecordingMailOff, ScopedAppDbSpec, SerialGroup, Uni
 
 import scala.concurrent.Future
 
-/** The application of an installation with Wikimedia's sign-in alone, as Toolforge needs it: the modules
-  * `accounts-password` and `accounts-email` are on its classpath, and nothing asks them for anything. The requests go
-  * through the application's router and filters; the provider is a fake, and the mailer keeps what it is asked for.
+/** The application of an installation with Wikimedia's sign-in alone, as Toolforge needs it: nobody needs a password,
+  * whose hash would be an error ([[services.Passwords.Off]]), and nothing asks for a mail. The requests go through the
+  * application's router and filters; the provider is a fake, and the mailer keeps what it is asked for. What the
+  * application itself binds is [[SignInBindingsSpec]]'s, and that nothing but the root's wiring knows bcrypt, the SMTP
+  * mailer and Google's provider is `security.access.AccountModulesSpec`'s.
   */
 class WithoutPasswordsAndMailSpec extends ScopedAppDbSpec with FakeOAuth with SerialGroup {
 

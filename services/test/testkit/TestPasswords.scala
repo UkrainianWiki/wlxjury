@@ -13,7 +13,7 @@ import scala.collection.concurrent.TrieMap
   * accounts at bcrypt cost 4 (plan 2026-11-30-test-framework-evaluation.md §12, "Where the run's
   * time goes"). These are made as the app's hasher makes them (`services.PasswordHasher`, in the
   * module `accounts-password`, which this one doesn't see), at the tests' configured cost, so a sign-in with the
-  * password is accepted as it was, without a rehash (`services.site.PasswordHasherSpec`).
+  * password is accepted as it was, without a rehash (shown by `services.site.PasswordHasherSpec`).
   *
   * Not for a spec of hashing itself (a new salt per hash, a cost, a legacy hash's upgrade, a
   * changed password's hash): those call the app's hasher.

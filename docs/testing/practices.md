@@ -313,7 +313,7 @@ the kind of rule its specs check:
 
 | Package | Its specs |
 |---|---|
-| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the modules `web-auth`, `api`, `graphql` and `web` may use and hold, and what stays in the root (`WebAuthModuleSpec`, `ApiModulesSpec`, `WebModuleSpec`), and that bcrypt, SMTP and Google's provider are in `accounts-password` and `accounts-email` alone (`AccountModulesSpec`) |
+| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the modules `web-auth`, `api`, `graphql` and `web` may use and hold, and what stays in the root (`WebAuthModuleSpec`, `ApiModulesSpec`, `WebModuleSpec`), and that bcrypt, the sending of mail and Google's provider are in `accounts-password` and `accounts-email` alone (`AccountModulesSpec`) |
 | `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the modules `core` and `services` may name and hold (`CoreModuleSpec`, `ServicesModuleSpec`) |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
 | `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
@@ -392,7 +392,7 @@ stays in the example too. A spec that sends an older or partial session on purpo
 which votes and comments), built from the builders; one over about 25 lines is split or uses
 them, and keeps in its own words only the state that is its subject (a raw row no DAO writes, a
 file set aside). A fixture account's password hash comes from `testkit.TestPasswords`
-(`secretHash`, `hash(password)`: the app's hasher at the tests' cost, once per password and JVM),
+(`secretHash`, `hash(password)`: bcrypt as the app's hasher makes it, at the tests' cost, once per password and JVM),
 which `member`, `person`, `adminContest`, `AuthzCast` and `phaseContest` use; only a spec of
 hashing itself (a salt, a cost, a legacy hash's upgrade, a changed password) calls
 `PasswordHasher`. *Why:* a copied helper drifts from its copies, and a long fixture hides what

@@ -9,14 +9,16 @@ import testkit.AppClasses
 import java.nio.file.Path
 
 /** What only the modules `accounts-password` and `accounts-email` may use, and who may use them: an installation
-  * without passwords, mail or Google is put together by leaving their classes out, in the root's wiring, so nothing
-  * else may name them. The class files are checked, which name what they use however it was imported.
+  * without passwords, mail or Google is one whose wiring, in the root, doesn't bind them, so nothing else may name
+  * their classes. The class files are checked, which name what they use however it was imported.
   */
 class AccountModulesSpec extends Specification {
   sequential
 
   private val Bcrypt = "at/favre/"
-  private val Mailer = "play/api/libs/mailer/"
+
+  /** play-mailer, what it sends with, and the sender of jakarta.mail, which `core` has for parsing addresses. */
+  private val Mailers = Seq("play/api/libs/mailer/", "org/apache/commons/mail/", "javax/mail/Transport")
 
   private val Passwords = Set("services/PasswordHasher")
   private val Email = Set("services/SMTPOrWikiMail", "services/SendMailSMTP", "services/oauth/GoogleProvider",
@@ -40,8 +42,8 @@ class AccountModulesSpec extends Specification {
     "be used by accounts-password alone" in { foldersNaming(Seq(Bcrypt)) === Seq(password) }
   }
 
-  "the mail library" should {
-    "be used by accounts-email alone" in { foldersNaming(Seq(Mailer)) === Seq(email) }
+  "what sends mail" should {
+    "be used by accounts-email alone" in { foldersNaming(Mailers) === Seq(email) }
   }
 
   "the modules" should {
