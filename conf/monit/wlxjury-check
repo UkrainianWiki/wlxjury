@@ -25,7 +25,7 @@ print(port); print(runtime); print(service)' "$config" 2>/dev/null) || {
 port=$(echo "$settings" | sed -n 1p)
 flag=$(echo "$settings" | sed -n 2p)/maintenance
 service=$(echo "$settings" | sed -n 3p)
-# Loopback only, as /health/ready requires; any Host header is accepted there (conf/routes).
+# Loopback only, as /health/ready requires; any Host header is accepted there (web.routes).
 url=http://127.0.0.1:$port/health/ready
 
 if [ -e "$flag" ]; then

@@ -458,7 +458,7 @@ only redirects), the theme switch, votes, API token management.
 `CsrfCoverageSpec` (every POST route refused without a token) and G3b (GET actions with
 mutating names allowlisted). `controllers.account.signin.LoginCsrfSpec` (N6, S7): a cookieless `POST /auth`,
 `/setup`, `/invitation` or `/email/confirm` without the token is refused, the sign-in page sets
-the token; `SecurityHeadersSpec` checks that no route has `nocsrf`.
+the token; `SecurityHeadersSpec` checks that no route has `nocsrf`, in any routes file.
 
 **Exceptions.** A Bearer-token `/api/` request without a session needs no CSRF token. Every
 other POST needs it, cookies or not (`play.filters.csrf.header.protectHeaders = null`, S7, N6):

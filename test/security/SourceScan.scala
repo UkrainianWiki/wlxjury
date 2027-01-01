@@ -60,6 +60,39 @@ object SourceScan {
   def files(root: String, extensions: String*): Seq[Source] =
     read(root, extensions: _*).map(s => s.copy(text = stripComments(s.text)))
 
+  /** The application's routes files as written, comments included: `conf/routes` and, in the order of its `->` lines,
+    * the files it includes (`web.Routes` is `web.routes`), in the `conf` of the root or of a module. A guard that read
+    * `conf/routes` alone would pass without seeing the routes of the others.
+    */
+  lazy val routes: Seq[Source] =
+    routesIn(Paths.get(""), roots.filter(isIn(App)).map(_.stripSuffix(App) + "conf"))
+
+  /** [[routes]] of the repository at `base`, its `conf` folders relative to it; an included file in none of them, or in
+    * two, is an error.
+    */
+  private[security] def routesIn(base: Path, confs: Seq[String]): Seq[Source] = {
+    def withIncluded(file: String): Seq[Source] = {
+      val text = new String(Files.readAllBytes(base.resolve(file)), UTF_8)
+      val included = text.linesIterator.map(_.trim.split("""\s+""")).collect {
+        case Array("->", _, GeneratedRouter(name), _*) =>
+          confs.map(c => s"$c/$name.routes").filter(f => Files.isRegularFile(base.resolve(f))) match {
+            case Seq(one) => one
+            case found    => throw new IllegalStateException(
+                s"$file includes $name.Routes, whose file is ${if (found.isEmpty) "in none of " + confs.mkString(", ")
+                  else found.mkString(" and ")}")
+          }
+      }.toSeq
+      Source(file, text) +: included.flatMap(withIncluded)
+    }
+    withIncluded("conf/routes")
+  }
+
+  /** The router that Play generates from a file `<name>.routes`. */
+  private val GeneratedRouter = """([\w.]+)\.Routes""".r
+
+  /** The lines of [[routes]], comments included. */
+  def routesLines: Seq[String] = routes.flatMap(_.text.linesIterator)
+
   private val App = "app"
   private val Tests = "test"
 
