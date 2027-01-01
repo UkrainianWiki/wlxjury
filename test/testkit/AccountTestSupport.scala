@@ -35,6 +35,13 @@ class RecordingMail extends SMTPOrWikiMail(null) {
     RecordingMail.Link.findAllMatchIn(sent.last._4).toSeq.last.group(2)
 }
 
+/** The mailer of an installation without mail ([[services.SendMail.Off]]), which keeps what it is given all the same: a
+  * mail somebody asked it for, where its error might be caught and logged, is in `sent`, which specs expect empty.
+  */
+class RecordingMailOff extends RecordingMail {
+  override def switchedOff: Boolean = true
+}
+
 object RecordingMail {
   val Link = """https?://[^\s/]+/(invitation|email/confirm)/([A-Za-z0-9_-]{43})""".r
 }

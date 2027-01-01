@@ -1,4 +1,4 @@
-@(loginForm: Form[(String, String)], returnTo: Option[String] = None, noAccounts: Boolean = false, providers: Seq[String] = Nil, passwords: Boolean = true)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(loginForm: Form[(String, String)], returnTo: Option[String] = None, noAccounts: Boolean = false, providers: Seq[String] = Nil, passwords: Boolean = true, mailOn: Boolean = true)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @mainAdmin("application.title") {
 
@@ -77,7 +77,7 @@
     @* no sign-up: accounts come from an organizer's invitation; an empty installation is set up
        with its setup token (docs/deployment.md) *@
     <div class="text-center">
-        <p class="not-a-member">@Messages("not.a.member.invitation")</p>
+        <p class="not-a-member">@Messages(if (mailOn) "not.a.member.invitation" else "not.a.member.invitation.mail.off")</p>
         @if(noAccounts) {
             <p class="alert alert-info" role="status">@Messages("setup.needed")</p>
         }

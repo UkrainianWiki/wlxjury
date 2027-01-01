@@ -3,7 +3,8 @@
         importUserForm: Form[Greeting],
         contestId: Long,
         variables: Map[String, String],
-        substitution: Seq[String]
+        substitution: Seq[String],
+        mailOn: Boolean
 )(implicit flash: Flash, messages: Messages, request: RequestHeader)
     @import helper._
 
@@ -13,6 +14,10 @@
         <div class="row" >
 
             <h1 class="h3">@Messages("edit.greeting.template")@snippets.helpLink("greeting")</h1>
+
+            @if(!mailOn) {
+                <p class="alert alert-info" id="greeting-mail-off">@Messages("greeting.mail.off")</p>
+            }
 
             <table class="table table-striped table-sm">
                 <caption>@Messages("variables")</caption>

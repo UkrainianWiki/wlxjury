@@ -1,7 +1,7 @@
 package controllers
 package account.signin
 
-import db.scalikejdbc.PoolTxRunner
+import db.scalikejdbc.{AccountTokenJdbc, PoolTxRunner}
 import db.scalikejdbc.{PasswordUse, User, UserContestJdbc, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
@@ -14,7 +14,7 @@ import services.PasswordHasher
 import services.oauth._
 import testkit.TestData
 import testkit.Unique
-import testkit.{AccountTestSupport, LogCapture, RecordingMail, ScopedAppDbSpec}
+import testkit.{AccountTestSupport, LogCapture, RecordingMail, RecordingMailOff, ScopedAppDbSpec}
 import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.net.URI
@@ -46,7 +46,8 @@ class OAuthChooserSpec extends ScopedAppDbSpec with Results with AccountTestSupp
   private def oauth(profile: ExternalProfile)(implicit app: Application) =
     new OAuthController(settings, new OAuthProviders(Seq(new FakeWikimedia(profile))),
       app.injector.instanceOf[BlockingExecutionContext],
-      app.injector.instanceOf[ControllerComponents], ThemeCookies.default, PasswordUse.On, tx = PoolTxRunner)
+      app.injector.instanceOf[ControllerComponents], ThemeCookies.default, PasswordUse.On, tx = PoolTxRunner,
+      mail = new RecordingMail)
 
   private def chooser(mail: RecordingMail)(implicit app: Application) =
     new OAuthChooserController(app.injector.instanceOf[BlockingExecutionContext],
@@ -229,6 +230,26 @@ class OAuthChooserSpec extends ScopedAppDbSpec with Results with AccountTestSupp
         // single use
         val again = applyChecked(chooser(mail).confirm())(post("/oauth/choose/confirm", ps, "token" -> token))
         session(again).get(Secured.AccountId) must beNone
+    }
+
+    "offer no mailed link while the installation sends no mail, and make none that is asked for" in testDbApp {
+      implicit app =>
+        val Twins(_, juror, wiki, subject, _) = twins()
+        val mail = new RecordingMailOff
+        val ps = session(signIn(wiki, subject))
+        val flow = ps.get(OAuthChooserController.Flow).get
+        def page(mail: RecordingMail) =
+          contentAsString(applyChecked(chooser(mail).page(flow))(get("/oauth/choose", ps).withCSRFToken))
+        val off = page(mail)
+        val asked = applyChecked(chooser(mail).choose())(
+          post("/oauth/choose", ps, "flow" -> flow, "option" -> optionOf(ps, juror), "proof" -> "mail")
+        )
+
+        (page(new RecordingMail) must contain("value=\"mail\"")) and (off must not(contain("value=\"mail\""))) and
+          (off must contain("value=\"password\"")) and (off must contain("or ask your contest admin.")) and
+          (flash(asked).get(OAuthController.FlashError) === Some("oauth.choose.proof.needed.mail.off")) and
+          (OAuthController.MessageKeys must contain("oauth.choose.proof.needed.mail.off")) and
+          (AccountTokenJdbc.findByUser(juror.getId) must beEmpty) and (mail.sent must beEmpty)
     }
 
     "refuse a mailed link's account that became root after it was sent: as not this choice, nothing linked" in

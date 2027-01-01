@@ -34,8 +34,13 @@ class PasswordUseConfigSpec extends Specification with ExamplesAtOnce {
         .reduce(_ and _)
     }
 
+    "take the mail's switch beside it" in {
+      read("wlxjury.auth { passwords = off, mail = off }") === PasswordUse.Off
+    }
+
     "refuse another key under wlxjury.auth, naming it" in {
       (read("wlxjury.auth.password = off") must throwAn[IllegalArgumentException](message = "auth: password ")) and
+        (read("wlxjury.auth.mails = off") must throwAn[IllegalArgumentException](message = "auth: mails ")) and
         (read("wlxjury.auth { passwords = on, extra = null }") must throwAn[IllegalArgumentException](message =
           "auth: extra "))
     }

@@ -44,7 +44,7 @@
                     <li>@Messages("account.join.job.votes", state.votes, state.aside, state.mergedVotes + state.mergedAside)</li>
                     <li>@Messages("account.join.job.rounds", state.roundUsers, state.memberships, state.comments)</li>
                     <li>@Messages("account.join.job.closed", state.identities, state.apiTokens, state.links)</li>
-                    @if(params.mailOwners) {
+                    @if(state.mailed.getOrElse(params.mailOwners)) {
                         <li>@Messages("account.join.job.mailed")</li>
                     }
                 </ul>

@@ -25,8 +25,8 @@ import scala.util.control.NonFatal
   *    placeholder) is linked on its POST.
   *  - Any other needs proof of control first: its password (a failure logged at WARN on
   *    `security.auth`, `oauth_choose_proof_failed`, as a sign-in failure would be, for fail2ban),
-  *    or a short single-use link mailed to its verified address (`oauth_choose`), opened in this
-  *    browser (the choice waits in its session).
+  *    or, while mail is on, a short single-use link mailed to its verified address (`oauth_choose`),
+  *    opened in this browser (the choice waits in its session).
   *
   * Then the identity is linked, the wiki account marked verified, and the user signed in; the next
   * sign-in with the identity goes straight to the account. Refusals are message keys.
@@ -58,7 +58,7 @@ class OAuthChooserController @Inject() (
             User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u)).map(u => entry(option, u))
           }
         }
-        noStore(Ok(views.html.oauthChoose(flow, entries)))
+        noStore(Ok(views.html.oauthChoose(flow, entries, mailOn = userService.mailOn)))
       }
     }(blocking)
   }
@@ -106,7 +106,7 @@ class OAuthChooserController @Inject() (
                   // no turn to check the password: busy, not wrong (F4)
                   case _: Passwords.Busy => back.flashing(OAuthController.FlashError -> "oauth.busy")
                 }
-            case "mail" if user.emailVerified =>
+            case "mail" if user.emailVerified && userService.mailOn =>
               implicit val linkHost: LinkHost = LinkHosts.of(request)
               val name = c.profile.username.getOrElse("")
               val sent =
@@ -117,7 +117,8 @@ class OAuthChooserController @Inject() (
                   OAuthController.FlashSuccess -> (if (sent) "oauth.choose.mail.sent" else "oauth.choose.mail.not.sent"))
             case _ =>
               Redirect(routes.OAuthChooserController.page(flow)).flashing(
-                OAuthController.FlashError -> "oauth.choose.proof.needed"
+                OAuthController.FlashError ->
+                  OAuthController.refusalKey("oauth.choose.proof.needed", userService.mailOn)
               )
           }
       }
@@ -174,7 +175,7 @@ class OAuthChooserController @Inject() (
     try
       name.fold(refused("oauth.choose.ask.organizer")) { name =>
         IdentityLinker.linkChosen(user, c.profile, proven) match {
-          case Left(error)   => refused(error.messageKey)
+          case Left(error)   => refused(OAuthController.refusalKey(error.messageKey, userService.mailOn))
           case Right(linked) =>
             if (linked.isRoot)
               log.warn(s"oauth_signin provider=wikimedia accountId=${linked.getId} root=true via=chooser")
@@ -209,7 +210,7 @@ class OAuthChooserController @Inject() (
       }
     Entry(option, user.wikiAccount.getOrElse(""), Option(user.emailLo).filter(_.nonEmpty).map(maskEmail),
       contests, direct, signable && !direct && passwordProof(user).nonEmpty,
-      signable && !direct && user.emailVerified && user.emailLo.nonEmpty)
+      signable && !direct && user.emailVerified && user.emailLo.nonEmpty && userService.mailOn)
   }
 }
 

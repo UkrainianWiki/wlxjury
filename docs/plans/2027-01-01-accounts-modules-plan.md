@@ -100,7 +100,7 @@ Not tried: the full suite, the release, the browser specs, the pages with mail o
 ### Task 3: The switch
 
 - [ ] **Step 1:** Specs: `on`, `off`, missing (on), unknown (the start fails), a misspelt key under `wlxjury.auth` (fails, as today).
-- [ ] **Step 2:** `MailUse(installation: Boolean)`, read and bound as `PasswordUse` is. With `off`, `SendMail` is bound to one that is an error to call: a place that was forgotten is found by the tests, and never answers "sent".
+- [ ] **Step 2:** `MailUse(installation: Boolean)`, read and bound as `PasswordUse` is. (Built without it: the mailer bound says itself whether it is switched off, `SendMail.switchedOff`, so the setting and the mailer can't disagree; the services ask `UserService.mailOn`.) With `off`, `SendMail` is bound to one that is an error to call: a place that was forgotten is found by the tests, and never answers "sent".
 - [ ] **Step 3:** One line at start, numbers only: mail off, and how many live invitations were mailed. Commit.
 
 ### Task 4: The table, row by row

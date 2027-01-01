@@ -436,7 +436,7 @@ There is no sign-up. An organizer's add (the users page, "Import users") creates
 a password and mails an invitation link; following it sets the password and proves the email. Root's
 "reset password" mails a link the same way. These mails go through `play.mailer`, so the server's
 SMTP settings must work, or nobody new can sign in (a failed mail is counted on the users page and
-logged on `security.account`; the invitation can be sent again). A link points at the host the
+logged on `security.account`; the invitation can be sent again). A server without mail switches it off ([Mail](#mail)). A link points at the host the
 request came to only if that host is named exactly in `WLXJURY_ALLOWED_HOSTS` (a suffix pattern
 never counts); otherwise, and for mail sent without a request, at `wlxjury.host`. A forged `Host`
 header therefore never chooses where a password link points. The old address of a changed email
@@ -486,6 +486,24 @@ they accept with Google or Wikimedia, and are given root again after that. A sin
 password has neither way: have a second root account before you switch passwords off. While they are off, don't change
 another root's email address or wiki account: the first unlinks their Google and Wikimedia accounts, the second the
 Wikimedia one, and that can leave them without a way in.
+
+### Mail
+
+`WLXJURY_AUTH_MAIL` in `runtime.env` (`wlxjury.auth.mail`, `on` by default) set to `off`, with a restart, is for a server
+that may send no mail or has no mail server: nothing is mailed to anybody, and `play.mailer` needs no settings. People get
+in by a link that an admin or root creates on the users page and passes on, or with Google or Wikimedia. The start fails on
+a value other than `on` and `off`.
+
+What is lost ([for admins](user/invitations.md#a-no-email)):
+
+- Nobody's address is verified any more: only a mailed link proves one. An address verified before stays so.
+- Invitations mailed before still work until they expire; the start's log line `mail_use installation=off
+  mailedInvitationsLive=<n>` counts them. So do password links and links for a new address.
+- Nobody changes their own address. A root account's is changed by another root: have a second one.
+- No notice of a changed address or of an added account goes out. The account change log says that none was sent.
+
+Mail may be off while passwords are on. With both off, Google or Wikimedia must be configured. Back on, unsent
+invitations are sent with the envelope button; nothing goes out by itself.
 
 ### Sessions and the signing key
 

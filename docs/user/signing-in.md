@@ -9,7 +9,8 @@ person's password or switch passwords off for a contest, and root's API tokens. 
 ## Accepting your invitation
 
 You don't sign up yourself. An admin of your contest adds you, and you get an email,
-**Invitation to the … jury**, with a link.
+**Invitation to the … jury**, with a link. Or the admin sends you the link themselves, as on a site that sends
+no email.
 
 Open the link within the number of days the email says. A page, **Accept your invitation**, asks
 you to choose a password. Type it in **New password** and again in **Repeat your password**, then
@@ -151,7 +152,8 @@ account**, with one box per account:
   - type its password under **Its password** and press **Choose with its password** (not shown for an
     account whose passwords are switched off);
   - or press **Mail me a link**, which sends a link to that account's email address. Open it in
-    the same browser, within the minutes the email says, and press **Confirm**.
+    the same browser, within the minutes the email says, and press **Confirm**. A site that sends no
+    email doesn't offer this.
 
 If the page then says **This account cannot be chosen here: ask your contest admin.**, that
 account can't be used to sign in: ask your contest admin which account to use.
@@ -198,7 +200,8 @@ Nobody can see a password. There are three ways to give a person a new one:
 - A link to share: you pass it on and the person chooses the password
   ([Sharing a link](invitations.md#a-share-link)).
 - A mailed link: root mails one from the person's edit page (**Reset password**). An admin can
-  send an unverified member the invitation again, which also mails a link.
+  send an unverified member the invitation again, which also mails a link. A site that [sends no
+  email](invitations.md#a-no-email) has neither, only links to share.
 
 <a id="a-passwords-who"></a>
 ### Who can set a password

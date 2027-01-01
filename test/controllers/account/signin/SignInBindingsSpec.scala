@@ -7,7 +7,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import security.ProductionFilters
 import services.oauth.OAuthProviders
-import services.{PasswordHasher, Passwords}
+import services.{PasswordHasher, Passwords, SMTPOrWikiMail, SendMail}
 import testkit.{AccountTestSupport, ScopedAppDbSpec, SerialGroup, TestPasswords, Unique}
 
 /** What `modules.AppModule` binds for signing in, by the installation's configuration. */
@@ -27,7 +27,17 @@ class SignInBindingsSpec extends ScopedAppDbSpec with AccountTestSupport with Se
 
     "have the JVM's one hasher, and no provider without a client" in testDbApp { implicit app =>
       (app.injector.instanceOf[Passwords] must beTheSameAs(PasswordHasher.default: Passwords)) and
-        (app.injector.instanceOf[OAuthProviders].all must beEmpty)
+        (app.injector.instanceOf[OAuthProviders].all must beEmpty) and
+        (app.injector.instanceOf[SendMail] must beAnInstanceOf[SMTPOrWikiMail])
+    }
+
+    "have no mailer with mail off, and say on the sign-in page who gives a link" in {
+      ProductionFilters.withAppWith(Map("wlxjury.allowedHosts" -> Host, "wlxjury.auth.mail" -> "off")) { implicit app =>
+        val page = route(app, FakeRequest(GET, "/auth").withHeaders(HOST -> Host)).get
+        (app.injector.instanceOf[SendMail] must beTheSameAs(SendMail.Off: SendMail)) and
+          (Jsoup.parse(contentAsString(page)).select(".not-a-member").text must endWith(
+            "created by contest admins, who give you a link to sign in."))
+      }
     }
 
     "have no hasher with passwords off, nor Google without its client, and refuse a right password" in {

@@ -631,6 +631,14 @@ production with the code that logs.
   `acceptByProvider`, `acceptLinkByProvider` (the identity's row last), `confirmEmailChange`,
   `ShareLinkService.create`, `UserService.sendChooseLink`;
   `UserService.addToContest` takes the account's row, then the membership.
+- **An installation without mail** (`wlxjury.auth.mail = off`, `SendMail.Off`, `UserService.mailOn`). The services
+  decide, the pages only show it: a mail a form asks for is treated as not asked for, and a step that is nothing
+  without its mail (an invitation again, a password link by mail, one's own new address, the chooser's link) is refused
+  before anything is written. The bound mailer throws, so a place that forgets to ask never answers "sent". It widens
+  nobody's rights: who may create a link to share, and for whom, is `ShareLinkService`'s as before (a person in another
+  admin's contest gets theirs from root), and a shared link still verifies no address. So nobody new becomes verified,
+  and the rules that ask for it (root, linking a sign-in, a role at once) refuse as they do for any unverified address.
+  Guard: `MailOffSpec`.
 - **Mail and notices.** No mail without the admin's choice: invitations, greetings and owner notices
   are unticked boxes, sent from `UserService.systemSender`, never from the admin's address. Every add
   that gives a membership or an invitation is a notice in the tool for the owner

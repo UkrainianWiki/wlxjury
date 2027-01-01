@@ -50,7 +50,8 @@ class AddFromContestController @Inject() (cc: ControllerComponents, userService:
           NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
         case Some((contest, picked, rows, sources)) =>
           // email addresses: never kept by a cache
-          Ok(views.html.addFromContest(user, contest, sources, picked.flatten, shownRole, rows))
+          Ok(views.html.addFromContest(user, contest, sources, picked.flatten, shownRole, rows,
+            mailOn = userService.mailOn))
             .withHeaders(CACHE_CONTROL -> "no-store")
       }
     }
@@ -94,7 +95,7 @@ class AddFromContestController @Inject() (cc: ControllerComponents, userService:
     try {
       val outcome = AddFromContest.add(userService, user, source, contest, picks, sendInvitation,
         oauthSettings.wikimediaConfigured)
-      Redirect(routes.UserController.users(contest.id)).flashing("users-added" -> outcome.message)
+      Redirect(routes.UserController.users(contest.id)).flashing("users-added" -> outcome.message(userService.mailOn))
     } catch {
       case _: AddFromContest.NotMembers =>
         NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))

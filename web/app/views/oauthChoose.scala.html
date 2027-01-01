@@ -1,4 +1,4 @@
-@(flow: String, entries: Seq[controllers.OAuthChooserController.Entry])(implicit flash: Flash, messages: Messages, request: RequestHeader)
+@(flow: String, entries: Seq[controllers.OAuthChooserController.Entry], mailOn: Boolean)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 @* The account chooser (OAuthChooserController): the accounts whose wiki account is the Wikimedia
    username, by their option tokens (never ids), each with its contests and roles and a masked
    email, and the ways to choose it. Every form posts with the CSRF token. *@
@@ -7,7 +7,7 @@
 <div class="row">
 <div class="col-md-8 offset-md-2" id="oauth-choose">
     <h1 class="h3">@Messages("oauth.choose.title")</h1>
-    <p>@Messages("oauth.choose.text")</p>
+    <p>@Messages(if (mailOn) "oauth.choose.text" else "oauth.choose.text.mail.off")</p>
     @flash.get(controllers.OAuthController.FlashError).filter(controllers.OAuthController.MessageKeys.contains).map { key =>
         <div class="alert alert-danger" role="alert">@Messages(key)</div>
     }

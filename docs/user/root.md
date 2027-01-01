@@ -145,6 +145,19 @@ With every menu on **All** the page also lists the accounts in no contest. Root 
 listed only under **All**, unless they are also a member of a contest with a role there: root is
 not a role of a contest.
 
+<a id="a-installation-mail"></a>
+## An installation that sends no email
+
+Operators can switch all email off (`wlxjury.auth.mail`, see the [deployment guide](../deployment.md#mail)). [What
+changes for admins](invitations.md#a-no-email) is the same for root, and besides:
+
+- Only root can create a link for a person who is in contests of different admins, or for another admin who already signs in:
+  the contest's admins are told to ask you.
+- **Reset password** is not offered: create a link to share on the person's edit page.
+- An email address can't be verified any more, so only an account that is verified already, or that nobody has signed
+  in to yet, can be [made root](#a-make-root).
+- You can't change your own email address: another root can.
+
 <a id="a-installation-passwords"></a>
 ## Passwords in the whole installation
 

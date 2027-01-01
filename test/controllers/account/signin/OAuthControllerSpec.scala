@@ -18,7 +18,7 @@ import services.{LinkHost, PasswordHasher, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.Unique
-import testkit.{AppDbSpec, RecordingMail}
+import testkit.{AppDbSpec, RecordingMail, RecordingMailOff}
 import testkit.{SerialGroup, TestData}
 import ua.org.wikimedia.wlx.jury.ContestJury
 
@@ -283,6 +283,22 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
         flash(result).get(OAuthController.FlashError) === Some("oauth.unverified")
         sessionOf(result).get(Secured.AccountId) must beNone
         UserIdentityJdbc.find("google", subj("g-1")) must beNone
+    }
+
+    "say, where the installation sends no mail, to ask for a link and not to look for one" in oauthApp {
+      implicit app => implicit oauth =>
+        implicit val contest: ContestJury = newContest()
+        val jane = account(Unique.email("jane"), contest.id, "jury", verified = false)
+        google.profile = googleProfile(subj("g-off"), jane.email)
+        val off = controllerWith(new OAuthProviders(Seq(google, wikimedia)), mail = new RecordingMailOff)
+        val started = sessionOf(call(off.login("google", None), get("/oauth/google/login")))
+        val result =
+          call(off.callback("google"), get(s"/oauth/google/callback?${good(started.data)}", session = started))
+
+        (flash(result).get(OAuthController.FlashError) === Some("oauth.unverified.mail.off")) and
+          (sessionOf(result).get(Secured.AccountId) must beNone) and
+          (Seq("oauth.unverified", "oauth.link.unverified", "oauth.google.email.not.proof", "oauth.choose.proof.needed")
+            .map(OAuthController.refusalKey(_, mailOn = false)).filterNot(OAuthController.MessageKeys) must beEmpty)
     }
 
     "not sign in by an unverified wiki account" in oauthApp { implicit app => implicit oauth =>

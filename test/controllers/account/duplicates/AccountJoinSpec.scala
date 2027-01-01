@@ -3,11 +3,13 @@ package account.duplicates
 
 import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
+import modules.BlockingExecutionContext
+import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.Configuration
 import play.api.i18n.Messages
-import play.api.mvc.Result
+import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
@@ -21,7 +23,7 @@ import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
 import testkit.TestData.addToContestCategory
-import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
+import testkit.{AccountTestSupport, RecordingMail, RecordingMailOff, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
 import ua.org.wikimedia.wlx.jury.ScreenProfile
 
@@ -544,6 +546,43 @@ class AccountJoinSpec extends ScopedAppDbSpec with AccountTestSupport with Accou
         mail.recipients.sorted === Seq(j.email, k.email).sorted
         mail.sent.map(_._4).mkString must not(contain("http"))
         mail.sent.find(_._2.email == k.email).get._4 must contain("j***@example.org")
+      }
+    }
+
+    "mail nobody while the installation sends no mail, though asked to, and say so nowhere" in {
+      testDbApp { implicit app =>
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("Kept", "Joined"))
+        val (root, k, j, contestId) = (ac.root, ac.juror("Kept"), ac.juror("Joined"), ac.contest.getId)
+        val mail = new RecordingMailOff
+        val job = startedJob(serviceStart(joinHandler(mail), root, Some(contestId), k, j, notify = true)._1)
+        val page = contentAsString(route(app,
+          FakeRequest(GET, s"/admin/accounts/join/${job.id}").withSession(sessionFor(root, None): _*)).get)
+        (job.status === JobStatus.Done) and (mail.sent must beEmpty) and
+          (Seq(k, j).flatMap(u => AccountChangeJdbc.findByUser(u.getId, None, 50))
+            .filter(_.field == AccountChangeJdbc.AccountJoined).map(_.mailSent) === Seq(Some(false), Some(false))) and
+          (page must contain("account-join-done")) and (page must not(contain("Both owners were told by email")))
+      }
+    }
+
+    "offer no mail on the preview while the installation sends none, nor take a form's wish" in {
+      testDbApp { implicit app =>
+        val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("Kept", "Joined"))
+        val (root, k, j, id) = (ac.root, ac.juror("Kept"), ac.juror("Joined"), ac.contest.id)
+        implicit val mat: Materializer = app.materializer
+        def controller(mail: RecordingMail) =
+          new AccountJoinController(app.injector.instanceOf[ControllerComponents],
+            app.injector.instanceOf[JobScheduler], app.injector.instanceOf[BlockingExecutionContext], PoolTxRunner, mail)
+        def page(mail: RecordingMail) = contentAsString(call(controller(mail).preview(id),
+          FakeRequest(GET, s"/?account=${k.getId}&account=${j.getId}&kept=${k.getId}")
+            .withSession(sessionFor(root, id): _*).withCSRFToken))
+        val off = page(new RecordingMailOff)
+        val started = call(controller(new RecordingMailOff).start(id),
+          FakeRequest(POST, "/").withSession(sessionFor(root, id): _*).withFormUrlEncodedBody(
+            "kept" -> k.getId.toString, "joined" -> j.getId.toString, "signature" -> signatureOf(off, j),
+            "notify" -> "true").withCSRFToken)
+        (page(new RecordingMail) must contain("name=\"notify\"")) and (off must not(contain("name=\"notify\""))) and
+          (status(started) === SEE_OTHER) and
+          (joinJobs(k, j).map(AccountJoinHandler.paramsOf(_).mailOwners) === Seq(false))
       }
     }
 

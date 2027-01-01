@@ -12,6 +12,7 @@
         passwordShareable: Set[Long] = Set.empty,
         signInWithWikimedia: Set[Long] = Set.empty,
         passwordOff: Set[Long] = Set.empty,
+        mailOn: Boolean,
         usersBar: Option[controllers.UsersFilterBar] = None,
         commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
         seriesAdmins: Seq[String] = Nil,
@@ -19,6 +20,9 @@
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
     @import helper._
     @import controllers.UsersFilter
+
+@* whether an admin reads here, without mail, whom to ask for a link they may not create themselves *@
+@asksRoot = @{ !mailOn && !services.AccountSearch.isRoot(adminUser) }
 
 @* root's all-users page (`usersBar`, UsersFilter: the maintainer's decision of 2026-11-19): the
    contests page's Type, Country and Year menus (contestFilterMenus.scala.html) and a Role menu, in
@@ -164,18 +168,24 @@
                                    Google or Wikimedia *@
                                 @if(user.email.nonEmpty && (!user.emailVerified || user.passwordRetired || passwordOff.contains(user.getId))) {
                                     @if(!user.emailVerified) {
-                                        <span class="badge text-bg-warning email-unverified" title="@Messages("email.unverified.hint")">@Messages("unverified")</span>
+                                        <span class="badge text-bg-warning email-unverified" title="@Messages(if (mailOn) "email.unverified.hint" else "email.unverified.hint.mail.off")">@Messages("unverified")</span>
                                     }
                                     @if(user.passwordRetired) {
-                                        <span class="badge text-bg-warning password-retired" title="@Messages("password.retired.hint")">@Messages("password.retired")</span>
+                                        <span class="badge text-bg-warning password-retired" title="@Messages(if (mailOn) "password.retired.hint" else "password.retired.hint.mail.off")">@Messages("password.retired")</span>
                                     }
                                     @for(contest <- contestOpt; contestId <- contest.id; if !user.isRoot) {
+                                        @if(mailOn) {
                                         <form action="@routes.UserController.reinvite(user.getId, contestId)" method="post" class="d-inline">
                                             @csrfField()
                                             <button type="submit" class="btn btn-outline-secondary btn-sm reinvite" title="@Messages("invitation.send")" aria-label="@Messages("invitation.send")">
                                                 <i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
                                             </button>
                                         </form>
+                                        } else if(asksRoot && !shareable.contains(user.getId)) {
+                                            @* a person this admin may create no link for either (services.ShareLinkService: also
+                                               in a contest that isn't theirs, say) *@
+                                            <span class="form-text ask-root">@Messages("users.mail.off.member")</span>
+                                        }
                                     }
                                 }
                                 @* a link to share instead of a mail, where this admin may create one *@
@@ -274,10 +284,14 @@
             @for(contest <- contestOpt) {
                 <p class="form-text" id="add-user-role-help">@Messages("coi.role.help")</p>
                 @* the add row's mail choice, outside the table (its form attribute submits it with the row):
-                   unticked by default, no mail; the admin may share a link instead *@
+                   unticked by default, no mail; the admin may share a link instead. Without mail, that link only *@
+                @if(mailOn) {
                 @bs.checkbox(editUserForm("sendInvitation"), Symbol("_label") -> Messages("invitation.send.email"),
                     Symbol("form") -> "add-user", Symbol("id") -> "add-user-send-invitation",
                     Symbol("_help") -> Messages("invitation.send.email.help"), Symbol("_helpTopic") -> "send-invitation")
+                } else {
+                <p class="form-text" id="users-mail-off">@Messages("users.mail.off")</p>
+                }
             }
 
             @* "Find an existing account" (accounts plan A-1): every non-deleted account, by a part of its
@@ -345,6 +359,7 @@
                                 </select>
                                 <button type="submit" class="btn btn-primary btn-sm">@Messages("account.search.add")</button>
                             </div>
+                            @if(mailOn) {
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" name="sendInvitation" value="true" data-id="send">
                                 <label class="form-check-label" data-for="send">@Messages("invitation.send.email")</label>
@@ -354,6 +369,7 @@
                                 <input class="form-check-input" type="checkbox" name="tellOwner" value="true" data-id="tell">
                                 <label class="form-check-label" data-for="tell">@Messages("account.search.tell.owner")</label>
                             </div>
+                            }
                         </form>
                     </template>
                 </section>
@@ -395,7 +411,7 @@
                             <td>
                                 @if(invitation) {
                                     @if(link.live) {
-                                        @if(link.email.nonEmpty) {
+                                        @if(link.email.nonEmpty && mailOn) {
                                             <form action="@routes.UserController.reinvite(link.userId, contestId)" method="post" class="d-inline">
                                                 @csrfField()
                                                 <button type="submit" class="btn btn-outline-secondary btn-sm reinvite">@Messages(if (link.unsent) "invitation.send.now" else "invitation.send")</button>
@@ -406,6 +422,9 @@
                                                 @csrfField()
                                                 <button type="submit" class="btn btn-outline-secondary btn-sm share-link">@Messages("share.link.create")</button>
                                             </form>
+                                        }
+                                        @if(asksRoot && !shareable.contains(link.userId)) {
+                                            <span class="form-text ask-root">@Messages(if (link.role.nonEmpty) "users.mail.off.waiting" else "users.mail.off.member")</span>
                                         }
                                         <form action="@routes.UserController.cancelInvitation(link.userId, contestId)" method="post" class="d-inline">
                                             @csrfField()

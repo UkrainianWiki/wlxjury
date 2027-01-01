@@ -141,8 +141,10 @@ object AddFromContest {
       noPassword: Int = 0, noticed: Int = 0) {
     def skippedCount: Int = skipped.values.sum
 
-    /** The users page's message: the counts, the reasons, the mails, and the owners' notice. */
-    def message(implicit messages: Messages): String = {
+    /** The users page's message: the counts, the reasons, the mails (`mailOn`, [[UserService.mailOn]]), and the
+      * owners' notice.
+      */
+    def message(mailOn: Boolean)(implicit messages: Messages): String = {
       val reasons = Skip.All.flatMap(s =>
         skipped.get(s).filter(_ > 0).map { n =>
           if (s == Skip.Failed) messages(s.key, n, reference.getOrElse("")) else messages(s.key, n)
@@ -150,10 +152,13 @@ object AddFromContest {
       (Seq(messages("users.add.from.result", joined, invited, skippedCount)) ++
         Option.when(noPassword > 0)(messages("users.joined.no.password", noPassword)) ++
         // invited, not joined: no access role in the source, and an address its owner hasn't proved
-        Option.when(invited > 0)(messages("users.add.from.invited.why")) ++
+        Option.when(invited > 0)(
+          messages(if (mailOn) "users.add.from.invited.why" else "users.add.from.invited.why.mail.off")) ++
         Option.when(admins > 0)(messages("users.add.from.admins", admins)) ++
         Option.when(reasons.nonEmpty)(messages("users.add.from.reasons", reasons.mkString("; "))) ++
-        Option.when(notMailed > 0)(messages("users.invitations.not.mailed", notMailed)) ++
+        Option.when(notMailed > 0)(
+          messages(if (mailOn) "users.invitations.not.mailed" else "users.invitations.not.mailed.mail.off",
+            notMailed)) ++
         Option.when(mailFailed > 0)(messages("users.invitations.not.sent", mailFailed)) ++
         Option.when(noInvitation > 0)(messages("users.invitations.not.possible", noInvitation)) ++
         Option.when(needLink > 0)(messages("users.add.from.share.link", needLink)) ++
@@ -304,7 +309,7 @@ object AddFromContest {
       done.count(d => !d.noRole && (d.joined || d.invited)))
     accountLogger.info(s"add_from_contest byAccountId=${actor.getId} contestId=$cId sourceContestId=${source.getId} " +
       s"requested=${ids.size} joined=${outcome.joined} invited=${outcome.invited} skipped=${outcome.skippedCount} " +
-      s"sendInvitation=$sendInvitation needLink=${outcome.needLink} admins=${outcome.admins}" +
+      s"sendInvitation=${sendInvitation && userService.mailOn} needLink=${outcome.needLink} admins=${outcome.admins}" +
       Skip.All.flatMap(s => skipped.get(s).map(n => s" ${s.logKey}=$n")).mkString)
     outcome
   }

@@ -31,7 +31,8 @@ contest:
   it gets a short email saying that you changed it (the new address partly hidden). The email
   can't be changed to another account's address, nor removed from an account that has a password.
   A person's own email change, on their profile, takes effect only once they follow the link
-  mailed to the new address;
+  mailed to the new address. If [your site sends no email](invitations.md#a-no-email), only an admin
+  or root changes an address, and nobody is told by email;
 - <a id="a-edit-send-invitation"></a>**Send an invitation email**, unticked by default: ticked, the person gets an invitation at the
   (new) address; unticked, nothing is mailed to it. If the account can already sign in (with a
   password, or with Google or Wikimedia) and an admin set its address, only someone who may set
