@@ -153,7 +153,7 @@ and star colours and the tab icon are the same in every set. The navbar's band, 
 tables is asserted per set and mode on the real page (`theme.spec.js`, "the colour sets"), and axe's colour rules run on
 the page tour in each set and mode (`pages.spec.js`). In forced colours the band takes `Canvas`, unseen in every set.
 
-**3.3 One set of form helpers.** `app/views/bs/` (`text`, `password`, `textarea`, `select`,
+**3.3 One set of form helpers.** `web/app/views/bs/` (`text`, `password`, `textarea`, `select`,
 `checkbox`, `form`, with `Layout`) render Bootstrap 5 markup: the label's `for`, `is-invalid` with
 `invalid-feedback`, `form-text` help, `visually-hidden` for `_hiddenLabel` (`BsFormHelpersSpec`).
 New forms use them, not hand-written markup. An argument that is an attribute is given a string (or `true`, a
@@ -407,7 +407,7 @@ below 576 px, and the files' counts end their column. The menu is positioned aga
 window (`data-bs-popper-config='{"strategy":"fixed"}'`), never clipped by the box.
 
 A round page's retired address (a page folded into a tab, a page moved) answers a redirect (303) to where its content
-lives now, from `controllers.RetiredRoundPages`, routed in the block "RETIRED ROUND PAGES" of `web.routes`, never from
+lives now, from `controllers.RetiredRoundPages`, routed in the block "RETIRED ROUND PAGES" of `web/conf/web.routes`, never from
 the page's own controller: a GET that only redirects, with the check of the page it was first, and one INFO line on
 `round.retired` with the address's fixed name and the account's, the round's and the contest's ids. Each route of the block says the release that retired it and where it
 leads. No template or script links one (`controllers.round.header.RetiredRoundPagesSpec`). The set goes at once, once the log shows
@@ -588,7 +588,7 @@ and their tests stay until G-6 removes them.
 | 2.2 raw HTML sinks listed | `security.output.RawHtmlSinksSpec` | enforced |
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |
 | 3.3 form helpers | `BsFormHelpersSpec` | enforced |
-| 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`, `flow.ActionsMatrixSpec`), run by `sbt test` | enforced for the links and forms a round template names, and for a model's buttons against `flow.RoundActions` (rules O1, O2); for a page rebuilt on `flow.RoundActions` ("Jurors and voting", and the statistics' Pause/Resume), its buttons and refusal reasons in every phase and for each account (`controllers.round.header.RoundActionsPagesSpec`, `controllers.round.jurors.RoundJurorsPageSpec`); when a link shows, where a button lands, and whether a template shows a button as its model's row says, by review until the pages are built on the model; the retired addresses of round pages: their block of `conf/web.routes` against `controllers.RetiredRoundPages`, each route's release comment, a 303 to a page that opens, and no retired address linked or written in `app/` or a script (`controllers.round.header.RetiredRoundPagesSpec`) |
+| 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`, `flow.ActionsMatrixSpec`), run by `sbt test` | enforced for the links and forms a round template names, and for a model's buttons against `flow.RoundActions` (rules O1, O2); for a page rebuilt on `flow.RoundActions` ("Jurors and voting", and the statistics' Pause/Resume), its buttons and refusal reasons in every phase and for each account (`controllers.round.header.RoundActionsPagesSpec`, `controllers.round.jurors.RoundJurorsPageSpec`); when a link shows, where a button lands, and whether a template shows a button as its model's row says, by review until the pages are built on the model; the retired addresses of round pages: their block of `web/conf/web.routes` against `controllers.RetiredRoundPages`, each route's release comment, a 303 to a page that opens, and no retired address linked or written in `app/` or a script (`controllers.round.header.RetiredRoundPagesSpec`) |
 | 4.2 one h1 | `views.site.HeadingsViewSpec` | enforced |
 | 4.4 help links: topics, ids, labels, placed | `views.texts.HelpLinksSpec`, `controllers.site.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
 | 4.3 keys vote by path | `views.large.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |

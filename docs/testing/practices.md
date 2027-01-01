@@ -259,7 +259,7 @@ the imports of 365 files (359 import a base, 181 a fixture or a request helper) 
 reader nothing the name doesn't.
 
 **1.8a A view spec goes in its page's package.** `test/views` is grouped by what its specs render,
-under the name of `app/views`' own folder where there is one (`large`, `round`, `bs`) and the
+under the name of `web/app/views`' own folder where there is one (`large`, `round`, `bs`) and the
 controllers' feature name otherwise, a package holding about 12:
 
 | Package | Its specs |
@@ -313,7 +313,7 @@ the kind of rule its specs check:
 
 | Package | Its specs |
 |---|---|
-| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the modules `web-auth`, `api` and `graphql` may use and hold (`WebAuthModuleSpec`, `ApiModulesSpec`) |
+| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the modules `web-auth`, `api`, `graphql` and `web` may use and hold, and what stays in the root (`WebAuthModuleSpec`, `ApiModulesSpec`, `WebModuleSpec`) |
 | `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the modules `core` and `services` may name and hold (`CoreModuleSpec`, `ServicesModuleSpec`) |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
 | `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
@@ -334,10 +334,10 @@ named in a spec. A new module keeps its sources in `<module>/app/`, whose files 
 two modules are errors. `"test"` is, in the same way, the tests of every module that has a `test` folder
 (`-Dwlxjury.test-roots`), seen as `test/…`, and `testkit.ClassRefs.testClasses` their compiled classes
 (`-Dwlxjury.test-classes`). `files` blanks the comments, `read` keeps the text as it is.
-`SourceScan.routes` is `conf/routes` and the routes files it includes (`web.routes`, the pages'), wherever they are. *Why:* a guard
+`SourceScan.routes` is `conf/routes` and the routes files it includes (`web/conf/web.routes`, the pages'), wherever they are. *Why:* a guard
 that walks a folder itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
 which also refuses a module's folder that isn't its `app` or `test`, and a walk of `app/` or `test/`
-(but `test/resources/`) or a read of a routes file by path in another spec. The exception is `flow`: its `ViewScan` and its own specs read `app/views` by path, since the
+(but `test/resources/`) or a read of a routes file by path in another spec. The exception is `flow`: its `ViewScan` and its own specs read `web/app/views` by path, since the
 module can't use a helper of the application's tests.
 A spec that reads the application's compiled classes reads them through `testkit.AppClasses`, for the same
 reason: the classes of `services`, `controllers` and `modules` are in several folders (`testkit.AppClassesSpec` counts the modules).
@@ -349,7 +349,7 @@ differs, and `test/…` in these practices means the folder of any module:
 |---|---|
 | `core/test/` | what needs `core` alone, without the shared database: the domain, the texts, the migrations' rules; the gate of the specs in flight and the plain helpers (`Unique`, `LogCapture`) |
 | `services/test/` | what needs the services or the shared test database: the services, the jobs, the imports and the DAOs' specs, since the harness (`SharedTestDb`, `DbSpec`, `TestData`) refuses the live Wikimedia through classes of `services` |
-| `test/` | the rest: specs that start the application, of requests and pages, of `web-auth`, `api` and `graphql`; the guards that read all sources or classes; `deployment`, `plans`, `stress` and `gatling` |
+| `test/` | the rest: specs that start the application, of requests and pages, of `web-auth`, `api`, `graphql` and `web`; the guards that read all sources or classes; `deployment`, `plans`, `stress` and `gatling` |
 
 `services`' specs see `core`'s helpers, the root's see both. A helper goes to the lowest module with a spec that uses
 it. **The root runs them all:** `sbt test` and `testOnly` in the root take the specs of `flow`, `core` and `services`
@@ -2287,7 +2287,7 @@ and what one run found.
 job summary by `scripts/coverage-summary.py`; locally `sbt coverage test coverageAggregate`, one report of
 the application and its modules, then a new session before any benchmark or `dist`). It measures what runs, not what is asserted: a line
 run by a test without an assertion on its result counts as covered. Twirl templates are not
-measured (generated code is excluded; the hand-written `app/views/bs/` helpers are); the vendored,
+measured (generated code is excluded; the hand-written `web/app/views/bs/` helpers are); the vendored,
 patched gallery (`unitegallery.js`, `ug-theme-tiles.js`) and `jquery.hotkeys`, `jquery.raty` are
 outside Jest's `collectCoverageFrom`. The gallery's patches are asserted instead, by
 `unitegallery-patches.test.js`: each patch has a test that fails when the patch is reverted
