@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** approved by the maintainer (2027-01-01) with all six decisions as recommended.
+**State:** done (#710, #711, #712); approved by the maintainer (2027-01-01) with all six decisions as recommended.
 
 **Goal:** An installation runs without passwords, without mail and without Google, by configuration alone, and says so truthfully. What does each of them is in a module that the rest of the application doesn't see: `accounts-password` and `accounts-email`.
 

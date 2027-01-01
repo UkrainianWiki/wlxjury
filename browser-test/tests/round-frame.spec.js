@@ -313,9 +313,10 @@ test.describe('the frame under stress [Review Focus 4]', () => {
         }
         // 300 px further: its cap has followed the room
         await page.evaluate(() => window.scrollBy({ top: 300, behavior: 'instant' }));
-        await expect.poll(async () => (await read()).height, 'scrolled 300 px: not a sliver').toBeGreaterThanOrEqual(150);
+        // (in a frame after the scroll's: until then the menu has the height it opened with, past the window's bottom)
+        await expect.poll(async () => (await read()).bottom, 'scrolled 300 px: inside the window').toBeLessThanOrEqual(viewport.height + 1);
         const scrolled = await read();
-        expect(scrolled.bottom, `scrolled 300 px: inside the window (${JSON.stringify(scrolled)})`).toBeLessThanOrEqual(viewport.height + 1);
+        expect(scrolled.height, `scrolled 300 px: not a sliver (${JSON.stringify(scrolled)})`).toBeGreaterThanOrEqual(150);
         if (viewport.width >= 576) {
           // scrolled until the row sticks: the stylesheet's cap, nothing of its own
           await page.evaluate(() => window.scrollBy({ top: 2000, behavior: 'instant' }));
