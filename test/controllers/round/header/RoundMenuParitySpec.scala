@@ -12,6 +12,7 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import services.RoundLineage
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.FixtureRows
 import testkit.RoundPhaseFixtures.Who
 import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
 import views.RoundLabel
@@ -39,7 +40,7 @@ import scala.jdk.CollectionConverters._
   * a juror's own votes are on the round's gallery, not on `/roundstat`, so the menu and the pages agree for a juror
   * without an exception.
   *
-  * The header is read for the user as the page's `Secured` builder passes them, with a series grant's derived role
+  * The header is read for the user as the page's `SecuredController` builder passes them, with a series grant's derived role
   * (`Secured.withDerivedRoles`: each tab's page opts in to it). Read for the session's user without it, a series admin
   * gets no menu on pages that open for them.
   *
@@ -57,10 +58,12 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
     RoundMenuParityPages.Fixture(c, a, made.map { case (phase, r) => phase -> roundDao.findById(r.getId).get }.toMap,
       versions, previews, new PageLoads)
   }
+  override protected def fixtureRows(f: RoundMenuParityPages.Fixture): FixtureRows.Roots =
+    f.c.rows ++ f.a.other.rows
 
   private def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
-  /** The user as the pages' `Secured` builder passes them: the session's user, with the derived role of a series
+  /** The user as the pages' `SecuredController` builder passes them: the session's user, with the derived role of a series
     * grant, since each of the tabs' pages opts in to it (`derived = true`).
     */
   private def sessionUser(who: Who): Option[User] =

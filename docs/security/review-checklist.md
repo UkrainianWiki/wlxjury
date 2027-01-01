@@ -8,7 +8,7 @@ same commit as the fix.
 
 ## Routes, auth and sessions
 
-- [ ] Every new action uses a `Secured` builder with a scoped permission, or is added to
+- [ ] Every new action uses a `SecuredController` builder with a scoped permission, or is added to
   `RouteAuthSpec.Public` with a reason; no new public route without one (§9).
 - [ ] A resource is checked in its own contest (`Secured.inContest`), never by switching the
   session on a POST or poll; request ids never `.get` (§9).
@@ -17,6 +17,8 @@ same commit as the fix.
   signed out (§9).
 - [ ] A credential or email change bumps `auth_version`; a session check uses
   `Secured.sessionUser` (§15).
+- [ ] A write to an account that rests on a session, a password or a link checked earlier checks the account's
+  version again under its row lock (`User.lockUnchanged`), and a session gets a new version only from there (§15).
 - [ ] `returnTo` and other redirects pass `Secured.safeLocalPath` (§7).
 - [ ] An API change authorizes through `Secured`/`User` checks (no second role model); tokens
   only under `/api/`, never logged, flashed or in a URL (§9).
@@ -37,6 +39,8 @@ same commit as the fix.
 
 - [ ] Every new SQL fragment is bound or comes from an enumerated set; a new `createUnsafely` or
   `SQL(s"…")` is in `RawSqlSpec.Allowed` with a reason (§1).
+- [ ] A password check or offer asks `PasswordUse`; a rule about whose account it is reads the stored hash and never
+  asks it (§3).
 - [ ] Passwords hashed only by `PasswordHasher`; statements binding a hash take a `QuietSession` from `tx.quiet`,
   never a plain session (§3).
 

@@ -4,7 +4,6 @@ import db.scalikejdbc.PoolTxRunner
 import org.specs2.mutable.Specification
 import testkit.ClassRefs.{Call, ClassInfo, FieldUse, Make, Method, MethodInfo, Reached, Ref, Text, TypeUse}
 
-import java.nio.file.Paths
 import scala.collection.concurrent.TrieMap
 
 /** The serial group in step with the code (testing practices §2.7): a spec whose code reaches a facility only a
@@ -31,8 +30,7 @@ class SerialGroupSpec extends Specification {
   "the serial group" should {
 
     "hold every spec that reaches a facility only a serial spec may use, but those listed beside it" in {
-      val unmarked = specs.filterNot(scan.marked)
-        .map(s => s -> (scan.facilities(s) -- Beside.get(s).map(_._1).getOrElse(Set.empty[String])))
+      val unmarked = specs.filterNot(scan.marked).map(s => s -> unlisted(s, scan.facilities(s), OwnRowThreads))
         .filter(_._2.nonEmpty).toMap
       show(unmarked.map { case (s, f) => s -> f.toSeq.map { case (label, path) => s"$label ($path)" } }) must beEmpty
     }
@@ -56,6 +54,61 @@ class SerialGroupSpec extends Specification {
       stale.sorted must beEmpty
     }
 
+    "list with threads on its own rows only specs outside it whose threads the scan finds, each with its reason" in {
+      val stale = OwnRowThreads.toSeq.filter { case (s, why) =>
+        !specs.contains(s) || scan.marked(s) || why.trim.isEmpty ||
+          (scan.facilities(s).keySet & Facility.OwnThreads).isEmpty
+      }.map(_._1)
+      stale.sorted must beEmpty
+    }
+
+    "let a listed spec's threads beside it, and only its threads: a probe each way" in {
+      def left(probe: Class[_], listed: Boolean) = {
+        val name = probe.getName
+        val allowed = if (listed) Map(name -> "its threads touch only its example's rows") else Map.empty[String, String]
+        unlisted(name, scan.facilitiesFrom(name.replace('.', '/')), allowed).keySet
+      }
+      (left(classOf[SerialGroupProbes.ThreadsOnSharedBase], listed = true) must beEmpty) and
+        (left(classOf[SerialGroupProbes.ThreadsOnSharedBase], listed = false) === Set(Facility.Threads.label)) and
+        (left(classOf[SerialGroupProbes.AnotherRequestOnDatabase], listed = true) must beEmpty) and
+        (left(classOf[SerialGroupProbes.AnotherRequestOnDatabase], listed = false) ===
+          Set(Facility.AnotherThread.label)) and
+        // listed, its other facilities still put it in the group
+        (left(classOf[SerialGroupProbes.ThreadsAndCleanup], listed = true) === Set(Facility.Truncates.label)) and
+        (left(classOf[SerialGroupProbes.ThreadsAndCleanup], listed = false) ===
+          Set(Facility.Threads.label, Facility.Truncates.label))
+    }
+
+    "let a listed spec's app of its own on the shared database beside it, and no other app: a probe each way" in {
+      def left(probe: Class[_], listed: Boolean) = {
+        val name = probe.getName
+        val beside =
+          if (listed) Map(name -> ((Set(Facility.SharedDbOwnApp.label), "its app keeps logback and the pool")))
+          else Map.empty[String, (Set[String], String)]
+        unlisted(name, scan.facilitiesFrom(name.replace('.', '/')), Map.empty, beside).keySet
+      }
+      (left(classOf[SerialGroupProbes.AppOfItsOwnConfig], listed = true) must beEmpty) and
+        (left(classOf[SerialGroupProbes.AppOfItsOwnConfig], listed = false) === Set(Facility.SharedDbOwnApp.label)) and
+        (left(classOf[SerialGroupProbes.AppWithOverrides], listed = true) must beEmpty) and
+        (left(classOf[SerialGroupProbes.AppWithOverrides], listed = false) === Set(Facility.SharedDbOwnApp.label)) and
+        // Play's own builder resets logback at its start: listed, it is still in the group
+        (left(classOf[SerialGroupProbes.PlaysBuilder], listed = true) === Set(Facility.OwnApp.label)) and
+        (left(classOf[SerialGroupProbes.ServedApp], listed = true) === Set(Facility.OwnApp.label))
+    }
+
+    "let a listed spec's scheduler beside it only when every scheduler it makes names its contests: a probe each way" in {
+      def found(probe: Class[_]) = scan.facilitiesFrom(probe.getName.replace('.', '/'))
+      def left(probe: Class[_]) = {
+        val name = probe.getName
+        val beside = Map(name -> ((Set(Facility.Scheduler.label), "its scheduler claims only its contests' jobs")))
+        unlisted(name, found(probe), Map.empty, beside).keySet
+      }
+      (left(classOf[SerialGroupProbes.StartsScopedScheduler]) must beEmpty) and
+        (left(classOf[SerialGroupProbes.StartsUnscopedScheduler]) === Set(Facility.UnscopedScheduler.label)) and
+        // made and never started: it reads no job
+        (found(classOf[SerialGroupProbes.MakesUnscopedScheduler]) must beEmpty)
+    }
+
     "give each marked spec its reason in one line, a string literal" in {
       val bad = specs.filter(scan.marked).flatMap(s => scan.reasonProblem(s).map(p => s"$s: $p"))
       bad.sorted must beEmpty
@@ -66,7 +119,7 @@ class SerialGroupSpec extends Specification {
       def ownReason(owner: String) = testClasses.get(owner)
         .flatMap(_.method("cleanTablesReason", "()Ljava/lang/String;")).filterNot(_.isAbstract)
       (Shared.toSeq.sorted.filter(ownReason(_).nonEmpty) must beEmpty) and
-        (ownReason("db/scalikejdbc/image/ImageSpec") must beSome)
+        (ownReason("db/scalikejdbc/FindAllFreshTableSpec") must beSome)
     }
 
     "find the facilities in the real specs and fixtures (it is not vacuous)" in {
@@ -75,22 +128,27 @@ class SerialGroupSpec extends Specification {
         (specs.count(scan.marked) must beGreaterThan(100)) and
         (labels must containAllOf(Facility.all.map(_.label))) and
         (scan.facilities("db.scalikejdbc.locking.VotePauseLockSpec").keySet must contain(Facility.LockWait.label)) and
-        (scan.facilities("api.ApiTokenScopeSpec").keySet must contain(Facility.Ddl.label)) and
-        // through its base, ReadOnlyFixtureSpec's write check
-        (scan.facilities("graphql.GraphQLApiReadSpec").keySet must contain(Facility.RootState.label)) and
-        // through a fixture's object: RoundJurorChangesFixture's own cleanup
-        (scan.facilities("controllers.round.jurors.RoundJurorChangesSpec").keySet must
+        (scan.facilities("api.ApiTokenUnknownScopeSpec").keySet must contain(Facility.Ddl.label)) and
+        // the write check's own spec; a ReadOnlyFixtureSpec's check is its base's (Shared)
+        (scan.facilities("testkit.WriteCheckSpec").keySet must contain(Facility.RootState.label)) and
+        (scan.facilities("controllers.gallery.NavbarMenusReadSpec") must beEmpty) and
+        // through an object of its file: SharedTestDbAccess's cleanup
+        (scan.facilities("controllers.account.members.AccountReviewFixesSpec").keySet must
           contain(Facility.Truncates.label)) and
         (scan.facilities("services.distribution.RoundImageCheckSpec").keySet must contain(Facility.RootJob.label)) and
-        (scan.facilities("db.scalikejdbc.image.ImageSpec").keySet must contain(Facility.CleansEachExample.label)) and
-        (scan.facilities("db.scalikejdbc.user.ContestSpec").keySet must contain(Facility.CleansEachExample.label)) and
-        (scan.facilities("controllers.account.signin.SessionsSpec").keySet must contain(
+        (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must
+          contain(Facility.CleansEachExample.label)) and
+        (scan.facilities("db.scalikejdbc.FindAllFreshTableSpec").keySet must contain(Facility.WholeTable.label)) and
+        (scan.facilities("controllers.account.signin.SessionUpgradeWindowSpec").keySet must contain(
           Facility.EveryThreadLog.label)) and
         (scan.facilities("controllers.round.list.RoundsRowSpec").keySet must contain(
           Facility.ScalikeSettings.label)) and
         (scan.facilities("testkit.LogCaptureSpec").keySet must contain(Facility.ResetsLogging.label)) and
         (scan.facilities("controllers.round.source.RoundListCsvOwnAppSpec").keySet must contain(
           Facility.ParserPermits.label)) and
+        // its control builds in Play's own environment; its other examples' apps are on SharedDbApp
+        (scan.facilities("db.scalikejdbc.platform.SharedDbAppSpec").keySet must
+          contain(Facility.OwnApp.label, Facility.SharedDbOwnApp.label)) and
         // the scoped captures are not a hit: a spec on them alone is not in the group
         (scan.facilities("SupportErrorLogLinesSpec") must beEmpty) and
         (scan.facilities("controllers.round.header.RoundHeaderDbSpec") must beEmpty)
@@ -115,10 +173,28 @@ class SerialGroupSpec extends Specification {
         (found(classOf[SerialGroupProbes.ThreadsThroughSharedFixture]) must_== Set(Facility.Threads.label)) and
         (found(classOf[SerialGroupProbes.ThreadsThroughAppCode]) must_== Set(Facility.Threads.label)) and
         (found(classOf[SerialGroupProbes.RunsDdl]) must_== Set(Facility.Ddl.label)) and
-        (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.AppOfItsOwnConfig]) must_== Set(Facility.SharedDbOwnApp.label)) and
+        (found(classOf[SerialGroupProbes.AppWithOverrides]) must_== Set(Facility.SharedDbOwnApp.label)) and
+        (found(classOf[SerialGroupProbes.PlaysBuilder]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.ServedApp]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.StartsPlay]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.LoadsApp]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.StopsDefaultApp]) must_== Set(Facility.OwnApp.label)) and
+        (found(classOf[SerialGroupProbes.WithApp]) must_== Set(Facility.OwnApp.label)) and
         (found(classOf[SerialGroupProbes.SharedApp]) must beEmpty) and
         (found(classOf[SerialGroupProbes.SaysDropInText]) must beEmpty) and
-        (found(classOf[SerialGroupProbes.ParsesDdl]) must beEmpty)
+        (found(classOf[SerialGroupProbes.ParsesDdl]) must beEmpty) and
+        // a munit suite's own reason (no munit suite of the group has one now), and the mixin's forwarder to the
+        // trait's default, which is none
+        (found(classOf[SerialGroupProbes.MunitCleansEachTest]) must_== Set(Facility.CleansEachExample.label)) and
+        (found(classOf[SerialGroupProbes.MunitWithoutReason]) must beEmpty) and
+        // the capture by values, read only by the example's own values, is not every thread's
+        (found(classOf[SerialGroupProbes.NamesOwnValues]) must beEmpty) and
+        (found(classOf[SerialGroupProbes.ReadsEveryThread]) must_== Set(Facility.EveryThreadLog.label)) and
+        (found(classOf[SerialGroupProbes.ReadsWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsListOfWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsPageOfWholeTable]) must_== Set(Facility.WholeTable.label)) and
+        (found(classOf[SerialGroupProbes.ReadsOwnRows]) must beEmpty)
     }
   }
 }
@@ -139,9 +215,6 @@ object SerialGroupSpec {
     "testkit.ExamplesAtOnceRunSpec" ->
       ("its two examples meet at a barrier: they need two of specs2's threads at once, which other specs' examples in " +
         "flight could hold past its 10 s wait"),
-    "testkit.SpecGateSpec" ->
-      ("checks that it, a spec of the serial group, holds the JVM's gate alone (SpecGate.jvm.heldAlone); its probes " +
-        "run on gates of their own, threads that wait on nothing another spec holds"),
     "db.scalikejdbc.round.files.RoundImageCountsSpec" ->
       ("counts the loads of RoundImageCounts, the JVM's, and empties it: every other example's start empties it too " +
         "(SharedTestDb.resetCaches)")
@@ -159,6 +232,105 @@ object SerialGroupSpec {
         "account can't see (its grants) and a column read as root would without nullDatabaseMeansCurrent=true in the " +
         "URL (SharedTestDb, CurrentDatabaseColumnsSpec)"
     ),
+    "services.images.LocalImageCacheWidthsSpec" -> (
+      Set(Facility.Threads.label),
+      "its futures (a file's widths asked at once) wait on its own services, temp folders and loopback server; the " +
+        "scan finds the database in its services' code, which reads it only in a download run (contestDownload, " +
+        "roundDownload: it starts none) and in the start's cleanup of a cache that holds files of unused sizes " +
+        "(deletedFiles: each example's cache is a new, empty folder), and it gives them no file check"
+    ),
+    "db.migrations.VoteGalleryIndexSpec" -> (
+      Set(Facility.OwnConnection.label, Facility.Ddl.label),
+      "its DDL and root connections are on scratch databases of its own, one an example's (v85_rerun<tag>), on the " +
+        "fork's server, which no other spec reads; its vote and images tables are copied by CREATE TABLE ... LIKE, which waits on no " +
+        "transaction open on the shared tables (checked on MariaDB 10.6 and 10.11, 2026-12-26). On the shared " +
+        "database it reads information_schema, writes images of its own page ids (insertImagesFor, Unique.pageIds) and " +
+        "writes and reads votes of those page ids and a juror and round numbers of its own. " +
+        "It neither swaps the default pool nor starts a Play app"
+    ),
+    "db.scalikejdbc.platform.TxRunnerSpec" -> (
+      Set(Facility.OwnConnection.label),
+      "its connection outside the pools only reads, in consistent reads that take no lock and wait on none, the " +
+        "example's own titles, selected in SQL by a suffix of its own (LIKE, escaped), never every row of category; " +
+        "it neither swaps the default pool nor starts a Play app"
+    ),
+    // the plan's own-app-spike (2026-12-27): an app of its own on SharedDbApp keeps logback and the shared pool
+    "controllers.site.assets.ThemeSwitchSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "one example's app of its own (testDbApp with play.http.session.secure) is on SharedDbApp: its start leaves " +
+        "logback as it is and its stop the shared pool, its setting is the app's alone (the session cookie's flag); " +
+        "its examples sign in and save accounts of their own (Unique emails) in contests of their own"
+    ),
+    "db.scalikejdbc.platform.SharedMessagesSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its apps of their own (testDbAppWith, testDbApp with a messages setting) are on SharedDbApp: their starts leave " +
+        "logback as it is and their stops the shared pool; they read their bindings and messages, no row; its " +
+        "refusals of a JVM-wide setting are checked before an app is built"
+    ),
+    // the plan's own-app-beside (2026-12-27): the other specs whose one facility was an app of their own on SharedDbApp
+    "controllers.round.edit.form.CriteriaOffSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its app of its own (an OwnDbApp with criteria off, its examples' one) is on SharedDbApp: its start leaves " +
+        "logback as it is and its stop the shared pool, its setting is the app's alone (CriteriaSwitch, a binding); " +
+        "its examples' contests, accounts (AuthzCast's tag) and files (Unique page ids) are their own, and the " +
+        "catalogue is read for the absence of names of their own (Unique.name). The cleanup its serial reason named " +
+        "went with #551 (the tables emptied once per fork)"
+    ),
+    "controllers.gallery.GalleryRegionsSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its apps of their own (OwnDbApps of gallery.regionCounts juror and off, its examples' ones) are on " +
+        "SharedDbApp: their starts leave logback as it is and their stops the shared pool, their setting is the " +
+        "app's alone; each example's contest, round, accounts (Unique emails) and files (Unique page ids) are its " +
+        "own, its votes changed by those page ids. The cleanup its serial reason named went with #551"
+    ),
+    "controllers.gallery.image.ThumbSwitchBackPagesSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its apps of their own (testDbApp with a cache directory of the example's own over its own local Wikimedia, " +
+        "FakeWikimedia) are on SharedDbApp: their starts leave logback as it is and their stops the shared pool; " +
+        "each example's phase contest, accounts and files (titled by its tag) are its own, and the requests it " +
+        "counts are its own server's"
+    ),
+    "controllers.site.assets.StyleSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "one example's app of its own (testDbApp with play.http.session.secure) is on SharedDbApp: its start leaves " +
+        "logback as it is and its stop the shared pool, its setting is the app's alone (the session cookie's flag); " +
+        "its examples sign in and save accounts of their own (Unique emails) in contests of their own"
+    ),
+    "controllers.gallery.image.ImageProxyControllerSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "one example's app of its own (testDbApp with a cache directory of the example's own) is on SharedDbApp: its " +
+        "start leaves logback as it is and its stop the shared pool; the files its thumbnails name are found by " +
+        "title, so each example's are names of its own (Unique.wikiName), and its jurors and contests its own"
+    ),
+    "controllers.account.signin.OAuthRouterSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its apps of their own (ProductionFilters.withAppWith: the release's filters, Google offered on a host of its " +
+        "own, a fake provider bound) are on SharedDbApp: their starts leave logback as it is and their stops the " +
+        "shared pool, their settings the app's alone; its accounts (Unique emails), contests and identities " +
+        "(Unique subjects) are the example's own"
+    ),
+    "controllers.gallery.image.DeletedFilePagesSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its app of its own (testDbApp with a cache directory of the example's own) is on SharedDbApp: its start " +
+        "leaves logback as it is and its stop the shared pool; its phase contest, round, accounts and files (titled " +
+        "by its tag) are its own, its file marked deleted by its page id"
+    ),
+    "controllers.round.edit.RoundEditPageOwnAppSpec" -> (
+      Set(Facility.SharedDbOwnApp.label),
+      "its app of its own (testDbAppWith a failing RoundService) is on SharedDbApp: its start leaves logback as it " +
+        "is and its stop the shared pool, its binding the app's alone; its contest, round, accounts (Unique emails) " +
+        "and files (Unique page ids) are its own"
+    ),
+    // scheduler-own-jobs (2026-12-30): a scheduler that claims only its example's contests' jobs
+    "services.jobs.JobSchedulerSpec" -> (
+      Set(Facility.Scheduler.label, Facility.Threads.label),
+      "its started and polled schedulers claim only the jobs of the example's own contests (claimContests: the " +
+        "poll's claimable reads contest_id IN those, the ids the database assigned), of kinds only its handlers " +
+        "have; their heartbeats, handbacks and claims are by those jobs' ids, and its dedupe keys name the " +
+        "example's contest. Every scheduler it makes names its contests (its background and inline helpers; an " +
+        "unscoped one is a facility the guard puts back in the group), and each example stops the ones it made. Its " +
+        "latch holds a fetch of its own handler, no database"
+    ),
     "db.migrations.TimestampDefaultsMigrationSpec" -> (
       Set(Facility.OwnConnection.label, Facility.Ddl.label),
       "its DDL and root connections are on two databases of its own (v86_*) on the fork's server, which no other spec " +
@@ -167,6 +339,48 @@ object SerialGroupSpec {
         "the app's, as FlywayUpgradeSpec's are"
     )
   )
+
+  /** The specs on the database outside the group though threads of their own are a facility (threads, executors,
+    * futures or latches; another request on a thread, `AnotherRequest`): each with what its threads do and why they
+    * wait on no other spec's rows (the maintainer's `threads-allow`, 2026-12-25). A thread that waits on a row
+    * another spec may lock, or whose statements read or write beyond the example's rows (its contests, rounds,
+    * accounts, page ids), keeps the spec in the group. Only the threads are allowed: any other facility, and the
+    * guard puts it back. The reviewers check the reason against the code.
+    */
+  private val OwnRowThreads: Map[String, String] = Map(
+    "controllers.gallery.votes.RoundCountsVoteSpec" ->
+      ("a thread holds the example's own round FOR UPDATE (RoundWrites.lock of its id) while two votes wait out the " +
+        "vote gate on that row; no other spec locks or reads the round, and its recounts are of that round alone " +
+        "(untilClean(round))"),
+    "controllers.gallery.image.ImageProxyFileCheckSpec" ->
+      ("its latch holds a stubbed user lookup, no database; the file check's batch threads write the example's own " +
+        "files by page id (a rename, a deletion, its votes moved aside in its rounds), found by names of its own " +
+        "(<name>_<n>)"),
+    "services.distribution.source.RoundFileListSpec" ->
+      ("HeldRoundLock holds a round of the example's other contest FOR UPDATE while its list adds files to its own " +
+        "round, on its own page ids (ExamplePages); the check is that the add waits on no round of those files"),
+    "services.imports.CommonsFileCheckSpec" ->
+      ("the check's batch threads and the example's futures ask a fake Commons and write the example's own files " +
+        "by page id, named <name>_<page id>, in its own rounds"),
+    "services.round.RoundCreationResubmitSpec" ->
+      ("concurrent submits of one form token, and a resubmit beside Distribute new files, create and fill a round " +
+        "of the example's own contest from its own files; the token, the round and its job's key are its own"),
+    "services.distribution.DistributeEndCheckSpec" ->
+      ("another request, between two steps of the example's distribution, takes the example's own round's lock and " +
+        "deletes or moves votes of its own files there, committed before the step takes that lock"),
+    "services.imports.PageImportSpec" ->
+      ("HeldRoundLock holds a round of another contest of the example's own FOR UPDATE while an import records the " +
+        "first upload of its own file in that round; the check is that the import waits on no round"),
+    "controllers.site.http.ReadinessControllerSpec" ->
+      ("its executors run the start-up Commons check against a mocked bot and a promise; readiness's own checks " +
+        "are stubs: its threads touch no row")
+  )
+
+  /** The facilities a spec found in `found` reaches that neither `beside` ([[Beside]]) nor `ownThreads` allows it. */
+  private def unlisted(spec: String, found: Map[String, String], ownThreads: Map[String, String],
+      beside: Map[String, (Set[String], String)] = Beside): Map[String, String] =
+    found -- beside.get(spec).map(_._1).getOrElse(Set.empty[String]) --
+      (if (ownThreads.contains(spec)) Facility.OwnThreads else Set.empty[String])
 
   /** A facility only a serial spec may use: its label, and the references to it in a method's code (a call, a
     * field, a class made or named, a string constant), described.
@@ -206,16 +420,32 @@ object SerialGroupSpec {
       case Call("scalikejdbc/ConnectionPool$", "singleton" | "add" | "set" | "close" | "closeAll", _)   => true
     }
 
-    private val ownApp = refs("") {
-      case Call(_, "running", desc)                                => desc.contains("Lplay/api/")
-      case Call(_, "testDbAppWith", _)                             => true
-      case Call("play/api/Application", "stop", _)                 => true
-      case Call("db/scalikejdbc/PlayTestDb$", "build" | "stop", _) => true
+    /** A Play app of the spec's own built or stopped some other way than on [[db.scalikejdbc.SharedDbApp]]: Play's
+      * builder (whose start resets logback, and whose production module list registers a pool of its own as the
+      * default), Play's loader (the same start), `running(app)`, `Play.start`/`Play.stop`, specs2's `WithApplication`,
+      * `WithServer` and `WithBrowser`, and `TestServer` (Play's global start and stop, a port), or an app's `stop` (the
+      * shared app's too), typed `Application` or `DefaultApplication`.
+      */
+    val OwnApp = refs("builds or stops a Play app of its own") {
+      case Call(_, "running", desc)                                                 => desc.contains("Lplay/api/")
+      case Call("play/api/Application" | "play/api/DefaultApplication", "stop", _)  => true
+      case Call("play/api/Play$" | "play/api/Play", "start" | "stop", _)            => true
+      case r if r.owner.startsWith("play/api/inject/guice/GuiceApplicationBuilder") => true
+      case r if r.owner.startsWith("play/api/inject/guice/GuiceApplicationLoader")  => true
+      // specs2's helpers that start an app (and a server) around an example
+      case r
+          if Seq("WithApplication", "WithServer", "WithBrowser").exists(h => r.owner.startsWith("play/api/test/" + h))
+            && !r.isInstanceOf[TypeUse] => true
+      // made or by its companion's apply
+      case r if !r.isInstanceOf[TypeUse] && r.owner.stripSuffix("$") == "play/api/test/TestServer" => true
+    }
+
+    private val sharedDbApp = refs("") {
+      case Call(_, "testDbAppWith", _)                                                                      => true
+      case Call("db/scalikejdbc/PlayTestDb$", "build" | "stop", _)                                          => true
       case Call("security/ProductionFilters$" | "security/ProductionFilters", "withApp" | "withAppWith", _) => true
-      case r if r.owner.startsWith("play/api/inject/guice/GuiceApplicationBuilder")                         => true
       case r if r.owner == "db/scalikejdbc/OwnDbApp" || r.owner.startsWith("db/scalikejdbc/OwnDbApp$")      => true
       case r if r.owner == "security/ProductionFilters$OwnApp"                                              => true
-      case Make("play/api/test/TestServer")                                                                 => true
     }
 
     /** `testDbApp` called with a config the method passes, not its default (`testDbApp$default$2`): a fresh app for
@@ -227,8 +457,14 @@ object SerialGroupSpec {
       calls > defaults
     }
 
-    val OwnApp = Facility("builds or stops a Play app of its own",
-      info => ownApp.hits(info) ++ (if (passesConfig(info)) Seq("testDbApp with a config of its own") else Nil))
+    /** An app of the spec's own on [[db.scalikejdbc.SharedDbApp]] (`testDbAppWith`, `testDbApp` with a config,
+      * [[db.scalikejdbc.OwnDbApp]], `ProductionFilters.withApp` / `withAppWith` / `OwnApp`): its start leaves logback
+      * as it is and its stop the shared pool, and a setting whose effect is the JVM's is refused beside other specs
+      * (`SharedDbApp.requireAppScoped`). In the group, but for a spec [[Beside]] lists with it (the plan's
+      * `own-app-spike`).
+      */
+    val SharedDbOwnApp = Facility("builds or stops an app of its own on the shared database (SharedDbApp)",
+      info => sharedDbApp.hits(info) ++ (if (passesConfig(info)) Seq("testDbApp with a config of its own") else Nil))
 
     private val Cleanups = Set("db/scalikejdbc/SharedTestDb$", "db/scalikejdbc/SharedTestDb",
       "db/scalikejdbc/SharedPlayApp$", "db/scalikejdbc/SharedPlayApp")
@@ -243,10 +479,21 @@ object SerialGroupSpec {
     val OwnServer = anyOf("a container or a database of its own", "org/testcontainers", "org/flywaydb")
 
     /** A job scheduler started (its threads poll the whole `job` table), or polled by hand. One made and not started
-      * only queues: the tests' apps run their jobs inline, on the caller's thread.
+      * only queues: the tests' apps run their jobs inline, on the caller's thread. One given its example's contests
+      * (`claimContests`) polls only their jobs: its spec is [[Beside]] the group with it (`JobSchedulerSpec`), as long
+      * as it makes no scheduler without them ([[UnscopedScheduler]]).
       */
     val Scheduler = refs("a job scheduler's poll of every job") {
       case Call("services/jobs/JobScheduler", "start" | "poll", _) => true
+    }
+
+    /** A job scheduler made without the contests whose jobs it claims (`claimContests` left to its default, every
+      * job's: the call of the constructor's default getter), in a spec that starts or polls a scheduler: the scan
+      * can't tell which one it starts, so a spec beside the group with [[Scheduler]] names the contests of every
+      * scheduler it makes. Without a scheduler started or polled it is no facility (dropped in `facilitiesFrom`).
+      */
+    val UnscopedScheduler = refs("a job scheduler made without its contests, beside one started or polled") {
+      case Call("services/jobs/JobScheduler$", "$lessinit$greater$default$3", _) => true
     }
 
     /** A root-wide job, over every contest's files under one global dedupe key, queued, run or read by that key: by
@@ -312,14 +559,37 @@ object SerialGroupSpec {
       case Call("controllers/FormFileParser", "inFlight", _) => true
     }
 
+    /** A mapper's read of its whole table, every row mapped: a CRUD mapper's `findAll` (`Round`, `ImageJdbc`, …) and
+      * its pages of the whole table (`findAllWithLimitOffset`, `findAllWithPagination`), and the app's other
+      * `findAll()`s of a list (`SeriesJdbc`, `CommentJdbc`). Another spec's rows are in it, and one its mapper can't
+      * read (a vote without a page id, an image without a width, a round without a contest) fails it: a spec beside
+      * others reads its own rows by their ids (`findAllBy`), and an example on the whole table is in a small serial
+      * spec (`FindAllFreshTableSpec`; testing practices §2.1a). A `findAll` of given keys (`ScreenProfileJdbc`'s, a
+      * map) is not a hit; nor are the app's other whole-table readers under other names, or a reader's call from app
+      * code (testing practices §2.7: the reviewers').
+      */
+    val WholeTable = refs("reads a whole table, every row mapped (a mapper's findAll()): read the example's rows") {
+      case Call(o, name, desc) if o.startsWith("db/scalikejdbc/") || o.startsWith("ua/org/wikimedia/wlx/jury/") =>
+        (name == "findAll" &&
+          Seq("()", "(Lscalikejdbc/DBSession;)", "(Lscala/collection/immutable/Seq;Lscalikejdbc/DBSession;)")
+            .exists(desc.startsWith) &&
+          Seq(")Lscala/collection/immutable/List;", ")Lscala/collection/immutable/Seq;").exists(desc.endsWith)) ||
+          ((name.startsWith("findAllWithLimitOffset") || name == "findAllWithPagination") && !name.contains("$"))
+    }
+
     val all: Seq[Facility] =
-      Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, Truncates, Ddl, OwnServer,
-        Scheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings, ResetsLogging, ParserPermits)
+      Seq(LockWait, RootState, AnotherThread, OwnConnection, Threads, SwapsPool, OwnApp, SharedDbOwnApp, Truncates,
+        Ddl, OwnServer, Scheduler, UnscopedScheduler, RootJob, CleansEachExample, EveryThreadLog, ScalikeSettings,
+        ResetsLogging,
+        ParserPermits, WholeTable)
 
     /** What a spec does only on the database: in a spec that never reaches it, DDL text is a parser's input, and
       * threads of its own wait on nothing another spec holds (its files, ports and executors are its own).
       */
     val OnDatabaseOnly: Set[Facility] = Set(Ddl, Threads)
+
+    /** The threads a spec starts, its own or another request's: what [[OwnRowThreads]] allows. */
+    val OwnThreads: Set[String] = Set(Threads.label, AnotherThread.label)
   }
 
   private def describe(r: Ref): String = r match {
@@ -342,7 +612,10 @@ object SerialGroupSpec {
     "testkit/LiveWikimedia", "testkit/CsrfTestApp", "db/scalikejdbc/SharedTestDb", "db/scalikejdbc/SharedPlayApp",
     "db/scalikejdbc/SharedDbApp", "db/scalikejdbc/HikariTestPool", "db/scalikejdbc/NestedBorrows",
     "db/scalikejdbc/PlayTestDb", "db/scalikejdbc/AutoRollbackDb", "db/scalikejdbc/AutoRollbackMunitDb",
-    "security/ProductionFilters", "testkit/CleanTablesEachExample")
+    "security/ProductionFilters", "testkit/CleanTablesEachExample",
+    // its write check reads the whole server's state as root only when the JVM runs one spec at a time; beside other
+    // specs it reads, and its build again deletes, the fixture's own rows (FixtureRows; testing practices §2.1b)
+    "testkit/ReadOnlyFixtureSpec")
 
   /** The facilities' own helpers: a call into one is the hit, and what it does inside is not followed; and the
     * captures, whose JVM-wide hooks keep each block's own lines and statements (only `LogCapture.everyThread` is a
@@ -357,9 +630,6 @@ object SerialGroupSpec {
   private val NotFollowed: Set[String] = Shared ++ Helpers ++ Itself
 
   private def notFollowed(owner: String): Boolean = NotFollowed.exists(s => owner == s || owner.startsWith(s + "$"))
-
-  /** The once-per-spec cleanup of [[ReadOnlyFixtureSpec]] is the cleanup between specs, not an example's. */
-  private val CleansPerSpec: Set[String] = Set("testkit/ReadOnlyFixtureSpec")
 
   /** What a spec's code reaches the database through. */
   private val DatabaseApis = Seq("scalikejdbc/", "java/sql/", "javax/sql/", "db/scalikejdbc/")
@@ -396,8 +666,7 @@ object SerialGroupSpec {
     private val reach = new ClassRefs.Reach(classes, notFollowed, loader)
 
     /** The app's compiled classes, read as the test classes are, held by the scan alone as they are. */
-    private lazy val appClasses: Map[String, ClassInfo] =
-      ClassRefs.read(Paths.get(PoolTxRunner.getClass.getProtectionDomain.getCodeSource.getLocation.toURI))
+    private lazy val appClasses: Map[String, ClassInfo] = AppClasses.read()
 
     /** The test classes' calls followed into the app's classes too, for [[onDatabaseFrom]] alone. */
     private lazy val appReach = new ClassRefs.Reach(classes ++ appClasses, notFollowed, loader)
@@ -428,11 +697,7 @@ object SerialGroupSpec {
     private def hits(info: MethodInfo): Seq[(String, String)] = hitsIn.getOrElse(info.method, Nil)
 
     private lazy val hitsIn: Map[Method, Seq[(String, String)]] = classes.valuesIterator.flatMap(_.methods)
-      .map { info =>
-        val facilities = if (CleansPerSpec(info.method.owner)) Facility.all.filterNot(_ == Facility.Truncates)
-        else Facility.all
-        info.method -> facilities.flatMap(f => f.hits(info).map(f.label -> _))
-      }
+      .map(info => info.method -> Facility.all.flatMap(f => f.hits(info).map(f.label -> _)))
       .filter(_._2.nonEmpty).toMap
 
     /** A hit's path from the spec, and what the hit is. */
@@ -447,11 +712,13 @@ object SerialGroupSpec {
         .groupMapReduce(_._1)(_._2)((first, _) => first)
       // DDL and threads count only on the database (read only when the spec has one of them), which their hit names
       lazy val onDatabase = onDatabaseFrom(internal, reached)
-      firstHits.flatMap { case (label, (info, what)) =>
+      val all = firstHits.flatMap { case (label, (info, what)) =>
         val hit = pathOf(reach, reached, info, what)
         if (!Facility.OnDatabaseOnly.exists(_.label == label)) Some(label -> hit)
         else onDatabase.map(why => label -> s"$hit; on the database: $why")
       }
+      // a scheduler made without its contests counts only where one is started or polled
+      if (all.contains(Facility.Scheduler.label)) all else all - Facility.UnscopedScheduler.label
     }
 
     /** Whether the spec is on the database: it extends a shared base (the database's, an app's), or its code refers

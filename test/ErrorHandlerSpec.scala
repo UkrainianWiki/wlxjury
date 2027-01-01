@@ -1,10 +1,10 @@
 import org.jsoup.Jsoup
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 
 /** Error pages show a message from conf/messages, never the error's own text. */
-class ErrorHandlerSpec extends AppDbSpec {
+class ErrorHandlerSpec extends ScopedAppDbSpec {
 
   "the round form's link back (ErrorHandler.formBack, review of #269)" should {
     "be a same-host File rules or Add round Referer's path and query only, else none (the round form's pages since design D, step 5)" in {

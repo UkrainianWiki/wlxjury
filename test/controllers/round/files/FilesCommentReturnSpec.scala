@@ -3,7 +3,6 @@ package round.files
 
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.CommentJdbc
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -13,6 +12,7 @@ import play.api.test.FakeRequest
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.CommentJdbc
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -132,6 +132,27 @@ class FilesCommentReturnSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         (blanks === Seq.fill(3)((SEE_OTHER, Some(s"${files(r)}/file/$p?back=dq&$q#comments")))) and
           (afterBlanks === 0) and written(c.id, r, p, c.admin, typed) and (roundComments(c.id, r, p) === 1) and
           (sent must beSome(s"${files(r)}/file/$p?back=dq&$q#comments"))
+      }
+    }
+
+    // CodeRabbit on #640: the list's batch (`n`) is kept through the comment, so Esc still leads to the page at n
+    "keep the list's batch in the form and the redirect, a number capped, anything else dropped" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val r = round.getId
+        val p = c.id * 1000 + 1
+        val (action, fields) = form(doc(app, c.admin, c.id, s"${files(r)}/file/$p?n=10&$q")).get
+        def location(a: String, text: String) = redirectLocation(send(app, c.admin, c.id, a, fields, text)).getOrElse("")
+        val kept = location(action, "a note at n 10")
+        val capped = location(action.replace("n=10", "n=999"), "a note at n 999")
+        val crafted = location(action.replace("n=10", "n=evil"), "a note at a crafted n")
+        val nOf = (l: String) => "[?&]n=([^&#]*)".r.findAllMatchIn(l).map(_.group(1)).toSeq
+        (action must contain("n=10")) and
+          (kept must startWith(s"${files(r)}/file/$p?")) and (kept must endWith("#comments")) and
+          (nOf(kept) === Seq("10")) and (nOf(capped) === Seq("80")) and (nOf(crafted) === Seq.empty) and
+          (crafted must not(contain("evil"))) and
+          (followed(app, c.admin, c.id, Some(kept), "a note at n 10") === ((OK, true)))
       }
     }
 

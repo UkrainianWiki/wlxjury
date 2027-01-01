@@ -7,7 +7,7 @@ import testkit.TestData.{createRoot, createUser, newFiles}
 /** The shared fixtures take the ids the database assigns and values no other example has (testing practices §1.9a):
   * each is built twice in one example, as two examples running at once would build it, and both succeed apart.
   */
-class FixtureIdsSpec extends DbSpec with RoundPhaseFixtures {
+class FixtureIdsSpec extends ScopedDbSpec with RoundPhaseFixtures {
 
   /** The first id the database assigns in the tests (testing practices §2.1a). */
   private val FirstAssignedId = 1000000L

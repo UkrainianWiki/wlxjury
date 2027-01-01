@@ -10,15 +10,15 @@ import play.api.test._
 import scalikejdbc._
 import testkit.Fixtures.adminContest
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
 /** Logins, emails and wiki accounts pasted from spreadsheets and messengers, with a space, a
-  * tab or a non-breaking space around them ([[org.intracer.wmua.LoginText]]): they sign in and
+  * tab or a non-breaking space around them ([[ua.org.wikimedia.wlx.jury.LoginText]]): they sign in and
   * are stored without it. Passwords keep their ASCII trim.
   */
-class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
+class LoginSpacesSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private val Nbsp = "\u00a0"
 

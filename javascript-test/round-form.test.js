@@ -22,7 +22,7 @@ function page({ coiFiles = 0, texts = TEXTS, extra = "" } = {}) {
         <select id="previousRound" name="previousRound[]" multiple>
           <option value="1">Round 1 (binary)</option><option value="2">Round 2 (rated)</option>
         </select>
-        <div id="prevRoundFilters" style="display: none">
+        <div id="prevRoundFilters" hidden>
           <div id="selectFilters" class="round1">select</div>
         </div>
         <select id="excludeRounds" name="excludeRounds[]" multiple>
@@ -41,7 +41,8 @@ function page({ coiFiles = 0, texts = TEXTS, extra = "" } = {}) {
     init(document);
 }
 
-const shown = id => document.getElementById(id).style.display !== "none";
+// the hidden attribute, as the template renders it (no style attribute: the CSP's style-src)
+const shown = id => !document.getElementById(id).hidden;
 const options = () => Array.from(document.getElementById("distribution").options, o => [o.value, o.text]);
 
 afterEach(() => {

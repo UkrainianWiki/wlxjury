@@ -2,7 +2,6 @@ package controllers
 package round.files
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -17,6 +16,7 @@ import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData.member
 import testkit.{AppDbSpecBase, AuthzCast, RoundPhaseFixtures, TestData, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 

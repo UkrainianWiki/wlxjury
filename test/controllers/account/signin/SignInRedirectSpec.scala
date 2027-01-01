@@ -7,7 +7,7 @@ import play.api.mvc.{Result, Session}
 import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.Unique
-import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp, LogCapture}
+import testkit.{AccountTestSupport, CsrfTestApp, LogCapture, ScopedAppDbSpec}
 
 import java.net.URI
 import java.time.ZonedDateTime
@@ -20,7 +20,7 @@ import scala.concurrent.Future
   * user's sign-in form posted again without a valid token changes nothing and goes (303) to a
   * page naming the signed-in account (Continue, Sign out), logged as any refused token. Through the router with the release's filters (CSRF on).
   */
-class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
+class SignInRedirectSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private val TokenField = """name="csrfToken" value="([^"]+)"""".r
 
@@ -98,7 +98,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
       CsrfTestApp.withCsrfApp { implicit app =>
         val contest = newContest()
         val email = account(Unique.email("juror"), contest.id, "jury", verified = true).email
-        forall(Seq("//evil.example/", "/\\evil.example", "https://evil.example/")) { r =>
+        forall(Seq("//evil.example/", "/\\evil.example", "https://evil.example/", "///evil.example/x")) { r =>
           val signedIn = signIn(app, email, "returnTo" -> r)
           (status(signedIn) aka r must_== SEE_OTHER) and (redirectLocation(signedIn) aka r must beSome("/"))
         }

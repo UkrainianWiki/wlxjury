@@ -4,13 +4,13 @@ package site.http
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 
 /** A path with a trailing slash that no route takes (`/auth/`) is redirected, through the
   * router, to the path without it ([[TrailingSlashController]]): GET and HEAD only, the query
   * kept, never off the site.
   */
-class TrailingSlashSpec extends AppDbSpec {
+class TrailingSlashSpec extends ScopedAppDbSpec {
 
   private def send(app: Application, method: String, path: String) = {
     val request = FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")

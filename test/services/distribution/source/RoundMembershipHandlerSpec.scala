@@ -4,8 +4,6 @@ package source
 
 import controllers.JobController
 import db.scalikejdbc._
-import org.intracer.wmua.UploadWindow
-import org.intracer.wmua.{ContestJury, CriteriaRate}
 import play.api.i18n.{DefaultMessagesApi, Lang, Messages, MessagesImpl}
 import play.api.libs.json.{JsObject, JsValue, Json}
 import scalikejdbc._
@@ -19,9 +17,11 @@ import services.imports.{
   ImportSource
 }
 import services.jobs._
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.UploadWindow
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,7 +37,7 @@ import scala.collection.mutable
   * another transaction at once (a vote in progress at the pause, a vote racing a window's lock, a request during a
   * remove window) and the statements of a remove window counted are [[RoundMembershipHandlerLockSpec]]'s.
   */
-class RoundMembershipHandlerSpec extends DbSpec with RoundMembershipHandlerFixture {
+class RoundMembershipHandlerSpec extends ScopedDbSpec with RoundMembershipHandlerFixture {
 
   import SourcePreview.Category
 

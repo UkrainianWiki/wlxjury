@@ -1,0 +1,48 @@
+@import db.scalikejdbc.Round
+@import ua.org.wikimedia.wlx.jury.Vote
+@(vote: Vote,
+        round: Round,
+        title: String,
+        url: String,
+        criteria: Seq[(ua.org.wikimedia.wlx.jury.Criterion, Option[Int])] = Nil)(implicit messages: Messages)
+@* a juror's vote: a binary round's mark, a rated round's stars and rate; a criteria round's
+   stars per criterion (Round.perCriterion: its rate is their sum) and that number with the sum
+   beside it, then the juror's rate of each criterion, rated or not yet (C3) *@
+
+<div class="rank-line">
+
+    <a href="@url">
+        @title
+    </a>
+        <br/>
+    <span class="rate-stars">
+        @if(round.isBinary) {
+            @binaryVote(vote.rate, unrated = true)
+        } else if (vote.isRejected) {
+            @* a rated round's worst mark: its icon, as the vote controls have it, and the words *@
+            <span class="wlx-worst-marks" title="@Messages("vote.worst")"><i class="bi bi-x-lg wlx-worst-mark" aria-hidden="true"></i><span class="visually-hidden">@Messages("vote.worst")</span></span>
+        } else {
+            @defining(round.rates.id > 5 && round.halfStar) { halfStar =>
+                @for(i <- 1 to round.numberOfStars) {
+                    @showStar(i, round.starsRate(vote.rate), halfStar)
+                    }
+                @if(round.hasCriteria && vote.rate > 0) {
+                    @* the number the stars show, per criterion, then the vote's sum beside it, as the
+                       by-rate gallery has it (criteria.rate.one: "7.00 (Σ 14)"); 0 not rated yet (U5) *@
+                    @Messages("criteria.rate.one",
+                        ua.org.wikimedia.wlx.jury.CriteriaResults.format(BigDecimal(round.perCriterion(vote.rate) / round.starUnits)),
+                        vote.rate.toString)
+                } else {
+                    @vote.rate
+                }
+            }
+        }
+    </span>
+    @if(criteria.nonEmpty) {
+        <ul class="wlx-criteria-rates list-unstyled small mb-0">
+        @for((criterion, rate) <- criteria) {
+            <li><span class="wlx-criterion-name">@criterion.name</span>: @rate.fold("–")(_.toString)</li>
+        }
+        </ul>
+    }
+</div>

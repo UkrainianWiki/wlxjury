@@ -1,0 +1,101 @@
+@(
+        adminUser: db.scalikejdbc.User,
+        importUserForm: Form[(String, String, Boolean)],
+        contestId: Long,
+        mailOn: Boolean,
+        problems: Seq[controllers.UserController.ImportProblem] = Nil,
+        result: Option[String] = None,
+        lost: Int = 0,
+        notListed: Int = 0)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@import helper._
+
+@mainAdmin("users", adminUser, adminUser.getId, contestId = Some(contestId)) {
+    <div class="row" >
+
+        <h1 class="h3">@Messages("import")@snippets.helpLink("mass-import")</h1>
+
+        @* after an import with lines not added: what was added, then each of those lines *@
+        @result.map { msg =>
+            <div class="alert alert-info">@msg
+                @* rows of an unverified wiki account: each is confirmed in the users page's add row (A-3) *@
+                @if(flash.get(controllers.UserController.WikiConfirmFlash).nonEmpty) {
+                    <a href="@routes.UserController.users(Some(contestId))" class="wiki-confirm-link">@Messages("users.import.wiki.confirm.link")</a>
+                }
+            </div>
+        }
+        @if(problems.nonEmpty) {
+            <div class="alert alert-warning" role="alert" id="import-problems">
+                <h2 class="h5">@Messages("users.import.problems.title")</h2>
+                <ul class="mb-2">
+                    @* at most ImportResults.MaxProblems lines; the rest are counted *@
+                    @for(p <- problems.take(controllers.ImportResults.MaxProblems)) {
+                        <li>@p.reference.fold(p.tooLong.fold(Messages("users.import.line.invalid", p.line.toString, p.entry))(t =>
+                            Messages(t.key, p.line.toString, p.entry, t.max)))(ref =>
+                            Messages("users.import.line.failed", p.line.toString, p.entry, ref))</li>
+                    }
+                </ul>
+                @defining(notListed + (problems.size - controllers.ImportResults.MaxProblems).max(0)) { more =>
+                    @if(more > 0) {
+                        <p class="mb-1">@Messages("users.import.problems.more", more)</p>
+                    }
+                }
+                <p class="mb-1">@Messages("users.import.problems.intro")</p>
+                @if(problems.exists(_.reference.isEmpty)) {
+                    <p class="mb-1">@Messages("users.import.problems.correct")</p>
+                }
+                @if(problems.exists(_.reference.nonEmpty)) {
+                    <p class="mb-1">@Messages(if (mailOn) "users.import.problems.retry" else "users.import.problems.retry.mail.off")</p>
+                }
+            </div>
+        }
+        @if(lost > 0) {
+            <div class="alert alert-warning" role="alert" id="import-problems">
+                @Messages("users.import.problems.lost", lost)
+            </div>
+        }
+        <div>
+            @Messages("separate.entries.with.commas.newline.or.both")
+            @Messages("entries.can.be.either.wikimedia.projects.accounts.or.emails")
+            <br>
+            @Messages("examples")
+            <pre>Wiki Account 1, Wiki Account 2</pre>
+            <pre>mail1@@server.com, mail2@@server.com</pre>
+            <pre>Name1 Surname1 &lt;mail1@@server.com&gt;,
+                Name2 Surname2 &lt;mail2@@server.com&gt;</pre>
+        </div>
+
+        @form(routes.UserController.importUsers(Some(contestId)), Symbol("id") -> "import-users") {
+            <div class="mb-3">
+                @csrfField()
+
+                @bs.textarea(importUserForm("userstoimport"),
+                    Symbol("rows") -> 7, Symbol("cols") -> 50,
+                    Symbol("id") -> "userstoimport",
+                    Symbol("_label") -> Messages("mails.to.import")
+                )
+
+                @* the role they join with: the board, auditors and staff get no access, only
+                   their files are conflicts of interest *@
+                @bs.select(importUserForm("role"),
+                    db.scalikejdbc.User.IMPORT_ROLES.map(r => (r, Messages("role." + r))),
+                    Symbol("_label") -> Messages("role"),
+                    Symbol("id") -> "import-role",
+                    Symbol("_help") -> Messages("coi.role.help"))
+
+                @* no mail unless ticked: the admin may share a link instead (users page) *@
+                @if(mailOn) {
+                @bs.checkbox(importUserForm("sendInvitation"), Symbol("_label") -> Messages("invitation.send.email"),
+                    Symbol("_help") -> Messages("invitation.send.email.help"))
+                } else {
+                <p class="form-text" id="import-mail-off">@Messages("users.mail.off")</p>
+                }
+
+                <div class="form-actions">
+                    @snippets.submit("import")
+                    <a href="@routes.UserController.users(Some(contestId))" class="btn btn-outline-secondary">@Messages("cancel")</a>
+                </div>
+
+            </div>
+        }
+    </div>
+}

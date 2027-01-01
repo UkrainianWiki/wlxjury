@@ -2,7 +2,6 @@ package controllers
 package round.jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
@@ -17,7 +16,8 @@ import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.HelpLinksCheck
 
 import scala.concurrent.Future
@@ -34,7 +34,7 @@ import scala.jdk.CollectionConverters._
   *    source and filters…";
   *  - a round in review, or being distributed, keeps its page as before.
   */
-class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
+class ReviewAfterDistributionSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 8 files in its category, two jurors, an organizer and an admin; another contest's admin. */
   private def setUp(): PhaseContest =

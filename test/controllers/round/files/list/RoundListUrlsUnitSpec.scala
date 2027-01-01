@@ -2,10 +2,10 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.BinaryOrder
 import org.specs2.mutable.Specification
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
+import ua.org.wikimedia.wlx.jury.BinaryOrder
 
 /** A round's list's URLs ([[RoundList.pageUrl]], [[RoundList.atUrl]], [[RoundList.largeUrl]], [[RoundList.voteUrl]],
   * [[RoundList.voteQuery]], [[RoundList.regionsUrl]], [[RoundList.countriesUrl]], [[RoundList.commentUrl]]) as values,

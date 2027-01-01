@@ -5,13 +5,13 @@ import db.scalikejdbc.AccountChangeJdbc
 import scalikejdbc._
 import services.AccountNotices
 import testkit.Fixtures.adminContest
-import testkit.{AccountTestSupport, DbSpec, Unique}
+import testkit.{AccountTestSupport, ScopedDbSpec, Unique}
 
 /** "Add people from another of your contests" on the database alone, without the Play app: a comment typed in the
   * edit form never reads as the source's, nor makes a notice for the owner ([[AccountNotices]]). The page, the add
   * and who may use them stay in [[AddFromContestSpec]].
   */
-class AddFromContestDbSpec extends DbSpec with AccountTestSupport {
+class AddFromContestDbSpec extends ScopedDbSpec with AccountTestSupport {
 
   "adding people from another of the admin's contests [A-30]" should {
 

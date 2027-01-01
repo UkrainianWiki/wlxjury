@@ -12,6 +12,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc.{AutoSession, DBSession}
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.RoundPhaseFixtures
 
 import java.net.URLDecoder
@@ -63,11 +65,11 @@ private[header] object RoundFrameFixture extends TestDb with RoundPhaseFixtures 
 
   def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
-  def get(app: Application, user: User, path: String): Future[Result] =
+  def get(app: Application, user: User, path: String)(implicit requests: AppRequests): Future[Result] =
     route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email).withCSRFToken).get
 
   /** The page at `path`, its status checked as a spec's expectation (a failure of the example). */
-  def page(app: Application, user: User, path: String): Document = {
+  def page(app: Application, user: User, path: String)(implicit requests: AppRequests): Document = {
     import org.specs2.matcher.MustThrownMatchers._
     val result = get(app, user, path)
     status(result) aka s"GET $path" must_== OK

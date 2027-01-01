@@ -1,10 +1,9 @@
 package views
 package round
 
-import controllers.{EditRound, Pager}
+import controllers.{CutPickerLinks, EditRound, Pager}
 import controllers.{GalleryView, ListOrder, RoundList, VoteFilter}
 import db.scalikejdbc.Round
-import org.intracer.wmua.{AverageRule, BinaryOrder}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.mutable.Specification
@@ -14,6 +13,7 @@ import play.api.test.Helpers
 import services.CutPicker
 import services.TopNCandidates.Msg
 import services.distribution.RoundDistributionHandler.TopNRanking
+import ua.org.wikimedia.wlx.jury.{AverageRule, BinaryOrder}
 
 import scala.jdk.CollectionConverters._
 
@@ -214,15 +214,15 @@ class CutPickerViewSpec extends Specification {
     }
 
     "open the previous round's rating view at the cut's page, in the picker's order" in {
-      (CutPicker.viewUrl(7, None, 88) === "/byrate/round/7/user/0/page/6?sort=rate&cut=88#cut") and
-        (CutPicker.viewUrl(7, Some(BinaryOrder.Difference),
+      (CutPickerLinks.viewUrl(7, None, 88) === "/byrate/round/7/user/0/page/6?sort=rate&cut=88#cut") and
+        (CutPickerLinks.viewUrl(7, Some(BinaryOrder.Difference),
           15) === "/byrate/round/7/user/0/page/1?sort=difference&cut=15#cut") and
-        (CutPicker.viewUrl(7, None, 16) must contain("/page/2?")) and {
+        (CutPickerLinks.viewUrl(7, None, 16) must contain("/page/2?")) and {
           // the page the rating view puts file N on, by its own page size
           val size = RoundList(prev, 0, view = GalleryView.ByRate).pageSize
           forall(Seq(size, size + 1, 3 * size + 2, 1000)) { n =>
-            CutPicker.viewUrl(7, None, n) must contain(s"/page/${Pager.pageOf(n - 1, size)}?")
-          } and (CutPicker.viewUrl(7, None, size + 1) must contain("/page/2?"))
+            CutPickerLinks.viewUrl(7, None, n) must contain(s"/page/${Pager.pageOf(n - 1, size)}?")
+          } and (CutPickerLinks.viewUrl(7, None, size + 1) must contain("/page/2?"))
         }
     }
   }

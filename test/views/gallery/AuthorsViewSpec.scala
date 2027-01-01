@@ -6,13 +6,13 @@ import controllers.AuthorsPage.{Column, Sort}
 import controllers.{RoundList, routes}
 import db.scalikejdbc.AuthorStats.Row
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.i18n.Messages.{UrlMessageSource, parse}
 import play.api.i18n.{DefaultMessagesApi, Lang, Messages, MessagesImpl}
 import play.api.mvc.{Flash, Request}
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.nio.file.Paths
 import scala.jdk.CollectionConverters._

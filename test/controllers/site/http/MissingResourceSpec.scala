@@ -6,7 +6,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -16,7 +16,7 @@ import scala.concurrent.Future
   * (404), never a server error: root passes every contest's permission check, so only
   * the lookup stands between a mistyped id and the page.
   */
-class MissingResourceSpec extends AppDbSpec {
+class MissingResourceSpec extends ScopedAppDbSpec {
 
   private def request(app: Application, method: String, path: String, root: User): Future[Result] =
     route(app, FakeRequest(method, path).withSession(Secured.UserName -> root.email).withCSRFToken).get

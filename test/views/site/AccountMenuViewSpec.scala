@@ -9,13 +9,13 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AccountTestSupport
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
 
 /** The navbar's user menu says who is signed in (logged.scala.html): the account's own name,
   * wiki login, sign-in email and role in the current contest (root: root), as text before the
   * menu's items, never another account's.
   */
-class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
+class AccountMenuViewSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   /** The signed-in account's own profile page, as a page through the router. */
   private def menu(user: User, contestId: Option[Long])(implicit app: Application) = {

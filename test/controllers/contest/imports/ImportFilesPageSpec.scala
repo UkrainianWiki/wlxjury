@@ -2,7 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc.User
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.libs.json.Json
@@ -13,14 +12,15 @@ import scalikejdbc.{AutoSession, DB}
 import services.diagnostics.HealthFixtures
 import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, Progress}
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The contest files page: its imports start background jobs and show their status. Over a
   * fake Commons with no files (nothing to import), never the live one (testing §5.3).
   */
-class ImportFilesPageSpec extends AppDbSpec {
+class ImportFilesPageSpec extends ScopedAppDbSpec {
 
   /** The example's source: a category of its own, which no file is in. */
   private def newSource(): String = Unique.name("Category:Wlxjury test category that does not exist")

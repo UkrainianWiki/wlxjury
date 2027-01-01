@@ -3,7 +3,6 @@ package gallery.votes
 
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.{AverageRule, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -14,6 +13,7 @@ import testkit.CsvRows
 import testkit.TestData
 import testkit.Unique
 import testkit.{AppDbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{AverageRule, Image, Vote}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -74,7 +74,8 @@ class AverageRulePagesSpec extends AppDbSpec with SerialGroup {
     implicit val mat: Materializer = app.materializer
     val r = f.round.getId
     val byRate = Jsoup.parse(contentAsString(get(app, f.organizer, s"/byrate/round/$r/user/0/page/1")))
-    val tiles = byRate.select(".gallerybox").asScala.toSeq.map(t => t.attr("id") -> t.select(".rate-stars").text().trim)
+    val tiles = byRate.select(".wlx-tile").asScala.toSeq.map(t =>
+      t.attr("data-page-id") -> t.select(".rate-stars").text().trim)
     val large = Jsoup.parse(contentAsString(get(app, f.organizer, s"/large/round/$r/user/0/pageid/${f.pages.head}")))
       .select(".wlx-overall-rate").text()
     val fileList = Jsoup.parse(contentAsString(get(app, f.organizer, s"/filelist/round/$r/user/0/page/1")))

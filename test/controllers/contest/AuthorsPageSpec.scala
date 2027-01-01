@@ -4,8 +4,8 @@ package contest
 import controllers.AuthorsPage.{Column, Sort}
 import db.scalikejdbc.AuthorStats.Row
 import db.scalikejdbc.Round
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.Locale
 

@@ -4,14 +4,14 @@ package round.edit
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{Round, RoundLimits}
 import modules.BlockingExecutionContext
-import org.intracer.wmua.AverageRule
-import org.intracer.wmua.cmd.DistributeImages
 import org.specs2.mock.Mockito.mock
 import play.api.test.Helpers
 import services.CriteriaSwitch
 import services.RoundService
 import services.distribution.RoundConflictsService
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.AverageRule
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import java.time.ZonedDateTime
 

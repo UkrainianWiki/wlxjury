@@ -4,7 +4,6 @@ package round.edit
 import controllers.SettingLock.Editable
 import db.scalikejdbc.RoundUser
 import db.scalikejdbc.{Round, TestDb, User}
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.scalawiki.dto.Page
 import play.api.Application
@@ -12,16 +11,17 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.RoundService
 import services.imports.{FakeCommonsSource, FakeFile}
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Image
 
 /** [[RoundEditState.load]] on the database: the facts it reads and the locks they give, and the rating type's rules
   * (RoundEditState.rates: the form's, also under the save's lock since I2, and the jurors form's), so that a change of
   * them is deliberate. The examples without the Play app are in [[RoundEditStateLoadDbSpec]].
   */
-class RoundEditStateLoadSpec extends AppDbSpec {
+class RoundEditStateLoadSpec extends ScopedAppDbSpec {
 
   "\"Leave out conflicts of interest\" for an admin who judges the round (the maintainer, 2026-12-10)" should {
 

@@ -16,8 +16,8 @@ import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import services.imports.ImageImportHandler
 import services.jobs._
-import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -26,7 +26,7 @@ import java.sql.SQLException
 /** A failed job's status (N9): its JSON and the status line show a message key's text and a
   * logged reference, never the exception's text, which goes only to the log.
   */
-class JobControllerSpec extends AppDbSpec {
+class JobControllerSpec extends ScopedAppDbSpec {
 
   private val Secret = "Duplicate entry 'juror@example.com' for key 'users_email' at db-internal.example:3306"
 
@@ -66,7 +66,7 @@ class JobControllerSpec extends AppDbSpec {
         }
         val reference = failed.failure.flatMap(_.reference).getOrElse("")
 
-        val result = controller.status(failed.id).apply(statusRequest(failed.id, admin)).run()
+        val result = runChecked(controller.status(failed.id))(statusRequest(failed.id, admin))
         val json = contentAsJson(result)
         val view = contentAsString(views.html.snippets.jobStatus(failed, "/admin/rounds")(
           app.injector.instanceOf[MessagesApi].preferred(Seq.empty), FakeRequest().withCSRFToken))

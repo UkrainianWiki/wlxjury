@@ -3,7 +3,6 @@ package site
 
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
 import db.scalikejdbc.{SharedTestDb, User}
-import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.data.Form
@@ -12,6 +11,7 @@ import play.api.data.Forms.{text, tuple}
 import play.api.i18n.Messages
 import play.api.mvc.{Flash, Request}
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.{Image, ImageWithRating, Vote}
 
 import scala.jdk.CollectionConverters._
 
@@ -49,7 +49,7 @@ class HeadingsViewSpec extends AppSpec {
       // shared test database, so the example doesn't depend on a database spec having run before it
       SharedTestDb.initialized must beTrue
       val form = Form(tuple("userstoimport" -> text, "role" -> text, "sendInvitation" -> Forms.boolean))
-      h1s(contentAsString(views.html.importUsers(admin, form, 1L))) must_== Seq("h3" -> "import")
+      h1s(contentAsString(views.html.importUsers(admin, form, 1L, mailOn = true))) must_== Seq("h3" -> "import")
     }
 
     "have its title as its one h1: the error page's, with an h4's look, signed in or not" in {
@@ -81,7 +81,7 @@ class HeadingsViewSpec extends AppSpec {
       (h1s(byRate) must_== Seq("visually-hidden" -> "byrate")) and
         (h1s(gallery) must_== Seq("visually-hidden" -> "gallery")) and
         // where byRateAt's #pageId scrolls: the tile itself
-        (doc.select("li.gallerybox").asScala.map(_.id) must_== files.map(_.pageId.toString))
+        (doc.select(".wlx-tile").asScala.map(_.attr("data-page-id")) must_== files.map(_.pageId.toString))
     }
 
     "have a hidden h1 in the large views" in {

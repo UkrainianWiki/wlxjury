@@ -2,10 +2,10 @@ package controllers
 package contest
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua._
 import org.specs2.mutable.Specification
 import services.distribution.RoundListCsv
 import testkit.CsvRows
+import ua.org.wikimedia.wlx.jury._
 
 class CsvSpec extends Specification {
   sequential

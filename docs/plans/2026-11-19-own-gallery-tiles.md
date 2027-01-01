@@ -127,8 +127,9 @@ measurement step (§5, G-0), not a claim.
 - **No forced migration of existing caches.** A contest keeps its current thumbnail widths until
   its images are downloaded again (§3.5). Thumbnails of files deleted on Commons are never
   deleted (Q5–Q7).
-- No thumbnail straight from `upload.wikimedia.org` in a tile's `srcset` for now (Q3). The large
-  view's main image keeps its direct Wikimedia URLs, as today.
+- No image straight from `upload.wikimedia.org` in a tile (Q3): its thumbnails and the file itself
+  come through this server's cache. The large view's main image keeps its direct Wikimedia URLs, as
+  today.
 - No windowing (removing far tiles from the page) in the first build; a later spike compares a
   windowing library with our own (G-5b, Q18).
 - The large view does not change, apart from its thumbnail bar's widths per scheme.
@@ -350,7 +351,7 @@ Read from the code; step G-0 confirms it in a browser.
 | Failed thumbnail: grey box, keeps its size | P6, `main.css:643-657`, `:777-790`; the by-rate grid has none (U9) | Box from `width`/`height`; `wlx-thumb-failed` from an `error` listener |
 | Hover overlay, icons shown | upstream `UGTileDesign` | CSS `:hover` / `:focus-within`; always shown where `(hover: none)` |
 | Zoom icon (decorative) | P11/upstream | Dropped (Q17): G-3 mock-ups try bigger Yes/No vote areas instead |
-| Conflict-of-interest line (`data-coi`) | `contestFiles.scala.html:57-62` | Visible in `title`, visually hidden text in the link |
+| Conflict-of-interest line (`data-coi`) | `contestFiles.scala.html:57-62` | Visually hidden text in the link, and the line seen under the image, hidden from screen readers (as built in G-2: no `title`, which screen readers said again as the link's description) |
 | Video mark | by-rate (`snippets.videoMark`) | Kept in the link |
 | Keyboard | Unite: only the thumbs focus, invisibly (U11); by-rate: the link | Link and buttons focus, visible focus ring |
 | The cut divider (`?cut=N#cut`, #237) | by-rate: `li.wlx-cut-divider` after file N, `data-file-anchor="cut"` | Kept after file N's tile, on a line of its own across the rows, with its `data-file-anchor`; its look in G-1b's screenshots |
@@ -423,6 +424,25 @@ only on its tiles. `TileStars.round` and the by-rate stars already accept a
 one-criterion round (`Round.singleCriterion`). G-1b keeps that in the tile, adds the criterion's
 name to the menu, and removes the name shown above the by-rate list today (`.wlx-single-criterion`,
 §1.1). The large view keeps its name above its stars (it does not change, non-goals).
+**As built (G-1b's second PR, `gallery-one-criterion`, #616, 2026-12-25):** the name ("Rate: …",
+`criteria.single`) is the bar's item right after the round's menu, or after the round's name for a
+juror of one round, who has no round menu (`navbar` `roundCriterion`, `.wlx-round-criterion`), on
+every page whose bar shows the round; `NavbarFacts.criterion` reads it (`RoundCriterion.ofRound`,
+in the navbar's one read) for a round of at most one criterion whose name or menu the bar shows,
+whether the page read the criteria or not. A long name (the catalogue's, up to 255 characters) is
+cut with an ellipsis and whole in its `title`, as the round menu's current round (`wlx-truncate`).
+Not in the round menu's items, nor on its button: the button is the shared dropdown's, cut short
+for a long round name.
+
+**As built (G-2, `gallery-contest-files`, #620, 2026-12-25):** the partial is the tile's shell for every gallery,
+`snippets/galleryTile(file: views.TileFile, index)(caption)`: the link, its image, the video mark, a conflict of
+interest's text and the deleted file's marks, with the caption as content. A round's lists give
+`snippets/tileRankLine` (the rank line moved out of the partial unchanged, its options `TileOptions`) and build the
+file's facts with `TileFile.ofRound`; the contest's files and Matching files give no caption and build them with
+`TileFile.ofContest` (`votes = none`, no tally, no options needed), a deleted file's image from its widths on disk
+(`TileImage.deleted`). `TileOptions` stays the caption's options, so no template is forked. A deleted file's
+badges lie on its image's lower edge; where they are taller than the image (a narrow portrait, whose badges wrap) the
+tile grows below it, never above, and they lie over a video's mark (from the review).
 
 Sketch of a tile (attribute order and class names are for the PR):
 
@@ -471,7 +491,8 @@ Sketch of a tile (attribute order and class names are for the PR):
   `snippets.commentChip`, `binaryTally(…, chip = true)`). `tile-votes.js` only updates them
   after a vote.
 - **`width`/`height`** are the displayed size at the base row height (200 px × aspect ratio),
-  or the file's own size for a file less than 200 px high (`wlx-tile-small`, §3.2). A file with
+  or the file's own size for a file less than 247 px high (`wlx-tile-small`, §3.2; 200 before
+  G-1b's review). A file with
   no stored size gets 4:3, as P6 does.
 - **The ratio class** `wlx-r-NNN` (§3.2) is computed by the server from the stored size.
 - **No `id` equal to the page id** on any element (`tile-title-<id>` is prefixed). The tile
@@ -518,9 +539,12 @@ in steps of 0.05, from 0.30 to 4.00 (75 classes, written once in `main.css`, for
 - **Never enlarged:**
   - `sizes` (§3.4) is the widest the image can be shown, the file's exact aspect × 247. Since
     the class rounds the ratio down, the tile is never wider than that.
-  - **A file smaller than the row** (less than 200 px high) gets `wlx-tile-small`. Its `width`
-    and `height` attributes are the file's own size, and the image is shown at that size,
-    centred in its tile with grey around it, never larger than the file itself.
+  - **A file smaller than the row** (less than 247 px high, the tallest row, as built in G-1b:
+    #615's review found a 400 × 200 file enlarged to 494 × 247 in a full row when only files
+    under 200 px were small) gets `wlx-tile-small`. Its `width` and `height` attributes are the
+    file's own size, and the image is shown at that size at most, smaller in a lower row,
+    centred in its box (the tile's link, `aspect-ratio: var(--r)`) with grey around it, never
+    larger than the file itself.
   - **A panorama wider than the page** shrinks to the page width, smaller, never larger.
 - **Why 247:**
   - The common 4:3 file is then at most 329 px wide, so at 1x it lands on Wikimedia's 330 px
@@ -578,7 +602,9 @@ look):
 **Decided (Q3):**
 
 - a tile is never shown larger than its thumbnail (§3.2);
-- the tiles' **markup** lists only this server's proxy URLs, never `upload.wikimedia.org`;
+- the tiles' **markup** lists only this server's proxy URLs, never `upload.wikimedia.org`, the file
+  itself included: what a tile shows is cached by this server (maintainer, 2026-12-25; the file itself
+  through the proxy at its own width since `own-file-cache`, #623);
 - which widths a page lists depends on its contest's size scheme (§3.5).
 
 **What Q3 doesn't change: the proxy's redirects.** A miss it can't fill, or a failed fetch,
@@ -589,8 +615,9 @@ as today.
 **Where sizes are fetched.** The browser never asks Wikimedia for a tile size. The server
 fetches from Wikimedia, through the proxy and at its throttled rate, and caches what it fetched:
 the 500 px source (or the file's own width when narrower) on a first miss or a prefetch, a
-960 or 1280 px size only for a juror whose screen needs it (§3.5, "Screen profile"). The one
-exception is the proxy's redirect above.
+960 or 1280 px size only for a juror whose screen needs it (§3.5, "Screen profile"), and the file
+itself at its own width where a tile shows it (`LocalImageCacheService.ownWidth`), on its first
+request, not prefetched. The one exception is the proxy's redirect above.
 
 **Candidates**, width descriptors through the proxy:
 
@@ -602,10 +629,22 @@ exception is the proxy's redirect above.
   DPR 1, and the file would be enlarged. The same 4000 × 3000 file: 250w, 330w, 500w, 960w.
 - **In both schemes:**
   - Only widths below the file's own are listed.
-  - A file narrower than the smallest candidate keeps today's `src` (the file itself) and no
-    `srcset`.
+  - A file narrower than the smallest candidate keeps today's `src` (the file itself, through the
+    proxy at its own width since #623, `Global.fileItself`) and no `srcset`; so does one where no listed width reaches `sizes` (as built in G-1b, from #615's
+    review: a 300 × 150 file in the standard scheme listed only 250w, which the browser enlarged
+    to 300).
   - A file of unknown width (0) gets `src` only, with no `srcset` or `sizes`, as
     `Global.resizeTo` gives it now.
+  - **The file itself as the widest candidate** (as built in G-1b, from #615's review), at its own
+    width, through the proxy, which caches it (since #623): where the file is narrower than the scheme's narrowest width of at least twice `sizes`,
+    a DPR-2 screen would otherwise take a thumbnail narrower than it needs and enlarge it (a 400 ×
+    300 file: 333w, or 250w and 330w, for a 329 px tile), where the old 1.5x/2x `srcset` took the
+    file. Never for a file only thumbnails show (`thumbnailOnly`), and never wider than that width
+    (`Global.ownCandidate`). Nothing above forbade it: the rule "below the file's own" is about the
+    thumbnails, and a file narrower than the smallest candidate has the file as its `src` already.
+  - A file with a width but no height (`LocalImageCacheService.servedWidths` lists such files) has
+    the unknown size's 4:3 tile and fits its image into the 300 × 250 gallery box, whose widths the
+    server serves for it, instead of asking for its full width (from #615's review).
 
 **`sizes` = exactly `ImageUtil.resizeTo(width, height, 247)` px**, the widest the image can be
 shown (§3.2). For a `wlx-tile-small` file, `sizes` is the file's own width. The browser divides
@@ -613,32 +652,29 @@ each candidate's width by `sizes` to get its density, but **the engines choose d
 
 - **Firefox** takes the candidate with the smallest density at least the screen's pixel ratio
   (DPR), or the widest there is.
-- **Chromium** does the same at DPR 1. Above it, it takes the next lower candidate when the DPR
-  is below the geometric mean of the two densities around it, √(lower × upper). That saves
-  bytes and accepts a slightly soft image.
-- **WebKit** is not known here; G-0 (e) measures all three, and the browser tests then assert
-  each engine's own choice.
-- **Measured (§9.5):** Chromium 156 chose as Firefox 157 did in every case, without the
-  geometric-mean step, so the soft DPR-2 tiles below did not occur. WebKit was not measured.
+- **Chromium** was expected, from its source, to take the next lower candidate above DPR 1 when the DPR is below
+  the geometric mean of the two densities around it. **Measured (§9.5): it doesn't.** Chromium 156 chose as
+  Firefox 157 did in all 56 cases, so the soft DPR-2 tiles once expected here (a 4:3 file's 500w, a 3:4 file's
+  330w) don't occur (Q12 moot, §9.8; corrected in G-1b). The browser tests assert this one rule in both
+  engines (`gallery-tiles.spec.js`).
+- **WebKit** was not measured (§9.8 item 6); its browser test asserts the same rule, and fails if WebKit
+  differs.
 
-**4:3 file, `sizes` = 329:**
+**4:3 file, `sizes` = 329** (both engines):
 
-| Screen | Current scheme (all engines) | Standard, Firefox | Standard, Chromium |
-|---|---|---|---|
-| DPR 1 (needs 329) | 333w (1.01x) | 330w (1.003x) | 330w (1.003x) |
-| DPR 1.5 (494) | 500w (1.52x) | 500w (1.52x) | 500w (1.52x) |
-| DPR 2 (658) | 666w (2.02x) | 960w (2.92x) | **500w (1.52x)**: 2 < √(1.52 × 2.92) = 2.11 |
-| Phone, DPR 3 (987) | 666w, the widest (2.02x) | 960w, the widest (2.92x) | 960w, the widest (2.92x) |
+| Screen | Current scheme | Standard scheme |
+|---|---|---|
+| DPR 1 (needs 329) | 333w (1.01x) | 330w (1.003x) |
+| DPR 1.5 (494) | 500w (1.52x) | 500w (1.52x) |
+| DPR 2 (658) | 666w (2.02x) | 960w (2.92x) |
+| Phone, DPR 3 (987) | 666w, the widest (2.02x) | 960w, the widest (2.92x) |
 
-**3:4 file, `sizes` = 185**, standard scheme at DPR 2: Firefox takes 500w (2.70x), Chromium
-**330w (1.78x)** (2 < √(1.78 × 2.70) = 2.19).
+**3:4 file, `sizes` = 185**, standard scheme at DPR 2: 500w (2.70x).
 
-**The trade-off (Q12, decided: accept).** In the standard scheme, Chromium (most users) shows
-DPR-2 tiles slightly soft (1.5–1.8x), because no standard width lies between 500 and 960. The
-maintainer accepts this; it is revisited after G-0 (e)'s measurements. The alternative, leaving
-500 out of the tiles' `srcset` so that DPR 1.5 and 2 take 960 in every engine (sharper, about
-twice the bytes), stays available. The current scheme has no such gap: its widths sit at 1x,
-1.5x and 2x.
+**The trade-off (Q12): moot.** It was that Chromium would show DPR-2 tiles in the standard scheme slightly soft,
+since no standard width lies between 500 and 960. The engines take the next wider one instead; what remains is
+the standard scheme's overshoot (below, and §9.5's bytes per screen). The current scheme's widths sit at 1x, 1.5x
+and 2x.
 
 **Clean densities in the current scheme.** Its widths come out just above 1x, 1.5x and 2x for
 every aspect ratio, because `trunc(a × 250) ≥ trunc(a × 247)`, and so on. A rounded-up `sizes`
@@ -669,8 +705,10 @@ never fetched from Wikimedia (Q7).
 - **The deleted mark** links to the file's Commons page, to see why it was deleted, and a second
   link, "Request undeletion", leads to Commons:Undeletion requests (Q7).
 
-**The comments report's thumbnails** (§3.11) use the same image partial with their 300 × 250 box,
-`sizes` = `ImageUtil.resizeTo(width, height, 300, 250)`:
+**The comments report's thumbnails** (§3.11) use the same image partial with their 300 × 250 box's
+widths; `sizes` follows main.css: at most 200 × 200 px beside the text, and on a phone (below 576 px)
+the column's width at most 240 px high, `(max-width: 575.98px) 320px, 200px` for a 4:3 file (`100vw`
+for one as wide as a phone's window; as built in G-1b, from #615's review: it was 300 px):
 
 - **current scheme:** the box's cached widths at 1x, 1.5x and 2x;
 - **standard scheme:** 250/330/500/960.
@@ -768,6 +806,39 @@ contest.
 - **A juror without a profile:** the prefetch is queued on the first visit, once the profile is
   reported.
 - **Any miss left** is fetched once through the proxy and cached.
+- **As built (G-1a PR 6b, #607, with its review's fixes):**
+  - One `thumb_prefetch` job per round at a time, under the round's key: a request while the
+    round's job is queued and not started adds nothing (its steps read the round's jurors and
+    their profiles afresh); one while it is under way marks it to cover its rounds again from the
+    start at its end (`rescan`), since the new files may be before its cursor. So a round has at
+    most one job, never two streams beside each other.
+  - Each step covers the round's jurors who can vote there now (active, the account not deleted,
+    a jury member of its contest) with a profile: a juror removed or paused meanwhile is left
+    out; a round no longer open is skipped; a contest back at the legacy sizes ends the job.
+  - A switch to the standard sizes queues, as its flip's follow-up, one job over the contest's
+    open rounds (under the contest's key): the profiles stored while the contest was legacy, and
+    the distributions that ended then, queued none.
+  - The widths: the standard set at 1x, with 960 from a pixel ratio above 1.5, and 1280 for a
+    panorama (wider than 1.9:1) at any ratio, as the standard set has it. Density 2 and 3 take
+    the same widths, so a profile that changes only between them queues nothing.
+  - A step waits for the shared fill lane for at most its 10 minutes, then fills nothing and is
+    tried again; its 10 minutes for the fill itself count from when it took the lane. So a
+    prefetch ahead at Wikimedia's 429s doesn't fail a switch, nor the reverse. Each such wait is
+    logged (`thumb_lane_wait`, the job's id), and six in a row (about an hour) fail the job with
+    `job.error.thumbs.lane`, so a lane blocked by a fill that never ends shows instead of looping;
+    a step that fills counts them from 0 again.
+  - Known and accepted (the re-review of #607): a pass with no file given to a profiled juror
+    still pages the whole round, 50 files a step (bounded: one job per round plus one rescan; a
+    wider window for steps without such files is a possible later optimisation); a round stopped
+    during a step is skipped for good, and starting it again queues nothing (a miss fills); a
+    contest-key job (after a switch) and a round-key job can cover one round one after the other
+    (cost only, the second finds the files cached); the rescan spec doesn't drive a request between
+    a step's fetch and its write (the write reads the locked row, which keeps `rescan`, and the
+    cursor check leaves `rescan` out: correct by reading).
+  - Writers not hooked: a requalify (`round_conflicts`), `DeletedFiles.restoreVotes` and an
+    account join give jurors files back without a prefetch; the next page view's misses fill
+    them, as any miss. An add's Retry that gave again from the start (its count of files given
+    reset) queues it, as every add does.
 
 **The switch** (Q8, Q9, Q10 and the 2026-11-23 decision):
 
@@ -782,7 +853,8 @@ contest.
   - "Completes" means the download stream ends. Per-file errors are counted, as today, but
     don't stop it.
   - An interrupted run or a server restart during it means no flip; the contest stays as it
-    was.
+    was. (Built in G-1a's PR 5 as a `job` row, C1: a restart resumes the job at its cursor; a Cancel
+    or a failure flips nothing.)
   - Today "Download images locally" runs in memory, not as a `job` row (§1.2). db §5.5a says long
     work is a job, with a lease, Cancel and Retry, and resumes after a restart. The switch and the
     prefetch follow that rule: both run as `job` rows (§8, C1, decided 2026-12-23).
@@ -1027,12 +1099,16 @@ below run only in Continuous; the failed-box and last-viewed parts run in both.
 80), from the server's one IP address. A 429 backoff then stalls those tiles: only their own
 boxes, not the page. Since #552 the misses of one file share one download (§1.2). Different files
 still fetch at once, and nothing paces them in the proxy (the download runs' `rate-per-second`
-does not apply to it).
+does not apply to it). *Since #611 (2026-12-24, Q24):* every download from Wikimedia waits for one gate, a few at
+a time within `rate-per-second`, the misses first and the newest first, each miss given up 20 s after it started
+(§9.8 item 2). Measured over three runs each (§9.3), at the default 4 decoders: a 24-tile burst no slower than
+master, a shorter longest wait and slow tail at the server, but more misses over 1 s and more tiles loaded from
+Wikimedia directly (2 decoders made the 24-tile burst slower).
 
 - G-0 (c) measures a cold, fast scroll. Measured (§9.3): no tile hung for good, but a batch of
   80 cold tiles took 2 minutes and some misses gave up on 429; the proposal on Q24 is in §9.8.
 - **A queue for proxy misses in `ImageProxyController` only if stalls are observed** (Q24,
-  decided); no queue is built before then.
+  decided); no queue is built before then. Stalls were observed (§9.3); built in #611 (§9.8 item 2).
 - Either way, the admins' guide advises "Download images locally" before a round opens.
 
 ### 3.7 Position: scroll when out of view, and mark the tile (Q26, decided 2026-11-23)
@@ -1131,7 +1207,8 @@ does not apply to it).
   2. **One release with a `Content-Security-Policy-Report-Only` header** without
      `'unsafe-inline'` in `style-src`. Report-Only means the browser reports what the stricter
      policy would block but blocks nothing. Reports go to a small endpoint, or are caught by the
-     browser tests' `securitypolicyviolation` listener.
+     browser tests' `securitypolicyviolation` listener. As built (#641): no endpoint, the
+     listener; steps 1 and 2 in the table's G-7 row.
   3. Remove `'unsafe-inline'` when clean. Update `ContentSecurityPolicySpec`, secure-coding §5 and
      UI U2.
 
@@ -1274,15 +1351,16 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 | Step | Content | Size |
 |---|---|---|
 | **G-0** | **Measure first, no product code.** On the fixture server (38k-file Gatling fixture DB), with Playwright's network log and traces, in Chromium, Firefox and WebKit, for the binary gallery, a by-rate list and contest files, at DPR 1, 2 and a phone viewport at DPR 3: <br>(a) does the hidden lightbox fetch large images; <br>(b) are both the hidden `srcset` image and the tile's `src` fetched (the binary gallery only: the contest files' `<img>` has no `srcset`); <br>(c) time to first tile and to all tiles, cold and warm cache, and a **cold, fast scroll** (proxy misses, 429s, stalled tiles); <br>(d) bytes per page; <br>(e) which candidate each engine takes at 100 %, 150 % and 200 % zoom, and bytes per chunk of about one screen (24 tiles), in the current and the standard widths (the latter fetched through the proxy at those widths); <br>(f) disk and download count for the standard set (250/330/500, and 960 as it is requested) against the current set, and the switch's number of files without a wide-enough source on the fixture; <br>(g) the Continuous cap: 100, 250, 500, 1,000 and 2,000 tiles, memory, scroll smoothness and vote response, in Chromium and Firefox, with a modest-laptop and a phone profile. <br>Results go into this plan as a "Measured" section. **Done 2026-12-23: §9** (WebKit not measured). | S (2 days) |
-| **G-1a** | **Built as six PRs (2026-12-24), merged in this order:** (1) `gallery-sizes-serve`, done in #591: the standard widths served beside the legacy ones, any width on disk served first, the miss rule, `localSourceFile` from either scheme, the scheme filled when asked for; (2) `gallery-sizes-schemes`, done in #594: the migration, `ContestJuryJdbc.thumbSizes` and its cache, the pages' thumbnails and the large views' strips per scheme (all but the round-source preview's 120-high thumbnails, an admin's page, which stay legacy), "Download images locally" at the contest's scheme; (3) `gallery-sizes-cleanup`, done in #593: cleanup v2 and its walk timed; (4) `gallery-sizes-deleted`, done in #597: deleted files' widths and `largestCached*` from their directory, **and the round lists' deleted files** (from #594's review, a must-fix before (5)): the binary gallery, by-rate lists, the comments report and the large view's strip (`gallery.scala.html`, `galleryByRate`, `commentsReport`, `large/thumbsBar`) give a file deleted on Commons the contest's scheme; they take the legacy scheme; the image proxy serves a deleted file from its disk alone (`serveDeleted`): a width on disk as it is, else scaled from the narrowest wider width on disk of either scheme, else redirected to the widest on disk, never asking Wikimedia (from #597's review: a file cached only at the standard widths, all narrower than a legacy width asked for, was 404) (contest files and Matching files, which list deleted files, ask for the widths on disk narrower than the file); (5) `gallery-sizes-switch`: the switch job and its button with the counts, its flip the first caller of `setThumbSizes` outside the tests, which drops the cached scheme after its commit (`ctx.afterCommit(ContestThumbSizes.invalidate)`, db practices §3.4), after (3) and (4), so that no cleanup deletes a switched contest's files and a deleted file cached only in the standard scheme still shows; (6) the screen profile and the paced prefetch, as two PRs: (6a) `gallery-sizes-profile`, **done in #604**: the profile table (V128), its POST, the account's own row only, and `screen-profile.js` on a juror's own gallery and by-rate list (the density class 1 up to a pixel ratio of 1.5, 2 up to 2, 3 above; the width bucket, which doesn't turn with the screen: phone when its narrower side is under 768 CSS px, else laptop when its wider side is under 1600, else large), posted only when it differs from the stored one; a retirement, and so an account join for the joined account, deletes the account's row; (6b) `gallery-sizes-prefetch`: the paced prefetch as `job` rows, its hooks and the queue on a juror's first report, after (5), whose stopped fill it shares. Follow-up for a later G-1a PR (from #591's review): `fetchAndCacheAll` decodes a cached source (`ImageIO.read`) on the caller's thread, Play's default execution context, as before but now more often (either scheme's source); the decode moves into the future. <br>**Two size schemes, server side** (§3.5): migration (the next free number at merge, reserved in the roadmap) and `ContestJuryJdbc.thumbSizes` with its per-contest cache (no change to the `ContestJury` case class); `servedWidths` union, and any width on disk served first; a miss fills the file's current set first, else the standard set; `localSourceFile` from any cached width ≥ the target; "Download images locally" (contest or round) never switches: it fills missing files at the contest's current sizes (Q8); the separate admin button "Switch to standard sizes" scales from cached images and downloads only the files without a wide-enough source, requests the standard set explicitly and flips the contest on completion, with the counts on the button (Q8, Q9); 960 and 1280 px files stored on demand, with the screen profile table and the distribution job's paced prefetch (Q11, §3.5); new contests still `legacy` (Q10); cleanup v2 (marker, deleted files first or nothing, aspect-only rule, the widest file kept); deleted files' widths and `largestCached*` from their directory, moved to `LocalImageCacheService`; the large view's thumbnail bar per scheme (`/thumb_urls` was removed in #303). The tile pages keep their markup; their `src` follows the scheme. | L (7–8 days) |
-| **G-1b** | **The shared tile, first on by-rate** (the rated galleries and every by-rate list, already server-rendered): `snippets/galleryTile` and `galleryTiles` with `TileOptions`; the ratio classes and `wlx-tile-small`; the caption (rank line) moved in unchanged; the `rows` layout with the caption minimum width; `gallery-tiles.js` (failed box) and the shared CSS; `srcset`/`sizes` per scheme; lazy loading; `addListStars` on `.wlx-tile`; the one-criterion round's stars kept in the tile, the round menu's criterion name and the name above the list removed (§3.1); the cut divider kept (§1.6); the script's screen-profile report. The comments report gets the shared image partial. Unite Gallery is untouched. | M–L (3–4 days) |
-| **G-2** | **Contest files and round review (Matching files' In and Deleted tabs) on the shared tile** (`votes = none`): deleted badge with the "Request undeletion" link, COI text. Unite Gallery leaves these pages. | M (2 days) |
-| **G-3** | **Binary galleries on the shared tile** (`thumbs`, tally, chips overlay, read-only vote mark): `tile-votes.js` from items to elements with a delegated listener; `voting.spec.js` reworked; screenshots redone; mock-ups of bigger Yes/No vote areas on tiles (Q17; not decided beyond the mock-ups). Unite Gallery is no longer used. **New contests are created as `standard` from here on** (Q10). | M–L (3–4 days, mock-ups included) |
-| **G-4** | **Last-viewed mark added to `file-anchor.js`** (Q26), one shared script for every tile gallery and the comments report (Q19): the script also scrolls on `back_forward` where the page set `scrollRestoration = 'manual'`, never on reload (§3.7); its header comment is updated (it now says lists without such elements, the tiles, open at the top); tiles keep `data-file-anchor`, and the script scrolls only once the target tile is rendered, which matters in Continuous; the comments report's `id="@pageId"` becomes `data-page-id`. No jump button. | S (1 day) |
-| **G-5** | **The Pages / Continuous choice and continuous loading** for binary, by-rate and contest files (§3.6): the view-menu choice (default Pages) and its account column with a migration (next free number at merge); one-screen batches: the window-size cookie, client hints, `n` capped 10..80 and carried by every page link (Q15); the chunk routes, marker and JSON-only answers (§4); the carried key (`after=`/`before=` with `k=`) for every one-juror list, sub-regions included, and on the page routes; ranks and criteria per chunk; dropping duplicates; sections, next/earlier/skip links; history and the tile click's `atUrl`; navbar pager follow; DOM cap from G-0 (g) (Q18); the round review offered the same choice (Q22), with its Matching files chunk route (§4); the cut link's page by `n` (§3.6). Gatling: chunks keyed and not, binary and by-rate. | L (6 days) |
-| **G-5b** | **Windowing spike** (Q16, Q18): a windowing library against our own windowing on the fixture (code size, resize, scroll anchoring, keyboard and screen readers); the result decides whether windowing becomes a third choice beside Pages and Continuous; it also rechecks the Continuous cap. No product code merged. | S (1–2 days) |
-| **G-6** | **Remove Unite Gallery and the by-rate grid's old markup:** `unitegallery.js`, `ug-theme-tiles.js`, both stylesheets, `galleryScripts.scala.html`, `gallery-init.js`, its images, the `ug-*` and `li.gallerybox`/`img.cropped` rules in `main.css`, `unitegallery-patches.test.js`, `unitegallery-alt.test.js`, `gallery-init.test.js`. Also: the `NOTICE` entry, `RawHtmlSinksSpec`'s exemption, dependencies §7 and T4, and `docs/vendor/unitegallery.md` (to `docs/history/`). The T1 tile-star path goes too (Q21, decided). | S (1 day) |
-| **G-7** | **CSP `style-src` without `'unsafe-inline'`**: templates to classes, one release Report-Only, then enforce (§3.10). | S–M, over two releases |
+| **G-1a** | **Built as six PRs (2026-12-24), merged in this order:** (1) `gallery-sizes-serve`, done in #591: the standard widths served beside the legacy ones, any width on disk served first, the miss rule, `localSourceFile` from either scheme, the scheme filled when asked for; (2) `gallery-sizes-schemes`, done in #594: the migration, `ContestJuryJdbc.thumbSizes` and its cache, the pages' thumbnails and the large views' strips per scheme (all but the round-source preview's 120-high thumbnails, an admin's page, which stay legacy), "Download images locally" at the contest's scheme; (3) `gallery-sizes-cleanup`, done in #593: cleanup v2 and its walk timed; (4) `gallery-sizes-deleted`, done in #597: deleted files' widths and `largestCached*` from their directory, **and the round lists' deleted files** (from #594's review, a must-fix before (5)): the binary gallery, by-rate lists, the comments report and the large view's strip (`gallery.scala.html`, `galleryByRate`, `commentsReport`, `large/thumbsBar`) give a file deleted on Commons the contest's scheme; they take the legacy scheme; the image proxy serves a deleted file from its disk alone (`serveDeleted`): a width on disk as it is, else scaled from the narrowest wider width on disk of either scheme, else redirected to the widest on disk, never asking Wikimedia (from #597's review: a file cached only at the standard widths, all narrower than a legacy width asked for, was 404) (contest files and Matching files, which list deleted files, ask for the widths on disk narrower than the file); (5) `gallery-sizes-switch`, done in #601: "Switch back to legacy sizes" (C4: no job; refused while a switch runs), and the switch job (`contest_thumb_switch`, `ThumbSwitchHandler`, 50 files a step by page id, flipping after its last) and its page with the counts (`ThumbSwitchService.cost`, from the registry: files to fill, downloads, bytes at 0.25 B/px), its flip the first caller of `setThumbSizes` outside the tests, which drops the cached scheme after its commit (`ctx.afterCommit(ContestThumbSizes.invalidate)`, db practices §3.4), after (3) and (4), so that no cleanup deletes a switched contest's files and a deleted file cached only in the standard scheme still shows; (6) the screen profile and the paced prefetch, as two PRs: (6a) `gallery-sizes-profile`, **done in #604**: the profile table (V128), its POST, the account's own row only, and `screen-profile.js` on a juror's own gallery and by-rate list (the density class 1 up to a pixel ratio of 1.5, 2 up to 2, 3 above; the width bucket, which doesn't turn with the screen: phone when its narrower side is under 768 CSS px, else laptop when its wider side is under 1600, else large), posted only when it differs from the stored one; a retirement, and so an account join for the joined account, deletes the account's row; (6b) `gallery-sizes-prefetch`, **done in #607**: the paced prefetch as `job` rows (`thumb_prefetch`, `ThumbPrefetchHandler`, one per round at a time, under the round's key, a request while it runs marking it to cover the round again at its end; 50 of the round's files a step by `round_image`'s key, those given to its jurors who can vote there now and not deleted on Commons, a round no longer open skipped, at the widths their density classes need: the standard set at 1x, with 960 from a pixel ratio above 1.5, and 1280 for a panorama at any ratio; density 2 and 3 alike; the width bucket changes nothing), queued by the jobs that give jurors files as they end (`round_distribution`'s end, which a `round_membership` apply's distribution reaches too; `round_rebalance`'s add, also after a Retry that gave again from the start, reassign and raise of the jurors per file), when one of them has a profile, in a contest at the standard sizes, by a juror's first profile or one of other widths (their open rounds there), and by a switch to the standard sizes as its flip's follow-up (the contest's open rounds, under the contest's key); a requalify, `DeletedFiles.restoreVotes` and an account join are not hooked (§3.5: a miss fills them); #601's fill generalised (`LocalImageCacheService.fill`) and one fill lane for the switch's and the prefetch's fills, so they download at most `rate-per-second` together, a step's wait for the lane not counted in its 10 minutes, six such waits in a row failing the job (§3.5, with the re-review's accepted limits); the rate limit's older gaps (`runDownload` and gallery misses off the lane, 429 retries and re-downloads past the throttle) go to the Q24 queue's PR (§9.8), **Done 2026-12-24 in #611** (one gate for every download, §9.8 item 2). Follow-up for a later G-1a PR (from #591's review): `fetchAndCacheAll` decodes a cached source (`ImageIO.read`) on the caller's thread, Play's default execution context, as before but now more often (either scheme's source); the decode moves into the future. **Done 2026-12-24 in #611** (the Q24 queue's PR): a miss decodes and scales its source, cached or downloaded, on a pool of its own (`wlxjury.thumbs.decoders`, 4 threads), a source decoded and scaled in one task, so the misses hold at most four decoded sources at once (about 192 MB; a sharer that joins a download already decoded is the rare exception); it answers once its requested size is encoded, its other sizes encoded and written as tasks of their own on the pool, each holding only its scaled image; a miss with nothing cached goes straight to the gate; `scaledFromDisk` runs on the pool too. <br>**Two size schemes, server side** (§3.5): migration (the next free number at merge, reserved in the roadmap) and `ContestJuryJdbc.thumbSizes` with its per-contest cache (no change to the `ContestJury` case class); `servedWidths` union, and any width on disk served first; a miss fills the file's current set first, else the standard set; `localSourceFile` from any cached width ≥ the target; "Download images locally" (contest or round) never switches: it fills missing files at the contest's current sizes (Q8); the separate admin button "Switch to standard sizes" scales from cached images and downloads only the files without a wide-enough source, requests the standard set explicitly and flips the contest on completion, with the counts on the button (Q8, Q9); 960 and 1280 px files stored on demand, with the screen profile table and the distribution job's paced prefetch (Q11, §3.5); new contests still `legacy` (Q10); cleanup v2 (marker, deleted files first or nothing, aspect-only rule, the widest file kept); deleted files' widths and `largestCached*` from their directory, moved to `LocalImageCacheService`; the large view's thumbnail bar per scheme (`/thumb_urls` was removed in #303). The tile pages keep their markup; their `src` follows the scheme. | L (7–8 days) |
+| **G-1b** | **Built as two PRs (2026-12-25):** (1) `gallery-shared-tile`, **done 2026-12-25 in #615**: the tile (`snippets/galleryTile`, `galleryTiles`, `views.TileOptions`, `views.TileImage`), its rows and caption widths (`wlx-cap-0` 8.5rem, measured), `gallery-tiles.js`, `srcset`/`sizes` per scheme, the first 8 tiles eager, the cut divider, the comments report's image partial; bytes after it in §9.4; (2) `gallery-one-criterion`, **done 2026-12-25 in #616**: the criterion's name in the top bar beside the round's name or its menu (a long one cut with an ellipsis, whole in its title), read only where the bar shows it, the name above the list removed (§3.1). <br>**The shared tile, first on by-rate** (the rated galleries and every by-rate list, already server-rendered): `snippets/galleryTile` and `galleryTiles` with `TileOptions`; the ratio classes and `wlx-tile-small`; the caption (rank line) moved in unchanged; the `rows` layout with the caption minimum width; `gallery-tiles.js` (failed box) and the shared CSS; `srcset`/`sizes` per scheme; lazy loading; `addListStars` on `.wlx-tile`; the one-criterion round's stars kept in the tile, the round menu's criterion name and the name above the list removed (§3.1); the cut divider kept (§1.6); the script's screen-profile report. The comments report gets the shared image partial. Unite Gallery is untouched. | M–L (3–4 days) |
+| **G-2** | **Done 2026-12-25 in #620:** the contest files page and a round's Matching files (In and Deleted tabs) on the shared tile, Unite Gallery's script and CSS gone from them; `snippets/galleryTile` the shell for every gallery (`views.TileFile`), the by-rate caption moved to `snippets/tileRankLine` (§3.1, as built); a deleted file framed, its badge and "Request undeletion" (`Global.commonsUndeletionUrl`, C3, also in its large view) on its image's lower edge, its image from its widths on disk (`TileImage.deleted`); a conflict of interest's person and role in the link's name (hidden text) and, seen, under the image (no `title`, which screen readers said a second time, from the review); new contests stay `legacy`; bytes after it in §9.4. <br>**Contest files and round review (Matching files' In and Deleted tabs) on the shared tile** (`votes = none`): deleted badge with the "Request undeletion" link, COI text. Unite Gallery leaves these pages. | M (2 days) |
+| **G-2b** | **Done 2026-12-25 in #623 (`own-file-cache`):** the file itself, a small file's tile `src` (`Global.resizeTo`'s fallback) or its widest candidate (`Global.ownCandidate`), through the image proxy at its own width (`Global.fileItself`), which downloads it once through the download gate and caches it beside its thumbnails (`LocalImageCacheService.ownWidth`, `fetchOwn`): as it came if a JPEG, PNG, GIF or WebP by its first bytes of at most `wlxjury.thumbs.own-file-max-bytes` (1 MiB), else as a JPEG at its own width; never for a file only thumbnails show (an SVG stays Wikimedia's PNG thumbnail) or of another type than those four by its name, nor one of unknown height or more than 3840 × 2880 pixels (such a file's tile still links the file on Wikimedia where it is no wider than its box, as before); from the security reviews, nothing the cache decodes or keeps as it came may declare more pixels in its header, nor more than about 44 MB decoded (`withinPixelLimit`, the thumbnails' decodes too), every decode runs on the decode pool (a fill's too), and a download's body is read to at most `wlxjury.thumbs.download-max-bytes` (16 MiB); Q3 back to no direct Wikimedia requests from the tiles; bytes after it in §9.4. | S |
+| **G-3** | **Done 2026-12-25 in #625:** a binary round's galleries (the juror's own, one juror's and all the jurors' as the organisers view them) on the shared tile, Unite Gallery's script gone from them, so no page loads it; `views.TileOptions.binary` (`thumbs` only in the juror's own list of an active round, `GalleryTiles.jury`), `snippets/tileOverlay` (the ✓ and ✗ as `<button>`s beside the tile's link, `aria-pressed`, named "Selected" and "Rejected", described by the file's title in a hidden element, shown while the tile is pointed at or has the focus within it, always under `(hover: none)`, `(any-hover: none)` or `(any-pointer: coarse)` (a touch screen beside a mouse too), taking no clicks while hidden, a click by a pointer a vote only if it came down on the button (a tap's emulated hover shows them before its click lands: Chromium voted on such a tap without it; review of #625), dimmed and `aria-disabled` while a vote is pending, a quarter of the way down, clear of a video's ▶) and `snippets/tileChips` (shared with the by-rate caption: the read-only vote mark, the tally, a vote's time in an order by it, the comments' link) on the image's lower edge in one grid cell; a least width per tile (`TileOptions.overlayClass`, `wlx-over-5`, `-8`, `-11`) that keeps the chips on one line (checked in both engines, `gallery-tiles.spec.js`); `tile-votes.js` on elements, one delegated click listener on the document (Enter and Space are the buttons' own), Unite's item code removed; the triage's U11 fixed; Q17's mock-ups in #627 (`browser-test/mockups/vote-areas.mjs`); Q10 in #626, merged only with the maintainer's say; bytes after it in §9.4. Left for G-6 besides its list: the `.wlx-tile-btn` rules and the Unite tile-button block in `main.css`, and `GalleryTiles` (now only `jury`) folded into `TileOptions`. <br>**Binary galleries on the shared tile** (`thumbs`, tally, chips overlay, read-only vote mark): `tile-votes.js` from items to elements with a delegated listener; `voting.spec.js` reworked; screenshots redone; mock-ups of bigger Yes/No vote areas on tiles (Q17; not decided beyond the mock-ups). Unite Gallery is no longer used. **New contests are created as `standard` from here on** (Q10). | M–L (3–4 days, mock-ups included) |
+| **G-4** | **Done 2026-12-26 in #633:** the last-viewed mark in `file-anchor.js`, the one script for every tile gallery (by-rate, binary, contest files and Matching files) and the comments report: the fragment's file gets `wlx-last-viewed` (a dashed outline in the text's colour, unlike the focus ring, from the review) and a label in its top-left corner from its list's `data-last-viewed-text` (`last.viewed`, four languages), hidden from screen readers, which hear it as the description of the file's link, where the focus goes (`preventScroll`, only while nothing else has it and the user hasn't pressed a key or the pointer on the page; the plan's `role="status"` dropped: a live region inserted with its text is not reliably announced, the focus's description is); scrolled to and marked on `navigate`, and on `back_forward` where `history.scrollRestoration` is `manual`, never on a reload; where the state lives: the URL's `#file-<pageId>` alone, as §3.7 has it (no storage, nothing on the server); a click on a link to another file's large view (also a middle-click, never a right-click) moves the mark there, which matters mostly for a file opened in a new tab beside the list (the vote pages stay `no-store`, the back/forward cache off for them, UI review checklist); a file not yet on the page is waited for until a script dispatches `wlx-files-added` on the document (G-5's chunk insert), given up once the user scrolls; the contest files' and Matching files' Back and Esc now end in the file's fragment (`ContestFilesView.backUrl`; the Disqualified tab's does not); the comments report's `id="<pageId>"` became `data-page-id` (only specs read it); `#cut` scrolls as before, unmarked. Left for G-5: the tile click's `replaceState` to `atUrl` and `scrollRestoration = 'manual'`, so that the browser's own Back marks the tile too. <br>**Last-viewed mark added to `file-anchor.js`** (Q26), one shared script for every tile gallery and the comments report (Q19): the script also scrolls on `back_forward` where the page set `scrollRestoration = 'manual'`, never on reload (§3.7); its header comment is updated (it now says lists without such elements, the tiles, open at the top); tiles keep `data-file-anchor`, and the script scrolls only once the target tile is rendered, which matters in Continuous; the comments report's `id="@pageId"` becomes `data-page-id`. No jump button. | S (1 day) |
+| **G-5** | **Built as PRs (2026-12-26):** (a) `gallery-continuous`, **done 2026-12-26 in #632**: the choice, Pages (the default) or Continuous, in a **Loading files** menu before the pager on every tile gallery (`snippets/tileLoadingMenu`; the organisers' view menu is theirs only and a juror's bar has none, so the menu sits with the pager it replaces: in the top bar's pager group, on Matching files in its tools row), the account's column `users.tile_loading` (V129, NULL by default, which is Pages, as V126's style; its check copying `users`), POST `/tile-loading` (CSRF, signed in, the own row only, two fixed values, back to a local path); until (b) the choice changes nothing else, so no release between them; (b) `gallery-continuous-load`, **done 2026-12-26 in #635**: continuous loading of a round's gallery and list by rate: `TileBatch` (the URL's `n`, the `wlx-tiles` cookie the script stores, client hints asked by `Accept-CH`, else 15; 10..80), carried by every list link and the cut link; the batch routes `/…/page/:page/tiles` (`X-Wlx-Chunk`, the page's checks with JSON refusals, no cookie, no contest switch); a juror's list goes on from its last file's place (`after=`, `graphql.ImageCursor`, `RoundList.batchAt`, n + 2 rows), all the jurors' and a juror's sub-region list (which joins the monuments, so `ImageDbNew.keyed` is false) by the page's offset; ranks and criteria per batch; `tile-loader.js` (IntersectionObserver, marker and one-section check, duplicates dropped, stars added, status line, focus on the link's click, cap 480, pager range, `replaceState` to `atUrl` of the top file and on a tile's click, `wlx-files-added` for G-4's `file-anchor.js`); on every tile page `scrollRestoration = 'manual'` and, with Pages, a tile's click writes `#file-<pageId>`; the place on a reload or Back (from the review): with Pages the scroll position in the history entry's state (`wlxScrollY`), with Continuous the address's file at the window's top (`top=1`, `#top-<pageId>`, `RoundList.TopParam`, which the `/pageid/` redirect keeps); `file-anchor.js` marks on Back a `#file-` fragment's file, and where Pages put the scroll back only the file opened from that entry (`wlxOpened`); the link left at the cap or on a failed load goes on from the cursor too (`RoundList.pageUrlAfter`, the page route reading `after=`); page offsets in Long, capped (`RoundList.offsetOf`, `Pager.offset`); skip and Earlier files links; `GalleryChunkSimulation`; (c) `files-batches`, **done 2026-12-26 in #640**: the contest's files and Matching files' In and Deleted tabs in batches (Q22): `ContestFilesView.withBatch` (the same `TileBatch`, its links, `largeUrl` and the large view's way back at the page of `n`), the batch routes `/contest/:id/files/tiles` (its page's `contestPermission`) and `/admin/rounds/:id/files/tiles?tab=` (`rolePermission(ViewRoles)`, the round in its contest), both `withAuthJsonOn`, every refusal JSON, Matching files' Disqualified and lines tabs a JSON 404, by the page's offset (`Pager.offsetOf`, Long, capped), no files while the round's files are searched; the list at a file `…/files/at/:pageId` (a redirect to its page at `n`, `#file-` or `#top-`), the address `tile-loader.js` keeps, unchanged; one tile snippet for the page and the batch (`snippets/contestTiles`); `GalleryChunkSimulation`'s organizer scenario; (d) `show-earlier`, **done 2026-12-26 in #642**; **Decided 2026-12-26 by the maintainer:** behind a root-only feature flag ("Please make it in jury under feature flag", "Setting only for root"), the design confirmed by the maintainer the same day: per account, set only by a root account for its own account, everyone else seeing the gallery as on master. The account's trials, `users.feature_flags` (V130, a `SET` of the flags, none by default), switched by a root account for itself in the File display menu (POST `/feature-flag`, root only, CSRF, its own row only; `controllers.FeatureFlag`, which takes a flag for a root account only, so a value left in another row does nothing); for everyone else the page is as before (the page before's plain "Earlier files" link, no `data-earlier-*`, no page number for the script, the pager's links the page's own), the `before=` batch route ungated (nothing links to it without the control); the cap behaviour as built, whole batches dropped from the list's end. Under the flag: "Show earlier files" (`snippets/tileSkip`, the page before without script) on a page that does not start the list (a reload, Back, the `/pageid/` and `files/at/` routes, Continue after the cap), whose click adds the batch before the first file above it from the same batch routes and their checks: a juror's list from that file's cursor (`before=`, `RoundList.batchBefore`, `n` + 2 rows read nearest first; another list's cursor, or `after=` with `before=`, 400 `bad_cursor`), any other list (all the jurors', a sub-region list, the contest's files, Matching files) by the page before's offset (`TileChunk.earlier`, `ContestFilesView.earlier`); every batch's section names the batch after and before it (`data-next-*`, `data-earlier-*`); the file at the window's top kept where it was (measured before the insert, the window scrolled by what it moved, at once: no reliance on CSS scroll anchoring), or the control itself while the keyboard's focus is on it (its ring in view, the files added below it), the focus kept on the control or, once it goes with the list's start, on the list's first file, the status line saying how many (nothing for none), the earlier files' images lazy; never upwards by itself; over the cap, whole batches dropped from the list's end (never the batch of the file at the window's top or one above it), the next files' link going on to the first dropped one as "Continue with the next files", and a batch going down read before a drop not added; the pager's first, previous, next and last links and its page box following the batch of the file at the window's top (each batch a nominal page; `pageLinks`' `data-pager`); a page opened at the list's last batch gets the next files' link made by the drop. Left for a later step: the cap's measurement (G-5b), and a keyed continuation for the lists that still go on by the page's offset (all the jurors' votes, and a juror's sub-region list, which joins the monuments; as Pages, a vote between batches can skip a file there: G-5b). <br>**The Pages / Continuous choice and continuous loading** for binary, by-rate and contest files (§3.6): the view-menu choice (default Pages) and its account column with a migration (next free number at merge); one-screen batches: the window-size cookie, client hints, `n` capped 10..80 and carried by every page link (Q15); the chunk routes, marker and JSON-only answers (§4); the carried key (`after=`/`before=` with `k=`) for every one-juror list, sub-regions included, and on the page routes; ranks and criteria per chunk; dropping duplicates; sections, next/earlier/skip links; history and the tile click's `atUrl`; navbar pager follow; DOM cap from G-0 (g) (Q18); the round review offered the same choice (Q22), with its Matching files chunk route (§4); the cut link's page by `n` (§3.6). Gatling: chunks keyed and not, binary and by-rate. | L (6 days) |
+| **G-5b** | **Spike 2026-12-26 in #643** (a draft, not merged; its report there and in its §9.9): our own windowing kept every behaviour checked, the library did not; the proposal was to keep Continuous as it is. **Decided 2026-12-26 by the maintainer:** our own windowing behind a root-only flag, to try on real rounds ("I don't know, need to test on an opportunity", "Please make it in jury under feature flag", "Setting only for root"); done in #648: `controllers.FeatureFlag.Windowing` (V131 appends `windowing` to `users.feature_flags`), `tile-window.js` loaded only for a root account with it on, driven by `tile-loader.js`, which counts the rows taken out (the cap, the pager's range, the files already shown); §9.10. The library (TanStack Virtual) is not adopted; whether windowing stays, becomes a choice or goes is left for after the trial. <br>**Windowing spike** (Q16, Q18): a windowing library against our own windowing on the fixture (code size, resize, scroll anchoring, keyboard and screen readers); the result decides whether windowing becomes a third choice beside Pages and Continuous; it also rechecks the Continuous cap. No product code merged. | S (1–2 days) |
+| **G-6** | **Remove Unite Gallery and the by-rate grid's old markup:** `unitegallery.js`, `ug-theme-tiles.js`, both stylesheets, `galleryScripts.scala.html`, `gallery-init.js`, its images, the `ug-*` and `li.gallerybox`/`img.cropped` rules in `main.css`, `unitegallery-patches.test.js`, `gallery-init.test.js`. Also: the `NOTICE` entry, `RawHtmlSinksSpec`'s exemption, dependencies §7 and T4, and `docs/vendor/unitegallery.md` (to `docs/history/`). The T1 tile-star path goes too (Q21, decided). | S (1 day) |
+| **G-7** | **Steps 1 and 2 done 2026-12-26 in #641 (`csp-style`):** no template renders an inline style: the pager's page box by its last page's digits as a class (`pager-digits-1` to `-7`, `main.css`), a job's Retry and Cancel and the round form's previous rounds' filters (`#prevRoundFilters`, `#selectFilters`, `#rejectFilters`) by the `hidden` attribute, which `job-status.js` and `round-form.js` set (`el.hidden`, `.prop('hidden', …)`; jQuery's `.toggle()` wrote `display` and would lose to Bootstrap's `[hidden]`); the libraries (Bootstrap's JS and its Popper, Tom Select, raty, jQuery) and our scripts write styles only through the CSSOM (`element.style`, `cssText`, `setProperty`), which a policy doesn't restrict, and insert no `style` attribute or element; Swagger UI's top bar logo (`/api/docs`) is an SVG with a `<style>`, the one inline style element of any page, allowed by its SHA-256 (found by the browser guard); `Content-Security-Policy-Report-Only` beside the enforced policy, the same one with `style-src 'self'` and that hash (`modules.CspReportOnlyFilter`, `wlxjury.headers.cspReportOnly`, also from the error handler), without `report-to` (no report endpoint: a POST without the CSRF token); the browser tests fail on its `securitypolicyviolation` events (`lib/fixtures.js`, "(report only)"; `guards.spec.js` proves one is seen, and opens Swagger UI); the whole browser suite in Chromium and Firefox found no other violation; WebKit (Playwright's build) reports each `<select>`'s own inner styles as a style attribute (a select of the page, and those jQuery's feature tests create), logs each report-only violation on the console, says a report-only policy without `report-to` has no effect, and reports the `<style>` Playwright puts in for its end-of-test screenshot: allowed in WebKit only (`WEBKIT_REPORT_ONLY`), since a select looks the same there with the policy enforced; whether Safari itself refuses a select's inner styles under the enforced policy is not known (step 3 checks it); `NoInlineStylesSpec`. Left for step 3, the release after: the enforced `style-src` becomes the report-only one (`'self'` and the hash, without `'unsafe-inline'`), and the report-only filter and key go (or stay for the next trial). <br>**CSP `style-src` without `'unsafe-inline'`**: templates to classes, one release Report-Only, then enforce (§3.10). | S–M, over two releases |
 
 **Order notes:**
 
@@ -1303,7 +1381,13 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 - **G-4 before G-5:** G-5's Back behaviour relies on the mark.
 - **G-6** only after G-2 and G-3 have run in a real contest round for a few days.
 - **G-5b** after G-5, once the continuous mode has run with real jurors.
-- **A proxy-miss queue (Q24)** is a separate small PR, only if G-0 (c) or G-5 shows stalls (decided).
+- **A proxy-miss queue (Q24)** is a separate small PR, only if G-0 (c) or G-5 shows stalls (decided). Done in
+  #611 (2026-12-24).
+- **Open before the release of G-1a (C5):** the two schemes compared locally, on a restored
+  production dump, with the switch and the switch-back (#601). If that leaves questions about
+  production, a root-only override of the scheme for the session (a cookie; not stored, no
+  migration, never seen by jurors) is added before the release, after (6) and before G-1b. Not
+  built until then.
 
 ## 6. Test plan
 
@@ -1332,7 +1416,7 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
 - **New `GalleryTileViewSpec`** (the partial, for each set of options):
   - The link's `href` is `largeUrl`; `alt` is the title escaped once ("Video:" for a video).
   - The `img` has `width`/`height`, `loading`, `decoding` and `sizes` =
-    `ImageUtil.resizeTo(w, h, 247)`. A file less than 200 px high has `wlx-tile-small`, its
+    `ImageUtil.resizeTo(w, h, 247)`. A file less than 247 px high has `wlx-tile-small`, its
     own `width`/`height`, and `sizes` = its width.
   - **The ratio class** is the file's ratio rounded **down** to 0.05, clamped to 0.30–4.00. So
     the tile is never proportionally wider than the file, and `sizes` ≥ the tile's widest.
@@ -1539,15 +1623,16 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
     the fragment does not scroll;
   - `scrollY` stays 0 on a plain load;
   - with JS disabled, the tiles and the "Next files" link work.
-- **Sharpness, per engine, for both schemes** (each engine's expectation fixed from G-0 (e)):
-  - **current scheme, every engine:** DPR 1 takes the `resizeTo(250)` width, DPR 1.5 the
-    `resizeTo(375)` width, DPR 2 the `resizeTo(500)` width (`currentSrc`);
-  - **standard scheme, Firefox:** the smallest density ≥ DPR (4:3 at DPR 2: 960w);
-  - **standard scheme, Chromium:** the geometric-mean rule (4:3 at DPR 2: 500w; 3:4: 330w);
-    or, if Q12 leaves 500 out, 960w;
-  - **WebKit:** what G-0 (e) recorded;
+- **Sharpness, per engine, for both schemes** (the expectation fixed from G-0 (e), §9.5: Chromium and Firefox
+  alike; corrected in G-1b):
+  - **every engine, either scheme:** the narrowest candidate whose width reaches `sizes` × DPR, else the widest
+    (`currentSrc`); in the current scheme DPR 1 takes the `resizeTo(250)` width, DPR 1.5 the `resizeTo(375)` width,
+    DPR 2 the `resizeTo(500)` width; in the standard scheme a 4:3 file at DPR 2 takes 960w;
+  - **WebKit:** not measured (§9.8 item 6); asserted to the same rule;
+  - **as built in G-1b** (`gallery-tiles.spec.js`): the rule at DPR 1 and 2 on the fixture's by-rate list, in the
+    current scheme (the fixture's); the standard scheme's candidates are checked as values (`TileImageSpec`);
   - a panorama (5:1) at DPR 1 takes a candidate at least as wide as it is shown (1280w);
-  - a file less than 200 px high is shown at its own size;
+  - a file less than 247 px high is shown at most at its own size;
   - only proxy URLs appear;
   - with three files, the row is 200 px high, not stretched;
   - at DPR 1, no image is shown wider than its `currentSrc`'s natural width. At DPR 2 that
@@ -1597,10 +1682,26 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
   - **A rollback past cleanup v2** (#593): an older release sees the `v2 …` marker, which differs from
     its own, and runs v1's cleanup once: it deletes every standard width that isn't also a legacy one,
     and doesn't skip the directories of files deleted on Commons. Harmless before PR 5 (the standard
-    sets are only the proxy's on-demand widths); after PR 5 it would delete switched contests' standard
-    sets, the only copies of deleted files' among them. So a rollback past PR 5 needs a cache backup, or
-    the older release's marker written first (deployment.md, "Before rolling back past the two
-    thumbnail schemes").
+    sets are only the proxy's on-demand widths); once PR 5 is deployed it would delete switched contests'
+    standard sets, the only copies of deleted files' among them. So, once PR 5 has been deployed, a
+    rollback past #593 needs a cache backup, or the older release's marker written first (deployment.md,
+    "Before rolling back past the two thumbnail schemes"), besides the switches' step below.
+  - **A rollback past PR 5** (the switch, a `contest_thumb_switch` job, C1): a release before it has no
+    handler for the job, so a queued or running switch never runs there and can't be cancelled; its
+    contest stays as it was, since only the job's last step flips it. A rollback past PR 5 alone, to a
+    release from #593 on, needs only each switch let finish or cancelled first (deployment.md, "Before
+    rolling back past 'Switch to standard sizes'"): that release's cleanup is v2, which keeps the
+    standard sets. A switched contest stays standard in a release from #594 on, which reads
+    `contest_jury.thumb_sizes`, unless switched back first ("Switch back to legacy sizes", C4, which
+    needs no job and so nothing on rolling back); one from before #594 (V127) asks for the legacy widths again, which its
+    files keep (Q13), and before #597 shows a deleted file cached only in the standard widths as a broken
+    tile.
+  - **A switch that turns out wrong for a contest** is undone on the files page, without a release:
+    "Switch back to legacy sizes" (C4) flips it back at once. Most files' legacy widths are on disk
+    (both schemes' files stay); a file with only its standard set (imported after the switch, or not
+    shown before it) is fetched from Wikimedia once, on its first view: the miss fills its legacy set,
+    whose widest is wider than the standard set's 500 (`ThumbSwitchBackPagesSpec`). A later switch
+    forward again finds its standard sets cached.
 - **R5. Disk.**
   - Contests that switch keep their current-scheme files (Q13) and add the standard set. The
     960 px files (about 150 KB each) are stored for the jurors who need them (Q11), so the disk
@@ -1619,7 +1720,8 @@ browser floor (UI §6.1a) or uses the guide's fallback. **Total: about 28–33 d
   browser (§3.4). A batch can burst up to 80 proxy misses, and a 429 backoff stalls those tiles.
   Mitigation: the paced prefetch at distribution time (§3.5) means most sizes are cached before
   a juror opens the round; lazy loading limits the remaining misses to tiles near the view;
-  G-0 (c) measures; Q24's queue only if stalls are observed. Measured: §9.3, proposal §9.8.
+  G-0 (c) measures; Q24's queue only if stalls are observed. Measured: §9.3, proposal §9.8; the queue built in
+  #611 (§9.8 item 2).
 - **R7. History and Back differ by engine.** bfcache is usually not used for `no-store` pages,
   but engines differ. The design relies on neither bfcache nor scroll restoration, and the
   browser tests cover Back in three engines.
@@ -1686,6 +1788,22 @@ meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b
   - (c) Both lead to `Special:Undelete`.
   - **Decided 2026-12-23: (b), both lead to Commons:Undeletion requests**, where anyone can ask;
     `Special:Undelete` restores only for Commons admins. `Global.commonsUndeleteUrl` changes with G-2.
+    **Done in G-2 (#620):** `Global.commonsUndeletionUrl`, the one page for every file (its address holds nothing of
+    the file), linked by the tile's "Request undeletion" and the contest file's large view, whose link says the same
+    (`files.undelete.request`, in place of "Undelete on Commons").
+- **C4. A way back from the standard sizes.** (§3.5, Q8) The plan had a contest switch one way.
+  **Decided 2026-12-24 (the maintainer): "Switch back to legacy sizes" in #601**, for the same people
+  as the forward switch (the contest's admins, root, a series admin): no job (the legacy widths stay
+  on disk, Q13, and a miss fills at the contest's scheme: from a cached width wide enough for the
+  whole set, else one download from Wikimedia), refused while a switch is queued or running, so a switch never flips a
+  contest to standard after it is switched back; and a Retry of a failed switch is refused once a
+  newer switch exists or the contest isn't legacy, so a stale one doesn't flip it either.
+- **C5. Comparing the two schemes.** **Decided 2026-12-24 (the maintainer):** "Comparing the two
+  schemes: tested locally first, on a restored production dump with the switch and the switch-back
+  (#601). A root-only override of the scheme for the session (a cookie, not stored on the account,
+  no migration, jurors never see it) may be added before the release if the local test leaves
+  questions about production. A per-user setting for everyone is not planned." The override is not
+  built; it is an open item before the release (§5's order notes).
 
 **Terms used:**
 
@@ -1706,7 +1824,10 @@ meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b
 - **Q1.** Our own tiles, not lightGallery 3.
 - **Q2.** No lightbox.
 - **Q3.** Tiles are never enlarged beyond their thumbnail, short rows stay short, and only
-  cached sizes are used (no direct Wikimedia URLs in the tiles for now).
+  cached sizes are used: no direct Wikimedia requests from the tiles (maintainer, 2026-12-25: what
+  tiles show is cached by this server). A small file's tile shows the file itself (its `src`, or its
+  widest candidate since G-1b, §3.4, `Global.ownCandidate`), through the proxy at its own width,
+  which caches it (#623).
 - **Q4.** Two size schemes, chosen per contest: standard Wikimedia widths for the caches of new
   or re-downloaded contests; the current layout keeps serving existing caches (§3.5).
 - **Q5.** Deleted files' thumbnails: show whatever is on disk (§3.4).
@@ -1738,13 +1859,17 @@ meets code it did not mention; the maintainer, 2026-12-23: C1 (a), C2 (b), C3 (b
   measurement (G-0 (g), about 480 tiles as a placeholder). A later spike (G-5b) compares a
   windowing library with our own windowing (§3.6).
 - **Q17.** Instead of a whole-tile zoom or magnifier, G-3's mock-ups try bigger Yes/No vote
-  areas on tiles (the maintainer's idea; not decided beyond the mock-ups) (§3.1).
+  areas on tiles (the maintainer's idea; not decided beyond the mock-ups) (§3.1). **Mock-ups made
+  2026-12-25 in #627** (`browser-test/mockups/vote-areas.mjs`, stylesheets laid over G-3's tile by the script only,
+  nothing shipped): G-3 as built (the large view's buttons, a quarter of the way down), the same at 44 px, the image's
+  lower half in two, a bar along its lower edge, and its left and right quarters, each on a 1280 px desktop (pointed
+  at) and a 390 px touch screen, in the docs photos. For the maintainer to choose; until then G-3's stays.
 - **Q20.** Covered by the Pages / Continuous choice in the view menu, remembered per person in
   the account (a migration, numbered the next free one at merge). The default is Pages; windowing
   may become a third choice later if it is not too complex to maintain (§3.6).
 - **Q21.** Drop the unreachable tile-stars path (T1), in G-6.
 - **Q23.** Remove `'unsafe-inline'` from `style-src` after one Report-Only release (§3.10).
-- **Q24.** A queue for proxy misses only if stalls are observed (§3.6).
+- **Q24.** A queue for proxy misses only if stalls are observed (§3.6). Observed (§9.3); built in #611 (§9.8 item 2).
 - **Q25.** A tile voted out of the list's filter stays shown with its new vote; revisit after a
   juror trial (§3.9).
 - **One gallery** for every gallery view.
@@ -1874,6 +1999,91 @@ had opened were requested at once, as a fast scroll through a continuous list wo
 - The proxy filled about 0.6 files a second: 6 misses at a time, about 10 s each, with 429
   backoffs among them. At that rate a batch of 80 cold tiles takes two minutes to fill.
 
+**Again with the Q24 queue (#611, 2026-12-24).** The same command before and after the gate (§9.8 item 2), one run
+each, the fixture server as above at master 65923514 and on the PR's branch (`wlxjury.thumbs.fetches` 3,
+`rate-per-second` 10), each with an empty cache folder of its own, `burst --first-page 600` before, `700` after and
+`800` after the review's fixes (one deadline a miss, a cold miss straight to the gate, decode and scale in one task),
+so that each met files the proxy hadn't cached:
+
+| Thumbnails at once | Run | First | Median | 90th percentile | Last | Failed |
+|---|---|---|---|---|---|---|
+| 24 | before | 0.66 s | 12.2 s | 25.1 s | 26.2 s | 0 |
+| 24 | after | 0.56 s | 13.3 s | 26.3 s | 28.4 s | 0 |
+| 80 | before | 0.27 s | 53.7 s | 105.8 s | 133.6 s | 0 |
+| 80 | after | 0.36 s | 54.6 s | 108.4 s | 111.3 s | 0 |
+| 24 | after the review | 1.50 s | 17.8 s | 30.2 s | 31.5 s | 0 |
+| 80 | after the review | 0.28 s | 54.1 s | 105.4 s | 119.3 s | 1 |
+
+- The server's timing log, of the 104 thumbnail requests of each run: before, 97 answered 200 and 7 redirected to
+  Wikimedia after three 429s; 51 took over 1 s (median 13.5 s, 90th percentile 26.2 s, longest 35.0 s). After, the
+  same 97 and 7; 49 over 1 s (median 12.6 s, 90th percentile 26.9 s, longest 29.2 s). No miss waited out its 20 s.
+  After the first review: 83 answered 200, 20 redirected to Wikimedia and 1 was a 404 (a file whose 960 px
+  thumbnail Wikimedia doesn't have: the 80's one failure); 78 over 1 s (median 12.2 s, 90th percentile 14.3 s,
+  longest 24.9 s). One run of each state can't tell a change from the run's own spread; the three runs below can.
+- The first two runs: no change a burst from one browser can show, but the last of 80 (134 s, then 111 s). Chromium
+  opens 6 HTTP/1.1 connections, so the server sees at most 6 misses at once, as in G-0: the gate holds three of them
+  for a slot, and the newest-first order and the wait's bound don't come into play. They do when more misses arrive
+  at once than the gate lets through: several jurors on a cold round, or a browser over HTTP/2 (whether production's
+  Apache offers it is wlxjury-infra's).
+- **The 429s stayed:** Wikimedia still refused 7 misses after three attempts at three at a time and about 0.7 files a
+  second, far below `rate-per-second`; its limit counts misses per address over time (§9.5), not the misses at once.
+  What would answer it is a pause of the whole gate for a 429's `Retry-After`, not of the one download: not built
+  (a proposal for the maintainer).
+
+**Three runs each, after the second review (#611, 2026-12-24).** The miss answers once its width is encoded, its
+other widths written after the answer. Master at db80ce19 (#610, the branch's base) and the branch alternating, each
+run on a fresh fixture server with an empty cache folder, `burst --sizes 24,80` at `--first-page` 900 to 1000 in steps
+of 20, so that no run met a file an earlier one had asked Wikimedia for. The median of the three runs, their range in
+brackets:
+
+| | Master | Branch |
+|---|---|---|
+| 24 at once: median tile | 13.0 s (12.7–14.1) | 15.9 s (15.7–18.8) |
+| 24 at once: last tile | 28.4 s (28.2–33.6) | 35.1 s (30.2–45.7) |
+| 80 at once: median tile | 54.4 s (52.6–55.6) | 48.2 s (43.2–57.8) |
+| 80 at once: last tile | 115.3 s (107.7–116.0) | 108.2 s (101.8–120.8) |
+| Failed tiles | 0, 1, 0 (the 1 a 404) | 0, 0, 0 |
+| Server: thumbnail requests over 1 s, of 104 | 58 (52–67) | 71 (68–87) |
+| Server: 90th percentile of those | 25.4 s (24.5–25.7) | 15.1 s (14.7–15.3) |
+| Server: longest | 29.0 s (28.0–34.6) | 31.6 s (30.9–40.5) |
+| Server: redirected to Wikimedia | 3 (2–6), at 23–26 s | 11 (10–12), at 11–20 s |
+
+- **What the branch buys:** the slow tail at the server is shorter. The 90th percentile of the slow misses falls from
+  about 25 s to about 15 s, since a miss that meets a 429 goes to Wikimedia at its 20 s deadline (at 11–20 s) instead
+  of after its third 429 (23–26 s).
+- **The longest wait is not down:** 31–41 s against 28–35 s. The deadline bounds a miss's waits for the gate and a
+  retry's start, not a download already under way (its own 60 s limit), the decode pool's queue or the wait for
+  another miss's writes.
+- **More misses over 1 s** (68–87 against 52–67), and **the 24's median tile is slower in all three runs** (15.7–18.8 s
+  against 12.7–14.1 s, the ranges apart). The 80's median and last tiles overlap master's.
+- **More tiles from Wikimedia directly:** 10–12 misses redirected a run against 2–6.
+- The guess: the slower 24 is the decode pool, whose 2 threads now do every miss's decode, scale, encode and writes,
+  which ran on Play's default context on master. Measured next, with 4.
+
+**Four decoders (#611, 2026-12-24).** The same way, `wlxjury.thumbs.decoders` 4 on the branch (at ed80fa76) against
+three new runs of master at db80ce19, alternating, `--first-page` 1020 to 1120 in steps of 20. Master's numbers differ
+from the runs above (Wikimedia's load differs between batches), so each batch compares only within itself:
+
+| | Master | Branch, 4 decoders |
+|---|---|---|
+| 24 at once: median tile | 14.7 s (14.3–15.4) | 14.8 s (14.3–15.9) |
+| 24 at once: last tile | 38.0 s (35.6–41.5) | 32.2 s (28.6–36.3) |
+| 80 at once: median tile | 51.9 s (41.8–52.3) | 44.3 s (42.2–53.0) |
+| 80 at once: last tile | 112.4 s (109.1–125.2) | 111.8 s (105.0–116.5) |
+| Failed tiles | 0, 0, 0 | 0, 0, 2 (both 404s: files Wikimedia lacks) |
+| Server: thumbnail requests over 1 s, of 104 | 64 (53–66) | 68 (68–69) |
+| Server: 90th percentile of those | 25.1 s (25.0–25.8) | 16.4 s (15.0–19.6) |
+| Server: longest | 30.4 s (27.0–35.2) | 24.8 s (24.6–24.9) |
+| Server: redirected to Wikimedia | 3 (1–4), at 24–26 s | 13 (12–13), at 8–20 s |
+
+- **The 24's gap closes:** its median tile overlaps master's, and its last tile is below or overlapping. The 80's
+  ranges overlap.
+- **The longest wait is down** (about 25 s against 27–35 s), and the 90th percentile of the slow misses at the server
+  is about 16 s against 25 s.
+- **More misses over 1 s** (68–69 against 53–66) and **more tiles from Wikimedia directly** (12–13 against 1–4): a
+  miss that meets a 429 is redirected at its 20 s deadline.
+- **Decided:** 4 decoders are the default, about 192 MB of decoded sources at most (48 MB each).
+
 ### 9.4 (d) Bytes per page
 
 One list page of 15 files, warm (the browser's cache empty). "Lightbox" is the direct
@@ -1894,6 +2104,103 @@ One list page of 15 files, warm (the browser's cache empty). "Lightbox" is the d
   the 2x width once.
 - The binary gallery at DPR 2 pays a similar amount of tile bytes (977 KB), but for blurry tiles
   (§9.2), plus the lightbox.
+
+**After G-1b (2026-12-25), the by-rate list.** A juror's own list of the rated round, one page of
+15 files (pages 30–35, one per engine and profile, so each cold visit meets files no earlier run
+cached), on the fixture server with live thumbnails and an empty thumbnail cache, measured on
+master just before G-1b and then on G-1b's branch (`measure/gallery.mjs pages --pages byrate
+--first-page 30`); one run each, proxy bytes, warm:
+
+| Engine | DPR 1 before → after | DPR 2 before → after | Phone DPR 3 before → after |
+|---|---|---|---|
+| Chromium | 220 → 274 KB | 777 → 1,012 KB | 878 → 873 KB |
+| Firefox | 192 → 269 KB | 966 → 1,502 KB | 549 → 832 KB |
+
+- The landscape tiles are larger: a row of whole images is 200–247 px high, so `sizes` is the
+  image's width at 247 px, 329 px for 4:3 where the old 300×250 box showed it 300 wide (about a
+  fifth more area); a 3:4 portrait's stays about the same (185 px against 187). At DPR 1 that is
+  a quarter to two fifths more bytes.
+- At DPR 2 both engines take the candidate of at least twice `sizes` (§9.5's rule), about 666 px
+  for a 4:3 file where the old list's widest was 600. Firefox asked for 30 thumbnails for the 15
+  files at DPR 2 before and after, and on the phone 20 before and 23 after (Chromium, warm: 15
+  and 15, 30 and 28); why it asks for more than one a file was not looked into here.
+- The time until every tile in the window had loaded (`allTilesMs`: all 15 on a desktop, 2 or 3
+  on the phone; the script doesn't scroll), cold, fell from 14–28 s to 1–6 s in both engines. One
+  run each, against Wikimedia's answers of the moment, so not a figure; not looked into here.
+- Firefox's 3 failed requests, before and after, are its 3 direct `upload.wikimedia.org` requests.
+
+**After G-2 (2026-12-25), the contest files.** The organizer's contest files page, one page of 15
+files (pages 40–45, one per engine and profile), the fixture contest at the legacy scheme, measured
+as above on master just before G-2 and then on G-2's branch (`measure/gallery.mjs pages --pages
+files --first-page 40`); one run each, warm, proxy bytes + the lightbox's direct
+`upload.wikimedia.org` bytes:
+
+| Engine | DPR 1 before → after | DPR 2 before → after | Phone DPR 3 before → after |
+|---|---|---|---|
+| Chromium | 218 + 1,106 → 218 + 0 KB | 248 + 686 → 964 + 0 KB | 280 + 1,187 → 1,146 + 0 KB |
+| Firefox | 247 + 1,098 → 247 + 0 KB | 228 + 1,095 → 872 + 0 KB | 253 + 713 → 511 + 0 KB |
+
+- The lightbox is gone, and on the measured pages every direct request to Wikimedia with it (3 a
+  page before, in both engines; a small file's tile could still ask for the file itself, its widest
+  candidate since G-1b, §3.4, until #623): at DPR 1 the page's bytes fall from about 1.3 MB to a fifth or a
+  sixth of it, the tiles' the same widths as before.
+- At DPR 2 and on the phone the tiles are sharp: `srcset` takes the candidate of at least twice the
+  shown width (§9.5), about 666 px for a 4:3 file where Unite's tile had one `src` at the legacy width for DPR 1, so the
+  tiles' bytes rise two- to fourfold; with the lightbox gone the page's total stays within a few
+  per cent at DPR 2 in Chromium (934 → 964 KB) and falls in the others (Firefox 1,323 → 872 KB;
+  the phone 1,467 → 1,146 and 966 → 511 KB). Firefox's phone loaded 8 of the 15 thumbnails (its
+  lazy margin), Chromium's all 15.
+- The time until every tile in the window had loaded, cold, fell from 10–21 s to 1–3 s in both
+  engines (one run each, so not a figure); before, the tiles waited for Unite's script.
+- Chromium's cold DPR 2 visit had 6 failed thumbnail requests (626 KB), its warm one none; not
+  looked into here.
+
+**After own-file-cache (#623, 2026-12-25), the file itself through the proxy.** The pages of the
+fixture whose tiles named the file itself on master (by-rate pages 47, 81 and 135 of all the
+jurors' votes, contest files pages 702, 1036 and 1408 at the legacy scheme; one page per profile,
+each engine), measured as above (`measure/gallery.mjs pages`) on master just before #623 and then
+on its branch with a fresh cache; one run each, warm, proxy bytes + direct `upload.wikimedia.org`
+bytes (direct requests):
+
+| Page | Engine | DPR 1 before → after | DPR 2 before → after | Phone DPR 3 before → after |
+|---|---|---|---|---|
+| By rate | Chromium | 309 + 0 (0) → 309 + 0 (0) KB | 984 + 46 (1) → 1,028 + 0 (0) KB | 1,155 + 72 (1) → 1,225 + 0 (0) KB |
+| By rate | Firefox | 309 + 0 (3) → 309 + 0 (3) KB | 1,283 + 44 (4) → 1,327 + 0 (3) KB | 707 + 70 (4) → 862 + 0 (3) KB |
+| Contest files | Chromium | 262 + 0 (0) → 262 + 0 (0) KB | 1,127 + 698 (3) → 1,819 + 0 (0) KB | 1,171 + 103 (3) → 1,268 + 0 (0) KB |
+| Contest files | Firefox | 262 + 0 (0) → 262 + 0 (0) KB | 1,127 + 692 (3) → 1,819 + 0 (0) KB | 657 + 58 (2) → 715 + 0 (0) KB |
+
+- Every request for the file itself (1 to 3 a page at DPR 2 and on the phone) now goes to this
+  server, and the page's bytes stay the same within 1 % but for Firefox's phone by rate (777 →
+  862 KB: it loaded one tile more within its lazy margin, and 3 failed requests instead of 8). The
+  measured files were all under the 1 MiB cap, so each is stored and served as it came.
+- Firefox's 3 direct requests on by rate, before and after, are not a tile's: thumbnails at 960
+  and 1280 px, a large view's widths, which fail (0 bytes); where the page asks for them was not
+  looked into here. Chromium's cold DPR 1 visit had 3 failed proxy requests, for files Wikimedia
+  answered with 404, its warm one none.
+
+**After G-3 (2026-12-25), the binary gallery.** A juror's own gallery of the binary round, one page of 15 files
+(pages 56–61 before, 66–71 after, one per engine and profile; a first run on page 50 broke off on a local network
+change), on the fixture server with live thumbnails and an empty thumbnail cache, measured on master just before G-3
+and then on G-3's branch (`measure/gallery.mjs pages --pages binary --first-page N`); one run each, warm, proxy bytes
++ the lightbox's direct `upload.wikimedia.org` bytes:
+
+| Engine | DPR 1 before → after | DPR 2 before → after | Phone DPR 3 before → after |
+|---|---|---|---|
+| Chromium | 281 + 1,261 → 238 + 0 KB | 1,568 + 1,124 → 1,287 + 0 KB | 1,580 + 1,158 → 1,045 + 0 KB |
+| Firefox | 248 + 1,351 → 300 + 0 KB | 1,828 + 1,396 → 1,289 + 0 KB | 1,587 + 1,374 → 720 + 0 KB |
+
+- The lightbox is gone, and every direct request to Wikimedia with it (3 to 6 a page before): each page's total
+  falls to between a sixth and a half of what it was.
+- Before, at DPR 2 and on the phone, the page fetched 44 or 45 thumbnails for its 15 files (Unite's tile `src` and the
+  hidden `srcset` image of §9.1 (b), at two widths); after, one a file in Chromium (20 at DPR 2 warm: 5 files at two
+  widths), 22 in Firefox at DPR 1 and 2 (as G-1b's by-rate list, §9.4 above: not looked into), and Firefox's phone
+  8 (its lazy margin).
+- The time until every tile in the window had loaded, cold, was 17–28 s before and 5–20 s after (one run each,
+  against Wikimedia's answers of the moment, so not a figure); warm, 0.4 s before and 0.1–1.5 s after in Chromium,
+  and 0.5–0.8 s before and 0.1–8 s after in Firefox (not looked into here).
+- Failed requests: before, 9 to 23 on the cold visits at DPR 2 and on the phone (both engines), 6 on Firefox's cold
+  DPR 1 visit and 3 or 4 on its warm ones; after, Chromium's one on its cold DPR 1 visit, and Firefox's 10 and 5 on
+  its cold desktop visits and 7 on its warm DPR 2 one (not looked into here).
 
 ### 9.5 (e) Which candidate each engine takes, and bytes per screen
 
@@ -2045,6 +2352,30 @@ below keep their wording as the record of what was proposed.
    - Measure it with `burst` before and after.
    - The paced prefetch (§3.5) and "Download images locally" before a round opens stay the main
      defence.
+   - **Done 2026-12-24 in #611:** one gate for every download from Wikimedia (`DownloadGate`): at most
+     `wlxjury.thumbs.fetches` (3) at once and one start every 1 / `rate-per-second` s, so the misses, "Download images
+     locally", the switch's and the prefetch's fills, a 429's retries and a renamed or re-uploaded file's download again
+     download at most `rate-per-second` together (the runs' own throttles dropped); the misses first, newest first, and
+     the background downloads at most `max(1, fetches - 1)` at once, so with `fetches` 2 or more a miss never waits for a fill's downloads to end (with 1, for the one under way); a
+     miss has one deadline, 20 s (`miss-wait`) after it started, for all its waits, at the gate and before a 429's
+     retry (one that would start past it is not made), then is redirected to Wikimedia as after its 429s, and at most
+     100 wait (`miss-queue`, a new one dropping the oldest); the settings are checked at start; a fill stopped while
+     its download waits asks nothing. Play doesn't
+     tell an action that its client went away, so an abandoned miss leaves the queue only so; no tile script retries a
+     failed thumbnail (the large view marks it, `wlx-thumb-failed`), hence the redirect, which the browser follows.
+     The lane stays (one fill at a time). `burst` before and after: §9.3, "Again with the Q24 queue".
+   - With it, the rate limit's gaps found in #607's review (all older than G-1a's PR 6): "Download
+     images locally" (`runDownload`) and the gallery's misses don't take the fill lane, so they
+     download beside a switch or a prefetch, each at `rate-per-second`; and a 429's retries and
+     `afterFailedDownload`'s downloads again (a file re-uploaded or renamed) bypass the fill's
+     throttle. The queue's PR puts them all behind one limit.
+   - **Follow-up, not built in #611: a sharer's own deadline.** A miss that joins a download already
+     waiting for the gate (another width of the same file) shares that download's deadline, set by the
+     miss that started it: one joining at 19 s is redirected at 20 s, after about a second of its own.
+     The fallback is the designed one (a redirect to Wikimedia), so the cost is an earlier redirect, not
+     an error. A fix keeps the shared download waiting while any sharer's deadline lasts (the gate's
+     waiter given the latest of its sharers' deadlines) and redirects each sharer at its own; raised by
+     CodeRabbit on #611.
 3. **The Continuous cap (Q18): keep about 480 tiles** (20 batches of 24). The slowed laptop
    degrades between 500 and 1,000 tiles, and Firefox's memory at DPR 3 passes 1.7 GB at 1,000
    (§9.7). 480 sits below both, with room for real tiles' captions. G-5b rechecks it with real
@@ -2067,3 +2398,39 @@ below keep their wording as the record of what was proposed.
    it once in the CI browser job's WebKit container (a manual workflow run, or one step on a
    branch), or on a Mac, before G-1b writes the sharpness tests. Until then, the WebKit browser
    test asserts only that some candidate at least the DPR, or the widest, is taken.
+
+### 9.10 G-5b follow-up: our own windowing behind a root-only flag (2026-12-26)
+
+The spike (§9.9, draft PR #643) proposed keeping Continuous as it is; the maintainer decided to try our own windowing
+on real rounds first, behind a root-only flag (G-5b's row). As built in #648:
+
+- **The flag:** `controllers.FeatureFlag.Windowing` (`windowing`), the second of a root account's trials beside "Show
+  earlier files", switched in the same File display menu (POST `/feature-flag`, root only, CSRF, its own row), each
+  switch described by its help, the windowing's saying what stays lost while it is on. V131 appends the member to
+  `users.feature_flags`' `SET`, instantly. `FeatureFlag.isOn` is root and the flag, as for the first.
+- **Where:** with the flag on and Continuous chosen, every tile gallery that loads continuously: a round's gallery and
+  list by rate, the contest's files, Matching files' In and Deleted tabs. The page then marks its list's end
+  (`snippets/tileMore`'s `data-window`) and loads `tile-window.js` (`snippets/tileScripts`); without the flag neither,
+  and the page is as before. Pages is never windowed.
+- **The script:** the spike's own windowing (`own-window.js`) as `tile-window.js`, driven by `tile-loader.js`: whole
+  rows more than two windows away taken off the page and kept, a spacer as high as them (a flex line of its own,
+  `main.css .wlx-tile-spacer`, its height through the CSSOM, `hidden` while empty) in their place; back at half that
+  distance; a row with the focus kept, and so the rows between it and the window; Tab and Shift+Tab across the rows
+  taken out, also into the list from before or after it (corrected only where such a Tab lands, the first or last file
+  shown, and never after a click inside the list, where the browser's Tab then starts); on a change of width every row back and the file that was at
+  the window's top put back as far below the sticky bar as it was, however high the bar now is (measured each frame,
+  not left to CSS scroll anchoring, which WebKit lacks; the file stays the one kept while its row is the top one,
+  though the rows break anew and it is no longer its row's first). What the
+  spike's report listed as changes for `tile-loader.js`: the cap, the pager's range and the check for files already
+  shown count the window's tiles, those taken out too; a batch is added after the rows below come back, the earlier
+  files and the drop at the cap after every row does, so each change is made on the whole list; the file at the
+  window's top, the address and the anchoring read the tiles shown. `file-anchor.js` takes the mark off the file it
+  marked last also when that file's row is off the page.
+- **Accessibility:** the list is a list (`role=list`), each tile an item with its number in the whole list and the
+  list's count (`aria-posinset`, `aria-setsize`: the pager's range's numbers); the cut's line an item without a
+  number. What stays lost while rows are off the page (the switch's help says it): find in page does not find their
+  files, and a screen reader's reading of the page and its list of links do not reach them. A click on a tile's ✓ or ✗
+  focuses it in Chromium and Firefox (not in Safari), so the rows between that tile and the window stay on the page
+  until the focus moves. Not checked with a screen
+  reader (none on the build host).
+- **Not changed:** the cap stays `TileChunk.Cap` (480), as the spike found windowing saves layout, not memory.

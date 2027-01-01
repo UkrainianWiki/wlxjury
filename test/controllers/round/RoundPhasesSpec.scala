@@ -14,12 +14,12 @@ import services.distribution.{
   RoundStartBlock
 }
 import services.jobs.JobStatus
-import testkit.{DbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedDbSpec}
 
 /** A round's phase (`flow.Phase`) from what the Rounds page reads of it: the round of each phase is in it, a round
   * in a state nobody listed has a phase too, and the four phases of a round being set up are `RoundNextStep`'s.
   */
-class RoundPhasesSpec extends DbSpec with RoundPhaseFixtures {
+class RoundPhasesSpec extends ScopedDbSpec with RoundPhaseFixtures {
 
   import RoundPhasesBatchFixture.twentyRounds
 

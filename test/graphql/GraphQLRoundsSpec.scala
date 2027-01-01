@@ -2,7 +2,6 @@ package graphql
 
 import controllers.{ListOrder, Secured, VoteFilter}
 import db.scalikejdbc.{Round, RoundUser, User, UserContestJdbc}
-import org.intracer.wmua.{Image, Vote}
 import org.specs2.execute.{Failure, FailureException}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsNull, JsObject, JsString, JsValue, Json}
@@ -12,10 +11,11 @@ import services.ApiTokenService
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{Image, Vote}
 
 import java.time.Year
 import java.util.Base64
@@ -28,7 +28,7 @@ import scala.concurrent.Future
   * after votes changed, a cursor refused and the page size clamped, and a series grant from a session
   * and a token. The examples that only read are [[GraphQLRoundsReadSpec]]'s.
   */
-class GraphQLRoundsSpec extends AppDbSpec {
+class GraphQLRoundsSpec extends ScopedAppDbSpec {
 
   /** The lines that name one of these accounts: a denial's line and its repeats (`authorization_denied_repeated`)
     * name the caller's `accountId`, a round's refusal (`round_access_refused`) its `accountId` too, so that an

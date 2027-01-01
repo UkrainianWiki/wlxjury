@@ -4,7 +4,6 @@ package account.duplicates
 import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
-import org.specs2.specification.BeforeEach
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -14,9 +13,8 @@ import services.{AccountNotices, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
-import testkit.SerialGroup
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
@@ -31,16 +29,16 @@ import scala.concurrent.Future
   * joins unconfirmed; an import only counts such rows. Signed-out users, organizers, jurors,
   * inactive members and other contests' admins get nothing; the POST needs the CSRF token.
   */
-class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach with SerialGroup {
+class WikiConfirmSpec extends ScopedAppDbSpec with AccountTestSupport {
 
-  override protected def serialReason: String =
-    "asserts that no security.account line of the app's threads names an email or a name"
-
-  // the example's wiki accounts (testing practices §1.9a): the confirm page and its log count the accounts
-  // that hold one among every account, and other examples' accounts stay (§2.1a)
-  @volatile private var tag = ""
-  override protected def before: Any = tag = Unique.tag()
-  private def w(base: String): String = s"$base$tag"
+  /** The example's wiki accounts (testing practices §1.9a), one tag for all of them, made in the example (examples at
+    * once share no tag of the spec's): the confirm page and its log count the accounts that hold one among every
+    * account, and other examples' accounts stay (§2.1a).
+    */
+  private def wikiNames(): String => String = {
+    val tag = Unique.tag()
+    base => s"$base$tag"
+  }
 
   /** The add row: a wiki account, no email. */
   private def addRow(by: User, contestId: Long, wiki: String, role: String = "jury", send: Boolean = false,
@@ -85,7 +83,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
           person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some(wiki))
 
         // "Send an invitation email" ticked in the add row: chosen for another recipient, so unticked here
-        val (page, lines) = accountLog(LogCapture.everyThread) {
+        val (page, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId, first.getId))) {
           val r = addRow(admin, c, s"User:Same_wiki_$n", send = true, name = "Olena <b>Typed</b>"); status(r); r
         }
         status(page) === OK
@@ -125,17 +123,19 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
     "require the pick and the box on the server, then add the account with the email path's rule" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val ac = adminContest(contests = 2, named = true)
+        // a mail domain of the example's own: a line with any of its addresses, whole or masked, names it
+        val domain = s"example${Unique.tag()}.org"
+        val ac = adminContest(contests = 2, named = true, adminEmail = Some(Unique.email("admin", domain)))
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val c = contest.getId
         // a wiki account of the example's own: other examples' accounts stay (testing practices §2.1a)
         val wiki = Unique.wikiName("Same Wiki")
-        val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some(wiki))
+        val first = person("Olena First", Unique.email("olena", domain), otherContest.id, wiki = Some(wiki))
         val second =
-          person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some(wiki))
+          person("Olena Second", Unique.email("second", domain), None, verified = false, wiki = Some(wiki))
 
         // the box unticked, or no account picked: the page again, nothing added
-        val (unticked, shownAgain) = accountLog(LogCapture.everyThread) {
+        val (unticked, shownAgain) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = confirm(admin, c, wiki, first.id, confirmed = false); status(r); r
         }
         status(unticked) === BAD_REQUEST
@@ -148,7 +148,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         UserContestJdbc.find(first.getId, c) must beNone
 
         // confirmed: a verified account with a password joins, its owner told in the tool
-        val (done, lines) = accountLog(LogCapture.everyThread) {
+        val (done, lines, named) = accountLogNaming(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = confirm(admin, c, s"User:$wiki", first.id); status(r); r
         }
         status(done) === SEE_OTHER
@@ -156,7 +156,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         val text = flash(done).get("users-added").getOrElse("")
         text must contain("Existing accounts added to the contest: 1")
         // its address as the search shows it, read before the add: masked outside the admin's contests
-        text must contain(s"The account you confirmed for the wiki account $wiki: Olena First, o***@example.org.")
+        text must contain(s"The account you confirmed for the wiki account $wiki: Olena First, o***@$domain.")
         text must not(contain(first.email))
         text must contain("Its owner will see a notice in the tool when they sign in.")
         UserContestJdbc.find(first.getId, c) must beSome(UserContest(first.getId, c, "jury"))
@@ -164,7 +164,13 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         lines must contain(s"add_confirmed_unverified_wiki accountId=${first.getId} byAccountId=${admin.getId} " +
           s"contestId=$c role=jury matches=2 placeholder=false outcome=added verified=false")
         // never the text typed, never an address
-        lines.exists(l => l.contains("Same") || l.contains("@")) must beFalse
+        // on no thread: the wiki account in any form it is written in (a space, an underscore, a form's or a
+        // URL's encoding of a space between its words), the example's addresses whole or masked
+        val n = wiki.stripPrefix("Same Wiki ")
+        val gaps = Seq(" ", "_", "+", "%20")
+        val wikiForms =
+          for (w <- Seq("Wiki", "wiki"); a <- gaps; b <- gaps) yield s"Same$a$w$b$n"
+        named.naming(wikiForms :+ s"@$domain": _*) must beEmpty
         AccountNotices.pending(first.getId, 0L).map(n => (n.contestId, n.role, n.invited)) === Seq(
           (contest.id, "jury", false))
 
@@ -181,6 +187,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "route a placeholder through the confirmation, never joining it unconfirmed" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
@@ -215,7 +222,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
         // confirmed: it joins (no password: nobody else can sign in to it), and the page says who can
         // give it a sign-in link
-        val (done, lines) = accountLog(LogCapture.everyThread) {
+        val (done, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = confirm(admin, c, w("Placeholder Wiki"), placeholder.id); status(r); r
         }
         status(done) === SEE_OTHER
@@ -231,6 +238,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "say nothing about root's link to root, and keep a role without access as before" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val Seq(contest, otherContest) = newContests(2)
         val c = contest.getId
         val root = verifiedRoot(named = true)
@@ -254,6 +262,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "add in the contest named by the URL, never switching the session's; without one, the session's" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
         val (c, o) = (contest.getId, otherContest.getId)
@@ -282,6 +291,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "list only the accounts that aren't root, for an admin, where a root account shares the wiki account" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         implicit val mat: Materializer = app.materializer
         val contest = newContest()
         val c = contest.getId
@@ -289,7 +299,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
         val rootAccount = person("Root Holder", Unique.email("root"), None, root = true, wiki = Some(w("Shared Wiki")))
         val admin = person("Admin", Unique.email("admin"), contest.id, "admin")
         val plain = person("Plain Holder", Unique.email("plain", "example.org"), None, wiki = Some(w("Shared Wiki")))
-        val (page, lines) = accountLog(LogCapture.everyThread) {
+        val (page, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = addRow(admin, c, w("Shared Wiki")); status(r); r
         }
         status(page) === OK
@@ -306,6 +316,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "mail the invitation only with Send an invitation email ticked on the page" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
@@ -323,7 +334,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
                 "role" -> "jury", "confirmed" -> "true") ++ (if (send) Seq("sendInvitation" -> "true") else Nil): _*)
               .withCSRFToken)
 
-        val (notMailed, lines) = accountLog(LogCapture.everyThread) {
+        val (notMailed, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = post(w("Quiet Wiki"), quiet, send = false); status(r); r
         }
         status(notMailed) === SEE_OTHER
@@ -341,13 +352,14 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "log an account with an email but no password, which joins, as added, and count it as joined without a password" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
         val c = contest.getId
         val noPassword =
           person("No Password", Unique.email("nopass", "example.org"), None, verified = false, password = None,
             wiki = Some(w("No Password Wiki")))
-        val (r, lines) = accountLog(LogCapture.everyThread) {
+        val (r, lines) = accountLog(LogCapture.ids(accounts = Seq(admin.getId))) {
           val r = confirm(admin, c, w("No Password Wiki"), noPassword.id); status(r); r
         }
         status(r) === SEE_OTHER
@@ -356,17 +368,18 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
           s"contestId=$c role=jury matches=1 placeholder=false outcome=added verified=false")
         // no mail ticked: no invitation to set its password is made
         AccountTokenJdbc.findByUser(noPassword.getId) must beEmpty
-        // the page counts it as joined, without a password yet, not as invited
+        // the page counts it as joined, without a way to sign in yet, not as invited
         val text = flash(r).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
-        text must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
-          "the invitation only lets them set a password.")
+        text must contain("Of those who joined, without a way to sign in yet: 1. The role is theirs already; " +
+          "the invitation only gives them a way to sign in.")
         text must not(contain("Invited (role given once they accept)"))
       }
     }
 
     "confirm after a name of the column's length typed in the add row, which refuses a longer one at its field" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
@@ -393,6 +406,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "keep a typed name of the column's length in emoji whole, never cut inside a character, and confirm with it" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
         val c = contest.getId
@@ -414,6 +428,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "refuse a pick the wiki account doesn't name, a deleted or root account, and a role that isn't one" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val ac = adminContest(named = true)
         val (admin, contest) = (ac.admin, ac.contest)
         val c = contest.getId
@@ -456,6 +471,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "give signed-out users, organizers, jurors, inactive members and other contests' admins nothing" in {
       testDbApp { implicit app =>
+        val w = wikiNames()
         val Seq(contest, otherContest) = newContests(2)
         val (c, o) = (contest.getId, otherContest.getId)
         val target = person("Target", Unique.email("target", "example.org"), None, wiki = Some(w("Target Wiki")))
@@ -488,6 +504,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport with BeforeEach 
 
     "need the CSRF token, through the router" in {
       withCsrfApp { app =>
+        val w = wikiNames()
         implicit val a: Application = app
         val root = verifiedRoot()
         val contest = newContest()

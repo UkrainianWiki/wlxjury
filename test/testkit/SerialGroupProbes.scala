@@ -1,8 +1,14 @@
 package testkit
 
-import db.scalikejdbc.{PlayTestDb, SharedTestDb}
-import scalikejdbc.{DBSession, SQL}
+import db.scalikejdbc.{AutoRollbackMunitDb, PlayTestDb, Round, ScreenProfileJdbc, SeriesJdbc, SharedTestDb}
+import munit.FunSuite
+import play.api.inject.bind
+import play.api.inject.guice.{GuiceApplicationBuilder, GuiceApplicationLoader}
+import play.api.test.{TestServer, WithApplication}
+import play.api.{Application, DefaultApplication, Play}
+import scalikejdbc.{DBSession, SQL, sqls}
 import services.LocalImageCacheService
+import services.jobs.JobScheduler
 
 import java.sql.DriverManager
 
@@ -10,6 +16,18 @@ import java.sql.DriverManager
   * no spec (sbt runs none of them).
   */
 object SerialGroupProbes {
+
+  class StartsScopedScheduler {
+    def run(): Unit = new JobScheduler(Nil, JobScheduler.Settings(), claimContests = Some(Set(1L))).start()
+  }
+
+  class StartsUnscopedScheduler {
+    def run(): Unit = new JobScheduler(Nil, JobScheduler.Settings()).start()
+  }
+
+  class MakesUnscopedScheduler {
+    def run(): JobScheduler = new JobScheduler(Nil, JobScheduler.Settings())
+  }
 
   class OpensConnection {
     def run(): Unit = DriverManager.getConnection("jdbc:probe").close()
@@ -55,6 +73,26 @@ object SerialGroupProbes {
     def run(): Unit = { val _ = new Worker }
   }
 
+  /** Another request on a thread of its own ([[AnotherRequest]]), on a shared base on the database. */
+  abstract class AnotherRequestOnDatabase extends DbSpec {
+    def run(): Unit = AnotherRequest(())
+  }
+
+  /** Threads of its own and a cleanup inside an example, on a shared base on the database. */
+  abstract class ThreadsAndCleanup extends DbSpec {
+    def run(): Unit = { val _ = new Worker; Cleanup.reset() }
+  }
+
+  /** A check that no line of any thread names a value of the example's own ([[LogCapture.byValues]]). */
+  class NamesOwnValues {
+    def run(): Seq[String] = LogCapture.byValues.lines("probe")(())._2.naming("probe-value")
+  }
+
+  /** A check on every thread's lines ([[LogCapture.everyThread]]). */
+  class ReadsEveryThread {
+    def run(): Seq[String] = LogCapture.everyThread.lines("probe")(())._2
+  }
+
   class RunsDdl {
     def run()(implicit session: DBSession): Unit = {
       val _ = SQL("ALTER TABLE probe ADD COLUMN probe_column INT").execute.apply()
@@ -78,6 +116,52 @@ object SerialGroupProbes {
     def run(): Unit = testDbApp(_ => ())
   }
 
+  /** An app of its own on the shared database, with a binding of its own. */
+  class AppWithOverrides extends PlayTestDb {
+    def run(): Unit = testDbAppWith(bind[String].toInstance("probe"))(_ => ())
+  }
+
+  /** Play's own builder: its start resets logback. */
+  class PlaysBuilder {
+    def run(): Unit = { val _ = new GuiceApplicationBuilder().build() }
+  }
+
+  /** Play's global start and stop. */
+  class StartsPlay {
+    def run(app: Application): Unit = { Play.start(app); Play.stop(app) }
+  }
+
+  /** Play's application loader. */
+  class LoadsApp {
+    def run(): Unit = { val _ = new GuiceApplicationLoader() }
+  }
+
+  /** An app's stop, typed as Play's default application. */
+  class StopsDefaultApp {
+    def run(app: DefaultApplication): Unit = { val _ = app.stop() }
+  }
+
+  /** specs2's helper that starts an app around an example (on the shared app: no builder of its own). */
+  class WithApp {
+    def run(app: Application): Unit = { val _ = new WithApplication(app) { override def running(): Unit = () } }
+  }
+
+  /** A shared database app served by Play's test server (Play's global start and stop, a port). */
+  class ServedApp extends PlayTestDb {
+    def run(): Unit = testDbApp { app =>
+      val server = TestServer(0, app)
+      server.start()
+      server.stop()
+    }
+  }
+
+  // abstract: sbt's munit runner would run a concrete suite
+  abstract class MunitCleansEachTest extends FunSuite with AutoRollbackMunitDb {
+    override protected def cleanTablesReason: Option[String] = Some("a probe's whole-table read")
+  }
+
+  abstract class MunitWithoutReason extends FunSuite with AutoRollbackMunitDb
+
   class Reasoned extends SerialGroup {
     override protected def serialReason: String = "runs DDL"
   }
@@ -92,5 +176,27 @@ object SerialGroupProbes {
 
   class ReasonEmpty extends SerialGroup {
     override protected def serialReason: String = " "
+  }
+
+  /** A CRUD mapper's `findAll`, every round of the table mapped. */
+  class ReadsWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = Round.findAll() }
+  }
+
+  /** The app's other `findAll()` of a list: every series. */
+  class ReadsListOfWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = SeriesJdbc.findAll() }
+  }
+
+  /** A page of the whole table: its rows mapped as `findAll`'s are. */
+  class ReadsPageOfWholeTable {
+    def run()(implicit session: DBSession): Unit = { val _ = Round.findAllWithLimitOffset(10, 0) }
+  }
+
+  /** Rows read by their keys: a mapper's `findAllBy`, and a `findAll` of given accounts (a map). */
+  class ReadsOwnRows {
+    def run()(implicit session: DBSession): Unit = {
+      val _ = (Round.findAllBy(sqls.eq(Round.r.contestId, 1L)), ScreenProfileJdbc.findAll(Seq(1L)))
+    }
   }
 }

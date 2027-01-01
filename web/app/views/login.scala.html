@@ -1,0 +1,103 @@
+@(loginForm: Form[(String, String)], returnTo: Option[String] = None, noAccounts: Boolean = false, providers: Seq[String] = Nil, passwords: Boolean = true, mailOn: Boolean = true)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+
+@mainAdmin("application.title") {
+
+@* the product's name as the wordmark (snippets/wordmark: "WLX" for a screen reader, then the
+   translated "Jury"), centred above the form, with room below the top bar. The whole block is
+   one centred column: its texts (headings, "or", the note, the theme switch) centred, its fields
+   and buttons the column's full width *@
+@snippets.brandHeading()
+<div class="row">
+<fieldset class="col-md-6 offset-md-3">
+
+    <legend class="text-center">@Messages("signin.signin")</legend>
+
+    @* why a Google or Wikimedia sign-in failed: a message key only (OAuthController) *@
+    @flash.get(controllers.OAuthController.FlashError).filter(controllers.OAuthController.MessageKeys.contains).map { key =>
+        <div class="alert alert-danger" role="alert" id="oauth-error">@Messages(key)</div>
+    }
+
+    @* the Google and Wikimedia sign-ins this host offers: links (a GET leaves for the provider,
+       so the CSP's form-action stays 'self'); they keep the user signed in, as the form's default *@
+    @if(providers.nonEmpty) {
+        <div class="oauth-signin d-grid gap-2 mb-3">
+        @for(provider <- providers) {
+            <a id="oauth-@provider" class="btn btn-lg btn-outline-secondary" href="@routes.OAuthController.login(provider, returnTo)">@Messages(s"oauth.signin.$provider")</a>
+        }
+        </div>
+        @if(passwords) {
+        <p class="text-center text-body-secondary">@Messages("oauth.or")</p>
+        }
+    }
+
+    @if(loginForm.hasGlobalErrors) {
+        <div class="alert alert-danger" role="alert">
+        @Messages(loginForm.errors.head.message)
+        </div>
+        @* any refused sign-in, whatever the account (no account enumeration): a password
+           forgotten, or a legacy one retired after its grace period (P8), is set again
+           through a link; one switched off (PasswordUse) is refused in the same words, so the
+           other ways are named to everybody. No link sets one while the installation's are off *@
+        @if(loginForm.errors.head.message == "invalid.user.or.password" && (passwords || providers.nonEmpty)) {
+            <p class="signin-password-link-hint">@if(passwords) {@Messages("signin.password.link.hint")} @if(providers.nonEmpty) {@Messages("signin.other.ways")}</p>
+        }
+    }
+
+    @* no form while the installation's passwords are switched off *@
+    @if(passwords) {
+    @bs.form(routes.LoginController.auth()) {
+
+        @for(value <- returnTo) {
+            <input type="hidden" name="returnTo" value="@value">
+        }
+
+        @bs.text(loginForm("login"), Symbol("_hiddenLabel") -> Messages("signin.your.login"), Symbol("placeholder") -> Messages("login"), Symbol("class") -> "form-control-lg")
+        @bs.password(loginForm("password"), Symbol("_hiddenLabel") -> Messages("signin.your.password"), Symbol("placeholder") -> Messages("signin.your.password"), Symbol("class") -> "form-control-lg")
+        @csrfField()
+
+        @* "Keep me signed in": checked on a new form, else as it was sent; unchecked, the session
+           cookie ends with the browser (controllers.SessionLifetime) *@
+        @defining(loginForm.data.isEmpty || loginForm.data.get(controllers.LoginController.KeepField).exists(_.nonEmpty)) { keep =>
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="@controllers.LoginController.KeepField" id="keep-signed-in" value="true"@if(keep){ checked}>
+            <label class="form-check-label" for="keep-signed-in">@Messages("signin.keep")</label>
+        </div>
+        }
+
+        <div class="d-grid mb-3">
+                <button id="submit" type="submit" value="submit" class="btn btn-lg btn-primary">@Messages("signin.signin")</button>
+        </div>
+    }
+    } else {
+        @if(providers.isEmpty) {
+        <p class="alert alert-info" role="status">@Messages("signin.passwords.off.no.provider")</p>
+        }
+    }
+
+    @* no sign-up: accounts come from an organizer's invitation; an empty installation is set up
+       with its setup token (docs/deployment.md) *@
+    <div class="text-center">
+        <p class="not-a-member">@Messages(if (mailOn) "not.a.member.invitation" else "not.a.member.invitation.mail.off")</p>
+        @if(noAccounts) {
+            <p class="alert alert-info" role="status">@Messages("setup.needed")</p>
+        }
+    </div>
+
+    @* the colour mode, signed out: theme-switch.js sets the theme cookie in the browser and
+       the page's mode, with no request; signing in then takes the user's stored one *@
+    @defining(controllers.ThemeCookies.of(req)) { current =>
+    <div class="d-flex flex-wrap align-items-center justify-content-center gap-2">
+        <span id="theme-switch-label">@Messages("theme"):</span>
+        <div class="btn-group btn-group-sm" role="group" id="theme-switch" aria-labelledby="theme-switch-label">
+        @for(theme <- controllers.Theme.All) {
+            <button type="button" class="btn btn-outline-secondary@if(theme == current){ active}" data-theme-value="@theme.value" aria-pressed="@(theme == current)">
+                <i class="bi bi-@theme.icon" aria-hidden="true"></i> @Messages("theme." + theme.value)
+            </button>
+        }
+        </div>
+    </div>
+    }
+    <script src="@routes.Assets.versioned("javascripts/theme-switch.js")"></script>
+</fieldset>
+</div>
+}

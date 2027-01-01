@@ -1,15 +1,26 @@
 package services.series
 
 import controllers.SeriesController
-import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{
+  AccountChangeJdbc,
+  CoiMembers,
+  ContestJuryJdbc,
+  PasswordUse,
+  SeriesAdminJdbc,
+  User,
+  UserContestJdbc
+}
 import db.scalikejdbc.{AccountTokenJdbc, SeriesGrant}
-import org.intracer.wmua.ContestJury
+import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.AccountTokenService
-import testkit.DbSpec
+import services.oauth.{ExternalProfile, IdentityLinker, OAuthProviders}
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
+import java.lang.reflect.Modifier
 import java.time.{Instant, Year}
 import scala.util.Try
 
@@ -20,7 +31,7 @@ import scala.util.Try
   * does to grants, and the database's key of one live grant per account and series (V112). Committed rows: the
   * service runs its own transactions.
   */
-class SeriesAdminsSpec extends DbSpec {
+class SeriesAdminsSpec extends ScopedDbSpec {
 
   private val thisYear = Year.now().getValue
 
@@ -197,11 +208,14 @@ class SeriesAdminsSpec extends DbSpec {
 
     "add at any depth, notify root of each addition by a series admin, and remove the whole branch from the top" in {
       val (r, sid, a, b, c) = chain()
-      // root's notices hold every series' grants: the example's series (other examples' rows stay, testing practices §2.1a)
-      val notices =
-        SeriesAdminJdbc.recentBySeriesAdmins(30, 50).filter(_.seriesId == sid).map(g => g.grantedBy -> g.userId)
+      // root's notices hold every series' grants, the newest first: the example's series, under a limit above every
+      // grant the fork holds, as other specs in flight may grant after it, in their order (two grants in one
+      // millisecond: the later id first) (testing practices §2.1a)
+      val notices = SeriesAdminJdbc.recentBySeriesAdmins(30, 100000).filter(_.seriesId == sid)
+        .map(g => g.grantedBy -> g.userId)
+      val limited = SeriesAdminJdbc.recentBySeriesAdmins(30, 1)
       val revoked = SeriesAdmins.revoke(r, grantId(a, sid), chain = true)
-      (notices must containTheSameElementsAs(Seq(a.getId -> b.getId, b.getId -> c.getId))) and
+      (notices === Seq(b.getId -> c.getId, a.getId -> b.getId)) and (limited.size must be_<=(1)) and
         (revoked.map(_.map(_.userId).toSet) === Right(Set(a.getId, b.getId, c.getId))) and
         (SeriesAdminJdbc.liveBySeries(sid) must beEmpty) and
         (SeriesAdminJdbc.findBySeries(sid).forall(_.revokedByRoot) must beTrue)
@@ -321,6 +335,122 @@ class SeriesAdminsSpec extends DbSpec {
     }
   }
 
+  /** SeriesAdminJdbc's readers of live grants: access (not revoked, not waiting for root's confirmation, its series
+    * live, its account not deleted).
+    */
+  private val LiveReaders = Set("liveBySeries", "liveInSeries", "liveByUser", "liveGrant", "seriesContests",
+    "seriesAccountContests", "liveForContest", "holdsLiveGrant")
+
+  /** SeriesAdminJdbc's readers of held grants: protection (every unrevoked grant). */
+  private val HeldReaders = Set("hasHeldGrant", "withHeldGrant", "holdsGrantOnContest")
+
+  /** SeriesAdminJdbc's other public methods, each with why it reads neither live nor held grants alone. A new
+    * public method is classed here: a reader that gives access or protection joins the lists above and the example
+    * that runs them.
+    */
+  private val NeitherReader: Map[String, String] = Map(
+    "CommentMaxLength" -> "a constant",
+    "liveGrantCondition" -> "the live readers' condition itself (SQL; SeriesReachGuardSpec: CoiMembers' too)",
+    "heldGrantCondition" -> "the held readers' condition itself (SQL; AccountJoinRequestJdbc's too)",
+    "findById" -> "one grant by id in any state: the writes' and root's lookup of the grant they act on",
+    "findBySeries" -> "every grant of the series, revoked ones too: root's view of the series",
+    "unrevoked" -> "the key's row, live or not, locked: a grant's write checks no second is added beside it",
+    "lastRevokedByRoot" -> "the revoked history: whether only root may grant again (CA19)",
+    "recentBySeries" -> "root's view of the grants added in the last hours, revoked ones too (CA22): display only",
+    "recentBySeriesAdmins" -> "root's notices of the grants series admins added (CA19): display only",
+    "create" -> "a write",
+    "revoke" -> "a write",
+    "markToConfirm" -> "a write (the series un-retired)",
+    "confirm" -> "a write (root's confirmation)",
+    "setFromYear" -> "a write",
+    "chainOf" -> "the chained revoke's walk through revoked grants too (CA22), locked: a write's read",
+    "defaultFromYear" -> "reads user_contest, not grants",
+    "accountChangedWhileWaiting" -> "root's confirmation's check of a waiting grant's account (M1)",
+    "revokeLinksIn" -> "a write, on account_token",
+    "moveRevokedTo" -> "a write (a join)",
+    "unrevokedOf" -> "a join's locked read of the account's unrevoked grants, live or not, to move them",
+    "moveTo" -> "a write (a join)",
+    "regrantedBy" -> "a write (a join)"
+  )
+
+  /** SeriesAdminJdbc's readers: access reads live grants only (not revoked, not waiting for root's confirmation,
+    * its series live, its account not deleted); protection reads every unrevoked grant, a waiting one and one of
+    * a retired series too (the security review of #140, M1).
+    */
+  "SeriesAdminJdbc's readers" should {
+
+    "give access by a live grant only, and protection by every unrevoked one, waiting or of a retired series" in {
+      val r = root
+      val (sid, Seq(c)) = seriesWith(r, thisYear)
+      val (retiredSid, Seq(rc)) = seriesWith(r, thisYear)
+      val (waiting, live, revoked, deleted) = (member("waiting", c), member("live", c), member("revoked", c),
+        member("deleted", c))
+      val inRetired = member("inRetired", rc)
+      join(live, rc, "organizer")
+      // waiting: granted, then its series retired and un-retired (root has not confirmed it)
+      SeriesAdmins.grant(r, sid, waiting.getId, None, None) must beRight
+      ContestSeries.retireSeries(sid, r.getId, None) must beRight
+      ContestSeries.unretireSeries(sid, r.getId, None) must beRight
+      Seq(live, revoked, deleted).foreach(u => SeriesAdmins.grant(r, sid, u.getId, None, None) must beRight)
+      SeriesAdmins.revoke(r, grantId(revoked, sid), chain = false) must beRight
+      sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deleted.getId}".update()
+      Seq(live, inRetired).foreach(u => SeriesAdmins.grant(r, retiredSid, u.getId, None, None) must beRight)
+      ContestSeries.retireSeries(retiredSid, r.getId, None) must beRight
+
+      val liveGrant = SeriesAdminJdbc.findBySeries(sid).filter(_.userId == live.getId).map(_.id)
+      val others = Seq(waiting, revoked, deleted, inRetired)
+      def none[T](read: User => Iterable[T]): MatchResult[Any] =
+        forall(others)(u => (u.fullname -> read(u).toSeq) === (u.fullname -> Nil))
+      // access: the live grant alone, whatever the reader (each of LiveReaders, by name)
+      val access: Map[String, MatchResult[Any]] = Map(
+        "liveBySeries" -> ((SeriesAdminJdbc.liveBySeries(sid).map(_.id) === liveGrant) and
+          (SeriesAdminJdbc.liveBySeries(retiredSid) must beEmpty)),
+        "liveInSeries" -> (SeriesAdminJdbc.liveInSeries(Seq(sid, retiredSid)).map(_.id) === liveGrant),
+        "liveByUser" -> ((SeriesAdminJdbc.liveByUser(live.getId).map(_.id) === liveGrant) and
+          none(u => SeriesAdminJdbc.liveByUser(u.getId))),
+        "liveGrant" -> ((SeriesAdminJdbc.liveGrant(live.getId, sid).map(_.id).toSeq === liveGrant) and
+          none(u => SeriesAdminJdbc.liveGrant(u.getId, sid))),
+        "seriesContests" -> ((SeriesAdminJdbc.seriesContests(live.getId).map(_.contestId) === Seq(c.getId)) and
+          none(u => SeriesAdminJdbc.seriesContests(u.getId))),
+        "seriesAccountContests" -> ((SeriesAdminJdbc.seriesAccountContests(live.getId) === Set(c.getId)) and
+          none(u => SeriesAdminJdbc.seriesAccountContests(u.getId))),
+        "liveForContest" -> ((SeriesAdminJdbc.liveForContest(c.getId).map(_.id) === liveGrant) and
+          (SeriesAdminJdbc.liveForContest(rc.getId) must beEmpty)),
+        // a condition for a query of accounts, which leaves the deleted ones out itself
+        "holdsLiveGrant" -> (sql"""SELECT u.id FROM users u WHERE u.id IN (${(live +: others).map(_.getId)})
+            AND u.deleted_at IS NULL AND ${SeriesAdminJdbc.holdsLiveGrant(sqls"u.id")}""".map(
+          _.long(1)).list() === Seq(live.getId))
+      )
+      // protection: every unrevoked grant, the waiting one, those of the retired series and the deleted account's
+      // too (the held condition reads revoked_at alone), not the revoked one
+      val held = Seq(live, waiting, revoked, deleted, inRetired)
+      val protection: Map[String, MatchResult[Any]] = Map(
+        "hasHeldGrant" -> (held.map(u => u.fullname -> SeriesAdminJdbc.hasHeldGrant(u.getId)) ===
+          Seq("live" -> true, "waiting" -> true, "revoked" -> false, "deleted" -> true, "inRetired" -> true)),
+        "withHeldGrant" -> (SeriesAdminJdbc.withHeldGrant(held.map(_.getId)) ===
+          Set(live.getId, waiting.getId, deleted.getId, inRetired.getId)),
+        "holdsGrantOnContest" -> (Seq(waiting -> c, revoked -> c, deleted -> c, live -> rc, waiting -> rc).map {
+          case (u, k) => u.fullname -> SeriesAdminJdbc.holdsGrantOnContest(u.getId, k.getId)
+        } === Seq("waiting" -> true, "revoked" -> false, "deleted" -> true, "live" -> true, "waiting" -> false))
+      )
+      (liveGrant must haveSize(1)) and
+        // the readers run here are exactly the classed ones (the next example classes every public method)
+        (access.keySet === LiveReaders) and (protection.keySet === HeldReaders) and
+        forall(access.toSeq ++ protection.toSeq) { case (reader, result) => result.updateMessage(reader + ": " + _) }
+    }
+
+    "class every public method of SeriesAdminJdbc as a live reader, a held reader or neither (with why)" in {
+      val declared = SeriesAdminJdbc.getClass.getDeclaredMethods.toSeq
+        .filter(m => Modifier.isPublic(m.getModifiers) && !m.isSynthetic && !m.isBridge && !m.getName.contains("$"))
+        .map(_.getName).toSet
+      val classed = LiveReaders.toSeq ++ HeldReaders.toSeq ++ NeitherReader.keys.toSeq
+      (declared must contain(allOf("liveByUser", "hasHeldGrant", "create"))) and
+        (classed.diff(classed.distinct) aka "classed twice" must beEmpty) and
+        ((declared -- classed) aka "public methods not classed here" must beEmpty) and
+        ((classed.toSet -- declared) aka "classed methods that are gone" must beEmpty)
+    }
+  }
+
   "the security review of #140" should {
 
     "refuse root's confirmation once the account changed while its grant waited (M1)" in {
@@ -348,13 +478,34 @@ class SeriesAdminsSpec extends DbSpec {
       ContestSeries.retireSeries(sid, r.getId, None) must beRight
       ContestSeries.unretireSeries(sid, r.getId, None) must beRight // the grant waits
       val before = SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, sid))
-      val accepted = AccountTokenService.acceptPasswordLink(token, "new-hash")
+      val accepted = AccountTokenService.acceptPasswordLink(token, "new-hash", passwords = PasswordUse.On)
       (before must beFalse) and (accepted must beRight) and
         (AccountChangeJdbc.findByUser(a.getId, None, 10).filter(_.field == AccountChangeJdbc.Password)
           .map(e => (e.actorId, e.newValue)) === Seq(
           (a.getId, Some(AccountTokenJdbc.PasswordReset)))) and
         (SeriesAdmins.confirm(r, grantIdOf(a, sid)) === Left("series.admin.refused.account.changed")) and
         (SeriesAdminJdbc.liveBySeries(sid) must beEmpty)
+    }
+
+    "refuse it too once such a link was accepted with an identity the account had before the wait" in {
+      // neither the email's verification nor the identity's created_at shows the acceptance: only its entry
+      val r = root
+      val (sid, Seq(c26)) = seriesWith(r, thisYear)
+      val a = member("a", c26)
+      val profile = ExternalProfile(OAuthProviders.Google, s"g${Unique.tag()}")
+      IdentityLinker.link(a.getId, profile) must beRight
+      SeriesAdmins.grant(r, sid, a.getId, None, None) must beRight
+      val (_, token) = TestData.createLink(a.getId, AccountTokenJdbc.PasswordReset,
+        a.email, c26.id, createdBy = r.id, shared = true)
+      ContestSeries.retireSeries(sid, r.getId, None) must beRight
+      ContestSeries.unretireSeries(sid, r.getId, None) must beRight // the grant waits
+      SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, sid)) must beFalse
+
+      AccountTokenService.acceptLinkByProvider(AccountTokenService.hash(token), wikimediaSignIn = false)((u, s) =>
+        IdentityLinker.linkAccepted(u.getId, profile)(s)) must beRight
+      SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, sid)) must beTrue
+      SeriesAdmins.confirm(r, grantIdOf(a, sid)) === Left("series.admin.refused.account.changed")
+      SeriesAdminJdbc.liveBySeries(sid) must beEmpty
     }
 
     "revoke, not move, a joined account's grant that waits or whose series is retired (M1)" in {

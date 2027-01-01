@@ -2,13 +2,13 @@ package plans
 
 import controllers.{GalleryView, ListOrder, Pager, RoundList, VoteFilter}
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, MonumentJdbc, Round, RoundStatLinks, RoundUser, User, VoteJdbc}
-import org.intracer.wmua.{CommentJdbc, Image}
 import plans.PlanSeed.{Corner, CornerFiles, Images}
 import plans.StatementCapture.within
 import scalikejdbc.{AutoSession, DB, DBSession}
 import services.imports.DeletedFiles
 import services.{GalleryService, TestRoundServices}
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, Image}
 
 /** What QueryPlanSpec runs, as the corner's juror, each in its own capture context. The SQL is
   * the code's; the list of calls follows the juror's pages (GalleryController.galleryOf, the
@@ -267,6 +267,21 @@ object PlanScenarios {
       VoteJdbc.deleteRates(m.a, gone.map(_._1))
       VoteJdbc.deleteInRound(m.a, gone.map(v => v._1 -> v._2))
       RoundImageJdbc.syncPairs(files.map(m.a -> _))
+    })
+  }
+
+  val PrefetchFiles = "prefetch: a round's files given to its jurors"
+
+  /** The read of the paced prefetch of thumbnails (`ThumbPrefetchJdbc.jurorFiles`, a keyset scan of a round's files
+    * given to some of its jurors) on the vote moves' fixture: a step's 50 files of round `a`, given to two of its three
+    * jurors, from the start and from the middle of its files.
+    */
+  def prefetchFiles(m: PlanSeed.Moves): Seq[String] = {
+    import db.scalikejdbc.ThumbPrefetchJdbc
+    Seq(rolledBack(PrefetchFiles) { implicit s =>
+      val jurors = m.jurors.take(2)
+      ThumbPrefetchJdbc.jurorFiles(m.a, jurors, 0L, 50)
+      ThumbPrefetchJdbc.jurorFiles(m.a, jurors, m.archive(m.archive.size / 2), 50)
     })
   }
 

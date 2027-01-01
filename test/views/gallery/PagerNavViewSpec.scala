@@ -12,7 +12,7 @@ import scala.jdk.CollectionConverters._
 /** The pager as the navbar shows it (pagerNav.scala.html, its links pageLinks.scala.html),
   * rendered from [[Pager]] values: the items shown ("16–30 of 40"), the first, previous, next
   * and last page links (disabled where there is no page to go to), the page box (its URL with
-  * `{page}`, its `max` and its width by the last page's digits), and nothing for a list of one
+  * `{page}`, its `max` and its width by the last page's digits, a class), and nothing for a list of one
   * page. The model's arithmetic is [[controllers.gallery.PagerSpec]]'s; a page that uses the pager checks
   * only that it passes its own count, page and URLs (GalleryOrderSpec, ContestFilesPageSpec).
   * No database or Play app.
@@ -76,8 +76,8 @@ class PagerNavViewSpec extends AppSpec {
       (box(doc).attr("data-page-url") === "/gallery/round/7/user/3/page/{page}?sort=file") and
         (box(doc).attr("action") === gallery(1)) and
         (input.attr("min") === "1") and (input.attr("max") === "2") and (input.attr("value") === "1") and
-        // the last page's one digit, and one more
-        (input.attr("style") === "width: calc(2ch + 14px)") and
+        // as wide as the last page's one digit (main.css's pager-digits-1), by a class, never a style attribute
+        (input.hasClass("pager-digits-1") must beTrue) and (doc.select("[style]").size === 0) and
         (doc.select("#pagenav form label").text must contain("of 2"))
     }
 
@@ -85,7 +85,12 @@ class PagerNavViewSpec extends AppSpec {
       val doc = nav(Pager(page = 4, count = 5712))
       (range(doc) === "46–60 of 5712") and
         (pageInput(doc).attr("max") === "381") and (pageInput(doc).attr("value") === "4") and
-        (pageInput(doc).attr("style") === "width: calc(4ch + 14px)")
+        (pageInput(doc).hasClass("pager-digits-3") must beTrue) and (doc.select("[style]").size === 0)
+    }
+
+    "size the page box for seven digits at most: 10,000,000 pages, eight digits" in {
+      val doc = nav(Pager(page = 1, count = 150000000))
+      (pageInput(doc).attr("max") === "10000000") and (pageInput(doc).hasClass("pager-digits-7") must beTrue)
     }
 
     "keep a list's query string in its links and its page box, page 1 as the list names it" in {

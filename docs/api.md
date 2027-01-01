@@ -1,6 +1,6 @@
 # REST API
 
-The jury tool serves a small REST API under `/api` (Tapir, `app/api/Api.scala`). Swagger UI
+The jury tool serves a small REST API under `/api` (Tapir, `api/app/api/Api.scala`). Swagger UI
 and the OpenAPI document are public at `/api/docs` (`/api/docs/docs.yaml`); they hold no data.
 
 So far the API has the contest endpoints, for root only, as the contest pages are, and
@@ -117,12 +117,12 @@ Errors are JSON, with a fixed code and never the request's text:
 
 ## For developers
 
-- **Serving.** Tapir's Play interpreter (`tapir-play-server`) serves `app/api/Api.scala` under
+- **Serving.** Tapir's Play interpreter (`tapir-play-server`) serves `api/app/api/Api.scala` under
   `/api` (`-> /api api.ApiRouter` in `conf/routes`), so requests pass Play's filters and run on
   the blocking dispatcher for JDBC.
 - **Who calls** (`api.ApiAuth.caller`): an `Authorization` header must be `Bearer <personal
   token>` and the token usable, else 401 (the session is then ignored, never mixed in); without
-  the header, the session user as `Secured.userFromRequest` gives it. Permissions are the
+  the header, the session user as `SecuredController.userFromRequest` gives it. Permissions are the
   `Secured` ones (`Secured.checked`).
 - **Errors** are built by `api.ApiFailure`, also by `ErrorHandler` and `CsrfErrorHandler` for any
   path under `/api/`. A 401 is the same as `withAuthJson`'s; a 403 carries the reference of

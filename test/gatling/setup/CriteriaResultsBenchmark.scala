@@ -3,10 +3,10 @@ package gatling.setup
 import controllers.{GalleryView, Pager, RoundList}
 import db.scalikejdbc.User
 import db.scalikejdbc.{Round, RoundCriterion, SharedTestDb}
-import org.intracer.wmua.Image
-import org.intracer.wmua.{CriteriaRate, CriteriaResults}
 import scalikejdbc._
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.Image
+import ua.org.wikimedia.wlx.jury.{CriteriaRate, CriteriaResults}
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime

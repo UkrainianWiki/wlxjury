@@ -1,0 +1,77 @@
+@(setPasswordForm: Form[(String, String, String)], hadPassword: Boolean, purpose: String, passwords: Boolean, wikiLogin: Option[String] = None, contest: Option[String] = None, providers: Seq[(String, String)] = Nil)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@* an invitation's or a password link's page: the new password, twice; the token in a hidden
+   field (the POST carries the CSRF token too). `wikiLogin`: an account without an email (a
+   shared link's) signs in by its wiki account. `contest`: the name of the link's contest, if it
+   has one. `providers`: the Google and Wikimedia sign-ins that accept the link too, each with its start's address
+   (OAuthController.accept): links, as the sign-in page's. `passwords`: whether the account may use one
+   (PasswordUse); if not there is no form, only those, and the form's error, if any, in its place *@
+@mainAdmin("application.title") {
+@snippets.brandHeading()
+<div class="row">
+<fieldset class="col-md-6 offset-md-3">
+
+    <legend>@Messages(if (purpose != "password_reset") "invitation.title" else if (passwords) "invitation.reset.title" else "signin.signin")</legend>
+    @for(name <- contest) {
+        <p>@Messages("invitation.for.contest", name)</p>
+    }
+
+    @if(!passwords) {
+        @for(error <- setPasswordForm.globalErrors.headOption) {
+            <div class="alert alert-danger" role="alert">@Messages(error.message)</div>
+        }
+        @if(providers.isEmpty && !setPasswordForm.hasGlobalErrors) {
+            <p class="alert alert-info" role="status">@Messages("invitation.passwords.off.no.provider")</p>
+        }
+        @if(providers.nonEmpty) {
+            <p id="provider-only">@Messages("invitation.sign.in.provider", services.UserService.providerNames(providers.map(_._1)))</p>
+        }
+    }
+    @if(providers.nonEmpty) {
+        @if(passwords && hadPassword) {
+            <p id="provider-replaces-password">@Messages("invitation.provider.replaces.password", services.UserService.providerNames(providers.map(_._1)))</p>
+        }
+        @defining(if (!passwords) Some("provider-only") else if (hadPassword) Some("provider-replaces-password") else None) { described =>
+        <div class="oauth-signin d-grid gap-2 mb-3">
+        @for((provider, start) <- providers) {
+            <a id="oauth-@provider" class="btn btn-lg btn-outline-secondary" href="@start"@for(id <- described) { aria-describedby="@id"}>@Messages(s"oauth.signin.$provider")</a>
+        }
+        </div>
+        }
+        @if(passwords) {
+        <p class="text-center text-body-secondary">@Messages("invitation.or.password")</p>
+        }
+    }
+
+    @if(passwords) {
+
+    @wikiLogin match {
+        case Some(name) => {
+            <p>@Messages(if (hadPassword) "invitation.replaces.password" else "invitation.set.password.wiki", name)</p>
+        }
+        case None => {
+            <p>@Messages(if (hadPassword) "invitation.replaces.password" else "invitation.set.password")</p>
+        }
+    }
+
+    @bs.form(routes.LoginController.acceptInvitation()) {
+
+        @if(setPasswordForm.hasGlobalErrors) {
+            <div class="alert alert-danger" role="alert">
+            @Messages(setPasswordForm.globalErrors.head.message)
+            </div>
+        }
+
+        <input type="hidden" name="token" value="@setPasswordForm("token").value">
+        @bs.password(setPasswordForm("password"), Symbol("_label") -> Messages("new.password"), Symbol("autocomplete") -> "new-password")
+        @bs.password(setPasswordForm("repeat.password"), Symbol("_label") -> Messages("signin.repeat.your.password"), Symbol("autocomplete") -> "new-password")
+        @csrfField()
+
+        <div class="d-grid mb-3">
+            <button id="submit" type="submit" class="btn btn-lg btn-primary">@Messages("invitation.submit")</button>
+        </div>
+    }
+    }
+
+</fieldset>
+</div>
+}

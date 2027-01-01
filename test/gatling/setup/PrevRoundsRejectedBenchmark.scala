@@ -1,11 +1,11 @@
 package gatling.setup
 
 import db.scalikejdbc.{Round, RoundUser}
-import org.intracer.wmua.RejectedMode
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler.PrevVotes
 import services.distribution.{DistributionSource, RoundDistributionHandler, Window}
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.RejectedMode
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime

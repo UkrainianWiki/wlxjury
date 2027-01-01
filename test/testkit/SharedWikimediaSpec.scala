@@ -2,8 +2,6 @@ package testkit
 
 import controllers.Global
 import db.scalikejdbc.{OwnDbApp, Round, SharedTestDb}
-import org.intracer.wmua.Image
-import org.intracer.wmua.cmd.DistributeImages
 import org.scalawiki.MwBot
 import org.scalawiki.dto.cmd.Action
 import org.scalawiki.dto.cmd.query.prop.{CategoryInfo, Prop}
@@ -27,6 +25,8 @@ import services.imports.{
 }
 import services.{LocalImageCacheService, NoLiveThumbnails, RoundService}
 import testkit.SharedWikimedia.Fakes
+import ua.org.wikimedia.wlx.jury.Image
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}

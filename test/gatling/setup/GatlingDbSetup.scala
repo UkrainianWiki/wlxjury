@@ -1,13 +1,13 @@
 package gatling.setup
 
 import db.scalikejdbc._
-import org.intracer.wmua.{CategoryLink, Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
 import services.PasswordHasher
 import services.counts.RoundCountsRecompute
 import testkit.CsvRows
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.{CategoryLink, Image, Vote}
 
 import java.io.File
 import scala.collection.mutable.ArrayBuffer

@@ -138,8 +138,9 @@ function fakeElement(status, extraAttrs) {
         "data-denied-text": "No access" }, extraAttrs || {});
     const parts = {
         ".job-status-text": { textContent: "" },
-        ".job-retry": { style: { display: "none" } },
-        ".job-cancel": { style: { display: "inline" } }
+        // the hidden attribute, as the partial renders it (no style object: a style write fails the test)
+        ".job-retry": { hidden: true },
+        ".job-cancel": { hidden: false }
     };
     return {
         getAttribute: (k) => attrs[k],
@@ -163,8 +164,8 @@ describe("pollJobStatus", () => {
         const el = fakeElement("running");
         await pollJobStatus(el, { reload: jest.fn() });
         expect(el.parts[".job-status-text"].textContent).toBe("Failed: boom");
-        expect(el.parts[".job-retry"].style.display).toBe("inline");
-        expect(el.parts[".job-cancel"].style.display).toBe("inline");
+        expect(el.parts[".job-retry"].hidden).toBe(false);
+        expect(el.parts[".job-cancel"].hidden).toBe(false);
         expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
@@ -197,8 +198,8 @@ describe("pollJobStatus", () => {
         respond({ status: "failed", error: "boom", details: { cancellable: false } });
         const el = fakeElement("running");
         await pollJobStatus(el, { reload: jest.fn() });
-        expect(el.parts[".job-retry"].style.display).toBe("inline");
-        expect(el.parts[".job-cancel"].style.display).toBe("none");
+        expect(el.parts[".job-retry"].hidden).toBe(false);
+        expect(el.parts[".job-cancel"].hidden).toBe(true);
     });
 
     test("polls while the job runs and reloads the page when it is done", async () => {
@@ -206,13 +207,13 @@ describe("pollJobStatus", () => {
         const reload = jest.fn();
         const el = fakeElement("queued");
         await pollJobStatus(el, { reload: reload, interval: 1000 });
-        expect(el.parts[".job-retry"].style.display).toBe("none");
+        expect(el.parts[".job-retry"].hidden).toBe(true);
         expect(reload).not.toHaveBeenCalled();
         await jest.advanceTimersByTimeAsync(1000);
         for (let i = 0; i < 10; i++) await Promise.resolve();
         expect(global.fetch).toHaveBeenCalledTimes(2);
         expect(reload).toHaveBeenCalledTimes(1);
-        expect(el.parts[".job-cancel"].style.display).toBe("none");
+        expect(el.parts[".job-cancel"].hidden).toBe(true);
     });
 
     test("opens a page a POST rendered at its GET URL when the job is done, never posting the form again", async () => {
@@ -344,7 +345,7 @@ describe("pollJobStatus", () => {
             await jest.advanceTimersByTimeAsync(10000);
             expect(global.fetch).toHaveBeenCalledTimes(1);
             expect(el.parts[".job-status-text"].textContent).toBe("No access");
-            expect(el.parts[".job-cancel"].style.display).toBe("none");
+            expect(el.parts[".job-cancel"].hidden).toBe(true);
         }
     });
 

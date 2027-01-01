@@ -2,7 +2,6 @@ package controllers
 package round.files
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -15,6 +14,7 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 
@@ -84,7 +84,7 @@ class RoundImagesReviewSpec extends ScopedAppDbSpec {
         val admin = get(app, fx.email("admin"), review(r))
         val organizer = get(app, fx.email("organizer"), review(r))
         (status(admin) === OK) and (contentAsString(admin) must contain("id=\"round-review-distribute\"")) and
-          (contentAsString(admin) must contain(s"data-pageId=\"${fx.p(2)}\"")) and
+          (contentAsString(admin) must contain(s"data-page-id=\"${fx.p(2)}\"")) and
           (contentAsString(admin) must contain(s"/admin/rounds/$r/files/file/${fx.p(3)}")) and
           // each tab's count after its name as the bar's (snippets/count), without brackets
           {
@@ -92,7 +92,7 @@ class RoundImagesReviewSpec extends ScopedAppDbSpec {
             ("""<a [^>]*id="round-review-tab-[a-z]+"[^>]*>[^<(]+<span class="wlx-count"> \d+</span></a>""".r
               .findAllIn(tabs).size === RoundReviewController.Tabs.size) and (tabs must not(contain("(")))
           } and
-          (status(organizer) === OK) and (contentAsString(organizer) must contain(s"data-pageId=\"${fx.p(4)}\"")) and
+          (status(organizer) === OK) and (contentAsString(organizer) must contain(s"data-page-id=\"${fx.p(4)}\"")) and
           (contentAsString(organizer) must not(contain(distribute(r)))) and
           (status(get(app, fx.email("organizer"), s"/admin/rounds/$r/files/file/${fx.p(2)}")) === OK) and
           (status(get(app, fx.email("organizer"), s"/admin/rounds/$r/files/regions")) === OK) and
@@ -270,7 +270,7 @@ class RoundImagesReviewSpec extends ScopedAppDbSpec {
         // its juror gets the round's state page, without its files (DG7 of the support diagnostics plan)
         (status(gallery) === OK) and
           (contentAsString(gallery) must contain("data-reason=\"round_distributing\"")) and
-          (contentAsString(gallery) must not(contain(s"data-pageId=\"${fx.p(1)}\""))) and
+          (contentAsString(gallery) must not(contain(s"data-page-id=\"${fx.p(1)}\""))) and
           (status(large) === OK) and (contentAsString(large) must contain("data-reason=\"round_distributing\"")) and
           (status(vote) must beOneOf(CONFLICT, FORBIDDEN)) and
           (status(largeVote) must beOneOf(CONFLICT, FORBIDDEN, SEE_OTHER)) and

@@ -2,7 +2,6 @@ package controllers
 package round
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -16,6 +15,7 @@ import services.jobs.{JobJdbc, NewJob}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 import views.RoundInfoRows
 
 import scala.concurrent.Future

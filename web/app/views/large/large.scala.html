@@ -1,0 +1,132 @@
+@import controllers.Global
+@import db.scalikejdbc.User
+@import ua.org.wikimedia.wlx.jury.Vote
+@import ua.org.wikimedia.wlx.jury.Comment
+@import org.scalawiki.wlx.dto.Monument
+@import db.scalikejdbc.Round
+@(
+        user: db.scalikejdbc.User,
+        list: RoundList,
+        hood: Neighbourhood,
+        monument: Option[Monument],
+        comments: Seq[Comment],
+        votes: Seq[(Vote, User)],
+        criteria: Seq[(ua.org.wikimedia.wlx.jury.Criterion, Double)] = Nil,
+        jurorCriteria: ua.org.wikimedia.wlx.jury.JurorCriteria = ua.org.wikimedia.wlx.jury.JurorCriteria.empty,
+        commentCounts: Map[Long, Int] = Map.empty,
+        commentRounds: Map[Long, db.scalikejdbc.Round] = Map.empty,
+        showsCommentRounds: Boolean = true,
+        monumentLine: Option[MonumentLine] = None,
+        regions: Option[services.regions.RegionScheme] = None)(
+        implicit flash: Flash, request: Request[Any], messages: Messages)
+
+    @defining(list.round) { round =>
+    @* the file's rate in stars: a criteria round's per criterion (Round.perCriterion); none in a yes/no round, whose
+       buttons show no score (navigationButtons), so its jurors are not read (Round.numberOfAssignedJurors) *@
+    @defining(if (round.isBinary) 0.0 else round.perCriterion(hood.file.starRate(round)) / round.starUnits) { score =>
+    @defining(!user.roles.contains("jury") || !round.active || user.getId != list.asUserId) { readOnly =>
+    @main_large(user, list, readOnly = readOnly, hood = hood) {
+        @defining(hood.file.image) { image =>
+        <div class="container-fluid large-view h-100">
+            <div class="row h-100">
+                <div class="col-1 large-side">
+
+                    @* while the list has only one monument's files, a compact chip says so: the next and
+                       previous files and the votes stay among them; its × shows this file in the list of
+                       all monuments *@
+                    @for(monumentId <- list.monument) {
+                        <div id="monument-filter" class="mb-1">
+                            <span class="badge rounded-pill text-bg-secondary fw-normal monument-chip text-wrap text-start">
+                                @Messages("monument.filter.chip.short", monumentId)
+                                <a id="monument-filter-remove" class="link-light text-decoration-none ms-1"
+                                   href="@list.withMonument(None).largeUrl(hood.file.pageId)"
+                                   title="@Messages("monument.filter.remove")" aria-label="@Messages("monument.filter.remove")">&times;</a>
+                            </span>
+                        </div>
+                    }
+
+                    @* while the list has only one author's files (staff only: RoundList.of drops the author
+                       for anyone else), a compact chip says so: the next and previous files stay among
+                       them; its × shows this file in the list of all authors *@
+                    @for(author <- list.author) {
+                        <div id="author-filter" class="mb-1">
+                            <span class="badge rounded-pill text-bg-secondary fw-normal author-chip text-wrap text-start">
+                                @Messages("author.filter.chip.short", services.imports.StoredAuthors.shown(Some(author)).getOrElse(author))
+                                <a id="author-filter-remove" class="link-light text-decoration-none ms-1"
+                                   href="@list.withAuthor(None).largeUrl(hood.file.pageId)"
+                                   title="@Messages("author.filter.remove")" aria-label="@Messages("author.filter.remove")">&times;</a>
+                            </span>
+                        </div>
+                    }
+
+                    @* the viewed juror's name, beside their read-only vote: one juror's votes as the
+                       organisers view them, whose list of votes has the juror; none without a name.
+                       The comments' link after the vote: as many as the comments section shows *@
+                    @* the round's deadline and directions for jurors (V119), its coordinator note for the
+                       organisers: behind the row's last button, Directions (the maintainer's decision of
+                       2026-12-01: no section of the column) *@
+                    @navigationButtons(user, list, hood, score, criteria, readOnly,
+                        viewedJuror = Option.when(list.asUserId != 0 && list.asUserId != user.getId)(
+                            votes.collectFirst { case (_, juror) if juror.id.contains(list.asUserId) => juror.fullname }).flatten
+                            .filter(_.trim.nonEmpty),
+                        comments = comments.size,
+                        directions = snippets.roundDirections(round, user.canViewOrgInfo(round), user.getId, "btn btn-outline-secondary btn-sm"))
+                    @* under the stars, what they rate: the file's details, then the files after it *@
+                    @sideSection("large-info", "large.file.info", open = true) {
+                        @if(user.canViewOrgInfo(round)){
+                            @authorInfo(image, round.contestId, Some(list))
+                        }
+                        @monumentInfo(image, monument, Some(round.contestId), round.id, monumentLine, list.monument, regions)
+                        @fullSizeUrl(image, round)
+                        @juryStat(votes, list, jurorCriteria)
+                    }
+                    @* the Directions dialog's content, for a browser without scripts *@
+                    @snippets.roundDirectionsNoScript(round, showNote = user.canViewOrgInfo(round))
+                    @thumbsBar(list, hood, commentCounts)
+                    @* the sections' stored states, before the column is painted (large-sections.js): the one
+                       inline script besides the layout's theme script. Chrome paints frames before
+                       DOMContentLoaded (scripts/ui_checks.py saw them), so a restore then would show the
+                       sections in their default states first *@
+                    <script>if (window.wlxLargeSections) wlxLargeSections.restore(document);</script>
+
+               </div>
+
+               <div id="mainContent" class="col large-main h-100">
+
+                    @voteMoved(list)
+                    @nextImage(hood.following.headOption.map(_.image))
+
+                    <a href="https://commons.wikimedia.org/wiki/@hood.file.title" target="_blank" rel="noopener">
+                        @if(image.isImage) {
+                            @* From Wikimedia, at its sizes; if that fails, once from this server, which
+                               finds a file renamed or deleted on Commons; if that fails too, a grey box.
+                               Its box at its size before the file arrives (Global.largeImageBox), so
+                               that the comments below stay where a link to #comments scrolled *@
+                            @defining(Global.largeImage(image)) { large =>
+                            <img id="large_image" fetchpriority="high" alt="@hood.file.title"
+                                src="@large.src" class="mw-100 mh-100"
+                                @for((width, height) <- Global.largeImageBox(image, large.width)) {width="@width" height="@height"}
+                                srcset="@large.srcset" @large.sizes.map { sizes => sizes="@sizes" }
+                                @large.fallback.map { fallback => data-fallback="@fallback" }
+                                data-failed-mark="large">
+                            }
+                        }
+                        @* a video's box is the column's (100% × 100%) before it loads, too *@
+                        @if(image.isVideo) {
+                            <video width="100%" height="100%" preload="auto" controls>
+                                <source src="@image.url" type="video/webm">
+                                Your browser does not support the video tag.
+                            </video>
+                         }
+                    </a>
+
+                    @commentsView(hood.file.pageId, list, comments, commentRounds, showsCommentRounds)
+
+                </div>
+        </div>
+    </div>
+    }
+}
+    }
+    }
+    }

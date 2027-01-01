@@ -4,7 +4,6 @@ package round.edit.steps
 import db.scalikejdbc.{Round, RoundChanges}
 import flow.models.AsBuilt
 import flow.{Availability, Button, Phase, RoundActions, RoundFacts, Viewer}
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
@@ -12,6 +11,7 @@ import scalikejdbc.{DBSession, NoSession}
 import services.distribution.RoundRebalanceHandler
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundQuorum}
 import services.jobs.{Job, JobStatus}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Instant
 

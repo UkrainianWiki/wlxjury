@@ -3,12 +3,12 @@ package gallery.image
 
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.ThumbSizes
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.test.FakeRequest
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, TestData}
+import ua.org.wikimedia.wlx.jury.ThumbSizes
 
 import scala.jdk.CollectionConverters._
 
@@ -57,7 +57,7 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val (c, round) = standardContest()
         val juror = c.jurors.head
         standardOnly(
-          widths(app, juror, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", "#gallery img"))
+          widths(app, juror, c.id, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", "#gallery-tiles img"))
       }
     }
 
@@ -66,7 +66,7 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val (c, round) = standardContest()
         val juror = c.jurors.head
         standardOnly(widths(app, juror, c.id, s"/byrate/round/${round.getId}/user/${juror.getId}/page/1",
-          "li.gallerybox img"))
+          ".wlx-tile img"))
       }
     }
 
@@ -93,7 +93,7 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     "ask for the contest's files at the standard widths" in {
       testDbApp { app =>
         val (c, _) = standardContest()
-        standardOnly(widths(app, c.admin, c.id, s"/contest/${c.id}/files", "#gallery img"))
+        standardOnly(widths(app, c.admin, c.id, s"/contest/${c.id}/files", ".wlx-tiles img"))
       }
     }
 
@@ -111,12 +111,12 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         val lists = s"round/${round.getId}/user/0"
         def seen(path: String, selector: String) = widths(app, c.admin, c.id, path, selector)
         val pages = Map(
-          "gallery" -> seen(s"/gallery/$lists/page/1", s"""#gallery img[alt*="$title"]"""),
-          "by rate" -> seen(s"/byrate/$lists/page/1", s"""li[id="$pageId"] img"""),
-          "comments" -> seen(s"/comments/$lists/page/1", s"""article[id="$pageId"] img"""),
+          "gallery" -> seen(s"/gallery/$lists/page/1", s"""#gallery-tiles .wlx-tile[data-page-id="$pageId"] img"""),
+          "by rate" -> seen(s"/byrate/$lists/page/1", s""".wlx-tile[data-page-id="$pageId"] img"""),
+          "comments" -> seen(s"/comments/$lists/page/1", s"""article[data-page-id="$pageId"] img"""),
           "strip" -> seen(s"/large/$lists/pageid/$first", s"""ul.gallery a[href*="/$pageId"] img""")
         )
-        val others = seen(s"/byrate/$lists/page/1", s"""li:not([id="$pageId"]) img""")
+        val others = seen(s"/byrate/$lists/page/1", s""".wlx-tile:not([data-page-id="$pageId"]) img""")
         // the legacy scheme's widths, none of the standard set's own; the pages that don't show it or ask otherwise
         (pages.filter { case (_, asked) => asked.isEmpty || asked.toSet.intersect(Standard - 500).nonEmpty } must
           beEmpty) and standardOnly(others)
@@ -133,7 +133,7 @@ class ThumbSizesPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
     "ask for Matching files' thumbnails at the standard widths" in {
       testDbApp { app =>
         val (c, round) = standardContest()
-        standardOnly(widths(app, c.admin, c.id, s"/admin/rounds/${round.getId}/files", "#gallery img"))
+        standardOnly(widths(app, c.admin, c.id, s"/admin/rounds/${round.getId}/files", ".wlx-tiles img"))
       }
     }
 

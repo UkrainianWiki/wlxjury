@@ -2,16 +2,17 @@ package controllers
 package gallery.comments
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 
@@ -19,7 +20,7 @@ import scala.concurrent.Future
   * the round and the file in it, checked in the round's contest, without switching the
   * session's contest.
   */
-class CommentAuthorizationSpec extends AppDbSpec {
+class CommentAuthorizationSpec extends ScopedAppDbSpec {
 
   private case class Fixture(
       a: ContestJury,
@@ -80,7 +81,11 @@ class CommentAuthorizationSpec extends AppDbSpec {
     f.copy(round = Round.findById(f.round.getId).get)
   }
 
-  private def commented(as: User): Boolean = CommentJdbc.findAll().exists(_.userId == as.getId)
+  /** Whether `as` has a comment, in any round: read by the account, as another spec's comment may have no round,
+    * which the mapper can't read (testing practices §2.1a).
+    */
+  private def commented(as: User): Boolean =
+    sql"SELECT COUNT(*) FROM comment WHERE user_id = ${as.getId}".map(_.long(1)).single().exists(_ > 0)
 
   "a comment on a round's file [J-25]" should {
 

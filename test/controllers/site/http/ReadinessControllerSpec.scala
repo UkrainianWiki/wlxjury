@@ -5,7 +5,6 @@ import com.typesafe.config.ConfigFactory
 import modules.BlockingExecutionContext
 import modules.CommonsLoginStartupCheck
 import org.apache.pekko.actor.ActorSystem
-import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.MwBot
 import org.specs2.mock.Mockito
 import org.specs2.specification.AfterAll
@@ -16,7 +15,8 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers.stubControllerComponents
 import services.ReadinessCheck
 import services.imports.CommonsLogin
-import testkit.{AppSpec, SerialGroup}
+import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.JuryTestHelpers
 
 import java.time.Instant
 import java.util.concurrent.Executors
@@ -24,10 +24,7 @@ import scala.concurrent.ExecutionContext
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, Promise}
 
-class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers with AfterAll with SerialGroup {
-  override protected def serialReason: String =
-    "runs its work on threads of its own"
-
+class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers with AfterAll {
   sequential
   private val system = ActorSystem("readiness-test",
     ConfigFactory.parseString("""
@@ -203,7 +200,7 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
     }
     "treat IPv4 and IPv6 loopback as local" in {
       Seq("127.0.0.1", "127.0.1.1", "::1", "0:0:0:0:0:0:0:1").map { address =>
-        ReadinessController.isLocal(FakeRequest().withConnection(
+        LoopbackClient.is(FakeRequest().withConnection(
           RemoteConnection(address, secure = false, clientCertificateChain = None)))
       } must contain(beTrue).forall
     }

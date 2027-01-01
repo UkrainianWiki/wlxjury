@@ -115,7 +115,7 @@ Versions are calendar-based, `YY.MM`, with `.N` for another deploy in the same m
 commit sets `version` in `build.sbt` (between releases it is the next one's snapshot) and folds
 the changelog fragments into CHANGELOG.md (`python3 scripts/changelog-fragments.py fold`). The steps
 are in [workflow practices](workflow/practices.md) §7.4. A requested build ID is refused if `app`,
-`conf`, `public`, `project`, `build.sbt` or `flow` has uncommitted **or untracked** changes, and the short
+`conf`, `public`, `project`, `build.sbt`, `flow`, `core`, `services`, `web-auth`, `api`, `graphql`, `web`, `accounts-password` or `accounts-email` has uncommitted **or untracked** changes, and the short
 commit is appended unless the name already contains it, e.g. `26.11-dbedca565807`; without
 `-Dwlxjury.buildId` the ID is version and commit, with `-dirty` for any such change (rules in
 `project/BuildIdentity.scala`, tested by `deployment.BuildIdentitySpec`). The release folder on the
@@ -343,7 +343,8 @@ with its size to `prune.log`, and after a `reopen` to that operation's log.
 ### The image cache folder
 
 The image cache (`wlxjury.thumbs.local-path`, default `/var/www/jury-images`) holds the thumbnails
-the app downloads from Commons. Only the app reads and writes it (`ImageProxyController` serves it
+the app downloads from Commons, and the file itself of a file a tile shows at its own width (as it came
+up to `wlxjury.thumbs.own-file-max-bytes`, 1 MiB, else as a JPEG). Only the app reads and writes it (`ImageProxyController` serves it
 to signed-in users), so it is owned by the service user (`wlxjury`), mode `0755`, files `0644`.
 `deploy` refuses while the folder named by `image_cache_dir` is not owned by `service_user` or is
 group- or world-writable (checked if it exists, at its target if it is a symlink). To fix it:
@@ -435,7 +436,7 @@ There is no sign-up. An organizer's add (the users page, "Import users") creates
 a password and mails an invitation link; following it sets the password and proves the email. Root's
 "reset password" mails a link the same way. These mails go through `play.mailer`, so the server's
 SMTP settings must work, or nobody new can sign in (a failed mail is counted on the users page and
-logged on `security.account`; the invitation can be sent again). A link points at the host the
+logged on `security.account`; the invitation can be sent again). A server without mail switches it off ([Mail](#mail)). A link points at the host the
 request came to only if that host is named exactly in `WLXJURY_ALLOWED_HOSTS` (a suffix pattern
 never counts); otherwise, and for mail sent without a request, at `wlxjury.host`. A forged `Host`
 header therefore never chooses where a password link points. The old address of a changed email
@@ -452,6 +453,61 @@ A new, empty database has no account. To create the first one (root), set a setu
 32 characters for the install only, e.g. `WLXJURY_SETUP_TOKEN=$(openssl rand -hex 32)` in
 `runtime.env`, restart, open `/setup`, enter the token, an email and a password, then remove the
 variable and restart. `/setup` is a 404 whenever an account exists or no token is set.
+
+While passwords are switched off (below), `/setup` answers 409 and makes nothing, since the root it made couldn't
+sign in: set up the first account with passwords on.
+
+### Passwords
+
+`WLXJURY_AUTH_PASSWORDS` in `runtime.env` (`wlxjury.auth.passwords`, `on` by default) switches passwords for the whole
+installation; a change needs a restart. `off`: nobody can use a password, root included, and everybody signs in with Google or
+Wikimedia ([oauth.md](oauth.md)). No password is deleted and nobody is signed out; back on, the passwords work as before.
+The start fails on a value other than `on` and `off`, on another key under `wlxjury.auth`, and on `off` with neither provider
+configured. While it is on, a contest's admins can switch passwords off for their contest on its users page.
+
+Before `off`:
+
+1. Sign in with each provider on each host, in a browser.
+2. As root, link a Google or Wikimedia account on your own profile.
+3. Read **Passwords** in root's pages menu, or the start's log line `password_use … accountsWithoutSignIn=<n>`: the accounts that would
+   have no way to sign in. Get the number down first (they link an account, or get an invitation). The two may differ:
+   the page counts with the providers of the host it is opened on, the log line with those of any host.
+
+**When a provider is down,** those who use only it can't sign in; open sessions go on. With the installation's passwords off,
+set `WLXJURY_AUTH_PASSWORDS=on` and restart: everybody with a stored password can use it again, unless every contest of
+theirs is switched off. Root's works then, and root can switch a contest back on. A person without a password gets a
+link once passwords are on. If the providers' configuration is removed, the start with `off` fails; with contests switched
+off it goes on and logs `password_use_no_provider`.
+
+**A root account without a way in** (no linked account, passwords off) gets no invitation and no password link. Either
+set `WLXJURY_AUTH_PASSWORDS=on` and restart: root uses the stored password, or another root sends a password link. Or,
+with passwords still off, another root takes root away from the account, adds the person to a contest and invites them;
+they accept with Google or Wikimedia, and are given root again after that. A single root account without a stored
+password has neither way: have a second root account before you switch passwords off. While they are off, don't change
+another root's email address or wiki account: the first unlinks their Google and Wikimedia accounts, the second the
+Wikimedia one, and that can leave them without a way in.
+
+### Mail
+
+`WLXJURY_AUTH_MAIL` in `runtime.env` (`wlxjury.auth.mail`, `on` by default) set to `off`, with a restart, is for a server
+that may send no mail or has no mail server: nothing is mailed to anybody, and `play.mailer` needs no settings. People get
+in by a link that an admin or root creates on the users page and passes on, or with Google or Wikimedia. The start fails on
+a value other than `on` and `off`.
+
+What is lost ([for admins](user/invitations.md#a-no-email)):
+
+- No new link proves an address; one mailed before still does. Besides, an address is verified when a person without a
+  password signs in with Google or Wikimedia while a link waits for them, and the provider confirms that same address.
+- A verified address becomes unverified when its person uses a link to share, or an admin sets their password.
+  Until it is verified again, the person can't link Google or Wikimedia on their profile or be made root. If
+  they have a password, a role in a contest where they have none waits for a link.
+- Invitations mailed before still work until they expire; the start's log line `mail_use installation=off
+  mailedInvitationsLive=<n>` counts them. So do password links and links for a new address.
+- Nobody changes their own address. A root account's is changed by another root: have a second one.
+- No notice of a changed address or of an added account goes out. The account change log says that none was sent.
+
+Mail may be off while passwords are on. With both off, Google or Wikimedia must be configured. Back on, unsent
+invitations are sent with the envelope button; nothing goes out by itself.
 
 ### Sessions and the signing key
 
@@ -554,6 +610,27 @@ stop the app and write the older release's marker into `.cache-sizes`, as the se
 cleanup doesn't run. For the releases from #552 to #593 it is, on one line without a newline:
 `*x250 300x250 150x120 *x375 450x375 225x180 *x500 600x500 300x240 max3840`
 (`printf '%s' '…' > /var/www/jury-images/.cache-sizes`).
+
+### Before rolling back past the paced prefetch
+
+A release from before the paced prefetch of jurors' thumbnails (G-1a's sixth PR, its second part) has no handler for
+`thumb_prefetch` jobs ("Preparing the jurors' thumbnails of round …"): a queued or running one never runs there and
+can't be cancelled; nothing else depends on it. So, on the new release, before restoring an older one: let every such
+job finish, or cancel it.
+
+### Before rolling back past "Switch to standard sizes"
+
+A release from before "Switch to standard sizes" (G-1a's fifth PR) has no handler for
+`contest_thumb_switch` jobs: a queued or running one never runs there and can't be cancelled. Its
+contest isn't harmed (only the job's last step switches it), but the job stays in the database,
+not shown on the older release's files page. So, **on the new release, before restoring an older one**: let every "Switching the
+thumbnails to standard sizes" job finish, or cancel it. A contest that has switched stays at the
+standard sizes in a release from #594 on, so a contest that should be at the legacy sizes there is
+switched back first, on the new release ("Switch back to legacy sizes" on its files page, no job);
+a release from before #594 asks for the legacy sizes
+again, which a switched contest's files still have, but shows a file deleted on Commons that is
+cached only at the standard sizes as a broken tile (before #597 too). Rolling back past #593 also
+needs the step above.
 
 ### Before rolling back past "Add juror…"
 
@@ -691,7 +768,7 @@ A change that adds, removes or automates a manual check updates this section
 | Schema parity with production | On the rehearsal's production copy (after the release's migrations) and on a database migrated from empty by the same ZIP: `python scripts/schema_parity.py --print-query > columns.sql`, then `mariadb -N -B <db> < columns.sql > <side>.tsv` for each, then `python scripts/schema_parity.py fresh.tsv copy.tsv --ignore monument.id`. A `PROBLEM` line is a column `NOT NULL` on production but nullable in the tests: fix it with an idempotent migration before the deploy | Production's tables are older than Flyway in places; the tests only see the migrated schema | Every release with a migration, and after any hand change to production's schema |
 | Adding people on the production copy | On the rehearsal app (mail mocked), as a non-root admin: add a new juror on the users page (invitation off and once on), and import one new person on **Import users**; both land with no error and no password (`SELECT password IS NULL FROM users WHERE id = …`). Delete the rows afterwards | It writes into production's schema, which the tests don't have | Every release |
 | The `auto` colour mode, looked at | `target/ui-venv/Scripts/python scripts/ui-shots.py shoot --label <release> --mode auto --scheme light --start-server`, the same with `--scheme dark`; look through the shots or `diff` them against the last release's ([UI](ui/practices.md) §5.1) | The browser tests check each frame's mode, not how a page looks | Every release; necessarily when a template, `theme.css` or `main.css` changed |
-| Back after a vote in Safari | In Safari (macOS), as a juror: vote with Space in a binary round's large view, press Back: the file shows the new vote; the same with a digit in a rated round | Playwright's WebKit brings the page back fresh even without `no-store` ([testing](testing/practices.md) §10.3) | Every release; necessarily when the large view, its keys or `Secured.noStore` changed |
+| Back after a vote in Safari | In Safari (macOS), as a juror: vote with Space in a binary round's large view, press Back: the file shows the new vote; the same with a digit in a rated round | Playwright's WebKit brings the page back fresh even without `no-store` ([testing](testing/practices.md) §10.3) | Every release; necessarily when the large view, its keys or `SecuredController.noStore` changed |
 | Category suggestions against live Commons | As an organizer, in a category field: type a few letters of a real category; Commons' categories are suggested and one can be picked | The tests stub every Commons call | Every release; necessarily when `category-suggest.js`, Tom Select or the endpoint changed |
 | The user guide's screenshots | Before the tag, on a branch: run the docs screenshots on CI (`gh workflow run browser.yml --ref <branch> -f docs_screenshots=true`), download the artifact, look at every image, commit each one whose content changed and update `docs/user/images/README.md`'s platform line ([UI](ui/practices.md) §5.4); merge it before tagging | The help links open the guide at the release's tag; a person judges which shots changed and whether they still show what their paragraphs say | Every release |
 | The release's tag on GitHub | Before the deploy: `git tag -a <version> -m 'Release <version>' <the release commit>`, then `git push origin <version>`; `https://github.com/UkrainianWiki/wlxjury/blob/<version>/docs/user/admin-guide.md` then opens | The build's help icons open the guide at that tag and get GitHub's 404 until it is pushed. `deploy` warns when it is missing, but only when the outage is about to start | Every release |

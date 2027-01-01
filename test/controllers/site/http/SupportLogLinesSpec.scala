@@ -8,14 +8,14 @@ import services.GalleryService
 import services.imports.{ImageImportHandler, ImportParams, ImportState}
 import services.jobs.Job
 import services.jobs.JobScheduler
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 
 import java.time.Instant
 
 /** The log lines the support diagnostics plan's D-0b adds or changes (operations §1): key-value,
   * with the account and contest ids, untrusted text quoted ([[Secured.logValue]]), never an email.
   */
-class SupportLogLinesSpec extends AppDbSpec {
+class SupportLogLinesSpec extends ScopedAppDbSpec {
 
   "the import's summary (import_done, services.imports)" should {
     "be key-value with the contest, the counts and the source quoted" in {
@@ -64,6 +64,26 @@ class SupportLogLinesSpec extends AppDbSpec {
       // a user the database told: their own contest, never the session's
       val user = User("A", "a@example.org", id = Some(5), roles = Set("jury"), contestId = None)
       Secured.accountFields(request, Some(user)) === "accountId=5 contestId=- accountFrom=user"
+    }
+  }
+
+  "a script request's error (json_error, support.event)" should {
+    "carry its reference, the status, the code, the path and the account by id, never the email" in {
+      val juror = User("Juror", "juror@example.org", id = Some(812), roles = Set("jury"), contestId = Some(466))
+      Secured.jsonErrorLine("3f9a02c1", 404, "round_not_found", FakeRequest(GET, "/regions/round/7/user/0/region/all"),
+        Some(juror)) ===
+        "json_error ref=3f9a02c1 status=404 error=round_not_found method=GET path=\"/regions/round/7/user/0/region/all\" " +
+        "accountId=812 contestId=466 accountFrom=user"
+      // a mailed link's token masked; a code kept to identifier characters; the session's ids without a user
+      val signedOut = FakeRequest(POST, "/invitation/s3cr3t-t0ken").withSession(Secured.AccountId -> "9")
+      Secured.jsonErrorLine("0a1b2c3d", 400, "bad cursor\n", signedOut, None) ===
+        "json_error ref=0a1b2c3d status=400 error=bad?cursor? method=POST path=\"/invitation/***\" " +
+        "accountId=9 contestId=- accountFrom=session"
+    }
+
+    "be the code of a page's message key" in {
+      (Secured.errorCode("error.round.not.found") === "round_not_found") and
+        (Secured.errorCode("error.not.found") === "not_found")
     }
   }
 }

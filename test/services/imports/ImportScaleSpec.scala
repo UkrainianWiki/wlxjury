@@ -3,7 +3,6 @@ package services.imports
 import db.scalikejdbc.ImageJdbc
 import db.scalikejdbc.PoolTxRunner
 import gatling.setup.HeapWatcher
-import org.intracer.wmua.Image
 import play.api.Configuration
 import play.api.libs.json.JsObject
 import services.ImageService
@@ -11,6 +10,7 @@ import services.jobs.{JobScheduler, JobStatus}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.{CsvRows, SerialGroup}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.io.File
 import java.lang.management.ManagementFactory

@@ -4,7 +4,7 @@ package access
 import org.specs2.mutable.Specification
 import views.AppRoutes
 
-/** G2 (P0 3, WJ-F2.4): every routed action is built with a `Secured` builder (`withAuth`,
+/** G2 (P0 3, WJ-F2.4): every routed action is built with a `SecuredController` builder (`withAuth`,
   * `withAuthForm`, `withAuthOn`, `withAuthJson`, `withAuthJsonOn`), directly or through a helper of the same
   * file, or is listed here: public, or checking the session itself. The API (`-> /api`) is
   * not in the router's documentation; `api.ApiSpec` covers its authentication. G2b
@@ -15,7 +15,7 @@ class RouteAuthSpec extends Specification {
 
   import RouteAuthSpec._
 
-  /** A Secured builder, or an unchecked way to build an action (`Action`, `EssentialAction {…}`,
+  /** A `SecuredController` builder, or an unchecked way to build an action (`Action`, `EssentialAction {…}`,
     * `actionBuilder`).
     */
   private val Builder =
@@ -171,7 +171,7 @@ class RouteAuthSpec extends Specification {
   }
 
   "every routed action" should {
-    "use a Secured builder, or be listed as public or checking the session itself" in {
+    "use a SecuredController builder, or be listed as public or checking the session itself" in {
       val unchecked = for {
         route <- AppRoutes.all
         action = route.action
@@ -267,6 +267,18 @@ class RouteAuthSpec extends Specification {
       at.head.controller must not(contain("$"))
     }
 
+    "be the routes files' own, each line of them (no included file is missed)" in {
+      val lines = SourceScan.routesLines.map(_.trim).filterNot(l => l.isEmpty || "#+-".contains(l.head))
+        .map(_.split("""\s+""", 3)).map(f => f(0) -> f(2).takeWhile(_ != '(').replace("@", "").trim)
+      (lines must not(beEmpty)) and (AppRoutes.all.map(r => r.method -> r.action).sorted === lines.sorted)
+    }
+
+    // a router written by hand documents nothing here, so its actions would pass by every guard of the routes
+    "be routed by a routes file or by the APIs' router, whose own guard is ApiRouterGuardSpec" in {
+      SourceScan.routesLines.map(_.trim).filter(_.startsWith("->")).map(_.split("""\s+""").toSeq)
+        .filterNot(_.lift(2).exists(_.endsWith(".Routes"))) === Seq(Seq("->", "/api", "api.ApiRouter"))
+    }
+
     "have no stale entry in the lists" in {
       val routed = AppRoutes.all.map(_.action).toSet
       ((Public.keySet ++ ChecksSessionItself.keySet) -- routed) must beEmpty
@@ -297,6 +309,8 @@ object RouteAuthSpec {
     "controllers.UserController.switchContestLink" -> "an old link: redirects to / and changes nothing (switching is a POST)",
     "controllers.OAuthController.login" ->
       "leaves for the provider (404 if not offered on the host); only the session's flow keys change",
+    "controllers.OAuthController.accept" ->
+      "leaves for the provider with the session's own link (nonce, `Sec-Fetch-Site`); the link is checked at the callback",
     "controllers.OAuthController.callback" ->
       "the provider's redirect: signs in or links only with the state of this browser's flow (IdentityLinker's S2 rules)",
     "controllers.OAuthChooserController.page" -> "the account chooser: only the session's own choice, by its flow token",

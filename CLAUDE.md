@@ -8,7 +8,7 @@ WLX Jury Tool is a Play Framework (Scala) web application for image selection an
 
 ## Rules that are never broken
 
-- **Authorization:** every action is built with a `Secured` builder (`withAuth`, `withAuthOn`, `withAuthJson`, `withAuthForm`) and a contest-, round- or role-scoped permission, or is on the public list. A permission change has negative tests: another contest's admin, an organizer, a juror, an inactive membership, signed out. Never weaken authorization because another account has the expected role ([secure-coding](docs/security/secure-coding.md) §9, §10).
+- **Authorization:** every action is built with a `SecuredController` builder (`withAuth`, `withAuthOn`, `withAuthJson`, `withAuthForm`) and a contest-, round- or role-scoped permission, or is on the public list. A permission change has negative tests: another contest's admin, an organizer, a juror, an inactive membership, signed out. Never weaken authorization because another account has the expected role ([secure-coding](docs/security/secure-coding.md) §9, §10).
 - **Contest switching:** only page GETs switch the session's contest (`Secured.isPageRequest`). A check against a resource's contest (round, job, comment) runs as the user in that contest via `Secured.inContest`, never by switching on a POST or poll.
 - **Own votes:** a juror sees only their own votes (`GalleryService.viewerRounds` / `mayViewRound` / `viewAs`); others' only for `User.canViewOrgInfo`, and only of a juror of the round (otherwise 404).
 - **CSRF:** every state change is a POST with the CSRF token (forms: `@csrfField()`; scripts: the `Csrf-Token` header from `data-csrf-token`); a GET handler changes nothing; no `+ nocsrf` route (secure-coding §11).
@@ -39,10 +39,12 @@ sbt test:compile                                      # Compile all tests
 sbt test                                              # Run all tests
 sbt "testOnly db.scalikejdbc.round.RoundSpec"         # Run a single test class
 sbt "testOnly db.scalikejdbc.*"                       # Run all DB tests
+sbt "services/testOnly services.jobs.*"               # One module's specs, compiled without the pages and the root's
 ```
 
 - Tests start MariaDB 10.6 with Testcontainers (Docker); no manual DB setup. Test configuration: `test/resources/application.conf` (jobs run inline, the CSRF filter is off; `testkit.CsrfTestApp.withCsrfApp` re-enables it).
-- **Isolation:** pure DAO specs roll back (`AutoRollbackDb`, `dbTest`); anything through a service, `autoSession` or a Play app commits, since `autoSession` reads only committed data. The tables are emptied once per fork, not per example: an example reads and asserts on its own rows (its contest, rounds, accounts, page ids from `testkit.Unique`), never a whole table; a spec whose point is the whole table mixes in `testkit.CleanTablesEachExample` with its reason ([testing](docs/testing/practices.md) §2.1a). A spec extends the shared bases of `test/testkit/` (`DbSpec`, `AppDbSpec`, `AppSpec`) where they fit ([testing](docs/testing/practices.md) §1.4). A spec that uses `running(app)` calls `SharedTestDb.reregisterDefault()` in a `finally` ([testing](docs/testing/practices.md) §2).
+- **Where a spec goes:** in the lowest module that compiles it, its package unchanged: `core/test/` (the domain, no shared database), `services/test/` (services, jobs, DAOs, the database harness), `accounts-password/test/` and `accounts-email/test/` (the hasher; the mailer and Google), else `test/` (whatever starts the app, requests, pages, `web-auth`, `api`, `graphql`, `web`, the guards). The root's `test` and `testOnly` run all of them but `warts`' (`test` runs those too; alone: `warts/testOnly`) ([testing](docs/testing/practices.md) §1.8e).
+- **Isolation:** pure DAO specs roll back (`AutoRollbackDb`, `dbTest`); anything through a service, `autoSession` or a Play app commits, since `autoSession` reads only committed data. The tables are emptied once per fork, not per example: an example reads and asserts on its own rows (its contest, rounds, accounts, page ids from `testkit.Unique`), never a whole table; a spec whose point is the whole table mixes in `testkit.CleanTablesEachExample` with its reason ([testing](docs/testing/practices.md) §2.1a). A spec extends the shared bases of the package `testkit` (`DbSpec`, `AppDbSpec`, `AppSpec`) where they fit ([testing](docs/testing/practices.md) §1.4). A spec that uses `running(app)` calls `SharedTestDb.reregisterDefault()` in a `finally` ([testing](docs/testing/practices.md) §2).
 - **Forks:** the specs run in N forked JVMs at once, each with its own MariaDB container, in groups balanced by `project/test-durations.tsv`: `-Dwlxjury.test.forks=N` on sbt's command line, else one per 4 cores, at most 3 (5 for a run alone on the lock with `--run-gb 10` on 12 or more cores); `=1` is a single JVM. A local run of 3 forks or more runs 4 specs at a time in each fork (`-Dwlxjury.test.specs-in-flight=N`; `=1` one at a time), CI and a recycled run one, within the same memory figures. A spec keeps to its JVM and container: no fixed paths or ports shared with another spec, nothing another spec must have run first (testing §8.5).
 - **Tests are anonymous to Wikimedia:** the test config sets `commons.user` and `commons.password` to `""`, and no spec or workflow passes `COMMONS_*` / `SCALAWIKI_*` credentials. On a machine that has bot credentials, prefix sbt and Docker runs with `env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD`. Specs that read live Wikimedia run only with `-Dintegration=true` or `-Ddocker.tests=true` (testing §5); a test app without a fake can't reach it: its sources, thumbnail downloads and scalawiki bots refuse (`testkit.LiveWikimedia`; what isn't covered: testing §5.3). `QueryPlanSpec` (its own MariaDB on disk) runs only with `-Dwlxjury.query-plans=true` (testing §4.5).
 - **What to run:** start with the affected specs, including negative authorization cases for permission changes; the full suite once at the release boundary when required; no tests for documentation-only changes (testing §8.1).
@@ -138,17 +140,32 @@ ScalikeJDBC on GitHub: https://github.com/scalikejdbc/scalikejdbc — local jars
 ### Layer structure
 
 ```
-app/
-  org/intracer/wmua/   # Domain model (case classes): Image, Vote, ContestJury,
+core/app/              # The sbt module `core`: no requests, pages, HTTP clients or bcrypt (security.data.CoreModuleSpec)
+  ua/org/wikimedia/wlx/jury/ # Domain model (case classes): Image, Vote, ContestJury,
                        #   Round, User, Comment, CriteriaRate, ImageWithRating
-  db/                  # Repository interfaces (ImageRepo, RoundRepo)
+  db/                  # Repository interfaces (ImageRepo, RoundRepo), Migrations
   db/scalikejdbc/      # Repository implementations using ScalikeJDBC CRUDMapper
   db/scalikejdbc/rewrite/ # ImageDbNew: newer query builder for image queries
-  controllers/         # Play MVC controllers (extend Secured)
-  services/            # Business logic (ContestService, RoundService, ImageService, etc.)
-  api/                 # Tapir REST endpoints (contests CRUD + Swagger UI at /api/...)
-  modules/             # Guice DI: AppModule binds RoundRepo→Round, ImageRepo→ImageJdbc
-  views/               # Twirl templates
+  controllers/, services/ # Only the values stored in a row: Theme, Style, FeatureFlag, WikiTitle, RoundJobKinds, …
+services/app/          # The sbt module `services`, on core: no requests, pages, routes or Guice modules (security.data.ServicesModuleSpec)
+  services/            # Business logic (ContestService, RoundService, ImageService, etc.), jobs, imports, sign-in providers
+  controllers/, graphql/, views/ # Only what the services use or make: Global (thumbnail sizes and URLs), VoteFilter, ListOrder, …
+  ua/org/wikimedia/wlx/jury/cmd/ # The distribution's filters
+web-auth/app/          # The sbt module `web-auth`, on services: requests and sessions, but no pages, routes or Play filters (security.access.WebAuthModuleSpec)
+  controllers/         # Secured (the session's user, permissions, denials), SessionLifetime, the page's colour set
+  modules/             # Execution contexts, request timing, the session lifetime's filter
+api/app/api/           # The sbt module `api`, on web-auth: the Tapir REST endpoints and their caller (ApiAuth), no pages (security.access.ApiModulesSpec)
+graphql/app/graphql/   # The sbt module `graphql`, on api: the Sangria schema, its queries and limits, GraphQLController; no pages
+web/                   # The sbt module `web`, on web-auth and flow: the pages; nothing of the APIs (security.access.WebModuleSpec)
+  app/controllers/     # Play MVC controllers (extend SecuredController)
+  app/views/           # Twirl templates
+  conf/web.routes      # The pages' routes, included by conf/routes after /api
+accounts-password/app/ # The sbt module `accounts-password`, on services: bcrypt (services.PasswordHasher); only the root's AppModule names it
+accounts-email/app/    # The sbt module `accounts-email`, on services: the SMTP mailer and Google's provider; as above (security.access.AccountModulesSpec)
+app/                   # The root: how the application is put together (WebModuleSpec lists its files); `public/` and `conf/` are the root's too
+  api/                 # ApiRouter alone: serves the module api's endpoints and Swagger UI under /api
+  modules/             # Guice DI: AppModule binds RoundRepo→Round, ImageRepo→ImageJdbc; filters, startup checks
+  ErrorHandler, CsrfErrorHandler # A page's error as a page, an API's as JSON
 flow/                  # The round pages' flow model, an sbt module of its own without dependencies:
                        #   the round's phases, the viewers, the pages and their controls as values
                        #   (flow/src/main/scala/flow/models), the rules that check them, flow.FlowTool
@@ -156,7 +173,7 @@ flow/                  # The round pages' flow model, an sbt module of its own w
 
 ### Conventions
 
-- **Layers:** a controller authorizes through a `Secured` builder, binds the form, calls a service and renders; business rules and transactions are in `services/`; SQL is in the DAOs under `db/scalikejdbc/` (raw SQL text only in the files `security.data.RawSqlSpec` lists); templates get ready values and run no queries (not yet so in `editUser`, `logged`, `monuments`, and `main` and `mainAdmin`, which read the navbar's facts with `views.NavbarFacts.load` and render `logged` for it; `navbar` itself renders values, so a view spec renders it with no database, `views.site.NavbarMenusViewSpec`; a view spec that renders `main` or `mainAdmin` signed in needs the shared test database, as `logged` and `NavbarFacts.load` query).
+- **Layers:** a controller authorizes through a `SecuredController` builder, binds the form, calls a service and renders; business rules and transactions are in `services/app/services/`; SQL is in the DAOs under `core/app/db/scalikejdbc/` (raw SQL text only in the files `security.data.RawSqlSpec` lists); templates get ready values and run no queries (not yet so in `editUser`, `logged`, `monuments`, and `main` and `mainAdmin`, which read the navbar's facts with `views.NavbarFacts.load` and render `logged` for it; `navbar` itself renders values, so a view spec renders it with no database, `views.site.NavbarMenusViewSpec`; a view spec that renders `main` or `mainAdmin` signed in needs the shared test database, as `logged` and `NavbarFacts.load` query).
 - **DAOs** extend `CRUDMapper[Entity]` and `SQLSyntaxSupport[Entity]` (`create`, `findById`, `findAll`, `save`, `destroy`). Many methods default to `autoSession`, which opens its own connection: inside a transaction pass the session ([db](docs/db/practices.md) §5.2).
 - **Long work is a job,** never on a request thread: a `JobHandler` per kind in the `job` table, run one short transaction per step by `services.jobs.JobScheduler` (db §5.5a, §5.5b).
 - **Errors are message keys:** user-visible failures carry a key and arguments (`JobError(key, args, reference)`, `views.html.errorPage`, JSON `{error, reference}`); the text comes from `conf/messages.*` (all four files).
@@ -168,17 +185,17 @@ flow/                  # The round pages' flow model, an sbt module of its own w
 
 - **ContestJury**: A photo contest (e.g., "Wiki Loves Monuments 2024 Ukraine")
 - **Round**: A judging round within a contest. Can be binary (select/reject) or rated (1–N stars). Rounds can filter images by region, category, monument, size, media type, and special nomination, and leave out the files of other rounds of the contest (`round.exclude_rounds`, V95, applied in every distribution query, not the pasted list).
-- **Vote** (`org.intracer.wmua.Vote`, DAO `VoteJdbc`): A juror's vote/rating on an image in a round, a row of table `vote` (`page_id`, `jury_id`, `round_id`, `rate`). Votes of a file deleted on Commons are moved aside to `vote_aside` with their ids; `vote_orphan` keeps the votes V58 found without an image; a criteria round's per-criterion rates are `criteria_rate` rows (`vote_id`).
+- **Vote** (`ua.org.wikimedia.wlx.jury.Vote`, DAO `VoteJdbc`): A juror's vote/rating on an image in a round, a row of table `vote` (`page_id`, `jury_id`, `round_id`, `rate`). Votes of a file deleted on Commons are moved aside to `vote_aside` with their ids; `vote_orphan` keeps the votes V58 found without an image; a criteria round's per-criterion rates are `criteria_rate` rows (`vote_id`).
 - **Round images** (`round_image`, V84; DAO `RoundImageJdbc`): one row per round and file, kept by every writer of `vote`/`vote_aside` in the same transaction; "which images are in the round" reads it (db §3.7, lock order §7.1).
 - **User roles**: `root` (super-admin, `users.is_root`, no contest, never read from `user_contest`), and per contest exactly one of `User.ContestRoles` (`no`, `jury`, `organizer`, `admin`, `board`, `auditor`, `staff`) in `user_contest.role`: one account per email, a member of any number of contests with a role in each. Roles are checked exactly; adding one needs a migration (secure-coding §10). The session's `current_contest_id` picks the contest a request runs in (`Secured.inCurrentContest`); users loaded with `User.contestMembers` / `findByContest` / `loadJurors` carry their role in that contest, a plain `findById` has none.
 
 ### Authentication and authorization
 
-Session-based auth via the Play session cookie (the user name, the account's id and its `auth_version`). `Secured` (`app/controllers/Secured.scala`) provides the action builders: `withAuth(permission)` for pages, `withAuthOn(ec)(permission)` for slow blocking JDBC work, `withAuthJson(permission)` for endpoints called by script, `withAuthForm(permission)` for a form a script may also send. Denials go through `onUnAuthorized` / `onUnAuthorizedJson` and are logged on `security.authz` with the reference the user sees. Details: secure-coding §3 (passwords), §6 (security headers), §9 (authorization), §11 (CSRF), §12 (errors), §14 (accounts and invitations), §15 (sessions); Google and Wikimedia sign-in: [oauth.md](docs/oauth.md).
+Session-based auth via the Play session cookie (the user name, the account's id and its `auth_version`). `Secured` (`web-auth/app/controllers/Secured.scala`) has the session's user, the permissions and the denials, as values; `SecuredController`, the controllers' base class, provides the action builders: `withAuth(permission)` for pages, `withAuthOn(ec)(permission)` for slow blocking JDBC work, `withAuthJson(permission)` for endpoints called by script, `withAuthForm(permission)` for a form a script may also send. Denials go through `onUnAuthorized` / `onUnAuthorizedJson` and are logged on `security.authz` with the reference the user sees. Details: secure-coding §3 (passwords), §6 (security headers), §9 (authorization), §11 (CSRF), §12 (errors), §14 (accounts and invitations), §15 (sessions); Google and Wikimedia sign-in: [oauth.md](docs/oauth.md).
 
 ### REST API and Commons
 
-- **REST API:** Tapir endpoints in `app/api/Api.scala`, served under `/api` by `api.ApiRouter` through Play's filters (allowed hosts included); Swagger UI at `/api/docs`. `api.ApiAuth` takes a personal Bearer token (root creates them; a read-only, server-only scope exists) or the session, with the `Secured` permissions; a session's write needs the CSRF header, a Bearer request without a session cookie skips CSRF ([api.md](docs/api.md), secure-coding §9 and §11).
+- **REST API:** Tapir endpoints in `api/app/api/Api.scala`, served under `/api` by `api.ApiRouter` through Play's filters (allowed hosts included); Swagger UI at `/api/docs`. `api.ApiAuth` takes a personal Bearer token (root creates them; a read-only, server-only scope exists) or the session, with the `Secured` permissions; a session's write needs the CSRF header, a Bearer request without a session cookie skips CSRF ([api.md](docs/api.md), secure-coding §9 and §11).
 - **Wikimedia Commons:** `scalawiki-core` and `scalawiki-wlx`, published locally from the commit in `project/scalawiki.sha`, provide the Commons API client (`MwBot`); bots are anonymous except production's optional bot password ([integrations](docs/integrations/practices.md) §1–§2).
 
 ## Where the details are

@@ -1,5 +1,7 @@
 // Criteria controls on the Jurors step: rating-dependent visibility, keyboard interaction,
-// the catalogue link and the form without JavaScript; the vote type and the highest rate's box (2026-12-01). Each test creates a round held in review.
+// the catalogue link and the form without JavaScript; the vote type and the highest rate's box (2026-12-01). Each test creates a round held in review,
+// in the round setup contest (UiShotsServer's roundSetup, as its admin), not the fixture's, so that no round job of its
+// own reloads the fixture contest's pages (testing practices §10.4).
 // Criteria are turned off in production (rounds.criteria.enabled = false, services.CriteriaSwitch);
 // the server here runs the tests' configuration, which turns them on, so these test the feature
 // as it works once turned back on (the off state: controllers.round.edit.form.CriteriaOffSpec).
@@ -7,10 +9,11 @@ import { test, expect } from '../lib/fixtures.js';
 import { openCollapse, signIn } from '../lib/actions.js';
 
 test.describe(() => {
-  test.use({ role: 'admin' });
+  test.use({ role: 'roundSetupAdmin' });
+  test.skip(({ fixture }) => !fixture.roundSetup, 'no round setup contest in the guides\' screenshot mode');
   test.setTimeout(180_000);
 
-  const formPath = (f) => `/admin/rounds/new?contestId=${f.contestId}`;
+  const formPath = (f) => `/admin/rounds/new?contestId=${f.roundSetup.contestId}`;
 
   /** Create a round, wait for its files, and open its Jurors step. `scripts`: false where the page runs none. */
   async function openJurors(page, fixture, scripts = true) {
@@ -152,7 +155,7 @@ test.describe(() => {
     expect(await max.evaluate((el) => el.validity.rangeOverflow)).toBe(true);
     await max.fill('12');
     expect(await max.evaluate((el) => el.validity.valid)).toBe(true);
-    // what Distribute posts (not sent here: it would give the shared fixture's jurors a round)
+    // what Distribute posts (not sent here: it would give the contest's jurors a round)
     const sent = () => page.locator('#round-jurors-form').evaluate((form) => {
       const data = new FormData(form);
       return [data.getAll('voteType'), data.getAll('maxRate')];
@@ -186,7 +189,7 @@ test.describe(() => {
 });
 
 // A round of one criterion is rated as a rated round (the maintainer's decisions of 2026-11-20):
-// its juror's gallery names the criterion once, above the files, and has stars under each file,
+// its juror's gallery names the criterion once, in the top bar, and has stars under each file,
 // which rate the criterion; the large view shows the stored rate on the criterion's stars. This
 // engine's juror of the fixture's round of its own (UiShotsServer oneCriterion): a vote of a
 // rate other than the file's current one, so a rerun on the same server changes it too.
@@ -198,13 +201,14 @@ test.describe('a round of one criterion', () => {
     const page = await context.newPage();
     await signIn(page, juror);
     await page.goto(`/byrate/round/${roundId}/user/${juror.id}/page/1`);
-    await expect(page.locator('.wlx-single-criterion')).toHaveText('Rate: Scientific value');
+    // named once, in the top bar beside the round's name (the own-gallery plan's §3.1)
+    await expect(page.locator('nav .wlx-round-criterion')).toHaveText('Rate: Scientific value');
     await expect(page.getByText('Scientific value')).toHaveCount(1);
-    const first = page.locator('li.gallerybox').first();
+    const first = page.locator('.wlx-tile').first();
     const stars = first.locator('.rank-line .wlx-tile-stars');
     await expect(stars).toBeVisible();
-    await expect(page.locator('li.gallerybox .wlx-tile-stars')).toHaveCount(3);
-    const pageId = await first.getAttribute('id');
+    await expect(page.locator('.wlx-tile .wlx-tile-stars')).toHaveCount(3);
+    const pageId = await first.getAttribute('data-page-id');
     const current = await stars.evaluate((el) => Number(window.jQuery(el).raty('score')) || 0);
     const rate = current === 7 ? 6 : 7;
     const response = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/rate/round/'));
@@ -216,10 +220,42 @@ test.describe('a round of one criterion', () => {
 
     // stored: the vote's rate in the gallery after a reload, the criterion's in the large view
     await page.reload();
-    await expect(page.locator(`li.gallerybox[id="${pageId}"] .wlx-rate-text`)).toHaveText(String(rate));
+    await expect(page.locator(`.wlx-tile[data-page-id="${pageId}"] .wlx-rate-text`)).toHaveText(String(rate));
     await page.goto(`/large/round/${roundId}/user/${juror.id}/pageid/${pageId}`);
     await expect(page.locator('.wlx-criterion-name')).toHaveText('Scientific value');
     await expect(page.locator('#rate-number1')).toHaveText(String(rate));
+    await context.close(); // also closed by the fixture
+  });
+
+  // A catalogue name may be 255 characters long (CriterionJdbc): on a phone it is cut with an
+  // ellipsis, whole in its title, and stays within the bar, clear of the account menus. The
+  // fixture's name is short, so the page gets a long one in place of it.
+  test('a long criterion name is cut on a phone, whole in its title, clear of the account menus', { tag: '@J-23' }, async ({ contextAs, fixture }) => {
+    test.skip(!fixture.oneCriterion, 'no round of one criterion in the guides\' screenshot mode');
+    const { roundId, juror } = fixture.oneCriterion;
+    const context = await contextAs(null, { viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await signIn(page, juror);
+    await page.goto(`/byrate/round/${roundId}/user/${juror.id}/page/1`);
+    const named = page.locator('nav .wlx-round-criterion');
+    await expect(named).toHaveAttribute('title', 'Rate: Scientific value');
+    const long = "Rate: Історична та архітектурна цінність пам'ятки";
+    await named.evaluate((el, text) => {
+      el.title = text;
+      (el.querySelector('.wlx-truncate') ?? el).textContent = text;
+    }, long);
+    await expect(named).toHaveAttribute('title', long);
+    // within the window and clear of the account menus
+    const box = await named.boundingBox();
+    const width = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(box.x + box.width, 'within the window').toBeLessThanOrEqual(width);
+    const account = await page.locator('nav .container-fluid > .navbar-nav').last().boundingBox();
+    const apart = box.x + box.width <= account.x || box.y + box.height <= account.y || account.y + account.height <= box.y;
+    expect(apart, `the name ${JSON.stringify(box)} clear of the account menus ${JSON.stringify(account)}`).toBe(true);
+    // cut with an ellipsis
+    const text = named.locator('.wlx-truncate');
+    const cut = await text.evaluate((el) => ({ overflow: el.scrollWidth > el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }));
+    expect(cut).toEqual({ overflow: true, ellipsis: 'ellipsis' });
     await context.close(); // also closed by the fixture
   });
 });

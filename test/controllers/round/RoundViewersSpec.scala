@@ -9,13 +9,13 @@ import services.distribution.RoundDistributionHandler
 import services.distribution.{RoundMembershipHandler, RoundReassign, RoundRebalanceHandler}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.TestData
-import testkit.{DbSpec, RoundPhaseFixtures, Unique}
+import testkit.{RoundPhaseFixtures, ScopedDbSpec, Unique}
 
 /** Who a session's user is to a round (`flow.Viewer`), decided in the round's own contest whatever contest the
   * session is in, and the facts `flow.RoundActions` asks for beside the round's phase. Neither adds a permission:
   * each is read from the function the pages use today.
   */
-class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
+class RoundViewersSpec extends ScopedDbSpec with RoundPhaseFixtures {
 
   private def viewer(c: PhaseContest, user: User, round: Round) = RoundViewers.of(sessionOf(user, c.id), round)
   private def facts(c: PhaseContest, user: User, round: Round) = RoundActionFacts.read(sessionOf(user, c.id), round)

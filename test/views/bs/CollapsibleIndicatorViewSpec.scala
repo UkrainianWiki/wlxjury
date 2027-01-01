@@ -9,8 +9,8 @@ import org.specs2.mutable.Specification
 import play.api.i18n.Messages
 import play.api.test.Helpers
 import play.twirl.api.Html
+import security.SourceScan
 
-import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters._
 
 /** Every collapsible shows that it is one (the maintainer's report of 2026-11-26: a closed "Media
@@ -117,9 +117,7 @@ class CollapsibleIndicatorViewSpec extends Specification {
     }
 
     "carry the disclosure class and the chevron" in {
-      val templates =
-        Files.walk(Paths.get("app/views")).iterator.asScala.filter(_.toString.endsWith(".scala.html")).toSeq
-      val found = templates.map { p: Path => p -> summaries(new String(Files.readAllBytes(p), "UTF-8")) }
+      val found = SourceScan.read("app/views", ".scala.html").map(s => s.path -> summaries(s.text))
       (found.map(_._2._1).sum must be_>=(4)) and
         (found.filter { case (_, (count, els)) => count != els.size }.map(_._1) must beEmpty) and
         (found.flatMap { case (p, (_, els)) => els.filterNot(indicated).map(e => p -> e.outerHtml) } must beEmpty)

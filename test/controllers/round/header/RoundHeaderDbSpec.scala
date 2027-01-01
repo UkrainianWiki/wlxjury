@@ -7,13 +7,13 @@ import flow.{Availability, MenuTab, Phase, RoundActions, Viewer}
 import scalikejdbc._
 import services.distribution.RoundMembershipHandler
 import services.jobs.JobStatus
-import testkit.{DbSpec, RoundPhaseFixtures, Statements}
+import testkit.{RoundPhaseFixtures, ScopedDbSpec, Statements}
 
 /** The header of a round's pages on the database, without the Play app: its buttons against `flow.RoundActions` with
   * the full facts, its tabs' addresses, the statements `RoundHeader.load` runs and the round form's header
   * (`RoundController.formHeader`). The examples that render the header or send a request stay in [[RoundHeaderSpec]].
   */
-class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
+class RoundHeaderDbSpec extends ScopedDbSpec with RoundPhaseFixtures {
 
   "the header" should {
 
@@ -192,7 +192,7 @@ private[header] object RoundHeaderFixture extends TestDb with RoundPhaseFixtures
 
   def stored(r: Round): Round = roundDao.findById(r.getId).get
 
-  /** The user as a round page's `Secured` builder passes them: the session's in `contestId`, with the derived role of
+  /** The user as a round page's `SecuredController` builder passes them: the session's in `contestId`, with the derived role of
     * a series grant (each tab's page opts in to it, `derived = true`).
     */
   def builderUser(u: User, contestId: Long): User = Secured.withDerivedRoles(sessionOf(u, contestId))

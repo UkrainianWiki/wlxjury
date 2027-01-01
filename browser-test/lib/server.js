@@ -53,11 +53,21 @@ export function fixtureFor(browserName) {
       admin: { ...s.organizer, id: null }, // the fixture's organizer is the contest's admin
       organizer: s.organizerRole,
       root: s.root,
+      // the round setup contest's admin (roundSetup below); null in the guides' screenshot mode
+      roundSetupAdmin: s.roundSetup ? s.roundSetup.admin : null,
     },
     // signs in and out, and switches the theme, in its own session
     freshJuror: s.jurors[3 + i],
     // a juror whose votes the other jurors must not see
     otherJuror: s.jurors[6],
+    // this engine's root accounts for the trials (controllers.FeatureFlag, root only), each choosing Continuous and
+    // switching a trial on in a session of its own: tile-loading.spec.js's, files-loading.spec.js's and
+    // tile-window.spec.js's; null from a server that lists none (window: null from one that lists only six)
+    trialRoots: s.trialRoots ? { tiles: s.trialRoots[i], files: s.trialRoots[3 + i], window: s.trialRoots[6 + i] || null }
+      : null,
+    // a juror of both rounds whom only screen-profile.spec.js signs in as (its stored screen profile no other spec's
+    // page can change); null from a server that lists none
+    screenJuror: (s.screenJurors || [])[i] || null,
     // a binary round's file none of the listed jurors has, and its juror (id): where a test may
     // write a comment without giving the jurors above one (UiShotsServer)
     commentFile: s.commentFile,
@@ -68,6 +78,19 @@ export function fixtureFor(browserName) {
     // writes its own comments for the comments report's Back checks; null in the guides'
     // screenshot mode
     anchorRound: s.anchorRound || null,
+    // a contest of its own whose files are deleted on Commons (a photo, a narrow portrait, a video) and one a conflict
+    // of interest, by a board member (gallery-tiles.spec.js); null in the guides' screenshot mode
+    marksContest: s.marksContest || null,
+    // a stopped yes/no round in a contest of its own whose files are conflicts of interest, by a juror and an
+    // organizer of it, the organizer's disqualified (pages.spec.js's tour of its Disqualified tab); null in the guides'
+    // screenshot mode (the server writes 0)
+    conflictsRoundId: s.conflictsRoundId || null,
+    // a contest of its own with more files than the Continuous cap, a running round with all of them on Matching files'
+    // In tab, and this engine's admin of it, who chooses Continuous in a session of their own (files-loading.spec.js);
+    // null in the guides' screenshot mode
+    filesBatches: s.filesBatches
+      ? { contestId: s.filesBatches.contestId, roundId: s.filesBatches.roundId, admin: s.filesBatches.admins[i] }
+      : null,
     // an account in no contest, this engine's, for the users page's search (users.spec.js)
     searchTarget: (s.searchTargets || [])[i],
     // this engine's pair for the Edit user form's "wiki account taken" panel (users.spec.js): a
@@ -119,16 +142,32 @@ export function fixtureFor(browserName) {
     // this engine's juror whose only round is stopped, in a contest of its own (sign-in.spec.js);
     // none in the guides' screenshot mode
     closedRoundJuror: (s.closedRoundJurors || [])[i] || null,
+    // this engine's contest whose passwords passwords.spec.js switches off and on again, its people's sign-ins and the
+    // path of an unused invitation into it; the provider it needs is offered on providerUrl's host only. None in the
+    // guides' screenshot mode
+    passwordContest: (s.passwordContests || [])[i] || null,
+    providerUrl: s.baseUrl.replace('//localhost:', '//127.0.0.1:'),
     // a running round of one juror per file whose one juror has unrated files, in a contest of its
     // own (organizer.spec.js: no "Reassign files…"); null in the guides' screenshot mode
     aloneRound: s.aloneRound || null,
     // a running round of one juror in a contest of its own, whose fifty other jurors can be added (organizer.spec.js:
     // "Juror to add"); null in the guides' screenshot mode
     addJurorRoundId: s.addJurorRoundId || null,
+    // the contest where the specs that set rounds up do so (review, round-form-back, round-menu, source-apply, rating,
+    // criteria-form and cut-picker), so that no round job of theirs reloads the fixture contest's pages (testing
+    // practices §10.4): its id, its rated round of every file (scored by its two jurors), those two jurors' ids (whom
+    // no spec signs in as: the specs give their rounds to them), its organizer's sign-in and this engine's rater, a
+    // juror who signs in to vote in a round of their own (rating.spec.js); its admin is the role roundSetupAdmin. Null
+    // in the guides' screenshot mode
+    roundSetup: s.roundSetup
+      ? { contestId: s.roundSetup.contestId, ratedRoundId: s.roundSetup.ratedRoundId, jurors: s.roundSetup.jurors,
+        organizer: s.roundSetup.organizer, rater: s.roundSetup.raters[i] }
+      : null,
   };
 }
 
-export const ROLES = ['juror', 'organizer', 'admin', 'root'];
+// roundSetupAdmin: the admin of the round setup contest (fixtureFor's roundSetup), whom the specs that set rounds up take
+export const ROLES = ['juror', 'organizer', 'admin', 'root', 'roundSetupAdmin'];
 
 export function authFile(browserName, role) {
   return path.join(OUT, 'auth', `${browserName}-${role}.json`);

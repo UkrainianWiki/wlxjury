@@ -24,6 +24,8 @@ import java.util.Comparator
 import scala.annotation.tailrec
 import scala.concurrent.ExecutionContext
 
+// its own Play app on a database of its own, no ScopedAppDbSpec: no check of the shared pool's held connections applies
+@SuppressWarnings(Array("warts.NoHelpersRequest"))
 class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFetcher with SerialGroup {
   override protected def serialReason: String =
     "starts a container or a database of its own, swaps the JVM's default pool, builds and stops a Play app of its own and runs its work on threads of its own"

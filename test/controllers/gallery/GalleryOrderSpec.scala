@@ -2,7 +2,6 @@ package controllers
 package gallery
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
@@ -11,6 +10,7 @@ import play.api.test.FakeRequest
 import testkit.Unique
 import testkit.{AppDbSpec, NavMenus}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import scala.concurrent.Future
 
@@ -51,7 +51,8 @@ class GalleryOrderSpec extends AppDbSpec with SerialGroup {
   }
 
   private def tiles(page: String): List[Long] =
-    """(?:data-pageId|class="gallerybox" id)="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+    """class="wlx-tile [^"]*" data-page-id="(\d+)"""".r.findAllMatchIn(page).map(
+      _.group(1).toLong).toList
 
   /** A Votes menu item's link and count, by its name (the icons before it aside). */
   private def votesItem(page: String, name: String): Option[(String, Int)] =

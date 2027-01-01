@@ -1,0 +1,80 @@
+@import ua.org.wikimedia.wlx.jury.Region
+@import db.scalikejdbc.Round
+@import ua.org.wikimedia.wlx.jury.ImageWithRating
+@(user: db.scalikejdbc.User,
+        list: RoundList,
+        files: Seq[ImageWithRating],
+        pager: Pager,
+        rounds: Seq[Round],
+        regionMenu: Option[RegionMenu],
+        rates: RateDistribution,
+        ranks: Seq[String] = Nil,
+        criteria: ua.org.wikimedia.wlx.jury.CriteriaResults = ua.org.wikimedia.wlx.jury.CriteriaResults.empty,
+        commented: Option[Int] = None,
+        commentCounts: Map[Long, Int] = Map.empty,
+        cut: Option[(Int, String)] = None,
+        cutNumber: Option[Int] = None,
+        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None,
+        screenProfile: Option[views.ScreenProfileReport] = None,
+        more: Option[views.TileMore] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+
+    @* the juror rates their own files here with stars as on the gallery's tiles (TileStars), all the jurors' tally on
+       a binary round's list of them: the shared tile's options *@
+    @options = @{ views.TileOptions.byRate(user, list) }
+    @starsRound = @{ options.stars }
+    @* Pages or Continuous (snippets/tileLoadingMenu, the own-gallery plan §3.6) in the pager's group, before the pager;
+       not on a list with no files, where there is nothing to load *@
+    @loading = @{ if (files.isEmpty) play.twirl.api.HtmlFormat.empty else snippets.tileLoadingMenu(user) }
+
+    @main("byrate", user, list.asUserId, Some(list.round), rounds, true, Some(list), play.twirl.api.HtmlFormat.fill(List(loading, pagerNav(pager, page => list.pageUrl(page) + cutNumber.fold("")(n => "&" + services.CutPicker.CutParam + "=" + n)))), rates,
+        filters = views.html.regionMenu(regionMenu), head = play.twirl.api.HtmlFormat.fill(List(snippets.tileVoteScripts(starsRound.nonEmpty), snippets.tileScripts(more.exists(_.windowing)))),
+        commented = commented, stickyBar = true,
+        directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {
+
+        @defining(list.round) { round =>
+
+            @* the page's title, for screen readers: the navbar shows where it is *@
+            <h1 class="visually-hidden">@Messages("byrate")</h1>
+            @large.voteMoved(list)
+            @* the jurors' notice that the round's rating changed (GalleryController: a juror with no cast vote) *@
+            @snippets.ratingChanged(ratingChange, list.round)
+            @* the round's deadline and directions for jurors, its coordinator note for the organisers (V119):
+               behind the navbar's Directions button; here only for a browser without scripts *@
+            @snippets.roundDirectionsNoScript(list.round, showNote = user.canViewOrgInfo(list.round))
+
+            @* the vote chip the juror's stars draw a vote's new time from (tile-votes.js
+               listVoteTimeAfter), as the gallery's tiles do *@
+            @if(starsRound.nonEmpty && list.showsVoteTimes) {
+            @snippets.chipTemplates()
+            }
+
+            @* a changed rate keeps the file's place and rank until a reload orders the list again:
+               said once above it, and on the file (tile-votes.js); in an order by vote time
+               (data-vote-times) a vote's time follows it at once, in the vote chip in the rank's
+               line *@
+            @if(starsRound.nonEmpty) {
+            <p class="wlx-byrate-hint small text-body-secondary mb-2" role="status" hidden>
+                <i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("byrate.changed.hint")</p>
+            }
+
+            @* not a Bootstrap .row: its child, as wide as the row, with its margin went 2 px past the
+               window and scrolled the page sideways (#165) *@
+            @* in continuous loading: the skip link past the tiles, and after them the next files (tile-loader.js) *@
+            @for(m <- more) {@snippets.tileSkip(m)}
+            @if(starsRound.isEmpty) {
+            <div class="wlx-byrate-list">
+            }
+            @for(r <- starsRound) {
+            @* a round of one criterion's stars rate it (data-stars-criterion, tile-votes.js) *@
+            <div class="wlx-byrate-list" @voteTexts(list.round.rates.id) data-stars-number="@{r.rates.id / r.starUnits}"
+                data-stars-half="@{r.starUnits == 2}" data-stars-worst="@{r.takesWorstMark && !r.hasCriteria}"@if(r.singleCriterion) { data-stars-criterion="@r.criterionIds.head"} data-changed-title="@Messages("byrate.changed.title")"@if(list.showsVoteTimes) { data-vote-times="true"}>
+            }
+
+                @snippets.galleryTiles(files, list, options, ranks, criteria, commentCounts, cut)
+                @for(m <- more) {@snippets.tileMore(m)}
+            </div>
+        @* last on the page: the scripts that read the first [data-csrf-token] (tile-votes.js, vote-errors.js) take the
+           votes' element, with its texts *@
+        @snippets.screenProfile(screenProfile)
+        }
+    }

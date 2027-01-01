@@ -173,23 +173,50 @@ and **Last page**.
 
 To jump to a page, click its number in the middle, or type the number in the box and press **Go**.
 
+<a id="j-tile-loading"></a>
+### Pages or continuous loading
+
+Before the pager is the **Loading files** menu. Its icon shows your choice: a stack of pages for **Pages**, the
+default, or an infinity sign for **Continuous**.
+
+- **Pages** shows one page of files at a time, and the pager moves between them.
+- **Continuous** loads the next files as you scroll down, so you don't need the pager's buttons.
+
+The tool remembers your choice for your account, also on other computers after you sign in. The same menu is on
+every gallery: a yes/no round's gallery, the by-rate lists, the contest's files and a round's Matching files.
+
+With **Continuous**, a round's gallery, its list by rate, the contest's files and a round's Matching files show
+about a screen of files at a time. Near the end
+of the files, the next ones appear below them by themselves; the **Next files** button under the files does the same
+at once. A line under the files says how many were added, or that there are no more files. After a few hundred files
+the button says **Continue with the next files** and opens them as a new page, which keeps your browser quick.
+The pager follows: it counts the files shown. On a page after the first, **Earlier files** above the files opens the
+page before. With the keyboard, **Skip the files** (the first link in the list) moves past them.
+
+If you open a file and come back, the list opens at that file, marked **Last viewed**. A reload, or Back from any
+other page, opens the list where you were, with either choice. With **Continuous**, the address in your browser
+follows the files you scroll past, so a bookmark opens the list at the file then at the top. With **Pages**, the
+address changes only when you open a file. A vote that moves a file to a later place does not show it twice.
+
 <a id="j-vote-gallery"></a>
 ## Voting in a yes/no round's gallery
 
-Point at a file's tile and its buttons appear: the magnifier above opens the file's large view
-(as a click on the tile does), and below it ✓ selects the file and ✗ rejects it. They are the
-large view's buttons, the same size and look. When you point at a button, it fills with its
-colour; the button of the file's vote is pressed (filled, with a ring of the page's colour inside
-its border), as in the large view. On a touch screen, the first tap on a tile shows its buttons
-but doesn't vote; then tap a button.
+Point at a file's tile and its buttons appear side by side in the upper part of the image: ✓
+selects the file and ✗ rejects it. They are the large view's buttons, the same size and look. When
+you point at a button, it fills with its colour; the button of the file's vote is pressed (filled,
+with a ring of the page's colour inside its border), as in the large view. On a device with a touch screen,
+also a laptop or tablet with a mouse or trackpad beside it, the buttons are always shown: tap one to
+vote. A tap on the image never votes, even where a hidden button sits. While a vote
+is being saved, its tile's buttons are dimmed and take no further clicks.
 
-<img src="images/juror-gallery-yes-no.png" alt="Two tiles of a yes/no round's gallery, both with a rejected file's ✗; the pointer is on the first, which shows the magnifier and the select and reject buttons, reject pressed" width="663">
+<img src="images/juror-gallery-yes-no.png" alt="Two tiles of a yes/no round's gallery, both with a rejected file's ✗; the pointer is on the first, which shows the select and reject buttons, reject pressed" width="648">
 
 A selected file gets a green ✓ in its tile's lower-left corner, a rejected one a red ✗, with the
 file's comments (💬 3) right after it.
 
 To undo a vote, press the same button again: the file is unrated again. The buttons also work from
-the keyboard: move to one and press Enter or Space. A vote shows once it is stored, and further
+the keyboard: press Tab after a file's image to reach its ✓, then Tab again for its ✗, and press
+Enter or Space. The buttons show while one of them has the focus. A vote shows once it is stored, and further
 clicks on that file are ignored until then. If a vote can't be stored, the file keeps its
 earlier vote and a message says why, for example that the round's rating has changed since the page
 was opened (see [When a round's rating changes](juror-rounds.md#j-rating-changed)).

@@ -2,9 +2,9 @@ package services
 package round
 
 import db.scalikejdbc.Round
-import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import services.RoundLineage.{Context, Kind, Track}
+import ua.org.wikimedia.wlx.jury.ContestJury
 import views.TrackChip
 
 /** The track rule v4 and the manual label (round lineage plan §2.3, decisions 3 and 4; slice A,

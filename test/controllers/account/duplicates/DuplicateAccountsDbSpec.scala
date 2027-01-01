@@ -6,7 +6,7 @@ import db.scalikejdbc.{AccountJoinRequestJdbc, Round, User, UserIdentity, UserId
 import scalikejdbc._
 import services.DuplicateAccounts
 import testkit.Fixtures.{adminContest, verifiedRoot}
-import testkit.{AccountTestSupport, DbSpec}
+import testkit.{AccountTestSupport, ScopedDbSpec}
 import testkit.{TestData, Unique}
 
 /** The duplicates report and "Keep separate" on the database alone, without the Play app ([[DuplicateAccounts]]): a
@@ -14,7 +14,7 @@ import testkit.{TestData, Unique}
   * (root's only), the accounts' rows locked in ascending id, a deleted account dropped, and the reads on production's
   * size. The page, the POST and who may open them stay in [[DuplicateAccountsSpec]].
   */
-class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
+class DuplicateAccountsDbSpec extends ScopedDbSpec with AccountTestSupport {
 
   "the duplicates report [A-24]" should {
 

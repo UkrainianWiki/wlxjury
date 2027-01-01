@@ -2,7 +2,6 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import org.scalawiki.wlx.dto.Monument
 import play.api.Application
@@ -12,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
 import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import scala.concurrent.Future
 
@@ -81,7 +81,7 @@ class RoundMonumentFilterSpec extends ScopedAppDbSpec {
 
   /** The files a gallery shows, by number. */
   private def tiles(page: String)(implicit f: Fixture): List[Long] =
-    """data-pageId="(\d+)"""".r.findAllMatchIn(page).map(m => f.n(m.group(1).toLong)).toList.distinct
+    """data-page-id="(\d+)"""".r.findAllMatchIn(page).map(m => f.n(m.group(1).toLong)).toList.distinct
 
   private def href(page: String, id: String): Option[String] =
     s"""id="$id"[^>]*href="([^"]*)"""".r.findFirstMatchIn(page).map(_.group(1).replace("&amp;", "&"))
@@ -100,7 +100,8 @@ class RoundMonumentFilterSpec extends ScopedAppDbSpec {
         doc.select(".wlx-nav-filters #monument-filter .wlx-chip-text").text === s"Monument: ${f.m}"
         doc.select(".wlx-nav-groups > ul").eachAttr("class").toArray.toSeq.map(
           _.toString.split(" ").find(_.startsWith("wlx-nav-")).get) ===
-          Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-help") // the jurors' Help last (HelpLinks)
+          // the pager's group (one page: the Loading files menu), the jurors' Help last (HelpLinks)
+          Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-pager", "wlx-nav-help")
         doc.select(".wlx-nav-order").hasClass("border-start") must beTrue
         doc.select("#monument-page-link").attr("aria-label") === "The monument's page"
         doc.select("#monument-filter-remove").attr("aria-label") === "Show the files of all monuments"

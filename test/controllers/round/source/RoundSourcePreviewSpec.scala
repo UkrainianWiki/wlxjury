@@ -3,8 +3,6 @@ package round.source
 
 import db.scalikejdbc._
 import org.apache.pekko.util.Timeout
-import org.intracer.wmua.Image
-import org.intracer.wmua.{BinaryOrder, UploadWindow}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -25,7 +23,9 @@ import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, UploadWindow}
 import views.UploadDates
 
 import java.time.{Instant, LocalDate, Year, ZoneId}
@@ -44,7 +44,7 @@ import scala.jdk.CollectionConverters._
   * change). The examples that only read the common fixture (most refusals, the form's fields) are
   * [[RoundSourcePreviewReadSpec]]'s.
   */
-class RoundSourcePreviewSpec extends AppDbSpec {
+class RoundSourcePreviewSpec extends ScopedAppDbSpec {
 
   import RoundSourcePreviews._
 

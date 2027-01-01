@@ -3,16 +3,16 @@ package gallery.votes
 
 import db.scalikejdbc.RoundCounts.Counts
 import db.scalikejdbc._
-import org.intracer.wmua._
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury._
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.Future
@@ -24,10 +24,7 @@ import scala.concurrent.Future
   * stars, half stars in stored units, a vote changed or repeated) is
   * [[db.scalikejdbc.round.files.RoundCountsSpec]]'s, on the votes' writes themselves.
   */
-class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
-  override protected def serialReason: String =
-    "runs its work on threads of its own"
-
+class RoundCountsVoteSpec extends ScopedAppDbSpec {
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 
   private case class Fixture(contest: ContestJury, round: Round, jurors: Seq[User], pages: Seq[Long]) {
@@ -39,8 +36,6 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
     def ps(ns: Int*): Seq[Long] = ns.map(p)
   }
 
-  private var lastUser = 0
-
   /** A round of `rates` with two jurors and three files, each juror assigned every file. */
   private def fixture(rates: Rates, halfStar: Boolean = false, criteria: Seq[Long] = Nil,
       worstMark: Boolean = false): Fixture = {
@@ -49,15 +44,14 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
       TestData.insertRound(Round(None, 1, Some("Round"), contestId = contest.getId, rates = rates, active = true,
         halfStar = halfStar, criterionIds = criteria, worstMark = worstMark))
     val jurors = (1 to 2).map { _ =>
-      lastUser += 1
-      TestData.createAccount(
-        User(s"Juror $lastUser", Unique.email(s"juror$lastUser"), None, Set("jury"), contestId = contest.id))
+      val n = Unique.next()
+      TestData.createAccount(User(s"Juror $n", Unique.email(s"juror$n"), None, Set("jury"), contestId = contest.id))
     }
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val images = Unique.pageIds(3).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     TestData.insertImages(images)
     TestData.insertVotes(for (j <- jurors; image <- images) yield Vote(image, j, round, rate = 0))
-    recompute.untilClean()
+    recompute.untilClean(round.getId)
     Fixture(contest, round, jurors, images.map(_.pageId))
   }
 
@@ -91,7 +85,7 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
 
   /** After a recompute: the round clean, no violation (invariant 5 included). */
   private def recounted(f: Fixture) = {
-    recompute.untilClean()
+    recompute.untilClean(f.round.getId)
     (RoundCounts.isClean(f.round.getId) must beTrue) and (RoundImageInvariants.violations(f.round.getId) must beEmpty)
   }
 
@@ -119,7 +113,7 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
         val f = fixture(Round.ratesById(10), criteria = Seq(1L, 2L))
         val Seq(j1, j2) = f.jurors
         status(large(app, f, j1, f.p(1), 6, criterion = Some(1L)))
-        val partly = (entries(f.round.getId), { recompute.untilClean(); counts(f).head })
+        val partly = (entries(f.round.getId), { recompute.untilClean(f.round.getId); counts(f).head })
         Seq(large(app, f, j1, f.p(1), 8, criterion = Some(2L)), large(app, f, j2, f.p(1), 3, criterion = Some(1L)),
           large(app, f, j2, f.p(1), 4, criterion = Some(2L))).map(status(_))
         (partly === ((Nil, Counts(2, 0, 0, 0, 0)))) and recounted(f) and (counts(f).head === Counts(2, 2, 2, 0, 21))
@@ -196,7 +190,7 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
         val ready = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         val pool = Executors.newSingleThreadExecutor()
-        // an import's step, say: the round for update for longer than Round.VoteGateWaitSeconds
+        // an import's step, say: the round for update for longer than the gate waits (Round.VoteGateWait)
         val holder = pool.submit(new Runnable {
           def run(): Unit = DB.localTx { implicit s =>
             RoundWrites.lock(Seq(r)); ready.countDown(); go.await(60, TimeUnit.SECONDS); ()
@@ -215,7 +209,7 @@ class RoundCountsVoteSpec extends AppDbSpec with SerialGroup {
           go.countDown()
           holder.get(30, TimeUnit.SECONDS)
           (tileStatus === CONFLICT) and (tileBody must contain("round_paused")) and
-            (tileMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 3000L)) and
+            (tileMs must beLessThan(Round.VoteGateWait.seconds * 1000L + 3000L)) and
             // the same file's large view (page 2), saying the vote wasn't saved
             (viewStatus === SEE_OTHER) and (viewTo.exists(_.contains(s"/pageid/${f.p(2)}")) must beTrue) and
             (viewTo.exists(_.startsWith("/large/")) must beTrue) and (viewFlash === Some("1")) and

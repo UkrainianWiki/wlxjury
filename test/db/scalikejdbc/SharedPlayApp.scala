@@ -47,7 +47,8 @@ object SharedPlayApp {
 
   /** What `app`'s singletons keep of Wikimedia's answers, forgotten: the category files of the cut picker
     * and "Count new files", and the file checks' answers. An [[OwnDbApp]]'s and `security.ProductionFilters`'
-    * own apps' before each example, whose examples share them one at a time.
+    * own apps' before each example, whose examples share them, one at a time or at once (then each example's start
+    * forgets the answers of those beside it too).
     */
   def forgetAnswers(app: Application): Unit = {
     app.injector.instanceOf[RoundDistributionHandler].forgetCategoryIds()

@@ -7,8 +7,8 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestData.memberOf
 import testkit.Unique
@@ -18,7 +18,7 @@ import scala.concurrent.Future
 /** The admin pages whose `contestId` is optional (rounds, users, import, greeting): without
   * it, the session's current contest, checked as if the page named it.
   */
-class AdminPagesCurrentContestSpec extends AppDbSpec {
+class AdminPagesCurrentContestSpec extends ScopedAppDbSpec {
 
   private val pages = Seq("/admin/rounds", "/admin/users", "/admin/importusers", "/admin/greeting")
 

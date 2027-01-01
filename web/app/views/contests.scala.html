@@ -1,0 +1,220 @@
+@import db.scalikejdbc.User
+@(
+        user: db.scalikejdbc.User,
+        filtered: Seq[ua.org.wikimedia.wlx.jury.ContestJury],
+        editContestForm: Form[ua.org.wikimedia.wlx.jury.ContestJury],
+        importForm: Form[String],
+        bar: Option[controllers.ContestsFilterBar] = None,
+        info: controllers.ContestsSeriesInfo = controllers.ContestsSeriesInfo.Empty
+)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@import helper._
+@import controllers.ContestsFilter
+
+@* The Type, Country and Year menus and the Order menu of the list (`bar`, ContestsFilter: the
+   maintainer's request of 2026-11-19), in the navbar as the Rounds page's (navbar.scala.html
+   roundsFilterMenus): each choice the page with it, the other menus' choices kept; each toggle
+   with its menu's name shown ("Type: All", "Year: 2026"); Type, Country and Year items with their
+   counts (the contests each keeps within the other menus' choices): contestFilterMenus.scala.html,
+   shared with root's all-users page *@
+@filterMenus(b: controllers.ContestsFilterBar) = {
+    @contestFilterMenus(b, b, "contests")
+    @* the Series and Status menus (contest series plan §5.3): every contest, those in no series or
+       one series' (live series by name, then retired ones); live contests by default, the retired
+       ones or all by choice; each item with its count within the other of the two *@
+    @(new UiSelectionDto[ContestsFilter.SeriesChoice](
+        (s: ContestsFilter.SeriesChoice) => Call("GET", b.url(b.filter.withSeries(s))),
+        b.filter.series,
+        Seq(ContestsFilter.SeriesChoice.NoSeries -> SelectionItem("contests.series.none", count = Some(b.countSeries(ContestsFilter.SeriesChoice.NoSeries)))) ++
+        (b.series.filter(_.live).sortBy(_.name.toLowerCase) ++ b.series.filter(_.retired).sortBy(_.name.toLowerCase)).map(s =>
+            ContestsFilter.SeriesChoice.In(s.id) -> SelectionItem(s.name, localized = false, count = Some(b.countSeries(ContestsFilter.SeriesChoice.In(s.id))))),
+        Some(ContestsFilter.SeriesChoice.All -> SelectionItem("contests.series.all", count = Some(b.countSeries(ContestsFilter.SeriesChoice.All)))),
+        hideEmpty = true
+    ).toDropDown(id = Some("contests-series-menu"), label = Some(Messages("series")), labelShown = true, menuClass = "region-menu-list"))
+    @* next to it, root's way to the series pages (/admin/series; the maintainer's decision of
+       2026-11-20: not in root's Pages menu or page links) *@
+    @if(user.hasRole(User.ROOT_ROLE)) {
+        <li class="nav-item" id="contests-manage-series"><a class="nav-link" href="@routes.SeriesController.list()"><i class="bi bi-diagram-3" aria-hidden="true"></i> @Messages("contests.series.manage")</a></li>
+    }
+    @(new UiSelectionDto[ContestsFilter.Status](
+        (s: ContestsFilter.Status) => Call("GET", b.url(b.filter.withStatus(s))),
+        b.filter.status,
+        ContestsFilter.Status.values.map(s => s -> SelectionItem(s.messageKey, count = Some(b.countStatus(s))))
+    ).toDropDown(id = Some("contests-status-menu"), label = Some(Messages("series.status")), labelShown = true))
+}
+@orderMenu(b: controllers.ContestsFilterBar) = {
+    @(new UiSelectionDto[ContestsFilter.Order](
+        (o: ContestsFilter.Order) => Call("GET", b.url(b.filter.withOrder(o))),
+        b.filter.order,
+        ContestsFilter.Order.values.map(o => o -> SelectionItem(o.messageKey))
+    ).toDropDown(id = Some("contests-order-menu"), label = Some(Messages("rounds.order")), labelShown = true))
+}
+
+@* the category fields' Commons suggestions (category-suggest.js) are Tom Select controls *@
+@mainAdmin("contests", user, user.getId, head = snippets.tomSelectScripts(),
+        filters = bar.fold(play.twirl.api.HtmlFormat.empty)(filterMenus), orders = bar.fold(play.twirl.api.HtmlFormat.empty)(orderMenu), stickyBar = true) {
+    @* the page's title, shown; then its two sections: the import, the list *@
+    <h1 class="h3">@Messages("contests")@snippets.helpLink("contest-settings")</h1>
+    @for(id <- flash.get("contest-duplicate")) {
+        <div class="alert alert-warning" role="status" id="contest-duplicate">@Messages("contests.duplicate.warning", id)</div>
+    }
+    <div class="row" xmlns="http://www.w3.org/1999/html">
+
+        <h2 class="h4">@Messages("import.from.list.page.images.category")</h2>
+        <div class="bs-callout bs-callout-info">
+            <h3 class="h6">@Messages("examples.of.inputs")</h3>
+            <p>
+        <ul>
+            <li>Category:Images from Wiki Loves Earth 2016
+        <li>Commons:Wiki Loves Monuments 2016/Participating countries
+            <li>Commons:Wiki Loves Earth 2016
+        </ul>
+        </div>
+        @bs.form(routes.ContestController.importContests(), Symbol("id") -> "import-contests") {
+            @csrfField()
+            @* a category or a list page: Commons' categories suggested once it starts with Category: *@
+            @bs.text(importForm("source"), Symbol("placeholder") -> Messages("import.source.placeholder"), Symbol("_label") -> Messages("import.source"), Symbol("_help") -> "",
+                Symbol("data-category-suggest") -> "mixed")
+
+            <button type="submit" class="btn btn-primary">@Messages("import")</button>
+        }
+    </div>
+    <div class="row" >
+        <h2 class="h4 mt-4">@Messages("contests.list")</h2>
+
+        @for(b <- bar if b.contests.nonEmpty && b.shown.isEmpty) {
+            <p class="text-muted" id="contests-filter-none">@Messages("contests.filter.none")
+                <a href="@b.url(ContestsFilter.Default.withYear(ContestsFilter.Year.All).withOrder(b.filter.order))" id="contests-filter-reset">@Messages("contests.filter.reset")</a></p>
+        }
+
+        @* scrolls inside its box on a narrow screen; the add row's field widths: main.css
+           (.wlx-contests-table). position-relative: the box contains the absolutely placed
+           elements inside it (visually hidden labels, Tom Select's hidden input), which would
+           otherwise widen the page; the suggestions hang from the body, outside it *@
+        <div class="table-responsive position-relative">
+        <table class="table table-striped table-sm wlx-contests-table">
+
+            <thead>
+                <tr>
+                    <th>@Messages("name")</th>
+                    <th>@Messages("country")</th>
+                    <th>@Messages("year")</th>
+                    <th>@Messages("series")</th>
+                    <th>@Messages("contests.created")</th>
+                    <th>@Messages("files.source")</th>
+                    <th>@Messages("users")</th>
+                    <th>@Messages("current.round")</th>
+                    <th>@Messages("id.template")</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                @if(user.hasRole(User.ROOT_ROLE)) {
+                    @form(routes.ContestController.saveContest(), Symbol("class") -> "form-vertical", Symbol("id") -> "add-contest") {
+                        @csrfField()
+                        @* the list's type, country and order, kept after Add (ContestsFilter.fromForm, afterAdd) *@
+                        @for(b <- bar.toSeq; (name, value) <- b.filter.copy(year = ContestsFilter.Year.Latest).params) {<input type="hidden" name="@(ContestsFilter.FormPrefix + name)" value="@value">}
+                        <tr>
+                            @if(editContestForm.hasGlobalErrors) {
+                                <p class="error">
+                                    <span class="badge text-bg-danger">@Messages(editContestForm.errors.head.message)</span>
+                                </p>
+                            }
+
+                            <td>
+                                <input type="hidden" name="id" id="id" value="0" />
+                                @bs.text(editContestForm("name"), Symbol("placeholder") -> Messages("name"), Symbol("_hiddenLabel") -> Messages("name"), Symbol("_help") -> "")
+                            </td>
+                            <td>
+                            @bs.text(editContestForm("country"), Symbol("placeholder") -> Messages("country"), Symbol("_hiddenLabel") -> Messages("country"), Symbol("_help") -> "")
+                            </td>
+                            <td>
+                            @bs.text(editContestForm("year"), Symbol("placeholder") -> Messages("year"), Symbol("_hiddenLabel") -> Messages("year"), Symbol("_help") -> "",
+                                Symbol("class") -> "wlx-year-input")
+                            </td>
+                            <td></td>
+                            <td></td>
+                            <td>
+                            @* its suggestions hang from the body: the .table-responsive box would clip them *@
+                            @bs.text(editContestForm("images"), Symbol("placeholder") -> Messages("files.source.placeholder"), Symbol("_hiddenLabel") -> Messages("files.source"), Symbol("_help") -> "",
+                                Symbol("class") -> "wlx-source-input",
+                                Symbol("data-category-suggest") -> "mixed",
+                                Symbol("data-category-suggest-dropdown-parent") -> "body")
+                            </td>
+                            <td>
+                            </td>
+                            <td>
+                            </td>
+                            <td>
+                            @bs.text(editContestForm("monumentIdTemplate"), Symbol("placeholder") -> Messages("id.template"), Symbol("_hiddenLabel") -> Messages("id.template"), Symbol("_help") -> Messages("id.template.help"))
+                            </td>
+                            <td>
+                                @* a button outside the form in the DOM (a form can't wrap a table row): its form attribute
+                                   submits it *@
+                                <button type="submit" form="add-contest" class="btn btn-primary">@Messages("add")</button>
+                            </td>
+                        </tr>
+                    }
+                }
+
+                @for(contest <- filtered) {
+                    <tr class="contest-row" data-contest="@contest.getId">
+                        <td>@Messages(contest.name)</td>
+                        <td>@Messages(contest.country)</td>
+                        <td>@contest.year</td>
+                        @* its series (a link to its series page, where root assigns it), the previous
+                           year's contest, the reuse check's badge; who created it and when (V109) *@
+                        <td class="contest-series">
+                            <a href="@routes.SeriesController.contestPage(contest.getId)">@contest.seriesId.flatMap(info.seriesNames.get).getOrElse(Messages("contests.series.set"))</a>
+                            @for(p <- info.previous.get(contest.getId)) {<span class="d-block small text-body-secondary contest-previous">@Messages("contests.previous", p.year.toString, p.getId.toString)</span>}
+                            @if(info.reused(contest.getId)) {<span class="badge text-bg-warning contest-reused">@Messages("contests.reused")</span>}
+                            @if(contest.retired) {<span class="badge text-bg-secondary contest-retired">@Messages("contest.retired")</span>}
+                        </td>
+                        <td class="small text-nowrap contest-created">@info.created.get(contest.getId).flatMap(_._2).map(views.LinkTimes.utc)@for(by <- info.created.get(contest.getId).flatMap(_._1)) {<span class="d-block">@info.creators.getOrElse(by, s"#$by")</span>}</td>
+                        @* the source of the contest's files (a category or a list page), linking its files
+                           page, where it is imported and set; without one, the state ("Not set") and a
+                           separate link to set it (never a link without text) *@
+                        <td>
+                            @contest.images.map(_.trim).filter(_.nonEmpty) match {
+                                case Some(source) => { <a href="@routes.ImageController.images(contest.getId)">@source</a> }
+                                case None => {
+                                    <span class="d-block text-body-secondary">@Messages("files.source.none")</span>
+                                    @defining(Messages("files.source.set.of", contest.fullName)) { label =>
+                                    <a class="d-block" href="@routes.ImageController.images(contest.getId)" title="@label" aria-label="@label">@Messages("files.source.set")</a>
+                                    }
+                                }
+                            }
+                        </td>
+                        @* icon links styled as buttons (a link, not a button in a link), named for the
+                           contest, with the same text as their tooltip *@
+                        <td>
+                            @defining(Messages("contest.users.edit", contest.fullName)) { label =>
+                            <a class="btn btn-outline-secondary btn-sm" href="@routes.UserController.users(contest.id)" title="@label" aria-label="@label">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                            </a>
+                            }
+                        </td>
+                        <td>
+                            @defining(Messages("contest.rounds.edit", contest.fullName)) { label =>
+                            <a class="btn btn-outline-secondary btn-sm" href="@routes.RoundController.rounds(contest.id)" title="@label" aria-label="@label">
+                                <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                            </a>
+                            }
+                        </td>
+                        <td class="id-template">@contest.monumentIdTemplate.filter(_.trim.nonEmpty).getOrElse {
+                            @for(template <- services.regions.ContestKind.configMonumentIdTemplate(contest)) {
+                                @template <span class="text-muted">(@Messages("id.template.from.campaign"))</span>
+                            }
+                        }</td>
+                        <td>
+                    </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    </div>
+    <script src="@routes.Assets.versioned("javascripts/category-suggest.js")"></script>
+}
+
+

@@ -16,14 +16,14 @@ import services.distribution.{
 import services.jobs.NewJob
 import services.jobs.{Job, JobJdbc}
 import testkit.TestData
-import testkit.{DbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedDbSpec}
 
 /** What the Rounds page reads once for all its rounds (docs/db/practices.md §3.6) gives each round what the read of
   * that round alone gives: the latest jobs of each kind, the rounds' matching files, which rounds have jurors, and the
   * start or stop saved while a job holds a round. Over a contest with a round of each phase ([[RoundPhaseFixtures]])
   * and more jobs of several kinds on some of them, created in the same second.
   */
-class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
+class RoundsPageReadsSpec extends ScopedDbSpec with RoundPhaseFixtures {
 
   private val kinds = RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds
   private val subject = RoundDistributionHandler.SubjectType
@@ -117,7 +117,8 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
         ContestChangeJdbc.create(c.contest.id, None, c.admin.getId, ContestChangeJdbc.RoundChanged,
           detail = Json.obj("round" -> r.getId, "number" -> r.number, "path" -> path))
       }
-      sql"UPDATE job SET created_at = '2026-01-01 00:00:00' WHERE subject_id = ${held(2).getId}".update()
+      sql"UPDATE job SET created_at = '2026-01-01 00:00:00' WHERE subject_type = $subject AND subject_id = ${held(2).getId}"
+        .update()
       entry(held(0), RoundChanges.Path.StopDuringJob)
       entry(held(1), RoundChanges.Path.StopDuringJob)
       entry(held(1), RoundChanges.Path.StartDuringJob)

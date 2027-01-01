@@ -11,16 +11,13 @@ import play.api.mvc.{Cookie, Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import security.SourceScan
 import testkit.AppSpec
-
-import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Paths}
-import scala.jdk.CollectionConverters._
 
 /** The colour set on every shell (layout.scala.html, docs/plans/2026-12-10-contest-themes.md):
   * `data-wlx-style="spring"` or `"autumn"`, no attribute for Wikimedia Codex. A request without a
   * page's set (a signed-out page) shows the style cookie's, Codex with none and any other value; one
-  * with a set (`Style.Page`, a signed-in page's or an invitation's) shows that, whatever the cookie.
+  * with a set (`PageStyle.Page`, a signed-in page's or an invitation's) shows that, whatever the cookie.
   * The cookie's own text never reaches the page, and the set is apart from the colour mode (the theme
   * cookie). Which set a signed-in page gets: [[controllers.site.assets.PageStyleSpec]], [[controllers.site.assets.StyleSpec]].
   */
@@ -132,7 +129,7 @@ class StyleViewSpec extends AppSpec {
     "win over the cookie on every shell" in {
       forall(Seq(Style.Spring, Style.Autumn)) { set =>
         implicit val request: RequestHeader = FakeRequest("GET", "/").withCookies(cookiesWith(Some("codex"), None): _*)
-          .withCSRFToken.addAttr(Style.Page, PageStyle.fixed(set))
+          .withCSRFToken.addAttr(PageStyle.Page, PageStyle.fixed(set))
         val pages = Seq(
           contentAsString(views.html.main("gallery", juror, juror.getId)(Html(""))),
           contentAsString(views.html.mainAdmin("users")(Html(""))),
@@ -141,7 +138,7 @@ class StyleViewSpec extends AppSpec {
       }
       val codexPage = {
         implicit val codex: RequestHeader = FakeRequest("GET", "/").withCookies(cookiesWith(Some("autumn"), None): _*)
-          .withCSRFToken.addAttr(Style.Page, PageStyle.fixed(Style.Codex))
+          .withCSRFToken.addAttr(PageStyle.Page, PageStyle.fixed(Style.Codex))
         contentAsString(views.html.mainAdmin("users")(Html("")))
       }
       htmlTag(codexPage) must not(contain("data-wlx-style"))
@@ -150,11 +147,9 @@ class StyleViewSpec extends AppSpec {
 
   "layout.scala.html" should {
     "be the only template that renders <html>, so that every page gets the set" in {
-      val views = Paths.get("app/views")
-      val templates = Files.walk(views).iterator().asScala.filter(_.toString.endsWith(".scala.html")).toList
+      val templates = SourceScan.read("app/views", ".scala.html")
       templates must not(beEmpty)
-      val withRoot = templates.filter(p => new String(Files.readAllBytes(p), UTF_8).contains("<html"))
-      withRoot.map(p => views.relativize(p).toString.replace('\\', '/')) === List("layout.scala.html")
+      templates.filter(_.text.contains("<html")).map(_.path) === Seq("app/views/layout.scala.html")
     }
   }
 
@@ -177,10 +172,10 @@ class StyleViewSpec extends AppSpec {
     }
 
     "read the request's style cookie only" in {
-      Style.of(FakeRequest().withCookies(Cookie(Style.CookieName, "spring"))) === Style.Spring
-      Style.of(FakeRequest().withCookies(Cookie(Theme.CookieName, "spring"))) === Style.Codex
-      Style.of(FakeRequest("GET", "/?style=autumn")) === Style.Codex
-      Style.of(FakeRequest()) === Style.Codex
+      PageStyle.of(FakeRequest().withCookies(Cookie(Style.CookieName, "spring"))) === Style.Spring
+      PageStyle.of(FakeRequest().withCookies(Cookie(Theme.CookieName, "spring"))) === Style.Codex
+      PageStyle.of(FakeRequest("GET", "/?style=autumn")) === Style.Codex
+      PageStyle.of(FakeRequest()) === Style.Codex
     }
   }
 }

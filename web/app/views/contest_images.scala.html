@@ -1,0 +1,245 @@
+@(importImagesForm: Form[(String, String, String)],
+        contest: ua.org.wikimedia.wlx.jury.ContestJury,
+        user: db.scalikejdbc.User,
+        sourceImages: Long,
+        dbImages: Long,
+        importJobs: Seq[(services.jobs.Job, String)] = Nil,
+        sourceCheck: Option[controllers.ImageController.SourceCheck] = None,
+        identityWarning: Option[services.diagnostics.ContestIdentity.SourceCheck] = None,
+        // the upload period's form as posted (a refusal); else the contest's stored values
+        periodForm: Option[Form[(Option[String], Option[String], String)]] = None,
+        // the queued or running jobs that hold "Import files" and "Update monuments"
+        busy: services.ImageService.Busy = services.ImageService.Busy(),
+        // the contest's thumbnail sizes and its switch's job, if one is queued or running (ThumbSwitchService.status)
+        thumbs: services.ThumbSwitchService.Status = services.ThumbSwitchService.Status()
+)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+    @import helper._
+    @import services.imports.{ImageImportHandler, SourceName}
+    @import controllers.ImageController
+    @import controllers.ImageController.{AsCategory, AsPage, BothExist, Unreachable}
+
+    @* the box's warning for the form's source, unless the flash above says the same *@
+    @shownWarning = @{ identityWarning.map(ImageController.identityWarningText(contest, _))
+        .filterNot(w => flash.get(ImageController.SourceWarningFlash).contains(w)) }
+
+    @* the ids of the reasons "Update monuments" is disabled for *@
+    @monumentsWhy = @{ (busy.files.map(_ => "import-busy-files") ++ busy.lists.map(_ => "import-busy-lists")).mkString(" ") }
+
+    @* the source's Commons suggestions (category-suggest.js) are a Tom Select control *@
+    @mainAdmin("contest.files", user, user.getId, contestId = contest.id, head = snippets.tomSelectScripts()) {
+        <h1 class="h3">@Messages("contest") @contest.fullName@snippets.helpLink("import-files")</h1>
+        <p><a id="browse-files" href="@routes.GalleryController.contestFiles(contest.getId)">&larr; @Messages("contest.files")</a>
+            · <a id="contest-health-link" class="text-decoration-underline" href="@routes.ContestHealthController.page(contest.getId)">@Messages("health.title")</a></p>
+
+        @flash.get("error").map { err =>
+            <div class="alert alert-danger">@err</div>
+        }
+        @* the import just queued names another contest, year or country (DG10): said with its job *@
+        @flash.get(ImageController.SourceWarningFlash).map { w =>
+            <div class="alert alert-warning" id="import-identity-flash" role="status">@w</div>
+        }
+        @* the contest's previous list was blank-titled or another contest's too: not copied *@
+        @flash.get(ImageController.ListNotCopiedFlash).map { _ =>
+            <div class="alert alert-warning" id="import-list-not-copied" role="status">@Messages("import.list.not.copied")</div>
+        }
+        @snippets.formError(importImagesForm)
+
+        @* the imports run in the background: their progress, with Retry and Cancel *@
+        @if(importJobs.nonEmpty) {
+            <div class="card card-body p-2 mb-3" id="import-jobs">
+                @for((job, title) <- importJobs) {
+                    @* back to the page's GET URL: a refused import or upload period is rendered by its POST *@
+                    <div>@snippets.jobStatus(job, views.ReturnTo.here(routes.ImageController.images(contest.getId).url), label = Some(title))</div>
+                    @* a done import that kept no file, or left some out as in no country category of
+                       this contest (support diagnostics plan, D-0b) *@
+                    @if(ImageImportHandler.foundNoFiles(job)) {
+                        <div class="alert alert-warning py-1 px-2 my-1 import-no-files" role="status">@Messages("import.found.no.files")</div>
+                    } else {
+                        @if(job.kind == ImageImportHandler.Kind && job.isDone && ImageImportHandler.stateOf(job).notInCountries > 0) {
+                            <div class="alert alert-warning py-1 px-2 my-1 import-not-in-countries" role="status">@Messages("import.not.in.countries", ImageImportHandler.stateOf(job).notInCountries)</div>
+                        }
+                    }
+                }
+            </div>
+            <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
+        }
+
+        @bs.form(routes.ImageController.importImages(contest.getId), Symbol("id") -> "import-images") {
+            @csrfField()
+
+            <h2 class="h4">@Messages("files.source")</h2>
+
+            @* a category or a page: Commons' categories suggested once it starts with Category: *@
+            @bs.text(importImagesForm("source"), Symbol("_label") -> "commons.category.or.page.with.files",
+                Symbol("_help") -> Messages("import.files.help"), Symbol("data-category-suggest") -> "mixed")
+
+            @* the source names another contest, year or country than this contest's (support diagnostics
+               plan, DG10: the health page's H1 check): a warning, never a refusal. Shown with the form
+               for its source, and updated by source-identity.js as the admin types, before anything
+               is queued (hidden while there is none) *@
+            <div id="source-identity-warning" class="alert alert-warning py-2" role="status"
+                 data-src="@routes.ImageController.sourceIdentity(contest.getId)"
+                 @if(shownWarning.isEmpty) {hidden}>@for(w <- shownWarning) {@w}</div>
+
+            @* a name without a namespace prefix that Commons has as both a page and a category, or
+               that Commons couldn't be checked for (DG11): the choice, the category preselected;
+               or the notice (nothing is read without Commons) *@
+            @sourceCheck.map {
+                case both: BothExist => {
+                    <fieldset id="source-choice" class="border rounded px-3 py-2 mb-3">
+                        <legend class="fs-6 float-none w-auto mb-1">@Messages("import.source.check.both", both.name)</legend>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="sourceAs" id="source-as-category" value="@AsCategory" checked>
+                            <label class="form-check-label" for="source-as-category">@Messages("import.source.check.category", SourceName.category(both.name), both.categoryFiles)</label>
+                            <a class="ms-1" href="@SourceName.commonsUrl(SourceName.category(both.name))" target="_blank" rel="noopener noreferrer">@views.ExternalLinks.marked(Messages("import.source.check.open"), SourceName.commonsUrl(SourceName.category(both.name)))</a>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="sourceAs" id="source-as-page" value="@AsPage">
+                            <label class="form-check-label" for="source-as-page">@Messages("import.source.check.page", both.name, both.pageFilesText)</label>
+                            <a class="ms-1" href="@SourceName.commonsUrl(both.name)" target="_blank" rel="noopener noreferrer">@views.ExternalLinks.marked(Messages("import.source.check.open"), SourceName.commonsUrl(both.name))</a>
+                        </div>
+                        <input type="hidden" name="sourceFor" value="@both.name">
+                        <div class="form-text">@Messages("import.source.check.both.send")</div>
+                    </fieldset>
+                }
+                case _: Unreachable => {
+                    <div id="source-unreachable" class="alert alert-warning" role="status">@Messages("import.source.check.unreachable")</div>
+                }
+            }
+
+            @bs.textarea(importImagesForm("list"), Symbol("_label") -> "or.image.list", Symbol("_help") -> Messages("image.list.help"), Symbol("rows") -> 10 )
+
+            @if(contest.images.isDefined) {
+                @Messages("files.on.commons"):
+                <a id="commonscat" href="https://commons.wikimedia.org/wiki/@contest.images.get" target="_blank" rel="noopener">@views.ExternalLinks.marked(sourceImages.toString, "https://commons.wikimedia.org/wiki/")</a>
+            }
+            <br>
+            @Messages("files.in.database"): @dbImages
+
+            @* A button is disabled while a job holds what it starts (ImageService.busy, by the jobs'
+               dedupe keys): a second start would be refused and lose what was typed. Its reason is
+               beside it and tied to it (aria-describedby); job-wait.js gives the button back when
+               the job has ended in any way. After a failed or cancelled job the form is as typed;
+               after one that ends done this page is loaded again (job-status.js, above, to show
+               the import's counts), and what was typed is lost. Another contest's job (its update
+               of the same monument lists) is not polled: this contest's admin may not read it
+               (JobController would answer 404 and log a denial), so its reason says to reload the
+               page. autocomplete="off": a reload never restores a disabled state the server did
+               not render (Firefox keeps a form control's). The POST refuses all the same *@
+            @defining(services.regions.ContestKind.monumentIdTemplate(contest).isDefined) { monuments =>
+            <div>
+                <button type="submit" id="import-btn" class="btn btn-primary" name="action" value="import.files" autocomplete="off"
+                    @if(busy.importFiles.nonEmpty) {disabled aria-describedby="import-busy-files"}>
+                    @Messages("import.files")
+                </button>
+                @if(monuments) {
+                    <button type="submit" id="update-monuments-btn" class="btn btn-outline-secondary" name="action"
+                    value="update.monuments" autocomplete="off"
+                    @if(busy.updateMonuments.nonEmpty) {disabled aria-describedby="@monumentsWhy"}>
+                        @Messages("update.monuments")
+                    </button>
+                }
+                @for(job <- busy.files) {
+                    @snippets.jobWait(job, "import-busy-files", Seq("import-btn") ++ Option.when(monuments)("update-monuments-btn"), Messages("import.busy.files"), poll = job.contestId == contest.id)
+                }
+                @for(job <- busy.lists; if monuments) {
+                    @snippets.jobWait(job, "import-busy-lists", Seq("update-monuments-btn"), Messages("import.busy.lists"), poll = job.contestId == contest.id)
+                }
+            </div>
+            }
+        }
+        @if(busy.updateMonuments.nonEmpty) {
+            <script src="@routes.Assets.versioned("javascripts/job-wait.js")"></script>
+        }
+        <script src="@routes.Assets.versioned("javascripts/category-suggest.js")"></script>
+        <script src="@routes.Assets.versioned("javascripts/source-identity.js")"></script>
+
+        <hr/>
+        @* the contest's eligible upload period and timezone (V121, round editing parity R3a): a round's
+           "Use contest upload dates" takes them when it is saved; a saved round keeps its window *@
+        @defining(periodForm.getOrElse(ImageController.periodFormOf(contest))) { pf =>
+        <h2 class="h4" id="@ImageController.UploadPeriodSection">@Messages("contest.upload.heading")@snippets.helpLink("contest-upload-period")</h2>
+        @flash.get(ImageController.UploadPeriodFlash).map { notice =>
+            <div class="alert alert-info" id="upload-period-flash" role="status">@Messages(s"contest.upload.$notice")</div>
+        }
+        <p class="form-text" id="upload-period-help">@Messages("contest.upload.help")</p>
+        @bs.form(routes.ImageController.saveUploadPeriod(contest.getId), Symbol("id") -> "upload-period-form") {
+            @csrfField()
+            @bs.inputType("date", pf("uploadFirstDay"), Symbol("_label") -> Messages("contest.upload.first.day"),
+                Symbol("min") -> ua.org.wikimedia.wlx.jury.UploadWindow.MinDay.toString, Symbol("max") -> ua.org.wikimedia.wlx.jury.UploadWindow.MaxDay.toString)
+            @bs.inputType("date", pf("uploadLastDay"), Symbol("_label") -> Messages("contest.upload.last.day"),
+                Symbol("_help") -> Messages("contest.upload.days.help"),
+                Symbol("min") -> ua.org.wikimedia.wlx.jury.UploadWindow.MinDay.toString, Symbol("max") -> ua.org.wikimedia.wlx.jury.UploadWindow.MaxDay.toString)
+            @* an IANA timezone, chosen from the ids java.time knows (over 600), each with its offset now and
+               short names (views.Timezones); a searchable list in the browser (select-search.js), a plain
+               select without scripts. "Choose a timezone" first only while the value is none of them (a
+               refused save of an old page's free text): the server refuses an empty or unknown id. Narrow
+               (wlx-field-narrow, also on Tom Select's wrapper, which takes the select's classes), its list
+               as wide as the field, under it *@
+            @defining(pf("timezone").value.exists(ua.org.wikimedia.wlx.jury.UploadWindow.ZoneIds.contains)) { known =>
+            @bs.select(pf("timezone"), views.Timezones.options(), Symbol("_label") -> Messages("contest.upload.timezone"),
+                Symbol("_help") -> Messages("contest.upload.timezone.help"),
+                Symbol("_default") -> (if (known) None else Messages("contest.upload.timezone.choose")),
+                Symbol("required") -> true, Symbol("maxlength") -> false, Symbol("class") -> "wlx-field-narrow",
+                Symbol("data-select-search") -> views.JsTexts.selectSearch.body)
+            }
+            <button type="submit" id="upload-period-save" class="btn btn-primary">@Messages("contest.upload.save")</button>
+        }
+        }
+
+        <hr/>
+        @* the page's last section, with room below it (pb-5): scrolled to the page's end, "Download images
+           locally" stays wholly in the window when its status above fills in (A-02: the download starts in
+           place, image-cache.spec.js); without it the button sat flush with the page's end and the status's
+           line pushed it partly out *@
+        <section class="pb-5" id="image-cache-section">
+        <h2 class="h4" id="@controllers.ImageController.ImageCacheSection">@Messages("local.image.cache")@snippets.helpLink("image-cache")</h2>
+        <div id="cache-status" data-cache-status-url="@routes.ImageController.imageCacheStatus(contest.getId)"
+             data-text-all-cached="@Messages("image.cache.all.cached", "{0}", "{1}")"
+             data-text-nothing="@Messages("image.cache.nothing", "{0}")"
+             data-text-also-cached="@Messages("image.cache.also.cached", "{0}")"></div>
+        @snippets.imageCacheForm(routes.ImageController.startImageCache(contest.getId), "cache-status")
+        @* the contest's thumbnail sizes: Wikimedia's standard ones, with the way back to the legacy ones
+           (ImageController.switchThumbsBack) unless a switch runs; the switch to them running, its progress with
+           Cancel; else the way to the switch, which tells its cost first (ImageController.thumbSwitch), after the
+           last switch if it failed (its Retry) or was cancelled. The way back's form is named by the line above it:
+           the section holds the cache's form too *@
+        <div class="mt-3" id="thumb-sizes">
+        @* the switch back just done, or a switch refused: said here, where their redirects land *@
+        @flash.get(ImageController.ThumbsLegacyFlash).map { _ =>
+            <div class="alert alert-success mb-2" id="thumb-legacy-done" role="status">@Messages("thumbs.legacy.done")</div>
+        }
+        @flash.get(ImageController.ThumbsRefusedFlash).map { why =>
+            <div class="alert alert-warning mb-2" id="thumb-switch-refused" role="alert">@why</div>
+        }
+        @thumbs match {
+            case services.ThumbSwitchService.Status(ua.org.wikimedia.wlx.jury.ThumbSizes.Standard, running, _) => {
+                <p class="mb-1" id="thumb-sizes-standard">@Messages("thumbs.standard")</p>
+                @if(running.isEmpty) {
+                    <form method="post" action="@routes.ImageController.switchThumbsBack(contest.getId)" id="thumb-legacy-form"
+                          class="mb-1" aria-labelledby="thumb-sizes-standard">
+                        @csrfField()
+                        <button type="submit" class="btn btn-outline-secondary btn-sm" id="thumb-legacy-start">@Messages("thumbs.legacy.start")</button>
+                    </form>
+                    <p class="small text-body-secondary mb-0">@Messages("thumbs.legacy.hint")</p>
+                }
+            }
+            case services.ThumbSwitchService.Status(_, Some(job), _) => {
+                <div id="thumb-switch-job">@snippets.jobStatus(job, views.ReturnTo.here(routes.ImageController.images(contest.getId).url), label = Some(Messages("job.title.thumbs.switch")))</div>
+                @if(importJobs.isEmpty) {<script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>}
+            }
+            case services.ThumbSwitchService.Status(_, _, ended) => {
+                @for(job <- ended) {
+                    <div id="thumb-switch-ended" class="mb-2">@snippets.jobStatus(job, views.ReturnTo.here(routes.ImageController.images(contest.getId).url), label = Some(Messages("job.title.thumbs.switch")))</div>
+                }
+                <p class="mb-1"><a id="thumb-switch-link" href="@routes.ImageController.thumbSwitch(contest.getId)">@Messages("thumbs.switch.link")</a></p>
+                <p class="small text-body-secondary mb-0">@Messages("thumbs.switch.hint")</p>
+            }
+        }
+        </div>
+        </section>
+
+        <script src="@routes.Assets.versioned("javascripts/select-search.js")"></script>
+        <script src="@routes.Assets.versioned("javascripts/cache-status.js")"></script>
+        <script src="@routes.Assets.versioned("javascripts/async-form.js")"></script>
+    }

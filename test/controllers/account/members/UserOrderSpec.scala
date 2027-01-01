@@ -12,7 +12,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import testkit.Fixtures.adminContest
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.jdk.CollectionConverters._
 
@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters._
   * users.sort (V34) is neither read nor written; lists of users are in account id order, also
   * for accounts that still have a sort value.
   */
-class UserOrderSpec extends AppDbSpec with AccountTestSupport {
+class UserOrderSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private def setSort(userId: Long, sort: Int): Unit =
     sql"UPDATE users SET sort = $sort WHERE id = $userId".update()

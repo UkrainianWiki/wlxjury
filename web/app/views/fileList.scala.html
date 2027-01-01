@@ -1,0 +1,187 @@
+@import db.scalikejdbc.User
+@import controllers.Global._
+@import ua.org.wikimedia.wlx.jury.Region
+@import db.scalikejdbc.Round
+@import ua.org.wikimedia.wlx.jury.ImageWithRating
+@(
+        user: User, /* logged in user */
+        list: RoundList,
+        asUser: User, /* viewing files of user asUser  */
+        files: Seq[ImageWithRating],
+        ranks: Seq[String],
+        jurors: Seq[User],
+        rounds: Seq[Round],
+        regionMenu: Option[RegionMenu],
+        pager: Pager,
+        outputFormat: String = "wiki",
+        wrapInTable: Boolean,
+        rates: RateDistribution,
+        showAuthor: Boolean = false,
+        criteria: ua.org.wikimedia.wlx.jury.CriteriaResults = ua.org.wikimedia.wlx.jury.CriteriaResults.empty,
+        commented: Option[Int] = None,
+        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None
+)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+
+@wrapInIf(tag: String, condition: Boolean)(content: Html) = {@if(condition) {<@tag> @content </@tag>} else {@content}}
+
+@cell(content: Html) = {@wrapInIf("td", wrapInTable)(content)}
+
+@row(content: Html) = {@wrapInIf("tr", wrapInTable)(content)}
+
+@ratedOrSelected(round: Round, asUserId: Long) = {
+@if(asUserId==0) {
+        @if(round.isBinary) { @Messages("overall.votes")} else {@Messages("total.rating")}
+    } else {
+        @if(round.isBinary) { @Messages("selected")} else {@Messages("rating")}
+    }
+    @* a criteria round's rate is the sum of its criteria's (U2), as "min average rate" reads it (U7) *@
+    @if(round.hasCriteria && !round.singleCriterion) { <span class="small text-body-secondary">(@Messages("criteria.sum"))</span> }
+}
+
+@* a criteria round's columns after the rate: each criterion's average, the list's juror's or all
+   the jurors' (U8, as the CSV); its name a message's text or an admin's fallback text, escaped *@
+@criteriaHeads() = {
+    @for(criterion <- criteria.criteria) {
+        <th class="wlx-criterion-average"> @criterion.name </th>
+    }
+}
+
+@* all the jurors' votes on a binary round's files: each juror's as a check, a cross or a dot
+   (binaryVote), blank where the file is not the juror's; their approvals and rejections
+   together as binaryTally. A rated round's: the rates *@
+@binaryVotes = @{ list.round.isBinary && list.asUserId == 0 }
+
+@* a page of the list, its pager in the navbar: a round's 38k files with all the jurors' votes
+   at once ran a 1 GB server out of memory *@
+@main("filelist", user, list.asUserId, Some(list.round), rounds, gallery = false, Some(list),
+    pager = pagerNav(pager, list.pageUrl), rates = rates, filters = views.html.regionMenu(regionMenu), commented = commented, stickyBar = true) {
+
+    @defining(Some(list.round)) { round =>
+    @defining(list.asUserId) { asUserId =>
+    @defining(list.regionParam) { region =>
+
+    @* the page's title, for screen readers: the navbar shows where it is *@
+    <h1 class="visually-hidden">@Messages("filelist")</h1>
+    @* the jurors' notice that the round's rating changed (GalleryController: a juror with no cast vote) *@
+    @snippets.ratingChanged(ratingChange, list.round)
+
+    <div class="row">
+    <div class="col-12">
+
+    @* the list to copy into a wiki page, first a heading saying what it lists: the round, the
+       juror ("All jurors" without one, as the juror menu says) and the region if one, inside the block so that copying
+       it copies the heading too *@
+    <div contenteditable="true">
+
+        <h2 class="h5">@{Seq(
+            round.map(r => s"${Messages("round")} ${views.RoundLabel.of(r)}"),
+            Some(Option(asUser).fold(Messages("jurors.all"))(u => s"${Messages("juror")}: ${u.fullname}")),
+            KOATUU.regions.get(region).map(name => s"${Messages("region.menu")}: $name")
+        ).flatten.mkString(" · ")}</h2>
+
+        @if(wrapInTable && binaryVotes) {
+            @* the juror columns' marks, each with its word *@
+            <p class="small wlx-votes-legend">
+                <span class="text-nowrap"><i class="bi bi-check-lg wlx-vote-selected" aria-hidden="true"></i> @Messages("selected")</span>
+                <span class="text-nowrap"><i class="bi bi-x-lg wlx-vote-rejected" aria-hidden="true"></i> @Messages("rejected")</span>
+                <span class="text-nowrap"><span class="wlx-vote-unrated" aria-hidden="true">·</span> @Messages("unrated")</span>
+                <span class="text-nowrap">@Messages("filelist.legend.not.assigned")</span>
+            </p>
+        }
+
+        @if(wrapInTable) {
+            <table class="table table-striped table-sm">
+                <thead>
+                    <th> @Messages("rank") </th>
+                    @if(showAuthor) {
+                        <th> @Messages("author") </th>
+                    }
+                    <th> @Messages("file") </th>
+                    <th> @ratedOrSelected(round.get, asUserId) </th>
+                    @criteriaHeads()
+                    <th> @Messages("mpx") </th>
+                    @for(juror <- jurors) {
+                        <th> @juror.fullname </th>
+                    }
+                </thead>
+                <tbody>
+                }
+
+        @for((file, rank) <- files.zip(ranks)) {
+            @row {
+                @if(wrapInTable) {
+                    <td> @rank </td>
+                }
+
+                @if(wrapInTable) {
+                    @if(showAuthor) {
+                        @* the author's name opens this file list with only their files (RoundList.withAuthor), and
+                           their Commons page; no third link in a row: the contest files page is a
+                           click away from the large view and the authors list *@
+                        <td class="file-author">@for(author <- file.image.author) {@snippets.authorLinks(author, list.round.contestId,
+                            Some(list.withAuthor(Some(author)).pageUrl(1)), contestFilesIcon = false)}</td>
+                    }
+                }
+
+                @cell {
+                    @outputFormat match {
+                        case "wiki" => {
+                            <a href="https://commons.wikimedia.org/wiki/@file.title" target="_blank" rel="noopener">@file.title</a> <br/>
+                        }
+                        case "html" => {
+                            @defining(
+                                s"""<a href="https://commons.wikimedia.org/wiki/${file.title}" target="_blank" rel="noopener">
+                                   |    <img src="${resizeTo(file.image, gallerySizeX, gallerySizeY, list.thumbSizesOf(file.pageId))}">
+                                   |</a>""".stripMargin
+                            ) { str => @str <br/> }
+                        }
+                    }
+                }
+
+                @* the table's other columns; the list without the table has only the files *@
+                @if(wrapInTable) {
+                    @if(binaryVotes) {
+                        <td class="text-nowrap">@binaryTally(file.approvals, file.rejections)</td>
+                    } else {
+                        <td>@file.rateText(round.get) @snippets.worstMarks(file, round.get)</td>
+                    }
+                    @for((_, average) <- criteria.of(file.pageId)) {
+                        <td class="wlx-criterion-average">@average.map(ua.org.wikimedia.wlx.jury.CriteriaResults.format)</td>
+                    }
+                    <td>@file.image.mpxStr</td>
+                    @for(juror <- jurors) {
+                        @if(binaryVotes) {
+                            <td class="text-center">@file.jurorRate(juror).map(rate => binaryVote(rate, unrated = true))</td>
+                        } else {
+                            @* a rated round's worst mark (rate -1): its icon, the words for screen readers *@
+                            <td> @file.jurorRate(juror).map { rate => @if(ua.org.wikimedia.wlx.jury.Vote.isRejected(rate)) {<span class="wlx-worst-marks" title="@Messages("vote.worst")"><i class="bi bi-x-lg wlx-worst-mark" aria-hidden="true"></i><span class="visually-hidden">@Messages("vote.worst")</span></span>} else {@rate} } </td>
+                        }
+                    }
+                }
+            }
+        }
+
+        @if(wrapInTable) {
+        </tbody>
+            <tfoot>
+                <th> @Messages("rank") </th>
+                @if(showAuthor) {
+                    <th> @Messages("author") </th>
+                }
+                <th> @Messages("file") </th>
+                <th> @ratedOrSelected(round.get, asUserId) </th>
+                @criteriaHeads()
+                <th> @Messages("mpx") </th>
+                @for(juror <- jurors) {
+                    <th> @juror.fullname </th>
+                }
+            </tfoot>
+        </table>
+        }
+    </div>
+    </div>
+    </div>
+}
+}
+}
+}

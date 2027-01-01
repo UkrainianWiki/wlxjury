@@ -13,7 +13,13 @@ const dir = path.join(__dirname, "../public/javascripts");
 const ugSrc = fs.readFileSync(path.join(dir, "unitegallery.js"), "utf8");
 const themeSrc = fs.readFileSync(path.join(dir, "ug-theme-tiles.js"), "utf8");
 
-/** Natural sizes by src: an <img> whose src is here loads, any other fails. */
+/**
+ * Natural sizes by src: an <img> whose src is here loads, any other fails. Only a src set with
+ * setAttribute fires the event: an <img> the gallery inserts as markup (its thumbnails, the
+ * overlay copy, the lightbox's slides) gets no load or error event in jsdom, so its `onerror`
+ * never runs here. The escaping tests' guard is the attributes they assert (no `onerror`, the
+ * whole value in `alt` or `src`), not a handler's side effect.
+ */
 const sizes = {};
 const readyErrors = [];
 
@@ -81,9 +87,10 @@ describe("gallery-init.js's options", () => {
     });
 
     test("unitegallery's defaults for them are off", () => {
-        expect(ugSrc).toMatch(/tile_as_link: false,/);
-        expect(ugSrc).toMatch(/tile_show_link_icon: false,/);
-        expect(ugSrc).toMatch(/thumb_wrapper_as_link: false,/);
+        const tile = new global.UGTileDesign().getOptions();
+        expect(tile.tile_as_link).toBe(false);
+        expect(tile.tile_show_link_icon).toBe(false);
+        expect(new global.UGThumbsGeneral().getOptions().thumb_wrapper_as_link).toBe(false);
     });
 });
 
@@ -91,14 +98,15 @@ let nextId = 1;
 
 /**
  * Starts the gallery on a #gallery of one <img> per item (its attributes: `alt`, `src`, and
- * `data-*` for the rest) and waits for its tiles. Returns the tiles.
+ * `data-*` for the rest; `link`, an `<a href>` around it, which no template writes) and waits for
+ * its tiles. Returns the tiles.
  */
 async function gallery(items, extra) {
     document.body.innerHTML = "";
     const el = document.createElement("div");
     el.id = "gallery";
     el.setAttribute("style", "width:1000px");
-    items.forEach((item) => {
+    items.forEach(({ link, ...item }) => {
         const id = nextId++;
         const img = document.createElement("img");
         const attrs = Object.assign({
@@ -109,7 +117,14 @@ async function gallery(items, extra) {
             "data-largeUrl": "/large-view/" + id
         }, item);
         Object.keys(attrs).forEach((k) => { if (attrs[k] !== null) img.setAttribute(k, attrs[k]); });
-        el.appendChild(img);
+        if (link) {
+            const a = document.createElement("a");
+            a.setAttribute("href", link);
+            a.appendChild(img);
+            el.appendChild(a);
+        } else {
+            el.appendChild(img);
+        }
     });
     document.body.appendChild(el);
     jQuery("#gallery").unitegallery(options(el, extra));
@@ -129,6 +144,60 @@ function loaded(src, w, h) {
     return src;
 }
 
+describe("a tile whose <img> is in a link, on gallery-init.js's options (register N15)", () => {
+    // the link sinks (the link icon's href, the thumbnail wrapper's <a href>) put the link in
+    // unescaped: with the options off, the gallery writes the link nowhere
+    test("shows no link and opens the file's large view", async () => {
+        const link = "https://example.org/x' onmouseover='window.pwned=1";
+        const [t] = await gallery([{ src: loaded("/t/link.jpg"), link, "data-largeUrl": "/large-view/link" }]);
+        const root = document.getElementById("gallery");
+        expect(t.tagName).toBe("DIV");
+        expect(root.querySelectorAll(".ug-icon-link")).toHaveLength(0);
+        expect(root.querySelectorAll("a.ug-thumb-wrapper, a.ug-tile")).toHaveLength(0);
+        expect(Array.from(root.querySelectorAll("[href]")).filter((a) => a.getAttribute("href").includes("example.org"))).toHaveLength(0);
+        t.querySelector("img.ug-thumb-image").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        expect(window.open).toHaveBeenCalledWith("/large-view/link", "_self");
+    });
+});
+
+/** A caption as gallery.scala.html writes it: a link whose text is the file title, escaped once more. */
+function caption(title) {
+    const escaped = title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+    return `<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>${escaped}</a>`;
+}
+
+describe("the thumbnail's alt is the caption's text, in both sinks (setHtmlThumb and the image effect's overlay)", () => {
+    test.each([
+        "File:St Andrew's church.jpg",
+        "File:A & B.jpg",
+        "File:A <i>b</i>.jpg",
+        "File:x' onerror='window.pwned=1' y='.jpg",
+        "File:\"quoted\".jpg"
+    ])("%s", async (title) => {
+        const src = loaded("/t/alt.jpg?x='y");
+        const [t] = await gallery([{ alt: caption(title), src }], { tile_enable_image_effect: true });
+        const imgs = [t.querySelector("img.ug-thumb-image"), t.querySelector(".ug-tile-image-overlay img")];
+        imgs.forEach((img) => {
+            expect(img).not.toBeNull();
+            expect(img.getAttribute("alt")).toBe(title);
+            expect(img.getAttribute("src")).toBe(src);
+            expect(img.getAttribute("onerror")).toBeNull();
+            expect(img.getAttribute("y")).toBeNull();
+        });
+        // (the zoom button's glyph, i.bi, is the tile's own)
+        expect(t.querySelectorAll("i:not(.bi), a[href*='commons']")).toHaveLength(0);
+    });
+
+    test("htmlToText runs nothing: markup is parsed inert", () => {
+        window.ran = false;
+        const f = new global.UGFunctions();
+        expect(f.htmlToText("<img src=x onerror='window.ran = true'>a<script>window.ran = true</script>")).toBe("awindow.ran = true");
+        expect(window.ran).toBe(false);
+        expect(f.htmlToText(null)).toBe("");
+    });
+});
+
 describe("the thumbnail's alt and src (setHtmlThumb): escaped for the quoted attribute", () => {
     const hostile = "x' onerror='window.pwned=1' y='";
 
@@ -138,12 +207,11 @@ describe("the thumbnail's alt and src (setHtmlThumb): escaped for the quoted att
         expect(img.getAttribute("alt")).toBe(hostile);
         expect(img.getAttribute("onerror")).toBeNull();
         expect(img.getAttribute("y")).toBeNull();
-        expect(window.pwned).toBeUndefined();
     });
 
     test("the caption's markup is text, its entities decoded once", async () => {
-        const caption = "<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>File:A &amp; B &lt;i&gt;c&lt;/i&gt; d&#x27;e.jpg</a>";
-        const [tile] = await gallery([{ alt: caption, src: loaded("/t/b.jpg") }]);
+        const written = "<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>File:A &amp; B &lt;i&gt;c&lt;/i&gt; d&#x27;e.jpg</a>";
+        const [tile] = await gallery([{ alt: written, src: loaded("/t/b.jpg") }]);
         const img = tile.querySelector("img.ug-thumb-image");
         expect(img.getAttribute("alt")).toBe("File:A & B <i>c</i> d'e.jpg");
         // (the zoom button's glyph, i.bi, is the tile's own)
@@ -166,7 +234,6 @@ describe("the thumbnail's alt and src (setHtmlThumb): escaped for the quoted att
         expect(img.getAttribute("alt")).toBe(hostile);
         expect(img.getAttribute("src")).toBe(src);
         expect(img.getAttribute("onerror")).toBeNull();
-        expect(window.pwned).toBeUndefined();
     });
 });
 
@@ -180,14 +247,13 @@ describe("the lightbox's slides (placeImageInsideParent): the large url escaped"
             expect(img.getAttribute("src")).toBe(large);
             expect(img.getAttribute("onerror")).toBeNull();
         });
-        expect(window.pwned).toBeUndefined();
     });
 });
 
 describe("the lightbox's title (upstream, not patched): the template escapes it", () => {
     test("a caption as gallery.scala.html writes it shows as text", async () => {
-        const caption = "<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>&lt;img src=x onerror=window.pwned=1&gt;</a>";
-        await gallery([{ alt: caption, src: loaded("/t/f.jpg") }]);
+        const written = "<a href='https://commons.wikimedia.org/wiki/x' target='_blank'>&lt;img src=x onerror=window.pwned=1&gt;</a>";
+        await gallery([{ alt: written, src: loaded("/t/f.jpg") }]);
         const title = document.querySelector(".ug-lightbox .ug-textpanel-title");
         expect(title.textContent).toBe("<img src=x onerror=window.pwned=1>");
         expect(title.querySelectorAll("img")).toHaveLength(0);

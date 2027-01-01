@@ -84,7 +84,7 @@ jobs:
       # The fixture's database image: SharedTestDb.Image's default, read from its exact line
       - name: The fixture's database image
         run: |
-          image=$(sed -nE 's/^[[:space:]]*val Image: String = sys\.props\.getOrElse\("wlxjury\.test\.mariadb-image", "(mariadb:[0-9.]+)"\)[[:space:]]*$/\1/p' test/db/scalikejdbc/SharedTestDb.scala)
+          image=$(sed -nE 's/^[[:space:]]*val Image: String = sys\.props\.getOrElse\("wlxjury\.test\.mariadb-image", "(mariadb:[0-9.]+)"\)[[:space:]]*$/\1/p' services/test/db/scalikejdbc/SharedTestDb.scala)
           test "$(printf '%s\n' "$image" | grep -c .)" = 1
           echo "MARIADB_IMAGE=$image" >> "$GITHUB_ENV"
           docker pull -q "$image"
@@ -373,7 +373,7 @@ jobs:
 
       - name: The fixture's database image
         run: |
-          image=$(sed -nE 's/^[[:space:]]*val Image: String = sys\.props\.getOrElse\("wlxjury\.test\.mariadb-image", "(mariadb:[0-9.]+)"\)[[:space:]]*$/\1/p' test/db/scalikejdbc/SharedTestDb.scala)
+          image=$(sed -nE 's/^[[:space:]]*val Image: String = sys\.props\.getOrElse\("wlxjury\.test\.mariadb-image", "(mariadb:[0-9.]+)"\)[[:space:]]*$/\1/p' services/test/db/scalikejdbc/SharedTestDb.scala)
           test "$(printf '%s\n' "$image" | grep -c .)" = 1
           echo "MARIADB_IMAGE=$image" >> "$GITHUB_ENV"
           docker pull -q "$image"

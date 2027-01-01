@@ -10,7 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.SQL
-import testkit.AppDbSpec
+import testkit.AppDbSpecBase
 import testkit.RoundPhaseFixtures.Who
 
 import scala.concurrent.Future
@@ -19,7 +19,7 @@ import scala.jdk.CollectionConverters._
 /** File rules' requests as a browser sends them, and the round's stored state, read by round id
   * ([[RoundRulesPageSpec]], [[RoundRulesLockSpec]]).
   */
-trait RoundRulesRequests { this: AppDbSpec =>
+trait RoundRulesRequests { this: AppDbSpecBase =>
 
   protected def get(app: Application, who: Who, path: String): Future[Result] = {
     val base = FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en")

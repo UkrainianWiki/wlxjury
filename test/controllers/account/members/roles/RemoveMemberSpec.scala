@@ -4,7 +4,6 @@ package account.members.roles
 import RemoveMemberFixture.{admin, adminIn, changes, invitation, liveLinks, placeholder, retired, role}
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -18,7 +17,8 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, ContestJury, Image, Vote}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -30,7 +30,7 @@ import scala.concurrent.{Await, Future}
   * invitee), what a removal does (the membership, the contest's links, the change log, the owner's notice, the log
   * line, a lone placeholder retired), the CSRF token, a GET that changes nothing, and the races with a round creation.
   */
-class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
+class RemoveMemberSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private def member(email: String, role: String = "jury")(implicit contest: ContestJury): User =
     memberOf(contest.getId, email, role)
@@ -458,6 +458,28 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
             s"account_retired accountId=${alone.getId} byAccountId=${a.getId} contestId=${contest.getId} via=membership_removed")) and
           (status(post(a, elsewhere.getId)) === SEE_OTHER) and (retired(elsewhere) must beFalse) and
           (role(elsewhere, other.getId) must beSome("jury"))
+      }
+    }
+  }
+
+  "a member without a password or an email who accepted a shared link with Google" should {
+
+    "keep the account when removed from their only contest, also once Google is unlinked" in {
+      testDbApp { implicit app =>
+        implicit val contest: ContestJury = newContests(1).head
+        val a = admin(Unique.email("a"))
+        val (linked, unlinked) = (placeholder("Linked Wiki"), placeholder("Unlinked Wiki"))
+        for (u <- Seq(linked, unlinked))
+          UserIdentityJdbc.create(UserIdentity("google", s"g${Unique.tag()}", u.getId))
+        UserIdentityJdbc.deleteByUser(unlinked.getId) === 1
+
+        for (u <- Seq(linked, unlinked)) {
+          contentAsString(page(a, u.getId)) must not(contain("closed too"))
+          status(post(a, u.getId)) === SEE_OTHER
+          role(u) must beNone
+          retired(u) must beFalse
+        }
+        ok
       }
     }
   }

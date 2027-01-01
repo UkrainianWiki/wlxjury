@@ -2,13 +2,13 @@ package controllers
 package round.list
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.DB
 import testkit.TestData
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 import scala.jdk.CollectionConverters._
 
@@ -18,7 +18,7 @@ import scala.jdk.CollectionConverters._
   * statistics, and the File rules tab of the round's header to its form; and the default grouping by
   * track. The examples that only read are [[RoundsFilterReadSpec]]'s.
   */
-class RoundsFilterSpec extends AppDbSpec {
+class RoundsFilterSpec extends ScopedAppDbSpec {
 
   import RoundsFilterPages.{build, get, page, rounds}
 

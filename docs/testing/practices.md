@@ -63,16 +63,17 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 `services.TestRoundServices` without an app). A spec of the scheduler itself
 (`JobSchedulerSpec`) builds its own.
 
-**1.4 A spec extends a base class, not the traits.** The bases are in `test/testkit/`:
+**1.4 A spec extends a base class, not the traits.** The bases are in the package `testkit`, of `services/test/` (the
+database's) and `test/` (those with the Play app, §1.8e):
 
 | Base | It is | For |
 |---|---|---|
 | `org.specs2.mutable.Specification` | specs2's own | a unit spec: no database, no Play helpers; it says `sequential`, or why its examples may run at once (§2.7a) |
 | `testkit.AppSpec` | `PlaySpecification`, `sequential` | Play's test helpers (`FakeRequest`, `status`, `contentAsString`) without a database; with `PlayTestDb`, a Play-app spec that needs no more of `AppDbSpec` |
-| `testkit.AppDbSpec` | `PlaySpecification` with `PlayTestDb` (`testkit.AppDbSpecBase`), `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1) |
+| `testkit.AppDbSpec` | `PlaySpecification` with `PlayTestDb` (`testkit.AppDbSpecBase`), `sequential` | a spec through the Play app: `testDbApp { implicit app => }` (§2.1), of the serial group (§2.7) since `last-specs-scoped`, and `ReadOnlyFixtureSpec`'s (on it, its specs in the group or not): a spec outside them extends `ScopedAppDbSpec` (`ExamplesAtOnceSpec`) |
 | `testkit.ScopedAppDbSpec` | `AppDbSpec` without `sequential` (both on `testkit.AppDbSpecBase`), with a `parallelReason`; its `route` and `call` refused while the example's thread holds a connection (§2.4a) | a converted `AppDbSpec` spec, whose examples' rows, Commons keys and log lines are their own: its examples run at once (§2.7a) |
-| `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (one cleanup, `buildFixture` once) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
-| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
+| `testkit.ReadOnlyFixtureSpec[F]` | `AppDbSpec` with `BeforeAll` (`buildFixture` once, its roots `fixtureRows`) and `AroundEach` (the write check) | a spec through the Play app whose examples only read: `readApp { app => }` on `fixture` (§2.1b) |
+| `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.beforeExample()`: the id-keyed caches reset; the tables are emptied once per fork, §2.1a), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1), of the serial group (§2.7), alone since `three-beside` (§2.7a): a spec outside it extends `ScopedDbSpec` (`ExamplesAtOnceSpec`) |
 | `testkit.ScopedDbSpec` | `DbSpec` without `sequential` (both on `testkit.DbSpecBase`), with a `parallelReason` | a converted `DbSpec` spec, whose examples' rows are their own: its examples run at once (§2.7a) |
 | `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 | `testkit.ScopedRollbackDbSpec` | `RollbackDbSpec` without `sequential` (both on `testkit.RollbackDbSpecBase`), with a `parallelReason` | a converted `RollbackDbSpec` spec, whose examples' keys are their own: its examples run at once (§2.7a) |
@@ -258,7 +259,7 @@ the imports of 365 files (359 import a base, 181 a fixture or a request helper) 
 reader nothing the name doesn't.
 
 **1.8a A view spec goes in its page's package.** `test/views` is grouped by what its specs render,
-under the name of `app/views`' own folder where there is one (`large`, `round`, `bs`) and the
+under the name of `web/app/views`' own folder where there is one (`large`, `round`, `bs`) and the
 controllers' feature name otherwise, a package holding about 12:
 
 | Package | Its specs |
@@ -280,23 +281,24 @@ package's specs read goes with them, one that several read stays in `views` besi
 views or check their links, and the controller and security specs that use them name them as
 `views.…`; unlike a `controllers.testkit`, a package `views` hides nothing.
 
-**1.8b A service spec goes in its service's package.** `test/services` is grouped as
-`app/services` is: a spec of `services.X` code is in `services.X`. The specs of the services in
-`app/services` itself are grouped by what they test, and a package over about 15 files is split one
+**1.8b A service spec goes in its service's package.** The package `services` of the specs (mostly in
+`services/test/services`, §1.8e) is grouped as
+`services/app/services` is: a spec of `services.X` code is in `services.X`. The specs of the services in
+`services/app/services` itself are grouped by what they test, and a package over about 15 files is split one
 level further, as §1.8's are:
 
 | Package | Its specs |
 |---|---|
 | `services.round` | a round through `RoundService`: its creation and number, its settings log, the rating change, the lineage and track, the settings fingerprint, the criteria switch, the cut picker |
 | `services.images` | the local image cache (`LocalImageCacheService`, its benchmarks, its live and Docker specs), changed images |
-| `services.site` | the safeguards every part uses: `PasswordHasher`, `LogSafe`, the links and User-Agent towards Commons |
+| `services.site` | the safeguards every part uses: `PasswordHasher`, `Passwords`, `LogSafe`, the links and User-Agent towards Commons |
 | `services.distribution` | the distribution job itself: its passes, end check and image check, the previous rounds merged, the review and its Distribute; the hold of a round by a job of the pausing kinds (`RoundHoldSpec`, with a handler of its own; each handler's spec keeps one example that it holds its round) |
 | `services.distribution.source` | which files a round takes and keeps: filters, categories, rounds left out, lists and CSV, the source preview and its apply (`RoundMembershipHandler`), conflicts of interest (`RoundConflictsHandler`) |
 | `services.distribution.jurors` | a distributed round's jurors (`RoundRebalanceHandler`): a juror added, the jurors per file, a reassign, the jury's changes in the log, the handlers' locks, a juror's role re-checked |
 | `services.imports` | the import jobs: a contest's files, winners pages, monument lists, authors, first uploads, the file check and deleted files, contests from a category; the fake sources |
 | `services.imports.commons` | the Commons client: the anonymous bots and the test config's anonymity, the login, the API's paging, the live monument lists |
 | `services.imports.text` | the text of a page or a pasted list: titles, authors, countries, monument ids |
-| `services.jobs`, `services.oauth`, `services.series`, `services.diagnostics`, `services.regions`, `services.places` | their `app/services` package |
+| `services.jobs`, `services.oauth`, `services.series`, `services.diagnostics`, `services.regions`, `services.places` | their `services/app/services` package |
 | `services` | the helpers that specs of several packages (and controller and DAO specs) share: `TestRoundServices`, `TestImportServices`, `TestConflicts`, `FakeWikimedia`, `NoLiveWikimedia` |
 
 A spec opens with one chained clause per level, `package services` and then `package round` (or
@@ -311,10 +313,10 @@ the kind of rule its specs check:
 
 | Package | Its specs |
 |---|---|
-| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach |
-| `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category |
+| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach, what the modules `web-auth`, `api`, `graphql` and `web` may use and hold, and what stays in the root (`WebAuthModuleSpec`, `ApiModulesSpec`, `WebModuleSpec`), and that bcrypt, the sending of mail and Google's provider are in `accounts-password` and `accounts-email` alone (`AccountModulesSpec`) |
+| `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category, what the modules `core` and `services` may name and hold (`CoreModuleSpec`, `ServicesModuleSpec`) |
 | `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
-| `security` | no spec: the helpers that guards and other specs share, `SourceScan` (a scan of the sources) and `ProductionFilters` (an app with the release's filters and policy) |
+| `security` | no guard: the helpers that guards and other specs share, `SourceScan` (a scan of the sources of all modules, §1.8d) with its `SourceScanSpec`, and `ProductionFilters` (an app with the release's filters and policy) |
 
 A spec opens with chained clauses, `package security` and then `package access`, so `SourceScan` and
 `ProductionFilters` stay in scope without imports; other specs keep naming them
@@ -323,8 +325,44 @@ A spec opens with chained clauses, `package security` and then `package access`,
 the row that names its rule (secure-coding §21 lists them). *Why:* a guard is found beside the
 guards of the same kind of rule, and 17 files in one package are not read at a glance.
 
+**1.8d A spec that reads the application's or the tests' sources reads them through `SourceScan`.** `"app"` there is
+the sources of every module: `build.sbt` gives the test JVMs the source folders of the application and
+of each project it depends on (`-Dwlxjury.source-roots`), so a new module is scanned without being
+named in a spec. A new module keeps its sources in `<module>/app/`, whose files the guards see as
+`app/…`, so an allowlist stays right when a file moves between modules; `flow`'s are seen as
+`flow/src/main/scala/…`. A missing list, a listed folder without a Scala file and one `app/` path in
+two modules are errors. `"test"` is, in the same way, the tests of every module that has a `test` folder
+(`-Dwlxjury.test-roots`), seen as `test/…`, and `testkit.ClassRefs.testClasses` their compiled classes
+(`-Dwlxjury.test-classes`). `files` blanks the comments, `read` keeps the text as it is.
+`SourceScan.routes` is `conf/routes` and the routes files it includes (`web/conf/web.routes`, the pages'), wherever they are. *Why:* a guard
+that walks a folder itself passes on a module it never looked at. Enforced by `security.SourceScanSpec`,
+which also refuses a module's folder that isn't its `app` or `test`, and a walk of `app/` or `test/`
+(but `test/resources/`) or a read of a routes file by path in another spec. The exception is `flow`: its `ViewScan` and its own specs read `web/app/views` by path, since the
+module can't use a helper of the application's tests.
+A spec that reads the application's compiled classes reads them through `testkit.AppClasses`, for the same
+reason: the classes of `services`, `controllers` and `modules` are in several folders (`testkit.AppClassesSpec` counts the modules).
+
+**1.8e A spec goes in the lowest module that compiles it.** Its package stays the same (§1.7–§1.8c); only the folder
+differs, and `test/…` in these practices means the folder of any module:
+
+| Folder | Its specs and helpers |
+|---|---|
+| `core/test/` | what needs `core` alone, without the shared database: the domain, the texts, the migrations' rules; the gate of the specs in flight and the plain helpers (`Unique`, `LogCapture`) |
+| `services/test/` | what needs the services or the shared test database: the services, the jobs, the imports and the DAOs' specs, since the harness (`SharedTestDb`, `DbSpec`, `TestData`) refuses the live Wikimedia through classes of `services` |
+| `accounts-password/test/`, `accounts-email/test/` | the specs of the hasher, and of the mailer and the real providers; what needs the JVM's hasher but no application (`testkit.PasswordSignIns`) |
+| `test/` | the rest: specs that start the application, of requests and pages, of `web-auth`, `api`, `graphql` and `web`; the guards that read all sources or classes; `deployment`, `plans`, `stress` and `gatling` |
+
+`services`' specs see `core`'s helpers, the account modules' see both, the root's see all. Fixture accounts' hashes come from `testkit.TestPasswords`, which needs no hasher. A helper goes to the lowest module with a spec that uses
+it. **The root runs them all:** `sbt test` and `testOnly` in the root take the specs of `flow`, `core`, `services` and the account modules
+with their own, in the forks and with the balance of §8.5, and don't run the modules' tasks beside it. One module's
+specs run alone with `sbt core/test`, `sbt "services/testOnly services.jobs.*"`: compiled without the pages and the
+root's specs, in one fork, one spec at a time. `warts`' specs need a classpath of their own: `sbt test` runs them, but a `testOnly` reaches
+them only as `warts/testOnly`. *Why:* the compiler shows that a spec of `core` or `services` needs nothing above it.
+Enforced by the compiler; that such a spec starts no application, by `testkit.ModuleTestsSpec`; that a file isn't in
+two modules, by `security.SourceScan`.
+
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
-look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
+look in the package `testkit` (in `core/test/`, `services/test/` and `test/`, §1.8e): `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
 `request.signedInAs(user, contestId)`, and `request.signedInTo(cast, email)`, in the contest an
 `AuthzCast` signs its member in to), `AccountTestSupport.person` (an account with a role,
 a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
@@ -354,7 +392,7 @@ stays in the example too. A spec that sends an older or partial session on purpo
 which votes and comments), built from the builders; one over about 25 lines is split or uses
 them, and keeps in its own words only the state that is its subject (a raw row no DAO writes, a
 file set aside). A fixture account's password hash comes from `testkit.TestPasswords`
-(`secretHash`, `hash(password)`: the app's hasher at the tests' cost, once per password and JVM),
+(`secretHash`, `hash(password)`: bcrypt as the app's hasher makes it, at the tests' cost, once per password and JVM),
 which `member`, `person`, `adminContest`, `AuthzCast` and `phaseContest` use; only a spec of
 hashing itself (a salt, a cost, a legacy hash's upgrade, a changed password) calls
 `PasswordHasher`. *Why:* a copied helper drifts from its copies, and a long fixture hides what
@@ -398,11 +436,13 @@ other unique value written to the database (a fixture's own, not from `Unique`);
 written to the database (`Image(501L, …)` inserted, `insertImagesFor(1L)`); an id chosen as "no such
 row", which stays below the database's first id, 1,000,000 (999, 999999), never the next one (`getId + 1`: another
 example's, created beside it); a literal monument id written to the `monument` table; a direct DAO call with an
-id (`ContestJuryJdbc.create(Some(10), …)`); a row inserted in `vote_aside` without an id, which takes that
-table's own AUTO_INCREMENT, an id other examples' votes have too (both tables count from the first id), so the app's
-move of such a vote aside (`REPLACE INTO vote_aside`) drops the fixture's row, or the fixture's row makes that move
+id (`ContestJuryJdbc.create(Some(10), …)`); a row inserted in `vote_aside` without an id, which took that
+table's own AUTO_INCREMENT, an id other examples' votes have too (both tables counted from the first id), so the app's
+move of such a vote aside (`REPLACE INTO vote_aside`) dropped the fixture's row, or the fixture's row made that move
 a duplicate key: `TestData.insertAside` gives the row an id of `vote`'s, as the app's rows aside have (2026-12-23,
-`RoundImageJdbcSpec`'s sync saw `SyncResult(0,1)`); and the whole-table statements (`findAll()`, a count of
+`RoundImageJdbcSpec`'s sync saw `SyncResult(0,1)`; since V132 the column has no counter, db practices §6.2: an insert
+without an id is refused under `STRICT_TRANS_TABLES`, MariaDB's default `sql_mode`, which the tests' server keeps (the
+app and the tests set none), and is written as id 0 with a warning without it); and the whole-table statements (`findAll()`, a count of
 every row, a cleanup inside an example): scoped to the example's rows, or the spec cleans before each
 example with its reason (§2.1a). A spec
 that asserts a migration's behaviour on known ids (`FlywayUpgradeSpec`'s databases of its own,
@@ -432,7 +472,7 @@ is a counter per JVM: each test JVM has its own database (§8.5), whose rows sta
 goes through a service, `autoSession` or a Play app commits: `testkit.DbSpec` or `testkit.AppDbSpec`
 (§1.4), whose examples run beside the rows of the examples before them, the tables emptied once per
 fork (§2.1a). *Why:* `autoSession` opens its own connection and sees only committed data, so an outer
-rollback transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`,
+rollback transaction is invisible to it (`SecuredController.userFromRequest`, `GalleryService`,
 `TestData.addRoundUsers`).
 
 | Scenario | Approach |
@@ -448,16 +488,45 @@ rollback transaction is invisible to it (`Secured.userFromRequest`, `GalleryServ
 first use of its database (`SharedTestDb.init()`), not before each example: an example's committed
 rows stay beside those of the examples before it, to the fork's end. It is isolated by the ids the
 database assigns and the unique values of `testkit.Unique` (§1.9a): it reads and asserts on its own
-rows (its contest, rounds, accounts, page ids), never on a whole table. A whole-table statement is
-scoped to the example's rows where that keeps what it tests: `findAll()` or a count filtered by the
-example's contest, round, accounts or page ids; "exactly N rows" as N of the example's; a `DELETE` or
-`UPDATE` with the example's scope. A negative ("none written") is scoped by every value the request
-carried, so that it still fails when the code writes a row for the example. Before each example
+rows (its contest, rounds, accounts, page ids), never on a whole table. A whole-table statement is scoped to the
+example's rows where that keeps what it tests: a read by the example's contest, round, accounts or page ids in
+the statement (a mapper's `findAllBy`, a `WHERE`), not every row read and filtered after (below); "exactly N
+rows" as N of the example's; a `DELETE` or `UPDATE` with the example's scope; a "latest N" read
+(`ContestChangeJdbc.recentBatches`, `SeriesAdminJdbc.recentBySeriesAdmins`) with a limit above every row the
+fork holds, the example's found by its id, as other specs in flight may write after it; its order is checked
+among the example's own rows (two of them, the newer first) and its limit by a small one (`recentBatches(1)` at
+most one row). A negative ("none written") is scoped by every value the request carried, so that it still fails
+when the code writes a row for the example. A scoped read is proved by mutation; in a rolled-back example no
+other example's rows are beside it, so dropping the filter alone proves nothing there: the mutation adds a
+foreign row (another contest's round, another page's vote, a row the mapper can't read), which the scoped read
+must pass and the unscoped one fail. Before each example
 `SharedTestDb.beforeExample()` resets only the id-keyed caches (`RoundImageCounts`,
 `RegionCountCache`; the shared app's Wikimedia is keyed by example, §2.6) (`DbSpec`'s `before`, `AutoRollbackDb`,
 `dbTest`, `testDbApp` and its variants, `OwnDbApp`'s and `ProductionFilters`' apps), and refuses to
 go on beside a lock spec's stuck operation (`HeldRoundLock`).
-- **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, a root-wide
+- **A reader beside others never maps every row of a shared table.** A mapper reads some nullable columns as
+  numbers (`ImageJdbc`'s width and height, `Round`'s contest, rates and distribution, `VoteJdbc`'s page and round,
+  `Comment`'s round): another spec's legal row with one of them NULL fails a read of every row (a
+  `ResultSetExtractorException`), whatever the filter after it. `SelectionSpec` failed so beside a vote without a
+  page id (#620). The rows of this kind that specs outside the serial group commit, each the point of its example,
+  are: a vote without a page id (`RoundListDbSpec`, `RoundImageReadParitySpec`); an `account_change` without a
+  contest (`LogTablesSpec`'s accepted fields); jobs without a contest or a subject (`RemoveMemberSpec`'s queued
+  account join and a distribution left `running`, `AddFromContestSpec`'s failed join of account 999999). The guard
+  puts a spec whose code reaches a mapper's `findAll()` in the serial group (§2.7); a read of a whole table by SQL
+  of the spec's own (`COUNT(*)`, a high-water `MAX(id)`) is the reviewers' to see: a bound or a mark that others'
+  rows can't break may stay (`DuplicateAccountsDbSpec`'s plan bound, `RoundActionsParitySpec`'s last ids), and the
+  criteria catalogue is read as its shipped rows first (`CriterionJdbc.all().take(n)`), and its negatives look for
+  names of the example's own (`Unique`) in the whole catalogue (`CriteriaOffSpec`'s two, `RoundCriteriaSpec`'s
+  `named`): the criterion mapper reads no nullable column as a number.
+- **A text key compares by its column's collation,** not byte for byte: the tables' collations ignore accents and
+  case, so `… in Bénin` and `… in Benin`, `Armenia` and `armenia`, are one key. An `INSERT IGNORE` or a
+  find-or-insert by such a key (a category's title, `CategoryJdbc.findOrInsert`, `CategoryLinkJdbc.addCountries`)
+  keeps the row of whichever example came first, in its spelling. A key an example writes is its own as a whole,
+  not only in its spelling: a `Unique` part in it (a WLx contest's country categories by a year of the example's
+  own, `Unique.year()`, as `PageImportSpec`, `ContestFilesPageSpec` and `ReviewPlacesJurorsFormDbSpec` do).
+  `PageImportSpec` failed so on master beside the specs that write `… 2026 in Bénin` (#621).
+- **Where the whole table is the point** (a DAO's `findAll()` under test on a fresh table, the DAOs' in
+  one spec, `FindAllFreshTableSpec`, a root-wide
   view or job that takes every row, a key of the whole table such as a category's title or a
   monument's id, a check that nothing at all was written, a lock spec whose locks depend on where its
   entries fall in an index's pages, `VoteMovesLockSpec`, db §7.6), the spec mixes in
@@ -468,7 +537,7 @@ go on beside a lock spec's stuck operation (`HeldRoundLock`).
   a time (the trait says `sequential`), and the spec is in the serial group (`testkit.SerialGroup`,
   §2.7; `SerialGroupSpec` fails it without the marker): its cleanup deletes the rows of any example
   beside it. So are the specs and fixtures that call `SharedTestDb.truncateAll()` themselves, and
-  `ReadOnlyFixtureSpec`'s build (§2.1b).
+  the build of a `ReadOnlyFixtureSpec` that is in the group for another reason (§2.1b).
 - **The cleanup:** `SharedTestDb.truncateAll()` (and `SharedPlayApp.truncateAll()`, the same) empties
   only the tables that have rows. The tables come from the schema (`information_schema`, read once
   after the migrations), not a hand list, so a new migration's table is cleaned without a change
@@ -502,8 +571,14 @@ every call were 11 % of a one-fork run, and the hand list had missed `vote_orpha
 writes ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12).
 
 **2.1b A spec whose examples only read builds its fixture once.** `testkit.ReadOnlyFixtureSpec[F]`
-cleans the tables once and calls the spec's `buildFixture(app)` once, before the first example
-(`beforeAll`); the examples read `fixture` and run on the shared app as it left it
+calls the spec's `buildFixture(app)` once, before the first example (`beforeAll`), beside the rows of the
+examples and specs before it, and the spec names the fixture's roots (`fixtureRows`: its contests, and the
+accounts, rounds and files of none of them, root's account by id or email; `PhaseContest.rows`), from which
+`testkit.FixtureRows` finds the rest in the database: the contests' rounds, members, files (by the contest and its
+category), series, categories, monuments, votes, sources and criteria. A spec of the base that is in the serial
+group for another reason (a capture of every thread's lines, ScalikeJDBC's listener: `GraphQLApiReadSpec`,
+`GraphQLRoundsReadSpec`, `RoundFrameReadSpec`, `RoundSourcePreviewReadSpec`) cleans the tables before each build, as
+all did before (the maintainer's `write-check-scope`, 2026-12-26, #639); the examples read `fixture` and run on the shared app as it left it
 (`readApp { app => … }`, or `readAppFaking(fakes)` for §2.6's fakes), each with the caches a cleanup resets reset
 (`SharedTestDb.resetCaches`: the id-keyed caches and the app's Wikimedia). `testDbApp` and its
 variants are a writing spec's, so there they refuse, and so does every cleanup inside an example
@@ -511,6 +586,24 @@ variants are a writing spec's, so there they refuse, and so does every cleanup i
 error, with the build's own exception. A spec that mixes reads and writes splits in two:
 `<Name>ReadSpec` with the examples that only read on the common fixture, the rest in `<Name>Spec`
 (an `AppDbSpec`).
+- **Scoped beside other specs** (the maintainer's `write-check-scope`, 2026-12-26): when the JVM runs more than one
+  spec at a time and the spec is not in the serial group, the check below reads only the fixture's rows
+  (`FixtureRows.sums`: each table's count and MD5 sum of the rows its keys reach, `FixtureRows.Predicates`; a table of
+  the schema in neither `Predicates` nor `Unscoped` fails the read) and their definitions, and no other connection's
+  transactions; a build again first deletes the old fixture's rows by its keys now and at its baseline
+  (`FixtureRows.remove`, checked empty after). One spec at a time or in the group, it is the whole server's, below,
+  and the build fails if it made a row its roots don't reach (`FixtureRows.requireComplete`: rows at or above each
+  table's next id before the build that are not the fixture's; in a table without generated ids, the rows added less
+  the fixture's, a net count, so a row of an earlier spec's its keys already reached can hide one they miss). One spec
+  at a time is CI's default run (`sbt test` and coverage, one spec in flight) and a recycled run; a dispatched CI run
+  with `specs_in_flight` above 1 gets the scoped check. What the scoped check misses, `WriteCheckScopeSpec`'s table: a
+  write to another contest's rows, to a row of no fixture's key (an account of no contest, a file of none, a category,
+  a job or a change log row of another contest, a criterion or a series that no fixture's round uses and no fixture's
+  account made), to the unscoped tables (`legacy_password_retirement`, `session_upgrade_window`), and a transaction
+  left open; CI's default run sees each. So an example reads only its fixture's rows (never root's list of every
+  contest, a count over a whole table: the reviewers check it, as only a mapper's `findAll()` is the guard's, §2.7),
+  and a fixture's roots name every contest it makes and every account of none (CI's completeness check fails the build
+  otherwise).
 - **The write check** (`testkit.WriteCheck`, before and after every example, on a connection of
   its own as root, `testkit.DbWrites`): the database's state against its baseline after the
   build. The state is every table's checksum (`CHECKSUM TABLE`; for `job` and `round_image`, whose
@@ -725,9 +818,26 @@ goes through, fails with "an example of a ScopedAppDbSpec calls the app while it
 example's thread holds one (`testkit.HeldConnectionCallSpec`), naming how many it holds and, with
 `-Dwlxjury.test.pool-peak=true`, where each was borrowed. The fix is to commit first, then call the app. The check runs
 at the call, when the request is sent, not while the example waits for the answer (`status(...)`): a connection borrowed
-on the example's thread after the call is the nesting guard's to see. Only the spec's own `route` and `call` are
-checked (a helper object's `Helpers.route` is not), and only on the converted base:
-the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
+on the example's thread after the call is the nesting guard's to see. A helper object's request is checked as the
+spec's own: its method takes the spec's `route` as an implicit `testkit.AppRequests`, which `AppDbSpecBase` gives, and
+sends with `AppRequests.route` (`VoteRatingGuardFixture`, `NavbarMenusPages`; a helper trait's self-type reaches the
+spec's `route` itself). A request through Play's `Helpers` (`Helpers.route`, `Helpers.call`, written so or imported)
+passes by every spec's `call`, so it is a compile error in the tests (enforced: the wart `warts.NoHelpersRequest`, with
+`NoHelpersRequestSpec`); a deliberate one, a spec with an app and a database of its own or a benchmark beside no spec,
+suppresses it with `@SuppressWarnings(Array("warts.NoHelpersRequest"))` and its reason. An action the example applies
+to a request itself goes through the same check: `call(action, request)` where the request may change (Play's `call`
+adds `Content-Length` and the body's `Content-Type`, and sends the body to the action's parser), otherwise the base's
+`runChecked(action)(request)` for `action(request).run()` (no body, or `runChecked(action)(request, Some(body))`) and
+`applyChecked(action)(request)` for `action(request)` (the body as it is, not parsed), which apply it exactly as
+before, after the check. An action applied directly (`controller.status(id).apply(request).run()`, `action(request)`)
+in a class or object on `ScopedAppDbSpec`, or in a trait whose self-type is or extends it, is a compile error
+(enforced: the wart `warts.NoDirectActionCall`, with `NoDirectActionCallSpec`). Left alone: `Action.apply()`; specs
+on other bases, the view specs and `AppDbSpec`, also one nested in a checked spec. Not checked: a helper trait whose
+self-type is only `AppDbSpecBase` (`RoundEditRequests`, `ApiRequests`, `LoginControllers`) or that has none
+(`AccountTestSupport`), since it is mixed into specs of both bases and `runChecked` is the converted base's (none of
+them applies an action directly; their requests go through the spec's `route`); a helper object outside the spec;
+and an action passed on as a function, an alias (`val f: RequestHeader => Accumulator[ByteString, Result] = action`)
+or `requests.map(action)`. The check runs only on the converted base: the serial lock specs hold a lock while a request waits for it on purpose (`AnotherRequest`, §2.7).
 
 **2.5 Order independence.** A spec seeds what it reads and never relies on ids from 1 (generated
 ids start at 1,000,000, §2.1a) or on rows another spec left or didn't: the rows of the examples before it stay (§2.1a), so it reads its own. A
@@ -743,10 +853,13 @@ refused (`testkit.LiveWikimedia`, §5.3): the call fails with "live Wikimedia re
 §5.3 do the keys no example owns go to the app's own live, anonymous source. A spec sets its fakes with
 `testDbAppFaking(SharedWikimedia.Fakes.commons(fake)) { implicit app => }`, adding
 `.withMonumentLists(lists)` and `.withCategoryFiles(Map(category -> ids))` as needed (a source left out
-refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
+refuses, also for its keys), and `.withFailedCategories(names*)` for a category read that fails as when Commons
+doesn't answer (it throws `CategoryReadFailed`, no refusal); `Fakes.offline` is `services.NoLiveWikimedia`'s
+empty Wikimedia.
 - **What an example owns** (`Fakes.keys`): what its fakes know (a `FakeCommonsSource`'s files, by page id and
   title, their categories, its renamed titles, categories, templates and names probed; a
-  `FakeMonumentListSource`'s templates and list pages; the categories of `withCategoryFiles` and their files),
+  `FakeMonumentListSource`'s templates and list pages; the categories of `withCategoryFiles` and their files, and
+  those of `withFailedCategories`),
   and what it names besides with `.owning(names*)` and `.owningPages(ids)`: what it asks that its fakes answer by
   their default (a missing file's title, a stored file Commons no longer has, a category whose files are all the
   fake's, a source `Fakes.offline` answers empty). Names are compared with underscores as spaces, the spaces
@@ -779,7 +892,8 @@ refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s emp
   `FakesRegistry.forgetUnowned`), never for the keys of the examples beside it. So one example's answers never
   reach the next, also when a spec's examples reuse a key one after another, and an answer kept from a refusal (a
   file check's "unknown") never answers a later example's key it doesn't own: that one is refused again. `OwnDbApp` and `ProductionFilters`' `OwnApp`, one spec's at a time, forget all of theirs before
-  each example.
+  each example, also an answer of an example of the same spec beside it (`CriteriaOffSpec`'s and
+  `GalleryRegionsSpec`'s, whose examples run at once, read none of them), which then reads it again.
 - **A caught refusal fails the example:** every refusal is recorded, and an example scope
   (`LiveWikimedia.checked`: `testDbApp`, `testDbAppFaking`, `testDbAppWith`, an `OwnDbApp`'s call,
   `ReadOnlyFixtureSpec`'s `readApp`, `ProductionFilters`' apps, and each example of `DbSpec` and
@@ -795,7 +909,7 @@ refuses, also for its keys); `Fakes.offline` is `services.NoLiveWikimedia`'s emp
   own app; one that needs another config key for several examples shares one app among them
   (`db.scalikejdbc.OwnDbApp`, stopped in `afterAll`) and takes its fakes with `SharedWikimedia.faking(fakes) { … }`
   in the body; `ProductionFilters`' shared app takes them with `withSharedAppFaking(fakes)`. These specs are
-  serial (§2.7) for their app; the keys are the same.
+  serial (§2.7) for their app, but for an app on `SharedDbApp` that §2.7's `Beside` lists; the keys are the same.
 - **Any fake:** `Fakes.commons` takes any `CommonsSource`: a spec's subclass of `FakeCommonsSource`
   with state of its own (`FlakyCommons`' `down`, `RoundUploadDatesSpec`'s answers) works as it did on
   an app of its own, owning what its base class knows. A spec's `DistributeImages` that overrides only
@@ -838,10 +952,23 @@ neither read each other's lines nor undo each other's levels:
   carries one of them (a denial's `accountId=`, a round's `roundId=`), shown by mutation when it is converted (the line
   logged with the example's id fails the example; the plan's `parallel-specs` row). An assertion about a line that may
   carry none (a signed-out request's, an unknown token's `api_token_refused`), or about
-  every line ("no line names an email or a token") is made on `LogCapture.everyThread`, in the serial group (§2.7): an
-  id filter would let it pass without reading the line.
+  every line naming a value any spec may log ("no line names `@`") is made on `LogCapture.everyThread`, in the serial
+  group (§2.7): an id filter would let it pass without reading the line. One about every line naming a value of the
+  example's own ("no line names its email or its token") is made on `LogCapture.byValues`, beside the others (below).
 - **By thread:** `LogCapture.onThread` keeps the block's own thread's lines alone: for work that stays on it (a
   service's or a DAO's call, a job run inline; not a request to an app, whose actions run on its dispatchers).
+- **By values:** `LogCapture.byValues` takes every thread's lines and gives them only by the values they name
+  (`lines.naming(values: _*)`, each line led by its level, with its exception's text): for a check that no line of
+  any thread names a value of the example's own, a `Unique` email or name, a password or a token name made with
+  `Unique.tag()`, a token or a reference the example was given, in each form the code could write it (a wiki account
+  with spaces, underscores and a form's or a URL's encoding; a hash by its first 29 characters, so a cut-off one
+  counts; an address by a mail domain of the example's own, `@example<tag>.org`, so a masked one counts). A value
+  is 8 characters at least (`naming` refuses a shorter one). Another spec's line can't contain it, so the check holds beside the specs in
+  flight, and the guard (§2.7) doesn't count it (the maintainer's `absent-lines`, 2026-12-25). A check that a line
+  is there names the example's ids instead (`LogCapture.ids`, nested around it: `AccountTestSupport.accountLogNaming`),
+  or a value of its own (a request's `ref=`). A value any spec may log (`@`, a fixed name such as `Same`) is no value
+  of the example's: such a check is made on `everyThread`, or on the example's own values in its place (each spec's
+  mutation shows the check fails when the line names one: `ShareLinkSpec`, `WikiConfirmSpec`, `ApiSpec`, …).
 - **Every thread:** `LogCapture.everyThread`, for a spec of the serial group only; §2.7's guard holds it. It alone has
   `sql`, ScalikeJDBC's statement lines, which turns on the JVM's statement log for the block (`GlobalSettings`, every
   spec in flight): a scoped capture has no `sql` (it does not compile; `LogCaptureSpec` holds it).
@@ -850,8 +977,8 @@ neither read each other's lines nor undo each other's levels:
   own level again once the last one ends; captures nest and overlap. The filter sees SLF4J's classic calls (the app
   makes no other); SLF4J 2's fluent calls (`atDebug().log(…)`) go to the appenders past it, so a capture misses
   them. The filter is put back when logback is reset, so an app built inside a block keeps the capture's lines (an app
-  of its own is serial anyway, §2.7). The block waits for the work it starts (a result's body, a job) before it
-  returns.
+  on `SharedDbApp` doesn't reset it, and one of Play's own builder is serial, §2.7). The block waits for the work it
+  starts (a result's body, a job) before it returns.
 - **Statements:** a spec that counts the statements a block runs takes them with `testkit.Statements.onThread`, the
   statements ScalikeJDBC completes on the block's own thread (its JVM-wide listener, set once ahead of the one it
   finds and again if a spec or an app replaced it, each statement counted once): for work on that thread. A spec that
@@ -864,7 +991,9 @@ neither read each other's lines nor undo each other's levels:
 ids' lines from a third thread; a line with no id kept on the block's thread and dropped on another; the thread's
 own capture and every thread's; nested captures' levels, overlapping ones on two threads (the logger passes DEBUG
 while the second is open after the first ended, and by its own level after, never set), a throwing block; `all`'s
-levels; a capture kept through a reset of logback; the ids a line names and the numbers it doesn't.
+levels; a capture kept through a reset of logback; the ids a line names and the numbers it doesn't; the capture by
+values, which gives every thread's lines that name a value (an exception's text too) and no other, and refuses no
+value or an empty one.
 `testkit.StatementsSpec` holds the count: two blocks on two threads each with its own statements, nested blocks, a
 listener set ahead of ours or one that replaced it. *Why:* at 4 specs in flight, after the Wikimedia fakes were
 keyed (§2.6), the JVM-wide capture and listener were most of the failures left: another example's lines in a
@@ -881,18 +1010,50 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   on the database (it extends a shared base, or its code or the app code it calls reaches the database, see the
   guard below): a spec off the database whose threads, ports, files and fakes are its own (`ProvidersSpec`,
   `CommonsLoginSpec`, `FakesRegistrySpec`) waits on nothing another spec holds, and runs beside the others. A spec
-  off the database calls no app service that reaches it (reviewers check what the guard can't follow);
+  on the database whose threads (its own or another request's) touch only its example's rows (its contests, rounds,
+  accounts, page ids, and keys of its own: names, tokens) runs beside the others too: `SerialGroupSpec.OwnRowThreads`
+  lists it with what its threads do and why they wait on no other spec's rows, and allows it those two facilities
+  only (the maintainer's `threads-allow`, 2026-12-25; the reviewers check the reason against the code). A thread
+  that waits on a row another spec may lock, or reads past the example's rows, keeps it in the group: so
+  `RoundCountsVoteSpec` recounts its own round (`untilClean(round)`) and `CommonsFileCheckSpec` and
+  `ImageProxyFileCheckSpec` name their files `<name>_<n>`, the example's own, where a file is found by its title. A
+  spec off the database calls no app service that reaches it (reviewers check what the guard can't follow);
   `LocalImageCacheServiceSpec` stays in the group: its service reads the database (each example that reaches a
-  read overrides it, which the scan can't see), and it decodes images of up to 4000×3000, 48 MB each, two at a
-  time, in a fork's 384 MB heap;
+  read overrides it, which the scan can't see), and it holds up to about 110 MB after a collection in a fork's
+  384 MB heap. Its retries after a 429 are in `LocalImageCacheRetrySpec`, out of the group, at a millisecond for each
+  second of the wait (the service's `retryUnit`, a second by default); the widths it asks of Wikimedia are in
+  `LocalImageCacheWidthsSpec`, beside the group (`SerialGroupSpec.Beside`): its futures wait on its own services,
+  whose database reads (a download run's, the start's cleanup of a cache with files of unused sizes) its examples
+  never reach, and it holds about 50 MB after a collection;
 - **DDL and table locks:** a DDL statement waits on the metadata lock of every open transaction that read its
   table, and every later statement on that table queues behind it; DDL also commits implicitly;
-- **the whole server's state:** the commit-visibility specs and every `ReadOnlyFixtureSpec` (its write check
-  reads every table as root, `DbWrites`: the base carries the marker for its specs, §2.1b);
+- **the whole server's state:** the commit-visibility specs (a `ReadOnlyFixtureSpec`'s write check reads every table
+  as root only when the JVM runs one spec at a time, and beside others the fixture's rows, §2.1b: the base is one of
+  the guard's shared bases, and its specs carry the marker only for a reason of their own);
 - **the JVM's shared state:** a spec that swaps the default pool (`SharedTestDb.reregisterDefault`,
-  `ConnectionPool.singleton`) or builds or stops a Play app of its own (`running(app)`, a `GuiceApplicationBuilder`,
-  `testDbAppWith`, `testDbApp` with a config map, `OwnDbApp`, `ProductionFilters.withApp` / `OwnApp`): an app's
-  start reconfigures logging and its stop may take the pool with it;
+  `ConnectionPool.singleton`) or builds or stops a Play app of its own with Play's builder (a
+  `GuiceApplicationBuilder`, or the `GuiceApplicationLoader`), `running(app)`, `Play.start` / `Play.stop`, specs2's
+  `WithApplication`, `WithServer` or `WithBrowser`, a `TestServer` or an app's `stop`: Play's builder resets logback at the
+  app's start (`LoggerConfigurator`), its production module list registers a pool of its own as the default, and
+  `running` and the test server start and stop Play's global app (a port too). An app of its own on `SharedDbApp`
+  (`testDbAppWith`, `testDbApp` with a config map, `OwnDbApp`, `ProductionFilters.withApp` / `withAppWith` /
+  `OwnApp`) does neither: its environment's class loader hides Play's logging configurator (the tests' configuration of
+  logback, `TestLogging`, is applied when the fork's runner is made, before any spec, and again after each spec of
+  the group, by the JVM's gate, `GatedFramework.AfterSerial`, since an app of Play's own builder in `Mode.Prod` leaves production's
+  `logback.xml` behind, its file appender included; `MigrationOrderSpec` builds its production-mode app on
+  `SharedDbApp.environment` for that reason, and checks that the tests' logging is unchanged while its app runs; the
+  restore sees only a reset, which clears its mark: a serial spec that sets a logger's level or adds an appender
+  without a reset would leave that to the specs after it, a known limit, which no spec reaches today), and its Play pool is its own (one idle connection), the shared one left
+  the default (§2.4); a setting of its whose effect is the JVM's or every row's (`SharedDbApp.jvmWide`: a started job
+  scheduler, the round counts' or the legacy passwords' timer, the slow-statement threshold, `scalikejdbc.global.*`,
+  the timing filter) is refused beside other specs (`SharedDbApp.requireAppScoped`; `SharedDbAppSpec` and
+  `SharedMessagesSpec` hold both). It is still a facility of the group, under a label of its own, but for the specs
+  `SerialGroupSpec.Beside` lists with it, each with why its rows and keys are its own: `ThemeSwitchSpec` and
+  `SharedMessagesSpec` (the plan's `own-app-spike`, 2026-12-27), and `CriteriaOffSpec`, `GalleryRegionsSpec`,
+  `ThumbSwitchBackPagesSpec`, `StyleSpec`, `ImageProxyControllerSpec` (the files its thumbnails name, found by title,
+  named by the example, `Unique.wikiName`), `OAuthRouterSpec`, `DeletedFilePagesSpec` and `RoundEditPageOwnAppSpec`
+  (`own-app-beside`, 2026-12-27), all ten with their examples at once since `last-specs-scoped` (§2.7a). A spec with another facility beside its app (a cleanup, every thread's lines,
+  another request, the parser's permits) stays in the group by that one;
 - **every thread's log lines or statements:** a capture of every thread (`LogCapture.everyThread`) and ScalikeJDBC's
   JVM-wide settings set by the spec (`GlobalSettings`: its statement listener, a count of a request's statements on
   the app's threads; its logging): another spec's lines or statements would be its too. The scoped captures,
@@ -905,7 +1066,13 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   flight beside 80 others, twice, 2026-12-23; its scratch tables are named as the app's, so the tests' URL says
   `nullDatabaseMeansCurrent=true`, db §5.6a). Nor `TimestampDefaultsMigrationSpec`, beside it the same way with
   two of them (DDL and root connections on its scratch databases `v86_explicit` / `v86_implicit`; on the shared
-  database it only reads three columns' definitions in `information_schema`; 2026-12-23);
+  database it only reads three columns' definitions in `information_schema`; 2026-12-23). Nor `VoteGalleryIndexSpec`,
+  with the same two (its scratch database `v85_rerun<tag>`, its tables copied by `CREATE TABLE ... LIKE`, which waits
+  on no transaction open on the shared tables, checked on MariaDB 10.6 and 10.11; on the shared database it reads
+  `information_schema`, writes `images` rows of its own page ids, `insertImagesFor` of `Unique.pageIds`, and writes
+  and reads votes of those page ids and its own juror and round numbers), nor `TxRunnerSpec`, beside it with a
+  connection outside the pools alone (its consistent reads take no lock and wait on none, and select the example's
+  own titles in SQL by its suffix, `LIKE` escaped, never every row of `category`; 2026-12-26, `ddl-split`);
 - **a Commons fake with a `maxIdsPerRequest` of its own whose requests the spec counts:** the shared app batches by
   the smallest limit of the fakes registered at the time (§2.6), so another example's fake beside it changes the
   count;
@@ -924,11 +1091,27 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   claimed this way once the lease ran out (no heartbeat holds it). A follow-up a step queues stays queued (nothing
   wakes a poll): the spec runs it by its id too. `JobByIdSpec` holds its rules (another queued job left queued, a
   job of a kind without a handler left alone, a stop between steps on Cancel, a stale lease taken over and a live
-  one not), and `JobSchedulerSpec` the refusal of a started scheduler;
+  one not), and `JobSchedulerSpec` the refusal of a started scheduler. A scheduler given the contests whose jobs it
+  claims (`claimContests`, a constructor parameter production leaves unset; its poll's `JobJdbc.claimable` then reads
+  `contest_id IN` those) reads no other job: `JobSchedulerSpec`'s schedulers claim only their example's contests' jobs,
+  of kinds only its handlers have, under dedupe keys of those contests, and it is beside the group
+  (`SerialGroupSpec.Beside`, with its latch's threads; `scheduler-own-jobs`, 2026-12-30). The scan can't tell which
+  scheduler a spec starts, so in a spec that starts or polls one, a scheduler made without its contests (the
+  constructor's default) is a facility of its own, which `Beside` doesn't allow: every scheduler `JobSchedulerSpec`
+  makes names its contests (its inline ones none);
 - **the form parser's permits** (`FormFileParser.inFlight`, a semaphore of the app's singleton): on the shared app
   another spec's large upload holds one while it is read, and a permit a spec takes is the others' too. The examples
   that take or count them are on an app of their own (`RoundListCsvOwnAppSpec`). The scan sees this parser's
   semaphore only; another singleton's JVM-wide state that a spec takes or counts is the reviewers' to see;
+- **a mapper's read of a whole table, every row mapped** (a CRUD mapper's `findAll`, as `Round.findAll()`, and its
+  pages of the whole table, `findAllWithLimitOffset` and `findAllWithPagination`; the app's other `findAll()` of a
+  list, `SeriesJdbc`'s and `Comment`'s; not a `findAll` of given keys, `ScreenProfileJdbc`'s): another spec's rows
+  are in it, and one its mapper can't read fails it (§2.1a). A spec beside others reads its own rows by their ids
+  (`findAllBy`); an example on the whole table is in a small serial spec (`FindAllFreshTableSpec`). The scan
+  sees these names in the specs' code and their helpers' only: the app's whole-table readers under other names
+  (`User.findAllLive()`, `CriterionJdbc.all()`, `RoundImageInvariants.all()`), a reader called from app code the
+  spec runs (a service, a page that lists every row) and a spec's own SQL over a whole table are the reviewers' to
+  see;
 - **a root-wide job under its one global dedupe key** (the author normalisation, the first-upload backfill, the
   round-images check of every round, the reuse scan), by its handler's members (`RoundImageCheckHandler.allJob` /
   `AllDedupeKey`, `AuthorNormalizeHandler.newJob` / `DedupeKey`, `FirstUploadBackfillHandler.newJob`,
@@ -942,20 +1125,23 @@ alone in its fork, with no other spec of the fork beside it once specs run at on
   (`SharedTestDb.resetCaches`): beside one, a write that no longer invalidates could pass; and the two caches' own
   specs, `RegionCountCacheSpec` and `RoundImageCountsSpec`, which empty them, count their loads of fixed keys and set
   `RegionCountCache`'s clock: another spec's example start empties the cache between two of their reads, a hit then
-  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `SpecGateSpec`, which
-  checks that it, a spec of the group, holds the JVM's gate alone; and `ExamplesAtOnceRunSpec`, whose two examples
+  a load (`RoundImageCountsSpec` failed so at 4 and 6 specs in flight, package 2); and `ExamplesAtOnceRunSpec`, whose two examples
   meet at a barrier: they need two of specs2's threads at once, which other specs' examples in flight could hold
-  past its 10 s wait. (`JobFollowUpSpec`, whose follow-ups read
-  every job and queue a fixed dedupe key, cleans before each example, which the scan sees.) Whole-table assertions that can be scoped to the example's own rows are
+  past its 10 s wait. Whole-table assertions that can be scoped to the example's own rows are
   scoped instead (§2.1a; a search that reads every account searches for a word of the example's own, in its
-  accounts' names: `AccountSearchSpec`); a spec whose can't cleans before each example and joins the group by that
-  facility.
+  accounts' names: `AccountSearchSpec`; a page that lists every account reads the example's own names among them, and
+  counts by its menus on a contest type of the example's own, which only its accounts have: `UsersFilterSpec`; a
+  catalogue of every criterion is read as its shipped rows first and the example's own by their `Unique` names, its
+  rates by the example's round: `RoundCriteriaSpec`); a spec whose can't cleans before each example and joins the
+  group by that facility.
 
 A spec is serial as a whole, so a long spec with one lock example keeps all its examples out of the others'
 way: such an example moves to a spec of its own (`<Name>LockSpec`, as `RoundDistributionJobLockSpec`, `RoundMembershipHandlerLockSpec`; a count of a request's statements,
-`<Name>StatementsSpec`, §2.6a; an example on a Play app of its own, `<Name>OwnAppSpec` (`RoundEditPageOwnAppSpec`, `RoundListCsvOwnAppSpec`); one with the jobs in
+`<Name>StatementsSpec`, §2.6a; an example on a Play app of Play's own builder, or one that takes the form parser's permits, `<Name>OwnAppSpec` (`RoundListCsvOwnAppSpec`; `RoundEditPageOwnAppSpec`, its app on `SharedDbApp`, is beside the group now); one with the jobs in
 the background, whose scheduler polls every job, `<Name>JobSpec`; examples whose page reads every row of a
-table, a spec named for them, `SeriesAssignSpec`), as a spec whose examples only read moves them to a
+table, a spec named for them, `SeriesAssignSpec`, `UsersFilterAllAccountsSpec`; examples that run DDL, move a
+row every spec reads or capture every thread's lines, a spec named for what they do, `LegacyPasswordRetirementSpec`,
+`SessionUpgradeWindowSpec`, `ApiTokenUnknownScopeSpec`, `TxRunnerQuietLogSpec`), as a spec whose examples only read moves them to a
 `<Name>ReadSpec` (§2.1b). The helpers both use go to a trait of the package (`RoundRulesRequests`; a fixture's, `RoundMembershipHandlerFixture`).
 
 **How the build runs it.** `Test / serialSpecs` (`build.sbt`) finds the specs that extend the marker in the
@@ -983,7 +1169,8 @@ group takes it shared, not only the bases on the database: what a serial spec ch
 pool, logging, an app's start and stop), not the database's alone. One spec at a time (the default) neither is
 ever contended. The munit suites (`ContestSpec`, the `dbTest` suites) run as a block of their own, after the specs2
 specs (sbt's forked runner runs one framework's specs, then the next's), so they never run beside a specs2 spec;
-among themselves they take the gate as the specs2 specs do (`ContestSpec`, of the group, alone).
+among themselves they take the gate as the specs2 specs do (one of the group, a suite with a
+`cleanTablesReason` of its own, alone; none is now, and `SerialGroupSpec`'s probes keep the scan's munit case).
 A serial spec's own examples stay one at a time as well: it says `sequential` (through its base, or itself) like
 the others (§2.7a).
 *Why not a fork of its own:* one fork for the group would run the serial specs one at a time across the whole
@@ -996,9 +1183,12 @@ classes, companion and the test classes it extends, through the calls into the o
 body where it is made; a class made, its constructor and overrides; an object's static initializer), as far
 as the bases and shared fixtures, whose use of the facilities is the cleanup between examples and the shared
 app's (`SerialGroupSpec.Shared`), and the facilities' own helpers and the captures (`LogCapture`, `Statements`,
-whose JVM-wide hooks keep each block's own: only `LogCapture.everyThread` is a hit). It fails:
+whose JVM-wide hooks keep each block's own: only `LogCapture.everyThread` is a hit, not `LogCapture.byValues`). It
+fails:
 - on a spec that reaches a facility above without the marker, with the path to it
-  (`RoundSpec.ofNewContest -> db.scalikejdbc.SharedTestDb$.truncateAll`);
+  (`RoundSpec.ofNewContest -> db.scalikejdbc.SharedTestDb$.truncateAll`), but the facilities `Beside` allows it and
+  the threads `OwnRowThreads` allows it;
+- on a `Beside` or `OwnRowThreads` entry that isn't a spec outside the group the scan finds those facilities in;
 - on a marked spec that reaches none and isn't in `Unseen`, and on an `Unseen` entry the scan sees or that
   isn't marked: the group shrinks only by intent, when a change removes what put a spec in it;
 - on a reason that isn't a one-line string literal.
@@ -1012,12 +1202,17 @@ statements; an object's constants and initializer are not). The scan follows the
 statically: a call through an interface (a repository trait) or dispatched to an override isn't followed, so a
 spec off the database calls no app service that reaches the database, and its reviewers check that. The hit
 names why the spec is on the database. Its self-tests: facilities found in named real specs (a lock spec, a DDL spec, a
-`ReadOnlyFixtureSpec` through its base, a fixture object's cleanup, a capture of every thread, a statement listener,
+`WriteCheckSpec`'s root reads, a `ReadOnlyFixtureSpec` with none (its base shared), a fixture object's cleanup, a capture of every thread, a statement listener,
 a reset of logback, the form parser's permits, and specs on the scoped captures alone not flagged) and every facility in some spec; the
 probes in `testkit.SerialGroupProbes` (compiled, never run): each facility flagged through a helper, a lambda,
 an object or a class made, the shared app and DDL text without a database not flagged, threads without a
 database not flagged, and flagged on a database base, beside a call into a shared fixture and beside an app
-service whose code reaches the database two calls in, and the reason's checks.
+service whose code reaches the database two calls in, the capture by values not flagged and every thread's
+flagged, and the reason's checks; and `OwnRowThreads` a probe each way: a probe's threads or another request on a
+database base allowed when it is listed and flagged when it isn't, and a listed probe's cleanup still flagged; and
+`Beside`'s app on the shared database a probe each way: a probe's `testDbApp` with a config or `testDbAppWith` allowed
+when it is listed with it and flagged when it isn't, and Play's own builder and a served app (`TestServer`) flagged
+when listed with it.
 *Its cost* (`serial-guard-cost`, 2026-12-24): a read keeps one copy of each name and reference (`ClassRefs.Pool`;
 a call of `List.apply` is one object however many methods make it) and each class's methods and each method's
 references in arrays; each method's next steps and its hits are found once for all the specs, so the walk from each
@@ -1099,9 +1294,13 @@ pool's 30 s timeout.
 `RoundImageVotelessReadersSpec`, `RoundImageEventSpec`, `VoteTableSpec`, `VoteCastSpec`,
 `FindByRoundSelectionSpec`, `VoteVotedAtSpec`, `AccountTokenJdbcSpec`, `CoiMembersSpec`, `ApiTokenJdbcSpec`,
 `CategoryFindOrInsertSpec`, `CategoryMembersSpec`, `ImageMonumentIdSyncSpec`. Kept: `RoundImageCountsDbSpec`, in the
-serial group (§2.7: the JVM's cache it checks). A converted spec without `ThrownExpectations` checks only an
-example's last expression, so its checks are joined with `and`, or the spec mixes the trait in (`ApiTokenJdbcSpec`,
-`VoteVotedAtSpec`).
+serial group (§2.7: the JVM's cache it checks). Every line of an example is checked, joined with `and` or not: a
+specs2 `mutable.Specification`, which every base here is (`DbSpecBase`, `RollbackDbSpecBase`, Play's
+`PlaySpecification`), throws a failed `must` or `===` where it is (specs2 4.20's
+`specification.mutable.SpecificationFeatures` mixes in `MustThrownMatchers` and `ShouldThrownMatchers`). Checked
+2026-12-25 (#622): a line before the last of `CoiRoundSpec`'s first example, made to fail, failed the example. Only an
+acceptance spec (`org.specs2.Specification`) or a check that builds a `Result` without a matcher needs `and`.
+`ApiTokenJdbcSpec` and `VoteVotedAtSpec` mix `ThrownExpectations` in, which changes nothing there.
 
 **Converted** (package 2): the `RollbackDbSpec` specs of the same packages and `authors`, 16 specs, on
 `ScopedRollbackDbSpec`: `AuthorStatsSpec`, `FirstUploadJdbcSpec`, `ContestFilesDbSpec`, `ImageColumnsSpec`,
@@ -1157,6 +1356,252 @@ compared), so it is reported when it goes back or passes `counts_gen`.
 (its printed count of a request's statements, never asserted, dropped: the explicit-sessions plan's `parallel-specs`,
 `upload-dates-count`); its examples' contests, rounds, accounts, Commons page ids and titles were its own already.
 
+**Converted** out of the serial group (`handler-split`, the test plan of 2026-12-23, §3): the jurors' job specs of
+`services.distribution.jurors`, `RoundReassignJobSpec`, `RoundRebalanceJobSpec` and `RoundQuorumJobSpec`, on
+`ScopedDbSpec`. Their examples with another transaction at once (another request's write or read inside a step, votes on
+threads of their own beside a started scheduler, a wait seen as root, `RoundRebalanceJobSpec`'s `ALTER TABLE
+round_user`) moved, unchanged, to `RoundReassignJobLockSpec`, `RoundRebalanceJobLockSpec` and `RoundQuorumJobLockSpec`,
+in the group; each pair shares a fixture trait (`RoundReassignJobFixture`, `RoundRebalanceJobFixture`,
+`RoundQuorumJobFixture`) whose handlers' hooks run their code on the step's thread, and the lock spec's subclass of a
+handler runs it as another request (`AnotherRequest`) or behind a latch, so the guard finds neither in the converted
+spec. The truncations between a loop's cases were leftovers: each case builds its own contest. The reads of every row
+are the round's (`RoundImageInvariants.violations(r)`, not `all()`; the criteria rates of the round's votes; the round's
+entry of `RoundFreezes.allLeftFrozen()`), and so is the quorum's recount. `HandlerLocksSpec` stays whole: each of its
+examples waits on a lock.
+
+**Converted** (package 4, `distribution-package`, the test plan of 2026-12-23, §2): the 14 `DbSpec` specs of
+`services.distribution` and `services.distribution.source`, on `ScopedDbSpec`: `RoundMembershipHandlerSpec`,
+`RoundDistributionJobSpec`, `RoundRedistributionFiltersSpec`, `RoundConflictsHandlerSpec`, `RoundReviewFlowSpec`,
+`SourcePreviewSpec`, `CoiRoundSpec`, `CommonsCategoryIntakeSpec`, `ExcludeRoundsSpec`, `RoundReviewJurorsReapplySpec`,
+`SourcePreviewListSpec`, `PreviousRoundsMergeSpec`, `CategoryClauseSpec`, `ListReasonsSpec`. Their rows were the
+example's own already, for the specs in flight beside them (database-assigned ids, `ExamplePages`' page ids, titles and
+wiki names; jobs read by the round as a subject (`subject_type` and `subject_id`, or a round job's `kind`) or by the
+contest, change log entries, votes and invariants by the round), and their examples with another transaction at once
+were apart (`RoundMembershipHandlerLockSpec`, `RoundDistributionJobLockSpec`). What was left was the spec's own state,
+shared by its examples at once: `RoundReviewFlowSpec`'s counter of legacy round numbers (a `Unique.next()` each now) and
+`RoundConflictsHandlerSpec`'s list of the examples' schedulers, stopped after each example (inline schedulers, never
+started, whose `stop` does nothing: dropped, since one example's `after` would stop another's). Three counts of a
+round's jobs by `subject_id` alone (`RoundReviewFlowSpec`'s two, `RoundReviewJurorsReapplySpec`'s), which a contest's or
+an account's job of the same id would join, name the subject type now. `RoundConflictsHandlerSpec` compares its 1,200
+files and 2,400 votes with `sameAs` (the sizes, a few elements missing or not expected, the first position out of
+order): specs2's diff of two failed sequences that long ran a fork's 384m heap out with three examples at once.
+`SourcePreviewSpec`'s handlers and scheduler stay the spec's: inline, they keep a job's state by its id, and the example
+that fakes a category's files builds handlers of its own (a handler caches a category's files by its name).
+
+**Converted** (package 5, `parity-package`, the test plan of 2026-12-23, §2):
+`controllers.round.header.RoundActionsParitySpec`, on `ScopedDbSpec`. Each example builds its own phase contest
+(`RoundPhaseFixtures`: database-assigned ids, `Unique` emails and tags, page ids from the contest's id) and reads and
+changes only its rounds, their jobs by the round's key or subject and its contest's change log; its one spec-level service (`RoundRebalanceService`) keeps no state, and its
+schedulers run only the job they queue (inline) or none (never started). "Give out the files" keeps its high-water
+mark (`MAX(id)` of `job` and `contest_change` before each press) with its deletes scoped by the contest: a row above
+the mark in the example's contest is the press's own, also with the spec's other examples at once. No example moved,
+none needs another transaction at once (no lock spec), and the spec stays whole: its 21 examples take 1–3 s each, so
+a split would not shorten a fork's tail.
+
+**Converted** (package 6, `source-package`, the test plan of 2026-12-23, §2): the nine `AppDbSpec` specs of
+`controllers.round.source`, on `ScopedAppDbSpec`: `RoundSourceApplySpec`, `RoundListCsvSpec`, `RoundSourcePreviewSpec`,
+`RoundMembershipAbandonSpec`, `RoundSourcePreviewCutSpec`, `CommonsCategorySourceSpec`, `RoundReapplySourceSpec`,
+`RoundFindFilesAgainSpec`, `RoundSourceReasonsSpec`. Their contests, rounds, accounts, page ids, titles, categories and
+wiki names were the example's own already, their `DB.localTx` blocks commit before the next request (the call check
+refused none), their requests are answered before what they wrote is read, and their jobs run inline, each by its id
+(`JobScheduler.started`): a fixture job left queued to make a round busy is run by no other example's request. What
+changed: two reads of a round's jobs by `subject_id` alone (`RoundReapplySourceSpec`'s state of a refused re-apply,
+`RoundMembershipAbandonSpec`'s held round) name the subject type, and the fill whose attempts an example sets is the
+round's by its kind; `RoundListCsvSpec`'s `to_contest` entries are read from the round's contest's log, not every
+contest's; the category whose links `linkCounted` counts is a `Unique` title; and three fixture jobs inserted with ids
+of their own (12345, 12346, 23456) take the ids the database assigns (the page still shows the number ungrouped).
+`RoundListCsvRequests`' self-type is `AppDbSpecBase`, which the serial `RoundListCsvOwnAppSpec` mixes it into too. No
+example moved, none needs a lock spec, and none of the specs is split. Left in the serial group: `RoundSourceCheckSpec`
+and `RoundListCsvOwnAppSpec` (apps of their own) and `RoundSourcePreviewReadSpec` (a `ReadOnlyFixtureSpec`).
+
+**Converted** (package 7, `edit-package`, the test plan of 2026-12-23, §2): the 18 database specs of
+`controllers.round.edit` and its `steps`, `form` and `settings` packages, 17 on `ScopedAppDbSpec`:
+`RoundRulesPageSpec`, `RoundFormRefusalSpec`, `CutPickerFormSpec`, `RoundEditPageSpec`,
+`RoundSaveContestAuthorizationSpec`, `RoundTrackSpec`, `RoundSetupWizardSpec`, `RoundDetailsSpec`,
+`RoundSetupStepsSpec`, `RoundChangesSpec`, `RoundExcludeRoundsFormSpec`, `RoundAverageRuleFormSpec`,
+`RoundCutListContestAuthorizationSpec`, `RoundWorstMarkFormSpec`, `RoundEditStateLoadSpec`, `RoundScoreRuleWarningSpec`
+and `RoundCriteriaSpec` (out of the serial group since `clean-scope`); and `RoundEditStateLoadDbSpec` on
+`ScopedDbSpec`. Their rows, Commons keys (but two, below) and log lines were the example's own already: phase contests and fixtures
+built in the example, page ids from `Unique` or from the contest's id, the round's jobs, change log entries and criteria
+read by the example's round, contest or accounts, and log lines by `LogCapture.ids`. None calls the app holding a
+connection: each `DB.localTx` commits before the next request. Their jobs run inline, in the request or in the
+example's own service. What changed: the request helpers they share with the lock specs
+(`RoundRulesRequests`, `RoundFormRequests`, `RoundEditRequests`) name `AppDbSpecBase` as their self-type; a count of a
+round's jobs by `subject_id` alone (`RoundSaveContestAuthorizationSpec`'s) names the subject type, since a contest's or an
+account's job with the same id would join it; a job poll that ran while the example ended the job
+(`RoundFormRefusalSpec`'s "running") is answered first. And in the review (#637), `RoundRulesPageSpec`'s two category
+keys, `Category:Stored cat` and `Category:Out cat`, are `Unique` names, and `RoundSetupWizardSpec`'s fake of no files
+is made for each example, not once in a `val` for three; `RoundChangesSpec`'s Pause and Resume log entries are read
+beside another round of the same contest whose juror is paused too, so the change log's read by the round is proved
+by a row it must leave out. Kept as they were: the serial group's `RoundRulesLockSpec`,
+`RoundFormRefusalLockSpec`, `RoundEditPageOwnAppSpec` and `CriteriaOffSpec`, and the read-only fixture specs
+(`RoundRulesPageReadSpec`, `CutPickerFormReadSpec`, `ReadOnlyFixtureSpec`). No example moved and none was split: the
+longest, `RoundRulesPageSpec`, runs its examples three at a time.
+
+**Converted** (package 8, `jurors-package`, the test plan of 2026-12-23, §2): the 12 specs of
+`controllers.round.jurors` outside the serial group, on `ScopedAppDbSpec`: `RoundJurorsPageSpec`,
+`RoundJurorsAuthorizationSpec`, `OwnVotesJurorChangesSpec`, `RoundReviewJurorsReapplyPageSpec`,
+`RoundQuorumAuthorizationSpec`, `RoundReassignAuthorizationSpec`, `ReviewPlacesJurorsFormSpec`,
+`ReviewAfterDistributionSpec`, `RoundJurorChangesSpec`, `RoundJurorWarningsSpec`; on `ScopedDbSpec`:
+`ReviewPlacesJurorsFormDbSpec`, `RoundJurorChangesDbSpec`. Their rows were the example's own already (database-assigned
+ids, `Unique` emails, tags, page ids, series names and a contest's year where its country categories' titles name it),
+their reads the example's (the rebalance jobs counted by the example's contests, the latest job by its contest or by its
+round as the subject, votes by round and juror, change log entries by contest and round, log lines by ids), and no
+example calls the app inside its own `DB.localTx`. The plan's two hazards needed nothing more: the distribution's jobs
+run inline on the request and are read by the example's contest or round; a rebalance job an example leaves queued or
+running (a fixture's, never run) is seen only by readers of its own round or accounts since #567
+(`AccountJoinJdbc.rebalancesAdding` reads the given accounts' adds, and a reassign's or a quorum change's NULL `add`
+matches none; `RoundFreezes`' holders count by round), and `OwnVotesJurorChangesSpec`'s walk ends what it leaves
+running by its contest, as before. `OwnVotesJurorChangesSpec`'s walks are two spec-level lazy values, each computed
+once by the first example that reads it while the others that read it wait on it (they only read it): its five walks
+still run one after another, and only its root example, which reads neither, runs beside them, so that spec gains
+little at once. `RoundJurorsRequests`' self-type names `AppDbSpecBase`, as the serial
+`RoundJurorsStatementsSpec` and `RoundJurorsOwnAppSpec` mix it in too. Kept in the serial group: those two and
+`RoundQuorumAuthorizationReadSpec` (a `ReadOnlyFixtureSpec`). No example moved, none needs a lock spec, and none is
+split: `RoundJurorsPageSpec`'s 60 examples take up to 6 s, `RoundJurorsAuthorizationSpec`'s up to 3.3 s, the
+others' under 1.6 s but for the two of `OwnVotesJurorChangesSpec` that compute its walks (8–10 s). **Measuring a spec at once:** neither
+of the usual figures is its wall time. specs2's `Finished in` printed 0.8–1.3 s for `OwnVotesJurorChangesSpec` at
+once, whose walks take 10 s and more: its text printer's clock starts at the first fragment it is handed, after the
+first examples have run (specs2's `TextPrinter`, `SimpleTimer.timerFold`). The JUnit report's `time` is the sum of
+the examples' times (462 s for the same spec, its examples waiting on one lazy value). In a forked run with one spec
+in flight, a spec's wall time is its report's `timestamp` (when it ended, to the second; in-process, the timestamp is
+the spec's start) less the previous spec's, and a fast app
+spec whose name sorts first (`testOnly` ran them by name) marks the start (#638's figures).
+
+**Converted** (package 9, `sweep-accounts`, the first half of `small-sweep`, the test plan of 2026-12-23, §2): the 67
+database specs of `controllers.account`, `controllers.contest`, `controllers.site` and `controllers.round` outside the
+serial group (the round package's own pages, `files.list`, `header` and `list` the earlier packages left; the series,
+imports and contest pages; the site's pages and `http`; every account package), 47 on `ScopedAppDbSpec` and 20 on
+`ScopedDbSpec`, 679 examples at once. Their rows were the example's own already (#558's and #566's captures by ids and
+searches by a word of the example's own, `Unique` emails, wiki names, series names and page ids), their reads by the
+example's contest, round, accounts or values, and none calls the app inside its own `DB.localTx`. What changed is what
+examples at once share: `WikiConfirmSpec`'s and `RetireAccountSpec`'s wiki names took a tag the spec kept in a `var`
+that `before` set, which an example beside it set again (made in each example now); `OAuthChooserSpec`'s fake
+Wikimedia was one object whose profile each sign-in set before its callback read it (a provider of each sign-in's own
+now); and two of `ContestHealthPageSpec`'s examples deadlocked in `HealthFixtures.importJob`'s job insert, which runs
+again as a deadlock's victim (`PoolTxRunner.write`, as the app's writes do). `RoundsPageReadsSpec`'s update of a
+round's job names the subject type. `AccountJoinSpec`'s three examples with another request inside a join's step
+(`AnotherRequest`: two of the pool's connections at once) moved unchanged to `AccountJoinLockSpec`, in the serial
+group, with the helpers both use in `AccountJoinFixture`; `SerialGroupSpec.OwnRowThreads` no longer lists
+`AccountJoinSpec`. The request helpers they share with serial specs (`UsersFilterPages`, `ContestTemplateRequests`,
+`LoginControllers`, `PasswordStorageRequests`, `SessionsRequests`) name `AppDbSpecBase`. None is split: the longest
+takes about 3 s at once. One fork, from the reports' end times, 48–77 s `-- sequential` → 25–32 s at once (a loaded
+host).
+
+**Converted** (`sweep-services`, the second part of `small-sweep`, the test plan of 2026-12-23, §2): the 63 database
+specs of `controllers.gallery` (`comments`, `image`, `votes`), `controllers.jobs`, `services` (`diagnostics`,
+`distribution`'s and `source`'s left, `images`, `imports`, `jobs`, `oauth`, `round`, `series`), `db.scalikejdbc`
+(`platform`, `RoundImageReadParitySpec`), `api`, `graphql` and `views.site` outside the serial group, on
+`ScopedAppDbSpec` (29) and `ScopedDbSpec` (34). Most needed only the base: their contests, rounds, accounts, page
+ids, series names and job keys were the example's own, their reads by the example's ids (jobs by contest, or by the
+round as the subject; comments by round and contest; change log entries by contest), their schedulers inline and
+their `DB.localTx` blocks closed before the next request. What changed is the state a spec kept for its examples:
+`LargeImageSpec`'s contest, round, juror and first page id, five fields its `setUp` set, now an `Example` each
+example makes (`implicit val ex: Example = new Example`, read through accessors of the same names), and its vote and
+tile blocks' files and token values of their own; `ImageProxyFileCheckSpec`'s tag of its file names, a field set
+before each example, now a value each example takes (`implicit val tag: Tag = newTag()`); `ImageProxyWidthSpec`'s
+requests to the fake Wikimedia, a queue of the spec's cleared before each example, now read by the example's file
+names (`asked(names)`), its negatives too, as the names are what a request for its files carries; and
+`RoundCountsVoteSpec`'s counter of jurors' names, `Unique.next()`. Two specs wrote monument rows of fixed ids
+(`MonumentControllerSpec`'s, once per spec; `MonumentCardRegionSpec`'s literals), which their examples at once
+upserted as one row and waited on: each example's are a block of its own now (`Unique.monuments`, 9000-9899 and
+8000-8099). `ApiRequests`' and `ApiTokenScopeRequests`' self-type names `AppDbSpecBase`, as the serial
+`ApiRefusedTokenLogSpec` and `ApiTokenUnknownScopeSpec` mix them in too, and the fixture names of
+`LocalImageCacheFileCheckSpec`'s rename are its own (a rename keeps the former title, `image_renames`' key). And
+`HealthFixtures.importJob`, which inserted a queued import job with its contest's dedupe key and set it done in one
+transaction, commits the two apart, each in a `PoolTxRunner.write` that runs it again as a deadlock's victim, as the app's
+enqueue and then a step's write do: two of `ContestHealthSpec`'s examples at once deadlocked on the unique index of
+the active jobs' keys (`job_active_dedupe_uidx`), each holding it between its insert and its update (one fork, 2 of
+19 examples in a run), and #644's retry of both in one block would, after a committed insert, insert a second job. In the review (#645), `ApiSpec`'s
+count of every contest of one long name reads the contest the API created by the id it answered, and
+`VoteRatingGuardFixture.rows` reads on the caller's session, so two examples' reads inside their own
+`DB.localTx` no longer take a second connection. Left as they are: `ContestSpec`'s `contests.size === 1`, whose
+import (`ContestService.importContests`) skips a contest of the same name, year and country anywhere: it holds as no
+other spec imports Wiki Loves Earth 2013 in Ukraine; `MapperColumnsSpec`'s map of classes, filled only inside its
+one lazy value; and the request helpers of `VoteRatingGuardFixture` and `NavbarMenusPages`, objects that call
+`Helpers.route`, which the call check doesn't see (none holds a connection today; a follow-up). No example moved, none needs a lock spec, and none of the specs is
+split (the longest, `RoundsJobManageSpec`, has three examples). One fork, from the reports' end times: 52–109 s
+`-- sequential` → 40–62 s at once in five alternated pairs (a loaded host). Found later (2026-12-27, #656's CI):
+`DeletedFilesSpec`'s "keep the current votes of a file deleted again" deadlocked with another of its examples, whose
+file was the next in `vote_aside`'s unique key: the example's move aside waited for that file's entry (the duplicate
+check past its own entries not purged yet, db §6.2) while it held the table's AUTO-INC lock, and the other example's
+next move aside waited for that lock. The cause was the app's, not the fixture's: two moves aside of any files can
+meet so, in production too. **Fixed 2026-12-27 in V132** (`deleted-files-deadlock`): `vote_aside.id` has no
+`AUTO_INCREMENT`, and `VoteMovesLockSpec` holds the case. The probe, the spec's 21 examples 100 times in one run with
+coverage on, one fork: 1 deadlocked example in 2,100 before (`SHOW ENGINE INNODB STATUS` named the two statements).
+
+**Converted** (`auth-specs-scoped`, the rest of `small-sweep`, the test plan of 2026-12-23, §2; #652): the two audit
+specs of the `controllers` package itself, `CoiAuthorizationSpec` (16 examples) and `MutationAuthorizationSpec` (50),
+on `ScopedAppDbSpec`. Their rows, reads and log captures were the example's own already. What changed: the four
+distribution jobs `MutationAuthorizationSpec` queues named round 1 as their subject (a Cancel wrote round 1's settings
+log), and now each names a stopped round of the job's contest; its five large-view votes go through the spec's `call`,
+which the held-connection check sees, in place of `Helpers.call`, with the same requests; and `CoiAuthorizationSpec`'s
+reads of a round's conflicts jobs name the subject type. Every refusal case and "nothing written" check is unchanged
+(104 refusal assertions before and after). One fork, from the reports' end times: 9–13 s `-- sequential` → 5–6 s at
+once in three alternated pairs.
+
+**Converted** (`last-specs-scoped`, the test plan of 2026-12-23, §2; #671): 19 of the 22 specs on `DbSpec` and `AppDbSpec`
+outside the serial group, 145 examples, among them the ten that left the group with an app of their own on `SharedDbApp`
+(`own-app-spike`, `own-app-beside`, §2.7): on `ScopedAppDbSpec` `OAuthRouterSpec`, `GalleryRegionsSpec`,
+`DeletedFilePagesSpec`, `ImageProxyControllerSpec`, `ThumbSwitchBackPagesSpec`, `CriteriaOffSpec`,
+`RoundEditPageOwnAppSpec`, `StyleSpec`, `ThemeSwitchSpec`, `SharedMessagesSpec`, `ErrorHandlerSpec`, `SignedOutSpec`,
+`SupportErrorLogLinesSpec` and `testkit.PageLoadsSpec`; on `ScopedDbSpec` `RoundCountsTaskSpec`,
+`DistributeImagesBatchSpec`, `CriteriaResultsSpec`, `ImageDistributorSpec` and `testkit.FixtureIdsSpec`. Their rows were
+the example's own already (database-assigned ids, `Unique` emails, tags, page ids and file names, a phase contest's
+files by its tag, the contest's own category), and so were their reads and their apps of their own (one an example, or
+an `OwnDbApp` the examples share: it forgets every answer at each example's start, and these read none, §2.6). What
+examples at once shared: `OAuthRouterSpec`'s fake Google, one object whose profile an example set before its callback
+read it (a provider of each app's own now, as `OAuthChooserSpec`'s); `ThumbSwitchBackPagesSpec`'s requests to its local
+Wikimedia, a queue cleared before each example and asserted whole, now read by the files of the example's contest
+(`asked(c)`, its negative too: a request for any of its files, not only the switched one, would show); and
+`StyleSpec`'s filter applied to a request directly (`filter(page)(request).run()`), now through `runChecked`, the
+request unchanged. `CriteriaResultsSpec`'s comment named a cleanup before each example that is long gone. No example
+moved, none needs a lock spec, and none is split. One fork, from the reports' end times (their files' times: the reports
+carry no timestamp), the marker `api.ApiTokenRetiringSpec`: 22–45 s `-- sequential` → 23–27 s at once in three
+alternated pairs (a host at a load average of 22–28 on 12 cores). With this, every spec left on `DbSpec` and
+`AppDbSpec` is in the serial group (35 and 55; and `ReadOnlyFixtureSpec`'s, on `AppDbSpec`) but three beside it on
+`DbSpec`, whose examples share state of the spec's (`VoteGalleryIndexSpec`'s scratch database, `TxRunnerSpec`'s title
+suffix, `JobSchedulerSpec`'s schedulers); `ExamplesAtOnceSpec` lists the three and fails any other spec on either base
+outside the group. What the end state above still takes is the plan's (§2, `bases-end-state`).
+
+**Converted** (`three-beside`, the test plan of 2026-12-23, §2, `bases-end-state`; #681): the three, on `ScopedDbSpec`,
+56 examples at once, none of them `sequential`. What their examples shared is each example's own now:
+`VoteGalleryIndexSpec`'s scratch database, one the spec's that each example dropped and made again, is one an example
+(`newScratch()`, the names kept to be dropped after the spec), the DDL of examples at once on databases apart, each
+`CREATE TABLE ... LIKE` of the shared tables as before; `TxRunnerSpec`'s title suffix, a `var` set before each
+example, is a value the example makes (`TxRunnerTitles()`, a class now, with no self-type on a base;
+`TxRunnerQuietLogSpec`, in the group, makes its own too); and `JobSchedulerSpec`'s background schedulers, in one
+buffer the spec stopped after each example, are stopped by the example that made them (`ownSchedulers`, whose
+`Started` the spec's `background` takes, so an example can't make one without it). Its examples wait on their jobs
+(`await`, `eventually`); the two whose big job had to outlast a small one by its steps' length (a priority kind's
+steps, another contest's turns) hold the big job's last step on a latch until the small one is done
+(`CountingHandler.holdLast`: a scheduler that made the small one wait never ends it), since beside other examples an
+enqueue may wait for a pool connection longer than the big job's margin, and the hand-back's wait for the next
+instance's step is 10 s, not 1. They passed at 4 in flight in ten runs, one shuffled, at a load average of 20–41 on
+12 cores, and at 1 in flight (CI's). No example moved, none needs a lock spec,
+and every assertion is unchanged. One fork, from the specs' own times after a warm-up spec in the same JVM:
+10.0–13.5 s `-- sequential` → 5.5–6.6 s at once in three alternated pairs. With this, every spec on `DbSpec` is in
+the serial group, and every one on `AppDbSpec` in it or a `ReadOnlyFixtureSpec`: `ExamplesAtOnceSpec`'s
+`OnSequentialBaseBeside` is empty.
+
+**Converted** (`fake-oauth-own`, the test plan of 2026-12-23, §2, `bases-end-state`; #686): `OAuthAcceptSpec`
+(19 examples) and `LinkPageProvidersSpec` (10), on `ScopedAppDbSpec` since #676 but `sequential`
+(`SequentialExamples`), now with their examples at once. What their examples shared was `FakeOAuth`'s: one fake Google
+and one fake Wikimedia, whose profile an example set before its callback read it, and the tag of the examples'
+subjects and wiki names, a `var` set before each example. An example that signs in now takes its own
+(`oauthApp { implicit app => implicit oauth => … }`, a `FakeOAuth.ExampleOAuth`: its two providers and its tag, which
+`controller`, `subj`, `wiki`, `google` and `wikimedia` read), as `OAuthRouterSpec` has a provider of each app's own.
+`OAuthControllerSpec` and `AccountHandoverSpec` take the same and stay in the serial group by their lock waits and
+threads of their own. Every assertion is unchanged. One fork, from the reports' end times after a serial spec's
+(`AccountHandoverSpec`, which runs first): 2.1–2.7 s `-- sequential` → 0.8–1.7 s at once in three alternated pairs
+(a load average of 22–29 on 12 cores).
+
+**A spec outside the serial group recounts its own rounds only** (`RoundCountsRecompute.untilClean(round)`,
+`runOnce(round)`; not guarded): a recount of every round clears the marks of a round another spec in flight has just
+voted on, before that spec reads them (`GroupedListSpec`'s marked files and its reads while a recount is pending,
+`RoundCountsTaskSpec`'s dirty round before its ticks). `GroupedListSpec`, `RoundImageVotelessReadersSpec` and
+`RoundCountsTaskSpec` recounted every round too, and moved to their own rounds in the same PR (`handler-split`).
+
 **The guard:** `testkit.ExamplesAtOnceSpec` reads the compiled test classes (`testkit.ClassRefs`, as §2.7's guard)
 and fails a specs2 spec, a class or an `object`, that runs its examples at once (no call of specs2's `sequential` in
 the body of it or of a test class it extends: a constructor, a trait's or an object's initialiser, or an acceptance
@@ -1175,7 +1620,7 @@ fixtures allow (the plan's §7).
 **3.1 Lock specs wait on `INNODB_TRX`, never on sleeps.** Hold the lock in one transaction, start
 the other on a thread, poll `information_schema.INNODB_TRX` until it shows `LOCK WAIT`, assert
 nothing changed, release, assert the outcome; then check that the spec fails without the lock.
-Every lock spec waits through `LockWaits` (`test/db/scalikejdbc/`), never a copy of its own, and
+Every lock spec waits through `LockWaits` (`services/test/db/scalikejdbc/`), never a copy of its own, and
 reads the view through it (`LockWaits.asRoot`): each read starts 120 ms after the JVM's last one
 ended (the view's cache keeps a read's rows for 100 ms), the first one 25 ms after the wait starts
 at the earliest. Where the example
@@ -1217,22 +1662,38 @@ scans the sources for a rule that holds over all of them, with its allowlist and
 may give a file the number of matches it is allowed (`CategoryOwnershipGuardSpec`,
 `SeriesReachGuardSpec`'s budgets): that counts a rule's hits, so a new site in a listed file is
 reviewed, and is not a copy of the code. Reading configuration or
-migrations as data (`conf/routes`'s entries, `application.conf` through `ConfigFactory`,
+migrations as data (the routes files' entries, `SourceScan.routes`, `application.conf` through `ConfigFactory`,
 migration SQL) is not code text. *Why:* a text copy breaks on every rewording or reformatting of
 correct code, and passes on a change that keeps the line but means something else (another route
 beside it, an equal bypass written differently). *Bad:* `must contain("private lazy val
 guardedRoutes: Routes = callerRoutes.map(...)")` on `app/api/ApiRouter.scala`. *Good:*
 `ApiRouterGuardSpec` sends every method of a set of paths through the router and compares each
 answer with the guarded group's or Tapir's; `RawSqlSpec`'s pattern (`createUnsafely(` only in
-listed files).
+listed files); `SeriesAdminsSpec`'s "SeriesAdminJdbc's readers", which runs each reader of grants
+on a waiting, a revoked, a deleted account's and a retired series' grant, where a scan once
+matched the readers' bodies for `$liveJoin`; `NoInlineScriptsSpec`, which allows an inline script
+by its file alone and leaves its text to `InlineScriptHashesSpec`'s hashes of the rendered pages.
+A stylesheet's rule is checked by its effect: a computed style in Jest with the
+stylesheet loaded (`round-header-menu.test.js`, `large-view.test.js`), where jsdom applies only
+the `screen` and `all` media and lays nothing out; otherwise a browser test, `emulateMedia` for
+forced colours and print (`round-frame.spec.js`), a box's size for layout (`voting.spec.js`'s
+J-25).
 
-**4.2 A guard must not pass vacuously** (partly enforced). Each guard needs a self-test that its
-scan finds the thing it guards: a known good match in the real sources, and a bad example it
-flags. Several guards don't have one yet (§12, T8). *Examples:*
-`RouteAuthSpec` "be classified by the scan as built (it is not vacuous)", `LogHygieneSpec` "be found
-by the scan", `VoteRowLockSpec` (sees `VoteJdbc.rateIn`'s lock by id), `TestConfigAnonymousSpec`
-(`env -u NAME` allowed, `-u NAME=x` flagged). *Why:* a scan whose pattern no longer matches
-anything (a renamed method, a moved file) passes forever.
+**4.2 A guard must not pass vacuously** (enforced in the guards §11 names). Each guard needs a
+self-test that its scan finds the thing it guards: a known good match in the real sources, and a bad example it
+flags. An allowlist guard finds a hit in every file it lists, so an entry the scan no longer sees
+fails, and plants a sample of each form its pattern names, each of which must be flagged. A check
+that must find nothing (`must beEmpty`, `forall`) has a planted sample that it flags, and the
+scan sees a good match in the real sources, so a scan that reads no file fails too. The planted
+samples go through the same function as the real scan: each scan is a function of its sources.
+*Examples:* `RouteAuthSpec` "be classified by the scan as built (it is not vacuous)",
+`LogHygieneSpec` "be found by the scan", `VoteRowLockSpec` (sees `VoteJdbc.rateIn`'s lock by id),
+`TestConfigAnonymousSpec` (`env -u NAME` allowed, `-u NAME=x` flagged), `RawHtmlSinksSpec` (a sink
+in every reviewed file; each Twirl and DOM form flagged, a vendored file and `Accepts.Html()` not),
+`JurorVoteWritesSpec` (sees the voting pages' gated writes; each way around them flagged, a gated
+call not).
+*Why:* a scan whose pattern no longer matches anything (a renamed method, a moved file) passes
+forever.
 
 **4.3 Parity specs for rewritten reads.** A rewritten query passes the old one's spec on the same
 data, checked against the old code once, over juror and organizer, binary and rated, with and
@@ -1268,15 +1729,18 @@ primary key, round and file bound, never in a subquery; a scenario without a pla
 by name, and so does a restore without a plan of the move back on `round_image`. On the same fixture it checks the locking statements of the jobs
 that move or remove votes by their ids (`RoundRebalanceHandler`, `RoundImageCheckHandler`: `PlanScenarios.handlerLocks`
 runs their DAO functions on 600 files of a round): `images`, `vote`, `vote_aside`, `criteria_rate` and `round_image`
-each by one lookup of the statement's own row, and every function must have left a plan. The rules on made-up plans, without a database:
+each by one lookup of the statement's own row, and every function must have left a plan; and the paced prefetch's read
+of a round's files given to its jurors (`ThumbPrefetchJdbc.jurorFiles`, `PlanScenarios.prefetchFiles`) as a keyset
+step: `round_image` from the cursor by its primary key, `images` by a lookup per file, `vote` by the step's files through
+`vote_page_jury_round_uidx` (never the jurors' rows of the whole round), no table read whole. The rules on made-up plans, without a database:
 `plans.PlanCheckSpec`, in the default group. Without the property,
 `sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
 pushes, weekly and manual runs and `release/*` PRs (the maintainer, 2026-12-02), and on a PR that can break it: one
 that changes its paths or is labelled `query-plans` (the maintainer, 2026-12-23). `ci.yml`'s step "Query plans in this
 run?" lists the PR's files (`git diff` against the merge commit's first parent) and runs it when one is under its
-paths: the SQL its scenarios run (the DAOs `app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
-`CriteriaRate` in `app/org/intracer/wmua/`; `RoundService` and `app/services/distribution/`, whose distribution its
-scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
+paths: the SQL its scenarios run (the DAOs `core/app/db/scalikejdbc/` with `MapperColumns`; `CommentJdbc` and
+`CriteriaRate` in `core/app/ua/org/wikimedia/wlx/jury/`; `RoundService` and `distribution/` in
+`services/app/services/`, whose distribution its scenario runs), the migrations (`conf/db/migration/`, `db.Migrations`: the schema and indexes), and what its own
 database and seed share with the shared one (the tests' pool `HikariTestPool`, its nesting guard `NestedBorrows`,
 `SharedTestDb`, `TestDb`, `TestDocker`, `TestDbAddress`, `MigrationScript`, and `test/plans/`). The step's log names
 the files that matched; a failed `git diff` or `grep` fails the step rather than leaving the spec out. Of the 200
@@ -1348,7 +1812,7 @@ parameters), and an imported name, `_root_`, `views.html`, a package reached by 
 and a definition under `@SuppressWarnings(Array("warts.NoQualifiedName"))` left alone. The reports are warnings, as
 at `-Dwlxjury.full-names=warn`, through a reporter that keeps one message per point as sbt's does, so that a compiler
 warning there cannot hide one. Each example compiles in a temporary folder it deletes afterwards. No database, no
-Play, a few seconds (`sbt warts/test`; `sbt test` runs it too). It forks, since its compiler reads the test classpath from `java.class.path`.
+Play, a few seconds (`sbt warts/test`; `sbt test` runs it too, `testOnly` in the root doesn't). It forks, since its compiler reads the test classpath from `java.class.path`.
 
 ## 5. Wikimedia, live and high-load tests
 
@@ -1439,7 +1903,9 @@ flakiness by default, and no load on Wikimedia from every run. The live group by
 `sbt -Dintegration=true "testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.images.LocalImageCacheServiceIntegrationSpec services.imports.commons.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
-**5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
+**5.4 OAuth providers are faked.** `OAuthControllerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec` and
+`AccountHandoverSpec` (`FakeOAuth`: providers of each example's own, `oauthApp`) and `OAuthRouterSpec` (each app's
+own) use fake providers;
 `ProvidersSpec` runs the real `GoogleProvider` and `WikimediaProvider` against a local fake
 server, one per spec; `GoogleIdTokensSpec` checks Google's ID tokens as a value. No spec calls Google or Wikimedia ([integrations](../integrations/practices.md) §3).
 
@@ -1450,13 +1916,22 @@ server, one per spec; `GoogleIdTokensSpec` checks Google's ID tokens as a value.
 
 **6.1 Ids, data attributes, roles and visible text; never CSS classes.** Find elements by `id`,
 `data-*`, ARIA role or accessible name, and assert text; a class only where the class is the
-behaviour (`is-invalid`, `active`). *Why:* the Bootstrap 3 → 5 move renamed most classes; tests
+behaviour (`is-invalid`, `active`), or an icon by its glyph's name (`bi-check-lg`: which icon is
+drawn, never its colour). `views.AccessibleText` reads an element as its users get it: `spoken`
+(what a screen reader reads: the text without the `aria-hidden` and `hidden` parts, an
+`aria-labelledby` or `aria-label` in place of an element's content; markup only, no style sheet),
+`shown` (the marks drawn for the eye only) and `glyphs` (the icons drawn); `GalleryByRateViewSpec`
+and `LargeViewSideSpec` use them, `AccessibleTextSpec` tests them. *Why:* the Bootstrap 3 → 5 move renamed most classes; tests
 on styling broke without any behaviour change (theme-modes invariants). Don't run tests that
 merely assert CSS class names (§8.1).
 
 **6.2 No assertion passes when its element is missing.** Select first and assert that it exists
 (a count, `must beSome`, `toHaveLength(1)`), then assert on it. Never `forall` over an empty
-selection, `if (found) check`, or `must not(contain(x))` on a page that may not have rendered.
+selection, `if (found) check`, or `must not(contain(x))` on a page that may not have rendered. An absence
+comes with a presence that proves the page rendered what it is checked around: the same check
+finding the thing on a page that has it (`GalleryByRateViewSpec`: no tally on a rated round's
+page, the same rows' binary page showing one per file), or an equality that says both
+(`ThemeViewSpec`: a garbage theme cookie's page is the dark cookie's).
 *Why:* a renamed id turns such a test green for good.
 
 **6.3 Negative cases.** A permission change has specs for the roles that must be refused and for
@@ -1490,12 +1965,23 @@ request, `LocalImageCacheServiceSpec`'s `GatedEc`, which holds the service's tas
 image between a write's start and its move), `eventually` on the state (a job's committed step, `JobScheduler.heldJobs`), a lock wait
 (`LockWaits`, §3.1), a job awaited to its end (the job specs' voters vote until it is done), a
 direct call of the poll it would wait for (`JobScheduler.poll`), or a timestamp written back by SQL
-for an order by time (`CommentsFilterDbSpec`). That nothing happened is shown once the work that
+for an order by time (`CommentsFilterDbSpec`, `RoundJobHoldDbSpec`, `SourcePreviewSpec`'s fill signal). That nothing happened is shown once the work that
 could do it is done: the service's tasks run out (`LocalImageCacheServiceSpec`'s `TrackingEc`),
 the scheduler let the job go. A lease or a lock timeout that runs on the database's clock (the job
 lease's `NOW(3)`, the vote gate's `innodb_lock_wait_timeout`) is backdated by SQL where the example
 doesn't test it, and waited out once where it does; two requests that each wait it out go at once
-(`RoundCountsVoteSpec`). A sleep in a test handler stands for work, never for a wait.
+(`RoundCountsVoteSpec`). The vote gate's wait is a setting (`wlxjury.votes.gateWaitSeconds`,
+`Round.VoteGateWait`), 1 s in the tests' config (set for the JVM by an app's start and by
+`SharedTestDb.init`; another value in a spec's app is JVM-wide, `SharedDbApp.jvmWide`): the examples that
+wait it out take a second, and production's 3 s is waited out once (`VotePauseLockSpec`), its value read
+from conf/application.conf (`VoteGateWaitSpec`). An example whose vote waits at the gate for a holder it
+then releases, and must be answered paused rather than busy, runs at production's wait
+(`testkit.GateWait.withGateWait`, serial specs only: `VotePauseLockSpec`, `RoundQuorumJobLockSpec`), so a
+slow runner doesn't turn its answer into a timeout.
+The job lease is set back by SQL where the example tests it too (`JobSchedulerSpec`): once
+the scheduler has let the job go (`heldJobs`), so that the next poll's claim is the event, and a lease left alone
+(a dropped job's, not renewed) is read after a heartbeat seen on a job the scheduler holds with no step running.
+A sleep in a test handler stands for work, never for a wait.
 *Why:* the fixed waits were about 29 s of a run in one fork (plan
 [2026-11-30](../plans/2026-11-30-test-framework-evaluation.md) §12), and a sleep long enough for a
 slow runner proves nothing a condition doesn't.
@@ -1586,7 +2072,7 @@ required check.
 the process's exit code decide. Full logs stay under `target/checks/`.
 
 **8.5 The suite runs in forks.** `Test / testGrouping` (`build.sbt`; the rules in
-`project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs into N groups, each
+`project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs, those of the modules too (§1.8e), into N groups, each
 a forked JVM with its own MariaDB container (§2.2; at its own address on Linux, §2.2a), and runs the N at once. The forks' heap is set
 by the build (`TestForks.ForkHeapMb`, 384m), so a plain `sbt test` is bounded too (without it a fork
 gets the JVM's default, a quarter of the memory available to it); a `-Xmx` in `Test / javaOptions`
@@ -1617,18 +2103,29 @@ fork and ran out of heap. Each spec now reads the classes itself, and they go wi
   neighbours' load, and the balance divides the others' times by N again. Or take a master push's CI run instead of
   a local one (CI runs one spec at a time): its `sbt test` job uploads the
   reports (the artifact `test-reports-0-attempt-1`, MariaDB 10.6; `gh run download <run> -n <artifact>`); copy its
-  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-23
-  from CI run 51410343507 of master `40205f7f`, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs).
+  `target/test-reports/TEST-*.xml` into the cleared folder and run `sbt testDurations` (refreshed so 2026-12-30
+  from CI run 52754693154 of master `be219f36`, 3 forks on CI's 4 cores: each spec's time there, not one fork's; a PR's own run serves as well when it adds specs).
   **A fork's start in a row:** a report's time is the sum of the spec's examples (for a spec whose examples run
   at once, more than its wall time), so the first examples in a fork carry the fork's start: the JVM's warm-up and
-  the database's first statements on its first spec, the shared app's start on its first app spec, 5–15 s each in
-  CI. Before committing, look at the first specs of each group in the run (`sbt -Dwlxjury.test.forks=3 "show
-  Test/testGrouping"` with the file the run had) against their times in earlier master runs where they ran later,
+  the database's first statements on its first spec, the shared app's start on its first app spec, 5–30 s each in
+  CI. Before committing, look at the first specs of each group in the run (`sbt -Dwlxjury.test.forks=3
+  -Dwlxjury.test.specs-in-flight=1 "show Test/testGrouping"` with the file the run had: CI's groups, one spec at a
+  time, which a local run's default of 4 in flight would balance otherwise) against their times in earlier master runs where they ran later,
   and give a row the start inflated its time from those runs (the median; for a spec with no such run, its time
   after another app spec in one fork locally), naming the rows in the PR. Left in, such a row counts as a long
-  spec and its fork gets less of the rest (2026-12-23: `ConnectionPoolConfigSpec` 15.5 → 2.3 s, `GraphQLApiSpec`
-  10.3 → 3.8 s, `SeriesAssignSpec` 8.4 → 1.4 s; the refresh before kept three such rows at 21–22 s, which left
-  the 3 forks 201, 201 and 227 s of the run's times). A stale file only unbalances the forks. The build names no spec but
+  spec and its fork gets less of the rest (2026-12-30: `AuthorNormalizeAuthorizationSpec` 30.2 → 1.8 s,
+  `ConnectionPoolConfigSpec` 22.3 → 2.3 s, `RoundFilesStatementsSpec` 13.7 → 1.6 s, `SessionUpgradeWindowSpec` 7.4 →
+  2.2 s, `RoundRebalanceJobLockSpec` 6.8 → 4.7 s; 2026-12-23: `ConnectionPoolConfigSpec` 15.5 → 2.3 s,
+  `GraphQLApiSpec` 10.3 → 3.8 s, `SeriesAssignSpec` 8.4 → 1.4 s; the refresh before kept three such rows at
+  21–22 s, which left the 3 forks 201, 201 and 227 s of the run's times). **A row is not a spec's wall time:** the
+  sum of its examples counts the examples run at once one after another and leaves out what the spec does outside
+  them. In the 2026-12-30 run the specs whose examples run at once had 1.75–1.84 times their wall time in their
+  rows, the others 0.75–0.93 times (each group's rows against its wall time, in the run's two jobs; what they set
+  up outside the examples is in no row), and one spec far less: `GatlingSmokeSpec`, 2.4–3.3 s of 36–60 s (its Gatling
+  fixture outside the examples). So the balance overweights the first and underweights the second, and the serial group, mostly of the
+  second, was 18 % of the file's seconds against 33 % of the forks' wall time (#678; a spec's wall time there is
+  the gap between its report's `timestamp` and the one before it in its fork, as sbt stamps a forked spec's report
+  when the spec has ended). A stale file only unbalances the forks. The build names no spec but
   `QueryPlanSpec`. sbt logs the groups' expected times at the start, for all the specs, before
   `testOnly`'s filter.
 - **The serial group first:** each group runs its specs of the serial group (§2.7) first, one after another,
@@ -1788,10 +2285,10 @@ and what one run found.
 ## 9. Coverage
 
 **9.1 What it measures.** scoverage (statements, branches) for Scala, V8 for Jest (`coverage.yml`,
-job summary by `scripts/coverage-summary.py`; locally `sbt coverage test coverageReport`, then a
-new session before any benchmark or `dist`). It measures what runs, not what is asserted: a line
+job summary by `scripts/coverage-summary.py`; locally `sbt coverage test coverageAggregate`, one report of
+the application and its modules, then a new session before any benchmark or `dist`). It measures what runs, not what is asserted: a line
 run by a test without an assertion on its result counts as covered. Twirl templates are not
-measured (generated code is excluded; the hand-written `app/views/bs/` helpers are); the vendored,
+measured (generated code is excluded; the hand-written `web/app/views/bs/` helpers are); the vendored,
 patched gallery (`unitegallery.js`, `ug-theme-tiles.js`) and `jquery.hotkeys`, `jquery.raty` are
 outside Jest's `collectCoverageFrom`. The gallery's patches are asserted instead, by
 `unitegallery-patches.test.js`: each patch has a test that fails when the patch is reverted
@@ -1828,15 +2325,15 @@ the tests show only some of it. Tests cite stories:
   router or a Play app (or the controller with its database) for a catalogue flow: most of
   `test/controllers/` and the request-level ones of `test/views/` and `test/security/`, about 40
   files, one tag per block where possible. *Not tagged:* `test/db/`, `test/services/`,
-  `test/org/`, `test/stress/`, `test/gatling/`, template-rendering view specs, parity specs, the
+  `test/ua/`, `test/stress/`, `test/gatling/`, template-rendering view specs, parity specs, the
   source-scan guards (`RawSqlSpec`, `LogHygieneSpec` …), form-mapping unit specs and Jest. *Why:*
   a unit test shows a rule, not a story; tagging ~2,000 examples would make the matrix noisy and
   the tags churn with every refactor. A story whose only tests are service specs says so in Notes.
 
 `scripts/story-coverage.py` (standard library only; a step of `ci.yml` after the tests, in one
 matrix leg, and locally `python scripts/story-coverage.py`) reads the catalogue, the tags in
-`browser-test/tests/*.js` and the bracketed IDs in `test/**/*.scala`, and writes the matrix
-(story, state, browser tests, Scala specs) to stdout, `target/story-coverage.md` and the job's
+`browser-test/tests/*.js` and the bracketed IDs in `test/**/*.scala` and each module's
+`<module>/test/`, and writes the matrix (story, state, browser tests, Scala specs) to stdout, `target/story-coverage.md` and the job's
 summary. **It fails** on: an ID the catalogue lacks or retired, in any test, a `fixme` or skipped
 one too; a malformed ID (`J-7`, `X-01`, `j-01`, `J01`) in a tag, a Scala name or a catalogue
 row; a tag string not attached to a test's or a describe's `tag` option; a Scala ID outside its
@@ -1937,12 +2434,23 @@ only when asked for. The specs, one by one: [browser-tests.md](browser-tests.md)
 **10.2 Every page passes** (`lib/fixtures.js`, for every context of every test). Images and
 videos from `upload.wikimedia.org` and this host's `/wikipedia/commons/thumb/` get a placeholder
 PNG; a request to any other host, lookalikes included, is refused and fails the test. A CSP
-violation, a console error, an uncaught page error, a response of 400 or more or a failed request
+violation (of the enforced policy, or of the report-only one, "(report only)": the own-gallery
+plan's G-7), a console error, an uncaught page error, a response of 400 or more or a failed request
 fails it, listed by page (a request the page cancelled by leaving, or the guard refused, is
 reported as such). A test that opens a 403 or 404 page on purpose says so with
 `diagnostics.expectStatus(403)`, for the page's own document only. The only other allowances:
-Firefox's console line for a font download a navigation cancelled, and U22's page error in the
-two tests that leave a gallery by a POST, in Firefox only. The route doesn't see WebSockets; the
+Firefox's console line for a font download a navigation cancelled, its line for an image whose
+data stopped short ("Image corrupt or truncated"), checked after the test and accepted only for the
+guard's placeholder on a page whose top frame began a navigation after the image's latest request
+and within 0.5 s of the line, before or after it (`FIREFOX_IMAGE_CUT`: a test that leaves a gallery while thumbnails
+arrive; Firefox writes none for a body the server cut short or garbled), U22's page error in the
+two tests that leave a gallery by a POST, in Firefox only, and, in WebKit only, what it reports of
+the report-only policy that isn't the page's: each `<select>`'s own inner styles as a style
+attribute (a select of the page, and those jQuery's feature tests create), its console line for
+each report-only style violation (the event is the check), its notice that a report-only
+policy without `report-to` has no effect, and the `<style>` Playwright puts in the page for its
+screenshot at each test's end (`WEBKIT_REPORT_ONLY`, `isReportOnlyNotice`; Chromium and Firefox
+report none of them). The route doesn't see WebSockets; the
 `websocket` event reports one to another host. In local WebKit runs on Windows an init script
 (`noMediaSources`) removes the pages' media sources (the original URL stays in `data-wlx-src`).
 *Why:* WebKit's media player there fetches from Commons past the routes, and a webm keeps the
@@ -1971,15 +2479,23 @@ against both, and a new text comes from a CI log. Which engine catches a dropped
 file's vote, so the three engines can run at once against one server and a rerun votes again.
 The jurors per engine: [browser-tests.md](browser-tests.md#jurors-and-fixture-data). A page that
 reloads itself when a background job ends (`job-status.js`: the Rounds page, a round's review and
-jurors pages) changes under a test while a spec in another worker runs a job in its contest:
-`review.spec.js`, `round-form-back.spec.js` and `round-menu.spec.js` add rounds to the fixture
-contest, whose fill and distribution are jobs. A test that works on such a page after its load
-(opens menus, measures, scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
-contest's Rounds page, as root (it lost the fixture contest's page to such a reload). One that must read the fixture
-contest's page calls `holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the
-server's answer with an ended job still running, so the page stays as loaded (`round-layout.spec.js`'s 320 px test
-lost its `page.evaluate` to such a reload, "Execution context was destroyed"; `rounds-filter.spec.js`,
-`organizer.spec.js`, `pages.spec.js` hold them too). A held answer asks for the next poll in a minute, so a held page
+jurors pages) changes under a test while a spec in another worker runs a job in its contest. So the specs that set
+rounds up, whose fills, distributions and source changes are jobs (`review`, `round-form-back`, `round-menu`'s admin
+tests, `source-apply`, `rating`, `criteria-form` and `cut-picker`), do so in a contest of their own, the **round setup
+contest** (`UiShotsServer`'s `roundSetup`, `fixture.roundSetup`: the fixture's files of two monuments; a rated round
+of every file, scored by its two jurors, a previous round for a cut and the round a new one leaves out; those two
+jurors, whom the specs give their rounds to and no spec signs in as; a rater per engine, who signs in to vote; its own
+organizer, and its own admin, the role `roundSetupAdmin`; not in the guides' screenshot mode, where these specs skip),
+never in the fixture's contest. A new spec that saves a round, gives one out or applies a change of its files does so
+there too. The fixture contest's Rounds page and its rounds' pages then change only under a test of their own, and a
+test that works on them after their load (opens menus, measures, scans: `pages.spec.js`'s tour,
+`rounds-filter.spec.js`, `organizer.spec.js`, `round-layout.spec.js`'s 320 px test, which lost its `page.evaluate` to
+such a reload, "Execution context was destroyed", while the specs set rounds up there) reads them as they are, and
+`round-frame.spec.js` reads each tab's bar of rounds once. `phone-menus.spec.js` takes the round icons contest's
+Rounds page, as root, which no spec writes to. A test that must work on the round setup contest's Rounds page after
+its load (`review.spec.js`'s A-28, which opens a row's menu, and its step 3 check, which measures a cell) calls
+`holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the server's answer with an
+ended job still running, so the page stays as loaded. A held answer asks for the next poll in a minute, so a held page
 polls once after its load, and a test waits for that poll before it leaves the page (`heldPollsIn`): WebKit reports a
 fetch the page drops by leaving it as "Fetch API cannot load … due to access control checks", a console error that
 Playwright's WebKit driver raises as a page error (`rounds-filter.spec.js`'s Rounds pages, CI, 2026-12-19). Never in a
@@ -1995,11 +2511,10 @@ no job (a juror's gallery, the statistics), or one without script (`criteria-for
 navigates nowhere by itself: a reload loop there is safe. A request a page makes after its load is the same: the
 statistics page asks for its links' counts (`roundstat-counts.js`), and a test waits for them before it opens
 another page (`statCountsIn` in `lib/actions.js`, also at the end of `signIn`, where an organizer lands on the
-statistics). What still
-opens the fixture contest's Rounds page without either: §12, T9. The fixture contest's bar of rounds grows with the rounds other specs
-add, so its round pages' header sits lower the longer a server has run: a test that reads something below the header
-in the window (`round-frame.spec.js`'s help tooltip, which ran out of a 700 px window and read as covered) first gives
-it room. Where a page lands after its load is read once (`wholeInWindow` in `gallery-back.spec.js`), not with
+statistics). A contest's bar
+of rounds grows with its rounds (the round setup contest's with every run), so its round pages' header sits lower: a
+test that reads something below the header in the window (`round-frame.spec.js`'s help tooltip, which ran out of a
+700 px window and read as covered while other specs added rounds to the fixture contest) first gives it room. Where a page lands after its load is read once (`wholeInWindow` in `gallery-back.spec.js`), not with
 `toBeInViewport`, which retries and so passes a scroll that arrives late or misses why one stopped short
 (`file-anchor.js`'s scroll inherited the root's smooth `scroll-behavior`, WebKit, CI, 2026-12-19).
 
@@ -2138,16 +2653,19 @@ accumulate until `target/browser-test/` is deleted.
 |---|---|---|
 | 1.4 a spec on the database extends a `testkit` base | `testkit.SpecBasesSpec` (a scan of `test/`'s class headers, with its self-test and an allowance per file with a reason, empty) | enforced |
 | 1.4a a spec's own members private; none unused | `testkit.SpecMembersSpec` (with its self-test); `-Wunused:privates` as an error in Test (`build.sbt`) | enforced |
+| 1.8d the sources read through `SourceScan`, from the build's list of modules; the routes through `SourceScan.routes` | `security.SourceScanSpec`, `RouteAuthSpec` (as many routes as the router has) | enforced |
+| 1.8e a module's own specs need nothing above it, and start no application | the compiler; `testkit.ModuleTestsSpec` | enforced; that a spec could go lower: review |
 | 2.1b a `ReadOnlyFixtureSpec`'s examples write nothing and clean nothing | its write check before and after each example (`testkit.WriteCheck`) and `SharedTestDb.refusingCleanups`, with `WriteCheckSpec`'s self-test | enforced per spec |
 | 2.7 a spec that uses a serial-only facility is in the serial group; a marked spec uses one or is listed with why | `testkit.SerialGroupSpec` (the compiled test classes' references, with its self-tests and probes; `Unseen` holds the specs with what the scan can't see) | enforced |
 | 2.7 a spec of the serial group runs alone in its JVM with specs in flight | `testkit.SpecGateSpec` (the gate's rules; probe specs through specs2's runner and the gated framework, at once) | enforced |
 | 2.7a a specs2 spec says `sequential`, or why its examples may run at once; the build drops Play's `sequential true` | `testkit.ExamplesAtOnceSpec` (the compiled test classes, with its probes), `testkit.ExamplesAtOnceRunSpec` | enforced |
 | 2.4 the pool belongs to Play's app; the tests' own pool is HikariCP | `ConnectionPoolConfigSpec` | enforced |
 | 2.4a no second connection inside a session of the runner or an example's transaction | `HikariTestPool` at run time (every spec on the shared pool), with `NestingGuardSpec`'s self-test; every mapper's column names read before the examples: `MapperColumnsSpec` (the list against the compiled classes) | enforced in the tests; work handed to another thread not caught |
+| 2.4a an example of a `ScopedAppDbSpec` calls the app holding no connection, also through a helper object or an action it applies itself | `ScopedAppDbSpec.call`, `runChecked` and `applyChecked` at run time, with `HeldConnectionCallSpec`; no request through Play's `Helpers` in the tests: the wart `warts.NoHelpersRequest` (`build.sbt`, with `NoHelpersRequestSpec`); no action applied to a request directly in a class on `ScopedAppDbSpec`: the wart `warts.NoDirectActionCall` (with `NoDirectActionCallSpec`) | enforced on the converted base; off with `-Dwlxjury.full-names=off` |
 | 3.1 lock specs fail without the lock | each lock spec's own "without the lock" check (db §7.6) | enforced per spec |
 | 3.2 `round_image` invariants | `RoundImageInvariants` in the write specs | enforced |
-| 4.1a no assertion on the text of code | review (the checklist's line) | review; the specs still asserting it are listed in §12 (css-text, series-grant-text, restore-script-text, vendor-patch-text) |
-| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`; `StructuralWritesSpec` checks its list for stale entries | partly enforced: not in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec` (§12, T8) |
+| 4.1a no assertion on the text of code | review (the checklist's line) | review; no spec in §12 asserts it now |
+| 4.2 guards not vacuous | a self-test in `RouteAuthSpec`, `LogHygieneSpec`, `RoleValuesSpec`, `VoteRowLockSpec`, `TestConfigAnonymousSpec`, `SessionDefaultsSpec`, `SpecBasesSpec`, and in `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec`, `ExportsSpec`, `CategoryOwnershipGuardSpec`, `RoundArgIdsSpec`, `StructuralWritesSpec`, `SeriesReachGuardSpec` (a hit in every listed file, a planted sample of each form flagged); `JurorVoteWritesSpec` (its list is empty: the scan sees the voting pages' gated calls, each ungated form planted) | enforced in the guards named; a new guard by review (the checklist's line) |
 | 4.4 production-like chains | `FlywayUpgradeSpec` | enforced |
 | 5.1 anonymous Wikimedia, no credentials in workflows | `TestConfigAnonymousSpec`, `AnonymousBotsSpec` | enforced |
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
@@ -2172,58 +2690,18 @@ accumulate until `target/browser-test/` is deleted.
 
 Ids continue the dependencies doc's T1–T4.
 
-- **T5 (6.1):** CSS-class selectors in specs: `GalleryByRateViewSpec` (`.visually-hidden`,
-  `.wlx-approvals`, `.bi-check-lg`, `.wlx-byrate-stars`), `LargeViewSideSpec` (`.large-side`,
-  `.large-nav`, `.wlx-vote-unrated`).
-- **T6 (6.2):** absence assertions that pass when the page changed:
-  `doc.select(".wlx-approvals").size === 0` (`GalleryByRateViewSpec`); `ThemeViewSpec`'s
-  `if (…) page must not(contain(value))`.
-- **T7 (7.2, 7.2a):** fixed waits on the database's clock: `JobSchedulerSpec`'s examples with a
-  1 s lease wait for it to lapse (those that test the lease, and the crash loop's three claims);
-  `VotePauseLockSpec`, `RoundCountsVoteSpec` and `RoundRatingChangeSpec` wait out the 3 s vote gate
-  (`Round.VoteGateWaitSeconds`, a constant in the statement): only a setting for the gate's wait
-  would shorten them. `SourcePreviewSpec`'s two fill-signal examples sleep 5 ms four times so that
-  a fill's, a Retry's and a preview's `NOW(3)` fall in different milliseconds; fix: their
-  timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
-- **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
-  self-test that their scan still matches anything.
-- **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
-  round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
-  worker can reload or change (their rounds are listed there). The reload is held
-  (`holdJobPolls`) in `pages.spec.js`'s tour, `rounds-filter.spec.js`'s "no item of 0" and heading tests,
-  `organizer.spec.js`'s rounds list and phone-width test and `round-layout.spec.js`'s 320 px test; their rounds
-  still change, as `pages.spec.js`'s "rounds" axe scan once failed on a review round's link. `review.spec.js`'s A-28
-  test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
-  the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
-  jurors, an admin), or point these at one no spec writes to.
+- **T7 (7.2, 7.2a):** fixed waits on the database's clock.
+  *Done 2026-12-30 (scheduler-own-jobs):* `JobSchedulerSpec`'s lease set back by SQL, not waited out.
+  *Done 2026-12-30 (vote-gate-wait):* the vote gate's wait a setting, 1 s in the tests' config
+  (`RoundCountsVoteSpec`, `RoundRatingChangeSpec`), production's 3 s waited out once
+  (`VotePauseLockSpec`); `SourcePreviewSpec`'s fill-signal examples set their timestamps back by SQL
+  instead of sleeping.
 - **fixed-ids (1.9a):** the compiler refuses the fixed-id paths since the explicit-sessions plan's
   `db-assigned-ids` guard (`createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` and
   `phaseContest(plain = true)` removed, `insertContest` without an id, `AuthzCast`'s `tag` required);
   review still checks literal emails and unique keys written to the database, "no such" ids below
   1,000,000, direct DAO calls with an id and the whole-table statements (§2.1a: scoped since
-  `cleanup-per-fork`, or the spec cleans before each example, `CleanTablesEachExample`). The job
-  scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest ids 1–3, fixed dedupe keys)
-  clean before each example, and `TimestampDefaultsMigrationSpec`'s scratch databases
-  `v86_explicit` / `v86_implicit` keep fixed values, its own: no other spec reads them
-  (`SerialGroupSpec.Beside`, §2.7). Fix: the scheduler's specs on the
-  database's ids, which takes a scheduler that polls only its example's jobs.
-- **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
-  browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
-  its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and
-  the Pages button's names hidden in print (`codex-theme.css`'s `@media print`); `LargeViewImageBoxSpec`'s
-  `fitted` (`#large_image[width][height] {` in `main.css`). Fix: a computed style in Jest with the
-  stylesheet loaded (as `large-view.test.js` does) where jsdom applies the media, otherwise a browser
-  test with `emulateMedia` (forced colours, print).
-- **series-grant-text (4.1a):** `SeriesReachGuardSpec`'s "read live grants in SeriesAdminJdbc through
-  liveJoin, and held grants through heldGrantCondition" matches `private val liveJoin = sqls…` and
-  each listed method's body for `$liveJoin` or `heldGrantCondition(`. Fix: a DB spec with a grant
-  waiting for confirmation and a revoked one: every live reader returns neither, every held reader
-  the waiting one only (`SeriesAdminsSpec` covers some readers; `liveInSeries`, `liveByUser`,
-  `hasHeldGrant`, `withHeldGrant` and `holdsGrantOnContest` not yet).
-- **restore-script-text (4.1a):** `NoInlineScriptsSpec` recognises the large views' restore script
-  by its exact body (`Restore`). Fix: classify by file only and leave the body to
-  `InlineScriptHashesSpec`, which hashes the rendered scripts.
-- **vendor-patch-text (4.1a):** Jest specs that assert the text of `public/javascripts/unitegallery.js`:
-  `unitegallery-alt.test.js` (the `escapeAttr(…)` lines and their count) and
-  `unitegallery-patches.test.js` (`tile_as_link: false,` and the other defaults). Fix: run the
-  patched gallery in jsdom and read the defaults and the rendered `alt` from it.
+  `cleanup-per-fork`, or the spec cleans before each example, `CleanTablesEachExample`).
+  `TimestampDefaultsMigrationSpec`'s scratch databases `v86_explicit` / `v86_implicit` keep fixed values, its own: no
+  other spec reads them (`SerialGroupSpec.Beside`, §2.7). (The job scheduler's specs are on the database's ids since
+  `scheduler-own-jobs`: their jobs' contests and dedupe keys are the example's own, §2.7.)

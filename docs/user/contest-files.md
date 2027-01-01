@@ -18,6 +18,23 @@ interest** count shows only to those who may see authors):
   person whose file it is (see [What a conflict of interest is](conflicts.md#o-conflicts)).
   Above them are the people whose files they are, each with their role and number of files.
 
+The files are in rows of whole photos, as in a round's gallery; a photo opens the file's large view, also with
+the keyboard (Tab to it, then Enter). A file deleted on Commons has a red frame and, on its photo's lower edge, two
+links that open in a new tab: **Deleted on Commons** with the date it was found deleted, to the file's page on
+Commons, where its deletion log says why, and **Request undeletion**, to Commons' page where anyone can ask for a
+file to be undeleted. Its photo is the copy the tool kept; with none kept, a grey box. On the **Conflicts of
+interest** tab, under each photo is whose file it is and their role, which screen readers also say.
+**Back to gallery** (or Esc) in a file's large view brings you back to its page, at the file, marked
+**Last viewed**, as in a round's gallery (see [Opening a file in the large
+view](juror-large-view.md#j-open-large-view)).
+
+Before the pager is the **Loading files** menu, as on a round's gallery: **Pages** (the default) or **Continuous**,
+which loads the next files as you scroll down, about a screen at a time, with the same **Next files** button, line
+under the files and **Continue with the next files** after a few hundred files (see [Pages or continuous
+loading](juror-gallery.md#j-tile-loading)). With **Continuous**, the address follows the files you scroll past, and
+the browser's Back from a file's large view opens the list at that file, marked **Last viewed**. Files imported
+while you scroll may be shown twice or not at all until you reload: the list goes on by the files' places.
+
 The **Import and cache** button next to the contest's name is only for admins, who import the
 files with it (see [Importing the contest's files](#a-import-files)).
 
@@ -156,4 +173,32 @@ contest or round has no images to cache: no files yet, or only videos and other 
 thumbnail of their own. A download that also found files already cached adds how many ("– 300
 already cached"). **Download failed** means the download couldn't run: try again, and if it fails
 again, tell the tool's administrators.
+
+<a id="a-thumb-switch"></a>
+### Standard thumbnail sizes
+
+A contest's thumbnails are at the sizes the tool has always used, unless its admin switches it to
+Wikimedia's standard sizes: these look sharper on high-density screens (most phones and many
+laptops). Below **Download images locally**, the section says which sizes the contest uses.
+
+**Switch to standard sizes…** opens a page that says first what the switch costs: how many of the
+contest's files need their standard sizes, how many of those it downloads from Commons and about
+how long that takes, and about how much more disk they take. The other files are scaled on the
+server from the thumbnails it already keeps. Press **Switch to standard sizes** there to start it.
+If the server has just restarted, the page asks you to try again in a minute: it counts once the
+cache has been read.
+
+The switch runs in the background, like an import: the section shows its progress, with
+**Cancel**. The contest's pages keep the current sizes until it finishes, then ask for the standard
+ones; a cancelled switch changes nothing. A switch that failed stays in the section with **Retry**,
+and a cancelled one is shown there too, above the link that starts a new one. A file renamed on
+Commons is fetched under its new name; one deleted there keeps the thumbnails the server has; any
+other file it couldn't fetch is counted and fetched when a page first shows it. Once a contest has switched, **Download images locally** fills the standard
+sizes.
+
+A switched contest's section offers **Switch back to legacy sizes** (unless a switch is running).
+It takes effect at once: the contest's pages ask for the earlier sizes again. Most files are
+already on the server; the rest (files imported after the switch, or not shown before it) are
+fetched as pages show them. The standard sizes stay on disk, so switching to them again later
+downloads little.
 

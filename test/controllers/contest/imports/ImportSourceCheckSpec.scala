@@ -2,7 +2,6 @@ package controllers
 package contest.imports
 
 import db.scalikejdbc.User
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -34,6 +33,7 @@ import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture, Unique}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.ExternalLinksCheck
 
 import java.util.concurrent.TimeoutException
@@ -87,15 +87,17 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
     (contest, admin)
   }
 
-  private def send(app: Application, contest: ContestJury, user: User, fields: (String, String)*): Future[Result] = {
-    val form = Map("list" -> "", "action" -> "import.files") ++ fields
+  private def send(app: Application, contest: ContestJury, user: User, fields: (String, String)*): Future[Result] =
+    post(app, contest, user, Map("list" -> "", "action" -> "import.files") ++ fields)
+
+  /** The import form's POST of exactly `form`'s fields, with the token. */
+  private def post(app: Application, contest: ContestJury, user: User, form: Map[String, String]): Future[Result] =
     route(app,
       FakeRequest(POST, s"/contest/${contest.getId}/importimages")
         .withSession(Secured.UserName -> user.email)
         .withFormUrlEncodedBody(form.toSeq: _*)
         .withCSRFToken)
       .get
-  }
 
   /** The contest's jobs, of any kind. */
   private def jobs(contest: ContestJury): Int = {
@@ -160,6 +162,61 @@ class ImportSourceCheckSpec extends AppDbSpec with SerialGroup with CleanTablesE
         // the choice made: the counts aren't asked for
         status(send(app, contest, admin, "source" -> name, "sourceAs" -> "category", "sourceFor" -> name)) === SEE_OTHER
         importSource(contest) must beSome(s"Category:$name")
+      }
+    }
+
+    "refuse a choice the form doesn't offer by its message, the value not shown, queueing nothing" in {
+      val commons = new FakeCommonsSource(Seq(file), names = names)
+      withCommons(commons) { implicit app =>
+        val (contest, admin) = fixture()
+        val name = "Wiki Loves Monuments 2026 in Nepal"
+        val refused = send(app, contest, admin, "source" -> name, "sourceAs" -> "forged-choice", "sourceFor" -> name)
+        status(refused) === BAD_REQUEST
+        val page = contentAsString(refused)
+        page must contain("The choice sent is not valid, so nothing was started. Press the button again.")
+        page must not(contain("forged-choice"))
+        // the form kept: the name in its field, the token for the next send
+        val form = Jsoup.parse(page).select("form#import-images")
+        form.select("input[name=source]").attr("value") === name
+        form.select("input[name=csrfToken]").attr("value") must not(beEmpty)
+        probed(commons) must beEmpty
+        jobs(contest) === 0
+      }
+    }
+
+    "refuse an action the form doesn't offer by its message, the value not shown, queueing nothing" in {
+      val commons = new FakeCommonsSource(Seq(file), names = names)
+      withCommons(commons) { implicit app =>
+        val (contest, admin) = fixture()
+        val refused = send(app, contest, admin, "source" -> "Only a category", "action" -> "forged-action")
+        status(refused) === BAD_REQUEST
+        val page = contentAsString(refused)
+        val doc = Jsoup.parse(page)
+        doc.text() must contain(
+          "The action sent is not one this form offers, so nothing was started. Press one of the form's buttons again.")
+        page must not(contain("forged-action"))
+        // the form kept: the name in its field, the token for the next send
+        val form = doc.select("form#import-images")
+        form.select("input[name=source]").attr("value") === "Only a category"
+        form.select("input[name=csrfToken]").attr("value") must not(beEmpty)
+        probed(commons) must beEmpty
+        jobs(contest) === 0
+        contestDao.findById(contest.getId).flatMap(_.images) must beNone
+      }
+    }
+
+    "refuse a send without an action by the same message, queueing nothing" in {
+      val commons = new FakeCommonsSource(Seq(file), names = names)
+      withCommons(commons) { implicit app =>
+        val (contest, admin) = fixture()
+        val refused = post(app, contest, admin, Map("source" -> "Only a category", "list" -> ""))
+        status(refused) === BAD_REQUEST
+        val doc = Jsoup.parse(contentAsString(refused))
+        doc.text() must contain(
+          "The action sent is not one this form offers, so nothing was started. Press one of the form's buttons again.")
+        doc.select("form#import-images input[name=source]").attr("value") === "Only a category"
+        probed(commons) must beEmpty
+        jobs(contest) === 0
       }
     }
 

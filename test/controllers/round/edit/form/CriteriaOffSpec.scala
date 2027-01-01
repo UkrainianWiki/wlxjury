@@ -2,8 +2,6 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
-import org.intracer.wmua.Vote
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.specification.AfterAll
@@ -14,9 +12,11 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.CriteriaSwitch
 import services.TestRoundServices
+import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
-import testkit.{SerialGroup, TestData}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Vote
+import ua.org.wikimedia.wlx.jury.{ContestJury, CriteriaRate, Image}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -27,9 +27,7 @@ import scala.jdk.CollectionConverters._
   * the catalogue answers 404 to its admins (the others refused as before). A round that has criteria keeps them: its
   * forms and its Round info page list them read only, its saves keep them, and its jurors still vote per criterion.
   */
-class CriteriaOffSpec extends AppDbSpec with AfterAll with SerialGroup {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
+class CriteriaOffSpec extends ScopedAppDbSpec with AfterAll {
 
   /** Production's default: criteria off (the tests' config turns them on). */
   private val off: Map[String, String] = Map(CriteriaSwitch.Key -> "false")

@@ -4,7 +4,6 @@ package round.jurors
 import db.scalikejdbc._
 import flow.Phase
 import flow.{Availability, RoundActions, RoundFacts, Viewer}
-import org.intracer.wmua.AverageRule
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -27,12 +26,11 @@ import services.{RoundService, TestRoundServices}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures, Unique}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.AverageRule
 import views.{HelpLinksCheck, RoundLabel}
 
 import java.time.LocalDate
-import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
-import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -66,7 +64,7 @@ import scala.jdk.CollectionConverters._
   * jurors' table's two reads with another request's commit between them, a change left queued with no worker free),
   * [[RoundJurorsOwnAppSpec]]'s.
   */
-class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures with RoundJurorsRequests {
+class RoundJurorsPageSpec extends ScopedAppDbSpec with RoundPhaseFixtures with RoundJurorsRequests {
 
   private val Sections = Seq("round-jurors-jurors", "round-jurors-per-file", "round-jurors-share", "round-jurors-rating",
     "round-jurors-texts", "round-jurors-deadline")

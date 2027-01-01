@@ -1,0 +1,47 @@
+@import ua.org.wikimedia.wlx.jury.{CriteriaResults, ImageWithRating}
+@import views.TileOptions
+@(file: ImageWithRating, list: RoundList, options: TileOptions, rank: Option[String], criteria: CriteriaResults,
+        comments: Int)(implicit messages: Messages)
+@* A round's list's caption of a file's tile (snippets/galleryTile; `caption = rank`, the own-gallery plan §3.1): the
+   by-rate list's line of the rank, the stars and the chips, beside the tile's link, never in it. *@
+@* a file's rank among the list's files by rate (a range for files that tie: RoundList.ranks)
+   and a rated round's stars and rate, the juror's own to click (tile-votes.js, which puts its
+   stars in place of the static ones and keeps the rate text after them), then the file's
+   chips (snippets.tileChips: a binary round's result, its time, the comments), one line that wraps
+   (main.css .rank-line). A criteria round's stars are its criteria's average (the rate, a
+   sum, over their number, to the nearest half star), its number that average with the sum
+   and its jurors beside it, its file's average of each criterion under them (C3). A round
+   without rates (comments only) has the line for its chips alone *@
+@showRateGalery(file: ImageWithRating) = {
+@defining(list.round) { round =>
+    @if(round.rates.id > 0 || options.hasChips(file, list, comments)) {
+    <div class="rank-line wlx-byrate-line">@if(round.rates.id > 0) {<b>@rank.filter(_.nonEmpty).map(_ + ".")</b>}
+        @if(!round.isBinary) {
+        <span class="rate-stars">
+            @if(options.stars.nonEmpty) {
+            <span class="wlx-byrate-stars" data-round-id="@round.getId" data-page-id="@file.pageId" data-rate="@file.rate">
+            }
+            @for(i <- 1 to round.numberOfStars) {
+                @showStar(i, round.starsRate(file.starRate(round)), round.rates.id > 5 && round.halfStar)
+            }
+            @if(options.stars.nonEmpty) {
+            </span>
+            @* the juror's own worst mark as its icon (tile-votes.js writes the same after a
+               vote); its worst-mark button, pressed, says so to screen readers *@
+            <span class="wlx-rate-text">@if(file.isWorstMark) {<i class="bi bi-x-lg wlx-worst-mark" aria-hidden="true"></i>} else {@file.rateText(round)}</span>
+            } else {
+            @if(round.hasCriteria) { @file.criteriaRateString(round) } else { @file.rateText(round) @snippets.worstMarks(file, round) }
+            }
+        </span>
+        }
+        @snippets.tileChips(file, list, options, comments)
+    </div>
+    @* a round of one criterion names it once, in the bar beside the round's name (navbar roundCriterion), never on a file *@
+    @if(criteria.nonEmpty && !list.round.singleCriterion) {
+        @criteriaAverages(criteria.of(file.pageId))
+    }
+    }
+}
+}
+
+@showRateGalery(file)

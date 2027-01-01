@@ -2,7 +2,6 @@ package controllers
 package round.files
 
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.Json
@@ -15,6 +14,7 @@ import testkit.CleanTablesEachExample
 import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, SerialGroup, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 /** The file list repair job's progress and outcome on the page that started it, root's only: every round's on the
   * rounds page, a round's on its Matching files' first tab (design D, step 4, task 7; Round info before; not the round

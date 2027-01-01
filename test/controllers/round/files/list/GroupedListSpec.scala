@@ -3,13 +3,13 @@ package round.files.list
 
 import db.scalikejdbc._
 import db.scalikejdbc.rewrite.RoundImageQuery
-import org.intracer.wmua._
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import testkit.TestData
-import testkit.{DbSpec, Unique}
+import testkit.{ScopedDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 
 /** All the jurors' lists of a round (the by-rate gallery, the file list, the large view's files
   * around one; [[RoundList]] with no viewer), read from the votes and from `round_image`'s counts
@@ -18,7 +18,7 @@ import testkit.{DbSpec, Unique}
   * order, the vote filter, the region and the counts' freshness give. The counts' marks and
   * recompute are [[RoundCountsSpec]]'s; a juror's own list is [[JurorListPlacesSpec]]'s.
   */
-class GroupedListSpec extends DbSpec {
+class GroupedListSpec extends ScopedDbSpec {
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 
@@ -64,7 +64,7 @@ class GroupedListSpec extends DbSpec {
   /** A rated round (5 stars) with these files, monument ids and jurors' votes, recounted. */
   private def rated(jurors: Int, votes: (Long, Option[String], Seq[Int])*): Seeded = {
     val result = seeded(Round.ratesById(5), jurors, votes)
-    recompute.untilClean()
+    recompute.untilClean(result.round.getId)
     result
   }
 
@@ -84,7 +84,7 @@ class GroupedListSpec extends DbSpec {
       (3L, Some("14-101-0001"), Seq(1, 1, 0, 0)), (4L, None, Seq(-1, -1, 0, 0)),
       (5L, Some("07-101-0001"), Seq(1, 0, -1, 0)))
     val result = seeded(Round.binaryRound, 4, votes)
-    recompute.untilClean()
+    recompute.untilClean(result.round.getId)
     result
   }
 
@@ -276,7 +276,7 @@ class GroupedListSpec extends DbSpec {
           (3L, Some("07-101-0003"), Seq(4, 0)), (4L, Some("14-101-0004"), Seq(1, 1))),
         specialNomination = Some("Віа Регіа"))
       val round = seed.round
-      recompute.untilClean()
+      recompute.untilClean(round.getId)
       val sub = byRate(round, region = Some("07-101"))
       (sub.query.subRegions must beTrue) and
         bothSources(sub)(ids(_) must_== Seq(3L, 1L)) and
@@ -327,7 +327,7 @@ class GroupedListSpec extends DbSpec {
       // a list after it, until the recount
       val second = byRate(round, view = GalleryView.FileList).withCountsRead(true)
       val secondIds = ids(second)
-      recompute.untilClean()
+      recompute.untilClean(round.getId)
       val third = byRate(round).withCountsRead(true)
       (firstIds must_== withNewVote) and (first.countsUsed must beFalse) and
         (secondIds must_== withNewVote) and (second.countsUsed must beFalse) and
@@ -407,7 +407,7 @@ class GroupedListSpec extends DbSpec {
         (3L, Some("14-101-0003"), Seq(4, 4)))
       implicit val seed: Seeded = seeded(Round.ratesById(5), 2, votes, criteria = true)
       val round = seed.round
-      recompute.untilClean()
+      recompute.untilClean(round.getId)
       // averages over the rated: 5, 10, 4
       bothSources(byRate(round))(ids(_) must_== Seq(2L, 1L, 3L)) and
         bothSources(byRate(round, filter = VoteFilter.Rated, region = Some("14")))(ids(_) must_== Seq(3L))

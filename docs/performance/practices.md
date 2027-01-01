@@ -32,6 +32,7 @@ benchmarks (`test/gatling/setup/`) stay in `Test` (`Test/runMain gatling.setup.�
 | Simulation | Run it for |
 |---|---|
 | `VotingSimulation`, `JurorGallerySimulation`, `JurorClickSimulation` | juror pages and votes: gallery, large view, vote → next file (per-click latency) |
+| `GalleryChunkSimulation` | continuous loading's batches of a juror's gallery and list by rate: the first by its page's offset, the next ones by the cursor; beside them a tenth as many organizers scrolling the contest's files and the rounds' Matching files by the page's offset (`-Dgatling.batch`, default 24) |
 | `RegionFilterSimulation` | the region filter and its counts |
 | `RoundManagementSimulation`, `AggregatedRatingsSimulation` | organizer pages (round list, all-jurors views) |
 | `RoundDistributionSimulation` | creating rounds through the form: each step's time (submit to the end of its background job), vote rows and heap after GC (`target/gatling/distribution-memory.txt`) |
@@ -254,17 +255,86 @@ page's deleted files (`ImageJdbc.deletedAmong`, by primary key). The proxy serve
 never asking Wikimedia (`serveDeleted`): a width on disk as it is; a served width scaled from the narrowest wider one
 on disk (one `Files.list`, one decode), caching the widths it can; else a redirect to the widest on disk; 404 with none;
 "Download images locally" fills the contest's
-scheme. `MaxAllowedPx`
+scheme. "Switch to standard sizes" is a job (`contest_thumb_switch`): 50 files a step by page id (the
+`category_members` index), filled on the fetch lane, scaled here from a cached width wide enough, else downloaded at
+`rate-per-second` (Commons files only, as the cost counts them); a step's fill that outlasts its 10 minutes is stopped
+(a kill switch), so a Retry's fill is the only one downloading (a file re-uploaded on Commons still loses its old
+thumbnails then, the check having stored its new size); its page counts the cost from the in-memory registry (no disk access), reading the contest's files
+once (38k rows on the fixture), on the blocking pool. The paced prefetch of jurors' thumbnails is a job too
+(`thumb_prefetch`, one per round at a time, queued as a distribution, a juror's add, a reassign or a raise of the jurors
+per file ends, by a juror's first screen profile, and over a contest's open rounds by its switch's flip): 50 of the
+round's files a step by `round_image`'s key, those given to its jurors who can vote there now, at the widths their
+density classes need (beside the standard set, 960 from a pixel ratio above 1.5, and 1280 for a panorama at any ratio),
+filled as the switch's, stopped as its; the fills of both share one lane (`LocalImageCacheService.fill`: the next starts
+once the one before has ended, a stopped one's download under way included) and the kind runs one step at a time over
+all contests, so they download at most `rate-per-second` together. A step waits for the lane for at most its 10 minutes,
+then fills nothing and is tried again (logged, `thumb_lane_wait`; six in a row fail the job, a lane blocked); its 10
+minutes for the fill count from when it took the lane, so one job at Wikimedia's 429s doesn't fail another. **One
+limit for every download** (`DownloadGate`, the own-gallery plan §9.8 item 2): each request to Wikimedia, the gallery's
+misses, "Download images locally", the fills, each 429 retry and a renamed or re-uploaded file's download again, waits
+for one of `wlxjury.thumbs.fetches` slots (3), and one starts at most every 1 / `rate-per-second` s, so together they
+download at most `rate-per-second`; the runs' streams are no longer throttled themselves. A waiting miss (a juror waiting
+for a tile) goes before every background download, the newest first, so the tiles in view go before those scrolled
+past; the background downloads hold at most `max(1, fetches - 1)` slots, so with `fetches` 2 or more a miss never waits for a fill's downloads to end (with 1 it waits for the one under way). A
+miss has one deadline, `miss-wait` (20 s) after it started, for all its waits, at the gate and before a 429's retry (a
+retry that would start past it is not made, which caps a `Retry-After`); past it the miss is redirected to Wikimedia as
+after its 429s (logged `thumb_miss_wait` with the page id); a request under way finishes (its own 60 s limit). At most
+`miss-queue` (100) wait, a new one dropping the oldest; Play doesn't tell an action that its client went away, so an
+abandoned miss leaves only so. The settings are checked at start (`Limits`: a `miss-wait` without its unit reads as
+milliseconds and is refused). A fill stopped while its download waits asks nothing. The lane stays: one fill at a time.
+Measured (the own-gallery plan §9.3, three runs each against master, the median and range): with 2 decoders a 24-tile
+burst's median tile was slower than master's in all three runs (15.7–18.8 s against 12.7–14.1 s); with the default 4
+("Four decoders") it is not: 24 at once, median tile 14.8 s (14.3–15.9) against 14.7 s (14.3–15.4), last tile 32.2 s
+(28.6–36.3) against 38.0 s (35.6–41.5); 80 at once, median 44.3 s (42.2–53.0) against 51.9 s (41.8–52.3), last
+111.8 s (105.0–116.5) against 112.4 s (109.1–125.2). At the server, of 104 thumbnail requests: the longest wait is
+down, 24.8 s (24.6–24.9) against 30.4 s (27.0–35.2), and the 90th percentile of those over 1 s 16.4 s (15.0–19.6)
+against 25.1 s (25.0–25.8), since a miss that meets a 429 goes to Wikimedia at its 20 s deadline instead of after
+its third 429; more take over 1 s, 68 (68–69) against 64 (53–66); and more go to Wikimedia directly, 13 (12–13)
+against 3 (1–4). `MaxAllowedPx`
 caps the width at 3840 and `MaxViewers` the size of its per-viewer cache. Thumbnails are resized in a
 cascade from the next larger stored size (`saveResized`, `c60f6bb2`). The cache keeps thumbnails, never
 large images: every width the pages ask for, and so every width cached, is at most Wikimedia's widest
 size (`Global.thumbnailPx`, 3840), so a file is downloaded whole only when it is no wider than that; a
 panorama shown wider in the binary gallery gets the 3840 px thumbnail, which the browser scales up.
 Callers that share a download (`fetchAndCacheAll`, a page asking several widths of a file at once) share
-its decoded image too. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
-(about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551). The writes of the cached
-sizes run off the request: the download job awaits them and counts a failed one as an error, the proxy
-answers without waiting. An eviction (a file replaced on Commons, `evict`) waits on the image directory's
+its decoded image too. A miss decodes and scales its source, cached or downloaded, on a pool of its own
+(`wlxjury.thumbs.decoders`, 4 threads, `thumb-decode-N`), off Play's threads; so does a file deleted on Commons scaled
+from its disk (`scaledFromDisk`), and, since #623, a fill's or a "Download images locally" run's source, so the pool is
+the one budget of every decode's memory. A source is decoded and scaled to all its sizes in one task (a downloaded one's
+sharers scale it in the task that decoded it), so at most that many decoded sources are held at once. Each is bounded by
+its header before it is decoded (`LocalImageCacheService.declaredSize`, `withinPixelLimit`): at most 3840 × 2880
+pixels, a side of at most 65,500, and at most about 44 MB decoded (`MaxDecodeBytes`, 3840 × 2880 at 4 bytes a pixel, by
+its reader's types: a 16-bit RGBA PNG takes 8 bytes a pixel, so it may have about 5.5 million pixels). With its scaling
+a task holds at most about 133 MB (`decodeTaskBytes`: the source, its first scaled copy, an RGB image as large as the
+source where the requested width is the source's own, and a 4-byte temporary Java2D may make for a source of an uncommon
+type). That relies on an output bound: a scaled image is never wider than the source as it decoded, whatever the
+database's width of the file (one replaced on Commons by a narrower, taller version: 170 × 65,000 where the database says
+960 × 720 would have been scaled to 960 × 367,000, about 1.4 GB), nor of more than 3840 × 2880 pixels at 4 bytes
+(`scale` refuses any other target). So at most about 530 MB at the default 4, in practice far less, since a
+gallery's widths are scaled from Wikimedia's 1280 or 1920 px thumbnails of a few megapixels (2 were measured slower than master, plan §9.3 "Four decoders"). Native
+memory comes on top: a progressive JPEG's decoder holds its coefficients, about 6 bytes a pixel, about 66 MB at the
+limit, so about 265 MB at 4. A download's body is read to at most `wlxjury.thumbs.download-max-bytes` (16 MiB; Pekko's
+own `max-to-strict-bytes`, 50 MB, bounded it before; the setting is checked at start to be no larger), held twice
+while it is copied out, so at most about 100 MB over the 3 fetches. A body read then waits for the decode pool, up to
+16 MiB each: one for each miss whose download is yet to be decoded (bounded by the requests in flight) and one for each
+of a fill's `wlxjury.thumbs.parallelism` images (2 in production, checked at start: 1 to 16). The exception is a
+sharer that joins a download already decoded, rare, whose task holds the image while it waits. The miss answers once its requested size is
+encoded; the other sizes are encoded and written as tasks of their own on the pool, each holding only its scaled image
+(a size that is the source itself is written after the answer, in the source's task, so the source never waits in the
+queue; in the task that decoded a download, once every sharer has answered, so that none waits for another's write).
+The queue holds closures and scaled images, bounded by Play's requests in flight. A miss on a file whose writes are
+still under way waits for them (`writesSettled`), so it finds their files and asks Wikimedia nothing; at most
+`miss-wait`, then it goes on, so a write that never ends delays a miss by that much at worst. A download then gets a
+deadline of its own, `miss-wait` from when it is asked for: one carried over from before the wait could have passed, and
+failed the shared download, with every sharer, at once. A write lets go of its claim whatever it ends in, a fatal error such as an `OutOfMemoryError` too
+(`Future.apply` and `Try` leave a fatal error's future pending), and a cascade that throws lets go of the claims it
+took; the answers fail on a fatal error too, so no request waits for ever. A miss looks
+for a cached source on its own thread (the registry and a stat, no decode) and goes to the pool only with one to decode,
+so a cold miss reaches the gate at once, in the order it came.
+The background runs decode and write on the default context as before, at most their `parallelism` each. *Why:* a 10000 × 1000 panorama's 5000 px size came from its original, decoded
+(about 40 MB) once per width asked; it ran a 384 MB test fork out of heap (#551). The download job awaits
+the writes of the cached sizes and counts a failed one as an error; a miss writes them as tasks of their own on the
+decode pool, after its answer (a failed write logged, not the miss's failure). An eviction (a file replaced on Commons, `evict`) waits on the image directory's
 lock only for a move under way, never for an encode or a download: it deletes the files, then raises the
 directory's eviction count, and a write whose source was read under the old count is dropped at its move
 (`saveResized`). When the sizes cached change (the marker `.cache-sizes`, `cachedSizes`), the next start deletes

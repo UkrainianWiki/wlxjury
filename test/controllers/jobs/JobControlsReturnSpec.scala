@@ -13,7 +13,7 @@ import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import services.imports.ImageImportHandler
 import services.jobs.{JobJdbc, JobStatus}
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.SharedWikimedia
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
@@ -28,7 +28,7 @@ import scala.concurrent.Future
   * ([[views.ReturnTo]]); on the GET itself, to the page as it was opened. When the job ends there, job-status.js
   * opens that GET URL (`data-reload-url`) instead of reloading, which would post the form again.
   */
-class JobControlsReturnSpec extends AppDbSpec {
+class JobControlsReturnSpec extends ScopedAppDbSpec {
 
   /** The example's contest (the id the database assigns), its admin's unique email and its distributed round. */
   private final case class World(contestId: Long, admin: String, round: Round)

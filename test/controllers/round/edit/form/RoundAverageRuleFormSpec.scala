@@ -2,7 +2,6 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
-import org.intracer.wmua.{AverageRule, Image}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -11,7 +10,8 @@ import play.api.test.FakeRequest
 import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addToContestCategory
-import testkit.{AppDbSpec, AuthzCast, Unique}
+import testkit.{AuthzCast, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{AverageRule, Image}
 
 import scala.concurrent.Future
 
@@ -21,7 +21,7 @@ import scala.concurrent.Future
   * rating); saved there at any time, open or stopped; kept by a client without the select; refused, unchanged, to
   * others and to an unknown value; shown on the round's statistics page.
   */
-class RoundAverageRuleFormSpec extends AppDbSpec {
+class RoundAverageRuleFormSpec extends ScopedAppDbSpec {
 
   /** The example's round, its contest's id, its cast and its file. */
   private final case class F(round: Round, contestId: Long, cast: AuthzCast, file: Image) {

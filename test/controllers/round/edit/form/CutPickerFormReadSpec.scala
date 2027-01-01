@@ -8,7 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.CutPicker
+import testkit.FixtureRows
 import testkit.{ReadOnlyFixtureSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -27,6 +27,9 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
   import CutPickerForms._
 
   override protected def buildFixture(app: Application): ReadFixture = buildRead()
+
+  override protected def fixtureRows(f: ReadFixture): FixtureRows.Roots =
+    f.cut.accounts.rows ++ FixtureRows.Roots(contests = Set(f.elsewhere.contestId))
 
   "the new-round form" should {
 
@@ -175,7 +178,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
       route(app, request(GET, email, s"/byrate/round/${round.getId}/user/0/page/$page$query", Nil)).get
 
     def divider(page: Document): Option[(String, Int)] =
-      Option(page.selectFirst("li.wlx-cut-divider")).map(d =>
+      Option(page.selectFirst(".wlx-cut-divider")).map(d =>
         d.text -> d.parent.children.asScala.indexWhere(_ == d))
 
     "show the divider after file N, named as the control names it, only at a cut" in {
@@ -185,7 +188,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         val inTie = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=3"))
         val text = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=zz%3Cscript%3E"))
         (divider(at4) === Some("Cut: top 4 · score ≥ 8.0" -> 4)) and
-          (at4.select("li.wlx-cut-divider[data-file-anchor=cut]").size === 1) and
+          (at4.select(".wlx-cut-divider[data-file-anchor=cut]").size === 1) and
           (divider(inTie) must beNone) and (divider(text) must beNone) and
           (contentAsString(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=zz%3Cscript%3E")) must not(
             contain("zz<script>")))
@@ -197,7 +200,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
         val prev = fixture.prev
         // the fixture's 20 files more, places 9 to 28
         // 8 + 10 files score at least 4: the cut 18 is on page 2, its 3rd file
-        val url = CutPicker.viewUrl(prev.getId, None, 18)
+        val url = CutPickerLinks.viewUrl(prev.getId, None, 18)
         val page2 = doc(route(app, request(GET, fixture.cut.admin, url.stripSuffix("#cut"), Nil)).get)
         val page1 = doc(byRate(app, fixture.cut.admin, prev, "?sort=rate&cut=18"))
         val next = page1.selectFirst("#pagenav a[rel=next]").attr("href")
@@ -222,7 +225,7 @@ class CutPickerFormReadSpec extends ReadOnlyFixtureSpec[CutPickerForms.ReadFixtu
             (email -> status(byRate(app, email, prev, "?sort=rate&cut=4"))) ===
               (email -> status(byRate(app, email, prev, "?sort=rate")))
         } and (doc(byRate(app, fixture.cut.juror1, prev, "?sort=rate&cut=4")).select(
-          "li.wlx-cut-divider, li.gallerybox").size === 0)
+          ".wlx-cut-divider, .wlx-tile").size === 0)
       }
     }
   }

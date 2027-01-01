@@ -9,11 +9,15 @@ import scala.util.{Failure, Try}
   * (testing practices §2.6): started at its first use, [[SharedTestDb.beforeExample]] before each
   * example, stopped by [[stop]] (the spec's `afterAll`). So the app starts once per spec instead of
   * once per example, as `testDbApp`'s implicit config map does. As [[security.ProductionFilters.OwnApp]],
-  * without the release's filters. For a `sequential` spec: the examples share the app.
+  * without the release's filters. The examples share the app, one at a time or at once (`CriteriaOffSpec`,
+  * `GalleryRegionsSpec`), as the shared app's do.
   *
   * Like the shared app, it keeps no answer of Wikimedia's from one example to the next
   * ([[SharedPlayApp.forgetAnswers]]), and its sources are the keyed ones ([[testkit.SharedWikimedia.under]]):
-  * without the example's fakes (`SharedWikimedia.faking(fakes) { … }` in the body) they refuse.
+  * without the example's fakes (`SharedWikimedia.faking(fakes) { … }` in the body) they refuse. It forgets every
+  * answer at each example's start, also those of an example of the same spec running beside it, which then reads
+  * them again: a spec whose examples run at once on it doesn't count on an answer the app kept (a category's files
+  * read once, a file check not repeated).
   */
 final class OwnDbApp(config: Map[String, String]) {
   private var app: Option[Application] = None

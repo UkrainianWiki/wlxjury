@@ -49,12 +49,12 @@ object AppSecurityHeadersFilter {
   val NoReferrer = "no-referrer"
 }
 
-/** The headers of the two header filters ([[AppSecurityHeadersFilter]] and Play's [[CSPFilter]]),
-  * each only if `play.filters.enabled` has it, from the same configuration and the same code, for
-  * a response made outside the filters: Play's server calls the error handler's `onServerError`
-  * for an exception that leaves the filters, and `onClientError` for a request it can't route at
-  * all (`ErrorHandler`). On a response that then passes the filters they set the same values
-  * again.
+/** The headers of the header filters ([[AppSecurityHeadersFilter]], Play's [[CSPFilter]] and the
+  * report-only policy's [[CspReportOnlyFilter]]), each only if `play.filters.enabled` has it, from
+  * the same configuration and the same code, for a response made outside the filters: Play's
+  * server calls the error handler's `onServerError` for an exception that leaves the filters, and
+  * `onClientError` for a request it can't route at all (`ErrorHandler`). On a response that then
+  * passes the filters they set the same values again.
   */
 final class ResponseSecurityHeaders(configuration: Configuration) {
 
@@ -66,12 +66,14 @@ final class ResponseSecurityHeaders(configuration: Configuration) {
     Option.when(enabled.contains(classOf[AppSecurityHeadersFilter].getName))(
       new AppSecurityHeadersFilter(SecurityHeadersConfig.fromConfiguration(configuration), configuration))
 
-  private val csp: Option[CSPProcessor] =
-    Option.when(enabled.contains(classOf[CSPFilter].getName))(CSPProcessor(CSPConfig.fromConfiguration(configuration)))
+  private val csp: Seq[CSPProcessor] =
+    (Option.when(enabled.contains(classOf[CSPFilter].getName))(CSPConfig.fromConfiguration(configuration)) ++
+      Option.when(enabled.contains(classOf[CspReportOnlyFilter].getName))(CspReportOnlyFilter.config(configuration))
+        .flatten).toSeq.map(CSPProcessor(_))
 
   /** `result` with the headers. */
   def apply(request: RequestHeader, result: Result): Result = {
-    val policy = csp.flatMap(_.process(request)).toSeq.map { r =>
+    val policy = csp.flatMap(_.process(request)).map { r =>
       (if (r.reportOnly) HeaderNames.CONTENT_SECURITY_POLICY_REPORT_ONLY else HeaderNames.CONTENT_SECURITY_POLICY) ->
         r.directives
     }

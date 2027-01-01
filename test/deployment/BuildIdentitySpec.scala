@@ -2,6 +2,7 @@ package deployment
 
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
+import security.SourceScan
 import wlxjury.build.BuildIdentity
 
 import java.io.File
@@ -18,9 +19,13 @@ class BuildIdentitySpec extends Specification {
   }
 
   "the sources of a release" should {
-    "include the flow module, whose jar is in the release" in {
-      BuildIdentity.SourcePaths must contain("flow")
-      new File("flow/src/main/scala").isDirectory must beTrue
+    "include the modules flow, core, services, web-auth, api, graphql, web and the accounts', whose jars are in the release" in {
+      val modules = Seq("core", "services", "web-auth", "api", "graphql", "web", "accounts-password", "accounts-email")
+      (BuildIdentity.SourcePaths must contain(allOf("flow" +: modules: _*))) and
+        (SourceScan.roots must contain(allOf("flow/src/main/scala" +: modules.map(_ + "/app"): _*)))
+    }
+    "include every module's sources, or an uncommitted change there would pass as clean" in {
+      forall(SourceScan.roots)(root => BuildIdentity.SourcePaths must contain(root.takeWhile(_ != '/')))
     }
   }
 
@@ -78,7 +83,7 @@ class BuildIdentitySpec extends Specification {
   "the source status" should {
     "count untracked files as changes" in {
       // `git status --porcelain` output; `git diff` reported nothing for these.
-      BuildIdentity.isDirty("?? app/views/error401.scala.html\n") must beTrue
+      BuildIdentity.isDirty("?? web/app/views/error401.scala.html\n") must beTrue
       BuildIdentity.isDirty(" M build.sbt\n") must beTrue
       BuildIdentity.isDirty("") must beFalse
       BuildIdentity.isDirty("\n") must beFalse

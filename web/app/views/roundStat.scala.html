@@ -1,0 +1,179 @@
+@import db.scalikejdbc.User
+@import db.scalikejdbc.Round
+@import db.scalikejdbc.RoundStatLinks
+@import db.scalikejdbc.RoundConflicts
+@import ua.org.wikimedia.wlx.jury.CommentJdbc
+@(user: User, round: Round, stat: RoundStat, comments: CommentJdbc.RoundCounts, others: Boolean,
+  filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, noActiveJuror: Boolean = false,
+  roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
+  lineage: Option[services.RoundLineage.Lineage] = None,
+  frame: Option[controllers.RoundFrame] = None,
+  pause: flow.Availability = flow.Availability.Hidden,
+  distributed: Option[controllers.DistributedNotice] = None,
+  rating: Seq[(String, String)] = Nil,
+  names: Map[Long, String] = Map.empty,
+  jurorsChosen: Option[Int] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+
+@* `others`: the viewer sees the other jurors' votes in the round (GalleryService.othersVotesVisible), read once by
+   the controller: the jurors' table and the comments report's link *@
+@* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
+@template(key: String) = @{ Messages(key, "{0}") }
+@pluralTemplates(prefix: String, attr: String) = {@for(form <- views.Plural.Forms) { data-@attr-@form="@template(s"$prefix.$form")"}}
+@* a round's entries (the controller reads them for the organiser view, and for those who administer the round also
+   while they judge it open): by a juror of it (RoundJurorChanges), and its settings saved (RoundChanges) *@
+@jurorChanges = @{ roundChanges.filter(c => db.scalikejdbc.ContestChangeJdbc.RoundJurorKinds.contains(c._1.kind)) }
+@settingChanges = @{ roundChanges.filter(c => db.scalikejdbc.ContestChangeJdbc.RoundSettingKinds.contains(c._1.kind)) }
+@* the counts of the authors and conflicts links, loaded after the page by roundstat-counts.js,
+   for those who may see all three links: an attribute of each link, with its labels *@
+@countsUrl = @{ Option.when(RoundStatLinks.mayView(user, round))(routes.RoundController.roundStatCounts(round.getId).url) }
+@countsScript = {@if(countsUrl.nonEmpty) {<script src="@routes.Assets.versioned("javascripts/roundstat-counts.js")"></script>}}
+
+@* the page's title: the browser's the tab's name and the round, the navbar's the page's name, Statistics
+   (RoundHeader.title); the top bar's Status, Type, Track and Order menus are the frame's bar's *@
+@pageTitle = @{ frame.fold(views.PageTitle("statistics"))(_.header.title) }
+@* the round's frame (round/frame, controllers.RoundFrame; part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
+   the bar of rounds (the statistics' alone before: the rounds whose statistics the viewer may see, kept and ordered by
+   the top bar's menus, RoundsFilter), the round's header and menu (round/menu, design D step 3: its Start or Stop
+   landing back here, from=stat, and the tabs to its other pages, which the page links no other way) and the tab's help
+   line, which was in the top bar; then the page's content at the frame's width *@
+
+    @main(pageTitle, user, user.getId, Some(round), stat.rounds, gallery = false, head = countsScript,
+        roundFilter = frame.flatMap(_.bar), stickyBar = true) {
+    @views.html.round.framed(frame) {
+
+        @* the round's jurors per file as text (round/statActions), above the jurors table, not under it (the
+           maintainer, 2026-12-03), and before it is given out its jurors' number with it, once they are chosen
+           (`jurorsChosen`). A page to read: the jury's changes are made on "Jurors and voting" only (part 2 of
+           docs/plans/2026-12-04-jurors-and-voting.md) *@
+        @if(user.canViewOrgInfo(round) && (!round.distributing || jurorsChosen.isDefined)) {
+            <p class="mb-2 d-flex flex-wrap gap-2">@views.html.round.statActions(user, round, jurorsChosen)</p>
+        }
+
+        @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
+           maintainer's decision of 2026-12-01): its files given out, to how many jurors *@
+        @for(notice <- distributed) {
+            <div class="alert alert-success" role="status" id="round-distributed-notice">@notice.text</div>
+        }
+        @for(text <- flash.get("error")) {
+            <div class="alert alert-danger" role="alert" id="flash-error">@text</div>
+        }
+        @for(text <- flash.get("success")) {
+            <div class="alert alert-info" role="status" id="flash-success">@text</div>
+        }
+        @* done, with a warning (DG10): a juror started in a stopped round, the last juror stopped *@
+        @for(text <- flash.get(controllers.RoundController.WarningFlash)) {
+            <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
+        }
+        @* the round is open, but no juror can vote in it (all paused, gone, or none). Its staff only
+           (this page is theirs): what to do for those who can (its admins, root), the fact for its
+           organizers; not twice under the flash that said it *@
+        @if(noActiveJuror && user.canViewOrgInfo(round) && flash.get(controllers.RoundController.WarningFlash).isEmpty) {
+            <div class="alert alert-warning" role="status" id="round-no-active-juror">@Messages(if (controllers.Secured.administersRound(user, round)) "round.warning.nojurors.act" else "round.warning.nojurors", views.RoundLabel.of(round))</div>
+        }
+
+        @* the rounds it was created from and those created from it (RoundLineage.links), from the
+           contest's rounds the statistics already read; only those the viewer may see *@
+        @if(user.canViewOrgInfo(round)) {
+            @snippets.roundLinks(services.RoundLineage.links(round, stat.rounds).visibleTo(user), filter)
+            @* its deadline, its directions for jurors and its coordinator note (V119) *@
+            @snippets.roundDetails(round, showNote = true)
+        }
+
+        @* the jurors table scrolls sideways in its own box on a phone, never the page; a round not yet distributed, a
+           line saying it has no votes (its files are the header's Matching files tab). Its Pause/Resume as
+           flow.RoundActions has it for the viewer (`pause`) *@
+        <div class="row">
+            <div class="table-responsive">
+            @roundStatTable(user, round, stat, pause, others)
+            </div>
+        </div>
+
+        @* the round's rating (its vote type and highest rate; a rated round's worst mark and criteria) for a viewer who has no
+           Rating section of Jurors and voting to read it on (an organizer; an admin before the round's files are found or
+           while it is created: question B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md) *@
+        @if(rating.nonEmpty) {
+            <p class="text-muted small mb-1" id="round-stat-rating">@for(((field, value), i) <- rating.zipWithIndex) {@if(i > 0) { · }<span data-field="@field">@views.RoundChangeText.label(field): @value</span>@for(t <- views.RoundInfoRows.Topics.get(field)) {@snippets.helpLink(t)}}</p>
+        }
+        @* how the round scores its files in its results (V90), for a rated round *@
+        @if(round.isRated) {
+            <p class="text-muted small" id="round-average-rule">@Messages("round.average.rule.of", Messages(round.averageRule.messageKey))@snippets.helpLink("score")</p>
+        }
+
+        @* the comments report of all the jurors' votes on the round's files (GalleryView.Comments),
+           for those who may view its organiser info, as the gallery's view menu offers it: with
+           its header's number of comments in this round (its default scope), and all the
+           contest's comments on the round's files when there are more; a 0 is plain text *@
+        @if(user.canViewOrgInfo(round)) {
+            @* a juror of the open round: their own list's report (the conflict-of-interest rule) *@
+            @defining(RoundList(round, if (others) 0 else user.getId).withView(GalleryView.Comments)) { report =>
+            <p id="round-comments-link">@snippets.textLink(report.pageUrl(1),
+                if (comments.roundComments > 0) Messages("comments.report.link") else Messages("comments.report.link.none"),
+                comments.roundComments != 0, Some("chat-left-text"), Option.when(comments.roundComments > 0)(comments.roundComments.toLong))@if(comments.allComments > comments.roundComments) { · @snippets.textLink(report.withScope(CommentScope.AllRounds).pageUrl(1), Messages("comments.report.link.all"), number = Some(comments.allComments.toLong))}</p>
+            }
+        }
+
+        @* Matching files' Disqualified tab (the round's disqualified files and conflicts of interest), for its
+           contest's admins and organizers: the organizers' way there (they have no round form, the admins' other link). Its count
+           comes after the page (roundstat-counts.js); until then, without script or if that
+           fails, the link as it is *@
+        @* a round being set up: its state is the header's (no line of its own), its current step a tab *@
+        @if(user.canViewRoundConflicts(round.contestId)) {
+            <p id="round-conflicts-link"><a href="@filter.addTo(routes.RoundReviewController.files(round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="conflicts" data-lang="@messages.lang.language" data-label-count="@Messages("coi.round.page.link")" data-label-none="@template("coi.round.none")"@pluralTemplates("coi.round.files", "files")@pluralTemplates("coi.round.link.disqualified", "disqualified") data-history="@Messages("coi.round.history")" data-history-limit="@RoundConflicts.HistoryLimit"}>@Messages("coi.round.page.link")</a></p>
+        }
+
+        @* the round's authors with their files and votes, for those who may see authors; its
+           count as the conflicts link's *@
+        @if(user.canViewAuthors(round.contestId)) {
+            <p id="round-authors-link"><a href="@controllers.RoundsFilter.Default.withGroup(Some(filter.grouped(lineage))).withTrack(filter.track).withOrder(filter.order).addTo(routes.AuthorsController.list(round.contestId, round.id).url)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="authors" data-lang="@messages.lang.language" data-label-count="@Messages("authors.round.link")" data-label-none="@template("authors.round.none")" data-label-none-unknown="@template("authors.round.none.unknown")"@pluralTemplates("authors.round.unknown", "unknown")}>@Messages("authors.round.link")</a></p>
+        }
+
+        @* the round stopped, started again or closed by creating the next round, by an account that
+           judges it (RoundJurorChanges), newest first, with who and when: only for those who see the
+           organiser view (the controller reads none for an organizer who judges the open round; an admin or root
+           who judges it administers it and reads them, 2026-12-10) *@
+        @if(jurorChanges.nonEmpty) {
+            <div id="round-juror-changes">
+                <p class="mb-1">@Messages("round.juror.changes")</p>
+                <ul class="small">
+                @for((c, name) <- jurorChanges) {
+                    <li class="round-juror-change" data-kind="@c.kind">@views.LinkTimes.utc(c.createdAt) — @Messages("round.juror.change." + c.kind, name)@for(number <- (c.detail \ "byRoundNumber").asOpt[Long]) { (@Messages("round.juror.change.by.round", number))}</li>
+                }
+                </ul>
+            </div>
+        }
+
+        @* the round's settings saved by the round form, a start or stop, or its jurors form
+           (RoundChanges), newest first: what changed, from and to, with who and when (the accounts a jury's change
+           names by `names`, as its actor is: the viewers may see the round's jurors); a source edit's
+           (R4), its Abandon's and an out-of-date apply's reason, as plain text (RoundChangeText.reason; an
+           out-of-date apply by its own line, RoundChangeText.headKey); for the same viewers as
+           the entries above *@
+        @if(settingChanges.nonEmpty) {
+            <div id="round-setting-changes">
+                <p class="mb-1">@Messages("round.changes")@snippets.helpLink("round-changes")</p>
+                <ul class="small">
+                @for((c, name) <- settingChanges) {
+                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages(views.RoundChangeText.headKey(c), views.RoundLabel.of(round), name)@if(views.RoundChangeText.items(c, names).nonEmpty) {: @roundChangeItems(c, names)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</li>
+                }
+                </ul>
+            </div>
+        }
+
+        @* the round's files deleted on Commons: out of the table above while it is open *@
+        @if(stat.deletedFiles > 0) {
+            <div class="row" id="deleted-files">
+                <div class="col-md-12">
+                    @Messages("files.deleted.on.commons"):
+                    @if(user.canViewContestFiles(round.contestId)) {
+                        <a href="@routes.GalleryController.contestFiles(round.contestId, round = round.id)">@stat.deletedFiles</a>
+                    } else {
+                        @stat.deletedFiles
+                    }
+                    @if(stat.deletedCounted > 0) {
+                        <span class="text-muted">@Messages("files.deleted.still.counted", stat.deletedCounted)</span>
+                    }
+                </div>
+            </div>
+        }
+    }
+    }

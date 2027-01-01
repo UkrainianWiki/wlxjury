@@ -2,7 +2,6 @@ package controllers
 package round.edit.steps
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
@@ -17,7 +16,8 @@ import services.distribution.RoundDistributionHandler
 import services.distribution.RoundStartBlock
 import services.jobs.{Job, JobJdbc, NewJob}
 import testkit.TestData
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import testkit.{RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 import views.{HelpLinksCheck, Plural}
 
 import java.time.Instant
@@ -44,7 +44,7 @@ import scala.jdk.CollectionConverters._
   *  - a round whose job opens it by itself when done, and a creation that failed, was cancelled or
   *    didn't finish, are not "being set up": no step, as the Rounds page shows them.
   */
-class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundSetupStepsSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 8 files in its category (1-4 small, 5-8 large), two jurors, an organizer and
     * an admin.
@@ -512,8 +512,8 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val idle = draft("Idle")
         val busy = page(app, c.admin.email, s"/admin/rounds/${searching.getId}/files")
         val quiet = page(app, c.admin.email, s"/admin/rounds/${idle.getId}/files")
-        (busy.select("#round-review-searching[role=status]").size === 1) and (busy.select("#gallery").size === 0) and
-          (quiet.select("#round-review-searching").size === 0) and (quiet.select("#gallery").size === 1) and
+        (busy.select("#round-review-searching[role=status]").size === 1) and (busy.select(".wlx-tiles").size === 0) and
+          (quiet.select("#round-review-searching").size === 0) and (quiet.select(".wlx-tiles").size === 1) and
           // nor the files' CSV, which would hold its header only; nor for a round with no files yet
           (busy.select("#round-review-entries").size === 0) and (quiet.select("#round-review-entries").size === 0) and
           // and the export itself, asked for by its URL (an old link), refused until the search ends

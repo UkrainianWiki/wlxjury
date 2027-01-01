@@ -3,19 +3,19 @@ package account.duplicates
 
 import RetireAccountFixture.{image, invitation, retired, roundOf, stored}
 import db.scalikejdbc._
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image, ScreenProfile, Vote}
 import play.api.Configuration
 import scalikejdbc._
 import services.AccountRetirement._
 import services.distribution.RoundDistributionHandler
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
-import services.jobs.JobError
+import services.jobs.{JobError, JobScheduler}
 import services.{AccountRetirement, ScreenProfiles, TestRoundServices}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.{AccountTestSupport, DbSpec, SerialGroup}
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, ContestJury, Image, ScreenProfile, Vote}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -113,7 +113,9 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport with SerialGrou
       val other = person("Other", Unique.email("other"), contest.id)
       Seq(juror, other).foreach(u => ScreenProfileJdbc.save(u.getId, ScreenProfile(2, "laptop")))
       val retire = AccountRetirement.retire(root, juror.getId, contest.id, None)
-      val reported = new ScreenProfiles(PoolTxRunner).report(juror.getId, ScreenProfile(3, "phone"))
+      val reported = new ScreenProfiles(PoolTxRunner,
+        new JobScheduler(Nil, JobScheduler.Settings(mode = JobScheduler.Mode.Inline))).report(juror.getId,
+        ScreenProfile(3, "phone"))
       (retire.isRight must beTrue) and (retired(juror) must beTrue) and (ScreenProfileJdbc.find(
         juror.getId) must beNone) and
         (reported must beFalse) and (ScreenProfileJdbc.find(other.getId) must beSome(ScreenProfile(2, "laptop")))

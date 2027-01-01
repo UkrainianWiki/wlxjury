@@ -20,7 +20,7 @@ import services.distribution.{
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
 
 import scala.concurrent.Future
 
@@ -31,7 +31,7 @@ import scala.concurrent.Future
   * who judges an open round manages its jobs, so every viewer of the page is offered every line; a line the endpoints
   * refused would be drawn not at all. The jobs are rows, failed (so that Cancel and Retry are both drawn), never run.
   */
-class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundsJobManageSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   private final case class Who(name: String, user: User, current: Long)
 

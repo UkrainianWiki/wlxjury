@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-<!-- The browser tab's icon: the wordmark's check and cross marks (app/views/snippets/wordmark.scala.html,
+<!-- The browser tab's icon: the wordmark's check and cross marks (web/app/views/snippets/wordmark.scala.html,
      the same paths) side by side, in theme.css's vote text colours (wlx-selected and wlx-rejected):
      the light mode's, and on a dark browser or system the dark mode's, which keep 4.5:1 on a dark
      tab bar. No font, no artwork from elsewhere. The PNGs and favicon.ico next to this file are

@@ -1,17 +1,27 @@
 package gatling.setup
 
 import controllers.SessionLifetime
-import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Rates, Round, RoundImageJdbc, User, UserIdentity, UserIdentityJdbc}
-import org.intracer.wmua.CriteriaRate
-import org.intracer.wmua.cmd.FilterReason
+import db.scalikejdbc.{
+  AccountTokenJdbc,
+  ContestJuryJdbc,
+  ImageJdbc,
+  Rates,
+  Round,
+  RoundImageJdbc,
+  User,
+  UserIdentity,
+  UserIdentityJdbc
+}
 import play.api.libs.json.Json
 import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.diagnostics.ContestHealth
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler, RoundSourceSnapshot}
-import services.{ImageService, PasswordHasher, RoundService}
+import services.{AccountTokenService, ImageService, PasswordHasher, RoundService}
 import testkit.TestData
+import ua.org.wikimedia.wlx.jury.CriteriaRate
+import ua.org.wikimedia.wlx.jury.cmd.FilterReason
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
@@ -38,7 +48,8 @@ import java.time.{Duration, Instant, LocalDate, ZoneId, ZonedDateTime}
   * eight jurors with files in both rounds, each with its first page id in each, three accounts
   * in no contest for the users page's search (one per engine), three pairs for the Edit user
   * form's "wiki account taken" panel (one per engine), and per engine four groups of
-  * possible duplicates for the duplicates report (their shared wiki accounts; none in docs mode).
+  * possible duplicates for the duplicates report (their shared wiki accounts; none in docs mode), and per engine a
+  * juror of both rounds for the screen profile's spec alone (`screenJurors`).
   * Then it serves until `target/ui-shots/server.stop` exists (or the process is killed) and exits,
   * stopping the server and the container.
   *
@@ -79,6 +90,8 @@ object UiShotsServer {
     // the browser tests' colour set filter (FixtureStyleFilter), in this server's app only: set before the fixture
     // object builds its app, which the next line starts; the load tests never set it
     sys.props(FixtureStyleFilter.Property) = "on"
+    // Google sign-in on 127.0.0.1 (GatlingTestFixture.providerConfig), for passwords.spec.js
+    sys.props("ui.provider") = "on"
     val f = GatlingTestFixture
     implicit val session: DBSession = AutoSession
 
@@ -162,7 +175,23 @@ object UiShotsServer {
       .filterNot { case (id, email, _) =>
         listedIds.contains(id) || id == commentJuror || email == "juror20@gatling.test"
       }
-      .take(3).map { case (id, email, _) => s"""{"id": $id, "login": ${q(email)}}""" }
+      .take(3)
+    // screen-profile.spec.js's jurors, one for each engine, with files in both rounds, whom no other spec signs in as:
+    // an account's stored screen profile is the account's, and every other juror's page stores its own screen's (the
+    // browser tests' default 1920 x 1080 screen), which would reach the spec's pages between its visits. None of the
+    // listed jurors, the comment file's juror, the pause jurors, juror20 (organizer.spec.js reads its row) nor juror12
+    // (the guides' conflict of interest)
+    val pauseShown = pauseJurors.map { case (id, email, _) => s"""{"id": $id, "login": ${q(email)}}""" }
+    val pausedIds = pauseJurors.map(_._1).toSet
+    val screenJurors = f.jurorsIn(Some(f.roundBinaryId))
+      .filter(j => f.roundsOf(j._1).contains(f.roundRatingId))
+      .filterNot { case (id, email, _) =>
+        listedIds.contains(id) || id == commentJuror || pausedIds.contains(id) ||
+          Set("juror20@gatling.test", "juror12@gatling.test").contains(email)
+      }
+      .take(3).map { case (id, email, password) =>
+        s"""{"id": $id, "login": ${q(email)}, "password": ${q(password)}}"""
+      }
     val (_, orgEmail, orgPassword) = f.organizer
     // a root account, in this run's container only, for the root-only pages (the contests page)
     val (rootEmail, rootPassword) = ("root@ui-shots.test", "rootpass")
@@ -170,6 +199,19 @@ object UiShotsServer {
       TestData.createAccount(fullname = "Root", email = rootEmail,
         passwordHash = PasswordHasher.default.hash(rootPassword),
         roles = Set(User.ROOT_ROLE), contestId = None)
+    // root accounts for the trials (controllers.FeatureFlag, root only), three per engine, each choosing Continuous
+    // and switching a trial on in a session of its own: the first three tile-loading.spec.js's, the next three
+    // files-loading.spec.js's, the last three tile-window.spec.js's (their tests run beside each other); no other
+    // spec's root changes. In this run's container only; not in the guides' screenshot mode (the specs skip without
+    // them)
+    val trialRoots = if (f.docsPhotos.nonEmpty) Seq.empty[String]
+    else (1 to 9).map { n =>
+      val (email, password) = (s"trial-root-$n@ui-shots.test", s"trial-root-$n-pass")
+      if (User.findByEmail(email).isEmpty)
+        TestData.createAccount(fullname = s"Trial Root $n", email = email,
+          passwordHash = PasswordHasher.default.hash(password), roles = Set(User.ROOT_ROLE), contestId = None)
+      s"""{"login": ${q(email)}, "password": ${q(password)}}"""
+    }
     // an account with the contest's organizer role (the fixture's organizer is its admin), in
     // this run's container only
     val (orgRoleEmail, orgRolePassword) = ("organizer-role@ui-shots.test", "orgrolepass")
@@ -438,6 +480,39 @@ object UiShotsServer {
           s""""roundId": ${round.getId}}"""
       }
     }
+    // contests whose passwords passwords.spec.js switches off and on again (A-46): one per engine, with an admin and
+    // a juror who have only a password, a juror who has one and a linked Google account, an organizer nobody has signed
+    // in as, and somebody invited by a mailed link. Not in the guides' screenshot mode; in this run's container only
+    val passwordContests: Seq[String] = if (f.docsPhotos.nonEmpty) Nil
+    else (1 to 3).map { n =>
+      val name = s"UI passwords $n"
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
+      def account(who: String, role: Option[String], password: Boolean = true): (Long, String) = {
+        val email = s"passwords-${who.toLowerCase.replace(' ', '-')}-$n@ui-shots.test"
+        val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          TestData.createAccountIn(User(s"$who $n", email, None, role.toSet,
+            Option.when(password)(PasswordHasher.default.hash(s"passwords-$n-pass")), role.map(_ => contest),
+            emailVerifiedAt = Option.when(password)(ZonedDateTime.now)))
+            .getId)
+        val login = s"""{"id": $id, "name": ${q(s"$who $n")}, "login": ${q(email)}, """ +
+          s""""password": ${q(s"passwords-$n-pass")}}"""
+        id -> login
+      }
+      val (_, admin) = account("Admin Olha", Some(User.ADMIN_ROLE))
+      val (_, juror) = account("Juror Taras", Some(User.JURY_ROLE))
+      val (linkedId, linked) = account("Juror Marta", Some(User.JURY_ROLE))
+      if (UserIdentityJdbc.findByUser(linkedId).isEmpty)
+        UserIdentityJdbc.create(UserIdentity("google", s"passwords-$n", linkedId,
+          Some(s"marta-$n@gmail.ui-shots.test"), Some(s"Marta $n")))
+      val (_, newcomer) = account("Organizer Ivan", Some("organizer"), password = false)
+      val (invitedId, _) = account("Juror Lesia", None, password = false)
+      val invited = User.findById(invitedId).getOrElse(sys.error(s"no account $invitedId"))
+      val (_, token) = AccountTokenService.create(invitedId, AccountTokenJdbc.Invitation, invited.emailLo,
+        contestId = Some(contest), role = Some(User.JURY_ROLE))
+      s"""{"contestId": $contest, "admin": $admin, "juror": $juror, "linked": $linked, "newcomer": $newcomer, """ +
+        s""""invitation": ${q(s"/invitation/$token")}}"""
+    }
     // a running round of one juror per file with one juror, who has unrated files (organizer.spec.js,
     // the maintainer's note of 2026-11-19): no "Reassign files…" for them, and the reassign page opened
     // directly says there is nobody to reassign to. A contest of its own (no member's menus change);
@@ -488,13 +563,75 @@ object UiShotsServer {
       }
       round.getId
     }
+    // the specs that set rounds up (review, round-form-back, round-menu, source-apply, rating, criteria-form and
+    // cut-picker .spec.js; testing practices §10.4): a contest of their own, so that their fills, distributions and
+    // source changes, background jobs that reload the Rounds page that shows them, never run in the fixture's contest,
+    // whose Rounds page other specs read as loaded. Its files are the fixture's of two monuments (a monument filter
+    // keeps fewer; existing images, linked by a category of its own, so no file's url or upload changes); a rated round
+    // of every file, rated by two jurors whom no spec signs in as (a previous round with scores for the cut, a round
+    // whose files a new round can leave out), who are also the jurors the specs give their rounds to; per engine a juror
+    // with a password who signs in to vote in their own round (rating.spec.js); and an admin and an organizer of its
+    // own (the fixture's admin keeps one contest). Not in the guides' screenshot mode
+    val roundSetup: Option[String] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
+      import ua.org.wikimedia.wlx.jury.Vote
+      val name = "UI round setup"
+      val category = TestData.findOrInsertCategory("Category:UI round setup")
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(TestData.insertContest(name, 2025, "Ukraine", categoryId = Some(category)).getId)
+      val files = sql"""SELECT page_id, monument_id FROM images
+                        WHERE monument_id IN ('73-250-0001', '21-104-0001') AND deleted_at IS NULL ORDER BY page_id"""
+        .map(r => (r.long(1), r.stringOpt(2))).list()
+      require(files.nonEmpty, "the fixture has no files of the round setup contest's two monuments")
+      files.foreach { case (p, _) =>
+        sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES ($category, $p)".update()
+      }
+      def account(fullname: String, email: String, role: String, password: Option[String]): Long =
+        User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          TestData.createAccountIn(
+            User(fullname, email, None, Set(role), password.map(p => PasswordHasher.default.hash(p)),
+              Some(contest), emailVerifiedAt = Some(ZonedDateTime.now)))
+            .getId)
+      val (adminEmail, adminPassword) = ("round-setup-admin@ui-shots.test", "round-setup-admin-pass")
+      account("Round Setup Admin", adminEmail, User.ADMIN_ROLE, Some(adminPassword))
+      val (orgEmail, orgPassword) = ("round-setup-organizer@ui-shots.test", "round-setup-organizer-pass")
+      account("Round Setup Organizer", orgEmail, "organizer", Some(orgPassword))
+      val jurors = (1 to 2).map(n =>
+        account(s"Round Setup Juror $n", s"round-setup-juror-$n@ui-shots.test", User.JURY_ROLE, None))
+      val raters = (1 to 3).map { n =>
+        val (email, password) = (s"round-setup-rater-$n@ui-shots.test", s"round-setup-rater-$n-pass")
+        (account(s"Round Setup Rater $n", email, User.JURY_ROLE, Some(password)), email, password)
+      }
+      val rated = Round.findByContest(contest).headOption.getOrElse {
+        val r = TestData.insertRound(Round(None, 1, name = Some("Setup ratings"), contestId = contest,
+          rates = Round.rateRounds(2), active = true))
+        TestData.addRoundUsers(r, jurors.map(id => RoundUser(r.getId, id, User.JURY_ROLE, active = true)))
+        // each juror's rate of each file, 1 to 5, from its page id: the files' mean scores spread over 1 to 5
+        TestData.insertVotes(for {
+          (p, monument) <- files
+          (juror, k) <- jurors.zipWithIndex
+        } yield Vote(pageId = p, juryId = juror, roundId = r.getId, rate = 1 + ((p / (1 + 4 * k)) % 5).toInt,
+          monumentId = monument))
+        r
+      }
+      val shownRaters = raters.map { case (id, email, password) =>
+        s"""{"id": $id, "login": ${q(email)}, "password": ${q(password)}}"""
+      }
+      s"""{"contestId": $contest, "ratedRoundId": ${rated.getId}, "jurors": [${jurors.mkString(", ")}], """ +
+        s""""admin": {"login": ${q(adminEmail)}, "password": ${q(adminPassword)}}, """ +
+        s""""organizer": {"login": ${q(orgEmail)}, "password": ${q(orgPassword)}}, "raters": [${shownRaters.mkString(", ")}]}"""
+    }
     // the Disqualified tab's table of people (pages.spec.js's tour; part 2 of
     // docs/plans/2026-12-06-disqualify-open-round.md): a stopped yes/no round in a contest of its own, whose files of
     // their own (new images, so no other contest's authors or files change) are by two of its members with a wiki
     // account, a juror with two and an organizer with one: conflicts of interest of no other contest, round or spec.
-    // Root opens it. Not in the guides' screenshot mode, whose tab is the fixture round's (above)
+    // The organizer's file is disqualified, by root, with the writes of the tab's Disqualify
+    // (RoundConflicts.disqualifyLocked in one transaction, the round locked; not its round_conflicts job), so that the
+    // tab shows all three of its tables: the juror's conflicts and their person, the disqualified file with Requalify,
+    // and the history's event. Root opens it. Not in the guides' screenshot mode, whose tab is the fixture round's
+    // (above)
     val conflictsRound: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
-      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundConflicts, RoundUser, User, VoteJdbc}
       val name = "UI conflicts of interest"
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
         .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
@@ -504,21 +641,98 @@ object UiShotsServer {
             User(fullname, email, None, Set(role), None, Some(contest), wikiAccount = Some(wiki))).getId)
       val juror = member("Conflicts Juror", "conflicts-juror@ui-shots.test", User.JURY_ROLE, "Conflicts tour juror")
       member("Conflicts Organizer", "conflicts-organizer@ui-shots.test", "organizer", "Conflicts tour organizer")
+      val rootId = User.findByEmail(rootEmail).headOption.map(_.getId).getOrElse(sys.error(s"No account $rootEmail"))
       val round = Round.findByContest(contest).headOption.getOrElse {
         val r = TestData.insertRound(
           Round(None, 1, name = Some("Conflicts of interest"), contestId = contest, distribution = 1,
             active = false))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
+        val organizerFile = 990000003L
         val files = Seq(990000001L -> "Conflicts tour juror", 990000002L -> "Conflicts tour juror",
-          990000003L -> "Conflicts tour organizer")
+          organizerFile -> "Conflicts tour organizer")
         files.foreach { case (p, author) =>
           sql"""INSERT IGNORE INTO images (page_id, title, width, height, author)
                 VALUES ($p, ${s"File:Conflicts tour $p.jpg"}, 640, 480, $author)""".update()
           TestData.insertVote(p, 0, juror, r.getId)
         }
+        val disqualified = DB.localTx { tx =>
+          RoundConflicts.disqualifyLocked(r.getId, contest, rootId, only = Some(Seq(organizerFile)))(tx)
+        }
+        if (disqualified.map(_._1) != Seq(organizerFile))
+          sys.error(s"The conflicts round disqualified ${disqualified.size} files, not its organizer's one")
+        RoundConflicts.logDisqualified(r.getId, rootId, disqualified)
         r
       }
       round.getId
+    }
+    // the contest files page's own marks (gallery-tiles.spec.js, the own-gallery plan's G-2): a contest of its own whose
+    // files of its own (new images, so no other contest's files, counts or tabs change) are a 4:3 photo, a narrow
+    // portrait (wlx-r-030) and a video, each deleted on Commons, and a photo by a board member with a wiki account (a
+    // conflict of interest), so that the tiles show the server's own badges, video mark and conflict line. Root opens
+    // it. Not in the guides' screenshot mode
+    val marksContest: Option[(Long, Seq[Long])] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, User}
+      val name = "UI contest files marks"
+      val category = TestData.findOrInsertCategory("Category:UI contest files marks")
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine", categoryId = Some(category)).getId)
+      val board = "Marks tour board"
+      if (User.findByEmail("marks-board@ui-shots.test").isEmpty)
+        TestData.createAccountIn(User("Marks Board", "marks-board@ui-shots.test", None, Set(User.BOARD_ROLE), None,
+          Some(contest), wikiAccount = Some(board)))
+      // page id, title, width, height, author, deleted on Commons
+      val files = Seq(
+        (990000101L, "File:Marks tour deleted photo.jpg", 4000, 3000, "Marks tour author", true),
+        (990000102L, "File:Marks tour deleted narrow portrait.jpg", 300, 1000, "Marks tour author", true),
+        (990000103L, "File:Marks tour deleted video.webm", 1920, 1080, "Marks tour author", true),
+        (990000104L, "File:Marks tour conflict.jpg", 4000, 3000, board, false))
+      files.foreach { case (p, title, w, h, author, deleted) =>
+        sql"""INSERT IGNORE INTO images (page_id, title, width, height, author, deleted_at)
+              VALUES ($p, $title, $w, $h, $author, ${Option.when(deleted)(Timestamp.from(Instant.now))})""".update()
+        sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES ($category, $p)".update()
+      }
+      (contest, files.map(_._1))
+    }
+    // continuous loading of the contest's files and of a round's Matching files (files-loading.spec.js, the own-gallery
+    // plan's G-5): a contest of its own whose 520 files of its own (new images, so no other contest's files, counts or
+    // tabs change) are more than the Continuous cap of 480 tiles at batches of 80, a running round with all of them (one
+    // juror's votes, which put them on its In tab), and one admin per engine, who signs in and chooses Continuous in a
+    // session of their own (no other spec's account changes its way of loading). Not in the guides' screenshot mode
+    val filesBatches: Option[(Long, Long, Seq[(Long, String, String)])] = Option.when(f.docsPhotos.isEmpty) {
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
+      val name = "UI files batches"
+      val category = TestData.findOrInsertCategory("Category:UI files batches")
+      val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine", categoryId = Some(category)).getId)
+      val files = (1 to 520).map(n => 990001000L + n)
+      files.foreach { p =>
+        sql"""INSERT IGNORE INTO images (page_id, title, width, height)
+              VALUES ($p, ${s"File:Files batches $p.jpg"}, 640, 480)""".update()
+        sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES ($category, $p)".update()
+      }
+      val jurorEmail = "files-batches-juror@ui-shots.test"
+      val juror = User.findByEmail(jurorEmail).headOption.map(_.getId).getOrElse(
+        TestData.createAccountIn(User("Files Batches Juror", jurorEmail, None, Set(User.JURY_ROLE), None,
+          Some(contest)))
+          .getId)
+      val round = Round.findByContest(contest).headOption.getOrElse {
+        val r = TestData.insertRound(
+          Round(None, 1, name = Some("Files batches"), contestId = contest, distribution = 1, active = true))
+        TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
+        files.foreach(p => TestData.insertVote(p, 0, juror, r.getId))
+        r
+      }
+      val admins = (1 to 3).map { n =>
+        val (email, password) = (s"files-batches-$n@ui-shots.test", s"files-batches-$n-pass")
+        val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          TestData.createAccountIn(User(s"Files Batches Admin $n", email, None, Set(User.ADMIN_ROLE),
+            Some(PasswordHasher.default.hash(password)), Some(contest),
+            emailVerifiedAt = Some(ZonedDateTime.now)))
+            .getId
+        )
+        (id, email, password)
+      }
+      (contest, round.getId, admins)
     }
     // the comments report's Back checks (gallery-back.spec.js): a running yes/no round of one juror
     // with six files, in a contest of its own, so that the comments the spec writes on them (as
@@ -768,6 +982,7 @@ object UiShotsServer {
          |  "juror": {"id": $jurorId, "login": ${q(jurorEmail)}, "password": ${q(jurorPassword)}},
          |  "organizer": {"login": ${q(orgEmail)}, "password": ${q(orgPassword)}},
          |  "root": {"login": ${q(rootEmail)}, "password": ${q(rootPassword)}},
+         |  "trialRoots": [${trialRoots.mkString(", ")}],
          |  "organizerRole": {"login": ${q(orgRoleEmail)}, "password": ${q(orgRolePassword)}},
          |  "jurors": [${jurors.mkString(", ")}],
          |  "searchTargets": [${searchTargets.mkString(", ")}],
@@ -792,11 +1007,23 @@ object UiShotsServer {
          |  "docsCriteria": ${docsCriteria.fold("null") { case (r, p) => s"""{"roundId": $r, "pageId": $p}""" }},
          |  "docs": ${docs.getOrElse("null")},
          |  "closedRoundJurors": [${closedRoundJurors.mkString(", ")}],
+         |  "passwordContests": [${passwordContests.mkString(", ")}],
          |  "aloneRound": ${aloneRound.fold("null") { case (r, j) => s"""{"roundId": $r, "jurorId": $j}""" }},
          |  "conflictsRoundId": ${conflictsRound.getOrElse(0L)},
+         |  "marksContest": ${marksContest.fold("null") { case (c, files) =>
+          s"""{"contestId": $c, "pageIds": [${files.mkString(", ")}]}"""
+        }},
+         |  "filesBatches": ${filesBatches.fold("null") { case (c, r, admins) =>
+          val shown = admins.map { case (id, email, password) =>
+            s"""{"id": $id, "login": ${q(email)}, "password": ${q(password)}}"""
+          }
+          s"""{"contestId": $c, "roundId": $r, "admins": [${shown.mkString(", ")}]}"""
+        }},
          |  "addJurorRoundId": ${addJurorRound.getOrElse(0L)},
+         |  "roundSetup": ${roundSetup.getOrElse("null")},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
-         |  "pauseJurors": [${pauseJurors.mkString(", ")}],
+         |  "pauseJurors": [${pauseShown.mkString(", ")}],
+         |  "screenJurors": [${screenJurors.mkString(", ")}],
          |  "anchorRound": ${anchorRound.fold("null") { case (r, j, files) =>
           s"""{"roundId": $r, "jurorId": $j, "pageIds": [${files.mkString(", ")}]}"""
         }},
@@ -836,7 +1063,7 @@ object UiShotsServer {
   private def docsStates(f: GatlingTestFixture.type, jurorId: Long)(implicit session: DBSession): Option[String] =
     f.docsPhotos.map { _ =>
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
-      import org.intracer.wmua.UploadWindow
+      import ua.org.wikimedia.wlx.jury.UploadWindow
       val contestId = f.contestId
       val year = ContestJuryJdbc.findById(contestId).map(_.year).getOrElse(2026)
       val zone = ZoneId.of(UploadWindow.DefaultZone)

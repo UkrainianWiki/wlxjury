@@ -2,7 +2,6 @@ package controllers
 package gallery.votes
 
 import db.scalikejdbc._
-import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.matcher.ThrownExpectations
@@ -11,9 +10,10 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Vote
 
 import java.util.regex.Pattern
 import scala.concurrent.Future
@@ -25,7 +25,7 @@ import scala.jdk.CollectionConverters._
   * large view's places and through the router; the order menu's entries per tab. Thrown
   * expectations: the helpers' status checks count.
   */
-class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
+class VoteTimeOrderSpec extends ScopedAppDbSpec with ThrownExpectations {
 
   import VoteTimeOrderFixture.{Fixture, binaryRates, fixture, starRates, time}
 
@@ -44,7 +44,8 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
     }
 
     def tiles(page: String): List[Long] =
-      """(?:data-pageId|class="gallerybox" id)="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+      """class="wlx-tile [^"]*" data-page-id="(\d+)"""".r.findAllMatchIn(page).map(
+        _.group(1).toLong).toList
 
     /** The order menu's entries, and the one shown chosen; or the fixed text in its place. */
     def menu(html: String): (List[String], String) = {
@@ -137,7 +138,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val plain = getAs(path, f.juror)
         val ordered = getAs(path + "?sort=latest-vote", f.juror)
         (status(plain) must not(beEqualTo(OK))) and (status(ordered) === status(plain)) and
-          (contentAsString(ordered) must not(contain("gallerybox")))
+          (contentAsString(ordered) must not(contain("class=\"wlx-tile ")))
       }
     }
 
@@ -156,7 +157,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
           val path = s"/gallery/round/${f.round.getId}/user/$asUser/page/1"
           val plain = getAs(path, viewer)
           val ordered = getAs(path + "?sort=latest-vote", viewer)
-          (status(plain), status(ordered), contentAsString(ordered).contains("gallerybox"))
+          (status(plain), status(ordered), contentAsString(ordered).contains("class=\"wlx-tile "))
         }
         val (strangerPlain, strangerOrdered, strangerFiles) = both(stranger, f.juror.getId)
         val (outsiderPlain, outsiderOrdered, outsiderFiles) = both(organizer, outsider.getId)
@@ -185,17 +186,28 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
 
     def iso(seconds: Int): String = time(seconds).get.toInstant.toString
 
-    "show the vote times on the tiles only in an order by vote time, none recorded said so" in {
+    /** Each binary gallery tile's vote chip, in the page's order: its mark ("✓", "✗"), its time's value after a space;
+      * "" for none.
+      */
+    def voteChips(
+        html: String): List[String] = Jsoup.parse(html).select("#gallery-tiles > .wlx-tile").asScala.map { t =>
+      Option(t.selectFirst(".wlx-tile-chips > .wlx-chip-vote")).fold("") { c =>
+        (if (c.select(".bi-check-lg").size == 1) "✓" else "✗") +
+          Option(c.selectFirst(".wlx-chip-shown time")).fold("")(" " + _.attr("datetime"))
+      }
+    }.toList
+
+    "show the vote times on the tiles only in an order by vote time, a vote without one its mark alone" in {
       testDbApp { implicit app =>
         val f = fixture(Round.binaryRound, binaryRates)
         val byTime = page(gallery(f, "?sort=latest-vote"), f)
-        def votedAt(html: String) = """data-voted-at="([^"]*)"""".r.findAllMatchIn(html).map(_.group(1)).toList
-        // latest first: 1, 5, 8, 3 timed, 4 and 7 untimed, the unrated 2 and 6 none (every tile has
-        // the attribute, so an in-page vote can show its time)
-        (votedAt(byTime) === List(iso(5), iso(5), iso(3), iso(1), "", "", "", "")) and
-          ("""data-voted-none="Time not recorded"""".r.findAllMatchIn(byTime).size === 2) and
-          (votedAt(page(gallery(f, "?sort=file"), f)) must beEmpty) and
-          (votedAt(page(gallery(f, "?sort=rate"), f)) must beEmpty)
+        // latest first: 1, 5, 8, 3 timed, 4 and 7 untimed (their marks alone), the unrated 2 and 6 no chip; the
+        // juror's own list says a vote's time follows it on the page (tile-votes.js)
+        (voteChips(byTime) === List(s"✓ ${iso(5)}", s"✗ ${iso(5)}", s"✓ ${iso(3)}", s"✓ ${iso(1)}", "✓", "✗", "",
+          "")) and
+          (Jsoup.parse(byTime).selectFirst("#gallery-tiles").attr("data-vote-times") === "true") and
+          (voteChips(page(gallery(f, "?sort=file"), f)).filter(_.contains(" ")) must beEmpty) and
+          (voteChips(page(gallery(f, "?sort=rate"), f)).filter(_.contains(" ")) must beEmpty)
       }
     }
 
@@ -213,7 +225,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         // mark alone (a rated round's says the time wasn't recorded)
         (times(byTime) === List(iso(1), iso(3), iso(5), iso(5))) and
           (byTime must not(contain("Time not recorded"))) and
-          (Jsoup.parse(byTime).select("li.gallerybox .wlx-tile-chips > .wlx-chip-vote").size === 6) and
+          (Jsoup.parse(byTime).select(".wlx-tile .wlx-tile-chips > .wlx-chip-vote").size === 6) and
           (times(html("?sort=rate")) must beEmpty) and (html("?sort=rate") must not(contain("Time not recorded")))
       }
     }
@@ -303,10 +315,10 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val f = fixture(Round.binaryRound, binaryRates)
         val (other, organizer) = others(f)
         val r = f.round.getId
-        // the tiles' tallies (gallery.scala.html data-tally), by file
+        // the tiles' tally chips (snippets.tileChips), their words by file
         val gallery = getAs(s"/gallery/round/$r/user/0/page/1?sort=file", organizer)
-        val tiles = Jsoup.parse(contentAsString(gallery)).select("[data-pageId][data-tally]").asScala
-          .map(t => t.attr("data-pageId").toLong -> t.attr("data-tally")).toMap
+        val tiles = Jsoup.parse(contentAsString(gallery)).select("#gallery-tiles > .wlx-tile").asScala
+          .map(t => t.attr("data-page-id").toLong -> t.select(".wlx-chip-tally > .visually-hidden").text).toMap
         def tally(viewer: User, asUser: Long, pageId: Long) = {
           val result = getAs(s"/large/round/$r/user/$asUser/pageid/$pageId?sort=file", viewer)
           if (status(result) != OK) None
@@ -350,12 +362,6 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
       }
     }
 
-    /** #gallery's attribute `name`, and each tile's in file order. */
-    def galleryAttr(html: String, name: String): Option[String] =
-      Option(Jsoup.parse(html).getElementById("gallery")).map(_.attr(name)).filter(_.nonEmpty)
-    def tileAttrs(html: String, name: String): List[String] =
-      Jsoup.parse(html).select("#gallery img").asScala.map(_.attr(name)).toList
-
     "show one juror's yes/no votes read-only to an organiser, never in the all-jurors view" in {
       testDbApp { implicit app =>
         val f = fixture(Round.binaryRound, binaryRates)
@@ -363,14 +369,18 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val oneJuror = contentAsString(getAs(gallery(f, "?sort=file"), organizer))
         val all = contentAsString(getAs(s"/gallery/round/${f.round.getId}/user/0/page/1", organizer))
         val own = page(gallery(f, "?sort=file"), f)
-        (galleryAttr(oneJuror, "data-view-votes") === Some("""{"binary":true}""")) and
-          // the viewed juror's votes on the tiles, in file order: yes, unrated, yes, yes, no, unrated, no, yes
-          (tileAttrs(oneJuror, "data-rate") === List("1", "0", "1", "1", "-1", "0", "-1", "1")) and
+        def votes(html: String) =
+          Jsoup.parse(html).select("#gallery-tiles .wlx-tile-votes").asScala.map(_.attr("data-rate")).toList
+        // the viewed juror's votes on the tiles, in file order: yes, unrated, yes, yes, no, unrated, no, yes
+        (voteChips(oneJuror) === List("✓", "", "✓", "✓", "✗", "", "✗", "✓")) and
           // nothing to vote with: the tiles aren't the viewer's
-          (galleryAttr(oneJuror, "data-jury") === Some("false")) and
-          (galleryAttr(all, "data-view-votes") must beNone) and
+          (votes(oneJuror) must beEmpty) and
+          // all the jurors' tally instead of one juror's vote
+          (voteChips(all).filter(_.nonEmpty) must beEmpty) and
+          (Jsoup.parse(all).select("#gallery-tiles .wlx-chip-tally").size === 8) and (votes(all) must beEmpty) and
           // the juror's own tiles vote, as before
-          (galleryAttr(own, "data-view-votes") must beNone) and (galleryAttr(own, "data-jury") === Some("true"))
+          (votes(own) === List("1", "0", "1", "1", "-1", "0", "-1", "1")) and
+          (voteChips(own) === List("✓", "", "✓", "✓", "✗", "", "✗", "✓"))
       }
     }
 
@@ -381,9 +391,9 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val oneJuror = contentAsString(getAs(gallery(f, "?sort=file"), organizer))
         val doc = Jsoup.parse(oneJuror)
         // a line of stars per file, static (no juror's own stars to click: wlx-byrate-stars)
-        (doc.select("li.gallerybox .rate-stars").size === 8) and
+        (doc.select(".wlx-tile .rate-stars").size === 8) and
           (doc.select(".wlx-byrate-stars").size === 0) and
-          (galleryAttr(oneJuror, "data-view-votes") must beNone)
+          (doc.select(".wlx-tile-votes").size === 0)
       }
     }
   }

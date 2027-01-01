@@ -2,7 +2,6 @@ package controllers
 package contest.series
 
 import db.scalikejdbc.{Round, User}
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -21,6 +20,7 @@ import testkit.TestData.createRoot
 import testkit.{AppDbSpec, LogCapture}
 import testkit.{CsrfTestApp, SerialGroup}
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._

@@ -1,7 +1,7 @@
 package controllers
 package account.own
 
-import db.scalikejdbc.{AccountTokenJdbc, User}
+import db.scalikejdbc.{AccountTokenJdbc, PasswordUse, User}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
 import play.api.Application
@@ -16,7 +16,7 @@ import services.AccountTokenService
 import services.CommonsLinks
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, PasswordSignIns, RecordingMail, ScopedAppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -29,7 +29,7 @@ import scala.concurrent.Future
   * older auth version are refused; deleted accounts and ambiguous wiki names sign in no one
   * (P14, P18, N4).
   */
-class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
+class OwnAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private def save(mail: RecordingMail, as: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application
@@ -73,12 +73,12 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         status(
           save(mail, juror, contest.id, own(juror, "password" -> "new-password", "currentPassword" -> "wrong"): _*)) ===
           BAD_REQUEST
-        User.login(juror.email, "old-password") must beSome
+        PasswordSignIns.login(juror.email, "old-password", PasswordUse.On) must beSome
 
         status(save(mail, juror, contest.id,
           own(juror, "password" -> "new-password", "currentPassword" -> "old-password"): _*)) === SEE_OTHER
-        User.login(juror.email, "new-password") must beSome
-        User.login(juror.email, "old-password") must beNone
+        PasswordSignIns.login(juror.email, "new-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(juror.email, "old-password", PasswordUse.On) must beNone
       }
     }
 
@@ -130,7 +130,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         after.emailVerified must beTrue
         after.authVersion === 1
         Secured.sessionUser(newEmail, None, Some("0"), None) must beNone
-        User.login(newEmail, "pw-juror") must beSome
+        PasswordSignIns.login(newEmail, "pw-juror", PasswordUse.On) must beSome
 
         status(confirm(token)) === NOT_FOUND
       }
@@ -203,7 +203,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         status(save(mail, admin, contest.id, other(juror, contest.getId, "jury", "email" -> fixed): _*)) === SEE_OTHER
         reloaded(juror).email === fixed
         reloaded(juror).emailVerified must beFalse
-        User.login(fixed, "pw-juror") must beSome
+        PasswordSignIns.login(fixed, "pw-juror", PasswordUse.On) must beSome
         mail.sent must beEmpty // its former address was unverified: no notice
 
         // the add row with a typo; the invitation to it is replaced by one to the fixed address
@@ -239,7 +239,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
 
         status(save(mail, root, None, other(juror, contest.getId, "jury", "email" -> moved): _*)) === SEE_OTHER
         reloaded(juror).email === moved
-        User.login(moved, "pw-juror") must beSome
+        PasswordSignIns.login(moved, "pw-juror", PasswordUse.On) must beSome
         mail.recipients === Seq(juror.email)
         mail.sent.last._4 must not(contain("http"))
       }
@@ -287,7 +287,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         implicit val flash: Flash = Flash()
         implicit val messages: Messages = messagesOf
         val html = views.html.users(admin, Seq(juror.copy(hasWikiEmail = true)),
-          userController(new RecordingMail).editUserForm, Some(contest)).body
+          userController(new RecordingMail).editUserForm, Some(contest), mailOn = true).body
 
         html must contain(s"User:A%26preload%3Dx%3Fy%23z_$n")
         html must contain(s"Special:EmailUser/A%26preload%3Dx%3Fy%23z_$n?")
@@ -310,7 +310,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         val links = new CommonsLinks(
           Configuration("wlxjury.commons.enableEmailPreload" -> "Commons:Other page/Text"))
         val html = views.html.users(admin, Seq(juror.copy(hasWikiEmail = false, accountValid = true)),
-          userController(new RecordingMail).editUserForm, Some(contest), commonsLinks = links).body
+          userController(new RecordingMail).editUserForm, Some(contest), mailOn = true, commonsLinks = links).body
 
         html must contain(
           s"User_talk:$link&amp;action=edit&amp;section=new&amp;preload=Commons%3AOther_page%2FText&amp;")

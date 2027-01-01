@@ -3,9 +3,8 @@ package platform
 
 import ch.qos.logback.classic.Level
 import scalikejdbc.{LoadedColumns, SQLSyntaxSupport}
-import testkit.{ClassRefs, DbSpec, LogCapture}
+import testkit.{AppClasses, ClassRefs, LogCapture, ScopedDbSpec}
 
-import java.nio.file.Paths
 import scala.collection.mutable
 
 /** [[MapperColumns]]: its list holds every mapper of the app, found in the compiled classes (`testkit.ClassRefs`, ASM);
@@ -13,13 +12,12 @@ import scala.collection.mutable
   * it. The app's start and `SharedTestDb.reregisterDefault` are checked by `modules.MigrationOrderSpec`, and every
   * example that meets a mapper inside a session by the tests' pool (testing practices §2.4a).
   */
-class MapperColumnsSpec extends DbSpec {
+class MapperColumnsSpec extends ScopedDbSpec {
 
   private val loader = getClass.getClassLoader
 
-  /** The app's compiled classes: where the list's object was loaded from. */
-  private lazy val appClasses: Map[String, ClassRefs.ClassInfo] =
-    ClassRefs.read(Paths.get(MapperColumns.getClass.getProtectionDomain.getCodeSource.getLocation.toURI))
+  /** The app's compiled classes, of every module. */
+  private lazy val appClasses: Map[String, ClassRefs.ClassInfo] = AppClasses.read()
 
   private val supportClass = classOf[SQLSyntaxSupport[?]]
 

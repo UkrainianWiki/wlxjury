@@ -5,7 +5,7 @@
 // with live thumbnails (no -Dui.images) and a writable cache (-Dwlxjury.thumbs.local-path), so that a page's
 // thumbnails go through the image proxy to Wikimedia as in production. docs/performance/practices.md §1.8.
 //
-//   node measure/gallery.mjs pages     [--engines chromium,firefox] [--first-page N]   (a)-(d)
+//   node measure/gallery.mjs pages     [--engines chromium,firefox] [--first-page N] [--pages binary,byrate,files]   (a)-(d)
 //   node measure/gallery.mjs burst     [--sizes 24,80] [--first-page N]                (c), a cold fast scroll
 //   node measure/gallery.mjs srcset    [--engines chromium,firefox]                    (e), each engine's choice
 //   node measure/gallery.mjs bytes     [--files 24] [--page N]                         (e), bytes per width
@@ -99,9 +99,11 @@ const SHOWN = `(() => {
     return r.bottom > 0 && r.top < innerHeight && r.width > 0;
   }
   function tick() {
-    // unitegallery: a tile is shown once its wrapper is opaque and its image loaded; by rate: the image loaded
+    // a build before G-3, where a binary round's gallery was unitegallery's (kept so one copy of this tool measures
+    // before and after): a tile is shown once its wrapper is opaque and its image loaded; the shared tile's (every
+    // gallery from G-3 on): the image loaded
     const ug = [...document.querySelectorAll('.ug-thumb-wrapper.ug-tile')];
-    const boxes = ug.length ? ug : [...document.querySelectorAll('li.gallerybox')];
+    const boxes = ug.length ? ug : [...document.querySelectorAll('li.gallerybox, .wlx-tile')];
     const inView = boxes.filter(visible);
     const shown = inView.filter((b) => {
       const img = b.querySelector('img');
@@ -133,7 +135,7 @@ async function measurePage(browser, engine, profile, name, target, state) {
   const shown = await page.evaluate(() => window.__shown);
   const facts = await page.evaluate(() => {
     const gallery = document.getElementById('gallery');
-    const imgs = [...document.querySelectorAll(gallery ? '#gallery img, .ug-thumb-wrapper img' : 'li.gallerybox img')];
+    const imgs = [...document.querySelectorAll(gallery ? '#gallery img, .ug-thumb-wrapper img' : 'li.gallerybox img, .wlx-tile img')];
     return { files: gallery ? document.querySelectorAll('.ug-thumb-wrapper.ug-tile').length : imgs.length };
   });
   await ctx.close();
@@ -169,12 +171,13 @@ async function measurePage(browser, engine, profile, name, target, state) {
 async function commandPages() {
   const engines = list('engines', 'chromium,firefox');
   const profiles = list('profiles', 'desktop-1x,desktop-2x,phone-3x');
+  const only = list('pages', 'binary,byrate,files');
   let n = Number(opt('first-page', '20'));
   for (const engine of engines) {
     const browser = await ENGINES[engine].launch();
     for (const profile of profiles) {
       // a page of each list no run has opened: cold for the proxy's cache, then warm in a new context
-      for (const [name, target] of Object.entries(pages(n))) {
+      for (const [name, target] of Object.entries(pages(n)).filter(([name]) => only.includes(name))) {
         await measurePage(browser, engine, profile, name, target, 'cold');
         await measurePage(browser, engine, profile, name, target, 'warm');
       }
@@ -184,16 +187,43 @@ async function commandPages() {
   }
 }
 
-/** The proxy URLs of files on the contest files pages from `first`, as the page lists them (no image loaded). */
+/** The proxy URLs of files on the contest files pages from `first`, as the page lists them (no image loaded), and
+  * their sizes: Unite's `#gallery img` (a binary round's gallery before G-3) gave the file's (`data-width`,
+  * `data-height`); the shared tile (the contest files from G-2, every gallery from G-3) gives none, so its own
+  * lists are read instead of rebuilt from a rounded box: `current`, the thumbnail widths its
+  * `srcset` lists (the contest's scheme: the fixture's is the legacy one), and `sizes`; the box gives only the
+  * ratio, and the width is the file's own where the tile lists the file itself as a candidate
+  * (`Global.ownCandidate`), else 4000 (`assumedWidth`: the fixture's photos are wider than any width the
+  * candidates take), for the standard widths' cut. The file itself is a proxy URL at its own width since
+  * own-file-cache: in the legacy scheme, the widest candidate when it is narrower than the file's 500 px high
+  * width capped at 3840, which a thumbnail there always is (within the box's rounding). */
 async function thumbnailsOf(page, first, count) {
   const found = [];
   for (let n = first; found.length < count; n++) {
     const urls = await page.evaluate(async (url) => {
       const html = await (await fetch(url)).text();
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      return [...doc.querySelectorAll('#gallery img')].map((img) => ({
-        src: img.getAttribute('src'), width: Number(img.dataset.width), height: Number(img.dataset.height),
-      }));
+      const ug = [...doc.querySelectorAll('#gallery img')];
+      if (ug.length) {
+        return ug.map((img) => ({
+          src: img.getAttribute('src'), width: Number(img.dataset.width), height: Number(img.dataset.height),
+        }));
+      }
+      return [...doc.querySelectorAll('.wlx-tile .wlx-tile-link img')].map((img) => {
+        const ratio = Number(img.getAttribute('width')) / Number(img.getAttribute('height'));
+        const listed = (img.getAttribute('srcset') || '').split(',').map((c) => c.trim().split(/\s+/))
+          .filter(([u]) => u).map(([u, w]) => ({ thumb: true, w: parseInt(w, 10) }));
+        // the file itself, not a thumbnail of it: the widest, narrower than the legacy 500 px high width, capped at
+        // the widest thumbnail (3840) as a panorama's is
+        const last = listed[listed.length - 1];
+        if (listed.length > 1 && last.w < Math.min(Math.floor(500 * ratio), 3840) - 2) last.thumb = false;
+        const own = listed.find((c) => !c.thumb);
+        const width = own ? own.w : 4000;
+        return {
+          src: img.getAttribute('src'), width, height: Math.round(width / ratio), assumedWidth: !own,
+          current: listed.filter((c) => c.thumb).map((c) => c.w), sizes: parseInt(img.getAttribute('sizes'), 10) || null,
+        };
+      });
     }, `/contest/${SERVER.contestId}/files?page=${n}`);
     if (!urls.length) break;
     found.push(...urls.filter((u) => THUMB.test(u.src)));
@@ -283,6 +313,9 @@ async function commandBytes() {
   const files = await thumbnailsOf(page, Number(opt('page', '600')), Number(opt('files', '24')));
   for (const f of files) {
     const c = candidates(f.width, f.height);
+    // a shared tile's own widths and sizes, not rebuilt from its rounded box (thumbnailsOf)
+    if (f.current && f.current.length) c.current = f.current;
+    if (f.sizes) c.sizes = f.sizes;
     const proxy = async (px) => {
       const url = f.src.replace(/\/(\d+)px-([^/]*)$/, `/${px}px-$2`);
       return page.evaluate(async (u) => {
@@ -302,7 +335,8 @@ async function commandBytes() {
     for (const px of c.current) current[px] = await proxy(px);
     const standard = {};
     for (const px of c.standard) standard[px] = await wikimedia(px);
-    out({ measure: 'bytes', width: f.width, height: f.height, sizes: c.sizes, current, standard });
+    out({ measure: 'bytes', width: f.width, height: f.height, assumedWidth: Boolean(f.assumedWidth), sizes: c.sizes,
+      current, standard });
   }
   await browser.close();
 }

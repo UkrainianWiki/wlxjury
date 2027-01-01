@@ -4,7 +4,6 @@ package round.list
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -20,7 +19,8 @@ import services.imports.DeletedFiles
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData._
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{CommentJdbc, ContestJury, Image, Vote}
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.Future
@@ -31,7 +31,7 @@ import scala.jdk.CollectionConverters._
   * from `GET /roundstat/:round/counts`, each equal to what its page shows; the endpoint only
   * for those who may see all three links, in the round's own contest, on the blocking pool.
   */
-class RoundStatCountsSpec extends AppDbSpec {
+class RoundStatCountsSpec extends ScopedAppDbSpec {
 
   private case class Fixture(a: ContestJury, b: ContestJury, round: Round, history: Round, empty: Round, roundB: Round,
       admin: User, organizer: User, juror: User, organizerB: User, adminB: User, root: User, pg: Pages)
@@ -326,8 +326,9 @@ class RoundStatCountsSpec extends AppDbSpec {
           app.injector.instanceOf[ContestController], app.injector.instanceOf[RoundService], blocking,
           app.injector.instanceOf[FormFileParser], app.injector.instanceOf[CriteriaSwitch],
           app.injector.instanceOf[RoundConflictsService], tx = PoolTxRunner)
-        val result = controller.roundStatCounts(f.round.getId)
-          .apply(request(s"/roundstat/${f.round.getId}/counts", Some(f.organizer), script = true)).run()
+        val result = runChecked(controller.roundStatCounts(f.round.getId))(
+          request(s"/roundstat/${f.round.getId}/counts", Some(f.organizer), script = true)
+        )
         (status(result) === OK) and ((contentAsJson(result) \ "conflicts").as[Int] === 2) and
           (threads.asScala.toList must not(beEmpty)) and
           forall(threads.asScala.toList)(_ must contain("blocking-dispatcher"))

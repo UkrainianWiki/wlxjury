@@ -2,25 +2,23 @@ package controllers
 package gallery
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.libs.json.JsObject
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import java.net.URLEncoder
 
 /** A round's gallery's regions (its region menu, read when opened: GalleryController.regions):
   * named by the contest's kind, and each region's link listing the files the region has.
   */
-class GalleryRegionsSpec extends AppDbSpec with AfterAll with SerialGroup {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own and empties the tables inside an example or a fixture"
+class GalleryRegionsSpec extends ScopedAppDbSpec with AfterAll {
 
   private case class Fixture(contest: ContestJury, admin: User, juror: User, round: Round, pageIds: Seq[Long])
 
@@ -82,7 +80,8 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll with SerialGroup {
     }.toList
 
   private def tiles(page: String): List[Long] =
-    """(?:data-pageId|class="gallerybox" id)="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+    """class="wlx-tile [^"]*" data-page-id="(\d+)"""".r.findAllMatchIn(page).map(
+      _.group(1).toLong).toList
 
   "a round's gallery [J-14]" should {
 

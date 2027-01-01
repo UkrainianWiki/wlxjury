@@ -20,6 +20,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import scalikejdbc._
+import testkit.FixtureRows
 import testkit.ReadOnlyFixtureSpec
 import testkit.TestData.member
 
@@ -43,6 +44,8 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
     UserContestJdbc.createMembership(two.getId, f.other, User.ADMIN_ROLE)
     f
   }
+  override protected def fixtureRows(f: Fixture): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.now, f.old, f.other), emails = Set(f.cast.email("root")))
 
   "the jurors per file page [A-38]" should {
 

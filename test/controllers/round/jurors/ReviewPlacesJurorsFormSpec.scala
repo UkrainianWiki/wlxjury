@@ -3,7 +3,7 @@ package round.jurors
 
 import controllers.round.jurors.ReviewPlacesJurorsFormFixture.setUp
 import db.scalikejdbc._
-import org.intracer.wmua.CommentJdbc
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.JsValue
 import play.api.mvc.Result
@@ -16,7 +16,8 @@ import services.places.PlaceScheme
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.CommentJdbc
 
 import scala.concurrent.Future
 
@@ -34,7 +35,7 @@ import scala.concurrent.Future
   *
   * The examples without the Play app are in [[ReviewPlacesJurorsFormDbSpec]].
   */
-class ReviewPlacesJurorsFormSpec extends AppDbSpec {
+class ReviewPlacesJurorsFormSpec extends ScopedAppDbSpec {
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil)(implicit
       cast: AuthzCast) =
@@ -58,7 +59,7 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
     (json \ "regions").as[Seq[JsValue]].map(p => (p \ "name").as[String] -> (p \ "count").asOpt[Int])
 
   private def tiles(html: String): Set[Long] =
-    "data-page(?:Id|-id)=\"(\\d+)\"".r.findAllMatchIn(html).map(_.group(1).toLong).toSet
+    "data-page-id=\"(\\d+)\"".r.findAllMatchIn(html).map(_.group(1).toLong).toSet
 
   private def review(r: Long) = s"/admin/rounds/$r/files"
   private def jurorsForm(r: Long) = s"/admin/rounds/$r/jurors"
@@ -360,7 +361,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
           val report = contentAsString(get(app, cast.email("juror2"), s"/comments/round/$o/user/$j2/page/1"))
           val gallery = contentAsString(get(app, cast.email("juror2"), s"/gallery/round/$o/user/$j2/page/1"))
           val commented = contentAsString(get(app, cast.email("juror2"), s"/gallery/round/$o/user/$j2/page/1?comments=1"))
-          (report.contains("Review note"), "data-comments=\"(\\d+)\"".r.findFirstIn(gallery).isDefined, tiles(commented))
+          (report.contains("Review note"), Jsoup.parse(gallery).select(".wlx-tile a.wlx-chip-comments").size > 0,
+            tiles(commented))
         }
         val before = seen()
         val organizerReport =

@@ -46,8 +46,8 @@ const TEXTS = 'data-csrf-token="token-1" data-vote-closed="Closed." data-vote-wo
 
 /** A tile's stars with the worst mark, for a file stored with `rate`. */
 function tileStars(rate, worst = true) {
-    document.body.innerHTML = `<div ${TEXTS}><div class="ug-tile" data-rate="${rate}"></div></div>`;
-    const tile = document.querySelector(".ug-tile");
+    document.body.innerHTML = `<div ${TEXTS}><div class="wlx-tile" data-rate="${rate}"></div></div>`;
+    const tile = document.querySelector(".wlx-tile");
     const item = { roundId: "2", pageId: "101", rate: String(rate) };
     const el = addStars(tile, item, { number: 5, half: false, worst });
     return { el, item, tile };
@@ -151,12 +151,12 @@ describe("the juror's by-rate list with the worst mark", () => {
     function list(rate) {
         document.body.innerHTML =
             `<div class="row" ${TEXTS} data-stars-number="5" data-stars-half="false" data-stars-worst="true" ` +
-            'data-changed-title="Rate changed"><ul class="gallery"><li class="gallerybox" id="201">' +
+            'data-changed-title="Rate changed"><div class="wlx-tiles"><div class="wlx-tile" data-page-id="201">' +
             '<div class="rank-line"><b>1.</b><span class="rate-stars"><span class="wlx-byrate-stars" ' +
             `data-round-id="2" data-page-id="201" data-rate="${rate}"></span>` +
-            `<span class="wlx-rate-text">${rate}</span></span></div></li></ul></div>`;
+            `<span class="wlx-rate-text">${rate}</span></span></div></div></div></div>`;
         addListStars(document.querySelector("[data-stars-number]"));
-        return document.querySelector("li.gallerybox");
+        return document.querySelector(".wlx-tile");
     }
 
     test("gives the file's stars a worst-mark button, and writes a stored one as its icon", () => {
@@ -243,7 +243,7 @@ describe("the round form's worst mark", () => {
               <option value="1">Round 1 (binary)</option><option value="2">Round 2 (rated)</option>
               <option value="3">Round 3 (rated, criteria)</option>
             </select>
-            <div id="prevRoundFilters" style="display: none">
+            <div id="prevRoundFilters" hidden>
               <div id="selectFilters" class="round1"><div id="minJurors_field">
                 <select id="minJurors" name="minJurors"><option value="">No filter</option><option value="2">2</option></select>
               </div></div>
@@ -266,7 +266,8 @@ describe("the round form's worst mark", () => {
         document.getElementById("voteType").value = voteType;
         init(document);
     }
-    const shown = id => document.getElementById(id).style.display !== "none";
+    // the hidden attribute, as the template renders it (no style attribute: the CSP's style-src)
+    const shown = id => !document.getElementById(id).hidden;
     const box = () => document.getElementById("round-worst-mark");
 
     test("is shown and sent only for a rated rating", () => {

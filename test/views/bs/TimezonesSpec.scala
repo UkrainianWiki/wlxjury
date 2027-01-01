@@ -1,8 +1,8 @@
 package views
 package bs
 
-import org.intracer.wmua.UploadWindow
 import org.specs2.mutable.Specification
+import ua.org.wikimedia.wlx.jury.UploadWindow
 
 import java.time.{Instant, ZoneOffset}
 
@@ -32,6 +32,16 @@ class TimezonesSpec extends Specification {
         (Timezones.text("Asia/Kolkata", winter) === "Asia/Kolkata (UTC+05:30, IST)") and
         (Timezones.utcOffset(ZoneOffset.UTC) === "UTC+00:00") and
         (Timezones.utcOffset(ZoneOffset.ofHoursMinutes(-3, -30)) === "UTC-03:30")
+    }
+
+    "read a listed zone's names from the table looked up once, Helsinki's EET and EEST" in {
+      val names = Timezones.shortNames("Europe/Helsinki")
+      (names === Seq("EET", "EEST")) and (names must beTheSameAs(Timezones.table("Europe/Helsinki"))) and
+        (Timezones.shortNames("Europe/Helsinki") must beTheSameAs(names))
+    }
+
+    "look up an id outside the list on the spot: PST, the JDK's old name of Los Angeles" in {
+      (Timezones.table.contains("PST") must beFalse) and (Timezones.shortNames("PST") === Seq("PST", "PDT"))
     }
 
     "leave out a daylight name the zone doesn't use, names that are only an offset, and UTC" in {

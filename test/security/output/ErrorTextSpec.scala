@@ -35,14 +35,35 @@ class ErrorTextSpec extends Specification {
     Message.findAllMatchIn(text).count(m => !spans.exists { case (from, to) => m.start >= from && m.start < to })
   }
 
+  private lazy val sources = SourceScan.files("app", ".scala", ".html")
+
+  /** The files of `app/` with a read of a message outside a log call, and how many. */
+  private lazy val counts: Map[String, Int] = (for {
+    source <- sources
+    outside = outsideLogCalls(source.text)
+    if outside > 0
+  } yield source.path -> outside).toMap
+
+  private val JobUpdate = """JobJdbc\s*\.\s*update\s*\(""".r
+  private val StoredMessage = """get(?:Localized)?Message""".r
+
+  /** Each `JobJdbc.update(` call, where it is (file:line) and its whole argument text. */
+  private def jobUpdates(in: Seq[SourceScan.Source]): Seq[(String, String)] = for {
+    source <- in
+    call <- JobUpdate.findAllMatchIn(source.text).toList
+  } yield s"${source.path}:${source.lineOf(call.start)}" -> SourceScan.callText(source.text, call.end)
+
+  /** The `JobJdbc.update` calls that pass a throwable's message anywhere in their arguments. */
+  private def storedMessages(in: Seq[SourceScan.Source]): Seq[String] =
+    jobUpdates(in).collect { case (where, args) if StoredMessage.findFirstIn(args).nonEmpty => where }
+
   "a throwable's message" should {
     "be read only in a log call or at a reviewed site" in {
-      val counts = for {
-        source <- SourceScan.files("app", ".scala", ".html")
-        outside = outsideLogCalls(source.text)
-        if outside > 0
-      } yield source.path -> outside
       counts.filterNot { case (path, n) => Allowed.get(path).exists(_._1 >= n) } must beEmpty
+    }
+
+    "be found by the scan in every reviewed file (it is not vacuous)" in {
+      (Allowed.keySet -- counts.keySet) aka "reviewed files where the scan finds no read of a message" must beEmpty
     }
 
     "count a read as logged only inside the log call's arguments (R227-2)" in {
@@ -53,8 +74,22 @@ class ErrorTextSpec extends Specification {
     }
 
     "never be stored as a job's error" in {
-      val scheduler = SourceScan.files("app/services/jobs", ".scala")
-      SourceScan.hits(scheduler, """JobJdbc\.update\([^)]*getMessage""".r) must beEmpty
+      storedMessages(sources) must beEmpty
+    }
+
+    "be flagged when stored as a job's error, in any argument of the call (it is not vacuous)" in {
+      val stored = Seq(
+        "JobJdbc.update(jobId, JobStatus.Failed, state, p, Some(e.getMessage))",
+        "JobJdbc.update(jobId, JobStatus.Failed, state, progressOf(j), Some(e.getMessage))",
+        "JobJdbc.update(job.id, JobStatus.Cancelled, Json.toJsObject(st),\n  progressOf(job), Some(t.getLocalizedMessage))"
+      ).zipWithIndex.map { case (t, i) => SourceScan.Source(s"app/services/T$i.scala", t) }
+      storedMessages(stored) === stored.map(s => s"${s.path}:1")
+    }
+
+    "see the job updates of the scheduler and of the services that cancel a job (it is not vacuous)" in {
+      jobUpdates(sources).map(_._1.takeWhile(_ != ':')).toSet must contain(allOf(
+        "app/services/jobs/JobScheduler.scala", "app/services/AccountJoin.scala",
+        "app/services/distribution/RoundMembershipService.scala"))
     }
   }
 }

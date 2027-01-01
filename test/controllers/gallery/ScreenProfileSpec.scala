@@ -3,7 +3,6 @@ package gallery
 
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.ScreenProfile
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -11,6 +10,7 @@ import play.api.test.FakeRequest
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.{RoundPhaseFixtures, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury.ScreenProfile
 
 import scala.concurrent.Future
 

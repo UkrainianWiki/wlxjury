@@ -10,14 +10,19 @@ import services.jobs.JobJdbc
 import services.jobs.JobScheduler
 import services.{RoundLineage, RoundService, TestRoundServices}
 import testkit.TestData
-import testkit.{DbSpec, RoundPhaseFixtures, Unique}
+import testkit.{RoundPhaseFixtures, ScopedDbSpec, Unique}
 
 /** `flow.RoundActions` against the functions of the application that decide each action today
   * (docs/plans/2026-12-04-round-actions-core.md, task 7): for a round of every phase and an account of every kind,
   * the module's answer (from the round's phase, the account's viewer and the facts, as the adapters read them) is
   * the application's. A difference names the phase, the account and both answers.
+  *
+  * Its examples run at once (testing practices §2.7a): each builds its own phase contest (database-assigned ids,
+  * [[Unique]] values) and reads and changes only its rounds, jobs and change log rows; the spec's one service
+  * ([[RoundRebalanceService]]) keeps no state, and the schedulers it makes run only the job they queue (inline) or
+  * none (never started).
   */
-class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
+class RoundActionsParitySpec extends ScopedDbSpec with RoundPhaseFixtures {
 
   private val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler())
 

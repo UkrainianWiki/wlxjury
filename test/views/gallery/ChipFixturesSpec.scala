@@ -1,6 +1,7 @@
 package views
 package gallery
 
+import controllers.{GalleryView, RoundList}
 import org.jsoup.Jsoup
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
@@ -11,11 +12,11 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
 import java.time.ZonedDateTime
 
-/** The chips (snippets.voteChip, binaryTally's chip, snippets.commentChip) for
-  * javascript-test/chips.test.js: the page's templates the gallery's tiles clone
-  * (snippets.chipTemplates) and the texts tile-votes.js reads (voteTexts), and the server's own
-  * renders of the chips the test builds on a tile, which it compares with them (structure,
-  * classes, attributes, words). Committed under javascript-test/fixtures/, as
+/** The vote chip (snippets.voteChip) for javascript-test/chips.test.js: the page's template a voted tile's chip is
+  * cloned from (snippets.chipTemplates) and the texts tile-votes.js reads (voteTexts), and the server's own renders of
+  * the chips the test builds on a tile, which it compares with them (structure, classes, attributes, words); and a
+  * juror's own binary gallery's tiles (snippets/galleryTile with tileOverlay), which javascript-test/tile-votes.test.js
+  * votes on. Committed under javascript-test/fixtures/, as
   * [[views.large.LargeViewFixturesSpec]]'s, since Jest runs before the Scala tests; regenerated with
   * FIXTURES_UPDATE=true:
   * {{{
@@ -33,14 +34,22 @@ class ChipFixturesSpec extends Specification {
     implicit val req: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/gallery/round/2/user/7/page/1")
     implicit val msgs: Messages = LargeViewRenders.realMessages
     def sample(id: String, html: Html) = s"""<div id="server-$id">${html.body.trim}</div>"""
+    // a juror's own binary gallery's first tiles (gallery.scala.html): selected, with two comments; unrated
+    val list = RoundList(LargeViewRenders.binaryRound, LargeViewRenders.juror.getId, view = GalleryView.Gallery)
+    val own = TileOptions.binary(LargeViewRenders.juror, list)
+    val files = LargeViewRenders.files(rated = Map(0 -> 1), sizes = Map(0 -> (4000, 3000), 1 -> (3000, 4000))).take(2)
+    val tiles = files.zip(Seq(2, 0)).zipWithIndex.map { case ((f, comments), i) =>
+      html.snippets.galleryTile(TileFile.ofBinary(f, list, own, comments), i)(
+        html.snippets.tileOverlay(f, list, own, comments)).body
+    }
     Seq(
       s"""<div id="holder" ${html.voteTexts(5).body.trim}>""",
       html.snippets.chipTemplates().body,
-      """<div class="ug-tile"></div>""",
+      """<div class="wlx-tile"></div>""",
+      """<div class="wlx-tiles" id="gallery-tiles">""",
+      tiles.mkString("\n"),
       "</div>",
-      sample("comments-link", html.snippets.commentChip(3, Some("/large/round/2/user/7/pageid/101?sort=rate#comments"))),
-      sample("comments", html.snippets.commentChip(1)),
-      sample("tally", html.binaryTally(12, 3, chip = true)),
+      "</div>",
       sample("vote-selected", html.snippets.voteChip(1)),
       sample("vote-rejected-time", html.snippets.voteChip(-1, Some(Some(votedAt)))),
       sample("vote-time-none", html.snippets.voteChip(0, Some(None)))
@@ -77,10 +86,10 @@ class ChipFixturesSpec extends Specification {
       }
     }
 
-    "have each chip's template, as the gallery page has them" in {
+    "have the vote chip's template, as a page where the juror votes on the tiles has it" in {
       val doc = Jsoup.parse(render())
       Seq("vote", "tally", "comments-link", "comments").map(n => doc.select(s"template#wlx-chip-$n-template").size) ===
-        Seq(1, 1, 1, 1)
+        Seq(1, 0, 0, 0)
     }
   }
 }

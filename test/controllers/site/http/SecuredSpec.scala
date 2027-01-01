@@ -9,18 +9,15 @@ import play.api.http.HttpEntity
 import play.api.mvc.Result
 import play.api.mvc.{ControllerComponents, RequestHeader, Session}
 import play.api.test.{FakeRequest, Helpers}
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
 
-class SecuredWithCc extends Secured(Helpers.stubControllerComponents())
+class SecuredWithCc extends SecuredController(Helpers.stubControllerComponents())
 
-class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables inside an example or a fixture"
-
+class SecuredSpec extends ScopedAppDbSpec with Mockito with BeforeAll with BeforeEach {
   override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def before: Any = SharedTestDb.truncateAll()
+  override protected def before: Any = SharedTestDb.beforeExample()
 
   "isPageRequest" should {
     "be a GET the browser navigates to, not one sent by script" in {
@@ -104,6 +101,56 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       Secured.safeLocalPath(Some("/\\\\example.com/")) === None
       Secured.safeLocalPath(Some("x" * 2049)) === None
     }
+
+    // what a browser makes of each as a Location (WHATWG URL parsing): another host, or a path a
+    // single decode turns into one; a tab, newline or carriage return is dropped before parsing
+    "refuse what a browser reads as another host, also after one decode" in {
+      foreach(Seq(
+        "///evil.example/x", // no authority to Java, `https://evil.example/x` to a browser
+        "////evil.example/x",
+        "/\\evil.example/x",
+        "\\/evil.example/x",
+        "\\\\evil.example/x",
+        "/\t/evil.example/x", // the tab dropped: `//evil.example/x`
+        "/\n/evil.example/x",
+        "/\r/evil.example/x",
+        "\t//evil.example/x",
+        " //evil.example/x", // leading spaces are trimmed
+        "/x\\y", // a backslash anywhere
+        "/%09/evil.example/x", // decoded once: a tab, then as above
+        "/%2F/evil.example/x",
+        "/%2f%2fevil.example/x",
+        "/%5C/evil.example/x",
+        "/%5c%5cevil.example/x",
+        "//evil.example/x",
+        "http:/evil.example/x",
+        "https:evil.example/x",
+        "https://evil.example/x",
+        "javascript:alert(1)",
+        "evil.example/x",
+        "",
+        "x"
+      )) { raw =>
+        Secured.safeLocalPath(Some(raw)) aka raw must beNone
+      }
+    }
+
+    "keep a local path, its query, fragment and encoded characters" in {
+      foreach(Seq(
+        "/" -> "/",
+        "/contest/628/files?page=2" -> "/contest/628/files?page=2",
+        "/contest/628/files?page=2#tile-7" -> "/contest/628/files?page=2#tile-7",
+        "/?returnTo=%2F%2Fanother" -> "/?returnTo=%2F%2Fanother",
+        "/auth?returnTo=%2Fcontest%2F628%2Ffiles" -> "/auth?returnTo=%2Fcontest%2F628%2Ffiles",
+        "/files/Caf%C3%A9.jpg" -> "/files/Caf%C3%A9.jpg",
+        "/files/Café.jpg" -> "/files/Caf%C3%A9.jpg",
+        "/files/a%2Fb" -> "/files/a%2Fb",
+        "/rounds//later" -> "/rounds//later",
+        "/rounds?q=a%5Cb" -> "/rounds?q=a%5Cb"
+      )) { case (raw, expected) =>
+        Secured.safeLocalPath(Some(raw)) aka raw must beSome(expected)
+      }
+    }
   }
 
   "access denial [J-35, S-01]" should {
@@ -111,7 +158,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       testDbApp { implicit app =>
         val user = TestData.createAccount(User("Wrong account", Unique.email("wrong-account", "server.com")))
         val request = FakeRequest("GET", "/contest/628/files")
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(user, request)
 
         result.header.status === Helpers.FORBIDDEN
@@ -132,7 +179,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
         val signedIn = Secured.inCurrentContest(user, None)
 
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(signedIn, FakeRequest("GET", "/contest/999/files"))
         val html = result.body.asInstanceOf[HttpEntity.Strict].data.utf8String
         // all the juror's files, in file order
@@ -150,7 +197,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
           User("Organizer", Unique.email("organizer", "server.com"), None, Set("organizer"), Some("hash"), contest.id)
         )
         val signedIn = Secured.inCurrentContest(organizer, Some(contest.getId.toString))
-        val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+        val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(signedIn, FakeRequest("GET", s"/contest/${other.getId}/files"))
         val html = result.body.asInstanceOf[HttpEntity.Strict].data.utf8String
         val accessibleFiles = routes.GalleryController.contestFiles(contest.getId).url
@@ -164,7 +211,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
 
   "access denial page [J-35]" should {
     def page(user: User, denial: Secured.Denial)(implicit app: Application) = {
-      val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
+      val controller = new SecuredController(app.injector.instanceOf[ControllerComponents]) {}
       // the request's path only: the page reads the denial, not the path (603: no contest's id, below 1,000,000)
       val result = controller.onUnAuthorized(user, FakeRequest("GET", "/admin/rounds?contestId=603"), denial)
       (result.header.status, result.body.asInstanceOf[HttpEntity.Strict].data.utf8String)

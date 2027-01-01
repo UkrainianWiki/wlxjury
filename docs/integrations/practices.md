@@ -85,7 +85,9 @@ the original, once that step reaches the width of a file of known size
 (`Global.largeImage`) and every proxy redirect (`ImageProxyController`). The thumbnails' own widths are at
 most the widest step (`Global.thumbnailPx`), so the cache fetches an original only of a file no wider
 than 3840 px, never a panorama's. The pages' own widths
-(333, 666, 300, …) are served only by our proxy. The test Wikimedia (`FakeWikimedia`, the
+(333, 666, 300, …) are served only by our proxy, and so is the file itself where a tile shows it: the
+cache downloads the original once, at the file's own width only (`LocalImageCacheService.ownWidth`),
+and keeps it beside the thumbnails (the own-gallery plan's Q3). The test Wikimedia (`FakeWikimedia`, the
 `LocalImageCacheServiceSpec` servers) answers others with 400. *Why:* since 2026-05-13 Wikimedia
 answers a thumbnail at any other width with 400 at the edge
 ([T414805](https://phabricator.wikimedia.org/T414805),

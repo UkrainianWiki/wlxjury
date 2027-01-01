@@ -3,8 +3,6 @@ package round.files
 
 import db.scalikejdbc._
 import flow.{Availability, Phase, RoundActions, Viewer}
-import org.intracer.wmua.CommentJdbc
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -29,6 +27,8 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.member
 import testkit.{AuthzCast, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.CommentJdbc
+import ua.org.wikimedia.wlx.jury.Image
 import views.{HelpLinksCheck, Plural, RoundLabel}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -239,7 +239,8 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
           (b, status(res), v.select("[data-nav=gallery]").attr("href"), html.contains("evil.example"),
             html.contains("back="))
         }
-        (plain === files(r)) and
+        // the In tab's way back, at the file (file-anchor.js), the crafted back ignored
+        (plain === s"${files(r)}#file-${fx.p(1)}") and
           (seen.filterNot { case (_, code, back, evil, any) =>
             code == OK && back == plain && !evil && !any
           } must beEmpty)
@@ -283,7 +284,9 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         val inJson = get(app, fx.email("admin"), s"${files(r)}/regions?tab=in")
         val unknown = get(app, fx.email("admin"), s"${files(r)}/regions?tab=nope")
         val large = get(app, fx.email("admin"), s"${files(r)}/file/${fx.p(3)}?tab=dq&back=dq")
-        (status(dqJson) === NOT_FOUND) and (contentAsString(dqJson) === contentAsString(unknown)) and
+        // the same answer but each its own log reference
+        (status(dqJson) === NOT_FOUND) and
+          ((contentAsJson(dqJson) \ "error").as[String] === (contentAsJson(unknown) \ "error").as[String]) and
           (status(unknown) === NOT_FOUND) and (status(inJson) === OK) and
           (status(large) === OK) and
           (Jsoup.parse(contentAsString(large)).select("[data-nav=gallery]").attr("href") === tab(r))
@@ -1497,7 +1500,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
         sql"UPDATE job SET status = 'done', error = NULL WHERE id = $id".update()
         val done = doc(app, fx.email("admin"), tab(r))
         (failed.select("#coi-job .job-status").attr("data-status") === "failed") and
-          (failed.select("#coi-job form.job-retry").attr("style") must contain("inline")) and
+          (failed.select("#coi-job form.job-retry:not([hidden])").size === 1) and
           (failed.select("#coi-job .job-status-text").text must contain("Retry once it has finished")) and
           (failed.select("form#coi-disqualify").size === 1) and
           (failedOrg.select("#coi-job").text must contain("Retry once it has finished")) and
@@ -1543,7 +1546,7 @@ class RoundFilesDisqualifiedSpec extends ScopedAppDbSpec with RoundPhaseFixtures
           VALUES (${RoundRebalanceHandler.Kind}, ${fx.contestId}, 'round', $r, 'done', '{"add": 1}', '{}')""".update()
         val d = doc(app, fx.email("admin"), tab(r))
         (d.select("#coi-job .job-status").attr("data-src") === s"/admin/jobs/$id") and
-          (d.select("#coi-job form.job-retry").attr("style") must contain("inline"))
+          (d.select("#coi-job form.job-retry:not([hidden])").size === 1)
       }
     }
 

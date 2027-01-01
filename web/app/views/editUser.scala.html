@@ -1,0 +1,516 @@
+@(
+        user: db.scalikejdbc.User,
+        editUserForm: Form[db.scalikejdbc.User],
+        contestId: Option[Long] = None,
+        tokensCard: Option[controllers.ApiTokensCard] = None,
+        linkedAccountsCard: Option[controllers.LinkedAccountsCard] = None,
+        passwordLinks: Seq[db.scalikejdbc.AccountToken] = Nil,
+        mayShareLink: Boolean = false,
+        signsInWithWikimedia: Option[String] = None,
+        maySetPassword: Boolean = false,
+        passwordOff: Boolean,
+        mailOn: Boolean,
+        confirm: Option[controllers.ConfirmIdentity] = None,
+        notice: Option[String] = None,
+        changes: Seq[services.AccountChangeLog.Row] = Nil,
+        returnTo: Option[String] = None,
+        accountNotices: Seq[services.AccountNotices.Notice] = Nil,
+        wikiTaken: Option[services.WikiTakenPanel.Panel] = None,
+        removeFrom: Option[Long] = None
+)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+
+@import helper._
+@import db.scalikejdbc.User
+
+@* the user's own profile, else another account's (shown with its verified state) *@
+@ownProfile = @{ editUserForm("id").value.contains(user.getId.toString) }
+@* an admin's or root's edit of another, existing account: the invitation checkbox and the log's comment *@
+@othersAccount = @{ !ownProfile && user.hasAnyRole(User.ADMIN_ROLES) && !editUserForm("id").value.contains("0") }
+@editedAccount = @{ editUserForm("id").value.flatMap(_.toLongOption).filter(_ != 0).flatMap(id => User.findById(id)) }
+
+
+@* the token card's scripts (copy-field.js, submit-once.js): only on the own profile, which has the card *@
+@pageScripts = {
+    @if(wikiTaken.nonEmpty) {
+        <script src="@routes.Assets.versioned("javascripts/wiki-taken.js")"></script>
+    }
+    @if(tokensCard.nonEmpty) {
+        <script src="@routes.Assets.versioned("javascripts/copy-field.js")"></script>
+        <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
+    }
+}
+
+@mainAdmin("edit.user", user, user.getId, contestId = contestId, head = pageScripts) {
+    @* centred: alone, the form's column is a third of the page (the user guides' shots crop to it) *@
+    <div class="row justify-content-center">
+        <div class="col-md-4" id="edit-user">
+
+
+            @if(!editUserForm("id").value.contains("0")) {
+                <h1 class="h3">@Messages("edit.user")@if(othersAccount) {@snippets.helpLink("edit-person")} else if(ownProfile) {@snippets.helpLink("own-profile")}</h1>
+            } else {
+                <h1 class="h3">@Messages("create.user")@snippets.helpLink("add-person")</h1>
+            }
+
+            @* a save refused because other accounts have the wiki account typed (accounts plan A-2):
+               those accounts as this editor may see them (WikiTakenPanel), each with "Add that account to
+               this contest instead" (A-1's add by id: its role, and two mails, each only if ticked), and
+               "Keep them separate". Outside the save's form: forms don't nest *@
+            @for(panel <- wikiTaken) {
+                <section class="alert alert-warning" id="wiki-taken" aria-labelledby="wiki-taken-title">
+                    <h2 class="h6" id="wiki-taken-title">@Messages("wiki.taken.title", panel.wikiAccount)</h2>
+                    <p class="small mb-2">@Messages("wiki.taken.intro")</p>
+                    <ul class="list-unstyled mb-2" role="list">
+                    @for(other <- panel.others; f = other.found; id = f.account.getId) {
+                        <li class="wiki-taken-account border-top pt-2 mt-2" data-account-id="@id">
+                            <p class="mb-1 fw-semibold">@if(f.editable) {<a href="@routes.UserController.editUser(id, panel.contestId)">@f.name</a>} else {@f.name}</p>
+                            <dl class="small mb-1 wiki-taken-details">
+                                <dt class="d-inline">@Messages("email"):</dt>
+                                <dd class="d-inline">@f.email.getOrElse(Messages("account.search.no.email"))</dd><br>
+                                <dt class="d-inline">@Messages("wiki.account"):</dt>
+                                <dd class="d-inline">@f.wikiAccount.getOrElse("")@if(f.account.wikiAccountVerified) { <span class="badge text-bg-success">@Messages("account.search.verified")</span>}</dd><br>
+                                <dt class="d-inline">@Messages(if (panel.root) "account.search.contests" else "account.search.your.contests"):</dt>
+                                <dd class="d-inline">@if(f.contests.isEmpty) {@Messages("wiki.taken.no.contests")} else {@{f.contests.map { case (cid, c, roles) => s"${c.fold(cid.toString)(_.fullName)} (${roles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", ")})" }.mkString("; ")}}</dd>
+                            </dl>
+                            <p class="small mb-1 wiki-taken-activity">@if(other.activity.isEmpty) {@Messages(if (panel.root) "wiki.taken.activity.none.all" else "wiki.taken.activity.none")} else {@Messages(if (panel.root) "wiki.taken.activity.all" else "wiki.taken.activity", other.activity.votes, other.activity.comments, other.activity.rounds)}</p>
+                            @for(roles <- f.member) {
+                                <p class="small mb-1 wiki-taken-member">@Messages("wiki.taken.member", roles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", "))</p>
+                            }
+                            @for(addTo <- panel.contestId if f.member.isEmpty) {
+                                <form method="post" action="@routes.UserController.addExistingAccount(Some(addTo))" class="wiki-taken-add">
+                                    @csrfField()
+                                    <input type="hidden" name="accountId" value="@id">
+                                    <div class="d-flex flex-wrap gap-1 align-items-center">
+                                        <label class="visually-hidden" for="wiki-taken-role-@id">@Messages("role")</label>
+                                        <select name="role" id="wiki-taken-role-@id" class="form-select form-select-sm w-auto">
+                                        @for(role <- User.FORM_ROLES) {
+                                            <option value="@role" @if(role == panel.role) {selected}>@Messages("role." + role)</option>
+                                        }
+                                        </select>
+                                        <button type="submit" class="btn btn-primary btn-sm">@Messages("wiki.taken.add")</button>
+                                    </div>
+                                    @* never a mail nobody chose: both unticked; its owner sees a notice in the tool *@
+                                    @if(mailOn) {
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="sendInvitation" value="true" id="wiki-taken-send-@id">
+                                        <label class="form-check-label" for="wiki-taken-send-@id">@Messages("invitation.send.email")</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="tellOwner" value="true" id="wiki-taken-tell-@id">
+                                        <label class="form-check-label" for="wiki-taken-tell-@id">@Messages("account.search.tell.owner")</label>
+                                    </div>
+                                    }
+                                    @* A-4 (decision A3): "Retire the account being edited", an unticked checkbox sent
+                                       with this add, only where its rules allow it (else why not); what it changes in
+                                       the conflict-of-interest filter shown before the confirm. J-2's "Join the two
+                                       accounts" link follows the add, for who may join them *@
+                                    @for(offer <- panel.retire) {
+                                        @offer.refusal match {
+                                            case Some(refusal) => {
+                                                <p class="small mb-0 wiki-taken-retire-refused">@Messages("wiki.taken.retire.refused", offer.name, Messages(refusal.key))</p>
+                                            }
+                                            case None => {
+                                                <div class="form-check wiki-taken-retire">
+                                                    <input class="form-check-input" type="checkbox" name="retireAccountId" value="@offer.accountId" id="wiki-taken-retire-@id"
+                                                        aria-describedby="wiki-taken-retire-help-@id">
+                                                    <label class="form-check-label" for="wiki-taken-retire-@id">@Messages("wiki.taken.retire", offer.name)</label>
+                                                </div>
+                                                <p class="form-text mb-0" id="wiki-taken-retire-help-@id">@Messages("wiki.taken.retire.help")@for(old <- offer.coiLeaving) { <span class="wiki-taken-retire-coi">@Messages("wiki.taken.retire.coi", old, panel.wikiAccount)</span>}</p>
+                                            }
+                                        }
+                                    }
+                                </form>
+                            }
+                            @* J-2: "Join the two accounts", the join's preview (the kept account chosen there) *@
+                            @for(url <- other.joinUrl) {
+                                <p class="small mb-1 mt-1"><a href="@url" class="wiki-taken-join">@Messages("wiki.taken.join")</a></p>
+                            }
+                        </li>
+                    }
+                    </ul>
+                    @if(panel.notShown) {
+                        <p class="small mb-2 wiki-taken-not-shown">@Messages("wiki.taken.not.shown")</p>
+                    }
+                    @* the form again with the wiki account as it was: wiki-taken.js puts it back in this
+                       page's form, keeping the other fields; without the script, the edit page as stored *@
+                    @for(id <- editedAccount.map(_.getId)) {
+                        <a href="@routes.UserController.editUser(id, contestId)" class="btn btn-outline-secondary btn-sm"
+                            id="wiki-taken-keep" data-wiki-account="@panel.storedWikiAccount.getOrElse("")">@Messages("wiki.taken.keep")</a>
+                    }
+                    <p class="form-text mb-0">@Messages("wiki.taken.keep.help")</p>
+                </section>
+            }
+
+            @* the own adds from other admins' search (AccountNotices), roles changed to one with access,
+               and removals from a contest: what each gives, and Dismiss *@
+            @if(ownProfile && accountNotices.nonEmpty) {
+                <section class="alert alert-info" id="account-notices" aria-labelledby="account-notices-title">
+                    <h2 class="h6" id="account-notices-title">@Messages("account.notices.title")</h2>
+                    <ul class="mb-2">
+                        @for(n <- accountNotices) {
+                            @if(n.removed) {
+                            <li class="account-notice account-notice-removed">@Messages("account.notices.removed", n.contestName, services.AccountNotices.byText(n.byName))</li>
+                            } else {
+                            <li class="account-notice">@Messages(if (n.changedFrom.nonEmpty) "account.notices.role.changed" else "account.notices.item",
+                                n.contestName, services.AccountNotices.byText(n.byName), Messages("role." + n.role))
+                                @for(from <- n.fromContest) {@Messages("account.notices.from", from)}
+                                @Messages(services.AccountNotices.outcomeKey(n.role, n.invited))</li>
+                            }
+                        }
+                    </ul>
+                    <form method="post" action="@routes.UserController.dismissNotices()" class="d-inline">
+                        @csrfField()
+                        <input type="hidden" name="upTo" value="@accountNotices.map(_.changeId).max">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">@Messages("account.notices.dismiss")</button>
+                    </form>
+                </section>
+            }
+
+            @form(routes.UserController.saveUser(), Symbol("class") -> "form-vertical") {
+                @csrfField()
+                @* the page the own profile was opened from: the save goes back there *@
+                @for(back <- returnTo) {
+                    <input type="hidden" name="returnTo" value="@back">
+                }
+
+                @flash.get("account-notice").map { msg =>
+                    <div class="alert alert-info" role="status">@msg</div>
+                }
+                @* what this save did before it was refused (the other fields saved) *@
+                @for(text <- notice) {
+                    <div class="alert alert-info" role="status">@text</div>
+                }
+
+                @if(editUserForm.hasGlobalErrors) {
+                    <div class="alert alert-danger" role="alert">
+                    @Messages(editUserForm.errors.head.message)
+                    </div>
+                }
+
+                <fieldset>
+                    <input type="hidden" id="id" name="id" value='@editUserForm("id").value' />
+                    <input type="hidden" name="contest" id="contest" value='@editUserForm("contest").value' />
+
+                    @bs.text(editUserForm("fullname"), Symbol("_label") -> Messages("full.name"), Symbol("placeholder") -> Messages("full.name"))
+
+                    @* one's own wiki account is read-only until the Commons OAuth login verifies it; an
+                       admin's change of another's leaves it unverified *@
+                    @if(ownProfile) {
+                        @bs.text(editUserForm("wikiAccount"), Symbol("_label") -> Messages("wiki.account"), Symbol("readonly") -> true, Symbol("_help") -> Messages("wiki.account.own.readonly"))
+                    } else {
+                        @bs.text(editUserForm("wikiAccount"), Symbol("_label") -> Messages("wiki.account"), Symbol("placeholder") -> Messages("wiki.account"))
+                    }
+                    @for(edited <- editedAccount; if edited.wikiAccount.exists(_.trim.nonEmpty) && !edited.wikiAccountVerified) {
+                        <p class="form-text wiki-unverified"><span class="badge text-bg-secondary">@Messages("unverified")</span> @Messages("wiki.account.unverified.hint")</p>
+                    }
+
+                    @* one's own address is confirmed by a mailed link: without mail an admin or root changes it *@
+                    @if(ownProfile && !mailOn) {
+                        @bs.text(editUserForm("email"), Symbol("_label") -> Messages("email"), Symbol("readonly") -> true,
+                            Symbol("_help") -> Messages(if (user.isRoot) "email.change.explain.mail.off.root" else "email.change.explain.mail.off"))
+                    } else {
+                        @bs.text(editUserForm("email"), Symbol("_label") -> Messages("email"), Symbol("placeholder") -> Messages("email"))
+                    }
+                    @* the owner is told whom to ask; an admin, what an invitation would do *@
+                    @for(edited <- editedAccount; if edited.email.nonEmpty && !edited.emailVerified) {
+                        <p class="form-text email-unverified"><span class="badge text-bg-warning">@Messages("unverified")</span> @if(ownProfile) {@Messages(if (mailOn) "email.unverified.own.hint" else "email.unverified.own.hint.mail.off")} else {@Messages(if (mailOn) "email.unverified.hint" else "email.unverified.hint.mail.off")}</p>
+                    }
+                    @if(ownProfile && mailOn) {
+                        <p class="form-text">@Messages("email.change.explain")</p>
+                    }
+                    @* another account's address changes at once, unverified, the password kept; nothing is
+                       mailed to it unless asked (the maintainer's decision of 2026-11-12) *@
+                    @if(othersAccount) {
+                        @* the address this page showed: another's change of it meanwhile is not reverted *@
+                        <input type="hidden" name="emailWas" value="@editUserForm("emailWas").value.getOrElse(editedAccount.map(_.emailLo).getOrElse(""))">
+                        <p class="form-text email-change-admin">@Messages(if (mailOn) "email.change.admin.explain" else "email.change.admin.explain.mail.off")</p>
+                        @if(mailOn) {
+                        @bs.checkbox(editUserForm("sendInvitation"), Symbol("_label") -> Messages("invitation.send.email"),
+                            Symbol("_help") -> Messages("invitation.send.email.edit.help"), Symbol("_helpTopic") -> "edit-send-invitation")
+                        }
+                    }
+
+                    @* root is the account's (users.is_root), not a contest role: root's own checkbox, with
+                       the account's fields. The hidden "false" after it is what an unticked box sends (the
+                       first value counts, UserController.rootFields); one's own is shown, not changed *@
+                    @if(user.hasRole(User.ROOT_ROLE) && !editUserForm("id").value.contains("0")) {
+                        @if(ownProfile) {
+                            @bs.checkbox(editUserForm("root"), Symbol("_label") -> Messages("root.flag"), Symbol("disabled") -> true, Symbol("checked") -> true)
+                        } else {
+                            @bs.checkbox(editUserForm("root"), Symbol("_label") -> Messages("root.flag"), Symbol("_helpTopic") -> "make-root")
+                            <input type="hidden" name="root" value="false">
+                            @* the account's root as this page first showed it (kept when the form is shown again
+                               after a refusal): only a toggle of it is saved, so a page loaded before another
+                               root's change doesn't undo it *@
+                            <input type="hidden" name="rootWas" value="@editUserForm("rootWas").value.flatMap(_.toBooleanOption).getOrElse(editedAccount.exists(_.isRoot))">
+                        }
+                    }
+
+                    @if(user.hasAnyRole(User.ADMIN_ROLES)) {
+                        @bs.select(editUserForm("roles"),
+                            User.FORM_ROLES.map(x => (x, Messages("role." + x))),
+                            Symbol("_label") -> Messages("role"), Symbol("_helpTopic") -> "roles",
+                            Symbol("_help") -> Messages("coi.role.help"))
+                        @* another member of the page's contest: removing them from it (a page that says what it does
+                           or why it can't, UserController.removeFromContestPage) *@
+                        @for(c <- removeFrom; id <- editedAccount.map(_.getId); if !ownProfile) {
+                            <p class="mb-3"><a href="@routes.UserController.removeFromContestPage(id, c)" class="btn btn-outline-danger btn-sm" id="member-remove-link">@Messages("member.remove")</a></p>
+                        }
+                    }
+
+                    @bs.select(editUserForm("lang"), Seq("en", "fr", "ru", "uk").map(x => (x, User.LANGS(x))),
+                        Symbol("_label") -> Messages("language"))
+
+                    @* Appearance, on the user's own profile only (docs/plans/2026-12-10-contest-themes.md): a radio
+                       button per choice, the form's one checked, else the default. Brightness, one row with each
+                       mode's icon (an <option> can't hold one); Colours stacked, one per line, since four in a row
+                       run out of a phone's window in English and French ("At phone width"): As the contest (naming
+                       the set it gives here), Wikimedia Codex, Spring, Autumn *@
+                    @if(editUserForm("id").value.contains(user.getId.toString)) {
+                        <fieldset class="mb-3" id="appearance">
+                            <legend class="form-label fs-6">@Messages("appearance")@snippets.helpLink("appearance")</legend>
+                            @defining(editUserForm("theme")) { field =>
+                            <fieldset class="mb-2">
+                                <legend class="form-label small mb-1">@Messages("theme")</legend>
+                                <div class="btn-group">
+                                @for(theme <- controllers.Theme.All) {
+                                    <input type="radio" class="btn-check" name="@field.name" id="theme-@theme.value" value="@theme.value" autocomplete="off"@if(theme == controllers.Theme.parse(field.value)){ checked}>
+                                    <label class="btn btn-outline-secondary" for="theme-@theme.value"><i class="bi bi-@theme.icon" aria-hidden="true"></i> @Messages("theme." + theme.value)</label>
+                                }
+                                </div>
+                            </fieldset>
+                            }
+                            @defining(editUserForm("style")) { field =>
+                            @defining(field.value.flatMap(controllers.Style.find)) { chosen =>
+                            <fieldset>
+                                <legend class="form-label small mb-1">@Messages("style")</legend>
+                                <div class="btn-group-vertical">
+                                @for(choice <- controllers.Style.Choices) {
+                                    <input type="radio" class="btn-check" name="@field.name" id="style-@controllers.Style.choiceValue(choice)" value="@controllers.Style.choiceValue(choice)" autocomplete="off"@if(choice == chosen){ checked}>
+                                    <label class="btn btn-outline-secondary text-start" for="style-@controllers.Style.choiceValue(choice)">@controllers.Style.label(choice, controllers.PageStyle.contestSet(req))</label>
+                                }
+                                </div>
+                            </fieldset>
+                            }
+                            }
+                        </fieldset>
+                    }
+
+                    @* one's own password: a new one, and the current one for it or for a new email (N2); without a
+                       password to use (`confirm`), "Confirm with ..." instead, and the new one once confirmed.
+                       Another account's: "Set password" where a link to share would be allowed
+                       (maySetPassword, UserController.setPasswordRefusal); blank changes nothing. Said instead, and
+                       root's reset left out, where the account may use none (passwordOff) *@
+                    @if(ownProfile) {
+                        @for(c <- confirm) {
+                            <div class="mb-3" id="confirm-identity">
+                            @if(passwordOff && editUserForm("password").errors.isEmpty) {
+                                <p class="form-text" id="passwords-off">@Messages("password.own.switched.off")</p>
+                            }
+                            @if(passwordOff && !mailOn) {
+                                @* nothing here needs a confirmation: no password to set, no address to change *@
+                            } else if(c.confirmed) {
+                                @if(flash.get(controllers.OAuthController.FlashSuccess).contains(controllers.ProviderProof.Confirmed)) {
+                                    <div class="alert alert-success" role="status">@Messages(if (passwordOff) "profile.confirmed.email" else if (mailOn) controllers.ProviderProof.Confirmed else "profile.confirmed.mail.off")</div>
+                                }
+                            } else {
+                                @defining(editUserForm("currentPassword").errors.headOption) { needed =>
+                                @for(error <- needed) {<div class="alert alert-danger" role="alert" id="currentPassword_error">@Messages(error.message, error.args: _*)</div>}
+                                @if(c.providers.nonEmpty) {
+                                    <p class="mb-2" id="confirm-explain">@Messages(if (passwordOff) "profile.confirm.explain.email" else if (mailOn) "profile.confirm.explain" else "profile.confirm.explain.mail.off")</p>
+                                    @for(provider <- c.providers) {
+                                        <a id="confirm-@provider" class="btn btn-outline-secondary btn-sm" href="@routes.OAuthController.confirm(provider, Some(c.nonce))" aria-describedby="confirm-explain">@Messages(s"oauth.confirm.$provider")</a>
+                                    }
+                                } else if(c.linkFirst.nonEmpty) {
+                                    <p class="form-text">@Messages(c.linkFirst.get)</p>
+                                } else if(needed.isEmpty) {
+                                    <p class="form-text">@Messages("profile.confirm.needed")</p>
+                                }
+                                }
+                            }
+                            </div>
+                        }
+                        @if(confirm.isEmpty) {
+                        <div class="mb-3">
+                            <label for="currentPassword" class="form-label">@Messages("current.password")</label>
+                            @defining(editUserForm("currentPassword").errors) { currentErrors =>
+                            <input type="password" class="form-control @if(currentErrors.nonEmpty){is-invalid}" id="currentPassword" name="currentPassword" autocomplete="current-password" value="" aria-describedby="currentPassword_help@if(currentErrors.nonEmpty){ currentPassword_error}" @if(currentErrors.nonEmpty){aria-invalid="true"}>
+                            <div class="form-text" id="currentPassword_help">@Messages(if (mailOn) "current.password.explain" else "current.password.explain.mail.off")</div>
+                            @for(error <- currentErrors.headOption) {<div class="invalid-feedback" id="currentPassword_error">@Messages(error.message, error.args: _*)</div>}
+                            }
+                        </div>
+                        }
+                        @if(confirm.forall(_.confirmed) && !passwordOff) {
+                        <div class="mb-3">
+                            <label for="password" class="form-label">@Messages("new.password")</label>
+                            @defining(editUserForm("password").errors) { passwordErrors =>
+                            <input type="password" class="form-control @if(passwordErrors.nonEmpty){is-invalid}" id="password" name="password" autocomplete="new-password" value="" @if(passwordErrors.nonEmpty){aria-invalid="true" aria-describedby="password_error"}>
+                            @for(error <- passwordErrors.headOption) {<div class="invalid-feedback" id="password_error">@Messages(error.message, error.args: _*)</div>}
+                            }
+                        </div>
+                        } else {
+                            @* a password sent by hand, or by a form from before *@
+                            @for(error <- editUserForm("password").errors.headOption) {<div class="alert alert-danger" role="alert" id="password_error">@Messages(error.message, error.args: _*)</div>}
+                        }
+                    } else {
+                        @if(maySetPassword && !editUserForm("id").value.contains("0")) {
+                        <div class="mb-3" id="set-password">
+                            <label for="password" class="form-label">@Messages("password.set.by.admin")</label>@snippets.helpLink("set-password")
+                            @defining(editUserForm("password").errors) { passwordErrors =>
+                            <input type="password" class="form-control @if(passwordErrors.nonEmpty){is-invalid}" id="password" name="password" autocomplete="new-password" value="" aria-describedby="password_help@if(passwordErrors.nonEmpty){ password_error}" @if(passwordErrors.nonEmpty){aria-invalid="true"}>
+                            <div class="form-text" id="password_help">@Messages(if (mailOn) "password.set.by.admin.help" else "password.set.by.admin.help.mail.off")</div>
+                            @for(error <- passwordErrors.headOption) {<div class="invalid-feedback" id="password_error">@Messages(error.message, error.args: _*)</div>}
+                            }
+                        </div>
+                        }
+                        @if(passwordOff) {
+                            <p class="form-text" id="passwords-off">@Messages(editedAccount.fold("password.switched.off")(controllers.UserController.switchedOffKey(_, mailOn)))</p>
+                        }
+                        @if(user.hasRole(User.ROOT_ROLE) && !editUserForm("id").value.contains("0")) {
+                            @flash.get("password-reset").map { msg =>
+                                <div class="alert alert-success" role="status">@msg</div>
+                            }
+
+                            @flash.get("sessions-ended").map { msg =>
+                                <div class="alert alert-success" role="status">@msg</div>
+                            }
+
+                            @* the reset and end-sessions forms are after this one (forms do not nest): the form
+                               attribute submits them *@
+                            <p>@if(!passwordOff && mailOn) {<button type="submit" form="reset-password" class="btn btn-outline-secondary">@Messages("reset.password")</button>}
+                               <button type="submit" form="end-sessions" class="btn btn-outline-danger">@Messages("sessions.end")</button></p>
+                        }
+                    }
+
+                    @* optional, with this save's entries in the account change log *@
+                    @if(othersAccount) {
+                        @bs.text(editUserForm("comment"), Symbol("_label") -> Messages("account.change.comment.field"), Symbol("_helpTopic") -> "change-comment",
+                            Symbol("maxlength") -> db.scalikejdbc.AccountChangeJdbc.CommentMaxLength,
+                            Symbol("_help") -> Messages("account.change.comment.help"))
+                    }
+
+                </fieldset>
+
+                <div class="form-actions">
+                    @snippets.submit("save")
+                    @* own profile opened from a page: Cancel goes back there, as a save does (returnTo is
+                       UserController.profileReturnTo's output: a checked local path) *@
+                    @if(returnTo.nonEmpty) {
+                        <a href="@returnTo.get" class="btn btn-outline-secondary">@Messages("cancel")</a>
+                    } else if(user.hasAnyRole(User.ADMIN_ROLES)) {
+                        <a href="@routes.UserController.users(contestId)" class="btn btn-outline-secondary">@Messages("cancel")</a>
+                    } else {
+                        <a href="@routes.LoginController.index" class="btn btn-outline-secondary">@Messages("cancel")</a>
+                    }
+                </div>
+            }
+
+            @if(user.hasRole(User.ROOT_ROLE) && !ownProfile) {
+            <div class="d-none">
+            @if(mailOn) {
+            @form(routes.UserController.resetPassword(editUserForm("id").value.map(_.toLong).get),
+                Symbol("class") -> "form-vertical", Symbol("id") -> "reset-password") {
+                @csrfField()
+                <input type="submit" class="btn btn-outline-secondary" value="@Messages("resetpassword")">
+                }
+            }
+            @* root's "end sessions" of this account (S3): its session version goes up *@
+            @form(routes.UserController.endSessions(editUserForm("id").value.map(_.toLong).get),
+                Symbol("class") -> "form-vertical", Symbol("id") -> "end-sessions") {
+                @csrfField()
+                <input type="submit" class="btn btn-outline-danger" value="@Messages("sessions.end")">
+                }
+            </div>
+            }
+
+            @* another account: its set-password links with their status, and "Create a link to share"
+               (a password link as root's mailed reset, shown once) where this user may create one *@
+            @if(!ownProfile && (mayShareLink || passwordLinks.nonEmpty || signsInWithWikimedia.nonEmpty)) {
+            <section class="mt-4" id="password-links" aria-labelledby="password-links-title">
+                <h2 class="h5" id="password-links-title">@Messages("links.title")@snippets.helpLink("share-link")</h2>
+                @for(name <- signsInWithWikimedia) {
+                    <p class="form-text signs-in-wikimedia">@Messages("share.link.wikimedia.note", name)</p>
+                }
+                @if(mayShareLink) {
+                    <p class="text-body-secondary small">@Messages(if (mailOn) "share.link.reset.explain" else "share.link.reset.explain.mail.off")</p>
+                    @form(routes.UserController.sharePasswordLink(editUserForm("id").value.map(_.toLong).get, contestId),
+                        Symbol("class") -> "d-inline", Symbol("id") -> "share-password-link") {
+                        @csrfField()
+                        <button type="submit" class="btn btn-outline-secondary share-link">
+                            <i class="bi bi-link-45deg" aria-hidden="true"></i> @Messages("share.link.create")
+                        </button>
+                    }
+                }
+                @if(passwordLinks.nonEmpty) {
+                    <div class="table-responsive mt-2">
+                        <table class="table table-sm align-middle password-links">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@Messages("link.purpose")</th>
+                                    <th scope="col">@Messages("link.created")</th>
+                                    <th scope="col">@Messages("link.sent")</th>
+                                    <th scope="col">@Messages("link.status")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            @for(link <- passwordLinks) {
+                                <tr class="link-@link.status.key">
+                                    <td>@Messages("link.purpose." + link.purpose)</td>
+                                    <td>@views.LinkTimes.utc(link.createdAt)</td>
+                                    <td>@Messages(link.sentKey)</td>
+                                    <td>@linkStatus(link)</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+            }
+
+            @* the own profile: sign out on every device (S3), this one included *@
+            @if(ownProfile) {
+            <section class="mt-4" id="sessions" aria-labelledby="sessions-title">
+                <h2 class="h5" id="sessions-title">@Messages("sessions.title")</h2>
+                <p class="text-body-secondary small">@Messages("sessions.help")@if(tokensCard.nonEmpty) { @Messages("sessions.help.tokens")}</p>
+                @form(routes.LoginController.logoutEverywhere(), Symbol("class") -> "d-inline") {
+                    @csrfField()
+                    <button type="submit" class="btn btn-outline-danger">@Messages("sessions.signout.everywhere")</button>
+                }
+            </section>
+            }
+
+            @* root, on another account: a link to its API tokens, to revoke them
+               (ApiTokenAdminController), at the end of the form's column *@
+            @if(tokensCard.isEmpty && user.hasRole(User.ROOT_ROLE)) {
+                @for(id <- editUserForm("id").value.flatMap(_.toLongOption).filter(id => id != 0 && !user.id.contains(id))) {
+                    <p class="mt-3"><a href="@routes.ApiTokenAdminController.tokens(id)">@Messages("api.tokens")</a></p>
+                }
+            }
+        </div>
+        @* the own profile only: the user's personal API tokens, and their linked Google and
+           Wikimedia accounts (if this host offers a provider, or one is linked) *@
+        @if(tokensCard.nonEmpty || linkedAccountsCard.exists(_.nonEmpty)) {
+            <div class="col-md-8 col-xl-7 mt-4 mt-md-0">
+                @for(card <- tokensCard) {
+                    @apiTokens(card)
+                }
+                @for(card <- linkedAccountsCard if card.nonEmpty) {
+                    @linkedAccounts(card)
+                }
+            </div>
+        }
+    </div>
+    @* another account: what admins and root changed in it (V96): root sees every entry, an admin
+       those made in this contest. Under the form's column, at the page's width (the maintainer,
+       2026-12-05: in the column its seven columns scrolled sideways): long values wrap, and on a
+       narrow screen the table scrolls in its own box, which the keyboard can scroll (main.css) *@
+    @if(!ownProfile && changes.nonEmpty) {
+    <div class="row">
+        <section class="col-12 mt-4" id="account-changes" aria-labelledby="account-changes-title">
+            <h2 class="h5" id="account-changes-title">@Messages("account.changes.title")@snippets.helpLink("account-changes")</h2>
+            @accountChangeTable(changes, showAccount = false, scrollLabelledBy = Some("account-changes-title"))
+        </section>
+    </div>
+    }
+}

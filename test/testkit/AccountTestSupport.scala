@@ -1,18 +1,23 @@
 package testkit
 
 import ch.qos.logback.classic.spi.ThrowableProxyUtil
+import controllers.RouteAccountLinks
 import controllers.{LoginController, UserController}
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import modules.{BlockingExecutionContext, SignInExecutionContext}
 import play.api.Application
 import play.api.Configuration
 import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
-import play.api.mvc.ControllerComponents
-import services.{SMTPOrWikiMail, UserService}
+import play.api.mvc.{ControllerComponents, Result, Session, SessionCookieBaker}
+import play.api.test.Helpers
+import play.api.test.Helpers.defaultAwaitTimeout
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 
 import java.time.ZonedDateTime
 import scala.collection.mutable.ArrayBuffer
+import scala.concurrent.Future
 
 /** A mailer that keeps what it is given (or fails, with `failing`): specs read the links in
   * the mails it got. Never sends anything.
@@ -33,6 +38,13 @@ class RecordingMail extends SMTPOrWikiMail(null) {
     RecordingMail.Link.findAllMatchIn(sent.last._4).toSeq.last.group(2)
 }
 
+/** The mailer of an installation without mail ([[services.SendMail.Off]]), which keeps what it is given all the same: a
+  * mail somebody asked it for, where its error might be caught and logged, is in `sent`, which specs expect empty.
+  */
+class RecordingMailOff extends RecordingMail {
+  override def switchedOff: Boolean = true
+}
+
 object RecordingMail {
   val Link = """https?://[^\s/]+/(invitation|email/confirm)/([A-Za-z0-9_-]{43})""".r
 }
@@ -48,6 +60,13 @@ trait OfflineWikiAccounts extends UserController {
 /** Controllers and helpers for the account specs: the app's messages, a recording mailer. */
 trait AccountTestSupport {
 
+  /** The session the response of a whole application sets: S3's persistent cookie (the session filter's), or Play's. */
+  def sessionSet(result: Future[Result])(implicit app: Application): Session = {
+    val baker = app.injector.instanceOf[SessionCookieBaker]
+    Helpers.cookies(result).get(baker.COOKIE_NAME).map(c => baker.decodeFromCookie(Some(c)))
+      .getOrElse(Helpers.session(result))
+  }
+
   def messagesOf(implicit app: Application): MessagesImpl =
     MessagesImpl(Lang("en"), app.injector.instanceOf[MessagesApi])
 
@@ -55,8 +74,9 @@ trait AccountTestSupport {
   def userService(mail: RecordingMail)(implicit app: Application): UserService =
     userServiceWith(mail, app.configuration)
 
-  def userServiceWith(mail: RecordingMail, configuration: Configuration): UserService =
-    new UserService(mail, configuration, tx = PoolTxRunner) {
+  def userServiceWith(mail: RecordingMail, configuration: Configuration,
+      passwords: PasswordUse = PasswordUse.On): UserService =
+    new UserService(mail, configuration, passwords = passwords, tx = PoolTxRunner, links = new RouteAccountLinks) {
       override protected def mailInBackground(send: => Unit): Unit = send
     }
 
@@ -65,11 +85,14 @@ trait AccountTestSupport {
     */
   def userController(mail: RecordingMail)(implicit app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner) with OfflineWikiAccounts
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+      hasher = PasswordHasher.default)
+      with OfflineWikiAccounts
 
   def loginController(mail: RecordingMail)(implicit app: Application) =
     new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+      hasher = PasswordHasher.default)
 
   /** A valid hash of `password`, made once per JVM ([[TestPasswords]]): not for a spec of hashing itself. */
   def hash(password: String): String = TestPasswords.hash(password)
@@ -93,6 +116,17 @@ trait AccountTestSupport {
       contestId,
       wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(ZonedDateTime.now) else None,
       wikiAccountVerifiedAt = if (wikiVerified) Some(ZonedDateTime.now) else None))
+
+  /** Every thread's lines a `security.account` logger wrote while `f` ran, read by the values of the example's own
+    * they name ([[LogCapture.byValues]]): for a check that no line names its emails, names or tokens.
+    */
+  def accountLines[T](f: => T): (T, LogCapture.NamingLines) = LogCapture.byValues.lines("security.account")(f)
+
+  /** [[accountLog]] by `whose` (the example's ids) and [[accountLines]] of one run of `f`. */
+  def accountLogNaming[T](whose: LogCapture.Capture)(f: => T): (T, Seq[String], LogCapture.NamingLines) = {
+    val ((result, named), lines) = accountLog(whose)(accountLines(f))
+    (result, lines, named)
+  }
 
   /** The lines a `security.account` logger wrote while `f` ran, kept by `whose` ([[LogCapture]]: the example's ids,
     * or every thread's in a serial spec).

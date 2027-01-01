@@ -1121,7 +1121,7 @@ class ReleaseScriptTest(unittest.TestCase):
 
     def test_the_tag_is_looked_for_where_the_help_links_open_the_guide(self):
         # The app builds its help links from views.Guide: the repository, then /blob/<version>/docs/user/<page>.
-        guide = (SCRIPT.parents[2] / 'app' / 'views' / 'Guide.scala').read_text(encoding='utf-8')
+        guide = (SCRIPT.parents[2] / 'web' / 'app' / 'views' / 'Guide.scala').read_text(encoding='utf-8')
         repository = guide.split('val Repository = "', 1)[1].split('"', 1)[0]
         self.assertIn('s"$Repository/blob/$version/docs/user/$page"', guide)
         address = '%s/blob/{version}/docs/user/admin-guide.md' % repository

@@ -27,7 +27,12 @@ class ThemeViewSpec extends AppSpec {
   private def requestWith(cookie: Option[String]): RequestHeader =
     FakeRequest("GET", "/").withCookies(cookie.map(Cookie(Theme.CookieName, _)).toSeq: _*).withCSRFToken
 
-  /** Each shell's page, rendered with the theme cookie `cookie`. */
+  /** The CSRF tokens a page carries (its forms' fields and its scripts' `data-csrf-token`). */
+  private val Tokens = """(?:name="csrfToken" value="|data-csrf-token=")([^"]+)"""".r
+
+  /** Each shell's page, rendered with the theme cookie `cookie`; its CSRF tokens, new for each request, written as
+    * `TOKEN`, so that two cookies' pages compare.
+    */
   private def shells(cookie: Option[String]): Seq[(String, String)] = {
     implicit val request: RequestHeader = requestWith(cookie)
     val cookies = cookie.map(Cookie(Theme.CookieName, _)).toSeq
@@ -40,7 +45,9 @@ class ThemeViewSpec extends AppSpec {
       "contestFile" -> LargeViewRenders.contestFile(LargeViewRenders.middle, cookies),
       "errorPage" -> contentAsString(views.html.errorPage(None, "error.title", "error.not.found")),
       "errorPage signed in" -> contentAsString(views.html.errorPage(Some(juror), "error.title", "error.not.found"))
-    )
+    ).map { case (name, page) =>
+      name -> Tokens.findAllMatchIn(page).map(_.group(1)).toSet.foldLeft(page)(_.replace(_, "TOKEN"))
+    }
   }
 
   /** The <html> start tag. */
@@ -82,17 +89,21 @@ class ThemeViewSpec extends AppSpec {
       }
     }
 
-    "render dark for any other value, never echoing the cookie" in {
+    "render dark for any other value, never echoing the cookie: the page is the dark cookie's" in {
       val garbage = Seq("\"><script>alert(1)</script>", "dark\" onload=\"x", "DARK", "auto ", "<b>light</b>", "")
+      val dark = shells(Some("dark"))
       forall(garbage) { value =>
-        forall(shells(Some(value))) { case (name, page) =>
-          val tag = s"$name: ${htmlTag(page)}"
-          tag must contain("""data-theme-pref="dark"""")
-          tag must contain("""data-bs-theme="dark"""")
-          if (value.nonEmpty && value != "DARK" && value != "auto ") page must not(contain(value))
-          page must not(contain("alert(1)"))
-          page must not(contain("onload=\"x"))
-        }
+        val pages = shells(Some(value))
+        (pages.map(_._1) must_== dark.map(_._1)) and
+          forall(pages.zip(dark)) { case ((name, page), (_, darkPage)) =>
+            val tag = s"$name: ${htmlTag(page)}"
+            tag must contain("""data-theme-pref="dark"""")
+            tag must contain("""data-bs-theme="dark"""")
+            // the cookie's value changes nothing on the page, so none of it reaches the page
+            (s"$name with $value" -> (page == darkPage)) must_== (s"$name with $value" -> true)
+            page must not(contain("alert(1)"))
+            page must not(contain("onload=\"x"))
+          }
       }
     }
   }

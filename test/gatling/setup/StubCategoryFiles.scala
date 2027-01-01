@@ -1,8 +1,8 @@
 package gatling.setup
 
 import db.ImageRepo
-import org.intracer.wmua.cmd.DistributeImages
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
 
 import javax.inject.Inject
 

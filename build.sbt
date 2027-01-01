@@ -75,13 +75,13 @@ jsTest := {
 }
 
 // Wire jsTest into the normal `sbt test` run.
-Test / test := (Test / test).dependsOn(jsTest).value
+Test / test := (Test / test).dependsOn(jsTest, warts / Test / test).value
 
-// Scala coverage (sbt-scoverage), measured only by `sbt coverage test coverageReport` in the CI
+// Scala coverage (sbt-scoverage), measured only by `sbt coverage test coverageAggregate` in the CI
 // job "coverage" (plan: docs/plans/2026-11-03-ci-and-scalawiki-packages.md, "Test coverage").
 // Not measured: generated code, i.e. the Twirl templates and the routes and reverse routes.
 // The templates go by file only (below): views.html.bs also holds hand-written FieldView and
-// Layout (app/views/bs/), which are measured.
+// Layout (web/app/views/bs/), which are measured.
 coverageExcludedPackages := Seq(
   "router\\..*",
   "controllers\\.javascript\\..*",
@@ -97,13 +97,13 @@ coverageFailOnMinimum := false
 // The round pages' flow model (docs/plans/2026-12-04-round-pages-d.md §4): the round's phases, the
 // viewers, the pages and their controls as values, and the rules that check them. No library
 // dependency, and only what Scala 2.13 and 3 share, so that it moves to Scala 3 by a recompile.
-// Its tests and its tool (flow.FlowTool) read app/views, conf/messages.en and docs/plans/flow-model
+// Its tests and its tool (flow.FlowTool) read web/app/views, conf/messages.en and docs/plans/flow-model
 // by paths from the repository's root: both are forked there.
 // The shared sbt 1 remote cache (workflow practices §4.8; docs/plans/2026-11-30-test-framework-evaluation.md §14):
 // off unless -Dwlxjury.remote-cache=<folder> or WLXJURY_REMOTE_CACHE=<folder> names a folder outside the
-// repository, which the worktrees share. `pushRemoteCache` stores the Compile and Test classes of both
-// projects there with their Zinc analysis, `pullRemoteCache` fetches them before a compile. An entry is
-// found by a key of everything its classes are compiled from (remoteCacheKey below); Zinc then checks each
+// repository, which the worktrees share. `pushRemoteCache` stores the Compile and Test classes of the
+// application and its modules there with their Zinc analysis, `pullRemoteCache` fetches them before a compile.
+// An entry is found by a key of everything its classes are compiled from (remoteCacheKey below); Zinc then checks each
 // source and library against the analysis as in any incremental compile, so an entry that doesn't match
 // recompiles what differs.
 lazy val remoteCacheDir: Option[File] =
@@ -219,15 +219,23 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
         (config / unmanagedResources).value) ++ jars
     Hash.toHex(Hash(parts.mkString("\n")))
   }
-remoteCacheKey(Compile, Def.task(Seq((flow / Compile / remoteCacheId).value)))
-remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
+remoteCacheKey(Compile,
+  Def.task(Seq((flow / Compile / remoteCacheId).value, (core / Compile / remoteCacheId).value,
+    (services / Compile / remoteCacheId).value, (webAuth / Compile / remoteCacheId).value,
+    (api / Compile / remoteCacheId).value, (graphql / Compile / remoteCacheId).value,
+    (web / Compile / remoteCacheId).value, (accountsPassword / Compile / remoteCacheId).value,
+    (accountsEmail / Compile / remoteCacheId).value)))
+remoteCacheKey(Test,
+  Def.task(Seq((Compile / remoteCacheId).value, (flow / Test / remoteCacheId).value,
+    (core / Test / remoteCacheId).value, (services / Test / remoteCacheId).value,
+    (accountsPassword / Test / remoteCacheId).value, (accountsEmail / Test / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
 remoteCacheOffSettings
 
 // The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
-// warts/ and run by the compiler on both projects' main code, tests and Gatling simulations. Each hit is a compile
-// error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
+// warts/ and run by the compiler on the main code of the application and its modules, the tests and the Gatling
+// simulations. Each hit is a compile error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
 // WartRemover out of the projects altogether (the compile and its options, the remote cache key, as without it).
 lazy val fullNames: Option[String] =
   sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).getOrElse("error") match {
@@ -251,8 +259,62 @@ def fullNamesWart(p: Project): Project = fullNames match {
     )
 }
 
-// The wart itself (above) and its spec, which compiles snippets with WartRemover's compiler and the wart. Not on any
-// classpath of the app: the compiler loads it as a plugin's class.
+// The requests warts (testing practices §2.4a), on the app's tests only, errors. warts.NoHelpersRequest: a test sends
+// a request through the spec's own route or call, a helper object through the spec's (testkit.AppRequests), never
+// through Play's Helpers, whose requests a ScopedAppDbSpec's check of held connections does not see.
+// warts.NoDirectActionCall: a class on ScopedAppDbSpec applies an action to a request only through that check (its
+// call or runChecked), never directly. They run with the full-names wart (from the same warts/ project):
+// -Dwlxjury.full-names=off leaves them out too.
+def helpersRequestWart(p: Project): Project = fullNames match {
+  case None    => p
+  case Some(_) =>
+    p.settings(
+      Test / compile / wartremoverErrors ++=
+        Seq(Wart.custom("warts.NoHelpersRequest"),
+          Wart.custom("warts.NoDirectActionCall"))
+    )
+}
+
+// The specs of core, services and the account modules (docs/plans/2026-12-31-module-tests-plan.md), in <module>/test/, with the parts of the
+// harness they use: compiled against the module alone, and run by the root with its own (Test / definedTests below).
+// These settings are for a run of one module's specs, e.g. core/testOnly: in one fork, from the repository's root,
+// with the root's options and frameworks and the files that the root's classpath has from conf/ and test/resources/.
+lazy val moduleTests: Seq[Setting[_]] = Seq(
+  Test / scalaSource := baseDirectory.value / "test",
+  Test / unmanagedSourceDirectories := Seq((Test / scalaSource).value),
+  libraryDependencies ++= testLibraries ++ testRuntimeLibraries,
+  dependencyOverrides ++= testcontainersOverrides,
+  Test / scalacOptions ++= testUnusedPrivates,
+  Test / fork := true,
+  Test / baseDirectory := (LocalRootProject / baseDirectory).value,
+  Test / javaOptions := (LocalRootProject / Test / javaOptions).value,
+  Test / testFrameworks := (LocalRootProject / Test / testFrameworks).value,
+  // the examples' threads of one spec at a time, as the fork's pool is sized for (SharedTestDb.sharedPoolSize)
+  Test / testOptions := (LocalRootProject / Test / testOptions).value.map {
+    case Tests.Argument(Some(specs2), args)
+        if specs2 == new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework) =>
+      Tests.Argument(specs2, withSpecs2Threads(args, 1): _*)
+    case other => other
+  },
+  Test / trimSbtHeap := {
+    (Test / compile).value
+    streams.value.log.info(wlxjury.build.SbtHeap.trim().describe)
+  },
+  Test / parallelExecution := false,
+  Test / testForkedParallel := false,
+  Test / fullClasspath ++= Seq("conf", "test/resources").map(d =>
+    Attributed.blank((LocalRootProject / baseDirectory).value / d)),
+  Test / testGrouping := {
+    (Test / trimSbtHeap).value
+    val test = (Test / forkOptions).value
+    val options = test.withRunJVMOptions(wlxjury.build.TestForks.forkJvmOptions(test.runJVMOptions))
+      .withEnvVars(test.envVars + ("MALLOC_ARENA_MAX" -> "2"))
+    Seq(new Tests.Group("<default>", (Test / definedTests).value, Tests.SubProcess(options)))
+  }
+)
+
+// The warts themselves (above) and their specs, which compile snippets with WartRemover's compiler and the wart. Not on
+// any classpath of the app: the compiler loads them as a plugin's classes.
 lazy val warts =
   (project in file("warts"))
     .disablePlugins(WartRemover)
@@ -269,10 +331,12 @@ lazy val warts =
       ),
       // the spec's compiler reads its classpath from java.class.path, which a forked JVM sets to the test classpath
       Test / fork := true,
-      // the shared compile cache is the two projects' (workflow practices §4.8): the wart compiles in seconds, and
-      // sbt's own push would overwrite an entry in place
+      // the shared compile cache is the application's and its modules' (workflow practices §4.8): the wart
+      // compiles in seconds, and sbt's own push would overwrite an entry in place
       pullRemoteCache := {},
-      pushRemoteCache := {}
+      pushRemoteCache := {},
+      // not the application's code: coverageAggregate counts every aggregated project it instruments
+      coverageEnabled := false
     )
 
 lazy val flow =
@@ -300,11 +364,241 @@ lazy val flow =
     )
     .configure(fullNamesWart)
 
+// The database layer and the domain (docs/plans/2026-12-31-core-module-plan.md): the domain's classes, the DAOs, the
+// migrations' runner and the values stored in a row, without requests, views or Play's server. Its sources keep the
+// app's packages and its folder layout, below core/app/. Its specs are in core/test/, or in services/test/ or test/ when
+// they need more than core. The migrations' SQL is in the root's conf/db/migration/. The libraries, and what is
+// excluded from them, are the root's too (below).
+lazy val core =
+  (project in file("core"))
+    .settings(
+      name := "wlxjury-core",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // what Play's plugin gives the root, so that a file moved here loses no warning
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries,
+      // the root has it through play-mailer, which decides its version
+      libraryDependencies += "com.sun.mail" % "jakarta.mail" % JakartaMailVersion,
+      sharedResolution,
+      moduleTests,
+      // the rules of the test forks, which testkit.SpecGate and the root's specs use too
+      Test / unmanagedSources += (LocalRootProject / baseDirectory).value / "project" / "TestForks.scala",
+      remoteCacheKey(Compile, Def.task(Seq.empty[String])),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart, helpersRequestWart)
+
+// The business rules, the jobs, the imports and the bots, and the values of the lists that they and the pages share
+// (docs/plans/2026-12-31-services-module-plan.md), on core and without requests, pages, routes or Guice's wiring. As
+// core, it keeps the app's packages and folder layout, below services/app/, and its specs are in services/test/, or in
+// test/ when they need the pages, the wiring or the sources.
+lazy val services =
+  (project in file("services"))
+    .dependsOn(core % "compile->compile;test->test")
+    .settings(
+      name := "wlxjury-services",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries,
+      // the fixture accounts' password hashes (testkit.TestPasswords), for the specs of the modules above too
+      libraryDependencies += bcryptLibrary % Test,
+      sharedResolution,
+      moduleTests,
+      remoteCacheKey(Compile, Def.task(Seq((core / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value, (core / Test / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart, helpersRequestWart)
+
+// Who is signed in and who may do what: the session, the permissions and the denials, the execution contexts and the
+// request timing (docs/plans/2026-12-31-web-auth-module-plan.md), on services and without pages, routes or Play's
+// filters, so that the APIs can use it without the pages. As core, it keeps the app's packages and folder layout, below
+// web-auth/app/, and its specs are the root's.
+lazy val webAuth =
+  (project in file("web-auth"))
+    .dependsOn(services)
+    .settings(
+      name := "wlxjury-web-auth",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries,
+      sharedResolution,
+      remoteCacheKey(Compile, Def.task(Seq((services / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
+// The REST API's endpoints, its caller's session or token and the JSON (docs/plans/2026-12-31-api-modules-plan.md), on
+// web-auth and without pages: api.ApiRouter, which serves it under /api, is the root's. As core, it keeps the app's
+// packages and folder layout, below api/app/, and its specs are the root's.
+lazy val api =
+  (project in file("api"))
+    .dependsOn(webAuth)
+    .settings(
+      name := "wlxjury-api",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries,
+      sharedResolution,
+      remoteCacheKey(Compile, Def.task(Seq((webAuth / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
+// GraphQL (POST /api/graphql): the schema, its queries and limits, and the controller, on api, whose caller it takes,
+// and without pages. As core, it keeps the app's packages and folder layout, below graphql/app/, and its specs are
+// the root's.
+lazy val graphql =
+  (project in file("graphql"))
+    .dependsOn(api)
+    .settings(
+      name := "wlxjury-graphql",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries,
+      sharedResolution,
+      remoteCacheKey(Compile, Def.task(Seq((api / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
+// The pages (Twirl), their controllers and their routes (web/conf/web.routes, which conf/routes includes), with the
+// webjars they link (docs/plans/2026-12-31-web-module-plan.md), on web-auth and the flow model, and without the APIs,
+// which don't see it either. Twirl and Play's routes compiler by themselves: PlayScala would add a release and a run
+// of the module's own. As core, it keeps the app's packages and folder layout, below web/app/, and its specs are the
+// root's.
+lazy val web =
+  (project in file("web"))
+    .enablePlugins(SbtTwirl, RoutesCompiler)
+    .dependsOn(webAuth, flow)
+    .settings(
+      name := "wlxjury-web",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      Compile / unmanagedSourceDirectories := Seq((Compile / scalaSource).value),
+      Compile / resourceDirectory := baseDirectory.value / "conf",
+      Compile / TwirlKeys.compileTemplates / sourceDirectories := Seq((Compile / scalaSource).value),
+      // what the root has from PlayScala and its own settings
+      TwirlKeys.templateImports := (LocalRootProject / TwirlKeys.templateImports).value,
+      TwirlKeys.constructorAnnotations := (LocalRootProject / TwirlKeys.constructorAnnotations).value,
+      routesImport := (LocalRootProject / routesImport).value,
+      routesGenerator := (LocalRootProject / routesGenerator).value,
+      Compile / routes / sources := Seq((Compile / resourceDirectory).value / "web.routes"),
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries ++ webLibraries,
+      sharedResolution,
+      coverageExcludedPackages := (LocalRootProject / coverageExcludedPackages).value,
+      coverageExcludedFiles := (LocalRootProject / coverageExcludedFiles).value,
+      remoteCacheKey(Compile,
+        Def.task(Seq((webAuth / Compile / remoteCacheId).value, (flow / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart)
+
+// The password hasher (services.Passwords with bcrypt), on services. The root alone depends on it and binds it, unless the
+// installation's passwords are off (docs/plans/2027-01-01-accounts-modules-plan.md). As core, it keeps the app's packages
+// and folder layout, below accounts-password/app/, and its specs are in accounts-password/test/.
+lazy val accountsPassword =
+  (project in file("accounts-password"))
+    .dependsOn(services % "compile->compile;test->test")
+    .settings(
+      name := "wlxjury-accounts-password",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries :+ bcryptLibrary,
+      sharedResolution,
+      moduleTests,
+      remoteCacheKey(Compile, Def.task(Seq((services / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value, (services / Test / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart, helpersRequestWart)
+
+// The SMTP mailer (services.SendMail with play-mailer) and the sign-in with Google, which proves an email address, on
+// services. The root alone depends on it, and binds the mailer unless the installation's mail is off and makes the
+// provider when it has a client. Its layout is as accounts-password's.
+lazy val accountsEmail =
+  (project in file("accounts-email"))
+    .dependsOn(services % "compile->compile;test->test")
+    .settings(
+      name := "wlxjury-accounts-email",
+      organization := (LocalRootProject / organization).value,
+      version := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      Compile / scalaSource := baseDirectory.value / "app",
+      // as core's
+      scalacOptions ++= Seq("-deprecation", "-unchecked"),
+      libraryDependencies ++= coreLibraries ++ servicesLibraries :+ mailerLibrary,
+      sharedResolution,
+      moduleTests,
+      remoteCacheKey(Compile, Def.task(Seq((services / Compile / remoteCacheId).value))),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value, (services / Test / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
+    )
+    .configure(fullNamesWart, helpersRequestWart)
+
 lazy val root =
   (project in file("."))
-    .dependsOn(flow)
-    .aggregate(flow, warts)
-    .configure(fullNamesWart)
+    .dependsOn(flow % "compile->compile;test->test", core % "compile->compile;test->test",
+      services % "compile->compile;test->test", webAuth, api, graphql, web,
+      accountsPassword % "compile->compile;test->test", accountsEmail % "compile->compile;test->test")
+    .aggregate(flow, core, services, webAuth, api, graphql, web, accountsPassword, accountsEmail, warts)
+    .configure(fullNamesWart, helpersRequestWart)
     .enablePlugins(
       PlayScala,
       PlayNettyServer,
@@ -432,7 +726,6 @@ Universal / mappings := {
   packaged
 }
 Test / unmanagedSources += baseDirectory.value / "project" / "BuildIdentity.scala"
-Test / unmanagedSources += baseDirectory.value / "project" / "TestForks.scala"
 
 // The docker-compose image (`sbt Docker/publishLocal`, docker-compose.yml): the ZIP's files under
 // /opt/docker on a Java 17 JRE, run as a non-root user. The base is pinned by digest, and that
@@ -503,10 +796,15 @@ Universal / javaOptions += "-Dfile.encoding=UTF-8"
 val ScalikejdbcVersion = "4.3.5"
 // Flyway runs from db.Migrations (no flyway-play): docs/plans/2026-11-03-flyway.md
 val FlywayVersion = "13.12.0"
+val MariadbClientVersion = "3.5.3"
 val ScalikejdbcPlayVersion = "3.0.1-scalikejdbc-4.3"
-val ScalawikiVersion = "0.8.0-SNAPSHOT"
+val ScalawikiVersion = "0.8.0-M1"
 // play-mailer 10 is the Play 3 line (org.playframework); 9.x was Play 2.9's (com.typesafe.play)
 val PlayMailerVersion = "10.1.0"
+// The version play-mailer brings, for core, which parses pasted addresses with it: update both together
+val JakartaMailVersion = "1.6.7"
+// The version scalikejdbc-play-dbapi-adapter brings, for services, which reads Play's DBApi: update both together
+val PlayJdbcApiVersion = "3.0.3"
 // the Play sbt plugin's version (project/plugins.sbt) sets Play's; keep this in step
 val playVersion = "3.0.12"
 // Login with Google and Wikimedia accounts (services.oauth): PKCE, state, nonce, the token exchange
@@ -524,24 +822,62 @@ val TapirVersion = "1.11.15"
 val MunitVersion = "1.3.6"
 val GatlingVersion = "3.8.4"
 
-val ScalawikiPlayJson2 = Seq(
-  ExclusionRule("com.typesafe.play", "play-json_2.13"),
-  ExclusionRule("com.typesafe.play", "play-functional_2.13")
+val ScalawikiCharts = ExclusionRule("org.jfree") // jfreechart, jcommon
+
+// What core's classes are compiled against, which the root's use too.
+lazy val coreLibraries: Seq[ModuleID] = Seq(
+  "org.playframework" %% "play" % playVersion,
+  "org.scalikejdbc" %% "scalikejdbc" % ScalikejdbcVersion,
+  "org.scalikejdbc" %% "scalikejdbc-orm" % ScalikejdbcVersion,
+  "org.flywaydb" % "flyway-core" % FlywayVersion,
+  // scalawiki-wlx brings jfreechart (with jcommon) for its stat-bot reports, which wlxjury never runs (runtime
+  // jars investigation, decision 2).
+  "org.scalawiki" %% "scalawiki-core" % ScalawikiVersion,
+  "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll ScalawikiCharts
 )
-val ScalawikiCharts = Seq(
-  ExclusionRule("de.sciss"), // scala-chart
-  ExclusionRule("org.scala-lang.modules", "scala-swing_2.13"),
-  ExclusionRule("org.jfree") // jfreechart, jcommon
+
+// What services' classes are compiled against beside those, which the modules' above it and the root's use too.
+lazy val servicesLibraries: Seq[ModuleID] = Seq(
+  "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
+  "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
+  "com.nimbusds" % "oauth2-oidc-sdk" % NimbusOAuthVersion,
+  // the readiness check's DBApi; the pool behind it is the root's
+  "org.playframework" %% "play-jdbc-api" % PlayJdbcApiVersion,
+  // CSV reading and writing (controllers.Csv, services.distribution.RoundListCsv): FastCSV 4.4.1 (MIT, no
+  // dependencies; released 2026-11-08), the maintainer's choice of 2026-11-30 (#258): a single-pass reader with
+  // explicit limits, an unclosed quote refused (allowUnclosedQuote(false)), and the exports' bytes unchanged.
+  // scala-csv is no longer a direct dependency; scalawiki-wlx still brings it (2.0.0) for its own code.
+  "de.siegmar" % "fastcsv" % "4.4.1"
 )
 
-// Bintray (and with it JCenter) shut down in 2021; every dependency is on Maven Central.
-// scalawiki comes from ~/.ivy2/local (sbt's default, where scalawiki's publishLocal goes)
-// or ~/.m2: docs/plans/2026-11-03-ci-and-scalawiki-packages.md
-resolvers += Resolver.mavenLocal
+// accounts-password's alone: the password hashes (services.PasswordHasher), bcrypt $2b$, the cost from bcrypt.cost
+lazy val bcryptLibrary: ModuleID = "at.favre.lib" % "bcrypt" % "0.10.2"
 
-libraryDependencySchemes += "org.scala-lang.modules" %% "scala-parser-combinators" % "always"
+// accounts-email's alone: the SMTP mailer; its client's binding is the root's (play-mailer-guice)
+lazy val mailerLibrary: ModuleID = "org.playframework" %% "play-mailer" % PlayMailerVersion
 
-libraryDependencies ++= Seq(
+// What api's classes are compiled against beside those: Tapir. The root lists it, and Sangria, for its tests.
+lazy val apiLibraries: Seq[ModuleID] = Seq(
+  "com.softwaremill.sttp.tapir" %% "tapir-core" % TapirVersion,
+  // the REST API (api.ApiRouter) on Play's own server, through its filters; Play's Pekko
+  // HTTP server stays out (the app runs on Netty)
+  "com.softwaremill.sttp.tapir" %% "tapir-play-server" % TapirVersion excludeAll (
+    ExclusionRule("org.playframework", "play-pekko-http-server_3")
+  ),
+  "com.softwaremill.sttp.tapir" %% "tapir-json-play" % TapirVersion,
+  "com.softwaremill.sttp.tapir" %% "tapir-swagger-ui-bundle" % TapirVersion
+)
+
+// And graphql's.
+lazy val graphqlLibraries: Seq[ModuleID] = Seq(
+  // GraphQL (graphql.GraphQLController at POST /api/graphql, docs/plans/2026-11-24-graphql-sangria.md):
+  // the core only, without sangria-derivation's macros; JSON through graphql.PlayJsonMarshalling,
+  // not sangria-play-json, which brings the old com.typesafe.play play-json beside Play 3's
+  "org.sangria-graphql" %% "sangria-core" % "4.1.0"
+)
+
+// And web's.
+lazy val webLibraries: Seq[ModuleID] = Seq(
   // The webjars' files are served by controllers.WebJars from META-INF/resources/webjars, with
   // no locator: webjars-play (and its webjars-locator chain) isn't needed
   "org.webjars" % "jquery" % "3.7.1",
@@ -554,51 +890,12 @@ libraryDependencies ++= Seq(
   // field is left; a version without it degrades (a quick Tab may focus the field again), but no
   // value is lost
   "org.webjars.npm" % "tom-select" % "2.6.2" excludeAll (ExclusionRule("org.webjars.npm")),
-  "org.scalikejdbc" %% "scalikejdbc" % ScalikejdbcVersion,
-  "org.scalikejdbc" %% "scalikejdbc-config" % ScalikejdbcVersion,
-  "org.scalikejdbc" %% "scalikejdbc-orm" % ScalikejdbcVersion,
-  "org.scalikejdbc" %% "scalikejdbc-play-dbapi-adapter" % ScalikejdbcPlayVersion,
+  filters
+)
+
+// What the specs of every module are compiled against and run with.
+lazy val testLibraries: Seq[ModuleID] = Seq(
   "org.scalikejdbc" %% "scalikejdbc-test" % ScalikejdbcVersion % Test,
-  "org.flywaydb" % "flyway-core" % FlywayVersion,
-  "org.flywaydb" % "flyway-mysql" % FlywayVersion,
-  "org.mariadb.jdbc" % "mariadb-java-client" % "3.5.3",
-  // scalawiki-core still declares play-json 2.9.4 under the old `com.typesafe.play` group, which
-  // Coursier keeps beside Play's `org.playframework` 3.0.x: the same 306 classes twice, 2.9.4
-  // first on the classpath. Every member wlxjury, Play, Tapir and scalawiki call exists in 3.0.x
-  // (runtime jars investigation, decision 4). scalawiki-wlx brings scala-chart (with scala-swing,
-  // jfreechart and jcommon) for its stat-bot reports, which wlxjury never runs (decision 2).
-  // Both exclusions go once scalawiki moves to play-json 3 and splits its stat module out.
-  "org.scalawiki" %% "scalawiki-core" % ScalawikiVersion excludeAll (ScalawikiPlayJson2: _*),
-  "org.scalawiki" %% "scalawiki-wlx" % ScalawikiVersion excludeAll (ScalawikiPlayJson2 ++ ScalawikiCharts: _*),
-  "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
-  "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
-  "com.nimbusds" % "oauth2-oidc-sdk" % NimbusOAuthVersion,
-  "org.playframework" %% "play-mailer" % PlayMailerVersion,
-  "org.playframework" %% "play-mailer-guice" % PlayMailerVersion,
-  // CSV reading and writing (controllers.Csv, services.distribution.RoundListCsv): FastCSV 4.4.1 (MIT, no
-  // dependencies; released 2026-11-08), the maintainer's choice of 2026-11-30 (#258): a single-pass reader with
-  // explicit limits, an unclosed quote refused (allowUnclosedQuote(false)), and the exports' bytes unchanged.
-  // scala-csv is no longer a direct dependency; scalawiki-wlx still brings it (2.0.0) for its own code.
-  "de.siegmar" % "fastcsv" % "4.4.1",
-  // ImageIO needs a WebP reader to resize Commons images for the thumbnail cache.
-  "com.twelvemonkeys.imageio" % "imageio-webp" % "3.15.3",
-  "uk.org.lidalia" % "sysout-over-slf4j" % "1.0.2",
-  // Password hashes (services.PasswordHasher): bcrypt $2b$, cost from password.bcrypt.cost
-  "at.favre.lib" % "bcrypt" % "0.10.2",
-  "com.softwaremill.sttp.tapir" %% "tapir-core" % TapirVersion,
-  // the REST API (api.ApiRouter) on Play's own server, through its filters; Play's Pekko
-  // HTTP server stays out (the app runs on Netty)
-  "com.softwaremill.sttp.tapir" %% "tapir-play-server" % TapirVersion excludeAll (
-    ExclusionRule("org.playframework", "play-pekko-http-server_3")
-  ),
-  "com.softwaremill.sttp.tapir" %% "tapir-json-play" % TapirVersion,
-  "com.softwaremill.sttp.tapir" %% "tapir-swagger-ui-bundle" % TapirVersion,
-  // GraphQL (graphql.GraphQLController at POST /api/graphql, docs/plans/2026-11-24-graphql-sangria.md):
-  // the core only, without sangria-derivation's macros; JSON through graphql.PlayJsonMarshalling,
-  // not sangria-play-json, which brings the old com.typesafe.play play-json beside Play 3's
-  "org.sangria-graphql" %% "sangria-core" % "4.1.0",
-  guice,
-  filters,
   specs2 % Test,
   jdbc % Test,
   "com.dimafeng" %% "testcontainers-scala-mariadb" % TestcontainersScalaVersion % Test,
@@ -608,44 +905,90 @@ libraryDependencies ++= Seq(
   "org.scalameta" %% "munit" % MunitVersion % Test,
   // testkit.ClassRefs reads the compiled test classes for testkit.SerialGroupSpec (testing practices §2.7): the
   // version the test classpath already resolved (through jmh's bytecode generator), named so that it stays
-  "org.ow2.asm" % "asm" % "9.7.1" % Test,
-  "io.gatling.highcharts" % "gatling-charts-highcharts" % GatlingVersion % Test,
-  "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
+  "org.ow2.asm" % "asm" % "9.7.1" % Test
 )
 // Gatling 3.8.4 is built on Scala 2.13 and brings quicklens and scala-parser-combinators for 2.13 to the
 // test classpath beside the _3 ones: tolerated until the port moves the load tests (a Gatling without a
 // Scala 2.13 dependency, or none), so that the main code compiles meanwhile.
 conflictWarning := conflictWarning.value.copy(failOnConflict = false)
 
-// scalikejdbc-core's commons-dbcp2 (with commons-pool2) is ScalikeJDBC's default pool, which
-// nothing registers: the app uses Play's HikariCP pool (scalikejdbc.PlayDBApiAdapterModule,
-// ConnectionPoolConfigSpec) and the tests and tools a HikariCP pool too (db.scalikejdbc.
-// HikariTestPool). Only ConnectionPool.add/singleton with a URL and no factory, or
-// scalikejdbc-config's DBs.setup, would reach for it.
-excludeDependencies ++= Seq(
-  ExclusionRule("org.apache.commons", "commons-dbcp2"),
-  ExclusionRule("org.apache.commons", "commons-pool2")
-)
-// commons-logging: jcl-over-slf4j (Play's) provides its API and shadows it on the classpath.
-// commons-dbcp2 brought it at run time; in Test play-test's htmlunit, commons-beanutils and
-// commons-validator (through fluentlenium) still do.
-excludeDependencies += ExclusionRule("commons-logging", "commons-logging")
-// play-mailer 10's jakarta.mail brings com.sun.activation:jakarta.activation 1.2.1: the
-// javax.activation API (the same 31 classes) and the implementation MailcapCommandMap needs.
-// jaxb-api's javax.activation-api 1.2.0 (from scalawiki-core) would be a second copy of the API.
-excludeDependencies += ExclusionRule("javax.activation", "javax.activation-api")
-// tyrex 1.0.1 (play-jdbc's POM declares it; no class of play-jdbc-api, play-jdbc or the
-// scalikejdbc adapter refers to it, and the app uses no JNDI). Its Exolab licence has a credit
-// clause that is not GPL-3.0 compatible (NOTICE), so it is not shipped.
-excludeDependencies += ExclusionRule("tyrex", "tyrex")
+libraryDependencies ++= coreLibraries ++ servicesLibraries ++ apiLibraries ++ graphqlLibraries ++ webLibraries ++
+  testLibraries ++ Seq(
+    "org.scalikejdbc" %% "scalikejdbc-config" % ScalikejdbcVersion,
+    "org.scalikejdbc" %% "scalikejdbc-play-dbapi-adapter" % ScalikejdbcPlayVersion,
+    "org.flywaydb" % "flyway-mysql" % FlywayVersion,
+    "org.mariadb.jdbc" % "mariadb-java-client" % MariadbClientVersion,
+    "org.playframework" %% "play-mailer-guice" % PlayMailerVersion,
+    // ImageIO needs a WebP reader to resize Commons images for the thumbnail cache.
+    "com.twelvemonkeys.imageio" % "imageio-webp" % "3.15.3",
+    "uk.org.lidalia" % "sysout-over-slf4j" % "1.0.2",
+    guice,
+    filters,
+    "io.gatling.highcharts" % "gatling-charts-highcharts" % GatlingVersion % Test,
+    "io.gatling" % "gatling-test-framework" % GatlingVersion % Test
+  )
 
-dependencyOverrides ++= Seq(
-  "commons-io" % "commons-io" % "2.22.0",
-  // 3.13.0 came with webjars-play's commons-text; without it scalawiki's 3.4 (2015) would win
-  "org.apache.commons" % "commons-lang3" % "3.13.0"
-) ++ Seq("testcontainers", "jdbc", "database-commons", "mariadb", "mysql").map { module =>
-  "org.testcontainers" % module % TestcontainersJavaVersion
-}
+// How the root and its modules resolve their libraries: a module's own classpath has none that the release leaves out.
+lazy val sharedResolution: Seq[Setting[_]] = Seq(
+  // Bintray (and with it JCenter) shut down in 2021; every dependency is on Maven Central.
+  // scalawiki comes from ~/.ivy2/local (sbt's default, where scalawiki's publishLocal goes)
+  // or ~/.m2: docs/plans/2026-11-03-ci-and-scalawiki-packages.md
+  resolvers += Resolver.mavenLocal,
+  libraryDependencySchemes += "org.scala-lang.modules" %% "scala-parser-combinators" % "always",
+  // scalikejdbc-core's commons-dbcp2 (with commons-pool2) is ScalikeJDBC's default pool, which
+  // nothing registers: the app uses Play's HikariCP pool (scalikejdbc.PlayDBApiAdapterModule,
+  // ConnectionPoolConfigSpec) and the tests and tools a HikariCP pool too (db.scalikejdbc.
+  // HikariTestPool). Only ConnectionPool.add/singleton with a URL and no factory, or
+  // scalikejdbc-config's DBs.setup, would reach for it.
+  excludeDependencies ++= Seq(
+    ExclusionRule("org.apache.commons", "commons-dbcp2"),
+    ExclusionRule("org.apache.commons", "commons-pool2")
+  ),
+  // commons-logging: jcl-over-slf4j (Play's) provides its API and shadows it on the classpath.
+  // commons-dbcp2 brought it at run time; in Test play-test's htmlunit, commons-beanutils and
+  // commons-validator (through fluentlenium) still do.
+  excludeDependencies += ExclusionRule("commons-logging", "commons-logging"),
+  // play-mailer 10's jakarta.mail brings com.sun.activation:jakarta.activation 1.2.1: the
+  // javax.activation API (the same 31 classes) and the implementation MailcapCommandMap needs.
+  // jaxb-api's javax.activation-api 1.2.0 (from scalawiki-core) would be a second copy of the API.
+  excludeDependencies += ExclusionRule("javax.activation", "javax.activation-api"),
+  // tyrex 1.0.1 (play-jdbc's POM declares it; no class of play-jdbc-api, play-jdbc or the
+  // scalikejdbc adapter refers to it, and the app uses no JNDI). Its Exolab licence has a credit
+  // clause that is not GPL-3.0 compatible (NOTICE), so it is not shipped.
+  excludeDependencies += ExclusionRule("tyrex", "tyrex"),
+  dependencyOverrides ++= Seq(
+    "commons-io" % "commons-io" % "2.22.0",
+    // 3.13.0 came with webjars-play's commons-text; without it scalawiki's 3.4 (2015) would win
+    "org.apache.commons" % "commons-lang3" % "3.13.0"
+  )
+)
+sharedResolution
+
+lazy val testcontainersOverrides: Seq[ModuleID] =
+  Seq("testcontainers", "jdbc", "database-commons", "mariadb", "mysql").map { module =>
+    "org.testcontainers" % module % TestcontainersJavaVersion
+  }
+dependencyOverrides ++= testcontainersOverrides
+
+// The root's runtime libraries that the harness needs in a module's own run.
+lazy val testRuntimeLibraries: Seq[ModuleID] = Seq(
+  "org.scalikejdbc" %% "scalikejdbc-config" % ScalikejdbcVersion % Test,
+  "org.scalikejdbc" %% "scalikejdbc-play-dbapi-adapter" % ScalikejdbcPlayVersion % Test,
+  "org.flywaydb" % "flyway-mysql" % FlywayVersion % Test,
+  "org.mariadb.jdbc" % "mariadb-java-client" % MariadbClientVersion % Test,
+  "org.playframework" %% "play-guice" % playVersion % Test,
+  // the fake Wikimedia and the fake providers are Play servers
+  "org.playframework" %% "play-netty-server" % playVersion % Test
+)
+
+// One run for the specs of the application and its modules, by the root: the forks' balance, the serial group and
+// the durations cover them all; an aggregated test or testOnly would run a module's specs a second time. The modules
+// are those the root depends on, as in testFolders below, so that a new one's specs run without being named here.
+Test / definedTests ++=
+  definedTests.all(ScopeFilter(inDependencies(ThisProject, includeRoot = false), inConfigurations(Test))).value.flatten
+Test / test / aggregate := false
+Test / testOnly / aggregate := false
+Test / testQuick / aggregate := false
 
 routesGenerator := InjectedRoutesGenerator
 
@@ -653,6 +996,34 @@ routesGenerator := InjectedRoutesGenerator
 
 Test / javaOptions += "-Dconfig.file=test/resources/application.conf"
 Test / javaOptions += "-Djna.nosys=true"
+// The source folders of the application and of every project it depends on, for the specs that read the
+// sources (test/security/SourceScan.scala): a new module is scanned because the application depends on it.
+Test / javaOptions += {
+  val base = (LocalRootProject / baseDirectory).value
+  // each existing one: a src/main/java or scala-2.13 beside the first would be listed too, and refused by
+  // SourceScanSpec until the guards read it
+  val folders = (Compile / unmanagedSourceDirectories)
+    .all(ScopeFilter(inDependencies(ThisProject), inConfigurations(Compile))).value.flatten.filter(_.isDirectory)
+  val roots = folders.map(f => IO.relativize(base, f).getOrElse(sys.error(s"$f is outside $base")).replace('\\', '/'))
+  s"-Dwlxjury.source-roots=${roots.distinct.sorted.mkString(",")}"
+}
+// The same for the tests of the application and of every project it depends on: the folders with their sources
+// (SourceScan), and with their compiled classes (test/testkit/ClassRefs.scala) where the sources are in a `test`
+// folder, as the application's (flow's specs, in src/test/scala, run without the application's harness).
+lazy val testDependencies = ScopeFilter(inDependencies(ThisProject), inConfigurations(Test))
+lazy val testFolders = Def.setting {
+  Def.setting(unmanagedSourceDirectories.value.filter(_.isDirectory) -> classDirectory.value)
+    .all(testDependencies).value.filter(_._1.nonEmpty)
+}
+Test / javaOptions ++= {
+  val base = (LocalRootProject / baseDirectory).value
+  def paths(files: Seq[File]) =
+    files.map(f => IO.relativize(base, f).getOrElse(sys.error(s"$f is outside $base")).replace('\\', '/'))
+      .distinct.sorted.mkString(",")
+  val folders = testFolders.value
+  Seq(s"-Dwlxjury.test-roots=${paths(folders.flatMap(_._1))}",
+    s"-Dwlxjury.test-classes=${paths(folders.collect { case (sources, classes) if sources.exists(_.getName == "test") => classes })}")
+}
 Test / fork := true
 // A private member of a test source that nothing reads is an error, not a warning: a spec's own helpers are
 // private (testing practices §1.4a, testkit.SpecMembersSpec), so scalac finds the dead ones. Test sources only:
@@ -725,12 +1096,14 @@ Test / testFrameworks := (Test / testFrameworks).value.map {
   case TestFrameworks.MUnit  => new TestFramework(wlxjury.build.TestForks.GatedMunitFramework)
   case other                 => other
 }
+def withSpecs2Threads(args: Seq[String], inFlight: Int): Seq[String] =
+  args.takeWhile(_ != "specs2ThreadsNb") ++
+    Seq("specs2ThreadsNb", wlxjury.build.TestForks.specs2Threads(inFlight).toString)
 Test / testOptions := {
   val gated = new TestFramework(wlxjury.build.TestForks.GatedSpecs2Framework)
-  val threads = Seq("specs2ThreadsNb", wlxjury.build.TestForks.specs2Threads(testSpecsInFlight).toString)
   (Test / testOptions).value.map {
     case Tests.Argument(Some(TestFrameworks.Specs2), args) =>
-      Tests.Argument(gated, (wlxjury.build.TestForks.withoutSequential(args) ++ threads): _*)
+      Tests.Argument(gated, withSpecs2Threads(wlxjury.build.TestForks.withoutSequential(args), testSpecsInFlight): _*)
     case other => other
   }
 }
@@ -767,7 +1140,8 @@ Test / trimSbtHeap := {
 lazy val serialSpecs = taskKey[Set[String]]("The specs of the serial group: those that extend testkit.SerialGroup")
 Test / serialSpecs := {
   val marker = wlxjury.build.TestForks.SerialMarker
-  val topLevel = Tests.allDefs((Test / compile).value).filter {
+  val analyses = compile.all(testDependencies).value
+  val topLevel = analyses.flatMap(Tests.allDefs(_)).filter {
     case c: xsbti.api.ClassLike => c.topLevel
     case _                      => false
   }
@@ -896,6 +1270,7 @@ addCommandAlias(
     ";Gatling/testOnly gatling.simulations.ConcurrentRoundCreationSimulation" +
     ";Gatling/testOnly gatling.simulations.VotingSimulation" +
     ";Gatling/testOnly gatling.simulations.JurorGallerySimulation" +
+    ";Gatling/testOnly gatling.simulations.GalleryChunkSimulation" +
     ";Gatling/testOnly gatling.simulations.RegionFilterSimulation" +
     ";Gatling/testOnly gatling.simulations.RoundManagementSimulation" +
     ";Gatling/testOnly gatling.simulations.AggregatedRatingsSimulation"

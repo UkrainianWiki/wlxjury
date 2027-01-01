@@ -4,10 +4,10 @@ import controllers.{GalleryView, ListOrder, RoundList, VoteFilter}
 import db.scalikejdbc.rewrite.ImageDbNew
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import db.scalikejdbc.{ImageJdbc, Round}
-import org.intracer.wmua.Image
-import org.intracer.wmua.ImageWithRating.Ranks
-import org.intracer.wmua.{BinaryOrder, ImageWithRating, Vote}
 import scalikejdbc._
+import ua.org.wikimedia.wlx.jury.Image
+import ua.org.wikimedia.wlx.jury.ImageWithRating.Ranks
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, ImageWithRating, Vote}
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime

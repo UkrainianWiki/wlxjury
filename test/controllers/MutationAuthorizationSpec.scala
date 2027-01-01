@@ -5,9 +5,6 @@ import db.scalikejdbc.Rates
 import db.scalikejdbc.{ImageJdbc, LegacyJuryOrgView, Round, RoundCriterion, RoundUser, User, UserContestJdbc, VoteJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.CriteriaRate
-import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.specs2.mock.Mockito.mock
 import play.api.Application
@@ -15,18 +12,21 @@ import play.api.mvc.ControllerComponents
 import play.api.mvc.{AnyContentAsEmpty, AnyContentAsFormUrlEncoded, Request, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
-import scalikejdbc.DB
+import scalikejdbc.{DB, DBSession}
 import services.distribution.{RoundConflictsService, RoundDistributionHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob}
 import services.{CriteriaSwitch, TestRoundServices}
 import services.{GalleryService, LocalImageCacheService, RoundService}
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, CsrfTestApp, LogCapture, RoundFormSource, TestBlocking}
+import testkit.{CsrfTestApp, LogCapture, RoundFormSource, ScopedAppDbSpec, TestBlocking}
+import ua.org.wikimedia.wlx.jury.CriteriaRate
+import ua.org.wikimedia.wlx.jury.cmd.DistributeImages
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import scala.concurrent.Future
 
-class MutationAuthorizationSpec extends AppDbSpec {
+class MutationAuthorizationSpec extends ScopedAppDbSpec {
 
   private val galleryService = new GalleryService
 
@@ -80,7 +80,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
   /** The large view's vote form as its page posts it: the field naming the page's rating (`rates`, the round's rates
     * id), which every vote names (a form without it is refused before the gate), sent with the request's body
-    * ([[Helpers.call]]: an action applied to a request header alone gets an empty body).
+    * (`call`: an action applied to a request header alone gets an empty body).
     */
   private def voteForm[A](request: Request[A], round: Round) =
     request.withBody(
@@ -92,6 +92,12 @@ class MutationAuthorizationSpec extends AppDbSpec {
     sql"""SELECT COUNT(*) FROM vote WHERE page_id = $pageId OR jury_id = ${juror.getId}
           OR round_id = ${round.getId}""".map(_.int(1)).single().getOrElse(0)
   }
+
+  /** The subject of a job an example queues: a round of the job's contest, stopped, so that no example's job names
+    * another's round (the ids the database assigns, testing practices §1.9a); in the caller's session.
+    */
+  private def jobRound(contest: ContestJury, number: Int = 1)(implicit s: DBSession): Round =
+    TestData.insertRound(Round(None, number, Some("Job's round"), contestId = contest.getId))
 
   private def expectUnauthorized(result: Future[Result]) = {
     status(result) mustEqual FORBIDDEN
@@ -112,10 +118,9 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val pageId = Unique.pageIds(1).head
         TestData.insertImages(Seq(image(pageId, "PL-1001")))
 
-        val result = galleryController(app)
-          .selectWS(foreignRound.getId, pageId, select = 1, rates = Some(foreignRound.rates.id))
-          .apply(sessionRequest(POST, s"/rate/round/${foreignRound.getId}/pageid/$pageId/select/1?rate=0", juror.email))
-          .run()
+        val result = runChecked(galleryController(app)
+          .selectWS(foreignRound.getId, pageId, select = 1, rates = Some(foreignRound.rates.id)))(
+          sessionRequest(POST, s"/rate/round/${foreignRound.getId}/pageid/$pageId/select/1?rate=0", juror.email))
 
         expectUnauthorized(result)
         votesOf(pageId, juror, foreignRound) === 0
@@ -135,10 +140,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
         def vote(round: Round) = {
           TestData.insertVote(pageId, 0, juror.getId, round.getId)
-          val result = galleryController(app)
-            .selectWS(round.getId, pageId, select = 1, rates = Some(round.rates.id))
-            .apply(sessionRequest(POST, s"/rate/round/${round.getId}/pageid/$pageId/select/1?rate=0", juror.email))
-            .run()
+          val result = runChecked(galleryController(app)
+            .selectWS(round.getId, pageId, select = 1, rates = Some(round.rates.id)))(
+            sessionRequest(POST, s"/rate/round/${round.getId}/pageid/$pageId/select/1?rate=0", juror.email)
+          )
           (status(result), VoteJdbc.findBy(pageId, juror.getId, round.getId).map(_.rate))
         }
 
@@ -189,14 +194,14 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
       def gallery(app: Application, round: Round, juror: User, rate: Int, file: Long = pageId) = {
         implicit val materializer: Materializer = app.materializer
-        galleryController(app).selectWS(round.getId, file, rate, rates = Some(round.rates.id))
-          .apply(sessionRequest(POST, s"/rate/round/${round.getId}/pageid/$file/select/$rate", juror.email)).run()
+        runChecked(galleryController(app).selectWS(round.getId, file, rate, rates = Some(round.rates.id)))(
+          sessionRequest(POST, s"/rate/round/${round.getId}/pageid/$file/select/$rate", juror.email))
       }
 
       def large(app: Application, round: Round, juror: User, rate: Int, file: Long = pageId,
           criteria: Option[Long] = None) = {
         implicit val materializer: Materializer = app.materializer
-        Helpers.call(largeViewController.rateByPageId(round.getId, file, rate, criteria = criteria),
+        call(largeViewController.rateByPageId(round.getId, file, rate, criteria = criteria),
           voteForm(sessionRequest(POST, s"/large/round/${round.getId}/pageid/$file/select/$rate", juror.email), round))
       }
 
@@ -354,7 +359,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         status(large(app, round, outsider, 1, criteria = Some(1L))) === FORBIDDEN
         // signed out: to the login page
         implicit val materializer: Materializer = app.materializer
-        val signedOut = Helpers.call(largeViewController.rateByPageId(round.getId, pageId, 1, criteria = Some(1L)),
+        val signedOut = call(largeViewController.rateByPageId(round.getId, pageId, 1, criteria = Some(1L)),
           voteForm(FakeRequest(POST, s"/large/round/${round.getId}/pageid/$pageId/select/1?criteria=1").withCSRFToken,
             round))
         status(signedOut) === SEE_OTHER
@@ -402,7 +407,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         contentAsString(inLarge) must not(contain("error.not.found"))
         status(large(app, binary, juror, -1)) === FORBIDDEN
         // its keys post the same form, by the region's path too (list.voteUrl)
-        status(Helpers.call(largeViewController.rateByPageId(rated.getId, pageId, 4, region = "all"),
+        status(call(largeViewController.rateByPageId(rated.getId, pageId, 4, region = "all"),
           voteForm(sessionRequest(POST, s"/large/round/${rated.getId}/region/all/pageid/$pageId/select/4", juror.email),
             rated))) ===
           FORBIDDEN
@@ -475,9 +480,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
             val session = Seq(Secured.UserName -> user.email) ++ contest.map(Secured.CurrentContestId -> _.toString)
             FakeRequest(POST, url).withSession(session: _*).withCSRFToken
           }
-          val inGallery = status(galleryController(app).selectWS(round.getId, pageId, rate, rates = Some(round.rates.id))
-            .apply(request(s"/rate/round/${round.getId}/pageid/$pageId/select/$rate")).run())
-          val inLarge = status(Helpers.call(largeViewController.rateByPageId(round.getId, pageId, rate),
+          val inGallery =
+            status(runChecked(galleryController(app).selectWS(round.getId, pageId, rate, rates = Some(round.rates.id)))(
+              request(s"/rate/round/${round.getId}/pageid/$pageId/select/$rate")))
+          val inLarge = status(call(largeViewController.rateByPageId(round.getId, pageId, rate),
             voteForm(request(s"/large/round/${round.getId}/pageid/$pageId/select/$rate"), round)))
           (inGallery, inLarge)
         }
@@ -683,7 +689,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           scheduler.enqueue(NewJob(
             RoundDistributionHandler.Kind, contestId = foreign.id,
             subjectType = Some("round"),
-            subjectId = Some(1L)))
+            subjectId = jobRound(foreign).id))
             .toOption.get
         }
         val controller = new JobController(
@@ -691,20 +697,20 @@ class MutationAuthorizationSpec extends AppDbSpec {
           PoolTxRunner)
 
         // another contest's job is answered as a missing one
-        status(controller.status(job.id)
-          .apply(sessionRequest(GET, s"/admin/jobs/${job.id}", admin.email)).run()) === NOT_FOUND
-        status(controller.cancel(job.id)
-          .apply(sessionRequest(POST, s"/admin/jobs/${job.id}/cancel", admin.email)).run()) === NOT_FOUND
+        status(runChecked(controller.status(job.id))(
+          sessionRequest(GET, s"/admin/jobs/${job.id}", admin.email))) === NOT_FOUND
+        status(runChecked(controller.cancel(job.id))(
+          sessionRequest(POST, s"/admin/jobs/${job.id}/cancel", admin.email))) === NOT_FOUND
         JobJdbc.findById(job.id).map(_.status) === Some(JobStatus.Running)
 
         val own = TestData.createAccount(User("Own", Unique.email("own"), None, Set("admin"), contestId = foreign.id))
-        val ok = controller.status(job.id).apply(sessionRequest(GET, s"/admin/jobs/${job.id}", own.email)).run()
+        val ok = runChecked(controller.status(job.id))(sessionRequest(GET, s"/admin/jobs/${job.id}", own.email))
         status(ok) === OK
         (contentAsJson(ok) \ "status").as[String] === "running"
 
         // a job that hasn't failed isn't retried; the admin is told why, in a message
         val retried =
-          controller.retry(job.id).apply(sessionRequest(POST, s"/admin/jobs/${job.id}/retry", own.email)).run()
+          runChecked(controller.retry(job.id))(sessionRequest(POST, s"/admin/jobs/${job.id}/retry", own.email))
         status(retried) === SEE_OTHER
         flash(retried).get("error") must beSome("Can't retry: the job is running, not failed.")
       }
@@ -721,7 +727,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           scheduler.enqueue(NewJob(
             RoundDistributionHandler.Kind, contestId = foreign.id,
             subjectType = Some("round"),
-            subjectId = Some(1L)))
+            subjectId = jobRound(foreign).id))
             .toOption.get
         }
         // below the ids the database assigns (from 1,000,000), so no job has it, whatever other examples queue
@@ -732,12 +738,13 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
         val (answers, logged) = LogCapture.ids(accounts = admin.id).lines("security.authz") {
           for (id <- Seq(job.id, missing)) yield {
-            val polled = controller.status(id).apply(sessionRequest(GET, s"/admin/jobs/$id", admin.email)).run()
+            val polled = runChecked(controller.status(id))(sessionRequest(GET, s"/admin/jobs/$id", admin.email))
             val cancelled =
-              controller.cancel(id).apply(sessionRequest(POST, s"/admin/jobs/$id/cancel", admin.email)).run()
-            // the page names no id; only its forms' CSRF tokens differ between requests
+              runChecked(controller.cancel(id))(sessionRequest(POST, s"/admin/jobs/$id/cancel", admin.email))
+            // the page names no id; only its forms' CSRF tokens and the poll's log reference differ between requests
             def body(result: Future[Result]) =
               contentAsString(result).replaceAll("name=\"csrfToken\" value=\"[^\"]*\"", "csrfToken")
+                .replaceAll("\"reference\":\"[0-9a-f]{8}\"", "reference")
             (status(polled), body(polled), status(cancelled), body(cancelled))
           }
         }
@@ -764,7 +771,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           scheduler.enqueue(NewJob(
             RoundDistributionHandler.Kind, contestId = contest.id,
             subjectType = Some("round"),
-            subjectId = Some(1L)))
+            subjectId = jobRound(contest).id))
             .toOption.get
         }
         val controller = new JobController(
@@ -803,7 +810,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         scheduler.enqueue(NewJob(
           RoundDistributionHandler.Kind, contestId = a.id,
           subjectType = Some("round"),
-          subjectId = Some(1L)))
+          subjectId = jobRound(a, number = 2).id))
           .toOption.get
       }
       val round = TestData.insertRound(Round(None, 1, Some("A's round"), contestId = a.getId, active = true))
@@ -826,19 +833,19 @@ class MutationAuthorizationSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val (b, both, _, _, job, round, jobs) = setup(app)
 
-        val status1 = jobs.status(job.id).apply(inContest(GET, s"/admin/jobs/${job.id}", both.email, b.getId)).run()
+        val status1 = runChecked(jobs.status(job.id))(inContest(GET, s"/admin/jobs/${job.id}", both.email, b.getId))
         status(status1) === OK
         (contentAsJson(status1) \ "status").as[String] === "running"
         session(status1).get(Secured.CurrentContestId) must beNone
 
         val url = s"/admin/rounds/newfiles?id=${round.getId}"
-        val count = roundController(app).newFilesCount(round.getId).apply(inContest(GET, url, both.email, b.getId)).run()
+        val count = runChecked(roundController(app).newFilesCount(round.getId))(inContest(GET, url, both.email, b.getId))
         status(count) === OK
         (contentAsJson(count) \ "count").as[Long] === 0L
         session(count).get(Secured.CurrentContestId) must beNone
 
-        val table = jurorsPage(app).jurors(round.getId, 0, None, None, None)
-          .apply(inContest(GET, s"/admin/rounds/${round.getId}/jurors", both.email, b.getId)).run()
+        val table = runChecked(jurorsPage(app).jurors(round.getId, 0, None, None, None))(
+          inContest(GET, s"/admin/rounds/${round.getId}/jurors", both.email, b.getId))
         status(table) === OK
         session(table).get(Secured.CurrentContestId) must beNone
       }
@@ -851,20 +858,20 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
         Seq(bOnly, former).foreach { admin =>
           // A's job is answered as a missing one
-          val denied = jobs.status(job.id).apply(inContest(GET, s"/admin/jobs/${job.id}", admin.email, b.getId)).run()
+          val denied = runChecked(jobs.status(job.id))(inContest(GET, s"/admin/jobs/${job.id}", admin.email, b.getId))
           status(denied) === NOT_FOUND
-          (contentAsJson(denied) \ "error").as[String] === "job not found"
+          (contentAsJson(denied) \ "error").as[String] === "not_found"
 
-          status(jobs.cancel(job.id)
-            .apply(inContest(POST, s"/admin/jobs/${job.id}/cancel", admin.email, b.getId)).run()) === NOT_FOUND
+          status(runChecked(jobs.cancel(job.id))(
+            inContest(POST, s"/admin/jobs/${job.id}/cancel", admin.email, b.getId))) === NOT_FOUND
 
-          val count = roundController(app).newFilesCount(round.getId)
-            .apply(inContest(GET, s"/admin/rounds/newfiles?id=${round.getId}", admin.email, b.getId)).run()
+          val count = runChecked(roundController(app).newFilesCount(round.getId))(
+            inContest(GET, s"/admin/rounds/newfiles?id=${round.getId}", admin.email, b.getId))
           status(count) === FORBIDDEN
           (contentAsJson(count) \ "error").as[String] === "forbidden"
 
-          status(jurorsPage(app).jurors(round.getId, 0, None, None, None)
-            .apply(inContest(GET, s"/admin/rounds/${round.getId}/jurors", admin.email, b.getId)).run()) ===
+          status(runChecked(jurorsPage(app).jurors(round.getId, 0, None, None, None))(
+            inContest(GET, s"/admin/rounds/${round.getId}/jurors", admin.email, b.getId))) ===
             FORBIDDEN
         }
         JobJdbc.findById(job.id).map(_.status) === Some(JobStatus.Running)
@@ -894,8 +901,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (a, c, user, round) = setup()
-        def table(headers: (String, String)*) = jurorsPage(app).jurors(round.getId, 0, None, None, None)
-          .apply(inC(GET, s"/admin/rounds/${round.getId}/jurors", user.email, c.getId, headers: _*)).run()
+        def table(headers: (String, String)*) = runChecked(jurorsPage(app).jurors(round.getId, 0, None, None, None))(
+          inC(GET, s"/admin/rounds/${round.getId}/jurors", user.email, c.getId, headers: _*))
 
         val xhr = table("X-Requested-With" -> "XMLHttpRequest")
         status(xhr) === OK
@@ -947,8 +954,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val contestUrl = s"/contest/${a.getId}/images/cache/status"
         val roundUrl = s"/contest/${a.getId}/round/${round.getId}/images/cache/status"
         def statuses(request: String => FakeRequest[AnyContentAsEmpty.type]) = Seq(
-          images.imageCacheStatus(a.getId).apply(request(contestUrl)).run(),
-          images.roundImageCacheStatus(a.getId, round.getId).apply(request(roundUrl)).run()
+          runChecked(images.imageCacheStatus(a.getId))(request(contestUrl)),
+          runChecked(images.roundImageCacheStatus(a.getId, round.getId))(request(roundUrl))
         )
 
         statuses(url => FakeRequest(GET, url)).foreach { signedOut =>
@@ -1069,9 +1076,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val bRound = TestData.insertRound(Round(None, 1, Some("B's round"), contestId = b.getId, active = true))
         val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = a.id))
         val images = app.injector.instanceOf[ImageController]
-        def statusOf(round: Round) = images.roundImageCacheStatus(a.getId, round.getId)
-          .apply(sessionRequest(GET, s"/contest/${a.getId}/round/${round.getId}/images/cache/status", admin.email))
-          .run()
+        def statusOf(round: Round) = runChecked(images.roundImageCacheStatus(a.getId, round.getId))(
+          sessionRequest(GET, s"/contest/${a.getId}/round/${round.getId}/images/cache/status", admin.email))
         def start(round: Round) = call(images.startRoundImageCache(a.getId, round.getId),
           sessionRequest(POST, s"/contest/${a.getId}/round/${round.getId}/images/cache/start", admin.email))
 
@@ -1343,7 +1349,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val pageId = Unique.pageIds(1).head
         TestData.insertImages(Seq(image(pageId, "PL-1002")))
 
-        val result = Helpers.call(largeViewController.rateByPageId(foreignRound.getId, pageId, select = 5),
+        val result = call(largeViewController.rateByPageId(foreignRound.getId, pageId, select = 5),
           voteForm(
             sessionRequest(POST, s"/large/round/${foreignRound.getId}/pageid/$pageId/select/5?rate=0", juror.email),
             foreignRound))
@@ -1537,15 +1543,13 @@ class MutationAuthorizationSpec extends AppDbSpec {
           .withSession(Secured.UserName -> juror.email)
           .withCSRFToken
 
-        val result = imageDiscussionController
+        val result = runChecked(imageDiscussionController
           .addComment(
             pageId = pageId,
             region = "all",
             round = Some(foreignRound.getId),
             contestId = Some(foreignContest.getId)
-          )
-          .apply(request)
-          .run()
+          ))(request)
 
         expectUnauthorized(result)
         import scalikejdbc._

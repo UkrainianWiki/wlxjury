@@ -43,7 +43,11 @@ server error show a short reference on the page or in the JSON (`{error, referen
 
 **1.3 Named loggers by concern.** `security.authz` (denials, WARN; a GraphQL request's denials after its first, one
 `authorization_denied_repeated ref=… accountId=… more=…` line with the first's reference), `security.account`
-(invitations, links, OAuth: `oauth_*`; a user import line that failed,
+(invitations, links, OAuth: `oauth_*`, a link accepted with a provider among them, `oauth_link_accepted`;
+`wiki_account_verify_failed accountId=… error=<class name>`, ERROR: that acceptance stands, only the wiki
+account stayed unverified; what an account changed meanwhile refused (secure-coding §15), INFO, `accountId=… reason=…`:
+`own_save_refused`, `oauth_unlink_refused`, `wiki_account_set_refused` (these two also for other reasons),
+`wiki_account_verify_skipped`; a user import line that failed,
 `user_import_line_failed byAccountId=… contestId=… error=<class name>`, WARN; the account actions
 of secure-coding §14, INFO, by ids only: `account_search`, `account_added_notice`,
 `wiki_confirm_page`, `add_confirmed_unverified_wiki`, `wiki_taken_panel`, `password_set_by_admin`,
@@ -53,8 +57,12 @@ placeholder), `account_retire_refused`,
 `membership_remove_refused accountId= byAccountId= contestId=
 reason=not_allowed|invitee|protected|join|last_admin|work|round_job`, `duplicates_report`,
 `accounts_kept_apart`, `account_join_queued`, `account_join_refused`, `account_joined`,
-`account_join_abandoned`, `sign_in_refused reason=account_join` (`LoginResults`); WARN:
-`account_added_notice_failed`),
+`account_join_abandoned`, `sign_in_refused reason=account_join` (`LoginResults`),
+`oauth_confirmed provider= accountId=`, `password_link_refused reason=share_link_passwords_off accountId= byAccountId=`,
+`contest_passwords contestId= by= on=true|false` (a contest's passwords switched), and once per start
+`password_use installation=on|off contestsOff= accountsWithoutSignIn=` (`modules.PasswordUseStartupReport`; WARN while the
+installation's are off and the count isn't 0); WARN: `account_added_notice_failed`, `password_use_no_provider
+contestsOff=` (contests are switched off and no provider is configured), `password_use_report_failed error=<class>`),
 `security.auth` (today one line:
 `oauth_choose_proof_failed accountId=… proof=password ip=…`, a wrong password in the OAuth
 account chooser, `OAuthChooserController`; the password sign-in form, `LoginController`, logs no
@@ -134,6 +142,15 @@ finds them):
   were stopped on it. They see a page saying so (200, DG7), or a script the 409 `round_closed` with
   the `reason`, so there is no `authorization_denied` line; anyone else refused there still gets
   one.
+- `json_error ref=… status=404|400|503 error=<code> method=… path="…" accountId=… contestId=… accountFrom=…`
+  (`support.event`, WARN; `Secured.jsonError`): a script request's error that is no denial (a missing
+  round, contest or job, a cursor of another list, a vote that names no rating; 503 `commons`, the
+  category filter's files not given by Commons for "Count new files", with the failure logged with it),
+  whose JSON `{error, reference}` carries this reference. The account fields are as `server_error`'s
+  below, `accountFrom=user`: `contestId` is the contest the action judged the account in: the contest of
+  what it found or the request names (a round's, the cut list's posted contest) where the account has an
+  active membership of it (`Secured.inContest`), else the session's (a round that does not exist has no
+  contest; root is a member of none). A denial's JSON 403 is `authorization_denied`.
 - `import_source_check_failed contestId=… source="…" error=<class name>` (WARN,
   `services.imports.SourceName`): the files page could not check a source name without a
   namespace prefix on Commons (DG11); the admin was told and nothing was queued.
@@ -157,7 +174,7 @@ finds them):
 ## 2. Health and readiness
 
 **2.1 `/health/ready` is for the deploy tools.** `GET /health/ready` answers only a literal
-loopback address (`ReadinessController.isLocal`; a request through Apache carries
+loopback address (`LoopbackClient.is`; a request through Apache carries
 `X-Forwarded-For` and gets 404): 200 with the release identity (`wlxjury-build.json`) when the
 database's Flyway version equals the build's `schemaVersion`, the pool runs at READ
 COMMITTED **and** the schema has the eight indexes that statements name from one list
@@ -319,7 +336,9 @@ token of the **read-only, from the server only** scope, plus the app log for den
 
 - `wlxjury-diag recent [--since 24h]`: the contests with activity in the window (jobs and round
   status changes from `GET /api/diagnostics/recent`, root only; denial counts per contest from
-  `/var/log/wlxjury/application.log*`, gzip included), the worst first.
+  `/var/log/wlxjury/application.log*`, gzip included: the `authorization_denied` and
+  `round_access_refused` lines by their own contest field, never by a quoted value such as a path,
+  which a request fills), the worst first.
 - `wlxjury-diag contest 466 [--verbose] [--names]`: the contest's health report
   (`GET /api/contests/466/health`), warnings and failures first; `--verbose` every check, round
   and import, `--names` who started each import.

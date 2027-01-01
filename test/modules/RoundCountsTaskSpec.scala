@@ -1,12 +1,12 @@
 package modules
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import play.api.Configuration
 import services.counts.RoundCountsRecompute
-import testkit.DbSpec
+import testkit.ScopedDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration._
@@ -15,7 +15,7 @@ import scala.concurrent.duration._
   * counts in line; a tick that throws, also an error beyond NonFatal, doesn't stop the next
   * one; and `roundCounts.window` must be at least 1.
   */
-class RoundCountsTaskSpec extends DbSpec {
+class RoundCountsTaskSpec extends ScopedDbSpec {
 
   /** Polls `done` every 50 ms, `timeout` at most. */
   private def eventually(timeout: FiniteDuration)(done: => Boolean): Boolean = {
@@ -35,7 +35,8 @@ class RoundCountsTaskSpec extends DbSpec {
       TestData.insertVotes(jurors.map(j => Vote(pageId, j.getId, r, 1)))
       val dirtyBefore = RoundCounts.isClean(r)
       val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
-      val timer = new RoundCountsTimer(100.millis, () => { recompute.runOnce(); () }, name = "round-counts-spec")
+      val timer =
+        new RoundCountsTimer(100.millis, () => { recompute.runOnce(r); () }, name = "round-counts-spec")
       val clean = try eventually(15.seconds)(RoundCounts.isClean(r))
       finally timer.stop(1.second)
       (dirtyBefore must beFalse) and (clean must beTrue) and

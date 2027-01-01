@@ -31,7 +31,8 @@ contest:
   it gets a short email saying that you changed it (the new address partly hidden). The email
   can't be changed to another account's address, nor removed from an account that has a password.
   A person's own email change, on their profile, takes effect only once they follow the link
-  mailed to the new address;
+  mailed to the new address. If [your site sends no email](invitations.md#a-no-email), only an admin
+  or root changes an address, and nobody is told by email;
 - <a id="a-edit-send-invitation"></a>**Send an invitation email**, unticked by default: ticked, the person gets an invitation at the
   (new) address; unticked, nothing is mailed to it. If the account can already sign in (with a
   password, or with Google or Wikimedia) and an admin set its address, only someone who may set
@@ -40,7 +41,8 @@ contest:
   example, can't; ask root. This stops once the person uses a link sent to the address, or root
   sets the address;
 - the **Password**, with **Set password**, where you may: see [Setting another person's
-  password](signing-in.md#a-passwords). Set it and change the email in separate saves;
+  password](signing-in.md#a-passwords). It is not shown for a person whose passwords are [switched
+  off](signing-in.md#a-contest-passwords). Set it and change the email in separate saves;
 - <a id="a-change-comment"></a>a **Comment for the log**, optional: it is shown with this save's changes under
   [Account changes](#a-account-changes).
 
@@ -140,6 +142,10 @@ that sets a password:
   or a **New password** link. The person's own entry says the kind of link under **To**, and how
   it was given, **By email** or **Link to share**, under **Email**: so you see whether the person
   used their link;
+  <!-- not offered yet (built, providers not set up): the entry of a link accepted with either.
+  If they used Google or Wikimedia instead of a password, the entry is **Link accepted with Google or
+  Wikimedia**, with the same details;
+  -->
 - a role change;
 - the name and the wiki account;
 - accounts created;

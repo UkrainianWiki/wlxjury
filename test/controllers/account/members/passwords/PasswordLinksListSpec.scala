@@ -3,7 +3,6 @@ package account.members.passwords
 
 import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, PoolTxRunner, User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -12,11 +11,13 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import services.oauth.{ExternalProfile, IdentityLinker, OAuthProviders}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Year
 import scala.concurrent.Future
@@ -27,7 +28,7 @@ import scala.jdk.CollectionConverters._
   * the person's edit page and never one of another contest; and the account change log's entry for
   * a link's use ("Password set", by the account itself, with the link's kind).
   */
-class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
+class PasswordLinksListSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   private val LinkInPage = """/invitation/([A-Za-z0-9_-]{43})""".r
 
@@ -407,6 +408,41 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
           SEE_OTHER
         passwordSet(juror.getId).map(e => (e.actorId, e.newValue, e.mailSent)) === Seq(
           (admin.getId, None, None), (juror.getId, Some(AccountTokenJdbc.PasswordReset), Some(false)))
+      }
+    }
+
+    "be shown as accepted with Google or Wikimedia, not as a password set, when a provider's identity accepted it" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val ac = adminContest(root = true)
+        val (root, admin, contestId) = (ac.root, ac.admin, ac.contest.getId)
+        val juror =
+          account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true)
+        def acceptWithGoogle(token: String) = {
+          val profile = ExternalProfile(OAuthProviders.Google, s"g${Unique.tag()}", Some(Unique.email("other")), true)
+          AccountTokenService.acceptLinkByProvider(AccountTokenService.hash(token), wikimediaSignIn = false)((u, s) =>
+            IdentityLinker.linkAccepted(u.getId, profile)(s)) must beRight
+          profile
+        }
+
+        /** The entries' cells from "what" on: what, from, to, mail, comment. */
+        def cells(page: Document): Seq[Seq[String]] =
+          page.select("tr.account-change-password").asScala.toSeq.map(_.select("td").asScala.toSeq.map(_.text)
+            .takeRight(5))
+        val what = "Link accepted with Google or Wikimedia"
+
+        val shared = acceptWithGoogle(linkIn(shareReset(admin, juror.getId, Some(contestId))))
+        val mailed = acceptWithGoogle(resetByMail(new RecordingMail, root, juror.getId))
+
+        val sharedRow = Seq(what, "", "New password", "Link to share", "")
+        cells(editPage(admin, juror.getId, Some(contestId))) === Seq(sharedRow)
+        val log = Jsoup.parse(contentAsString(changesPage(admin, contestId, Some(contestId))))
+        cells(log) === Seq(sharedRow)
+        val rootsPage = editPage(root, juror.getId, Some(contestId))
+        cells(rootsPage) === Seq(Seq(what, "", "New password", "By email", ""), sharedRow)
+        // nor whose identity it was
+        val entries = rootsPage.select("#account-changes, .account-changes").text + log.select(".account-changes").text
+        Seq(shared, mailed).flatMap(p => p.subject +: p.email.toSeq).filter(entries.contains(_)) must beEmpty
       }
     }
 

@@ -1,0 +1,689 @@
+@import views.PagerGroup
+@import db.scalikejdbc.User
+@import db.scalikejdbc.Round
+@import ua.org.wikimedia.wlx.jury.BinaryOrder
+@(
+        title: views.PageTitle,
+        user: User = null,
+        asUserId: Long = 0,
+        selectedRound: Option[Round],
+        rounds: Seq[Round] = Seq.empty,
+        list: Option[RoundList] = None,
+        pager: Html = Html(""),
+        contestId: Option[Long] = None,
+        rates: RateDistribution = new RateDistribution(Map.empty),
+        filters: Html = Html(""),
+        account: Html,
+        commented: Option[Int] = None,
+        commentsBy: Html = Html(""),
+        commentsByName: Option[String] = None,
+        pagesInline: Boolean = true,
+        roundFilter: Option[RoundsFilterBar] = None,
+        orders: Html = Html(""),
+        directions: Html = Html(""),
+        facts: views.NavbarFacts)(implicit messages: Messages, request: RequestHeader)
+@* `title`: the page's (main's and mainAdmin's): its name key, which the Pages button shows where no item of it is the
+   page; its round (`pageRound`), the round a page of one round shows without its list (a round's tabs, a preview):
+   only the Pages menu's Statistics uses it (pageItems); `selectedRound`, the round of the page's list, also brings the
+   round's menus. Its filter (`pageFilter`): the round header's Rounds page filter, which Statistics carries on a page
+   without the bar of rounds (a preview), as the header's Statistics tab does. `account`: the account menus on the
+   bar's right (logged). `facts`: what the menus read from the database (views.NavbarFacts.load, by main and
+   mainAdmin), so that the bar renders values *@
+
+@* The organisers' bar of a round's results (another's votes, or all together): with its round,
+   juror, filter, order, view and region menus and the pager it is the most crowded, so its links
+   and menus compact on narrower screens (wlx-nav-results, main.css) to stay on one line *@
+@pageRound = @{ title.round }
+@pageFilter = @{ title.filter }
+@resultsBar = @{ user != null && selectedRound.exists(r => staffBar(r)) }
+
+@* The viewer's own list that their Votes and order menus act on: the page's list if it is their
+   gallery, file list or comments report; else where they start in its round, the page's region,
+   monument and author filters and comments filter kept while the list is their own (its Votes
+   choices count what they open: decision 2 = A, D8; an author only ever in a list of those who
+   may see authors, RoundList.of) *@
+@ownList(l: RoundList) = @{
+    if (l.asUserId == user.getId &&
+        (l.view == GalleryView.Gallery || l.view == GalleryView.Comments || l.view == GalleryView.FileList)) l
+    else if (l.asUserId == user.getId)
+      RoundList.landing(l.round, user).withRegion(l.regionParam).withMonument(l.monument).withAuthor(l.author)
+        .withComments(l.comments)
+    else RoundList.landing(l.round, user)
+}
+
+@* The rounds the viewer may see, each opening the list in it (RoundList.inRound): another juror's
+   votes only in the rounds they are a juror of, read for all the menu's rounds in one query. Each
+   item with the round's type icons before its name, an inactive one grey (snippets/roundIcon); the
+   menu scrolls inside itself, as the region menu does (main.css); a long name cut in the
+   toggle below 992 px (whole in its title) and wrapped in the menu on a phone, so both fit (main.css
+   #round-menu, wlx-round-item) *@
+@roundMenuGroups(lineage: Option[services.RoundLineage.Lineage]) = @{
+    val grouped = RoundsFilter.fromRequest(request).grouped(lineage)
+    if (!grouped) Seq.empty[(Option[String], Seq[Long])]
+    else views.RoundTabs.groups(rounds, lineage, grouped).map { case (track, rs) =>
+      (for (t <- track; l <- lineage) yield views.TrackChip.name(t, l)) -> rs.map(_.getId)
+    }
+}
+@roundMenu(l: RoundList) = {
+    @* for those who see the organiser info, the rounds grouped by track as the round tabs are
+       (views.RoundTabs.groups, the maintainer's decision of 2026-11-26): each track's name once as a
+       dropdown header before its rounds, no Track chip in the items; by default where the contest
+       shows tracks and one has two rounds or more, `group=track|none` honoured
+       (RoundsFilter.grouped). Jurors' menus don't change (no lineage for them) *@
+    @defining(facts.lineage) { lineage =>
+    @defining(if (l.asUserId == 0 || l.asUserId == user.getId) Set.empty[Long]
+              else facts.jurorRounds) { jurorRounds =>
+    @* the open rounds the viewer judges open on their own votes (the conflict-of-interest rule) *@
+    @defining(if (l.asUserId == user.getId) Set.empty[Long] else facts.ownVotesOnlyRounds) { ownOnly =>
+    @* a round not yet distributed, in a view of votes it doesn't have yet: its files, Matching files
+       (RoundReviewController.filesPageFor, the maintainer, 2026-12-02) *@
+    @(new UiSelectionDto[Long](
+        (roundId: Long) => Call("GET", rounds.find(_.getId == roundId).fold("#")(r =>
+            RoundReviewController.filesPageFor(user, r, l.view).getOrElse(
+              l.inRound(r, user.getId, jurorRounds.contains(r.getId), ownOnly.contains(r.getId)).pageUrl(1)))),
+        l.roundId,
+        rounds.map(r => (r.getId, SelectionItem(r.description, localized = false,
+            itemClass = if (r.active) "wlx-round-item" else "wlx-round-item wlx-round-inactive", before = snippets.roundIcon(r),
+            after = snippets.roundSpoken(r))))
+    ).toDropDown(truncate = true, menuClass = "wlx-round-menu", id = Some("round-menu"),
+        groups = roundMenuGroups(lineage), otherLabel = Some(Messages("rounds.group.other"))))
+    }
+    }
+    }
+    @roundCriterion
+}
+
+@* A round of one criterion (Round.singleCriterion: rated as a rated round, its stars that criterion's): the
+   criterion named beside the round's name, its menu or its text, never on a tile nor above the tiles (the own-gallery
+   plan's §3.1, decided 2026-11-20); the large view names it above its stars *@
+@roundCriterion = {
+    @* a long name (the catalogue's, up to 255 characters) cut with an ellipsis, whole in the title, as the round
+       menu's current round (wlx-truncate, main.css) *@
+    @for(c <- facts.criterion) {
+    @defining(Messages("criteria.single", c.name)) { text =>
+    <li class="nav-item"><span class="navbar-text ms-2 wlx-round-criterion" title="@text"><span class="wlx-truncate">@text</span></span></li>
+    }
+    }
+}
+
+@* A comments-only round: no Votes menu (its "All" always equals "Unrated", and nothing is
+   rated: the navigation proposal v3 §6 S2) *@
+@commentsOnly(round: Round) = @{ round.rates.id == Round.commentsOnlyRound.id }
+
+@* The Votes menu (the navigation proposal v3 §2.1, D1, D2, D5): which of the list's files by its
+   juror's votes, VoteFilter.ofRound's choices: all, the unrated, and the selected and rejected (a
+   yes/no round) or the rated. A juror's own (`staff` false: only if they have files in the round,
+   its links into their own list, ownList) or the organisers' (another juror's votes or all of
+   them, its links into the list shown). Each choice keeps the region (D8), the comments filter,
+   the monument and the author. The button shows the current choice and, with counts, its count,
+   and on "all" only how many of them are unrated ("· N unrated": left to rate in this list); no
+   visible word, "Votes" read by screen readers and in its title (D2). Counts (`rates`: what each
+   choice opens, in the region) only for one juror's list: none for all the jurors' votes
+   together; in the organisers' results bar below its full width (main.css) the unrated suffix is read by screen
+   readers only (wlx-nav-suffix, main.css), the count stays. The selected and rejected tinted as the tabs were (main.css).
+   The button and each choice show the choice's vote icon (voteIcon, aria-hidden): the app's one
+   set for yes/no votes, ✓ selected and ✗ rejected (the maintainer's decision of 2026-11-15),
+   an empty circle for the unrated, a star for the rated, and for all files all of the round's
+   marks together, so its "All" isn't taken for the juror menu's "All jurors" either (decision C
+   of 2026-11-14) *@
+@* A Votes choice's icon (aria-hidden, close to its text: wlx-lead-icon): the unrated's empty
+   circle (muted), the selected's ✓ (green), the rejected's ✗ (red), the rated's star; for all
+   files the round's marks squeezed into one icon's box (wlx-vote-icons: ✓ and ✗ above the circle
+   in a yes/no round, circle and star on a diagonal in a rated one: wlx-vote-icons-rated; the
+   maintainer's idea of 2026-11-15). Tinted (main.css) but on the menu's active item *@
+@markIcon(filter: VoteFilter) = {@filter match {
+    case VoteFilter.Unrated => {<i class="bi bi-circle wlx-vote-icon-unrated"></i>}
+    case VoteFilter.Rated => {<i class="bi bi-star-fill"></i>}
+    case VoteFilter.Rate(1) => {<i class="bi bi-check-lg wlx-vote-icon-selected"></i>}
+    case VoteFilter.Rate(-1) => {<i class="bi bi-x-lg wlx-vote-icon-rejected"></i>}
+    case _ => {}
+}}
+@voteIcon(filter: VoteFilter, choices: Seq[VoteFilter]) = {@if(filter == VoteFilter.All) {<span class="wlx-vote-icons@if(choices.contains(VoteFilter.Rated)) { wlx-vote-icons-rated} wlx-lead-icon" aria-hidden="true">@for(f <- choices if f != VoteFilter.All) {@markIcon(f)}</span>} else {<span class="wlx-vote-icon wlx-lead-icon" aria-hidden="true">@markIcon(filter)</span>}}
+
+@votesMenu(l: RoundList, staff: Boolean) = {
+    @if(!commentsOnly(l.round) && (staff || rates.hasFiles)) {
+    @defining(if (staff) l else ownList(l)) { target =>
+    @defining(rates.hasFiles && l.asUserId != 0) { counted =>
+    @defining(VoteFilter.ofRound(l.round)) { choices =>
+    @defining(if (choices.contains(l.filter)) l.filter else VoteFilter.All) { current =>
+    @defining(if (counted) " " + views.Count.format(rates.count(current)) else "") { count =>
+    @defining(if (counted && current == VoteFilter.All) " " + Messages("votes.unrated.suffix", views.Count.format(rates.unrated)) else "") { suffix =>
+    <li class="nav-item dropdown wlx-votes-menu@current match { case VoteFilter.Rate(1) => { vote-selected} case VoteFilter.Rate(-1) => { vote-rejected} case _ => {}}" id="votes-menu">
+        <button type="button" class="nav-link dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
+            title="@Messages("votes.menu"): @Messages(current.param)@count@suffix">@voteIcon(current, choices)<span class="visually-hidden">@Messages("votes.menu"): </span><span class="wlx-nav-choice">@Messages(current.param)</span>@if(counted) {@snippets.count(rates.count(current), "wlx-votes-count")}@if(suffix.nonEmpty) {<span class="wlx-nav-suffix wlx-votes-unrated">@suffix</span>}</button>
+        <ul class="dropdown-menu">
+            @for(filter <- choices) {
+            @defining(filter == current) { active =>
+            <li><a class="dropdown-item wlx-menu-item@if(active) { active}" @if(active) {aria-current="page" }href="@target.withFilter(filter).pageUrl(1)">@voteIcon(filter, choices)@Messages(filter.param)@itemCount(Option.when(counted)(rates.count(filter)))</a></li>
+            }
+            }
+        </ul>
+    </li>
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+}
+
+@* A menu item's count, without brackets (the maintainer's decision of 2026-11-15): after a space,
+   so that its name reads "All 539", at the item's right edge in the muted colour, its digits
+   lined up (wlx-menu-item, wlx-menu-count: main.css; region-menu.js draws the region menu's
+   alike) *@
+@itemCount(count: Option[Int]) = {@for(n <- count) { <span class="wlx-menu-count">@views.Count.format(n)</span>}}
+
+@* An item of the Comments menu: the current state's marked as this page; one with no file (and
+   not the current state) greyed out and not a link, which the menu's arrow keys skip; its count
+   (0 too) where it is known *@
+@commentsItem(active: Boolean, url: String, text: String, empty: Boolean, count: Option[Int] = None) = {
+    @if(active) {
+    <li><a class="dropdown-item wlx-menu-item active" aria-current="page" href="@url">@text@itemCount(count)</a></li>
+    } else {
+    @if(empty) {
+    <li><span class="dropdown-item wlx-menu-item disabled" aria-disabled="true">@text@itemCount(count)</span></li>
+    } else {
+    <li><a class="dropdown-item wlx-menu-item" href="@url">@text@itemCount(count)</a></li>
+    }
+    }
+}
+
+@* The Comments menu (the navigation proposal v3 §2.2, D3, D4, D7): the list's files with comments
+   in the contest or all of them, or their comments report (RoundList.recentComments: all the
+   contest's comments, the latest first), each keeping the viewer, Votes choice, region and
+   monument. Its state is the list's: the report (GalleryView.Comments), only the files with
+   comments (RoundList.comments), else all files; from the report its gallery
+   (RoundList.galleryOfReport). `commented`: the list's files with comments (with this Votes
+   choice, region and monument), shown on the button when off (not at 0) and in its items; None
+   where it isn't known (the organisers' report in "this round" scope or by one author: its
+   gallery can have more files). An item of 0 files, not the current state, is shown greyed out,
+   not a link. The button is highlighted when the filter or the report is on; below 992 px its
+   words are read by screen readers only (main.css), as in the organisers' results bar below its full width
+   px; its count stays; its title has them. On the organisers' view of all the jurors' votes the
+   button has no count (D5: counts only in one juror's view), its items have. On a round's list
+   pages only: the juror's own list and the organisers' views. In the organisers' comments report
+   (`commentsBy`, commentsReport.scala.html) a second section, "Comments by": everyone's or one
+   author's comments (the maintainer's decision of 2026-11-15, one menu for the comments, not two
+   speech bubbles side by side); filtered by one, the button adds their name ("Recent comments
+   list · Name", `commentsByName`, cut short, whole in its title) *@
+@commentsMenu(l: RoundList) = {
+    @if(list.isDefined && (commented.isDefined || l.view.comments)) {
+    @defining(if (l.view.comments) "list" else if (l.comments) "on" else "off") { state =>
+    @defining(commented.filter(n => (state != "off" || n > 0) && !(staffBar(l.round) && l.asUserId == 0))) { shownCount =>
+    @defining(shownCount.fold("")(n => " " + views.Count.format(n))) { count =>
+    @defining(state match { case "list" => "comments.menu.list" case "on" => "comments.menu.on" case _ => "comments" }) { words =>
+    <li class="nav-item dropdown wlx-comments-menu" id="comments-menu">
+        <button type="button" class="nav-link dropdown-toggle@if(state != "off") { active}" data-bs-toggle="dropdown" aria-expanded="false"
+            title="@Messages(words)@count@for(n <- commentsByName) { · @n}"><i class="bi bi-chat-left-text" aria-hidden="true"></i> <span class="wlx-nav-label">@Messages(words)</span>@for(n <- commentsByName) {<span class="wlx-nav-label"> · </span><span class="wlx-truncate wlx-comments-by-name">@n</span>}@for(n <- shownCount) {@snippets.count(n, "wlx-comments-count")}</button>
+        <ul class="dropdown-menu">
+            @defining(if (l.view.comments) RoundList.galleryOfReport(l, user) else l.withComments(true)) { withComments =>
+            @* the round's gallery, all files or those with comments: not while it isn't distributed (its report only) *@
+            @if(!undistributed(l.round)) {
+            @commentsItem(state == "off", withComments.withComments(false).pageUrl(1), Messages("files.all"), empty = false)
+            @commentsItem(state == "on", withComments.pageUrl(1), Messages("comments.only.plain"), commented.contains(0), commented)
+            <li><hr class="dropdown-divider"></li>
+            }
+            @commentsItem(state == "list", if (l.view.comments) l.pageUrl(1) else l.recentComments.pageUrl(1),
+                Messages("comments.menu.recent.plain"), commented.contains(0), commented)
+            }
+            @commentsBy
+        </ul>
+    </li>
+    }
+    }
+    }
+    }
+    }
+}
+
+@* The order of the viewer's own gallery, if they have files in the round (RoundList.orderChoices):
+   in file order, which a vote doesn't change, by their rate, or by when they rated, the latest or
+   the oldest first; not in their own comments report, which has its own order menu (the latest
+   comment first, then these: reportOrderMenu). On a tab of one rate (selected, rejected: RoundList.oneRate) by rate would
+   change nothing, so it isn't offered and shows as file order. On the unrated tab only file order
+   applies: plain text saying so in the menu's place (navbar-text, a block padded as a nav link, so
+   the bar doesn't shift between tabs); the list's links keep the order chosen for the other tabs *@
+@sortMenu(l: RoundList) = {
+    @defining(ownList(l)) { own =>
+    @if(rates.hasFiles && !own.view.comments) {
+    @if(own.orderChoices.size == 1) {
+    <li class="nav-item"><span class="navbar-text d-block px-2 gallery-order-fixed">@Messages("sort.file")</span></li>
+    } else {
+    @(new UiSelectionDto[ListOrder](
+        (order: ListOrder) => Call("GET", own.withOrder(order).pageUrl(1)),
+        own.shownOrder,
+        own.orderChoices.map(order => order -> SelectionItem(order.messageKey))
+    ).toDropDown(id = Some("gallery-order-menu")))
+    }
+    }
+    }
+}
+
+@* The order of one juror's votes as the organisers view them (the juror menu: RoundList.asUserId a
+   juror of the round, not the viewer), in the gallery and by-rate views, which follow it: by that
+   juror's votes and vote times, as the juror's own menu offers them (RoundList.orderChoices), by
+   rating labelled as someone else's (the viewer's own as theirs, when the organisers view their
+   own files). Not for all the jurors' votes together (binaryOrderMenu).
+   Compact (a sort icon, its order's name beside it on extra-wide screens only): the organisers'
+   bar has their menus besides, and kept the pager on its line at 1280 px only so *@
+@jurorOrderMenu(l: RoundList) = {
+    @if(l.asUserId != 0 && (l.view == GalleryView.Gallery || l.view == GalleryView.ByRate)) {
+    @if(l.orderChoices.size == 1) {
+    <li class="nav-item"><span class="navbar-text d-block px-2 gallery-order-fixed">@Messages("sort.file")</span></li>
+    } else {
+    @(new UiSelectionDto[ListOrder](
+        (order: ListOrder) => Call("GET", l.withOrder(order).pageUrl(1)),
+        l.shownOrder,
+        l.orderChoices.map(order => order -> SelectionItem(if (order == ListOrder.ByRate && l.asUserId != user.getId) "sort.rate.juror" else order.messageKey))
+    ).toDropDown(compactIcon = Some("bi bi-sort-down")))
+    }
+    }
+}
+
+@* The order of all the jurors' votes on a yes/no round's files together, remembered for the
+   next list of them (RoundList.BinarySortCookie); the comments report has its own order menu,
+   with these and the latest comment first *@
+@binaryOrderMenu(l: RoundList) = {
+    @if(l.aggregateBinary && !l.view.comments) {
+    @(new UiSelectionDto[ListOrder](
+        (order: ListOrder) => Call("GET", l.withOrder(order).pageUrl(1)),
+        l.order,
+        BinaryOrder.all.map(order => ListOrder.Binary(order) -> SelectionItem(order.messageKey))
+    ).toDropDown())
+    }
+}
+
+@* The comments report's order (the navigation proposal v3 §6 S1: in the bar's order slot, as
+   every list's): the latest comment in its scope first, or the list's own orders
+   (RoundList.commentOrderChoices); "Order" read before it by screen readers. In the organisers'
+   results bar a sort icon below its full width (main.css), as their juror order menu *@
+@reportOrderMenu(l: RoundList) = {
+    @if(l.view.comments) {
+    @(new UiSelectionDto[ListOrder](
+        (order: ListOrder) => Call("GET", l.withOrder(order).pageUrl(1)),
+        l.shownCommentOrder,
+        l.commentOrderChoices.map(order => order -> SelectionItem(order.messageKey))
+    ).toDropDown(compactIcon = Option.when(resultsBar)("bi bi-sort-down"), id = Some("comments-report-order"),
+        label = Some(Messages("comments.report.order"))))
+    }
+}
+
+@* A round not yet distributed whose files the viewer may open on Matching files: its gallery, by rate and file list
+   would be empty, and are not linked (RoundReviewController.filesPageFor, the maintainer, 2026-12-02) *@
+@undistributed(round: Round) = @{ RoundReviewController.filesPageFor(user, round, GalleryView.Gallery).isDefined }
+
+@* The organisers' view menu, icons only: how the list's files are shown (the gallery, by rate, the
+   file list) or its CSV. Its comments report is the Comments menu's (D7 of the navigation
+   proposal v3, which opens it with all the contest's comments); while on it, the toggle shows its
+   icon, the report not listed *@
+@viewMenu(l: RoundList) = {
+    @(new UiSelectionDto[GalleryView](
+        { (view: GalleryView) => Call("GET", l.withView(view).pageUrl(1)) },
+        l.view,
+        Seq(
+            GalleryView.Gallery -> SelectionItem("gallery", Some("bi bi-grid-3x3-gap-fill")),
+            GalleryView.ByRate -> SelectionItem("byrate", Some("bi bi-bar-chart-fill")),
+            GalleryView.FileList -> SelectionItem("file.list", Some("bi bi-list-ul")),
+            GalleryView.Csv -> SelectionItem("csv", Some("bi bi-filetype-csv"))
+        ),
+        unlisted = SelectionItem("comments", Some("bi bi-chat-left-text"))
+    ).toDropDown(iconOnly = true))
+}
+
+@* The monument a round's list is narrowed to (RoundList.monument), in the filter group where the
+   region menu would be (the list of one monument has none: a monument is in one region; D9 of the
+   navigation proposal v3): a compact chip with its id, ↗ to the monument's page where a monument
+   list has a row of it (the page is a 404 without one), × showing the files of all monuments (the
+   region stays all of them). Its file count is the pager's and the Votes menu's *@
+@monumentChip(l: RoundList) = {
+    @for(monumentId <- l.monument) {
+    <li class="nav-item d-flex align-items-center mx-1" id="monument-filter">
+        <span class="badge rounded-pill text-bg-secondary fw-normal wlx-filter-chip monument-chip">
+            <span class="wlx-chip-text">@Messages("monument.filter.label") @monumentId</span>
+            @if(facts.monumentListed) {
+            <a id="monument-page-link" class="link-light text-decoration-none ms-1" href="@routes.MonumentController.byId(monumentId, Some(l.round.contestId), l.round.id)"
+               title="@Messages("monument.page.open")" aria-label="@Messages("monument.page.open")"><span aria-hidden="true">↗</span></a>
+            }
+            <a id="monument-filter-remove" class="link-light text-decoration-none ms-1" href="@l.withMonument(None).pageUrl(1)"
+               title="@Messages("monument.filter.remove")" aria-label="@Messages("monument.filter.remove")"><span aria-hidden="true">&times;</span></a>
+        </span>
+    </li>
+    }
+}
+
+@* The author a round's list is narrowed to (RoundList.author), after the monument's: their name as
+   shown (StoredAuthors.shown), a long one cut with an ellipsis and whole in its title, ↗ to their
+   Commons user page for an account, × showing the files of all authors. A list has an author only
+   for those who may see authors (RoundList.of drops it for anyone else), so a juror's bar never
+   has it *@
+@authorChip(l: RoundList) = {
+    @for(author <- l.author) {
+    @defining(services.imports.StoredAuthors.shown(Some(author)).getOrElse(author)) { name =>
+    <li class="nav-item d-flex align-items-center mx-1" id="author-filter">
+        <span class="badge rounded-pill text-bg-secondary fw-normal wlx-filter-chip author-chip">
+            <span class="wlx-chip-text">@Messages("author.filter.label") <span class="wlx-truncate" title="@name">@name</span></span>
+            @for(account <- services.imports.StoredAuthors.account(author)) {
+            <a class="author-commons link-light text-decoration-none ms-1" href="@views.WikiLinks.commonsUserUrl(account)" target="_blank" rel="noopener"
+               title="@Messages("author.commons.title", account)" aria-label="@Messages("author.commons.title", account)"><span aria-hidden="true">↗</span></a>
+            }
+            <a id="author-filter-remove" class="link-light text-decoration-none ms-1" href="@l.withAuthor(None).pageUrl(1)"
+               title="@Messages("author.filter.remove")" aria-label="@Messages("author.filter.remove")"><span aria-hidden="true">&times;</span></a>
+        </span>
+    </li>
+    }
+    }
+}
+
+@* the list the page shows; on another page, the round's gallery as the viewer's *@
+@shownList(round: Round) = @{ list.getOrElse(if (asUserId == user.getId) RoundList.landing(round, user) else RoundList(round, asUserId)) }
+
+@* The juror's bar: the viewer's own gallery (or, for a juror of the round, all the jurors' votes) *@
+@jurorBar(round: Round) = @{ views.NavbarFacts.jurorBar(user, asUserId, round) }
+
+@* The organisers' bar: for those who may see the round's results and aren't in the juror's bar,
+   on a round's list (another juror's votes, all of them, or their own files, which the juror menu
+   opens: "My votes" waits for multi-role, staff don't vote); not on the round's statistics, whose
+   page has no list *@
+@staffBar(round: Round) = @{ views.NavbarFacts.staffBarMayShow(user, asUserId, list.isDefined, round) && facts.othersVotesVisible }
+
+@* The pages the viewer may open (the Pages menu): contests, all users and passwords (root; the last two
+   outside a contest), the contest's files, its users and rounds (admins), and the statistics (those who
+   may see a round's): (url, message key, icon, element id). None for a juror.
+   The statistics are on every page of the contest (the maintainer, 2026-11-14: they no longer
+   wait for a page with rounds, which kept the bar short): the round of the page (its list's, or
+   `pageRound` on a round's tabs and its preview) if the viewer may see it, else the current round's
+   (RoundController.currentRoundStat), only if the contest has a round (the page's rounds, else one
+   count query), so the link never ends on "no round yet"; with the bar's filter, or on a page without the bar of
+   rounds the header's (`pageFilter`: a preview), as its header's Statistics tab *@
+@pageItems = @{
+    if (user == null) Nil
+    else {
+      val root = user.hasRole(User.ROOT_ROLE)
+      val rootItems =
+        if (!root) Nil
+        else Seq((routes.ContestController.list().url, "contests", "bi-trophy", "menu-contests")) ++
+          (if (contestId.isEmpty) Seq((routes.UserController.allUsers().url, "users", "bi-people", "menu-all-users"),
+            (routes.SignInSwitchController.installation().url, "installation.sign.in.menu", "bi-key", "menu-passwords")) else Nil)
+      val files = contestId.filter(c => user.canViewContestFiles(c))
+        .map(c => (routes.GalleryController.contestFiles(c).url, "contest.files", "bi-images", "menu-contest-files")).toSeq
+      val admin =
+        if (!user.hasAnyRole(User.ADMIN_ROLES)) Nil
+        else contestId.toSeq.flatMap(_ => Seq(
+          (routes.UserController.users(contestId).url, "users", "bi-people", "menu-users"),
+          (withRoundFilter(routes.RoundController.rounds(contestId).url), "rounds", "bi-collection", "menu-rounds")))
+      val stat = selectedRound.orElse(pageRound).filter(r => user.canViewOrgInfo(r)).map(r => routes.RoundController.roundStat(r.getId).url)
+        .orElse(contestId.filter(c => user.canViewContestStats(c) &&
+          (rounds.exists(_.contestId == c) || facts.contestHasRound))
+          .map(c => routes.RoundController.currentRoundStat(Some(c)).url))
+        .map(url => (roundFilter.fold(pageFilter.addTo(url))(_.filter.addTo(url)), "statistics", "bi-bar-chart", "menu-statistics")).toSeq
+      rootItems ++ files ++ admin ++ stat
+    }
+}
+
+@* a page link with the Rounds and statistics pages' filter (on those pages: their links to each
+   other keep it, the maintainer's decision of 2026-11-18) *@
+@withRoundFilter(url: String) = @{ roundFilter.fold(url)(_.filter.addTo(url)) }
+
+@* Whether a page link is this page: its path is the request's; for the statistics, any round's
+   statistics page (the current round's, `/roundstat?contestId=…`, links a round's) *@
+@isCurrent(url: String, key: String) = @{
+    url.takeWhile(_ != '?') == request.path || key == "statistics" && request.path.startsWith("/roundstat")
+}
+
+@* The bar's first group (the maintainer's decision of 2026-11-14): one Pages menu, its button the
+   menu icon and this page's name ("Go to:" read before it by screen readers), its items the
+   pages the viewer may open (pageItems), this page's marked aria-current="page" (the page's name cut with an ellipsis
+   past the truncation class's width, whole in the button's title, so that no name widens the bar); none for a
+   juror, who has no such pages. In the organisers' results bar below its full width (main.css) the button is the
+   icon alone, the page's name read by screen readers and in its title (wlx-nav-label, main.css).
+   `inline` (a bar without filters, order or pager on a page that isn't a gallery, `pagesInline`:
+   the users, the forms; not the rounds' and the statistics' bars, which have their Status, Type
+   and Order menus (the maintainer's decision of 2026-11-18: a bar with filters folds its page
+   links); never the galleries' or the contest files' bar, also when it happens to be empty; the maintainer's feedback on 26.11.9, the strip was empty and the pages hidden behind a
+   click): the same items also as links in the bar, this page's marked aria-current="page" and
+   highlighted as the bar's active link, shown from the width they fit on one line
+   (wlx-nav-pages-inline, main.css), the Pages menu below it; each link's id its item's with
+   "page-" for "menu-" (page-users for menu-users).
+   Signed out: nothing (the wordmark is the page's own, snippets/brandHeading) *@
+@* The page's name on the Pages button; on a round's tab (its bar's `pageNames`, RoundFrame.pageNameKeys) over the names of the
+   viewer's other tabs, laid in one grid cell, those hidden from sight (visibility) and from screen readers
+   (aria-hidden), not focusable: the button as wide on each tab, so that the top bar is the same on the four (main.css
+   .wlx-nav-label-names); its accessible name the page's alone, as before *@
+@pageName(here: String) = {@defining(roundFilter.fold(Seq.empty[String])(_.pageNames).map(Messages(_))) { names =>@if(names.isEmpty) {@here} else {<span class="wlx-nav-label-names">@if(!names.contains(here)) {<span class="wlx-nav-label-name">@here</span>}@for(n <- names) {<span class="wlx-nav-label-name"@if(n != here) { aria-hidden="true"}>@n</span>}</span>}}}
+@pageLinks(inline: Boolean) = {
+    @if(user != null) {
+        @defining(pageItems) { items =>
+        @if(items.nonEmpty) {
+        @if(inline) {
+        @for((url, key, icon, itemId) <- items) {
+        @defining(isCurrent(url, key)) { current =>
+        <li class="nav-item wlx-page-link"><a class="nav-link@if(current) { active}" id="page-@itemId.stripPrefix("menu-")" @if(current) {aria-current="page" }href="@url"><i class="bi @icon" aria-hidden="true"></i> @Messages(key)</a></li>
+        }
+        }
+        }
+        @defining(items.find(item => isCurrent(item._1, item._2)).fold(Messages(title.name))(item => Messages(item._2))) { here =>
+        <li class="nav-item dropdown" id="pages-menu">
+            <button type="button" class="nav-link dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
+                title="@Messages("nav.pages"): @here"><i class="bi bi-list" aria-hidden="true"></i> <span class="visually-hidden">@Messages("nav.pages"): </span><span class="wlx-nav-label wlx-truncate">@pageName(here)</span></button>
+            <ul class="dropdown-menu">
+                @for((url, key, icon, itemId) <- items) {
+                @defining(isCurrent(url, key)) { current =>
+                <li><a class="dropdown-item@if(current) { active}" id="@itemId" @if(current) {aria-current="page" }href="@url"><i class="bi @icon" aria-hidden="true"></i> @Messages(key)</a></li>
+                }
+                }
+            </ul>
+        </li>
+        }
+        }
+        }
+    }
+}
+
+@* The Rounds page's and the round statistics page's Status and Type menus and their Order menu
+   (`roundFilter`, the maintainer's decisions of 2026-11-18): which of the rounds the viewer sees
+   are listed (the Rounds table, the statistics page's round menu) and in what order, each choice
+   the same page with it (RoundsFilter, kept in the URL). Status and Type items with their counts
+   (the rounds the other menu keeps), as the Votes menu's, an item of 0 left out but the chosen one
+   and All (UiSelectionDto.hideEmpty); each toggle with its menu's name shown before its choice ("Status: All"), as the
+   region menu's ("Region: All regions"), so their two "All"s are told apart, also on a phone. The
+   Type menu's items with the round type icons (snippets/roundTypeIcon, coloured; All's slot empty),
+   a legend of the icons before the rounds' names *@
+@roundsFilterMenus(bar: RoundsFilterBar) = {
+    @if(!bar.trackOnly) {
+    @(new UiSelectionDto[RoundsFilter.Status](
+        (s: RoundsFilter.Status) => Call("GET", bar.url(bar.filter.withStatus(s))),
+        bar.filter.status,
+        RoundsFilter.Status.values.map(s => s -> SelectionItem(s.messageKey, count = Some(bar.count(s)))),
+        hideEmpty = true, alwaysShown = (s: RoundsFilter.Status) => s == RoundsFilter.Status.All
+    ).toDropDown(id = Some("rounds-status-menu"), label = Some(Messages("rounds.filter.status")),
+        labelShown = true))
+    @(new UiSelectionDto[RoundsFilter.Kind](
+        (k: RoundsFilter.Kind) => Call("GET", bar.url(bar.filter.withKind(k))),
+        bar.filter.kind,
+        RoundsFilter.Kind.values.map(k => k -> SelectionItem(k.messageKey, count = Some(bar.count(k)),
+            before = snippets.roundTypeIcon(Option(k).filter(_ != RoundsFilter.Kind.All)))),
+        hideEmpty = true, alwaysShown = (k: RoundsFilter.Kind) => k == RoundsFilter.Kind.All
+    ).toDropDown(id = Some("rounds-type-menu"), label = Some(Messages("rounds.filter.type")),
+        labelShown = true))
+    }
+    @* the Track menu (round lineage slice A, §8.1, next to Status and Type): the contest's tracks
+       of the rounds listed, in the lineage's order (Main, its feeders, the others), each with its
+       chip's colour as a swatch and its count; shown with two tracks or more, or one chosen *@
+    @for(lineage <- bar.lineage if bar.trackMenuShown) {
+    @(new UiSelectionDto[String](
+        (key: String) => Call("GET", bar.url(bar.filter.withTrack(Option(key).filter(_.nonEmpty)))),
+        bar.filter.track.getOrElse(""),
+        ("" -> SelectionItem("rounds.filter.track.all", count = Some(bar.count(None)))) +:
+          bar.tracks.map(t => t.key -> SelectionItem(views.TrackChip.short(t, lineage), localized = false,
+            count = Some(bar.count(Some(t.key))),
+            before = snippets.trackSwatch(t, lineage))),
+        hideEmpty = true, alwaysShown = (key: String) => key.isEmpty
+    ).toDropDown(id = Some("rounds-track-menu"), label = Some(Messages("round.track")), labelShown = true))
+    }
+}
+@* the Order menu; on a page with round tabs in a contest that shows tracks, its "Group by track"
+   after the orders: the round tabs grouped by track or not (RoundsFilter.group; on by default
+   there), a check before it when on, and "on"/"off" for screen readers *@
+@roundsGroupItem(bar: RoundsFilterBar) = {@if(bar.groupShown) {
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item" id="rounds-group-track" data-grouped="@bar.grouped" href="@bar.url(bar.filter.withGroup(Some(!bar.grouped)))"><i class="bi bi-check2 wlx-group-check@if(!bar.grouped) { invisible}" aria-hidden="true"></i> @Messages("rounds.group.track")<span class="visually-hidden">, @Messages(if (bar.grouped) "rounds.group.on" else "rounds.group.off")</span></a></li>
+}}
+@roundsOrderMenu(bar: RoundsFilterBar) = {
+    @(new UiSelectionDto[RoundsFilter.Order](
+        (o: RoundsFilter.Order) => Call("GET", bar.url(bar.filter.withOrder(o))),
+        bar.filter.order,
+        RoundsFilter.Order.values.map(o => o -> SelectionItem(o.messageKey))
+    ).toDropDown(id = Some("rounds-order-menu"), label = Some(Messages("rounds.order")),
+        labelShown = true, extra = roundsGroupItem(bar)))
+}
+
+@* The filter group: which files (the round, the organisers' juror, Votes, Comments, then the
+   page's region or country menus, or the list's monument and author chips) *@
+@filterGroup = {
+    @if(user != null) {
+    @for(round <- selectedRound.toSeq) {
+    @defining(shownList(round)) { l =>
+        @if(!(user.canViewOrgInfo(round) || rounds.size > 1)) {
+            <li class="nav-item"><span class="navbar-text ms-2">@Messages(round.description)</span></li>
+            @roundCriterion
+        }
+
+        @if(jurorBar(round)) {
+            @if(user.canViewOrgInfo(round) || (rounds.size > 1)) {
+                @roundMenu(l)
+            }
+            @votesMenu(l, staff = false)
+            @if(l.asUserId == user.getId) {
+                @commentsMenu(l)
+            }
+        }
+
+        @if(staffBar(round)) {
+            @roundMenu(l)
+
+            @* Select user: a long name cut short, so the bar keeps its pager on its line; a people icon
+               and "All jurors", unlike the Votes menu's "All" (decision C of 2026-11-14) *@
+            @(new UiSelectionDto[Long](
+                { (userId: Long) => Call("GET", l.withViewer(userId).pageUrl(1)) },
+                asUserId,
+                facts.roundJurors.map(u => (u.getId, SelectionItem(u.fullname, localized = false))),
+                Some(0L -> SelectionItem("jurors.all"))
+            ).toDropDown(id = Some("juror-menu"), truncate = true, leadIcon = Some("bi bi-people")))
+
+            @votesMenu(l, staff = true)
+            @commentsMenu(l)
+        }
+    }
+    }
+    }
+    @for(bar <- roundFilter) {
+        @roundsFilterMenus(bar)
+    }
+    @filters
+    @for(l <- list) {
+        @monumentChip(l)
+        @authorChip(l)
+    }
+}
+
+@* The order group: how the files are shown (the order; the organisers' view menu) *@
+@orderGroup = {
+    @if(user != null) {
+    @for(round <- selectedRound.toSeq) {
+    @defining(shownList(round)) { l =>
+        @if(jurorBar(round)) {
+            @sortMenu(l)
+            @if(l.asUserId == user.getId && list.isDefined) {
+                @reportOrderMenu(l)
+            }
+        }
+        @if(staffBar(round)) {
+            @binaryOrderMenu(l)
+            @jurorOrderMenu(l)
+            @reportOrderMenu(l)
+            @* its gallery, by rate and file list: not while it isn't distributed (its comments report only) *@
+            @if(!undistributed(round)) {
+                @viewMenu(l)
+            }
+        }
+    }
+    }
+    }
+    @for(bar <- roundFilter if !bar.trackOnly) {
+        @roundsOrderMenu(bar)
+    }
+    @* a page's own order menu (the contests page's) *@
+    @orders
+}
+
+@* The help link of a round's list (help plan §6): the jurors' Help (their contents page of the guide)
+   in the juror's bar, the guide's results section in the organisers' (not on the comments report,
+   whose page has its own), by rate's and the file list's own section on those views; nothing elsewhere *@
+@helpGroup = {
+    @if(user != null && list.isDefined) {
+    @for(round <- selectedRound.toSeq) {
+        @if(jurorBar(round)) {
+            <li class="nav-item small" id="nav-help">@snippets.helpLink("guide")</li>
+        } else {
+            @if(staffBar(round) && !list.exists(_.view.comments)) {
+                @* the section of the view shown: by rate and the file list have their own (help links P3) *@
+                <li class="nav-item small" id="nav-help">@list.map(_.view) match {
+                    case Some(GalleryView.ByRate) => {@snippets.helpLink("by-rate")}
+                    case Some(GalleryView.FileList) => {@snippets.helpLink("file-list-results")}
+                    case _ => {@snippets.helpLink("results")}
+                }</li>
+            }
+        }
+    }
+    }
+}
+
+@* whether a group has an item: a list item, not only whitespace or a comment *@
+@nonEmpty(html: Html) = @{ html.body.contains("<li") }
+
+@* The bar (the navigation proposal v3 §2): its groups, each a list that wraps as a whole, left to
+   right: the pages to go to, the filters, after a divider the order (and view), the pager; the
+   account menus (logged) on the right. A group with nothing is left out; without filters, order
+   and pager the pages are links (pageLinks' `inline`). Signed out with nothing in it (the
+   sign-in pages, a signed-out error: their theme switch and wordmark are the page's own) no bar
+   at all, not an empty landmark under a lone border *@
+@defining(filterGroup) { filterItems =>
+@defining(pager) { pagerItems =>
+@defining(orderGroup) { orderItems =>
+@defining(pagesInline && !nonEmpty(filterItems) && !nonEmpty(orderItems) && !nonEmpty(pagerItems)) { inline =>
+@defining(pageLinks(inline)) { links =>
+@if(user != null || nonEmpty(links) || nonEmpty(filterItems) || nonEmpty(orderItems) || nonEmpty(pagerItems)) {
+<nav class="navbar navbar-expand border-bottom mb-2 py-1@if(resultsBar) { wlx-nav-results}@if(resultsBar && list.exists(_.view.comments)) { wlx-nav-comments}">
+    <div class="container-fluid px-2">
+        <div class="d-flex flex-wrap align-items-center column-gap-2 me-auto wlx-nav-groups">
+            @if(nonEmpty(links)) {
+            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-links@if(inline) { wlx-nav-pages-inline}" aria-label="@Messages("nav.group.links")">@links</ul>
+            }
+            @if(nonEmpty(filterItems)) {
+            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-filters@if(nonEmpty(links)) { border-start ps-2}" aria-label="@Messages("nav.group.filters")">@filterItems</ul>
+            }
+            @if(nonEmpty(orderItems)) {
+            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-order@if(nonEmpty(links) || nonEmpty(filterItems)) { border-start ps-2}" aria-label="@Messages("nav.group.order")">@orderItems</ul>
+            }
+            @if(nonEmpty(pagerItems)) {
+            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-pager" aria-label="@Messages(PagerGroup.labelKey(pagerItems))">@pagerItems</ul>
+            }
+            @* the round's Directions button and its dialog (main's `directions`), before the help link *@
+            @defining(directions.body.trim.nonEmpty) { hasDirections =>
+            @defining(helpGroup) { helpItems =>
+            @if(hasDirections || nonEmpty(helpItems)) {
+            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-help" aria-label="@Messages("nav.group.help")">@if(hasDirections) {<li class="nav-item" id="nav-directions">@directions</li>}@helpItems</ul>
+            }
+            }
+            }
+        </div>
+        @account
+    </div>
+</nav>
+}
+}
+}
+}
+}
+}

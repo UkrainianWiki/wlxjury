@@ -1,0 +1,7 @@
+@()(implicit messages: Messages)
+@* The vote chip as the server draws it (snippets.voteChip), once in a <template> on a page where the juror votes on
+   the tiles (gallery, galleryByRate): tile-votes.js clones it after a vote and sets its mark, time and words (text and
+   attributes only), so a voted tile's chip is the same element as the server's (javascript-test/chips.test.js
+   compares them). The other chips (the tally, the comments) don't change on the page: the server draws them on the
+   tiles (snippets.tileChips). The values here are placeholders *@
+<template id="wlx-chip-vote-template">@snippets.voteChip(1, Some(None))</template>

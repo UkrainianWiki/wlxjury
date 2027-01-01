@@ -20,6 +20,9 @@ For every change with tests, and every change that should have them. Each line p
   `newFiles`); the compiler refuses the old fixed-id helpers, so review checks what no type tells:
   literal emails, unique keys and page ids written to the database, "no such" ids below 1,000,000,
   a DAO call with an id, a whole-table statement (§1.9a).
+- [ ] A `ReadOnlyFixtureSpec`'s examples read only its fixture's rows: no list of every contest as root, no count
+  over a whole table. Beside other specs its write check and its build again see only those rows, and the guard
+  sees only a mapper's `findAll()` (§2.1b, §2.7); its `fixtureRows` names every contest it makes and every account of none.
 - [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page
   using it checks only the values it passes, not the component's rendering (§1.5).
 - [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a
@@ -29,7 +32,8 @@ For every change with tests, and every change that should have them. Each line p
   for the maintainer's decision (§1.6).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
   app commits (§2.1), beside the rows of the examples before it: it reads and asserts on its own rows
-  (its contest, rounds, accounts, page ids), a negative scoped by every value the request carried;
+  (its contest, rounds, accounts, page ids), read by them in the statement (`findAllBy`, a `WHERE`), never
+  every row of a shared table mapped and filtered after, a negative scoped by every value the request carried;
   a spec whose point is the whole table mixes in `CleanTablesEachExample` with its reason (§2.1a). A value
   with a unique key (a token hash, a title, a root's wiki account) is the example's own (`Unique`), and the
   affected specs passed once reversed and once shuffled (`-Dwlxjury.test.order`, §8.5).
@@ -46,7 +50,8 @@ For every change with tests, and every change that should have them. Each line p
   app of its own, captures every thread's log lines, sets ScalikeJDBC's settings (a request's statement count),
   resets logback, cleans the tables inside an example or reads the whole server extends
   `testkit.SerialGroup` with a one-line reason (`SerialGroupSpec` holds the list to the code); a long spec with
-  one such example moves it to a spec of its own rather than making all its examples serial (§2.7).
+  one such example moves it to a spec of its own rather than making all its examples serial (§2.7). An app of its own
+  on `SharedDbApp` with no other such reason is listed in `SerialGroupSpec.Beside` with its reason instead (§2.7).
 - [ ] A new specs2 spec says `sequential` (through its base, or in its body if it extends `Specification` or
   `PlaySpecification`), or is a pure spec of values with a one-line `parallelReason` (`testkit.ExamplesAtOnce`);
   a spec that keeps `sequential` under a converted base gives a `sequentialReason`. When in doubt, `sequential`
@@ -79,9 +84,9 @@ For every change with tests, and every change that should have them. Each line p
 ## Assertions
 
 - [ ] Elements found by id, data attribute, role or text; no CSS class unless it is the behaviour
-  (§6.1).
+  or an icon's glyph (§6.1).
 - [ ] Every assertion fails when its element is missing: no conditional checks, no assertion over
-  a possibly empty selection (§6.2).
+  a possibly empty selection; an absence paired with a presence of what it is checked around (§6.2).
 - [ ] Permission changes have the refused roles and other contests' resources as cases (§6.3).
 - [ ] A new action or button → add it to the round action matrix (`RoundActions`, once it exists)
   and both specs: offered == allowed, and every page showing a round offers its next step; until

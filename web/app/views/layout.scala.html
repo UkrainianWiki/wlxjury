@@ -1,0 +1,89 @@
+@(
+        title: String,
+        bodyClass: String = "",
+        fullHeight: Boolean = false,
+        rootClass: String = "")(head: Html)(content: Html)(implicit messages: Messages, request: RequestHeader)
+@* The page shell of every page (main, mainAdmin, large/main_large, large/contestFile): the
+   frameworks, self-hosted (webjars), the Codex tokens and the look built on them
+   (codex-theme.css), the app's colours (theme.css), then main.css, so that its rules win ties with
+   Bootstrap's; a shell's own scripts and styles go in `head`, after them. `title` is shown
+   as given: the shells localise their message keys. `fullHeight`: the page and its body fill
+   the window (the large views' columns). `rootClass`: the html element's own classes (`wlx-round-tab` on a page a
+   round's tabs lead to: main.css keeps the window's scrollbar's room there, server-rendered, no script).
+   The colour mode (Bootstrap's data-bs-theme) is the user's, from the theme cookie
+   (controllers.Theme: light, dark or auto; dark with no cookie or any other value): light or
+   dark is rendered as such, so the default needs no script; auto has no data-bs-theme, which
+   the first script in <head> sets from the browser's prefers-color-scheme before any
+   stylesheet loads, so that the page never flashes in the other mode, and again when that
+   changes. data-theme-pref is the user's choice: the login
+   page's switch (theme-switch.js) changes it without a request. Only the three fixed
+   values are ever written here, never the cookie's text.
+   The colour set (data-wlx-style, controllers.PageStyle.forPage): a signed-in page's, the user's
+   choice or the page's contest's, resolved before the action (Secured); a signed-out page's, the
+   style cookie's. Spring or autumn is rendered as such, and theme.css overrides the Codex tokens
+   under it; Wikimedia Codex (no cookie, or any other value) renders no attribute. Only those two
+   fixed values are written. *@
+<!DOCTYPE html>
+
+@draftReceipt = @{ request.flash.get(controllers.RoundFormDraft.Saved) }
+@defining(controllers.ThemeCookies.of(request)) { theme =>
+<html lang="@messages.lang.language"@theme match {
+    case controllers.Theme.Light => { data-bs-theme="light"}
+    case controllers.Theme.Dark => { data-bs-theme="dark"}
+    case controllers.Theme.Auto => {}
+} data-theme-pref="@theme.value"@controllers.PageStyle.forPage(request) match {
+    case controllers.Style.Spring => { data-wlx-style="spring"}
+    case controllers.Style.Autumn => { data-wlx-style="autumn"}
+    case controllers.Style.Codex => {}
+}@defining((rootClass +: (if (fullHeight) Seq("h-100") else Nil)).filter(_.nonEmpty).mkString(" ")) { classes =>@if(classes.nonEmpty){ class="@classes"}}>
+    <head>
+        <meta charset="UTF-8">
+        <script>
+            (function () {
+                var root = document.documentElement, query = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+                function apply() { if (root.getAttribute('data-theme-pref') === 'auto') root.setAttribute('data-bs-theme', query && query.matches ? 'dark' : 'light'); }
+                apply();
+                if (query) { if (query.addEventListener) query.addEventListener('change', apply); else if (query.addListener) query.addListener(apply); }
+            })();
+        </script>
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>@title</title>
+
+        @* the tab icon: the wordmark's ✓ and ✗ (public/images/favicon.svg, which follows the browser's
+           colour scheme); the PNGs for a browser without SVG icons and for a phone's home screen are
+           drawn from it (browser-test/favicon.mjs). A page without these links gets /favicon.ico. *@
+        <link rel="icon" type="image/png" sizes="32x32" href="@routes.Assets.versioned("images/favicon-32.png")">
+        <link rel="icon" type="image/svg+xml" href="@routes.Assets.versioned("images/favicon.svg")">
+        <link rel="apple-touch-icon" href="@routes.Assets.versioned("images/apple-touch-icon.png")">
+        <link rel="stylesheet" href="@routes.WebJars.at("bootstrap/5.3.8/css/bootstrap.min.css")">
+        <link rel="stylesheet" href="@routes.WebJars.at("bootstrap-icons/1.13.1/font/bootstrap-icons.min.css")">
+        <link rel="stylesheet" href="@routes.Assets.versioned("stylesheets/vendor/codex/codex-tokens.css")">
+        <link rel="stylesheet" href="@routes.Assets.versioned("stylesheets/codex-theme.css")">
+        <link rel="stylesheet" href="@routes.Assets.versioned("stylesheets/theme.css")">
+        <link rel="stylesheet" media="screen" href="@routes.Assets.versioned("stylesheets/main.css")">
+
+        <script type="text/javascript" src="@routes.WebJars.at("jquery/3.7.1/jquery.min.js")"></script>
+        @* defer: Bootstrap starts once the body is parsed. Run from <head>, it waits for
+           DOMContentLoaded and then reads document.body (getjQuery), but Firefox fires that event
+           on a page whose loading a navigation stopped before its body (a link followed, or a
+           reload, while the head's scripts load): "document.body is null". The app's code calls
+           no Bootstrap API, only its data attributes, which work the same deferred. *@
+        <script defer src="@routes.WebJars.at("bootstrap/5.3.8/js/bootstrap.bundle.min.js")"></script>
+        <script src="@routes.Assets.versioned("javascripts/select-labels.js")"></script>
+        @* signing out in a tab forgets its round drafts (round-form-draft.js): the sign-out addresses *@
+        <script src="@routes.Assets.versioned("javascripts/sign-out-drafts.js")" data-sign-out="@routes.LoginController.logout().url @routes.LoginController.logoutEverywhere().url"></script>
+        @if(draftReceipt.isDefined) {
+            <script src="@routes.Assets.versioned("javascripts/round-form-draft.js")"></script>
+        }
+        @head
+    </head>
+    <body@defining((bodyClass +: (if (fullHeight) Seq("h-100") else Nil)).filter(_.nonEmpty).mkString(" ")) { classes =>@if(classes.nonEmpty){ class="@classes"}}>
+        @for(key <- draftReceipt) {
+            <span data-round-draft-saved="@key" hidden></span>
+        }
+        @snippets.externalLogos()
+        @content
+    </body>
+</html>
+}

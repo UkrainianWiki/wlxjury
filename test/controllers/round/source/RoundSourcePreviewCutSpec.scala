@@ -2,7 +2,6 @@ package controllers
 package round.source
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, UploadWindow}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
@@ -19,7 +18,8 @@ import services.jobs.{JobJdbc, JobStatus}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, Unique}
+import testkit.{ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, UploadWindow}
 
 import java.time.{Instant, LocalDate, ZoneId}
 import scala.concurrent.Future
@@ -30,7 +30,7 @@ import scala.concurrent.Future
   * failing with the form's message (no candidates, above all, inside a tie) shown on the preview's page and in the job's
   * status, with a way back to File rules; a threshold stays a threshold.
   */
-class RoundSourcePreviewCutSpec extends AppDbSpec {
+class RoundSourcePreviewCutSpec extends ScopedAppDbSpec {
 
   private val kyiv = ZoneId.of("Europe/Kyiv")
   private val may =

@@ -1,0 +1,273 @@
+@import ua.org.wikimedia.wlx.jury.ContestJury
+@import db.scalikejdbc.Round
+@import db.scalikejdbc.User
+@import services.distribution.RoundStartBlock
+@(
+        adminUser: User,
+        rounds: Seq[Round],
+        roundsStat: Map[Long, Int],
+        jobs: Map[Long, services.jobs.Job],
+        contest: ContestJury,
+        imageCheckJob: Option[services.jobs.Job] = None,
+        authorNormalizeJob: Option[services.jobs.Job] = None,
+        leftFrozen: Map[Long, Int] = Map.empty,
+        filter: controllers.RoundsFilter = controllers.RoundsFilter.Default,
+        noActiveJuror: Set[Long] = Set.empty,
+        lineage: Option[services.RoundLineage.Lineage] = None,
+        findAgain: Set[Long] = Set.empty,
+        startStates: Map[Long, controllers.RoundController.StartState] = Map.empty,
+        jobTitles: Map[Long, String] = Map.empty,
+        sources: Map[Long, services.distribution.RoundSourceSnapshot.Summary] = Map.empty,
+        firstUploadJob: Option[services.jobs.Job] = None,
+        jobHolds: Map[Long, services.distribution.RoundJobHold] = Map.empty,
+        rows: Map[Long, controllers.RoundHeader.Row] = Map.empty,
+        managedJobs: Set[Long] = Set.empty
+)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+
+@* The rounds the Status and Type menus keep, in the Order menu's order (RoundsFilter; the
+   maintainer's decisions of 2026-11-18): by default all of them, oldest first, as before *@
+@shown = @{ filter(rounds) }
+@* this page with another filter; and a link of it to a round's statistics or form, keeping this one *@
+@roundsUrl(f: controllers.RoundsFilter) = @{ f.addTo(routes.RoundController.rounds(contest.id).url) }
+@* a round's start block (RoundStartBlock) and, being set up, its setup step: both from its latest distribution job
+   (RoundController.startStates; `jobs` is the Jobs column's latest job of any kind), as its phase and Distribute's
+   refusal *@
+@startState(round: Round) = @{ startStates.get(round.getId).fold[(Option[RoundStartBlock], Option[controllers.RoundNextStep])]((None, None))(s => (Some(s.block), s.step)) }
+@* where a round's name leads (controllers.RoundHeader.Row.name): its tab and its address; none, its name as text *@
+@nameLink(round: Round) = @{ rows.get(round.getId).flatMap(_.name).flatMap(t => t.url.map(url => (t, url))) }
+@filterFields = {@for((name, value) <- filter.params) {<input type="hidden" name="@name" value="@value">}}
+@* root's release of a round left frozen: posted with this page as its origin and the filter, so that it lands on the
+   list as filtered (controllers.RoundOrigin.landing) *@
+@originFields = {@for((name, value) <- controllers.RoundOrigin.fields(controllers.RoundOrigin.Rounds, filter)) {<input type="hidden" name="@name" value="@value">}}
+
+    @mainAdmin("rounds", adminUser, adminUser.getId,
+        rounds = rounds, selectedRound = None, contestId = contest.id,
+        roundFilter = Some(controllers.RoundsFilterBar(filter, roundsUrl, rounds, lineage)), stickyBar = true) {
+        <div class="row" >
+            @* the heading, its help link right after its text as on the other pages; under it Add round on
+               a row of its own at the start, above the list and seen without scrolling, nothing at the far
+               end (the maintainer, 2026-12-01: "own row, left"); the contest health link is on the
+               contest files page only *@
+            <h1 class="h3">@Messages("contest") @contest.fullName@snippets.helpLink("rounds-list")</h1>
+            <div class="mb-3" id="rounds-add">
+                <a class="btn btn-primary" id="add-round" href="@filter.addTo(routes.RoundController.newRound(contest.getId, None).url)"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@Messages("add.round")</a>
+            </div>
+
+            @flash.get("error").map { err =>
+                <div class="alert alert-danger">@err
+                    @* "Leave out conflicts of interest" saved on an open round: where to disqualify them, Matching files'
+                       Disqualified tab at its conflicts of interest *@
+                    @for(rid <- flash.get("coiRound").flatMap(_.toLongOption)) {
+                        <a href="@filter.addTo(routes.RoundReviewController.files(rid, db.scalikejdbc.RoundImageJdbc.Status.Dq).url)#coi" id="flash-coi-round">@Messages("coi.round.page.link")</a>
+                    }
+                </div>
+            }
+            @flash.get("success").map { msg =>
+                <div class="alert alert-info" id="flash-success">@msg</div>
+            }
+            @* a round started with no active juror: done, with a warning (DG10) *@
+            @flash.get(controllers.RoundController.WarningFlash).map { msg =>
+                <div class="alert alert-warning" role="status" id="flash-warning">@msg</div>
+            }
+
+            @if(rounds.nonEmpty && shown.isEmpty) {
+                <p class="text-muted" id="rounds-filter-none">@Messages("rounds.filter.none")
+                    <a href="@roundsUrl(controllers.RoundsFilter.Default.withOrder(filter.order))" id="rounds-filter-reset">@Messages("rounds.filter.reset")</a></p>
+            }
+            @if(shown.nonEmpty) {
+                @* scrolls inside its box on a narrow screen, not the page; only a row's menu of tabs opens outside
+                   its box, positioned against the window (round/tabsMenu); start/stop are buttons, a job's status is
+                   text *@
+                <div class="table-responsive position-relative">
+                @* the Number, Active, Jurors per file, Rating type and Images columns as wide as their
+                   contents, on one line; the name takes the width left, the distribution's state a fifth (main.css
+                   wlx-rounds-table). A round's controls are together after its number: its name, a link, and the
+                   menu of its tabs beside it (design D §9, 1), then whether it is open (Active), then its settings
+                   (the maintainer, 2026-12-02) *@
+                <table class="table table-striped table-sm wlx-rounds-table">
+
+                    <thead>
+                        <tr>
+                            <th>@Messages("number") </th>
+                            <th>@Messages("name") </th>
+                            <th>@Messages("active")@snippets.helpLink("start-stop")</th>
+                            <th>@Messages("file.distribution")@snippets.helpLink("distribution")</th>
+                            <th>@Messages("rating.type")@snippets.helpLink("rating-type")</th>
+                            <th>@Messages("files")</th>
+                            <th>@Messages("job.status")@snippets.helpLink("distribution-job")</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                    @* an inactive round's row in the secondary grey, each one's type icons, coloured if active
+                       (snippets/roundIcon), before its name; the number plain text. The name is a link (design D
+                       §9, 1; controllers.RoundHeader.Row): while the round is set up to its current step (its files
+                       being matched or none matched, Matching files; a re-apply unfinished, File rules; ready, Jurors
+                       and voting), else to Statistics (flow.RoundMenuRule.nameTab); beside it one button opens the
+                       menu of the round's tabs (round/tabsMenu), the same tabs as the round's frame for this viewer;
+                       both keep the filter. The menu's button and Start's and Stop's in the Active column name the
+                       round (views.RoundLabel: its quoted name, else its number; rounds.tabs.menu, rounds.action.*),
+                       and are as compact as each other (main.css; the maintainer, 2026-12-02). The row says the
+                       round's phase (data-phase) for the specs *@
+                    @for(round <- shown) {
+                        <tr class="round-row@if(!round.active) { wlx-round-inactive}" data-round="@round.getId" id="round-@round.getId"@for(row <- rows.get(round.getId)) { data-phase="@row.phase.id"}>
+                            <td class="wlx-round-number">@round.number</td>
+                            <td> <div class="wlx-round-named">@snippets.roundIcon(round)@nameLink(round) match {
+                                    case Some((tab, url)) => {<a class="wlx-round-name round-name-link" href="@url" data-tab="@tab.tab.id">@round.description</a>}
+                                    case None => {<span class="wlx-round-name">@round.description</span>}
+                                }@snippets.roundSpoken(round)@for(row <- rows.get(round.getId)) {@views.html.round.tabsMenu(round, row.tabs)}@snippets.trackChip(round, lineage)</div>
+                                @for(source <- sources.get(round.getId)) {
+                                    <div class="small round-source-summary">
+                                        @snippets.roundSource(source, round.getId, filter = filter, link = controllers.RoundReviewController.mayOpen(adminUser, round))
+                                    </div>
+                                }
+                                @* its informational deadline (V119): a date, the same for everyone; it blocks nothing *@
+                                @for(d <- round.deadline) {
+                                    <div class="small round-deadline" data-round="@round.getId"><i class="bi bi-calendar-event" aria-hidden="true"></i> @Messages("round.deadline.label") <time datetime="@d.toString">@d.toString</time></div>
+                                }
+                                @* a previous round that no longer exists: with none left the round is a root of
+                                   its own track; with some left, it is placed by them alone. Counted, never named: a
+                                   deleted round has no label, and its id is no name (views.RoundLabel) *@
+                                @for(l <- lineage; gone <- l.missingPrevious.get(round.getId)) {
+                                    <div class="small text-warning-emphasis wlx-round-missing-previous" data-round="@round.getId"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> @Messages(if (l.allPreviousMissing(round.getId)) "round.track.previous.missing" else "round.track.previous.missing.some", gone.size)</div>
+                                }
+                            </td>
+                            @* an open round with no active juror, nobody can vote in it (DG10): a warning icon after
+                               the Yes, its words in the tooltip and for screen readers *@
+                            @* a round not yet distributed (RoundStartBlock: in review, its files being selected or
+                               distributed, its creation cancelled, failed or not finished) has no Start: its state instead, and for one
+                               waiting in review, its jurors form, where it is distributed (the maintainer, 2026-11-25); for one whose
+                               setup was cancelled or didn't finish, meant for review and with no jurors, "Find the matching files
+                               again" (#194, RoundStartBlock.mayFindFilesAgain, as RoundController.findFilesAgain allows it) *@
+                            @* a round being set up (UI-path plan §4 step 1, controllers.RoundController.setupSteps):
+                               "Step 2 of 3: check the files" with "Next: matching files" (Matching files), or
+                               "Step 3 of 3: choose jurors" with "Next: jurors and voting" (its jurors form, allowed then:
+                               RoundNextStep.distributeAllowed), or a re-apply failed or cancelled with "Next: file rules"
+                               (File rules, to re-apply; a failed one's Retry is in the jobs column), in place
+                               of Start, each named as the page it opens (design D, step 6); its state from the same
+                               RoundStartBlock as the round's other pages *@
+                            @* a round held by a job of its own (a juror's add or reassign, a change of its jurors per file
+                               or of its files: RoundJobHold, F11, the maintainer's decision of 2026-12-01): "Paused while …" if it
+                               opens again when the job ends, "Stopped – …" if not, in place of Yes/No; under it, what happens
+                               when the job ends (its progress in the jobs column), then the button for that state (Stop, or
+                               Start), saved for the job's end *@
+                            @* a state with its button (being set up, not distributed, held by a job): the state wraps
+                               (Rounds page's shorter "Step 3 of 3: choose jurors", RoundNextStep.shortStateKey) and
+                               its button is on a line of its own under it (wlx-round-active-state, main.css; the
+                               maintainer, 2026-12-02: the column was very wide); Start/Stop and Yes/No on one line *@
+                            @defining(startState(round)) { state =>
+                            <td@if(state._1.isDefined || jobHolds.contains(round.getId)) { class="wlx-round-active-state"}>@state match {
+                                case (Some(block), Some(step)) => {<span class="wlx-round-start-state small" data-round="@round.getId" data-state="@block.reason" data-step="@step.step">@Messages(step.shortStateKey)</span><div class="wlx-round-next-step mt-1">@if(step.distributeAllowed) {<a class="btn btn-primary btn-sm round-start-distribute" href="@filter.addTo(routes.RoundReviewController.jurors(round.getId).url)">@Messages("round.next.jurors")</a>} else {@if(step.state == controllers.RoundNextStep.Unfinished) {<a class="btn btn-primary btn-sm round-start-settings" href="@filter.addTo(routes.RoundController.rules(round.getId).url)">@Messages("round.next.rules")</a>} else {<a class="btn btn-primary btn-sm round-start-check-files" href="@filter.addTo(routes.RoundReviewController.files(round.getId).url)">@Messages("round.next.files")</a>}}</div>}
+                                case (Some(block), None) => {<span class="wlx-round-start-state small" data-round="@round.getId" data-state="@block.reason">@Messages(block.stateKey)</span>@if(block == RoundStartBlock.NotDistributed || findAgain.contains(round.getId)) {<div class="wlx-round-next-step mt-1">@if(block == RoundStartBlock.NotDistributed) {<a class="btn btn-primary btn-sm round-start-distribute" href="@filter.addTo(routes.RoundReviewController.jurors(round.getId).url)">@Messages("round.next.jurors")</a>}@if(findAgain.contains(round.getId)) {<form method="post" action="@routes.RoundController.findFilesAgain(round.getId)" class="round-find-again" data-round="@round.getId">@csrfField()@filterFields<button type="submit" class="btn btn-primary btn-sm">@Messages("round.find.again")</button></form>}</div>}}
+                                case (None, _) => {@jobHolds.get(round.getId) match {
+                                    case Some(hold) => {<span class="wlx-round-start-state wlx-round-held small" data-round="@round.getId" data-state="held" data-held="@{if (hold.open) "paused" else "stopped"}" data-job="@hold.job.id">@Messages(hold.stateKey, Messages(hold.whatKey))</span><div class="small text-body-secondary wlx-round-held-after" data-round="@round.getId">@Messages(hold.afterKey)</div><div class="wlx-round-next-step mt-1">@snippets.startStop(hold.open, round.getId, contest.getId, routes.RoundController.setRound, withText = false, extraFields = filterFields, whenJobEnds = true, roundName = Some(views.RoundLabel.of(round)))</div>}
+                                    case None => {@snippets.startStop(round.active, round.getId, contest.getId, routes.RoundController.setRound, extraFields = filterFields, roundName = Some(views.RoundLabel.of(round)))}
+                                }@if(noActiveJuror.contains(round.getId)) {<span class="wlx-round-warning text-warning-emphasis ms-1" data-round="@round.getId" title="@Messages("round.warning.nojurors.short")"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><span class="visually-hidden">, @Messages("round.warning.nojurors.short")</span></span>}}
+                            }</td>
+                            }
+                            @* how many jurors get each file, under the column's "Jurors per file" *@
+                            <td>@Option(round.distribution).filter(_ != 0).fold(Messages("rounds.jurors.per.file.all"))(i => Messages("rounds.jurors.per.file.n", i))</td>
+                            <td>@views.RatingType.label(round.rates)</td>
+                            <td>@roundsStat.getOrElse(round.getId, 0) </td>
+                            @* a distribution's job while it matters (a fill that left the round in review: the
+                               review line below instead); a juror's add (round_rebalance) or a source edit's apply
+                               (round_membership) also done, with what it did, until the round's next job; the apply's
+                               Cancel hidden once it saved the change (it can only finish). Its status line, polled, with
+                               Cancel and Retry, only for a viewer the job's own endpoints let manage it (`managedJobs`:
+                               JobController.managed, mayManage's rule asked by the controller): every viewer the page admits (its
+                               contest's admins by a real row or a series grant's reach, root) since an admin who judges
+                               the open round manages its jobs (the maintainer, 2026-12-10); nothing for another *@
+                            <td>@for(job <- jobs.get(round.getId) if !job.isDone || (round.distributing && !round.inReview) ||
+                                    services.distribution.RoundRebalanceHandler.PausingKinds.contains(job.kind)) {
+                                @* a source edit that ended out of date changed nothing: said so, not "Done" *@
+                                @if(services.distribution.RoundMembershipHandler.outOfDate(job).isDefined) {
+                                    <span class="small round-membership-out-of-date" data-job="@job.id">@Messages("round.source.apply.state.out.of.date.short")</span>
+                                } else if (managedJobs.contains(job.id)) {
+                                @snippets.jobStatus(job, req.uri, label = jobTitles.get(job.id),
+                                    cancellable = services.distribution.RoundJobGate.cancellable(job))
+                                }
+                                @* root's way out of a source edit failed after saving its change (R4) or quorum change (R5): Abandon, the
+                                   change left partly applied; the POST refuses it while a Retry is possible *@
+                                @if(services.distribution.RoundJobGate.abandonOffered(job) && services.AccountSearch.isRoot(adminUser)) {
+                                    <form method="post" action="@routes.RoundMembershipJobController.abandon(job.id)"
+                                          class="mt-1 round-membership-abandon" data-job="@job.id">
+                                        @csrfField()
+                                        <input type="hidden" name="returnTo" value="@req.uri" />
+                                        <label for="abandon-reason-@job.id" class="form-label small mb-1">@Messages("round.membership.abandon.reason")</label>@if(services.distribution.RoundJobGate.quorumAbandonOffered(job)) {@snippets.helpLink("abandon-quorum")} else {@snippets.helpLink("abandon-change")}
+                                        <input type="text" id="abandon-reason-@job.id" name="reason" class="form-control form-control-sm mb-1"
+                                               required maxlength="255" aria-describedby="abandon-help-@job.id" />
+                                        <p class="small text-body-secondary mb-1" id="abandon-help-@job.id">@Messages(if (services.distribution.RoundJobGate.quorumAbandonOffered(job)) "round.quorum.abandon.help" else "round.membership.abandon.help")</p>
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm">@Messages("round.membership.abandon")</button>
+                                    </form>
+                                }
+                            }
+                            @* a round in review (P3): its images ready and to review; its jurors form, where it is
+                               distributed, is linked from its state in the Active column (one Distribute per row) *@
+                            @* (its matching files' count, as text: the row's menu of tabs, and while the round is set up its
+                               name or its next step's button, lead to Matching files; one way to each page) *@
+                            @if(round.inReview && !jobs.get(round.getId).exists(_.isActive)) {
+                                <div class="round-review" id="round-review-@round.getId">@Messages("rounds.images.ready", roundsStat.getOrElse(round.getId, 0))</div>
+                            }
+                            @* frozen with no job holding it (RoundFreezes): flagged; root releases it *@
+                            @for(n <- leftFrozen.get(round.getId)) {
+                                <div class="text-danger small round-left-frozen" data-round="@round.getId" data-excess="@n">
+                                    @Messages("round.freeze.left", views.RoundLabel.of(round))
+                                    @if(adminUser.isRoot) {
+                                        @helper.form(routes.RoundJurorsController.releaseFreeze(round.getId), Symbol("class") -> "d-inline") {
+                                            @csrfField()
+                                            @originFields
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">@Messages("round.freeze.release")</button>
+                                        }
+                                    }
+                                </div>
+                            }</td>
+                        </tr>
+                    }
+                    </tbody>
+
+                </table>
+                </div>
+                <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
+                <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
+            }
+        </div>
+
+        <div class="row" >
+            @* root's tools for all rounds stay under the list *@
+            @if(adminUser.isRoot) {
+                <div class="mb-3">
+                    <form method="post" action="@routes.RoundImageCheckController.checkAll()" class="d-inline">
+                        @csrfField()
+                        <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
+                        <button type="submit" class="btn btn-outline-secondary">@Messages("round.images.check.all")</button>
+                    </form>
+                    <span class="small">@snippets.helpLink("image-check")</span>
+                    <form method="post" action="@routes.AuthorNormalizeController.start()" class="d-inline">
+                        @csrfField()
+                        <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
+                        <button type="submit" class="btn btn-outline-secondary" title="@Messages("authors.normalize.help")">@Messages("authors.normalize")</button>
+                    </form>
+                    <span class="small">@snippets.helpLink("normalize-authors")</span>
+                    <form method="post" action="@routes.FirstUploadBackfillController.start()" class="d-inline">
+                        @csrfField()
+                        <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
+                        <button type="submit" class="btn btn-outline-secondary" id="first-upload-backfill">@Messages("uploads.backfill.start")</button>
+                    </form>
+                    <span class="small">@snippets.helpLink("first-uploads")</span>
+                </div>
+            }
+            @for(job <- imageCheckJob if adminUser.isRoot) {
+                @snippets.imageCheckStatus(job, req.uri)
+            }
+            @for(job <- authorNormalizeJob if adminUser.isRoot) {
+                @snippets.authorNormalizeStatus(job, req.uri)
+            }
+            @for(job <- firstUploadJob if adminUser.isRoot) {
+                @snippets.firstUploadStatus(job, req.uri)
+            }
+
+        </div>
+    }
+
+

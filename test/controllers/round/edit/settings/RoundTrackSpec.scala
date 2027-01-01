@@ -2,7 +2,6 @@ package controllers
 package round.edit.settings
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
@@ -12,7 +11,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, RulesSection, Unique}
+import testkit.{AuthzCast, RoundFormSource, RulesSection, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury._
 import views.{ExternalLinksCheck, Guide}
 
 import java.net.URLDecoder
@@ -31,7 +31,7 @@ import scala.jdk.CollectionConverters._
   * contest on one hash token moved apart), the same on every page and in the Track menu's swatches; the Rounds page's hint for a merge alone on Main
   * and its warning for a missing previous round. Organizers see the chips and the menu read only.
   */
-class RoundTrackSpec extends AppDbSpec {
+class RoundTrackSpec extends ScopedAppDbSpec {
 
   private val Prefix = "Category:WLM 2026 in Ukraine - "
 

@@ -8,7 +8,7 @@ import java.nio.file.Paths
 class StatsSpec extends Specification {
 
   private val texts = new Texts(Texts.parse(read("conf/messages.en")))
-  private val scan = ViewScan.scan(Paths.get("app/views"))
+  private val scan = ViewScan.scan(Paths.get("web/app/views"))
 
   private def stats(model: FlowModel) =
     Stats.of(model, texts, Rules.check(model, texts) ++ ViewScan.check(model, scan))

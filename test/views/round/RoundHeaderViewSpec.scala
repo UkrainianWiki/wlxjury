@@ -5,7 +5,6 @@ import controllers.routes
 import controllers.{RoundActionFacts, RoundHeader, RoundOrigin, RoundPhases, RoundReviewController, RoundsFilter}
 import db.scalikejdbc.Round
 import flow.{Availability, MenuTab, Phase, RoundActions, RoundMenuRule, TabState, Viewer}
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.i18n.Messages
@@ -16,6 +15,7 @@ import play.api.test.FakeRequest
 import services.distribution.{RoundDistributionHandler, RoundJobHold, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{Job, JobStatus}
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Instant
 import scala.jdk.CollectionConverters._

@@ -4,8 +4,10 @@ import org.apache.pekko.util.ByteString
 import play.api.Application
 import play.api.libs.json.{JsNull, Json}
 import play.api.test.FakeRequest
+import testkit.FixtureRows
 import testkit.LogCapture
 import testkit.ReadOnlyFixtureSpec
+import testkit.SerialGroup
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Promise, TimeoutException}
@@ -16,7 +18,9 @@ import scala.concurrent.{Await, Promise, TimeoutException}
   * the limits. The fixture is built once ([[testkit.ReadOnlyFixtureSpec]]); a token's request writes
   * (`api_token.last_used_at`), so those examples stay in [[GraphQLApiSpec]].
   */
-class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] {
+class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] with SerialGroup {
+  override protected def serialReason: String =
+    "captures every thread's authorization log lines, which another spec's would join"
 
   /** The lines of every thread: the spec is serial. */
   private val Every = LogCapture.everyThread
@@ -24,6 +28,11 @@ class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] 
   import GraphQLApiFixture.{codes, errors, ids, json, meQuery, messages, postJson, ready, roundIds, userId, withAuthzLog}
 
   override protected def buildFixture(app: Application): GraphQLApiFixture.Fixture = GraphQLApiFixture.setUp()
+
+  override protected def fixtureRows(f: GraphQLApiFixture.Fixture): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.first, f.second, f.retired),
+      emails = Set(f.rootEmail, f.adminEmail,
+        f.organizerEmail, f.jurorEmail, f.outsiderEmail, f.inactiveEmail, f.retiredEmail))
 
   "the endpoint without credentials" should {
     "answer 401 with WWW-Authenticate and the REST API's body, also to introspection" in {

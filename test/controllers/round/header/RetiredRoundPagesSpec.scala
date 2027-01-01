@@ -12,15 +12,12 @@ import security.SourceScan
 import testkit.{LogCapture, RoundPhaseFixtures, ScopedAppDbSpec}
 
 import java.lang.reflect.Modifier
-import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Paths}
 import java.util.regex.Pattern
 import scala.concurrent.Future
-import scala.jdk.CollectionConverters._
 import scala.util.matching.Regex
 
 /** The retired addresses of a round's pages as one set (design D; [[RetiredRoundPages]]): the block "RETIRED ROUND
-  * PAGES" of `conf/routes` routes exactly the class's actions, each a GET preceded by the comment of the release that
+  * PAGES" of the pages' routes file routes exactly the class's actions, each a GET preceded by the comment of the release that
   * retired it, and nothing else routes to it; each answers an account that may open its target a redirect (303) to an
   * address of this application that answers 200; nothing in `app/` or `public/javascripts` links one, by a reverse
   * route or a retired path written as text (the paths read from the block itself, also as a script would concatenate
@@ -38,12 +35,13 @@ class RetiredRoundPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
   private val Header = "# RETIRED ROUND PAGES"
   private val End = "# END OF RETIRED ROUND PAGES"
 
-  /** The route lines of `conf/routes` (no comment, no blank), each with whether it is inside the block. */
+  /** The lines of the routes files (no comment, no blank), each with whether it is inside the block. */
   private lazy val routeLines: Seq[(String, Boolean)] = {
-    val lines = Files.readAllLines(Paths.get("conf/routes"), UTF_8).asScala.toSeq
+    val lines = SourceScan.routesLines
     val start = lines.indexWhere(_.startsWith(Header))
     val end = lines.indexWhere(_.startsWith(End))
-    require(start >= 0 && end > start, "the block of retired round pages, with its header and its end, in conf/routes")
+    require(start >= 0 && end > start,
+      "the block of retired round pages, with its header and its end, in the routes files")
     lines.zipWithIndex.collect {
       case (l, i) if l.trim.nonEmpty && !l.trim.startsWith("#") => (l.trim, i > start && i < end)
     }
@@ -51,7 +49,7 @@ class RetiredRoundPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   /** The block's lines, header and end marker apart, as written. */
   private lazy val blockLines: Seq[String] = {
-    val lines = Files.readAllLines(Paths.get("conf/routes"), UTF_8).asScala.toSeq
+    val lines = SourceScan.routesLines
     lines.slice(lines.indexWhere(_.startsWith(Header)) + 1, lines.indexWhere(_.startsWith(End)))
   }
 
@@ -108,7 +106,7 @@ class RetiredRoundPagesSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
         .withCSRFToken)
       .get
 
-  "the block of retired round pages in conf/routes" should {
+  "the block of retired round pages in the routes" should {
 
     "route only GETs to RetiredRoundPages inside it, nothing to it outside it, and every action of the class" in {
       val inside = routeLines.filter(_._2).map(_._1)

@@ -87,7 +87,7 @@ MONTHS = {m: i + 1 for i, m in enumerate(
 JURY_VHOSTS = ('jury.wlm.org.ua', 'jury.wikilovesmonuments.org.ua', 'jury.wikilovesearth.org.ua',
                'jury.wikilovesearth.org', 'jury.wle.org.ua')
 
-# The vote requests (conf/routes; the same paths in 26.10 (f9c31ce5) and 26.11):
+# The vote requests (web/conf/web.routes; the same paths in 26.10 (f9c31ce5) and 26.11):
 #   POST /rate/round/R/pageid/P/select/S                   gallery tiles (Csrf-Token header): 200
 #   POST /large/round/R[/region/X]/pageid/P/select/S[?..]  large view buttons and keyboard: 303
 #        with ?criteria=C a criterion's rate (the vote's rate is then the criteria's sum)

@@ -51,7 +51,7 @@ object FlowTool {
       errors.foreach(Console.err.println)
       sys.exit(1)
     }
-    lazy val scan = ViewScan.scan(Paths.get("app/views"))
+    lazy val scan = ViewScan.scan(Paths.get("web/app/views"))
     def findings(model: FlowModel) = Rules.check(model, texts) ++ ViewScan.check(model, scan)
     def named(names: Seq[String]) = if (names.isEmpty) models else models.filter(m => names.contains(m._1))
 

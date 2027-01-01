@@ -11,6 +11,7 @@ import play.api.i18n.{Lang, MessagesApi}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.DBSession
+import testkit.FixtureRows
 import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
 import views.HelpLinksCheck
 
@@ -38,6 +39,8 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
     RoundActionsPages.Fixture(c, made.map { case (phase, r) => phase -> roundDao.findById(r.getId).get }.toMap,
       versions, previews, new PageLoads)
   }
+  override protected def fixtureRows(f: RoundActionsPages.Fixture): FixtureRows.Roots =
+    f.c.rows
 
   /** The page at `path` as `email` gets it, where it opens (200). */
   private def get(app: Application, email: String, path: String): Option[Document] = {

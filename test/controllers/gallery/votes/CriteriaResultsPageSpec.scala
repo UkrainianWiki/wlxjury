@@ -3,7 +3,6 @@ package gallery.votes
 
 import db.scalikejdbc._
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -12,7 +11,8 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
 import testkit.Unique
-import testkit.{AppDbSpec, CsvRows}
+import testkit.{CsvRows, ScopedAppDbSpec}
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -24,7 +24,7 @@ import scala.jdk.CollectionConverters._
   * a juror only their own; the round form says a criteria round's "min average rate" is a sum
   * (U7).
   */
-class CriteriaResultsPageSpec extends AppDbSpec {
+class CriteriaResultsPageSpec extends ScopedAppDbSpec {
 
   /** An admin's fallback name that is both markup and a spreadsheet formula; each example's criterion has it with a
     * tag (`criterion.fallback_name` is unique): `f.custom.fallbackName`.
@@ -141,7 +141,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val result = get(app, f.admin, byRate(f, 0))
         status(result) === OK
         val html = contentAsString(result)
-        val tile = Jsoup.parse(html).getElementById(f.images.head.pageId.toString)
+        val tile = Jsoup.parse(html).selectFirst(s".wlx-tile[data-page-id=${f.images.head.pageId}]")
         tile.select(".wlx-criteria-averages li").asScala.map(_.text) ===
           Seq("Scientific value: 7.00", s"${f.custom.fallbackName}: 7.50")
         // the gallery's grouped row, by the round's rule as every view (V90; was over the 3
@@ -232,11 +232,13 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         head.slice(2, 4) === Seq("Total rating", "Scientific value")
         rows("File:Image0.jpg").slice(2, 4) === Seq("5.33 (16 / 3 jurors)", "5.33")
         // the by-rate gallery: the criterion's stars are the file's, 5.33 of 10 drawn as 5, the
-        // rate text a rated round's; the criterion named once, above the list, not on a file
+        // rate text a rated round's; the criterion named once, in the bar beside the round's name, not
+        // above the list nor on a file
         val page = Jsoup.parse(contentAsString(get(app, f.admin, byRate(f, 0))))
         page.select("[data-stars-number]").size === 0
-        page.select(".wlx-single-criterion").asScala.map(_.text) === Seq("Rate: Scientific value")
-        val tile = page.getElementById(f.images.head.pageId.toString)
+        page.select(".wlx-round-criterion").asScala.map(_.text) === Seq("Rate: Scientific value")
+        page.select("nav .wlx-round-criterion").size === 1
+        val tile = page.selectFirst(s".wlx-tile[data-page-id=${f.images.head.pageId}]")
         tile.select(".rate-stars i.wlx-star").size === 10
         tile.select(".rate-stars i.bi-star-fill").size === 5
         tile.select(".rate-stars").text() must contain("5.33 (16 / 3 jurors)")
@@ -307,7 +309,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         (list.attr("data-stars-number"), list.attr("data-stars-criterion"), list.attr("data-stars-worst")) ===
           (("10", "1", "false"))
         page.select(".wlx-byrate-stars").size === 2
-        page.select(".wlx-single-criterion").asScala.map(_.text) === Seq("Rate: Scientific value")
+        page.select("nav .wlx-round-criterion").asScala.map(_.text) === Seq("Rate: Scientific value")
 
         // the query names the page's rating, the round's (every vote names it), as tile-votes.js sends it
         def tileVote(f: Fixture, pageId: Long, rate: Int, query: String) =
@@ -367,7 +369,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val f = fixture()
         val page = Jsoup.parse(contentAsString(get(app, f.juror2, byRate(f, f.juror2.getId))))
         (page.select("[data-stars-number]").size, page.select(".wlx-byrate-stars").size,
-          page.select(".wlx-single-criterion").size) === ((0, 0, 0))
+          page.select(".wlx-round-criterion").size) === ((0, 0, 0))
       }
     }
 

@@ -1,9 +1,9 @@
 package controllers
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.specs2.mock.Mockito
 import play.api.Application
@@ -13,19 +13,21 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, JobStatus, NewJob}
-import services.{SMTPOrWikiMail, UserService}
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** Conflicts of interest and access: the board, auditors and staff (roles without access)
   * get nothing, on any page; the files page's conflicts are for the contest's organizers
   * and admins, and taking them out of a round, by its form, for its contest's admins.
   */
-class CoiAuthorizationSpec extends AppDbSpec with Mockito {
+class CoiAuthorizationSpec extends ScopedAppDbSpec with Mockito {
 
   /** The example's contest (with its other contest, the cast's), its round, its 3 files (the page ids the
     * example writes) and the board, auditor and staff members' emails by role.
@@ -165,7 +167,11 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           html must contain(w.title(1))
           html must contain(w.title(2))
           html must not(contain(w.title(3)))
-          html must contain(s"data-coi=\"${w.boardAccount} — Board\"")
+          val doc = Jsoup.parse(html)
+          // the person and role on their file's tile: seen under its image, and in its link's name
+          doc.select(".wlx-tile-coi").eachText().asScala must contain(s"${w.boardAccount} — Board")
+          doc.select("a.wlx-tile-link .visually-hidden").eachText().asScala must
+            contain(s", A conflict of interest: ${w.boardAccount} — Board")
           true
         } must beTrue
       }
@@ -249,8 +255,9 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val r = round.getId
         val result = save(app, w.email("admin"), saveRound(round, excludeCoi = true))
         status(result) // the save done before its job is read
-        val jobs = sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
-          .map(_.long(1)).list().flatMap(JobJdbc.findById(_))
+        val jobs =
+          sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_type = 'round' AND subject_id = $r"""
+            .map(_.long(1)).list().flatMap(JobJdbc.findById(_))
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (flash(result).get("success") must beSome(
             contain("Round “R”: 2 files are being disqualified as conflicts of interest"))) and
@@ -278,8 +285,9 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
             case other       => other
           })
         status(result) // the save done before its job is counted
-        val jobs = sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
-          .map(_.int(1)).single().get
+        val jobs =
+          sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_type = 'round' AND subject_id = $r"
+            .map(_.int(1)).single().get
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (jobs === 1) and (roundDao.findById(r).get.excludeCoi must beTrue) and
           // the section's save takes its own field only, as for any admin
@@ -301,7 +309,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           contain("Round “R”: 2 files are being disqualified as conflicts of interest"))
         // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
         val jobs = sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
-          AND subject_id = ${round.getId}""".map(_.long(1)).list().flatMap(JobJdbc.findById(_))
+          AND subject_type = 'round' AND subject_id = ${round.getId}"""
+          .map(_.long(1)).list().flatMap(JobJdbc.findById(_))
         jobs.map(j =>
           ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
           Seq(("disqualify", "form", 2L))
@@ -417,9 +426,10 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val t = Unique.tag() // wiki accounts no other example imports
         val mail = mock[SMTPOrWikiMail]
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mail, app.configuration, tx = PoolTxRunner),
+          new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+            links = new RouteAccountLinks),
           app.injector.instanceOf[BlockingExecutionContext],
-          tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner, hasher = PasswordHasher.default)
 
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
@@ -443,8 +453,10 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val admin = member(Unique.email("admin"), "admin", contestId)
         val someone = Unique.wikiName("Someone")
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+            links = new RouteAccountLinks),
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+          hasher = PasswordHasher.default)
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contestId.toString)

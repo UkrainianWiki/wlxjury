@@ -2,7 +2,6 @@ package controllers
 package jobs
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -15,6 +14,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, AuthzCast, Unique}
 import testkit.{SerialGroup, TestData}
+import ua.org.wikimedia.wlx.jury.Image
 
 import java.time.Instant
 import scala.concurrent.Future

@@ -165,8 +165,13 @@ def api_error(status, body):
 # ── the log ─────────────────────────────────────────────────────────────────
 
 LOG_TIME = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
-DENIAL = re.compile(r"\bauthorization_denied\b.*?\btargetContestId=(\d+)\b")
-ROUND_REFUSED = re.compile(r"\bround_access_refused\b.*?\bcontestId=(\d+)\b")
+# the event is the message's first word (after the pattern's `%logger - `), its fields the key=value pairs outside
+# quoted values: a quoted value (`Secured.logValue`, `"` and `\` escaped) is request text, such as a path, which a
+# request may fill with words that look like an event or a field
+MESSAGE = re.compile(r"^\S+ \S+ \[\w+\] \S+ - (.*)$")
+QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"')
+DENIAL = re.compile(r"^authorization_denied\b.*?\btargetContestId=(\d+)\b")
+ROUND_REFUSED = re.compile(r"^round_access_refused\b.*?\bcontestId=(\d+)\b")
 ROTATED = re.compile(r"application\.(\d{4}-\d{2}-\d{2})\.\d+\.log(\.gz)?$")
 
 
@@ -208,7 +213,11 @@ def denials(lines, cutoff):
             continue
         if when < cutoff:
             continue
-        m = DENIAL.search(line) or ROUND_REFUSED.search(line)
+        message = MESSAGE.match(line.rstrip("\n"))
+        if not message:
+            continue
+        fields = QUOTED.sub('""', message.group(1))
+        m = DENIAL.search(fields) or ROUND_REFUSED.search(fields)
         if m:
             key = int(m.group(1))
             counts[key] = counts.get(key, 0) + 1

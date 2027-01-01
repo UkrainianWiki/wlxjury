@@ -4,6 +4,7 @@ package gallery
 import db.scalikejdbc._
 import org.jsoup.nodes.Document
 import play.api.Application
+import testkit.FixtureRows
 import testkit.NavMenus
 import testkit.ReadOnlyFixtureSpec
 import testkit.TestData
@@ -32,6 +33,9 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
       TestData.createAccount(User("Empty Org", Unique.email("emptyorg"), None, Set("organizer"), contestId = empty.id))
     WithEmptyContest(base, empty, admin, org)
   }
+
+  override protected def fixtureRows(f: WithEmptyContest): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.base.contest.getId, f.empty.getId), accounts = Set(f.base.root.getId))
 
   private def counts(doc: Document): Seq[(String, Option[Int])] = NavMenus.votes(doc).map(i => i.name -> i.count)
 
@@ -67,7 +71,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         // each count is what its choice opens
         forall(NavMenus.votes(doc)) { item =>
           page(app, f.juror, item.href.get).select(
-            "#gallery img[data-pageId]").size aka item.name must_== item.count.get
+            "#gallery-tiles > .wlx-tile").size aka item.name must_== item.count.get
         }
       }
     }
@@ -81,7 +85,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         // each count is what its choice opens
         forall(NavMenus.votes(doc)) { item =>
           page(app, f.juror, item.href.get).select(
-            "#gallery img[data-pageId]").size aka item.name must_== item.count.get
+            "#gallery-tiles > .wlx-tile").size aka item.name must_== item.count.get
         }
         // in all of them: all the juror's files
         counts(page(app, f.juror, gallery(f.viaRegia, f.juror.getId))) ===
@@ -172,7 +176,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         forall(NavMenus.votes(doc)) { item =>
           (item.href.get must contain("/region/14/")) and
             (page(app, f.organizer, item.href.get).select(
-              "#gallery img[data-pageId]").size aka item.name must_== item.count.get)
+              "#gallery-tiles > .wlx-tile").size aka item.name must_== item.count.get)
         }
       }
     }
@@ -182,7 +186,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
         val f = fixture.base
         val own = page(app, f.orgJuror, gallery(f.round, f.orgJuror.getId))
         (own.select("#juror-menu").size === 0) and (own.select("#menu-my-votes").size === 0) and
-          (own.select("#gallery img[data-pageId]").size === 2)
+          (own.select("#gallery-tiles > .wlx-tile").size === 2)
       }
     }
 
@@ -190,18 +194,19 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
       readApp { app =>
         val f = fixture.base
         val staff = page(app, f.organizer, gallery(f.round, f.juror.getId))
-        // and the guide's results link (HelpLinks) last
-        groups(staff) === Seq("wlx-nav-links", "wlx-nav-filters", "wlx-nav-order", "wlx-nav-help")
+        // the pager's group (one page: the Loading files menu alone), and the guide's results link (HelpLinks) last
+        groups(staff) === Seq("wlx-nav-links", "wlx-nav-filters", "wlx-nav-order", "wlx-nav-pager", "wlx-nav-help")
         staff.select(".wlx-nav-filters").hasClass("border-start") must beTrue
         staff.select(".wlx-nav-order").hasClass("border-start") must beTrue
         staff.select(".wlx-nav-filters > li").asScala.map(li =>
           Option(li.id).filter(_.nonEmpty).getOrElse(li.className)).toList must
           containTheSameElementsAs(List("round-menu", "juror-menu", "votes-menu", "comments-menu"))
         val juror = page(app, f.juror, gallery(f.round, f.juror.getId))
-        // the jurors' Help last (HelpLinks)
-        groups(juror) === Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-help")
+        // the pager's group (one page: the Loading files menu alone, named for it, views.PagerGroup), the jurors' Help
+        // last (HelpLinks)
+        groups(juror) === Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-pager", "wlx-nav-help")
         juror.select(".wlx-nav-groups > ul").asScala.map(_.attr("aria-label")).toList === List("Filters",
-          "Sorting and view", "Help")
+          "Sorting and view", "File display", "Help")
         // the account menus on the bar's right, which main passes the navbar (logged)
         juror.select("nav #navbar-account").size === 1
       }

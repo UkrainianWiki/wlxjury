@@ -2,8 +2,6 @@ package controllers
 package round
 
 import db.scalikejdbc.{Round, RoundUser, User, VoteJdbc}
-import org.intracer.wmua.CommentJdbc
-import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -11,6 +9,8 @@ import play.api.test.FakeRequest
 import scalikejdbc.{AutoSession, DB, SQL}
 import testkit.TestData
 import testkit.{LogCapture, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.CommentJdbc
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 import scala.util.Try

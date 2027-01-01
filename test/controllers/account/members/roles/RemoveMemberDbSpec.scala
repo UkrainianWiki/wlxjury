@@ -3,7 +3,6 @@ package account.members.roles
 
 import RemoveMemberFixture.{admin, changes, invitation, liveLinks, placeholder, retired, role}
 import db.scalikejdbc._
-import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.MembershipRemoval._
 import services.distribution.RoundDistributionHandler
@@ -12,6 +11,7 @@ import testkit.LogCapture
 import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.{AccountTestSupport, DbSpec, SerialGroup}
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.ExecutionContext.Implicits.global

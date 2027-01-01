@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import testkit.Fixtures.adminContest
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
 
 import java.net.URLEncoder
 import scala.concurrent.Future
@@ -20,7 +20,7 @@ import scala.concurrent.Future
   * Only a local path that is not the profile's or another account action's, nor sign-out or a
   * contest switch ([[UserController.profileReturnTo]]); otherwise the save goes where it did.
   */
-class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
+class ProfileReturnToSpec extends ScopedAppDbSpec with AccountTestSupport {
 
   /** In the account's own contest (each example's contest is the first membership of its accounts). */
   private def session[A](user: User)(request: FakeRequest[A]): FakeRequest[A] =

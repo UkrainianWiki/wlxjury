@@ -2,7 +2,7 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PasswordUse, SeriesJdbc, User, UserContestJdbc}
 import modules.{BlockingExecutionContext, StyleCookieFilter}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -16,12 +16,12 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.AccountTokenService
-import services.{SMTPOrWikiMail, UserService}
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
 
 import scala.concurrent.Future
 
@@ -34,9 +34,7 @@ import scala.concurrent.Future
   * value). The signed-out pages show the cookie's set, Codex with none; an invitation its contest's.
   * The rules without the router: [[PageStyleSpec]].
   */
-class StyleSpec extends AppDbSpec with Mockito with SerialGroup {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own"
+class StyleSpec extends ScopedAppDbSpec with Mockito {
 
   /** What [[setUp]] built: the contests' ids and the accounts' emails, each the example's own. */
   private final case class World(wlm: Long, wle: Long, photo: Long, seriesPhoto: Long, email: String,
@@ -211,9 +209,9 @@ class StyleSpec extends AppDbSpec with Mockito with SerialGroup {
         val filter = app.injector.instanceOf[StyleCookieFilter]
         def pageWith(headers: (String, String)*) = EssentialAction(_ =>
           Accumulator.done(
-            Results.Ok("page").withHeaders(headers: _*).addAttr(Style.Shown, Style.Autumn: Style)))
+            Results.Ok("page").withHeaders(headers: _*).addAttr(PageStyle.Shown, Style.Autumn: Style)))
         def run(headers: (String, String)*): Future[Result] =
-          filter(pageWith(headers: _*))(FakeRequest(GET, "/x")).run()(app.materializer)
+          runChecked(filter(pageWith(headers: _*)))(FakeRequest(GET, "/x"))(app.materializer)
         styleCookie(run(CACHE_CONTROL -> "public, max-age=60")) must beNone
         styleCookie(run(CACHE_CONTROL -> "max-age=60")) must beNone
         // the same page, private or not to be stored, gets it
@@ -536,8 +534,10 @@ class StyleSpec extends AppDbSpec with Mockito with SerialGroup {
         implicit val mat: Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+            links = new RouteAccountLinks),
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+          hasher = PasswordHasher.default)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> w.wlm.toString)

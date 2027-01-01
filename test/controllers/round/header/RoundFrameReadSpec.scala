@@ -24,22 +24,27 @@ import play.api.i18n.{Lang, MessagesApi}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
+import testkit.FixtureRows
 import testkit.ReadOnlyFixtureSpec
+import testkit.SerialGroup
 import views.HelpLinksCheck
 
-import java.nio.charset.StandardCharsets
-import java.nio.file.Paths
-import java.nio.file.{Files => NioFiles}
 import scala.jdk.CollectionConverters._
 
 /** The round's four tabs as one page, read ([[RoundFrameSpec]]'s plan and tasks): the bar of rounds and its filter, the
   * help line, the same frame on each tab, the Pages button's names, the pages' root mark, the frame's container, the
-  * print rule and the statements a GET reads, for an admin and an organizer of a contest of three rounds. Its examples
-  * only read: the contest is built once ([[testkit.ReadOnlyFixtureSpec]]); those that write stay in [[RoundFrameSpec]].
+  * stylesheets' media (the print rule itself: browser-test/tests/round-frame.spec.js) and the statements a GET reads,
+  * for an admin and an organizer of a contest of three rounds. Its examples only read: the contest is built once
+  * ([[testkit.ReadOnlyFixtureSpec]]); those that write stay in [[RoundFrameSpec]].
   */
-class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
+class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] with SerialGroup {
+  override protected def serialReason: String =
+    "sets ScalikeJDBC's JVM-wide statement listener to count a page's statements, which another spec's statements would join"
 
   override protected def buildFixture(app: Application): Three = three()
+
+  override protected def fixtureRows(f: Three): FixtureRows.Roots =
+    f.c.rows
 
   /** A page in a language (its Accept-Language). */
   private def pageIn(app: Application, user: User, path: String, lang: String): Document = {
@@ -59,13 +64,19 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
   /** The frame's markup above the tab's content, as its elements in document order (tag, id and classes), without
     * what tells the tabs apart: the current tab's mark (text on its own page, a link on the others; its classes and
     * `aria-current`, which are attributes) and the hidden fields of the header's forms (Matching files' buttons post
-    * the tab of files they are pressed on), which render nothing.
+    * the tab of files they are pressed on), which render nothing; and the Loading files menu (`tileLoadingMenu`), which
+    * only a tab of tiles (Matching files) has in its tools row (task A3, `round/tools`), with the row's own containers
+    * where the menu is all they hold (a round of one page with no place menu: no row without it).
     */
   private def frameShape(d: Document): Seq[String] = {
     val frame = d.getElementById("round-frame")
-    def inContent(e: Element) =
-      e.hasClass("wlx-round-content") || e.parents.asScala.exists(_.hasClass("wlx-round-content"))
-    frame.select("*").asScala.toSeq.filterNot(inContent).filterNot(e =>
+    def self(e: Element) = e +: e.parents.asScala.toSeq
+    def inContent(e: Element) = self(e).exists(_.hasClass("wlx-round-content"))
+    def inMenu(e: Element) = self(e).exists(_.id == "tile-loading-menu")
+    // the tools row's containers of the menu that hold nothing else: no list item of their own
+    def menuRow(e: Element) = self(e).exists(_.id == "round-tools") &&
+      e.select("#tile-loading-menu").size == 1 && e.select("li").asScala.forall(inMenu)
+    frame.select("*").asScala.toSeq.filterNot(e => inContent(e) || inMenu(e) || menuRow(e)).filterNot(e =>
       e.tagName == "input" && e.attr("type") == "hidden").map { e =>
       val tab = e.id.startsWith("round-header-tab-")
       val classes = e.classNames.asScala.toSeq
@@ -279,21 +290,16 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
       }
     }
 
-    "hide the Pages button's reserved names in print too, where main.css (screen only) does not reach: by a print rule in a stylesheet linked for every medium [N2]" in {
+    "link the stylesheet of the Pages button's print rule for every medium, main.css for the screen only [N2]" in {
+      // the rule itself, the reserved names gone on paper: browser-test/tests/round-frame.spec.js
       readApp { app =>
         val t = fixture
         val d = page(app, t.c.admin, url(Stat, t.open))
         def links(media: String => Boolean) = d.select("head link[rel=stylesheet]").asScala.toSeq
           .filter(l => media(l.attr("media"))).map(_.attr("href"))
         val everyMedium = links(m => m.isEmpty || m == "all")
-        val codex =
-          new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/codex-theme.css")),
-            StandardCharsets.UTF_8)
-        val start = codex.indexOf("@media print")
-        val print = if (start < 0) "" else codex.substring(start)
         (everyMedium.exists(_.contains("codex-theme.css")) must beTrue) and
-          (links(_ == "screen").exists(_.contains("main.css")) must beTrue) and
-          (print must contain(".wlx-nav-label-name[aria-hidden=\"true\"] { display: none; }"))
+          (links(_ == "screen").exists(_.contains("main.css")) must beTrue)
       }
     }
 

@@ -2,7 +2,6 @@ package controllers
 package round.jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -15,12 +14,13 @@ import services.GalleryService
 import services.distribution.{RoundConflictsHandler, RoundMembershipHandler, SourcePreview}
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.TestPasswords
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.Image
 import views.HelpLinksCheck
 
 import java.util.regex.{Matcher, Pattern}
@@ -43,7 +43,7 @@ import scala.jdk.CollectionConverters._
   *    two files deleted on Commons with juror1's votes set aside (one cast, one not); file 11 waits for a juror;
   *  - `rated`: rated 1-5, every file to every juror (3 files); juror1 rated 2.
   */
-class OwnVotesJurorChangesSpec extends AppDbSpec {
+class OwnVotesJurorChangesSpec extends ScopedAppDbSpec {
 
   /** `files`: the contest's 11 files' page ids, in order: [[file]] the n-th (from 1), [[number]] a page id's n. */
   private case class Fx(admin: User, judge: User, juror1: User, juror2: User, candidate: User, root: User,

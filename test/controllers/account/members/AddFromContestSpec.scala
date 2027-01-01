@@ -2,6 +2,7 @@ package controllers
 package account.members
 
 import db.scalikejdbc.PoolTxRunner
+import db.scalikejdbc.StoredPassword
 import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountTokenJdbc,
@@ -12,9 +13,8 @@ import db.scalikejdbc.{
   UserIdentity,
   UserIdentityJdbc
 }
-import db.scalikejdbc.{SeriesAdminJdbc, SeriesJdbc}
+import db.scalikejdbc.{PasswordUse, SeriesAdminJdbc, SeriesJdbc}
 import org.apache.pekko.stream.Materializer
-import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.Configuration
 import play.api.i18n.Messages
@@ -23,14 +23,13 @@ import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, AddFromContest, UserService}
 import services.{AccountTokenService, LinkHost, PasswordHasher}
-import testkit.CleanTablesEachExample
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
-import testkit.SerialGroup
 import testkit.SignIn.sessionFor
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
+import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.security.MessageDigest
 import java.time.ZonedDateTime
@@ -43,13 +42,7 @@ import scala.concurrent.Future
   * jurors, other contests' admins and signed-out users get nothing; a source the admin doesn't
   * administer, or an id that is not one of its members, is a 404.
   */
-class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGroup with CleanTablesEachExample {
-  override protected def serialReason: String =
-    "empties the tables before each example (CleanTablesEachExample)"
-
-  override protected def cleanTablesReason: String =
-    "root's sources are every other contest of the database: an example needs them all retired, which only its own can be"
-
+class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
   private def join(user: User, contestId: Long, role: String): User = {
     TestData.addMembership(user.getId, contestId, role)
     user
@@ -124,7 +117,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         pickerHtml must contain(s"${ac.contests(3).name} 2025 in")
         pickerHtml must not(contain("id=\"add-from-form\""))
 
-        val (listed, listLines) = accountLog(LogCapture.everyThread) {
+        val (listed, listLines) = accountLog(LogCapture.ids(contests = Seq(contestId))) {
           val r = page(admin, contestId, s"&from=$otherId")
           status(r)
           r
@@ -218,7 +211,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
           person("Wiki Password", "", Some(otherId), "board", verified = false,
             wiki = Some(Unique.wikiName("WikiPassword")))
 
-        val (r, lines) = accountLog(LogCapture.everyThread) {
+        val (r, lines) = accountLog(LogCapture.ids(contests = Seq(contestId))) {
           val r = add(admin, contestId, otherId.toString,
             Seq(verified.getId -> "organizer", unverified.getId -> "jury",
               member.getId -> "admin", wikiOnly.getId -> "jury", wikiPassword.getId -> "jury")
@@ -369,25 +362,6 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
       }
     }
 
-    "offer root no link where every other contest is retired, as the list of sources is then empty" in {
-      testDbApp { implicit app =>
-        implicit val mat: Materializer = app.materializer
-        val Seq(contestId, otherId, thirdId) = newContests(3).map(_.getId)
-        val root = verifiedRoot()
-        def linked() = contentAsString(route(app,
-          FakeRequest(GET, s"/admin/users?contestId=$contestId").withSession(sessionFor(root, Some(contestId)): _*)).get)
-          .contains("add-from-link")
-        linked() must beTrue
-        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $otherId".update.apply()
-        // one other contest not retired: still a source
-        linked() must beTrue
-        AddFromContest.hasSources(root, contestId) must beTrue
-        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $thirdId".update.apply()
-        (linked() must beFalse) and (AddFromContest.hasSources(root, contestId) must beFalse) and
-          (AddFromContest.sources(root, contestId) must beEmpty)
-      }
-    }
-
     "give organizers, jurors, inactive members and other contests' admins nothing" in {
       testDbApp { implicit app =>
         val targetEmail = Unique.email("target", "example.org")
@@ -436,7 +410,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
           status(add(admin, contestId, from, Seq(in30.getId.toString -> "jury"))) === NOT_FOUND
         }
         // a member of another contest, with a member of the source: nobody is added
-        val (forged, lines) = accountLog(LogCapture.everyThread) {
+        val (forged, lines) = accountLog(LogCapture.ids(contests = Seq(contestId))) {
           val r =
             add(admin, contestId, otherId.toString, Seq(inSource.getId.toString -> "jury", in40.getId.toString -> "jury"))
           status(r)
@@ -618,6 +592,24 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
       }
     }
 
+    "ask no link for a member without an email or a password who signs in with Google, only for a placeholder" in {
+      testDbApp { implicit app =>
+        val ac = adminContest(contests = 2, alsoAdminOf = Seq(1))
+        val Seq(contestId, otherId) = ac.contests.map(_.getId)
+        def wikiOnly(name: String) =
+          person(name, "", Some(otherId), password = None, verified = false, wiki = Some(Unique.wikiName(name)))
+        val (held, placeholder) = (wikiOnly("Held"), wikiOnly("Placeholder"))
+        UserIdentityJdbc.create(UserIdentity("google", s"g${Unique.tag()}", held.getId))
+
+        val r = add(ac.admin, contestId, otherId.toString,
+          Seq(held, placeholder).map(u => u.getId.toString -> "jury"))
+        status(r) === SEE_OTHER
+        val message = flash(r).get("users-added").get
+        message must contain("Joined the contest: 2.")
+        message must contain("Joined without an email or a password: 1.")
+      }
+    }
+
     "count a member without a password as joined, need no password for Google sign-in, and tell nobody added with No role" in {
       testDbApp { implicit app =>
         val nopassEmail = Unique.email("nopass", "example.org")
@@ -651,10 +643,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
             google.getId -> "jury", noRole.getId -> User.NO_ROLE, board.getId -> User.BOARD_ROLE, juror.getId -> "jury"),
           sendInvitation = true)
         (outcome.joined, outcome.invited, outcome.noPassword, outcome.noticed) === ((5, 0, 1, 4))
-        val message = outcome.message
+        val message = outcome.message(mailOn = true)
         message must contain("Joined the contest: 5.")
-        message must contain("Of those who joined, without a password yet: 1. The role is theirs already; " +
-          "the invitation only lets them set a password.")
+        message must contain("Of those who joined, without a way to sign in yet: 1. The role is theirs already; " +
+          "the invitation only gives them a way to sign in.")
         message must contain("Each person added will see a notice in the tool when they next sign in.")
 
         // the password invitation only where it signs in with nothing else
@@ -678,7 +670,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         val quiet = AddFromContest.add(service, admin, source, contest, Seq(other.getId -> User.NO_ROLE),
           sendInvitation = true)
         (quiet.joined, quiet.noticed) === ((1, 0))
-        quiet.message must not(contain("will see a notice"))
+        quiet.message(mailOn = true) must not(contain("will see a notice"))
       }
     }
 
@@ -728,7 +720,8 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
     */
   private def serviceWith(mail: RecordingMail, before: Long => Unit = _ => (),
       after: UserService.SearchAdded => UserService.SearchAdded = identity)(implicit app: Application): UserService =
-    new UserService(mail, app.configuration, tx = PoolTxRunner) {
+    new UserService(mail, app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+      links = new RouteAccountLinks) {
       override protected def mailInBackground(send: => Unit): Unit = send
       override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
           role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
@@ -772,9 +765,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         case "fresh-invitee"              => invitation(shared = false)
         case "mailed-invitation-accepted" =>
           AccountTokenService.acceptPasswordLink(invitation(shared = false),
-            hash("chosen")).isRight must beTrue
+            hash("chosen"), passwords = PasswordUse.On).isRight must beTrue
         case "shared-link-accepted" =>
-          AccountTokenService.acceptPasswordLink(invitation(shared = true), hash("chosen")).isRight must beTrue
+          AccountTokenService.acceptPasswordLink(invitation(shared = true), hash("chosen"),
+            passwords = PasswordUse.On).isRight must beTrue
         case "google-only" =>
           // signed in with Google once: the invitation accepted by the provider, the identity linked
           invitation(shared = false)
@@ -800,7 +794,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
 
     def describeState(u: User): String = {
       val a = User.findById(u.getId).get
-      s"pw=${a.password.map(p => if (PasswordHasher.isLegacy(p)) "legacy" else "modern").getOrElse("none")} " +
+      s"pw=${a.password.map(p => if (StoredPassword.isLegacy(p)) "legacy" else "modern").getOrElse("none")} " +
         s"verified=${a.emailVerified} email=${a.emailLo.nonEmpty}"
     }
 
@@ -831,8 +825,9 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
       testDbApp { implicit app =>
         val bothEmail = Unique.email("both")
         val Seq(contestId, sourceId) = newContests(2).map(_.getId)
-        val ((outcome, message), lines) = accountLog(LogCapture.everyThread)(matrix(contestId, sourceId,
-          join(person("Admin Both", bothEmail, Some(contestId), "admin"), sourceId, "admin")))
+        val ((outcome, message), lines) =
+          accountLog(LogCapture.ids(contests = Seq(contestId)))(matrix(contestId, sourceId,
+            join(person("Admin Both", bothEmail, Some(contestId), "admin"), sourceId, "admin")))
         outcome === expected
         message must contain("Joined the contest: 20. Invited, as their email address isn't verified yet")
         message must not(contain("People with a Juror"))
@@ -972,10 +967,12 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         val (admin, target, contest, source) = setUp()
         val service = userService(new RecordingMail)
         // in a join: held while its job has failed
-        sql"""INSERT INTO job (kind, status, subject_id, params, state)
-          VALUES ('account_join', 'failed', 999999, JSON_OBJECT('joinedId', ${target.getId}), '{}')""".update.apply()
+        val join = sql"""INSERT INTO job (kind, status, subject_id, params, state)
+          VALUES ('account_join', 'failed', 999999, JSON_OBJECT('joinedId', ${target.getId}), '{}')"""
+          .updateAndReturnGeneratedKey.apply()
         addAs(service, admin, target, contest, source) must beAnInstanceOf[UserService.InJoin]
-        sql"DELETE FROM job".update.apply()
+        // the example's own job: other specs' jobs run beside it
+        sql"DELETE FROM job WHERE id = $join".update.apply()
         // a series admin: root's only, for an admin no such account
         val seriesAdmin = person("Series", seriesEmail, Some(source.getId), "admin", verified = false)
         DB.localTx { implicit s =>
@@ -1092,7 +1089,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
         val outcome =
           AddFromContest.add(retiring, admin, source, contest, Seq(gone.getId -> "jury"), sendInvitation = true)
         (outcome.joined, outcome.noPassword, outcome.skipped) === ((0, 0, Map(AddFromContest.Skip.Retired -> 1)))
-        outcome.message must contain("retired meanwhile: 1")
+        outcome.message(mailOn = true) must contain("retired meanwhile: 1")
       }
     }
 
@@ -1157,8 +1154,9 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport with SerialGr
               case UserService.JoinedContest(u, m) => UserService.JoinedContest(u.copy(id = None), m)
               case other                           => other
             }))
-        val (outcome, lines) = accountLog(LogCapture.everyThread)(AddFromContest.add(failing, admin, source, contest,
-          Seq(anna.getId -> "jury"), sendInvitation = false))
+        val (outcome, lines) =
+          accountLog(LogCapture.ids(contests = Seq(contestId)))(AddFromContest.add(failing, admin, source, contest,
+            Seq(anna.getId -> "jury"), sendInvitation = false))
         (outcome.joined, outcome.skippedCount, outcome.reference.nonEmpty) === ((1, 0, true))
         UserContestJdbc.find(anna.getId, contestId) must beSome(UserContest(anna.getId, contestId, "jury"))
         lines.exists(

@@ -4,6 +4,7 @@ package contest
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.JsValue
+import testkit.FixtureRows
 import testkit.ReadOnlyFixtureSpec
 import views.ExternalLinksCheck
 
@@ -21,6 +22,10 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
   import AuthorsFixture._
 
   override protected def buildFixture(app: Application): Fixture = build()
+
+  override protected def fixtureRows(f: Fixture): FixtureRows.Roots =
+    FixtureRows.Roots(contests = Set(f.contest.getId, f.otherRound.contestId), accounts = Set(f.root.getId),
+      pageIds = f.pages.toSet)
 
   "the author links" should {
 
@@ -100,7 +105,8 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
       readApp { app =>
         val f = fixture
         val (_, page) = get(app, f.organizer, filesUrl(f, Some("Ivan")))
-        val largeUrl = """data-largeUrl="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
+        val largeUrl =
+          """class="wlx-tile-link" href="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
         val (_, large) = get(app, f.organizer, largeUrl)
         val next = """href="([^"]*)" title="Next""".r.findFirstMatchIn(large).map(_.group(1).replace("&amp;", "&"))
         (largeUrl === routes.GalleryController.contestFileLarge(f.contest.getId, f.p(1), author = Some("Ivan")).url) and

@@ -2,7 +2,7 @@ package controllers
 package site.assets
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{User, UserContestJdbc}
+import db.scalikejdbc.{PasswordUse, User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
@@ -10,12 +10,12 @@ import play.api.Application
 import play.api.mvc.{ControllerComponents, Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.{SMTPOrWikiMail, UserService}
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
-import testkit.{AppDbSpec, SerialGroup}
 
 import scala.concurrent.Future
 
@@ -24,9 +24,7 @@ import scala.concurrent.Future
   * auto in the signed-in user's own row and in the theme cookie, and goes back to a local
   * page. Signing in and saving the own profile set the cookie from the user's row.
   */
-class ThemeSwitchSpec extends AppDbSpec with Mockito with SerialGroup {
-  override protected def serialReason: String =
-    "builds and stops a Play app of its own"
+class ThemeSwitchSpec extends ScopedAppDbSpec with Mockito {
 
   /** What [[setUp]] built: the two contests' ids and the accounts' emails, each the example's own. */
   private final case class World(ten: Long, twenty: Long, email: String, otherEmail: String, rootEmail: String,
@@ -326,8 +324,10 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito with SerialGroup {
         implicit val mat: Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
+          new UserService(mock[SMTPOrWikiMail], app.configuration, passwords = PasswordUse.On, tx = PoolTxRunner,
+            links = new RouteAccountLinks),
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+          hasher = PasswordHasher.default)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> w.ten.toString)

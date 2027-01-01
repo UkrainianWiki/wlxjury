@@ -1,0 +1,87 @@
+package controllers
+
+import db.scalikejdbc.{ContestJuryJdbc, Round, RoundImageJdbc, User}
+import flow.RoundFacts
+import scalikejdbc.DBSession
+import services.RoundService
+import services.distribution._
+import services.jobs.Job
+import services.jobs.JobJdbc
+import ua.org.wikimedia.wlx.jury.ContestJury
+
+/** What `flow.RoundActions` asks for beside a round's phase and the viewer (`flow.RoundFacts`), each read from the
+  * function the pages and the POSTs use today; plain reads, each on its own connection (the `session` reaches only
+  * some of them: not for a decision under the round's lock as it is). Read by "Jurors and voting" ([[RoundJurorsPage]])
+  * and by specs (docs/plans/2026-12-04-round-actions-core.md).
+  *
+  * `sessionUser`: as for [[RoundViewers.of]], the user as the calling action sees them. It answers for anybody and
+  * checks nothing: call it for a user [[RoundViewers.of]] gives a viewer. About twenty queries for a round: for one
+  * round's page, not for each row of a list.
+  */
+object RoundActionFacts {
+
+  /** Only what the round's header's three buttons look at in `flow.RoundActions` where the header shows them (a round
+    * given out or held, [[RoundHeader.StartStopPhases]]): Start or Stop, its contest retired (`contestRetired`); root's
+    * abandon, the round's latest job one that may be abandoned (`abandonable`, read with the phase); root's release, no
+    * fact. Every other fact keeps its default: the header's answers are [[read]]'s for those three
+    * (`RoundHeaderDbSpec` holds them so), for one statement instead of about twenty.
+    */
+  def forHeader(round: Round, latestJob: Option[Job])(implicit session: DBSession): RoundFacts =
+    ContestJuryJdbc.findById(round.contestId).fold(RoundFacts(abandonable = latestJob.exists(RoundJobGate.abandonOffered)))(
+      forHeader(_, latestJob))
+
+  /** [[forHeader]], with the round's contest as the page read it already: no statement. */
+  def forHeader(contest: ContestJury, latestJob: Option[Job]): RoundFacts =
+    RoundFacts(contestRetired = contest.retired, abandonable = latestJob.exists(RoundJobGate.abandonOffered))
+
+  /** `facts` (the header's, [[forHeader]]) with what Disqualify and Requalify look at in
+    * `flow.RoundActions` beside the phase (`coi-disqualify`, `coi-requalify`: RoundConflictsHandler.refusal's order): a job on the
+    * round's key (`busy`) and a change half applied (`halfApplied`), read as [[read]] reads them, two statements. Not
+    * whether the viewer judges the round: an admin or root who judges the open round disqualifies and requalifies its
+    * files as one who does not (the maintainer's decision of 2026-12-10). For Matching files' Disqualified tab, which
+    * reads them where the header reads its facts.
+    */
+  def withConflicts(round: Round, facts: RoundFacts)(implicit session: DBSession): RoundFacts =
+    facts.copy(
+      busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined,
+      halfApplied = RoundJobGate.halfApplied(round.getId).map(RoundJobGate.keyOf))
+
+  def read(sessionUser: User, round: Round)(implicit session: DBSession): RoundFacts = {
+    val byKind = RoundStartBlock.latestByKind(round.id.toSeq)
+    read(sessionUser, round, RoundStartBlock.latestOf(byKind).get(round.getId),
+      byKind.get(RoundDistributionHandler.Kind).flatMap(_.get(round.getId)))
+  }
+
+  /** [[read]], with the round's latest job ([[RoundStartBlock.latestJobs]]) and its latest distribution job as the
+    * caller read them already ([[RoundPhases.reading]]): not read again.
+    */
+  def read(sessionUser: User, round: Round, latestJob: Option[Job], distribution: Option[Job])(
+      implicit session: DBSession): RoundFacts = {
+    val id = round.getId
+    val takers = RoundQuorum.eligibleJurors(round).nonEmpty
+    RoundFacts(
+      contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
+      legacy = !RoundRebalanceHandler.hasRoundUsers(id),
+      busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).isDefined,
+      halfApplied = RoundJobGate.halfApplied(id).map(RoundJobGate.keyOf),
+      realAdmin = Secured.realAdminIn(sessionUser, Some(round.contestId)),
+      hasJurors = User.findRoundJurors(id).nonEmpty,
+      reviewFirst = RoundStartBlock.reviewFirst(distribution),
+      reapplyCancelled = RoundStartBlock.of(round, distribution).contains(RoundStartBlock.ReapplyCancelled),
+      hasVotes = RoundImageJdbc.hasVotes(id),
+      reassignable = RoundReassign.reassignableJurors(round).nonEmpty,
+      abandonable = latestJob.exists(RoundJobGate.abandonOffered),
+      failedListCreation = RoundService.failedListCreation(round),
+      inReview = round.inReview,
+      // the rating's rule reads these two with the facts above (RoundService.ratingChangeRefusal, by the same functions)
+      votesCast = RoundService.votesCast(round),
+      takenByLaterRound = RoundService.takenByLaterRound(round),
+      // the conflicts' own Save refuses only the box's tick (RoundActions.coiSave)
+      coiLeftOut = round.excludeCoi,
+      // the jurors per file: refused where no juror can take files (RoundQuorum.noneActive), in the words of a paused
+      // juror who could take files once resumed
+      takers = takers,
+      resumable = !takers && RoundQuorum.resumableJurors(round).nonEmpty
+    )
+  }
+}

@@ -3,7 +3,6 @@ package gallery
 
 import db.scalikejdbc._
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import play.api.Application
 import play.api.libs.json.JsObject
@@ -15,6 +14,7 @@ import testkit.AppDbSpec
 import testkit.SerialGroup
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 
 import scala.collection.mutable
 import scala.concurrent.Future

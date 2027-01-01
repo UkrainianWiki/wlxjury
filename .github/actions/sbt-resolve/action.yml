@@ -14,7 +14,7 @@ inputs:
   commands:
     description: >-
       sbt commands that fetch what the job needs, as words. `update` resolves every
-      configuration (Compile, Test, Gatling) of both projects; scalaCompilerBridgeBinaryJar
+      configuration (Compile, Test, Gatling) of every project; scalaCompilerBridgeBinaryJar
       fetches the Scala compiler bridge, which a compile fetches otherwise
     required: false
     default: update scalaCompilerBridgeBinaryJar

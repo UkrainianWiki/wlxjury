@@ -1,6 +1,7 @@
 package gatling
 
-import db.scalikejdbc.SharedTestDb
+import com.typesafe.config.ConfigFactory
+import db.scalikejdbc.{Round, SharedTestDb}
 import gatling.setup.GatlingFixtureLifecycle
 import gatling.setup.GatlingTestFixture
 import org.specs2.mutable.Specification
@@ -38,7 +39,11 @@ class GatlingSmokeSpec extends Specification with AfterAll with SerialGroup {
     */
   override def afterAll(): Unit =
     try GatlingFixtureLifecycle.stop()
-    finally if (SharedTestDb.isStarted) SharedTestDb.reregisterDefault()
+    finally {
+      if (SharedTestDb.isStarted) SharedTestDb.reregisterDefault()
+      // the fixture's app set production's vote gate wait for the JVM: the tests' again
+      Round.VoteGateWait.install(Round.VoteGateWait.from(ConfigFactory.load()))
+    }
 
   private val MaxMs = 1000L
   private lazy val base = s"http://localhost:${GatlingTestFixture.port}"

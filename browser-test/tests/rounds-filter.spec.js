@@ -10,8 +10,8 @@
 // each page with a menu open (Chromium).
 //
 // The fixture's two rounds are both active, and stopping one would change what the other tests see
-// (they run in parallel); other specs add rounds to the contest as they run (review.spec.js: three per
-// engine), so the round menus are checked on the fixture's two only, whatever else they list. The inactive look is checked by giving a row or an item the class the
+// (they run in parallel), so the round menus are checked on the fixture's two only, whatever else they list (the
+// specs that set rounds up do so in a contest of their own, testing practices §10.4). The inactive look is checked by giving a row or an item the class the
 // server gives an inactive round (wlx-round-inactive, RoundsFilterSpec asserts the server's side),
 // so its computed colours are main.css's. ROUNDS_FILTER_SHOTS=<dir> (a run of this spec alone)
 // stops the rating round for real, saves the screenshots and starts it again; ROUND_ICONS_SHOTS=<dir>
@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { galleryPath, heldPollsIn, holdJobPolls } from '../lib/actions.js';
+import { galleryPath } from '../lib/actions.js';
 
 const SHOTS = process.env.ROUNDS_FILTER_SHOTS;
 const ICON_SHOTS = process.env.ROUND_ICONS_SHOTS;
@@ -205,9 +205,9 @@ for (const mode of ['light', 'dark']) {
   test.describe(`the rounds' menus and look in ${mode} mode`, () => {
     test(`the Rounds page: Status, Type and Order menus, the badges and an inactive row in ${mode}`, { tag: '@A-28' },
       async ({ contextAs, fixture, baseURL, browserName }, testInfo) => {
-        // the round icons contest, which no spec writes to: in the fixture's contest other specs
-        // create and distribute rounds (review.spec.js), and the Rounds page reloads when a job
-        // ends (job-status.js), which closed the open Status menu
+        // the round icons contest, which no spec writes to, with its 30 rounds of every type: in the fixture's
+        // contest other specs once created and distributed rounds, and the Rounds page reloads when a job ends
+        // (job-status.js), which closed the open Status menu
         test.skip(!fixture.roundsContestId, "the fixture has no round icons contest (the guides' screenshot mode)");
         const context = await contextAs('root', { viewport: { width: 1440, height: 900 } });
         await context.addCookies([{ name: 'theme', value: mode, url: baseURL }]);
@@ -820,11 +820,10 @@ test('the round icons screenshots', { tag: '@A-28' }, async ({ contextAs, fixtur
 test('the Status and Type menus list no item of 0 but the chosen one and All', { tag: '@A-28' }, async ({ contextAs, fixture }) => {
   const context = await contextAs('root', { viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
-  // A page that shows a running job reloads itself when the job ends (job-status.js,
-  // data-reload-on-done), and the other tests start jobs in these contests meanwhile: such a reload
-  // destroyed page.evaluate's context in emptyItems ("Execution context was destroyed", chromium).
-  // This test reads only the server-rendered menus: each page stays as loaded (holdJobPolls).
-  await holdJobPolls(page);
+  // A page that shows a running job reloads itself when the job ends (job-status.js, data-reload-on-done): a reload
+  // destroyed page.evaluate's context in emptyItems ("Execution context was destroyed", chromium) while other specs set
+  // rounds up in the fixture's contest. No spec runs a round job in these contests (testing practices §10.4): the specs
+  // that set rounds up do so in the round setup contest
   const MENUS = ['rounds-status-menu', 'rounds-type-menu'];
   const pages = [`/admin/rounds?contestId=${fixture.contestId}`, `/roundstat/${fixture.roundBinaryId}`];
   if (fixture.roundsContestId) pages.push(`/admin/rounds?contestId=${fixture.roundsContestId}`);
@@ -835,8 +834,6 @@ test('the Status and Type menus list no item of 0 but the chosen one and All', {
       expect(await emptyItems(page, MENUS), `${path}: items of 0`).toEqual([]);
       // each menu's choice listed and marked, whatever its count
       for (const id of MENUS) await expect(page.locator(`#${id} .dropdown-item.active`), `${path}: ${id}`).toHaveCount(1);
-      // the page's job polls answered before the next page is opened (WebKit, heldPollsIn)
-      await heldPollsIn(page);
     }
   }
   await context.close();
@@ -848,9 +845,8 @@ test('the Status and Type menus list no item of 0 but the chosen one and All', {
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
   test(`the Rounds page's heading, help icon and Add round at ${viewport.width} px`, { tag: '@A-28' },
     async ({ contextAs, fixture }) => {
+      // the fixture contest's page: no spec runs a round job there (testing practices §10.4)
       const context = await contextAs('root', { viewport });
-      // the fixture contest's page, kept as loaded while another worker's round job there ends (holdJobPolls)
-      await holdJobPolls(context);
       const page = await context.newPage();
       await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
       const heading = page.getByRole('heading', { level: 1 });

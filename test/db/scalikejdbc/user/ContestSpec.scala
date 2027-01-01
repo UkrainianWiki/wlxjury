@@ -3,22 +3,17 @@ package user
 
 import api.JsonFormat
 import munit.FunSuite
-import org.intracer.wmua.ContestJury
 import play.api.libs.json.JsObject
 import scalikejdbc._
-import testkit.SerialGroup
 import testkit.TestData
+import testkit.Unique
+import ua.org.wikimedia.wlx.jury.ContestJury
 
-class ContestSpec extends FunSuite with AutoRollbackMunitDb with SerialGroup {
-  override protected def serialReason: String =
-    "empties the tables before each test (AutoRollbackMunitDb.cleanTablesReason)"
-
-  override protected def cleanTablesReason: Option[String] =
-    Some("contestDao.findAll() is under test: the fresh table empty, then exactly the contests inserted")
-
-  dbTest("fresh database should be empty") { implicit session =>
-    assertEquals(contestDao.findAll(), Nil)
-  }
+/** Contests through `contestDao`, beside the other tests' contests: a test reads its own, by its id or the names of
+  * its own (`findAllBy`, in `findAll()`'s order), never every contest filtered after (testing practices §2.1a);
+  * `findAll()` itself on a fresh table: [[FindAllFreshTableSpec]].
+  */
+class ContestSpec extends FunSuite with AutoRollbackMunitDb {
 
   dbTest("create contest") { implicit session =>
     val images = Some("Category:Images from Wiki Loves Earth 2015 in Ukraine")
@@ -39,7 +34,7 @@ class ContestSpec extends FunSuite with AutoRollbackMunitDb with SerialGroup {
 
     assertEquals(contestDao.findById(contest.getId), Some(contest))
 
-    assertEquals(contestDao.findAll(), List(contest))
+    assertEquals(contestDao.findAllBy(sqls.eq(contestDao.defaultAlias.id, contest.getId)), List(contest))
   }
 
   dbTest("a contest's JSON and writes carry no current round (the contest's open rounds are the Round queries')") {
@@ -66,32 +61,35 @@ class ContestSpec extends FunSuite with AutoRollbackMunitDb with SerialGroup {
   dbTest("create contests") { implicit session =>
     def images(contest: String, year: Int, country: String) =
       Some(s"Category:Images from $contest $year in $country")
+    // the test's own names
+    val (wle, wlm) = (Unique.name("WLE"), Unique.name("WLM"))
 
     val contests = List(
       ContestJury(
         id = None,
-        name = "WLE",
+        name = wle,
         year = 2015,
         country = "Ukraine",
-        images = images("WLE", 2015, "Ukraine")
+        images = images(wle, 2015, "Ukraine")
       ),
       ContestJury(
         id = None,
-        name = "WLM",
+        name = wlm,
         year = 2015,
         country = "Ukraine",
-        images = images("WLM", 2015, "Ukraine")
+        images = images(wlm, 2015, "Ukraine")
       ),
       ContestJury(
         id = None,
-        name = "WLM",
+        name = wlm,
         year = 2015,
         country = "Poland",
-        images = images("WLM", 2015, "Poland")
+        images = images(wlm, 2015, "Poland")
       )
     )
     TestData.insertContests(contests)
 
-    assertEquals(contestDao.findAll().map(_.copy(id = None)), contests)
+    assertEquals(contestDao.findAllBy(sqls.in(contestDao.defaultAlias.name, Seq(wle, wlm))).map(_.copy(id = None)),
+      contests)
   }
 }

@@ -96,16 +96,38 @@ the infra plan).
 most 72 bytes); no other digest of a password. Statements that bind a hash are never logged: they
 take a `QuietSession` (from the runner's `tx.quiet`), not a plain session. A legacy SHA-1 hash is only checked at sign-in and replaced; after its grace
 period (V81, 3 months from the S6 deploy) it no longer signs in and is replaced by an unusable
-value (`PasswordHasher.RetiredLegacy`, `LegacyPasswordRetirementJdbc.retire`), the account
+value (`StoredPassword.RetiredLegacy`, `LegacyPasswordRetirementJdbc.retire`), the account
 recorded in `legacy_password_retired`. A password is checked against `User.usableHash` (sign-in,
-the current password of one's own change); "has a password" for invitations means
-`User.hasUsablePassword` (a retired hash is none).
+the current password of one's own change), and "has a password that signs in" (invitations, links to share, warnings)
+gets the same answer from `PasswordUse.usable`: a retired hash is none, nor is a legacy one after the grace period.
 
-**Example.** `PasswordHasher.hash` / `PasswordHasher.check` (constant time, a dummy hash for
+**Two questions, never one for the other.**
+- *Can this person get in with a password?* `PasswordUse` answers: the installation's switch
+  (`wlxjury.auth.passwords`) and the contests' (`contest_jury.passwords_on`). Every check of a password, every
+  offer to set one and every "has no way to sign in" asks it (`allowed`, `usable`, `usableAmong`), and takes the
+  `PasswordUse` as a parameter without a default, so that a new caller can't forget it: `PasswordSignIn.login`,
+  `User.usableHash`, `ShareLinkService`, `AccountTokenService`, `UserService`. Root ignores the contests' switches. A refused
+  password that would be right gets the words, the status and the time of a wrong one. One's own new password
+  is asked about once more in the transaction that stores it (`User.setPasswordHash`).
+  A live invitation that would give a role counts as its contest does, also when its sender can no longer give that
+  role, until it expires (at most 7 days). Accepted: only the account's own holder gains by it (with
+  the password stored already, or one set on their profile after confirming it is them), and asking about the sender would
+  copy a trust rule (`AccountTokenService.mayStillGrant`) into the query. Accepting such an invitation sets no
+  password (§14).
+- *Whose account is this?* The stored hash answers, whatever the switches say: a role given directly
+  (`User.mayTakeAccessRole`), linking a sign-in, `User.unclaimed`, `User.rootUnproven`. A switch never changes who is
+  trusted: these rules never ask `PasswordUse`.
+
+A switch deletes no hash and ends no session, so that it can be undone.
+
+**Example.** Code asks the injected `services.Passwords`, never `PasswordHasher.default`: `AppModule` binds the
+JVM's one hasher (a second would give out turns of its own), or `Passwords.Off`, which refuses every password
+at once for every account, where the installation's passwords are off (with the same limit in flight).
+`PasswordHasher.hash` / `PasswordHasher.check` (constant time, a dummy hash for
 unknown accounts, `bcrypt.maxConcurrent` turns). The cost is 12 (`bcrypt.*` in
 `application.conf`), never below 10 outside the tests' cost 4. A password is set only by
-`PasswordHasher.default.hash` and then `User.setPasswordHash`, hashing before anything is written
-(trimmed, at most 72 bytes: `PasswordHasher.newPassword` on forms); `User.login` accepts a legacy
+`Passwords.hash` and then `User.setPasswordHash`, hashing before anything is written
+(trimmed, at most 72 bytes: `Passwords.newPassword` on forms); `PasswordSignIn.login` accepts a legacy
 SHA-1 hash once and replaces it. Sign-in and sign-up run on `SignInExecutionContext`. A statement
 that binds a password hash takes `(implicit q: QuietSession)`: `User.setPasswordHash`,
 `User.replaceHash`, `User.createWithHash` (`User.create` refuses a password), `User.createFirstRoot`, `AccountTokenService`'s proof of a link or an admin's
@@ -115,9 +137,9 @@ and error logging off (`TxRunner.QuietSettings`), so such a statement can't run 
 session; and, for specs only, `SpecSessions.asQuiet` on a spec's own session
 (`TestData.createAccountIn`), whose fixture hashes may be logged.
 
-**Guards.** `PasswordHasherSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
+**Guards.** `security.access.AccountModulesSpec` (bcrypt and `PasswordHasher` are in the module `accounts-password`, which only `AppModule` names), `WithoutPasswordsAndMailSpec`, `PasswordHasherSpec`, `PasswordsOffSpec`, `SignInBindingsSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
 retirement; no hash in the SQL log with ScalikeJDBC's logs on), `SetupSpec` (the same for the first
-root), `UserPasswordSpec` and `TxRunnerSpec` (the quiet sessions' contract),
+root), `PasswordUseSpec`, `PasswordUseConfigSpec` and `PasswordSwitchSignInSpec` (the switches), `UserPasswordSpec` and `TxRunnerSpec` (the quiet sessions' contract),
 `security.data.SessionDefaultsSpec` (a `QuietSession` is made only in `TxRunner.scala` and the
 test-only `SpecSessions.scala`, and `asQuiet` is called only by `TestData`);
 `security.data.RawSqlSpec` G4b (`MessageDigest` only in listed files, SHA-1 only in `PasswordHasher`).
@@ -157,7 +179,11 @@ and `--password=` in `scripts/`.
 ## 5. CSP and inline JavaScript
 
 **Rule.** No inline `<script>`, event-handler attribute or `javascript:` URL; scripts are files
-under `public/javascripts/` reading `data-*` attributes. The two inline scripts (the theme
+under `public/javascripts/` reading `data-*` attributes. No inline style either: no `style`
+attribute or `<style>` element in a template, and no script that sets one (`setAttribute('style', …)`,
+markup with a `style` attribute, a `<style>` inserted); a class, or the `hidden` attribute where a
+script shows an element; a script's writes through the CSSOM (`el.style.width = …`,
+`style.setProperty`) are not restricted by the policy and stay allowed. The two inline scripts (the theme
 script, the large views' restore) are allowed by their hashes. The CSP never gets wider.
 No page loads a script, style or font from another host: libraries are webjars or files under
 `public/`, never a CDN; only Commons' images, videos and the category suggestions are remote.
@@ -170,15 +196,28 @@ moved it from the deprecated `play.filters.headers.contentSecurityPolicy`, P11):
 set there, none of Play's own, no nonce; `script-src 'self'` and two hashes, `object-src 'none'`,
 `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`. `submit-once.js` is a served
 file, not inline. Swagger UI (`/api/docs`) runs under the same policy (no inline script; P17).
-No route has the `nocsp` modifier.
+No route has the `nocsp` modifier. Beside it, `modules.CspReportOnlyFilter` sends
+`Content-Security-Policy-Report-Only`: the same policy with `wlxjury.headers.cspReportOnly`'s
+directives in place of its own, now `style-src 'self'` and the hash of the one inline `<style>`, in
+Swagger UI's top bar logo (the own-gallery plan's G-7, step 2: one
+release reported only, then `'unsafe-inline'` leaves the enforced `style-src`). It names no
+`report-to`: there is no report endpoint (it would be a POST without the CSRF token, §11); the
+browser tests fail on its `securitypolicyviolation` events, and a browser's console shows them.
 
 **Guards.** `views.scripts.NoInlineScriptsSpec`, `views.scripts.InlineScriptHashesSpec`,
-`views.scripts.ContentSecurityPolicySpec` (exact directive set, no wider than before S7),
-`security.output.SecurityHeadersSpec` (the header on real responses, Swagger UI's included),
-`ProductionConfigSpec` (production.conf changes none of it).
+`views.scripts.ContentSecurityPolicySpec` (exact directive set, no wider than before S7; the
+report-only policy is the enforced one with `style-src 'self'` and that hash), `views.scripts.NoInlineStylesSpec`
+(every template's source, Twirl comments left out, has no `style` attribute, `<style>` element or
+helper `style` argument; the layout, the large views and the pager, rendered, carry none), the
+scripts' lint (`javascript-test/eslint.config.mjs`: no `setAttribute('style', …)`, `.attr('style', …)`,
+`<style>` made by a script or jQuery `.toggle()`/`.show()`/`.hide()` in `public/javascripts`, with
+its self-test), `security.output.SecurityHeadersSpec` (both
+headers on real responses, Swagger UI's included), `ProductionConfigSpec` (production.conf changes
+none of it), the browser tests' `securitypolicyviolation` listener (`browser-test/lib/fixtures.js`,
+every page of every test, both policies; `guards.spec.js` proves it sees a report-only violation).
 
-**Exceptions.** `style-src 'unsafe-inline'` and `img-src`/`media-src https://*` (P3: later,
-user decision).
+**Exceptions.** `style-src 'unsafe-inline'` until the release after the report-only one (G-7,
+P3), and `img-src`/`media-src https://*` (P3: later, user decision).
 
 ## 6. Cookies and security headers
 
@@ -198,7 +237,7 @@ A cookie's value is parsed into its enumerated set (`Theme.parse`, `Style.parse`
 else is the default, and the raw value is never written into a page or used for authorization.
 *Why:* a cookie is request text. *Source:* theme-modes plan, "Invariants" ("The theme value").
 
-**Example.** `ThemeCookies` (`controllers/Theme.scala`), `StyleCookies` (`controllers/Style.scala`, the
+**Example.** `ThemeCookies` (`controllers/ThemeCookies.scala`), `StyleCookies` (`controllers/PageStyle.scala`, the
 colour set's `style` cookie, HttpOnly, written by `modules.StyleCookieFilter` on a signed-in page GET only) and
 `RoundList.remembered` take `secure` from the session's setting; `production.conf` sets `play.http.session.secure`,
 `play.http.flash.secure`, `play.i18n.langCookieSecure`. The tests' config has no `CSPFilter`;
@@ -216,7 +255,10 @@ running server, a server error and an unparsable request).
 
 **Rule.** Absolute URLs come from `wlxjury.host`, not the request. The request's host is used
 only where it is named exactly in `wlxjury.allowedHosts` (no suffix, no port). Production
-requires the allowed hosts (B5). A `returnTo` passes `Secured.safeLocalPath` (local paths only). The round
+requires the allowed hosts (B5). A `returnTo` passes `Secured.safeLocalPath` (local paths only), which judges the
+raw string as a browser reads a `Location`, not only as Java's `URI` parses it: one `/` and then neither `/` nor
+`\` (`///host` has no authority to `URI` but is `https://host` to a browser), no backslash or control character
+anywhere (a browser drops a tab or newline first), and the same start once decoded (register LR1). The round
 form's error pages link back to the form by `ErrorHandler.formBack`: a `Referer` of the request's own host and the
 exact path of a round's File rules (`/admin/rounds/<id>/rules`) or of Add round (`/admin/rounds/new`), as its path and
 query only, else no link (`ErrorHandlerSpec`).
@@ -229,7 +271,7 @@ vote by paths, never `Call.absoluteURL` (`LargeViewUrlsSpec`).
 production"), `AccountReviewFixesSpec` (link host: forged, suffix, port), `SecuredSpec`
 (`safeLocalPath`). Planned: G10b (no `request.host`/`absoluteURL` in `app/` outside a list, S6).
 
-**Exceptions.** `LinkHost.of` (checked as above).
+**Exceptions.** `controllers.LinkHosts.of` (checked as above).
 
 ## 8. Raw HTML and DOM sinks
 
@@ -253,28 +295,29 @@ of it. Every patch and the sinks left as upstream wrote them (the lightbox title
 description, `.html()` of the template-escaped `alt` and `data-description`; the link icon's
 `href`, unreachable, N15) are listed in [the vendor doc](../vendor/unitegallery.md) §2–§3.
 `RawHtmlSinksSpec` exempts `unitegallery.js`, `jquery.raty.js` and `jquery.hotkeys.js` by name,
-so unitegallery's sinks are guarded by the Jest patch tests instead. It does scan
+so unitegallery's sinks are guarded by the Jest patch tests instead (no page loads it since the own-gallery plan's
+G-3; G-6 removes it). It does scan
 `ug-theme-tiles.js`. **G5 gap (register N16, Info):** its `DomRaw` pattern doesn't match
 jQuery's `.append`, `.prepend`, `.before`, `.after` or `jQuery("<…")`, so it wouldn't flag
 data inserted through them in any script. The spec isn't changed yet.
 
 **Guards.** `security.output.RawHtmlSinksSpec` (G5), `views.texts.WikiLinksSpec`,
-`views.gallery.GalleryDescriptionViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-alt.test.js` and
-`unitegallery-patches.test.js` (hostile titles, urls and marks through the running gallery).
+`views.gallery.BinaryTileViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-patches.test.js`
+(hostile titles, urls and marks through the running gallery).
 
 **Exceptions** (`RawHtmlSinksSpec.Allowed`, each with what it inserts): `bs/FieldView`,
-`GalleryTiles`, `JsTexts`, `WikiLinks`, `contestFiles`, `large/contestFile`,
+`JsTexts`, `WikiLinks`, `contestFiles`, `large/contestFile`,
 `large/fullSizeUrl`, `large/navigationButtons`, `large/fileKeyboardNav`, `main`, `mainAdmin`,
 `navbar`, `pageLinks`, `cache-status.js`; the vendored files by name.
 
 ## 9. Authorization and contest scoping
 
-**Rule.** Every action is built with a `Secured` builder (`withAuth`, `withAuthOn`,
+**Rule.** Every action is built with a `SecuredController` builder (`withAuth`, `withAuthOn`,
 `withAuthJson`, `withAuthJsonOn`, `withAuthForm`) with a contest-, round- or role-scoped permission,
 or is on the public list. `withAuthForm` is for a form that a script may also post
 (`async-form.js`, `data-async-form`): it answers both ways, a script request
 (`Secured.isScriptRequest`) with 204 or JSON (401 signed out, a 403 denial with its reference, a
-404 such as `round_not_found`), the form posted without script with the 303 redirect, the login
+404 such as `round_not_found` with its reference, §12), the form posted without script with the 303 redirect, the login
 redirect or the HTML denial page, as `withAuth`; the CSRF token is checked either way (the script
 sends it in the `Csrf-Token` header). A resource (round, job, comment, file) is checked in its own contest as the
 user's membership there (`Secured.inContest`, active memberships only; root needs no
@@ -350,13 +393,18 @@ juror, an inactive membership, signed out.
 exact match, no splitting, trimming or case folding. Root comes only from `users.is_root`, set
 by root through `User.setRootLocked`, never from `user_contest`, and only with the edit page's
 own **Root** field (`root`, root's only, never for oneself, only a toggle of the state the page
-showed, `rootWas`), never with a role value: a contest role change leaves it as it is. No new
+showed, `rootWas`, and only while the account's email is the one it showed, `emailWas`), never with a role value: a contest role change leaves it as it is. No new
 account is made root (the add row's `root` is refused for everyone, and
 `UserService.createAccount` strips it). It is decided again with the actor's and the target's
-rows locked by primary key (deadlocks retried): the actor must still be an active root other
-than the target, so a removal always leaves a root; a grant needs an active target and L2 (not
-for an account with a password and an unverified email). A role field in a form has an allowlist `verifying`. No role can grant more than
-its holder has (`User.mayAssignRoles`).
+rows locked by primary key (deadlocks retried): the actor must still be an active root at the session's version (§15), other
+than the target, so a removal always leaves a root; a grant needs an active target and L2
+(`User.rootUnproven`: not for an account whose email is unverified while it has a password, or has,
+or had, a Google or Wikimedia identity. A verified wiki account is proof only for an account with
+neither an email nor a password: the holder of a shared link can link a Wikimedia account of their
+own, which says nothing about the address on the account. The cost: a person who only signs in with
+Wikimedia, and whose email an admin typed in, accepts one mailed link before becoming root). A role
+field in a form has an allowlist `verifying`. No role can grant more than its holder has
+(`User.mayAssignRoles`).
 A contest's last admin (no other Admin membership, no other account's live series grant giving
 Admin there) keeps the role: only root changes it, to any role, "No role" included
 (`services.LastAdminGuard`: Edit user's save, a role that would wait for an invitation included,
@@ -413,32 +461,47 @@ only redirects), the theme switch, votes, API token management.
 `CsrfCoverageSpec` (every POST route refused without a token) and G3b (GET actions with
 mutating names allowlisted). `controllers.account.signin.LoginCsrfSpec` (N6, S7): a cookieless `POST /auth`,
 `/setup`, `/invitation` or `/email/confirm` without the token is refused, the sign-in page sets
-the token; `SecurityHeadersSpec` checks that no route has `nocsrf`.
+the token; `SecurityHeadersSpec` checks that no route has `nocsrf`, in any routes file.
 
 **Exceptions.** A Bearer-token `/api/` request without a session needs no CSRF token. Every
 other POST needs it, cookies or not (`play.filters.csrf.header.protectHeaders = null`, S7, N6):
 a cookieless API POST with no credentials gets the JSON CSRF refusal (403, with a `hint` to send
 `Authorization: Bearer <token>`), not a 401. A sign-in form left open after its session cookie
 is gone gets the CSRF page asking to reload. The OAuth sign-in (`OAuthController`, docs/oauth.md):
-its starts (`GET /oauth/<provider>/login`, `/link`) change only the session's flow keys (a POST
+its starts (`GET /oauth/<provider>/login`, `/link`, `/accept`) change only the session's flow keys (a POST
 leaving for the provider would need the providers in the CSP's `form-action`), and its callback
-(`GET`, from the provider) signs in or links only with the state of the flow this session started.
+(`GET`, from the provider) signs in, links or accepts a link only with the state of the flow this session
+started. `/accept` leaves for the provider only with the nonce of the link's page last opened in this
+browser and no cross-site `Sec-Fetch-Site`, as `/link` does with the profile's (`OAuthController.fromPage`); it
+takes the link from the session, never from the request, and uses nothing up: the callback checks and uses
+the link (§14). The link's page (`GET /invitation/<token>`) writes two session keys, only for a link
+that may be used and on a host that offers a provider (`OAuthController.offer`): the link's SHA-256 (never
+its value) and the nonce. They are in the visitor's own cookie only, and nothing is stored on the
+server. Together they are enough to accept the link while it is live, with any Google or Wikimedia
+account: whoever gets that cookie can take the account as somebody with the link can, though not
+set a password. Once the link is used, expired or revoked, they give nothing.
 
 ## 12. Errors shown to users
 
 **Rule.** Users see message keys and a logged reference, never request text or an exception's
 message: pages, JSON, job status and persisted user-facing fields. A missing resource is a 404
 with `views.html.errorPage`. A JSON endpoint answers its errors in JSON (`{error, reference}`,
-`onUnAuthorizedJson`, `withAuthJson`), never an HTML page; signed out, a script request
+`withAuthJson`), never an HTML page: a denial by `onUnAuthorizedJson` (its `security.authz` line), any
+other error (a missing round, contest or job, a bad cursor, a rate the round doesn't take) by
+`Secured.jsonError`, which logs one `json_error` line with the reference; `error` is the code the
+scripts read, never text. A round's state is no error: its 409 (`round_closed`, `round_paused`,
+`round_rating_changed`, `not_editable`) carries its code alone. Signed out, a script request
 (`X-Requested-With` or a non-`navigate` `Sec-Fetch-Mode`) gets a JSON 401 and a
 page GET goes to the sign-in page keeping `returnTo` (§7). *Why:* a script can't show a page,
 and a lost destination makes the user start over. *Source:* error-handling
 plan (`98a8a79e:docs/plans/2026-10-27-error-handling.md`) §3–§4.
 
 **Example.** `ErrorHandler` (a server error shows a reference); `services.jobs.JobError` (a
-job's error is a key, numeric arguments and the reference of its ERROR log line).
+job's error is a key, numeric arguments and the reference of its ERROR log line);
+`Secured.jsonError` (a script request's 404, 400 or 503 with the reference of its `json_error` line).
 
-**Guards.** `security.output.ErrorTextSpec` (G13), `ErrorHandlerSpec`, `JobControllerSpec`.
+**Guards.** `security.output.ErrorTextSpec` (G13), `ErrorHandlerSpec`, `JobControllerSpec`,
+`controllers.site.http.JsonErrorReferenceSpec` (each script endpoint's 404 or 400 and its line).
 
 **Exceptions** (`ErrorTextSpec.Allowed`, capped per file): `RoundController` (the text of our
 own `require` on round settings), `Job` (the dedupe index's name), `DbErrors` (deadlock and lock
@@ -467,8 +530,9 @@ production with the code that logs.
 
 **Rule.**
 - **Adding a person by email.** An access role (jury, organizer, admin) reaches an existing account
-  only if nobody but the email's owner can sign in to it (`User.mayTakeAccessRole`: root, a verified
-  email, or no password); otherwise the add becomes an invitation to that address.
+  directly only if it is root, its email is verified or it has no password (`User.mayTakeAccessRole`);
+  otherwise the add becomes an invitation to that address. An account without a password may still be
+  somebody's ("An account without a password" below, and the residual risks).
 - **Adding a member of another contest** ("Add people from another of your contests",
   `services.AddFromContest`; the maintainer's decision of 2026-12-10, email verification being
   optional in this tool). A member of the source contest with an access role joins with the role
@@ -508,7 +572,9 @@ production with the code that logs.
 - **Links.** 32 random bytes, stored as SHA-256, single use, expiring, bound to the account and the
   address. A refused link always gives the same page (no account enumeration). A new link of a
   purpose revokes the account's unused ones.
-- **Passwords.** One's own password or email change needs the current password. Another account's
+- **Passwords.** One's own password or email change needs the current password, or, for an account that has none it
+  may use, a sign-in with a linked Google or Wikimedia account in the last 10 minutes (`ProviderProof`, §15).
+  Another account's
   password changes only through a single-use link, mailed (an invitation, root's reset) or shared
   ("Create a link to share": shown once in the POST's response, `no-store`, never stored, logged or
   flashed), or typed by root or an admin (**Set password**). Who may (`ShareLinkService.refusal`):
@@ -528,12 +594,51 @@ production with the code that logs.
   save.
   - Neither a shared link nor Set password for an account without an email while Wikimedia sign-in
     is offered (it signs in there): refused at creation and again when the link is used.
+  - No reset link, mailed or shared, and no Set password for an account that may use no password (`PasswordUse`,
+    §3), decided under the account's row lock: an invitation is sent instead, accepted with Google or
+    Wikimedia only. A link made before the switch works in the same way: the account's page has no
+    password form, and a password posted to it is refused. It is decided again after the change's own effects, in
+    the same transaction: an invitation that allowed the password but gives no role any more (its sender is no
+    longer an admin there) would leave one that signs nobody in, so everything is rolled back and the link stays.
+  - An account with neither an email nor a linked sign-in, its password switched off, isn't signed in by its wiki
+    name (somebody has held it). An admin adds an address, then sends an invitation there.
   - Set password is written last, after the rest of the form, in its own transaction: a failure
     leaves the password unchanged.
+- **Accepting a link with Google or Wikimedia** (`OAuthController.accept` and its callback,
+  `AccountTokenService.acceptLinkByProvider`). An invitation's or a password link's page offers the
+  host's providers beside the password form. Any identity is taken, whatever its address: the link is
+  the proof, as for a password. One transaction, so a refusal at any point changes nothing and leaves
+  the link usable.
+  - It proves what the link proves, never more for the identity's address: a mailed link verifies the
+    account's email, a shared one clears the email and wiki verifications. A Wikimedia identity whose
+    username is the account's wiki account verifies that one, after the commit and only while the account is
+    unchanged since (`IdentityLinker.verifyWikiAccount`, §15).
+  - The stored password is cleared (its holder may be a former one), sessions end, API tokens are
+    revoked, the other identities are unlinked, the other unused links revoked, and pending
+    invitations give their roles by the same rules as with a password (`applyProof`).
+  - Another account's identity is refused, an unlinked one included (`IdentityLinker.linkAccepted`,
+    `LinkError.LinkedToOther`): by the account its row names, and again in the UPDATE, which links
+    again only the account's own (`UserIdentityJdbc.relinkOwn`).
+- **An account without a password** is not always nobody's: one a shared link and a provider accepted
+  is held by somebody who proved neither its email nor its wiki account. A rule that means "nobody
+  has ever held it" asks `User.unclaimed` (no password, no email, its wiki account never verified, no
+  identity ever linked, unlinked ones included): the first sign-in by wiki name, the chooser's choice
+  without a proof (`IdentityLinker.choosableDirectly`), both checked again under the account's lock,
+  and `UserService.isPlaceholder`. Root asks `User.rootUnproven` (§10): a wiki account its holder
+  verified later doesn't make the email on the account theirs. Never `password.isEmpty` alone.
 - **Lock order.** A transaction that locks an account and its links takes the account's row first,
   then the links' rows and memberships: `AccountTokenService.acceptPasswordLink`,
-  `acceptByProvider`, `confirmEmailChange`, `ShareLinkService.create`, `UserService.sendChooseLink`;
+  `acceptByProvider`, `acceptLinkByProvider` (the identity's row last), `confirmEmailChange`,
+  `ShareLinkService.create`, `UserService.sendChooseLink`;
   `UserService.addToContest` takes the account's row, then the membership.
+- **An installation without mail** (`wlxjury.auth.mail = off`, `SendMail.Off`, `UserService.mailOn`). The services
+  decide, the pages only show it: a mail a form asks for is treated as not asked for, and a step that is nothing
+  without its mail (an invitation again, a password link by mail, one's own new address, the chooser's link) is refused
+  before anything is written. The bound mailer throws, so a place that forgets to ask never answers "sent". It widens
+  nobody's rights: who may create a link to share, and for whom, is `ShareLinkService`'s as before (a person in another
+  admin's contest gets theirs from root), and a shared link still verifies no address (using one unverifies it). So nobody new becomes verified, but by a
+  link mailed before the switch went off or a provider that vouches for the account's own address (`AccountTokenService.acceptByProvider`), and the rules that ask for it (root, linking a sign-in, a role at once) refuse as they do for any unverified address.
+  Guard: `MailOffSpec`.
 - **Mail and notices.** No mail without the admin's choice: invitations, greetings and owner notices
   are unticked boxes, sent from `UserService.systemSender`, never from the admin's address. Every add
   that gives a membership or an invitation is a notice in the tool for the owner
@@ -598,9 +703,9 @@ production with the code that logs.
     retired account is a 404.
 - **Sign-in with Google or Wikimedia** (`services.oauth.IdentityLinker`) links an identity's first
   sign-in to an account by an email the provider is authoritative for, only if the account's email
-  is verified (or it has no password and a live link to that address); by wiki account only for a
-  never-linked placeholder; it never creates an account. Unlinking ends the account's other
-  sessions.
+  is verified (or it has no password and a live link to that address); by wiki account only for an
+  account nobody has ever held (`User.unclaimed`); it never creates an account. Each is decided under the account's
+  lock (§15). Unlinking ends the account's other sessions.
 - Each of these actions is logged on `security.account` by ids only (§13); the event names are in
   [operations](../operations/practices.md) §1.3.
 
@@ -635,6 +740,27 @@ production with the code that logs.
 - Whoever controls an unverified account that is a juror or organizer (a shared link that reached the
   wrong person, a password an admin set) becomes an organizer or admin at once when an admin changes
   the role: no mailed link stands in between. The change log shows the change and who made it.
+- **An account claimed by a shared link and a provider has no password and an unproven address** (the
+  maintainer's decision of 2026-12-30, for contest roles only). Another contest's admin who adds a
+  person by that address gives the role to whoever used the shared link, not to the address's owner,
+  and no mailed link stands in between. Root still needs the proven email, or, for an account without
+  one, the verified wiki account (`User.rootUnproven`, §10).
+- **Whoever presses a provider's button on somebody else's link binds their own identity to that
+  link's account,** and can't accept a link of their own with it. The page names the link's contest, if
+  it has one; the account it names only by its wiki account, and only where that is the login (an
+  account without an email or a password). Any such link has this property: a password typed there goes
+  to that account too.
+- **After an account join, the person's own Google or Wikimedia account can be refused on a link of the
+  account kept** (`oauth.linked.other`): the join unlinks the joined account's identities and moves none,
+  so their rows still name the retired account (`AccountJoinHandler`, `IdentityLinker.linkAccepted`).
+  The link stays unused. The person accepts it with a password or another provider account, then links
+  this one on their profile, which takes an unlinked identity over (after a password set by a shared
+  link, only once the email is verified).
+- **A holder of an account with an unverified email who sets its first password** comes under the rule for accounts
+  with a password: no further sign-in can be linked, and roles come by invitation, until a mailed link verifies the
+  address. The holder of an account without an email may set one as well.
+- **Linking a sign-in asks for no proof but the session,** and a linked sign-in is the proof for a new email address where
+  the account may use no password (register PS1, accepted). The old address, if verified, is told of a change.
 - For an admin, a match that is only a root account keeps the "add them by email" message, which
   tells them that some account has that wiki account.
 - A join can't be undone in the tool.
@@ -646,8 +772,9 @@ transaction with the token row locked); `ShareLinkService.refusal`.
 
 **How it works.** There is no sign-up. An add of a new person creates an account without a
 password and an invitation (`services.AccountTokenService`, table `account_token`, V77).
-Accepting it (`/invitation/:token`, POST with CSRF) sets the password, sets
-`users.email_verified_at`, bumps `users.auth_version` (§15), revokes the account's API tokens and
+Accepting it (`/invitation/:token`) sets the password (a POST with CSRF) or links a Google or
+Wikimedia identity in its place (the callback, which clears a password there was), sets
+`users.email_verified_at` (a mailed link), bumps `users.auth_version` (§15), revokes the account's API tokens and
 applies pending invitations. An edit-form role change that the email rule doesn't allow becomes
 an invitation (O2), unless the member holds an access role in that contest already
 (`UserController.roleNeedsInvitation`; the maintainer's decision of 2026-12-19): it is then given at
@@ -667,7 +794,11 @@ change's transaction where there is one), and so is a set-password link's use, b
 itself, in the use's transaction and in the contest the link was made in if the account is a
 member of it then (`AccountChangeLog.linkUsed`: the link's kind and whether it was mailed, never
 the token or its hash), read only by the contest's admins and root (`AccountChangeController`,
-the edit page); the change log is history, never a control. The users page lists each person's
+the edit page). A link's use is an entry of the field `password`: **Password set**, its value the link's
+kind, or **Link accepted with Google or Wikimedia**, the kind with `_by_provider`
+(`AccountChangeJdbc.ByProvider`), never whose identity. The change log is history, not a control, but for
+one check: root can't confirm a waiting series grant if the account changed hands meanwhile, which reads
+the field and so sees both (`SeriesAdminJdbc.accountChangedWhileWaiting`). The users page lists each person's
 latest invitation and New password link only as the viewer sees that link on the person's edit
 page (`UserController.passwordLinksListed`): for an admin, the contest's members only and never a
 link of another contest (only this contest's, or root's contest-less ones); for root, as on
@@ -679,7 +810,10 @@ the same 404 page (N7). The first root of an empty database comes from `/setup` 
 `OwnAccountDbSpec`, `AccountReviewFixesSpec`, `AccountReviewFixesDbSpec`, `SetupSpec`, `db.scalikejdbc.user.AccountTokenJdbcSpec`, `MultiContestUserSpec`,
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
 `RetireAccountDbSpec`, `DuplicateAccountsSpec`, `DuplicateAccountsDbSpec`, `AccountJoinSpec`, `WikiConfirmSpec`,
-`PasswordLinksListSpec`, `RemoveMemberSpec`, `RemoveMemberDbSpec`.
+`PasswordLinksListSpec`, `RemoveMemberSpec`, `RemoveMemberDbSpec`, `AcceptLinkByProviderSpec`,
+`IdentityLinkerSpec`, `OAuthAcceptSpec`, `LinkPageProvidersSpec`, `RoleAssignmentDbSpec` (root),
+`PasswordSwitchLinksSpec`, `PasswordSwitchLinkLockSpec`, `ProviderProofSpec`, `UnlinkLastSpec`, `ContestSignInSwitchSpec`,
+`InstallationSignInSpec`.
 
 **Exceptions.** N5 (postponed): the greeting and invitation are sent "From" the inviter. Duplicate
 wiki accounts are refused at sign-in, not merged; root or an admin joins them after the preview.
@@ -692,7 +826,31 @@ password or email change, invitation acceptance, "sign out everywhere" and an ad
 `users.auth_version` (`User.BumpAuthVersion`), as does every other credential change. A session
 also carries its sign-in time, with an absolute lifetime (1 year) and an idle timeout (1 month).
 
-**Example.** `Secured.sessionUserOf` (used by `ErrorHandler` and `CsrfErrorHandler` too);
+**A write rests on its proof until it commits.** An account can change hands while a request is under way: its
+version is then another. A write to an account's credentials (its password, identities, wiki account, links to a new
+address, API tokens) that rests on a proof checked before it (a session, the current password, a mailed link) takes the
+account's row lock in the write's own transaction (`users` first, db §7.1) and goes ahead only if the account isn't
+deleted and its `auth_version` is the one read with the proof (`User.lockUnchanged`). Otherwise nothing is written, and
+no session is issued or gets the new version. So:
+- check again in each transaction, not once per request: hashing, a provider's answer or a mail takes seconds;
+- a session gets a new version (`AuthVersion ->`) only from the transaction that locked the row, found the session's
+  version and raised it;
+- a sign-in's session carries the version read with its proof, or read under the lock with the decision, never one read
+  again after it. A sign-in by an identity rests on the identity's row, read again under the lock
+  (`IdentityLinker.known`); a first one by a verified address on that address (`linkByEmail`);
+- root's action on their own account is such a write too: a link to share for it (`ShareLinkService.create`), the
+  unlinking with its password link (`UserController.unlinkIdentities`).
+
+**A proof by a provider** (`controllers.ProviderProof`, session key `provider_proof`) stands in for the current
+password on one's own profile where the account has none it may use. A sign-in at a provider by an identity of the session's own
+account gives it: a normal sign-in, or the profile's "Confirm with …" (`OAuthController.confirm`, which starts only from the
+profile, as `/link` does, and changes nothing else). It holds for 10 minutes and for the account's present `auth_version`, so
+every credential change ends it. A password sign-in gives none, nor does linking an identity. The save
+goes ahead only while that version is unchanged, under the account's row lock, as with any proof.
+
+**Example.** `User.setPasswordHash`, `IdentityLinker.linkOwn` and `linkChosen`, `OAuthController.unlink` and
+`setWikiAccount`, `UserService.requestEmailChange`, `ShareLinkService.create`, `ApiTokenService.createOnce` (the proof's version under the lock);
+`Secured.sessionUserOf` (used by `ErrorHandler` and `CsrfErrorHandler` too);
 `ImageProxyController.viewerKey` keys its cache by name, version and id.
 
 **How it works.** The Play session cookie holds the user name (`"username"`), the account's id
@@ -717,12 +875,17 @@ the new version), accepted links and email changes. API tokens survive one's own
 change; `POST /users/tokens/revoke-all` revokes them. Rotating `PLAY_HTTP_SECRET_KEY` ends every
 session ([deployment.md](../deployment.md)).
 
-**Guards.** `SecuredSpec`, `AccountReviewFixesSpec` and `AccountReviewFixesDbSpec` (H2: old cookies, re-addressed accounts),
-`PasswordStorageSpec`, `ApiTokenPageSpec`. Planned: G7 `SessionConfigSpec` (S3: `maxAge` set,
+**Guards.** `AccountHandoverSpec` and `IdentityLinkerSpec` (a handover between the proof and the write),
+`SecuredSpec`, `AccountReviewFixesSpec` and `AccountReviewFixesDbSpec` (H2: old cookies, re-addressed accounts),
+`PasswordStorageSpec`, `ApiTokenPageSpec`, `ProviderProofSpec`. Planned: G7 `SessionConfigSpec` (S3: `maxAge` set,
 `httpOnly`, production `secure`).
 
 **Exceptions.** Old cookies without an id resolve by name to version-0 accounts only (upgraded
-in place within V80's window); key rotation (P16) ends every session.
+in place within V80's window); key rotation (P16) ends every session. Without the version check under the lock, on
+purpose: "sign out everywhere" and the revocation of API tokens, which a session ended meanwhile still completes: they
+only end access and give none. Residual, accepted (register AH1): an admin's or root's action on *another* account,
+already under way when their own session ends, completes; root's grant and removal of Root is refused
+(`User.setRootLocked` checks the actor's version too).
 
 ## 16. Exports
 
@@ -776,7 +939,30 @@ a deployment (`scripts/deployment/test_release_script.py`, the tag tests).
 account or globally; a new unauthenticated or expensive endpoint gets a limit. The image proxy
 serves a stored file only at the widths the pages of either size scheme ask for
 (`LocalImageCacheService.servedWidths`), or at one already on disk, which costs no scaling;
-another is a 302 to the nearest (P5).
+another is a 302 to the nearest (P5). Among them is the file itself at its own width, where a tile
+links it (`ownWidth`: a JPEG, PNG, GIF or WebP by its name, of known width and height):
+downloaded once and cached, never at another width. It is kept and served as it came only if its
+first bytes are a JPEG, PNG, GIF or WebP (`LocalImageCacheService.imageType`) and it is no larger
+than `wlxjury.thumbs.own-file-max-bytes`; otherwise it is re-encoded as a JPEG. Every image the
+proxy serves has the type its first bytes are and `nosniff`; bytes of another type are a 404 (a
+file on disk) or not passed on (a download). A file that can carry script (an SVG) is never served
+from this origin: only Wikimedia's PNG thumbnail of it (`Image.thumbnailOnly`). Nothing is decoded
+whose header declares more than `LocalImageCacheService.MaxDecodePixels` (3840 × 2880), a side over
+65,500 or more than `MaxDecodeBytes` decoded (about 44 MB, by its reader's types: a 16-bit image takes
+more a pixel) (`withinPixelLimit`: the first image as its reader reads it, a GIF's first frame, not
+its logical screen; a WebP's too): a download, a cached file and the file itself before it is kept
+as it came, since a file deleted on Commons is decoded from the disk. Every decode runs on the decode
+pool, a fill's too, so `wlxjury.thumbs.decoders` bounds them together. A download's body is read to at
+most `wlxjury.thumbs.download-max-bytes` (`readInFull`'s `withSizeLimit`), and the file itself is not
+asked for where the database's size of it is larger. A refused download is not asked for again until
+the file is evicted or the server restarts; the proxy then redirects to Wikimedia, as after any failed
+fetch. The database's size of a file is not trusted for memory: a file replaced on Commons may decode
+narrower and taller than it says. The decoded size is used: no size is scaled wider than the image as it
+decoded (the widths wider are not cached; a request for one is answered at the image's own width, not
+cached), and no scaled image has more than `MaxDecodePixels` (4 bytes a pixel, so `MaxDecodeBytes`):
+`scale` refuses any other target, the bound `decodeTaskBytes` relies on. A fatal error in a decode fails
+its request or its fill's image (`onDecodePool`), never leaving a fill, and the fill lane, waiting. Native memory is not bounded by the heap: a progressive JPEG's coefficients, about 66 MB a
+decode at the limit.
 
 **Example.** `PasswordHasher` (at most `bcrypt.maxConcurrent` hash computations at once; a
 sign-in waits up to `maxWait`, then 503 `signin.busy`; more than `maxQueued` sign-ins and
@@ -784,7 +970,7 @@ sign-ups in flight get 503 at once); `ApiTokenService.MaxActive` (20 tokens per 
 account's row lock); `ImageProxyController` (`MaxAllowedPx`, `MaxViewers`); the email-change
 request (one live link, one per 60 s). Request bodies keep Play's 100 KB, except the round form's
 actions, which carry a file list (`RoundSourceController.MaxFormBytes`, 2 MB, through
-`Secured.withAuthOn`'s `maxBodyBytes` or `parser`; a list of up to 100,000 lines, about 30,000 of them
+`SecuredController.withAuthOn`'s `maxBodyBytes` or `parser`; a list of up to 100,000 lines, about 30,000 of them
 typed or pasted within the 2 MB). The
 body is read before the session is checked, as for every action: such a request needs a valid CSRF
 token (the filter runs first) but not a signed-in account, so up to 2 MB is buffered for it. The round form is
@@ -830,7 +1016,7 @@ joined (about 10^12 steps for a quote before a million short lines). No line cou
 valid multi-line cells (a description) may hold many more lines than rows.
 
 **Guards.** `PasswordHasherSpec`, `ApiTokenPageSpec`, `AccountReviewFixesSpec` (L5),
-`ImageProxyWidthSpec` (P5). Planned: fail2ban on sign-in failures (S4, infra plan).
+`ImageProxyWidthSpec` (P5), `LocalImageCacheWidthsSpec` (the file itself). Planned: fail2ban on sign-in failures (S4, infra plan).
 
 **Exceptions.** No per-address sign-in throttling in the app (P1; fail2ban, infra plan); no
 per-user count of image proxy misses (P5's rate limit: not done). The
@@ -873,10 +1059,13 @@ deploy (register). `useSSL=false` for a local DB (S8).
 
 ## 21. Guards
 
+A guard that scans the sources reads those of every module the build lists, through
+`security.SourceScan` ([testing practices](../testing/practices.md) §1.8d): `app/` below means all of them.
+
 | Rule | Enforced by | State |
 |---|---|---|
 | G1 §10 roles: no split of a role value; role form fields allowlisted | `security.access.RoleValuesSpec` | built (S1) |
-| G2 §9 every routed action uses a `Secured` builder or is listed | `security.access.RouteAuthSpec` | built (S1) |
+| G2 §9 every routed action uses a `SecuredController` builder or is listed | `security.access.RouteAuthSpec` | built (S1) |
 | G2b §9 every non-public route refuses a request without a session | `security.access.SignedOutSpec` | built (S1) |
 | G3 §11 every POST route refused without a token; G3b GET actions with mutating names allowlisted | `security.CsrfCoverageSpec` | planned (S4 was skipped; with the infra plan's fail2ban work, postponed) |
 | G4 §1 `createUnsafely(`/`SQL(s"` only in listed files; G4b §3 `MessageDigest`, SHA-1 only in listed files | `security.data.RawSqlSpec` | built (S5) |

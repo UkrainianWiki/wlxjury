@@ -14,7 +14,7 @@ import services.series.SeriesAdmins
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestPasswords
-import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures, Unique}
+import testkit.{LogCapture, RoundFormSource, RoundPhaseFixtures, ScopedAppDbSpec, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -30,7 +30,7 @@ import scala.jdk.CollectionConverters._
   * A and in their other contest; the signed out a JSON 401; a post without the Csrf-Token header the JSON 403. An admin
   * who judges the open previous round gets the cuts without the link to the rating view, whatever the session's contest.
   */
-class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundCutListContestAuthorizationSpec extends ScopedAppDbSpec with RoundPhaseFixtures {
 
   /** The invariants of the rounds of the example's contests (and their other contests): other examples' rounds stay
     * (testing practices §2.1a).

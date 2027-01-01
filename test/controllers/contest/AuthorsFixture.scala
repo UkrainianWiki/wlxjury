@@ -2,7 +2,6 @@ package controllers
 package contest
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -11,7 +10,10 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.AppRequests
+import testkit.AppRequests.route
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image, Vote}
 import views.WikiLinks
 
 import scala.concurrent.Future
@@ -32,7 +34,8 @@ private[contest] object AuthorsFixture {
     * the organizer's wiki account `петро_Грушко_<n>`, normalized: a conflict of interest), 6 by nobody, 7 by
     * "O'Brien". Its yes/no
     * round, one juror's: 1 and 4 yes, 2 and 7 no, 3 and 6 a vote yet to come. Contest B has an
-    * organizer and a round of its own. On empty tables.
+    * organizer and a round of its own. Beside other examples' rows: every row is the fixture's own (its
+    * contests' ids, its accounts, unique page ids).
     */
   def build(): Fixture = {
     val a = TestData.insertContest("WLM", 2026, "Ukraine")
@@ -65,7 +68,8 @@ private[contest] object AuthorsFixture {
     Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root, pages, petro)
   }
 
-  def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")
+  def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")(
+      implicit requests: AppRequests)
       : Future[Result] =
     route(app,
       FakeRequest(GET, path)
@@ -75,7 +79,8 @@ private[contest] object AuthorsFixture {
         .withCSRFToken)
       .get
 
-  def get(app: Application, viewer: User, path: String, lang: String = "en"): (Int, String) = {
+  def get(app: Application, viewer: User, path: String, lang: String = "en")(
+      implicit requests: AppRequests): (Int, String) = {
     val result = request(app, viewer, path, lang = lang)
     (status(result), contentAsString(result))
   }
@@ -88,7 +93,8 @@ private[contest] object AuthorsFixture {
 
   /** The ids of the files the page's tiles show, in order. */
   def tiles(page: String): List[Long] =
-    """data-pageId="(\d+)"""".r.findAllMatchIn(page).map(_.group(1).toLong).toList
+    """class="wlx-tile [^"]*" data-page-id="(\d+)"""".r.findAllMatchIn(page).map(
+      _.group(1).toLong).toList
 
   /** The authors' links of a page: (name, its files' URL, its Commons URL; "" without one). The
     * name's link: the round's list with the author in a round's pages (`author-round-files`), the

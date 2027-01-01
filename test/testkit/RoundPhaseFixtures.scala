@@ -3,7 +3,6 @@ package testkit
 import controllers.Secured
 import db.scalikejdbc._
 import flow.Phase
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.TestRoundServices
@@ -13,6 +12,7 @@ import services.jobs.{JobJdbc, NewJob}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.TestData.addContestFiles
+import ua.org.wikimedia.wlx.jury.{ContestJury, Image}
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -41,6 +41,10 @@ trait RoundPhaseFixtures { self: TestDb =>
     def root: User = rootAccount.getOrElse(sys.error("phaseContest(root = false)"))
     def other: ContestJury = otherContest.getOrElse(sys.error("phaseContest() has another contest only with other"))
     def otherAdmin: User = otherAdminAccount.getOrElse(sys.error("phaseContest() has another contest only with other"))
+
+    /** Its contests and root, a member of none: a [[ReadOnlyFixtureSpec]]'s roots ([[FixtureRows.Roots]]). */
+    def rows: FixtureRows.Roots =
+      FixtureRows.Roots(contests = Set(id) ++ otherContest.flatMap(_.id), accounts = rootAccount.map(_.getId).toSet)
   }
 
   /** A contest with files in its category and its accounts, by default 8 files (1-4 small, 5-8 large), two jurors,

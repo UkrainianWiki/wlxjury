@@ -4,12 +4,12 @@ package gallery
 import controllers.KOATUU
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
 import db.scalikejdbc.User
-import org.intracer.wmua.{Image, ImageWithRating, ThumbSizes, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Comment, Document}
 import play.api.i18n.Messages
 import play.api.mvc.{Flash, Request}
 import testkit.AppSpec
+import ua.org.wikimedia.wlx.jury.{Image, ImageWithRating, ThumbSizes, Vote}
 
 import scala.jdk.CollectionConverters._
 

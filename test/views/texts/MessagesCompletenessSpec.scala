@@ -1,7 +1,7 @@
 package views
 package texts
 
-import controllers.{ListOrder, LoginController, Theme}
+import controllers.{FeatureFlag, ListOrder, LoginController, Theme, TileLoading}
 import controllers.{RoundEditState, RoundFrame, RoundHeader, RoundOrigin, RoundReviewController, RoundRulesPage, Style}
 import db.scalikejdbc.{
   AccountChangeJdbc,
@@ -15,10 +15,9 @@ import db.scalikejdbc.{
   RoundImageJdbc
 }
 import db.scalikejdbc.{MediaType, User}
-import org.intracer.wmua.cmd.FilterReason
-import org.intracer.wmua.{BinaryOrder, CategoryCombine, Criterion}
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages.{UrlMessageSource, parse}
+import security.SourceScan
 import services.GalleryService
 import services.distribution.{
   RoundConflictsHandler,
@@ -32,12 +31,13 @@ import services.distribution.{
 import services.imports.FirstUploadBackfillHandler
 import services.jobs.JobTitle
 import services.series.{ContestReuse, ReuseReport, SeriesProposals}
+import ua.org.wikimedia.wlx.jury.cmd.FilterReason
+import ua.org.wikimedia.wlx.jury.{BinaryOrder, CategoryCombine, Criterion}
 
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path, Paths}
+import java.nio.file.{Files, Paths}
 import java.text.MessageFormat
 import java.util.Locale
-import scala.jdk.CollectionConverters._
 import scala.util.{Failure, Success, Try}
 
 /** Every message key the app uses is in all four messages files, and the files have the same
@@ -93,20 +93,10 @@ class MessagesCompletenessSpec extends Specification {
       .toSeq
 
   /** The app's Scala and Twirl sources, without Twirl comments and whole-line `//` comments. */
-  private lazy val sources: Seq[(String, String)] = {
-    val walk = Files.walk(Paths.get("app"))
-    try
-      walk.iterator.asScala
-        .filter(p => Files.isRegularFile(p) && (p.toString.endsWith(".scala") || p.toString.endsWith(".scala.html")))
-        .toList
-        .map { (p: Path) =>
-          val text = new String(Files.readAllBytes(p), UTF_8)
-            .replaceAll("(?s)@\\*.*?\\*@", "")
-            .replaceAll("(?m)^\\s*//.*$", "")
-          p.toString.replace('\\', '/') -> text
-        }
-    finally walk.close()
-  }
+  private lazy val sources: Seq[(String, String)] =
+    SourceScan.read("app", ".scala", ".scala.html").map { s =>
+      s.path -> s.text.replaceAll("(?s)@\\*.*?\\*@", "").replaceAll("(?m)^\\s*//.*$", "")
+    }
 
   private val str = "\"([^\"\\\\]+)\""
 
@@ -137,6 +127,9 @@ class MessagesCompletenessSpec extends Specification {
     "role." -> (User.FORM_ROLES.filterNot(_ == User.NO_ROLE) :+ User.ROOT_ROLE), // accessDenied
     "theme." -> Theme.All.map(_.value),
     "style." -> Style.All.map(_.value), // logged.scala.html's Appearance menu, Style.label
+    "tile.loading." -> TileLoading.All.map(_.value), // snippets/tileLoadingMenu.scala.html
+    "feature." -> FeatureFlag.All.map(_.value), // snippets/tileLoadingMenu.scala.html (root only)
+    "feature.help." -> FeatureFlag.All.map(_.value), // and each switch's description there
     "coi.requalify.reason." -> RoundConflicts.RequalifyReason.All, // round/files/disqualified.scala.html
     "coi.code." -> RoundImageJdbc.DqCode.All, // round/files/disqualified.scala.html
     "coi.event." -> RoundImageEventJdbc.Action.All, // round/files/disqualified.scala.html
@@ -149,6 +142,8 @@ class MessagesCompletenessSpec extends Specification {
     "round.distributed.jurors." -> Plural.Forms, // DistributedNotice: to how many jurors, by plural form
     "round.source." -> RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
     "round.source.all." -> Plural.Forms, // editRound: all contest files, by N's plural form
+    "thumbs.switch.files." -> Plural.Forms, // thumbSwitch.scala.html: the files to fill, by N's plural form
+    "thumbs.switch.downloads." -> Plural.Forms, // and of them, the downloads, by plural form
     "round.source.show." -> RoundSourceSnapshot.Show.Values, // round/files/lines' status tabs
     "round.source.reason." -> RoundSourceSnapshot.BreakdownCodes, // snippets/sourceReasons (V124)
     "round.source.preview.tab." -> SourcePreview.Category.Tabs, // round/sourcePreview's tabs
@@ -159,7 +154,8 @@ class MessagesCompletenessSpec extends Specification {
     // linkStatus.scala.html: AccountToken.Status.key, and its time's text
     "link.status." -> Seq("active", "used", "expired", "revoked").flatMap(s => Seq(s, s"$s.at")),
     "link.purpose." -> AccountTokenJdbc.SetsPassword, // editUser's set-password links
-    "account.change.field." -> AccountChangeJdbc.Fields, // accountChangeTable.scala.html
+    // accountChangeTable.scala.html: AccountChange.what
+    "account.change.field." -> (AccountChangeJdbc.Fields :+ AccountChangeJdbc.LinkByProvider),
     "round.juror.change." -> ContestChangeJdbc.RoundJurorKinds, // roundStat.scala.html, a round's juror entries
     "round.change." -> ContestChangeJdbc.RoundSettingKinds, // roundStat.scala.html, its settings entries
     "round.state.text." -> GalleryService.RoundState.All.map(_.reason), // roundState.scala.html

@@ -5,8 +5,8 @@ import db.scalikejdbc.User
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
 
@@ -16,7 +16,7 @@ import scala.concurrent.Future
   * with the CSRF token, through the router and the filters as in production: a link or a
   * GET another site opens does neither.
   */
-class SignOutAndSwitchSpec extends AppDbSpec {
+class SignOutAndSwitchSpec extends ScopedAppDbSpec {
 
   /** Gina, a juror of one contest and an organizer of another, the session in the first. */
   private final case class Gina(email: String, contest: Long, other: Long)

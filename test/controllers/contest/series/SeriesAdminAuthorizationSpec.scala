@@ -1,9 +1,9 @@
 package controllers
 package contest.series
 
+import db.scalikejdbc.PasswordUse
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
-import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -14,10 +14,11 @@ import play.api.test._
 import services.AccountTokenService
 import services.series.{ContestSeries, SeriesAdmins}
 import services.{AccountSearch, PasswordHasher, UserService}
-import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.ScopedAppDbSpec
 import testkit.TestData.createRoot
 import testkit.{TestData, Unique}
+import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.Year
 import scala.concurrent.Future
@@ -33,7 +34,7 @@ import scala.jdk.CollectionConverters._
   * under a grant is accepted, and refused once the grant is revoked. The menu entry, the landing,
   * the contest switch, the users page's line and the contest's change log. CSRF on the grant.
   */
-class SeriesAdminAuthorizationSpec extends AppDbSpec {
+class SeriesAdminAuthorizationSpec extends ScopedAppDbSpec {
 
   private val thisYear = Year.now().getValue
 
@@ -271,7 +272,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         TestData.addMembership(f.saT.getId, f.cNow.getId, "jury")
         val c = new UserController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[UserService], app.injector.instanceOf[BlockingExecutionContext],
-          tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner, hasher = PasswordHasher.default)
         (c.canEditAccount(session, f.juror) must beTrue) and
           (c.canEditAccount(session, f.candidate) must beTrue) and
           (c.canEditAccount(session, elsewhere) must beFalse) and
@@ -295,14 +296,17 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         def invite(u: User) = TestData.createLink(u.getId, AccountTokenJdbc.Invitation, u.email, f.cNow.id,
           Some(User.JURY_ROLE), f.sa.id)._2
         val (t1, t2, t3) = (invite(first), invite(second), invite(third))
-        val accepted = AccountTokenService.acceptPasswordLink(t1, PasswordHasher.default.hash("secret-1"))
+        val accepted =
+          AccountTokenService.acceptPasswordLink(t1, PasswordHasher.default.hash("secret-1"), passwords = PasswordUse.On)
         // the series retired: the grant gives nothing, so the inviter may no longer give the role (mayGrant)
         ContestSeries.retireSeries(f.s, f.root.getId, None) must beRight
-        val noRole = AccountTokenService.acceptPasswordLink(t2, PasswordHasher.default.hash("secret-2"))
+        val noRole =
+          AccountTokenService.acceptPasswordLink(t2, PasswordHasher.default.hash("secret-2"), passwords = PasswordUse.On)
         // revoked: the links it made in the series' contests stop working (the security review of #140, L2)
         SeriesAdmins.revoke(f.root, SeriesAdminJdbc.findBySeries(f.s).find(_.userId == f.sa.getId).get.id,
           chain = false) must beRight
-        val dead = AccountTokenService.acceptPasswordLink(t3, PasswordHasher.default.hash("secret-3"))
+        val dead =
+          AccountTokenService.acceptPasswordLink(t3, PasswordHasher.default.hash("secret-3"), passwords = PasswordUse.On)
         (accepted must beRight) and (noRole must beRight) and (dead must beLeft) and
           (UserContestJdbc.find(first.getId, f.cNow.getId).map(_.role) must beSome(User.JURY_ROLE)) and
           (UserContestJdbc.find(second.getId, f.cNow.getId) must beNone) and
@@ -382,7 +386,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         ContestSeries.unretireSeries(f.s, f.root.getId, None) must beRight
         val c = new UserController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[UserService], app.injector.instanceOf[BlockingExecutionContext],
-          tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner, hasher = PasswordHasher.default)
         writes and (UserController.seriesRoleWriteAllowed(f.admin, inLast, User.JURY_ROLE) must beFalse) and
           (c.canEditAccount(Secured.inCurrentContest(User.findById(f.admin.getId).get, Some(f.cNow.getId.toString)),
             f.sa) must beFalse)

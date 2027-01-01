@@ -66,6 +66,11 @@ plain comparison for the index: `WHERE i.title IN ($c) AND BINARY i.title IN ($c
 treats `Alice@x` and `alice@x` as one: normalise in code first (`LoginController`'s `login`
 is trimmed and lower-cased). *Why:* under `_ci` and `PAD SPACE` a plain `IN ('jury')` also
 accepts `Jury` and `jury `; V76 compares byte for byte (production had hand-edited `jury1`).
+A `SET` column is its own allowlist: `users.feature_flags` (V130, `controllers.FeatureFlag`) is a `SET` of the
+flags' values, which refuses an unknown member under strict mode and stores the canonical members (matched without
+case, stored as declared), so the app reads back only its own values. Appending a member stays `ALGORITHM = INSTANT`
+up to 8 members (V131 appended the second, `windowing`); the 9th grows the stored size from one byte to two and copies
+the table. Taking a member off is a copy: switch it off in every row first (`feature_flags & ~<its bit>`).
 
 **1.6 Database errors in logs are redacted.** Log `SqlLogging.describe(e)` (class, SQLState,
 vendor code) and the statement template, never `e.getMessage` of a `java.sql.SQLException` or
@@ -398,7 +403,13 @@ queued under the round's lock by `RoundConflictsService` for the Disqualified
 tab's buttons and the round form's tick; docs/plans/2026-12-06-disqualify-open-round.md: each window checks its own
 files in its transaction after its writes and, on a mismatch, throws `JobScheduler.StepCheckFailed`, so that the
 window's writes and its cursor roll back together and the job fails with the check's key and a reference; never a
-`StepResult.Failed` after a step's writes, which would commit them with the old state), and the import jobs. A round being
+`StepResult.Failed` after a step's writes, which would commit them with the old state), `contest_thumb_switch`
+(`ThumbSwitchHandler`: "Switch to standard sizes", a contest's files' standard sets filled 50 a step, then the contest
+flipped, under the contest's dedupe key), `thumb_prefetch` (`ThumbPrefetchHandler`: the paced prefetch of a round's
+jurors' thumbnails at their screens' widths, a follow-up of the jobs that give them files and of a switch's flip, one per
+round under its dedupe key; a request while it runs sets its state's `rescan` under its row lock,
+`JobJdbc.updateState`), both fetching (`FetchingJobHandler`: the fill on the fetch lane, outside the transaction), and
+the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -408,10 +419,10 @@ change; cache invalidation via `ctx.afterCommit`. Register it in `modules.JobSch
 Tests run jobs inline (testing §1.3).
 
 **5.6 Blocking JDBC and the pool budget.** JDBC blocks its thread: actions with database work
-run on the blocking dispatcher (`Secured.withAuthOn(blocking)`, `blocking-dispatcher` 8
+run on the blocking dispatcher (`SecuredController.withAuthOn(blocking)`, `blocking-dispatcher` 8
 threads; `vote-dispatcher` 4; `sign-in-dispatcher` 4; job workers 2 + fetch workers 2), never on
 Play's default pool. The votes have their own dispatcher since the airtight pause (§7.1): their
-gate may wait up to `Round.VoteGateWaitSeconds` for a structural writer of the round, and on the
+gate may wait up to `Round.VoteGateWait` (`wlxjury.votes.gateWaitSeconds`, 3 s) for a structural writer of the round, and on the
 blocking dispatcher a few such waits would stall every gallery, form save and statistics page.
 The trade-off: at most 4 votes run at once, the others queue behind them (a busy round's waits
 delay the other rounds' votes, never the other pages). Together they stay well under Hikari's 30 connections, so a thread waits for a lock, not
@@ -514,6 +525,19 @@ another level it writes nothing and logs `round_counts_skipped reason=isolation`
     moving rows avoids it for the moves only; keys that start with the round leave it only for the round's own
     neighbouring entries and its last. The same case for `vote_aside`'s `REPLACE` (exclusive locks) is not pinned by
     a spec.
+  - **A wait inside a statement that holds a table's AUTO-INC lock is a deadlock with any other insert there.** An
+    `INSERT … SELECT` or `REPLACE … SELECT` into a table with an `AUTO_INCREMENT` column takes the table's AUTO-INC
+    lock at its first row, also when it writes the ids itself, and at `innodb_autoinc_lock_mode` 1 (MariaDB's default,
+    production's and the tests') holds it to the statement's end. A wait of that statement for one of the locks above
+    (on another file's entry, which a transaction holds that has not committed) then makes that transaction's next
+    insert into the table wait for the AUTO-INC lock: a cycle, though the two touch neither each other's files nor
+    rounds. Found on CI 2026-12-27 (`DeletedFilesSpec`, two examples' moves aside of neighbouring files: one
+    re-deleted file's `REPLACE` waited for the next file's entry in `vote_aside`, whose move went on to its next round
+    and waited for the AUTO-INC lock). **Fixed for `vote_aside` in V132**: its `id` has no `AUTO_INCREMENT` (a row
+    aside keeps its vote's id; nothing else writes the table), so a move aside takes no table lock and the first move
+    only waits. `VoteMovesLockSpec` holds it ("a move aside of the next file, held open between two rounds"; without
+    V132 it deadlocks in every run). `vote`'s counter stays: a move back's `INSERT … SELECT` holds it the same way,
+    and the cycle's victim, which gets error 1467, is run again as a deadlock's (§7.5, §11 V12).
   - `VoteMovesLockSpec`'s accepted-limit examples hold two typical cases (a move back in the next round and a delete
     of the next round's vote wait; a juror's vote does not), with purge held back, and the separator case (the key's
     last leaf page filled so that the file's round A vote starts the next, `INNODB_BUFFER_PAGE`; purge waited for);
@@ -687,8 +711,12 @@ takes the account's `users` row for update, then, only away from a stored Admin 
 `user_contest` rows for update through `(contest_id, role)` (`UserContestJdbc.lockAdmins`, the last-admin guard), then
 writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. Every transaction that writes
 both `users` and `user_identity` takes the account's `users` row first (`User.lockRow`, or the join's and the
-invitation's own locks), then `user_identity`: a sign-in's link to the account chosen (`IdentityLinker.linkChosen`, the
-account read again under the lock, root and a held series grant checked on it), root's unlink of an account's
+invitation's own locks), then `user_identity`: a sign-in by a linked identity (`IdentityLinker.known`: the identity read
+again under the lock, then touched), a sign-in's link to the account chosen or found by its wiki name or verified email
+(`linkChosen`, `linkByName`: the account read again under the lock, for the chosen one root and a held
+series grant checked on it, and without a proof that nobody has ever held it, `User.unclaimed`; `linkByEmail`: that
+the address is still the account's and verified), a link from the own
+profile (`linkOwn`), root's unlink of an account's
 identities with its password reset (`UserController.unlinkIdentities`) and one's own unlink (`OAuthController.unlink`),
 both of which end the account's sessions (`users`) after the unlink, an edit's change of the wiki account, an admin's
 change of the email (`UserService.changeEmailByAdmin`), a proof of the email (`AccountTokenService`) and a join's last
@@ -709,8 +737,10 @@ The DAO's structural writers `require` the recorded locks at run time (`requireR
 and never lock the round for update; they share-lock it (the airtight pause, §7.1), so a
 structural writer's `FOR UPDATE` waits for the votes in progress and blocks new ones until its
 commit: keep structural transactions on an open round short (one window a step). A vote's gate
-waits `Round.VoteGateWaitSeconds` at most, then answers "paused, reload shortly"
-(`VoteGate.Busy`), and the vote endpoints run on the blocking dispatcher. The counts' file
+waits `Round.VoteGateWait` at most (`wlxjury.votes.gateWaitSeconds`: 3 s in production, from 1 to 10
+whole seconds, checked at start; the tests' config 1 s), then answers "paused, reload shortly"
+(`VoteGate.Busy`), and the votes run on their own `vote-dispatcher` (§5.6). An example whose vote waits
+at the gate for a holder it then releases runs at production's wait (`testkit.GateWait`), not the tests' 1 s. The counts' file
 window shares the round too (`LOCK IN SHARE MODE NOWAIT`); only the full recount takes it for
 update. The rare deadlock stays possible where a writer locks a round out of order
 (`lockMissing`, a restore's `moveVotesBack` that finds a round the lookup missed) while a vote
@@ -843,10 +873,16 @@ readers proceed (the round row, `round_criterion` and `round_user` in a vote; th
 building vote rows, h6; the deleted files after the round, h5). A share lock later upgraded to
 X deadlocks with a second upgrader: take `FOR UPDATE` at once if the row may be written.
 
-**7.5 Retry 1213 only, idempotent bodies only.** The runner's `write` (`TxRunner.write`, `WriteTx`) reruns a deadlock victim (1213) up
-to 3 attempts: the whole transaction was rolled back. A lock wait timeout (1205) rolls back
-only the statement, after 50 s: request paths don't retry it. Job steps retry both
-(`JobScheduler.isTransient`): each attempt is a fresh transaction with a fresh after-commit
+**7.5 Retry a deadlock's victim only (1213, 1467), idempotent bodies only.** The runner's `write` (`TxRunner.write`,
+`WriteTx`) reruns a deadlock victim up to 3 attempts: the whole transaction was rolled back. The victim gets 1213, or
+1467 (`ER_AUTOINC_READ_FAILED`, SQLSTATE HY000) where its insert without an id waited for a table's AUTO-INC lock that
+the other transaction's `INSERT … SELECT` held while it waited for a row (§11 V12). After 1467 from a timeout of that
+wait only the statement was rolled back, but the rerun starts a new transaction all the same, as the failed one rolls
+back on the throw. `DbErrors.isDeadlock` matches both by vendor code. A lock wait timeout (1205) rolls back
+only the statement, after 50 s: request paths don't retry it. They do retry a 1467 that came from a timeout of the
+AUTO-INC lock's wait, so a juror's add could wait up to 3 × the lock wait timeout; unlikely, as it needs two such
+waits back to back. Job steps retry a victim and 1205 too
+(`JobScheduler.isTransient`; its line names the code retried): each attempt is a fresh transaction with a fresh after-commit
 buffer. Never retry inside a caller's transaction, nor after an unknown outcome (a connection
 lost at commit): `Round.create` without a submit token would create twice.
 
@@ -1072,7 +1108,7 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 
 **Proposed, by value and cost** (not built):
 1. **Form length vs column length** (2.5, R225-1): high value, medium cost. A source scan
-   ratchet that every `text`/`nonEmptyText`/`email` mapping in `app/controllers` has
+   ratchet that every `text`/`nonEmptyText`/`email` mapping in `web/app/controllers` has
    `ColumnLength` (or `maxLength`) or an allowlist entry. Its DB half is built: `db.ColumnLengthSpec`
    holds the constants to their columns.
 2. **Log redaction** (1.6, R227-1): high value, medium cost: with the redacting converter, a
@@ -1160,3 +1196,21 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   `vote_page_id_fk`. Benchmarks of 2026-11-13 on production's copy (636 statements, the write
   paths included): the intersection's statements 3–10x faster, none slower. No candidates are
   left here; `vote_aside` and `vote_orphan` keep all their copies (nothing pages them).
+- **V12 (6.2, 7.5): fixed** (`autoinc-retry`, #659): 1467 is read as a deadlock's victim (`DbErrors.isDeadlock`, by
+  vendor code), so `WriteTx`, `TxRunner.write` and a job step's retry run the inserting transaction again;
+  `VoteMovesLockSpec` holds the cycle with the app's moves and `VoteJdbc.create` ("a move back of a round's files that
+  waits, holding vote's AUTO-INC lock, …": the victim's retry succeeds, every vote in place; without 1467 in the
+  match it fails with that error). The lock itself stays, a wait as before. What was open: a move back's
+  `INSERT … SELECT` into `vote` holds `vote`'s AUTO-INC lock to its statement's end
+  (`ImageJdbc.moveVotesBack`: a restore of deleted files, a requalify), as `vote_aside`'s moves
+  aside did before V132 (§6.2). A wait of that statement for another file's entry of `vote_page_jury_round_uidx` (the
+  duplicate check past an entry not purged yet, or a page's separator) and the holder's next insert into `vote` (a
+  distribution's or a juror's add's new row) close a cycle. Seen on MariaDB 10.6.22 with plain statements
+  (2026-12-27, the `deleted-files-deadlock` probe): where InnoDB picks the inserting transaction as the victim, it
+  rolls it back whole but reports error 1467 ("Failed to read auto-increment value from storage engine", SQLSTATE
+  HY000), not 1213, so neither `WriteTx` nor a job step's transient retry runs it again (`DbErrors.isDeadlock`): a
+  request fails, and a job fails whole (`JobScheduler`'s `job_crashed`, `job.error.crashed`), for an organizer to run
+  again. Where it picks the move back instead, that one gets 1213 and is retried as any deadlock's victim (InnoDB
+  picks the lighter transaction). Production's logs not checked for it. The other way out, not built: a move back
+  that writes its rows with `INSERT … VALUES` (a simple insert takes no table lock at mode 1 unless another statement
+  holds it), which would take the cycle away rather than retry it.

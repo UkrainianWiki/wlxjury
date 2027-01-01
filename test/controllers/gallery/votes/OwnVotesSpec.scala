@@ -2,15 +2,15 @@ package controllers
 package gallery.votes
 
 import db.scalikejdbc._
-import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.Unique
+import ua.org.wikimedia.wlx.jury._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -21,7 +21,7 @@ import scala.jdk.CollectionConverters._
   * organizers, never a juror), and of a juror of the round only
   * ([[services.GalleryService.viewAs]]).
   */
-class OwnVotesSpec extends AppDbSpec {
+class OwnVotesSpec extends ScopedAppDbSpec {
 
   private case class Fixture(
       roundA: Round,
@@ -361,7 +361,7 @@ class OwnVotesSpec extends AppDbSpec {
 
     /** The app's links to galleries and large views in the page, unescaped. */
     def links(page: String): Seq[String] =
-      """(?:href|data-largeUrl)="(/(?:gallery|byrate|filelist|large|query)[^"#]*)"""".r
+      """href="(/(?:gallery|byrate|filelist|large|query)[^"#]*)"""".r
         .findAllMatchIn(page).map(_.group(1).replace("&amp;", "&")).toSeq.distinct
 
     "land on their gallery and follow its and its large view's links without a denial" in {

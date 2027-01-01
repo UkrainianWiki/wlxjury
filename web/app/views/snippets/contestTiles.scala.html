@@ -1,0 +1,12 @@
+@import controllers.ContestFilesView
+@import db.scalikejdbc.ImageJdbc
+@(files: Seq[ImageJdbc.StoredFile], view: ContestFilesView, first: Int = 0)(implicit messages: Messages)
+@* The tiles of the contest's files and of a round's Matching files (contestFiles.scala.html, and a batch of them in
+   continuous loading, contestFilesChunk): each file's tile (snippets/galleryTile, TileFile.ofContest) with no votes,
+   no tally and no caption; a file deleted on Commons marked, with its page there and a link to ask for its undeletion;
+   a conflict of interest's person and role (coiFiles: built only for those who may see authors,
+   GalleryController.contestFilesView). `first`: the index of the first file among the tiles shown, so that only a
+   page's first tiles load their images at once (TileImage.EagerCount). *@
+@for((file, index) <- files.view.zipWithIndex) {
+    @snippets.galleryTile(views.TileFile.ofContest(file, view), first + index)(play.twirl.api.HtmlFormat.empty)
+}

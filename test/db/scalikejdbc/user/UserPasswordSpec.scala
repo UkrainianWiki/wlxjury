@@ -4,6 +4,7 @@ package user
 import play.api.inject.guice.GuiceApplicationBuilder
 import scalikejdbc._
 import services.PasswordHasher
+import services.Passwords
 import testkit.Unique
 import testkit.{DbSpec, LogCapture}
 import testkit.{SerialGroup, TestData}
@@ -35,7 +36,8 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
     "replace only the hash it read: a password changed meanwhile is kept" in {
       val user = TestData.createAccount(User("A", Unique.email("a"), password = Some(legacy("old"))))
       val read = stored(user.getId).get
-      PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, PasswordHasher.default.hash("new")))
+      PoolTxRunner.quiet.localTx(implicit q =>
+        User.setPasswordHash(user, PasswordHasher.default.hash("new"), PasswordUse.On))
       val changed = stored(user.getId)
 
       PoolTxRunner.quiet.autoCommit(implicit q =>
@@ -86,8 +88,10 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
 
       val stored2 = "STORED-" + "z" * 20
       val (failed, lines) = LogCapture.everyThread.sql {
-        PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, stored2))
-        Try(PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, marker)))
+        PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user, stored2, PasswordUse.On))
+        // read again: the change before raised the version, and a stale one binds no hash
+        val now = User.findById(user.getId).get
+        Try(PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(now, marker, PasswordUse.On)))
       }
       failed.isFailure must beTrue
       failed.failed.get.getMessage must not(contain("MARKER-"))
@@ -137,7 +141,7 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
       // uppercase hex, $2B$, $2y$, "hash" and ""
       neverMatch === Some(5L)
       legacyCount === Some(1L)
-      values.count(v => PasswordHasher.default.check(Some(v), "a") != PasswordHasher.Rejected) === 1
+      values.count(v => PasswordHasher.default.check(Some(v), "a") != Passwords.Rejected) === 1
     }
   }
 

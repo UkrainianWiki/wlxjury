@@ -54,7 +54,7 @@ class SessionDefaultsSpec extends Specification {
   }
 
   private lazy val found: Seq[(String, Counts)] =
-    SourceScan.files("app", ".scala").map(s => s.path.replaceFirst("^.*?(app/)", "$1") -> count(s.text))
+    SourceScan.files("app", ".scala").map(s => s.path -> count(s.text))
 
   private lazy val foundParameters: Map[String, Int] =
     found.map { case (f, c) => f -> c.parameters }.filter(_._2 > 0).toMap

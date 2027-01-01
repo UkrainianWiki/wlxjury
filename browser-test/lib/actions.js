@@ -59,7 +59,28 @@ export async function openCollapse(toggle) {
 
 /** The juror's large view of a file in a round. */
 export const largePath = (round, juror, pageId) => `/large/round/${round}/user/${juror}/pageid/${pageId}`;
+/** Clicks a gallery tile's ✓ or ✗ (`button`) as a mouse does, pointing at its tile first (near its corner, away from
+  * the buttons and chips), which shows them: hidden ones take no clicks (main.css .wlx-tile-votes). */
+export async function clickOnTile(button) {
+  await button.locator('xpath=ancestor::*[contains(concat(" ", @class, " "), " wlx-tile ")][1]')
+    .hover({ position: { x: 4, y: 4 } });
+  await button.click();
+}
+
 export const galleryPath = (round, juror, page = 1) => `/gallery/round/${round}/user/${juror}/page/${page}`;
+
+/** On a round's jurors form: the jurors chosen are `ids` and no others, each of them one the form lists (the contest's
+  * jurors, in the Tom Select over the #jurors select, multi-select.js), as if picked from its list. */
+export async function chooseJurors(page, ids) {
+  const chosen = ids.map(String);
+  const listed = await page.evaluate(() => Object.keys(document.getElementById('jurors').tomselect.options));
+  expect(listed, 'the jurors to choose are listed by the form').toEqual(expect.arrayContaining(chosen));
+  await page.evaluate((wanted) => {
+    const ts = document.getElementById('jurors').tomselect;
+    ts.clear();
+    wanted.forEach((id) => ts.addItem(id));
+  }, chosen);
+}
 
 // A held page's next poll: the longest pollMs the scripts take (job-status.js's MAX_POLL_MS,
 // JobScheduler.Settings.MaxStatusPoll), so a held page polls once after its load and then not within a test
@@ -116,4 +137,31 @@ export async function heldPollsIn(page) {
   const inFlight = heldPolls.get(page);
   if (!inFlight) throw new Error('heldPollsIn: the page\'s job polls are not held (holdJobPolls)');
   await expect.poll(() => inFlight.size, { message: 'the page\'s held job polls (job-status.js)' }).toBe(0);
+}
+
+/** Switches the trial named `name` (controllers.FeatureFlag, root only: "Show earlier files", "Windowing far files")
+  * on or off from the File display menu of the page shown, a tile gallery's, as root posts it (the menu's form, its
+  * CSRF token); back on the page, the switch saying so. */
+export async function switchTrial(page, name, on) {
+  const button = () => page.getByRole('group', { name: 'Trials (root only)' }).getByRole('button', { name, exact: true });
+  await page.locator('#tile-loading-toggle').click();
+  await expect(button()).toBeVisible();
+  if ((await button().getAttribute('aria-pressed')) === String(on)) {
+    await page.keyboard.press('Escape');
+    return;
+  }
+  // the page the POST's redirect comes back to, loaded
+  await Promise.all([page.waitForResponse((r) => {
+    const from = r.request().redirectedFrom();
+    return !!from && new URL(from.url()).pathname === '/feature-flag';
+  }), button().click()]);
+  await page.waitForLoadState('load');
+  await page.locator('#tile-loading-toggle').click();
+  await expect(button()).toHaveAttribute('aria-pressed', String(on));
+  await page.keyboard.press('Escape');
+}
+
+/** Switches the trial "Show earlier files" on or off ([[switchTrial]]). */
+export async function switchShowEarlier(page, on) {
+  await switchTrial(page, 'Show earlier files', on);
 }

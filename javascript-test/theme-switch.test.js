@@ -28,7 +28,7 @@ function clearCookies() {
 
 /** The layout's first inline script (layout.scala.html), as the page runs it. */
 const autoScript = (() => {
-    const layout = fs.readFileSync(path.join(__dirname, "../app/views/layout.scala.html"), "utf8");
+    const layout = fs.readFileSync(path.join(__dirname, "../web/app/views/layout.scala.html"), "utf8");
     const head = layout.substring(layout.indexOf("<head>"));
     const match = /<script>([\s\S]*?)<\/script>/.exec(head);
     return match[1];

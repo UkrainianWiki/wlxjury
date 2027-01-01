@@ -2,7 +2,6 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -12,7 +11,8 @@ import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.member
 import testkit.TestData.{addToContestCategory, member}
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource, Unique}
+import testkit.{AuthzCast, RoundFormSource, ScopedAppDbSpec, Unique}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.concurrent.Future
 
@@ -23,7 +23,7 @@ import scala.concurrent.Future
   * not rated, and the other cases of the rule, are `services.round.RatingEditSpec`'s); refused, unchanged, to a juror,
   * an organizer and another contest's admin. The round form's rejected-by checks, beside it.
   */
-class RoundWorstMarkFormSpec extends AppDbSpec {
+class RoundWorstMarkFormSpec extends ScopedAppDbSpec {
 
   /** The example's round, its contest's id, its cast and its file. */
   private final case class F(round: Round, contestId: Long, cast: AuthzCast, file: Image) {

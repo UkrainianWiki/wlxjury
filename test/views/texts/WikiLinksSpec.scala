@@ -1,7 +1,6 @@
 package views
 package texts
 
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.mutable.Specification
@@ -9,6 +8,7 @@ import play.api.i18n.{Lang, Messages}
 import play.api.mvc.Flash
 import play.api.mvc.Request
 import play.api.test.{FakeRequest, Helpers}
+import ua.org.wikimedia.wlx.jury.Image
 
 import scala.jdk.CollectionConverters._
 

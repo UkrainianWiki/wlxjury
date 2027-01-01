@@ -1,11 +1,12 @@
 package views
 
 import play.api.routing.Router
+import play.core.routing.GeneratedRouter
 import router.Routes
 
 import java.util.regex.Pattern
 
-/** The app's routes as conf/routes defines them, matched without a Play app: the generated
+/** The app's routes as conf/routes and the routes files it includes define them, matched without a Play app: the generated
   * router's `documentation` (method, path pattern, controller method), read from a
   * `router.Routes` built with no controllers (only its documentation is used, which needs
   * none).
@@ -33,24 +34,30 @@ object AppRoutes {
     def action: String = controller.takeWhile(_ != '(').replace("@", "")
   }
 
-  lazy val all: Seq[RouteDoc] = {
-    val ctor = classOf[Routes].getConstructors.maxBy(_.getParameterCount)
+  lazy val all: Seq[RouteDoc] =
+    generated(classOf[Routes]).documentation.map { case (m, p, c) => RouteDoc(m, p, c) }
+
+  /** The router that Play generates from a routes file, without its controllers. */
+  private def generated(router: Class[_ <: Router]): Router = {
+    val ctor = router.getConstructors.maxBy(_.getParameterCount)
     val types = ctor.getParameterTypes
     require(types.last == classOf[String],
-      s"router.Routes' last constructor parameter is not its prefix: ${types.toSeq}")
-    // an included router (`-> /api api.ApiRouter`) is prefixed when Routes is built: one without
-    // its dependencies, whose documentation is empty (the API's paths are not matched here)
-    def included(router: Class[_]): AnyRef = {
-      val routerCtor = router.getConstructors.head
-      routerCtor.newInstance(Array.fill[AnyRef](routerCtor.getParameterCount)(null): _*).asInstanceOf[AnyRef]
-    }
+      s"${router.getName}'s last constructor parameter is not its prefix: ${types.toSeq}")
+    // an included router is prefixed when this one is built. Another routes file's (`-> / web.Routes`) is made as
+    // this one is; one of our own (`-> /api api.ApiRouter`) without its dependencies: its documentation is
+    // empty (the API's paths are not matched here)
+    def included(router: Class[_]): AnyRef =
+      if (classOf[GeneratedRouter].isAssignableFrom(router)) generated(router.asSubclass(classOf[Router]))
+      else {
+        val routerCtor = router.getConstructors.head
+        routerCtor.newInstance(Array.fill[AnyRef](routerCtor.getParameterCount)(null): _*).asInstanceOf[AnyRef]
+      }
     val args = types.indices.map { i =>
       if (i == types.length - 1) "/"
       else if (classOf[Router].isAssignableFrom(types(i))) included(types(i))
       else null
     }.toArray[AnyRef]
-    val routes = ctor.newInstance(args: _*).asInstanceOf[Routes]
-    routes.documentation.map { case (m, p, c) => RouteDoc(m, p, c) }
+    ctor.newInstance(args: _*).asInstanceOf[Router]
   }
 
   /** The actions a request for `url` (a path, maybe with a query and fragment) routes to:

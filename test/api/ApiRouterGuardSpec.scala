@@ -5,7 +5,6 @@ import db.scalikejdbc.User
 import graphql.GraphQLController
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
-import org.apache.pekko.stream.scaladsl.Source
 import org.apache.pekko.util.ByteString
 import play.api.Application
 import play.api.http.{HttpConfiguration, SecretConfiguration}
@@ -24,17 +23,16 @@ import play.api.mvc.{
 }
 import play.api.routing.Router
 import play.api.test.FakeRequest
+import security.SourceScan
 import sttp.model.Method
 import sttp.tapir.AnyEndpoint
 import sttp.tapir.EndpointIO
-import testkit.AppDbSpec
+import testkit.ScopedAppDbSpec
 import testkit.TestData
 import testkit.TestPasswords
 import testkit.Unique
 
 import java.lang.reflect.Modifier
-import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Paths}
 import java.util.concurrent.atomic.AtomicReference
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
@@ -63,7 +61,7 @@ import scala.util.Try
   * an endpoint passed to Tapir's interpreter without going through `Api.serverEndpoints`. A reviewer
   * still checks a new route.
   */
-class ApiRouterGuardSpec extends AppDbSpec {
+class ApiRouterGuardSpec extends ScopedAppDbSpec {
 
   /** A group whose handler records the caller it ran with, and answers 200. */
   private class Recording extends CallerRoutes {
@@ -107,7 +105,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
   /** `handler`'s answer to `request`, with `body`. */
   private def run(handler: Handler, request: RequestHeader, body: ByteString = ByteString.empty)(implicit
       mat: Materializer): Answer = handler match {
-    case action: EssentialAction => answer(action(request).run(Source.single(body)))
+    case action: EssentialAction => answer(runChecked(action)(request, Some(body)))
     case other                   => throw new IllegalStateException(s"not an action: ${other.getClass.getName}")
   }
 
@@ -341,15 +339,14 @@ class ApiRouterGuardSpec extends AppDbSpec {
       }
     }
 
-    "have no conf/routes entry under /api but the API router's" in {
-      // conf/routes read as data: an included router that documents nothing (as ApiRouter) is not
+    "have no entry under /api in a routes file but the API router's" in {
+      // the routes files read as data: an included router that documents nothing (as ApiRouter) is not
       // in the app router's documentation, so no runtime API lists the `->` entries
-      val underApi = new String(Files.readAllBytes(Paths.get("conf/routes")), UTF_8).linesIterator.map(_.trim)
+      val underApi = SourceScan.routesLines.map(_.trim)
         .filterNot(l => l.isEmpty || l.startsWith("#"))
         .map(_.split("""\s+""").toSeq)
         // any path starting with /api (a dynamic part included), not only /api/...
         .filter(fields => fields.lift(1).exists(_.startsWith("/api")))
-        .toSeq
       underApi === Seq(Seq("->", "/api", "api.ApiRouter"))
     }
   }
