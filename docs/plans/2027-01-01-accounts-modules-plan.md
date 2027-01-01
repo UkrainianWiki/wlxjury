@@ -41,13 +41,13 @@ Not tried: the full suite, the release, the browser specs, the pages with mail o
 4. **May mail be off while passwords are on?** *Recommended: yes.* A person added gets their link from the admin. What is lost is that a mailed link proves the address and a shared one doesn't, so an address then stays unverified unless a provider vouches for it. The application starts, and logs it once.
 5. **The retirement of the legacy hashes stays where it is?** *Recommended: yes,* against the design's table (§4). Its SQL is in `core`, and its timer is the root's wiring, as it waits for the migrations. Only the hasher moves.
 
-6. **Whom a contest admin can't give a link, without mail?** The rules of `ShareLinkService` are narrower than those for mail, because a shared link's holder takes the account: no link for somebody who is also in a contest the admin doesn't administer, nor for another admin's account in use. Mail reaches these people today. *Recommended: the rules stay.* Such a person who has an account signs in as they do in their other contest, and the row says that; if they can't, root shares the link. The alternative, a wider rule while mail is off, would let an admin of one contest into an account of another.
+6. **Whom a contest admin can't give a link, without mail?** The rules of `ShareLinkService` are narrower than those for mail, because a shared link's holder takes the account: no link for somebody who is also in a contest the admin doesn't administer, nor for another admin's account in use. Mail reaches these people today. *Recommended: the rules stay.* One who joined at once signs in as they do in their other contest, and the row says that; if they can't, root shares the link. One whose role waits for an invitation gets it only by accepting one, also if they can sign in: there the row says that root has to share the link. The alternative, a wider rule while mail is off, would let an admin of one contest into an account of another.
 
 **With mail off:**
 
 | Mailed today | With mail off |
 |---|---|
-| an invitation ("Send an invitation email" when adding, importing, adding from another contest, editing) | the checkbox isn't shown and a posted one is ignored; the invitation is made unsent, as with the box unticked today, and the row offers the shared link, or says why this admin can't make one (decision 6) |
+| an invitation ("Send an invitation email" when adding, importing, adding from another contest, editing) | the checkbox isn't shown and a posted one is ignored: exactly what an unticked box does today (no invitation for a new account or a member who joined, an unsent one where the role waits for it, and none made in addition), and the row offers the shared link, or says why this admin can't make one (decision 6) |
 | sending an invitation again | not offered; the shared link is |
 | a password link by root | a shared link, which root may make for any account that may use a password |
 | confirming a new email of one's own | the own profile shows the address and says to ask an admin to change it |
@@ -109,7 +109,7 @@ Not tried: the full suite, the release, the browser specs, the pages with mail o
 
 - [ ] **Step 1:** For each row a spec with mail off: the page without the control, the POST with the old field, the result said, no call of the mailer. And the whole `controllers.account` suite unchanged with mail on.
 - [ ] **Step 2:** The services take the decision, the pages only show it (`Mail.NotAsked` is today's answer for an unsent invitation). One commit per row or two.
-- [ ] **Step 3:** The person of decision 6: in two contests, added by the admin of one; no link is offered, the row says what to do, root can make one. Negative cases for the shared link in the password link's place: another contest's admin, an organizer, a juror, signed out, a root account.
+- [ ] **Step 3:** The two persons of decision 6, in two contests, added by the admin of one: joined at once, and with a role waiting. No link is offered, the row says what each needs, root can make one. Negative cases for the shared link in the password link's place: another contest's admin, an organizer, a juror, signed out, a root account.
 - [ ] **Step 4:** The guides (`docs/user/`, the invitations page), `docs/deployment.md` (the mail section, the setting), `production.conf`'s comment, `docs/security/register.md`, a changelog fragment.
 - [ ] **Step 5:** The full suite; a browser spec of the users page with mail off; the review; the PR.
 
