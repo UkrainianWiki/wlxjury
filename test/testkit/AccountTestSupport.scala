@@ -11,7 +11,7 @@ import play.api.Application
 import play.api.Configuration
 import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
 import play.api.mvc.ControllerComponents
-import services.{SMTPOrWikiMail, UserService}
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 
 import java.time.ZonedDateTime
 import scala.collection.mutable.ArrayBuffer
@@ -68,12 +68,14 @@ trait AccountTestSupport {
     */
   def userController(mail: RecordingMail)(implicit app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+      hasher = PasswordHasher.default)
       with OfflineWikiAccounts
 
   def loginController(mail: RecordingMail)(implicit app: Application) =
     new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+      hasher = PasswordHasher.default)
 
   /** A valid hash of `password`, made once per JVM ([[TestPasswords]]): not for a spec of hashing itself. */
   def hash(password: String): String = TestPasswords.hash(password)

@@ -20,7 +20,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.LinkHost
-import services.{SMTPOrWikiMail, UserService}
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.Fixtures.adminContest
 import testkit.{AppDbSpec, SerialGroup, TestData, Unique}
 
@@ -45,7 +45,8 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+      hasher = PasswordHasher.default)
 
   private def messages = MessagesImpl(Lang("en"), Helpers.stubMessagesApi())
 
@@ -505,7 +506,8 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito with SerialGroup {
             throw new IllegalArgumentException("something else")
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
-          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], passwords = PasswordUse.On, tx = PoolTxRunner,
+          hasher = PasswordHasher.default)
         implicit val mat: Materializer = app.materializer
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")

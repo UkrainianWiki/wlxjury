@@ -8,7 +8,7 @@ import org.specs2.mock.Mockito
 import play.api.Application
 import play.api.mvc.ControllerComponents
 import play.api.test.Helpers
-import services.{SMTPOrWikiMail, UserService}
+import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.AppDbSpecBase
 
 /** The login controllers of [[LoginControllerSpec]] and [[LoginEmptyDatabaseSpec]]: on stubbed components, or with
@@ -23,10 +23,10 @@ trait LoginControllers { this: AppDbSpecBase with Mockito =>
 
   protected def login(implicit app: Application) =
     new LoginController(userService, Helpers.stubControllerComponents(), signIn, passwords = PasswordUse.On,
-      tx = PoolTxRunner)
+      tx = PoolTxRunner, hasher = PasswordHasher.default)
 
   /** With the app's messages, for the pages' text. */
   protected def appLogin(implicit app: Application) =
     new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn, passwords = PasswordUse.On,
-      tx = PoolTxRunner)
+      tx = PoolTxRunner, hasher = PasswordHasher.default)
 }

@@ -14,7 +14,7 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import services.oauth._
-import services.{LinkHost, ShareLinkService, UserService}
+import services.{LinkHost, PasswordHasher, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.LogCapture
 import testkit.Unique
@@ -38,12 +38,12 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
   private def loginPageController(implicit app: Application) =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
       app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
-      tx = PoolTxRunner)
+      tx = PoolTxRunner, hasher = PasswordHasher.default)
 
   private def profileController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
       app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
-      tx = PoolTxRunner)
+      tx = PoolTxRunner, hasher = PasswordHasher.default)
 
   /** Another transaction that holds an account's `users` row for update (a chooser's link, say:
     * `IdentityLinker.linkChosen`), from [[hold]] until [[release]].
@@ -855,7 +855,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with FakeOAuth with Ser
         }
         val resetting = new UserController(app.injector.instanceOf[ControllerComponents], users,
           app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
-          tx = PoolTxRunner)
+          tx = PoolTxRunner, hasher = PasswordHasher.default)
         val (waited, identitiesFree, done) = againstHeldRow(alice.getId, holder)(
           call(resetting.resetPassword(alice.getId),
             FakeRequest(POST, s"/users/${alice.getId}/password").withSession(signedInAs(root).data.toSeq: _*)

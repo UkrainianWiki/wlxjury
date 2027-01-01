@@ -18,12 +18,11 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
-import services.PasswordSignIn
 import services.{AccountTokenService, LinkHost, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail, SerialGroup}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, PasswordSignIns, RecordingMail, SerialGroup}
 import testkit.{TestData, Unique}
 
 import java.util.regex.Pattern
@@ -300,7 +299,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport with Seri
 
         status(accept(mail.lastToken, "new-password")) === SEE_OTHER
         roles(invitee.getId) must beEmpty
-        PasswordSignIn.login(invitee.email, "new-password", PasswordUse.On) must beSome
+        PasswordSignIns.login(invitee.email, "new-password", PasswordUse.On) must beSome
       }
     }
   }

@@ -15,7 +15,7 @@ import services.ContestStyles
 import services.LoginNames
 import services.PasswordSignIn
 import services.oauth.OAuthSettings
-import services.{AccountTokenService, PasswordHasher, UserService}
+import services.{AccountTokenService, Passwords, UserService}
 import ua.org.wikimedia.wlx.jury.LoginText
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -29,7 +29,7 @@ import scala.util.control.NonFatal
   * account of an empty installation ([[setup]]). There is no sign-up: accounts are created by an
   * organizer's add, which invites the person ([[UserService.addToContest]]).
   *
-  * Checking or computing a bcrypt hash may wait for a turn ([[PasswordHasher]]): those actions
+  * Checking or computing a bcrypt hash may wait for a turn ([[Passwords]]): those actions
   * run on `signIn`, never on Play's default dispatcher.
   */
 class LoginController @Inject() (
@@ -39,7 +39,8 @@ class LoginController @Inject() (
     val themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
     passwords: PasswordUse,
-    val tx: TxRunner
+    val tx: TxRunner,
+    hasher: Passwords
 ) extends SecuredController(cc)
     with I18nSupport
     with LoginResults {
@@ -77,7 +78,7 @@ class LoginController @Inject() (
 
   def auth(): Action[AnyContent] = Action.async { implicit request =>
     // the wait for a turn to check the password counts from here, the time queued included
-    val deadline = PasswordHasher.default.deadline()
+    val deadline = hasher.deadline()
     admitted(busy(loginPage(loginForm.bindFromRequest().withGlobalError("signin.busy"), returnTo)))(
       signInResult(deadline))
   }
@@ -95,12 +96,11 @@ class LoginController @Inject() (
   private def busy(page: Html): Result =
     noStore(ServiceUnavailable(page)).withHeaders(RETRY_AFTER -> "5")
 
-  /** `result` on `signIn`, unless [[PasswordHasher.Settings.maxQueued]] sign-ins and
+  /** `result` on `signIn`, unless [[services.PasswordHasher.Settings.maxQueued]] sign-ins and
     * password settings are already in flight: then `busyResult` at once, so that a flood never
     * builds a queue that outlasts it.
     */
   private def admitted(busyResult: => Result)(result: => Result): Future[Result] = {
-    val hasher = PasswordHasher.default
     if (!hasher.admit()) Future.successful(busyResult)
     else
       try Future(try result
@@ -117,14 +117,14 @@ class LoginController @Inject() (
       formWithErrors => noStore(BadRequest(loginPage(formWithErrors, returnTo))),
       { case (login, password) =>
         try {
-          PasswordSignIn.login(login, password, passwords, deadline)
+          PasswordSignIn.login(login, password, passwords, hasher, deadline)
             .map(user => signedIn(user, implicit s => sessionLogin(user, login), returnTo, keepSignedIn))
             .getOrElse(
               noStore(BadRequest(loginPage(bound.withGlobalError("invalid.user.or.password"), returnTo)))
             )
         } catch {
           // too many sign-ins at once: the page asks to try again
-          case _: PasswordHasher.Busy => busy(loginPage(bound.withGlobalError("signin.busy"), returnTo))
+          case _: Passwords.Busy => busy(loginPage(bound.withGlobalError("signin.busy"), returnTo))
         }
       }
     )
@@ -205,7 +205,7 @@ class LoginController @Inject() (
     * ([[PasswordUse]]), also since the page was opened, nothing is: the page again, 409, with the ways left.
     */
   def acceptInvitation(): Action[AnyContent] = Action.async { implicit request =>
-    val deadline = PasswordHasher.default.deadline()
+    val deadline = hasher.deadline()
     val bound = setPasswordForm.bindFromRequest()
     // the form as it was sent, no link read: whether its account may set a password is decided once there is a turn
     admitted(busy(views.html.invitation(bound.withGlobalError("signin.busy"), hadPassword = false,
@@ -232,7 +232,7 @@ class LoginController @Inject() (
           formWithErrors => passwordLinkPage(BadRequest, formWithErrors, token, checked),
           { case (_, password, _) =>
             try {
-              val hash = PasswordHasher.default.hash(password, deadline)
+              val hash = hasher.hash(password, deadline)
               AccountTokenService.acceptPasswordLink(token, hash, passwords, oauthSettings.wikimediaConfigured) match {
                 // switched off since the check above
                 case Left(AccountTokenService.PasswordsOff) => switchedOff(checked)
@@ -241,7 +241,7 @@ class LoginController @Inject() (
                   linkPage(signedInByLink(account, accepted))
               }
             } catch {
-              case _: PasswordHasher.Busy =>
+              case _: Passwords.Busy =>
                 busy(views.html.invitation(bound.withGlobalError("signin.busy"), checked.user.password.isDefined,
                   checked.link.purpose, checked.passwords, checked.wiki))
             }
@@ -295,7 +295,7 @@ class LoginController @Inject() (
     * ([[User.createFirstRoot]]); the other, as any submit once an account exists, gets 404.
     */
   def setup(): Action[AnyContent] = Action.async { implicit request =>
-    val deadline = PasswordHasher.default.deadline()
+    val deadline = hasher.deadline()
     admitted(busy(views.html.setup(setupForm.withGlobalError("signin.busy"))))(setupResult(deadline))
   }
 
@@ -315,7 +315,7 @@ class LoginController @Inject() (
               noStore(BadRequest(views.html.setup(bound.withGlobalError("setup.token.invalid"))))
             } else
               try {
-                val hash = PasswordHasher.default.hash(password, deadline)
+                val hash = hasher.hash(password, deadline)
                 tx.quiet.autoCommit(implicit s => User.createFirstRoot(email, hash)) match {
                   case None       => notFound
                   case Some(root) =>
@@ -323,7 +323,7 @@ class LoginController @Inject() (
                     signedIn(root, _ => root.emailLo, Some(routes.LoginController.index.url), keep = true)
                 }
               } catch {
-                case _: PasswordHasher.Busy => busy(views.html.setup(bound.withGlobalError("signin.busy")))
+                case _: Passwords.Busy => busy(views.html.setup(bound.withGlobalError("signin.busy")))
               }
           }
         )
@@ -391,7 +391,7 @@ class LoginController @Inject() (
   )
 
   /** A new password: not blank, at most 72 bytes (bcrypt's limit). */
-  private def newPassword = nonEmptyText.verifying(PasswordHasher.newPassword)
+  private def newPassword = nonEmptyText.verifying(Passwords.newPassword)
 
   /** The invitation's form: the link's token and the new password, twice. */
   val setPasswordForm: Form[(String, String, String)] = Form(

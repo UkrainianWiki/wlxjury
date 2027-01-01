@@ -24,13 +24,12 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
-import services.PasswordSignIn
 import services.UserService.{JoinedContest, Mail}
 import services.oauth.{OAuthProviders, OAuthSettings}
 import services.{AccountTokenService, LinkHost, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.SignIn._
-import testkit.{LogCapture, OfflineWikiAccounts, RecordingMail, ScopedAppDbSpec, TestData, Unique}
+import testkit.{LogCapture, OfflineWikiAccounts, PasswordSignIns, RecordingMail, ScopedAppDbSpec, TestData, Unique}
 import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
@@ -66,13 +65,13 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userServiceWith(mail, offering, passwords),
       app.injector.instanceOf[BlockingExecutionContext], oauthSettings = settings, passwords = passwords,
-      tx = PoolTxRunner) with OfflineWikiAccounts
+      tx = PoolTxRunner, hasher = PasswordSignIns.hasherFor(passwords)) with OfflineWikiAccounts
 
   private def login(offered: OAuthSettings = settings, passwords: PasswordUse = PasswordUse.On)(implicit
       app: Application): LoginController =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
       app.injector.instanceOf[SignInExecutionContext], oauthSettings = offered, passwords = passwords,
-      tx = PoolTxRunner)
+      tx = PoolTxRunner, hasher = PasswordSignIns.hasherFor(passwords))
 
   private def switch(contestId: Long, on: Boolean): Unit = ContestJuryJdbc.setPasswordsOn(contestId, on): Unit
 
@@ -196,7 +195,7 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       (shown.select("#set-password").size === 1) and (shown.select("#passwords-off").size === 0) and
         (status(post(users().saveUser(), by, Some(c), form(user, c, "password" -> "a-new-password"): _*)) ===
           SEE_OTHER) and
-        (PasswordSignIn.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
+        (PasswordSignIns.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
     }
 
     "be refused under the account's lock, the switch gone off after the form's check" in testDbApp { _ =>
@@ -425,7 +424,7 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
       val token = invitation(user, into, Some("jury"))
       val sent = setPassword(token, "a-new-password", login())
       (session(sent).get(Secured.AccountId) === Some(user.getId.toString)) and
-        (PasswordSignIn.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
+        (PasswordSignIns.login(user.email, "a-new-password", PasswordUse.On).flatMap(_.id) === user.id)
     }
 
     "into a contest that is on, by a former admin of it, set no password: no role comes with it" in oauthApp {
@@ -477,7 +476,7 @@ class PasswordSwitchLinksSpec extends ScopedAppDbSpec with FakeOAuth {
         val (replaced, link) = retired(contest(on = true))
         val (kept, offLink) = retired(contest(on = false))
         (status(setPassword(link, "a-new-password", login())) === SEE_OTHER) and
-          (PasswordSignIn.login(replaced.email, "a-new-password", PasswordUse.On).flatMap(_.id) === replaced.id) and
+          (PasswordSignIns.login(replaced.email, "a-new-password", PasswordUse.On).flatMap(_.id) === replaced.id) and
           refusedHere(setPassword(offLink, "a-new-password", login()), offLink) and
           (hashOf(kept) === Some(StoredPassword.RetiredLegacy))
     }

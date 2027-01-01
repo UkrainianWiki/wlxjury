@@ -20,6 +20,7 @@ class PasswordHasherSpec extends Specification {
   sequential
 
   import PasswordHasher._
+  import Passwords._
 
   private def hasher(cost: Int = 4, maxConcurrent: Int = 2, maxWait: FiniteDuration = 10.seconds) =
     new PasswordHasher(Settings(cost, maxConcurrent, maxWait))
@@ -109,7 +110,7 @@ class PasswordHasherSpec extends Specification {
   }
 
   "a new password" should {
-    def form = Form(single("password" -> text.verifying(PasswordHasher.newPassword)))
+    def form = Form(single("password" -> text.verifying(Passwords.newPassword)))
 
     "be at most 72 UTF-8 bytes after trimming, and not blank" in {
       newPasswordError("a" * 72) must beNone

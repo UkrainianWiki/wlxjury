@@ -7,8 +7,7 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import org.specs2.mock.Mockito
 import services.PasswordHasher
-import services.PasswordSignIn
-import testkit.{ScopedAppDbSpec, TestData, Unique}
+import testkit.{PasswordSignIns, ScopedAppDbSpec, TestData, Unique}
 
 /** Passwords are stored as bcrypt hashes (the tests' cost, 4); a legacy SHA-1 hash signs in
   * once and is replaced. See [[services.PasswordHasher]]. The examples that move the legacy grace period or take
@@ -109,7 +108,7 @@ class PasswordStorageSpec extends ScopedAppDbSpec with Mockito with PasswordStor
         stored(invitee.getId) must beNone
 
         status(acceptLink(invitee, "a" * 72)) === SEE_OTHER
-        PasswordSignIn.login(invitee.email, "a" * 72, PasswordUse.On) must beSome
+        PasswordSignIns.login(invitee.email, "a" * 72, PasswordUse.On) must beSome
       }
     }
 
@@ -129,7 +128,7 @@ class PasswordStorageSpec extends ScopedAppDbSpec with Mockito with PasswordStor
         stored(user.getId) === before
 
         status(saveProfile(user, "я" * 36)) === SEE_OTHER
-        PasswordSignIn.login(user.email, "я" * 36, PasswordUse.On).flatMap(_.id) === user.id
+        PasswordSignIns.login(user.email, "я" * 36, PasswordUse.On).flatMap(_.id) === user.id
       }
     }
 

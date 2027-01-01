@@ -4,6 +4,7 @@ package user
 import play.api.inject.guice.GuiceApplicationBuilder
 import scalikejdbc._
 import services.PasswordHasher
+import services.Passwords
 import testkit.Unique
 import testkit.{DbSpec, LogCapture}
 import testkit.{SerialGroup, TestData}
@@ -140,7 +141,7 @@ class UserPasswordSpec extends DbSpec with SerialGroup {
       // uppercase hex, $2B$, $2y$, "hash" and ""
       neverMatch === Some(5L)
       legacyCount === Some(1L)
-      values.count(v => PasswordHasher.default.check(Some(v), "a") != PasswordHasher.Rejected) === 1
+      values.count(v => PasswordHasher.default.check(Some(v), "a") != Passwords.Rejected) === 1
     }
   }
 

@@ -18,8 +18,16 @@ import services.imports.{
   MwMonumentListSource
 }
 import services.jobs.JobScheduler
-import services.oauth.OAuthSettings
-import services.{AccountLinks, CriteriaSwitch, LocalImageCacheService, PasswordHasher, SMTPOrWikiMail, SendMail}
+import services.oauth.{GoogleProvider, OAuthProviders, OAuthSettings, WikimediaProvider}
+import services.{
+  AccountLinks,
+  CriteriaSwitch,
+  LocalImageCacheService,
+  PasswordHasher,
+  Passwords,
+  SMTPOrWikiMail,
+  SendMail
+}
 
 import scala.concurrent.Future
 
@@ -40,8 +48,8 @@ class AppModule(environment: Environment, configuration: Configuration)
     // whether passwords may be used at all (wlxjury.auth.passwords): made here, so that an unknown value, a misspelt
     // key, or off with no provider to sign in with fails the start before the database is touched
     val oauth = new OAuthSettings(configuration)
-    bind(classOf[PasswordUse]).toInstance(
-      PasswordUse.from(configuration, oauth.googleConfigured || oauth.wikimediaConfigured))
+    val passwords = PasswordUse.from(configuration, oauth.googleConfigured || oauth.wikimediaConfigured)
+    bind(classOf[PasswordUse]).toInstance(passwords)
     // what the account mails need of the application: how a mail goes out, and their links' pages
     bind(classOf[SendMail]).to(classOf[SMTPOrWikiMail])
     bind(classOf[AccountLinks]).to(classOf[RouteAccountLinks])
@@ -82,9 +90,21 @@ class AppModule(environment: Environment, configuration: Configuration)
     LocalImageCacheService.Limits.from(configuration)
 
     // an invalid bcrypt.* setting fails the start, not the first sign-in
-    PasswordHasher.Settings.from(configuration.underlying)
-    PasswordHasher.default
+    val hashing = PasswordHasher.Settings.from(configuration.underlying)
+    // one hasher for the application: its turns are the limit
+    bind(classOf[Passwords]).toInstance(
+      if (passwords.installation) PasswordHasher.default else new Passwords.Off(hashing.maxQueued))
   }
+
+  /** The providers a client is configured for. Made here and not asked of Guice, which in production makes every
+    * singleton it knows of at start: nothing runs of one that isn't configured.
+    */
+  @Provides @Singleton
+  def oauthProviders(settings: OAuthSettings): OAuthProviders =
+    new OAuthProviders(
+      Option.when(settings.googleConfigured)(new GoogleProvider(settings)).toSeq ++
+        Option.when(settings.wikimediaConfigured)(new WikimediaProvider(settings)),
+      settings.maxConcurrent)
 
   /** The Commons bot. `MwBot.fromHost` keeps one per host, so the session [[CommonsLogin]]
     * logs in is the one every request uses, [[controllers.Global.commons]]'s included (both

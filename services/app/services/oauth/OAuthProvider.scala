@@ -8,7 +8,6 @@ import ua.org.wikimedia.wlx.jury.LoginText
 
 import java.net.URI
 import java.util.concurrent.Semaphore
-import javax.inject.{Inject, Singleton}
 
 /** Who the provider says signed in. `subject` is stable; the rest is as of this sign-in. */
 case class ExternalProfile(
@@ -70,12 +69,10 @@ trait OAuthProvider {
   def exchange(client: OAuthClient, redirectUri: URI, code: String, flow: OAuthFlow): ExternalProfile
 }
 
-/** The providers by id, and the turns for exchanges with them ([[OAuthSettings.maxConcurrent]]). */
-@Singleton
+/** The installation's providers by id (`modules.AppModule` makes those that are configured), and the turns for
+  * exchanges with them ([[OAuthSettings.maxConcurrent]]).
+  */
 class OAuthProviders(val all: Seq[OAuthProvider], maxConcurrent: Int) {
-
-  @Inject() def this(google: GoogleProvider, wikimedia: WikimediaProvider, settings: OAuthSettings) =
-    this(Seq(google, wikimedia), settings.maxConcurrent)
 
   def this(all: Seq[OAuthProvider]) = this(all, 8)
 

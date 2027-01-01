@@ -11,11 +11,10 @@ import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import services.PasswordSignIn
 import services.oauth.{ExternalProfile, OAuthProviders}
-import services.{ShareLinkService, UserService}
+import services.{PasswordHasher, ShareLinkService, UserService}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AppDbSpec, LogCapture, RecordingMail, SerialGroup, TestData, Unique}
+import testkit.{AppDbSpec, LogCapture, PasswordSignIns, RecordingMail, SerialGroup, TestData, Unique}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -112,7 +111,7 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
   private def profiles(users: UserService, tx: TxRunner = PoolTxRunner)(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], users,
       app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, passwords = PasswordUse.On,
-      tx = tx)
+      tx = tx, hasher = PasswordHasher.default)
 
   /** The own profile's form of `u` with `changes`, sent by the session `u` was read with. */
   private def saveOwn(controller: UserController, u: User, changes: (String, String)*)(implicit
@@ -209,7 +208,7 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
         val own = Session(signedInAs(alice).data ++ sessionOf(first).data)
         (status(first) === SEE_OTHER) and (status(second) === SEE_OTHER) and
           (flash(second).get("account-notice") === Some(notice)) and
-          (PasswordSignIn.login(alice.email, "next-password", PasswordUse.On).flatMap(_.id) === alice.id) and (actsAs(
+          (PasswordSignIns.login(alice.email, "next-password", PasswordUse.On).flatMap(_.id) === alice.id) and (actsAs(
             own) === alice.id) and
           (contentAsString(call(profiles(userService(new RecordingMail)).editUser(alice.getId, None),
             FakeRequest(GET, s"/users/edit/${alice.getId}").withSession(own.data.toSeq: _*)
@@ -224,7 +223,7 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
         "password" -> "next-password", "currentPassword" -> "old-password")
 
       (status(result) === SEE_OTHER) and (stored(alice).fullname === "Alice") and
-        (PasswordSignIn.login(alice.email, "next-password", PasswordUse.On).flatMap(
+        (PasswordSignIns.login(alice.email, "next-password", PasswordUse.On).flatMap(
           _.id) === alice.id) and (mail.recipients === Seq(address)) and
         (actsAs(Session(signedInAs(alice).data ++ sessionOf(result).data)) === alice.id)
     }

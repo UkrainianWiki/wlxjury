@@ -272,7 +272,7 @@ class SeriesAdminAuthorizationSpec extends ScopedAppDbSpec {
         TestData.addMembership(f.saT.getId, f.cNow.getId, "jury")
         val c = new UserController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[UserService], app.injector.instanceOf[BlockingExecutionContext],
-          passwords = PasswordUse.On, tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner, hasher = PasswordHasher.default)
         (c.canEditAccount(session, f.juror) must beTrue) and
           (c.canEditAccount(session, f.candidate) must beTrue) and
           (c.canEditAccount(session, elsewhere) must beFalse) and
@@ -386,7 +386,7 @@ class SeriesAdminAuthorizationSpec extends ScopedAppDbSpec {
         ContestSeries.unretireSeries(f.s, f.root.getId, None) must beRight
         val c = new UserController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[UserService], app.injector.instanceOf[BlockingExecutionContext],
-          passwords = PasswordUse.On, tx = PoolTxRunner)
+          passwords = PasswordUse.On, tx = PoolTxRunner, hasher = PasswordHasher.default)
         writes and (UserController.seriesRoleWriteAllowed(f.admin, inLast, User.JURY_ROLE) must beFalse) and
           (c.canEditAccount(Secured.inCurrentContest(User.findById(f.admin.getId).get, Some(f.cNow.getId.toString)),
             f.sa) must beFalse)

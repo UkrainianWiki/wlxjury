@@ -12,13 +12,12 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import services.PasswordSignIn
 import services.{AccountRetirement, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.LogCapture
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, RecordingMail, ScopedAppDbSpec}
+import testkit.{AccountTestSupport, PasswordSignIns, RecordingMail, ScopedAppDbSpec}
 import testkit.{TestData, Unique}
 import ua.org.wikimedia.wlx.jury.Vote
 
@@ -144,7 +143,7 @@ class RetireAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
         mail.sent must beEmpty
 
         // signed in nowhere: by its old address, its wiki account, or an old session
-        PasswordSignIn.login(editedEmail, "secret", PasswordUse.On) must beNone
+        PasswordSignIns.login(editedEmail, "secret", PasswordUse.On) must beNone
         User.byUserName(oldName) must beNone
         Secured.sessionUser(editedEmail, Some(c.toString), Some(versionBefore.toString),
           Some(edited.getId.toString)) must

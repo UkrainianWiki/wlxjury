@@ -14,7 +14,7 @@ import db.scalikejdbc.{
 import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.oauth.{ExternalProfile, IdentityLinker, LinkError, OAuthProviders}
-import testkit.{LogCapture, ScopedDbSpec, TestData, TestPasswords, Unique}
+import testkit.{LogCapture, PasswordSignIns, ScopedDbSpec, TestData, TestPasswords, Unique}
 import ua.org.wikimedia.wlx.jury.ContestJury
 
 import java.time.ZonedDateTime
@@ -117,12 +117,12 @@ class AcceptLinkByProviderSpec extends ScopedDbSpec {
       val user = account(verified = true)
       TestData.createApiToken(user.getId, "cli", Some(90))
       val (_, token) = passwordLink(user)
-      PasswordSignIn.login(user.email, TestPasswords.Secret, PasswordUse.On).flatMap(_.id) === user.id
+      PasswordSignIns.login(user.email, TestPasswords.Secret, PasswordUse.On).flatMap(_.id) === user.id
 
       accept(token, google()) must beRight
       val now = stored(user)
       now.password must beNone
-      PasswordSignIn.login(user.email, TestPasswords.Secret, PasswordUse.On) must beNone
+      PasswordSignIns.login(user.email, TestPasswords.Secret, PasswordUse.On) must beNone
       now.authVersion === user.authVersion + 1
       ApiTokenJdbc.findByUser(user.getId).map(_.revoked) === Seq(true)
     }
