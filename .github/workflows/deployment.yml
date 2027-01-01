@@ -74,7 +74,7 @@ jobs:
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
       # sbt 1.x: without setup-sbt's sbt 2.x disk cache, whose post step hashes the whole
       # checkout (it failed on a file sbt was removing as it exited: browser tests, #358, #359)
       - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
@@ -86,13 +86,13 @@ jobs:
       - name: scalawiki (interim, from source)
         uses: ./.github/actions/scalawiki
         with:
-          jdk: 17
+          jdk: 21
       # Fetched before the real work, and retried past Maven Central's HTTP 429
       - name: sbt dependencies
         uses: ./.github/actions/sbt-resolve
       - name: sbt dist
         run: python3 scripts/agent-check.py --timeout 0 -- sbt -J-Xmx1g -J-Dfile.encoding=UTF-8 dist
-      - name: Build the test image (Ubuntu 22.04, MariaDB 10.6, OpenJDK 17)
+      - name: Build the test image (Ubuntu 22.04, MariaDB 10.6, OpenJDK 21)
         run: docker build -q -f scripts/deployment/Dockerfile.test -t wlxjury-deployment-test:local scripts/deployment
       - name: Restore and release-script tests
         # test_database_restore's packaged-release test reads target/universal/wlxjury-<version>.zip;

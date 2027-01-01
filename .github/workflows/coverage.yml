@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       # The shared sbt dependency cache, restored only: ci.yml's dependency-cache job saves it,
       # with scoverage's jars (`coverage update`), which setup-java's `cache: sbt` never held
@@ -65,7 +65,7 @@ jobs:
       - name: scalawiki (interim, from source)
         uses: ./.github/actions/scalawiki
         with:
-          jdk: 17
+          jdk: 21
 
       - name: Pull the test database image
         run: docker pull -q mariadb:10.6.22
@@ -148,8 +148,8 @@ jobs:
           # scoverage.xml; coverage-report: Cobertura XML; jest-coverage: lcov.info, the lcov HTML
           # report and coverage-summary.json. The Scala HTML (about 22 MB) is the next step's.
           path: |
-            target/scala-2.13/scoverage-report/scoverage.xml
-            target/scala-2.13/coverage-report/
+            target/scala-3.9.0/scoverage-report/scoverage.xml
+            target/scala-3.9.0/coverage-report/
             target/jest-coverage/
             target/test-reports/
             target/checks/
@@ -163,6 +163,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-html-attempt-${{ github.run_attempt }}
-          path: target/scala-2.13/scoverage-report/
+          path: target/scala-3.9.0/scoverage-report/
           if-no-files-found: warn
           retention-days: 14

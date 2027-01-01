@@ -13,6 +13,7 @@ For every change with tests, and every change that should have them. Each line p
   where it fits, not the traits it holds; a spec on the database always does (`SpecBasesSpec`, §1.4).
 - [ ] A spec's statements use its base's session: no `DB.autoCommit` / `DB.readOnly` around statements
   or reads; a wrapper only for `localTx` atomicity or a deliberate second connection (§1.4).
+- [ ] A nested `Seq` in a specs2 spec is flattened with its type, `flatten[String]` (§1.4).
 - [ ] A spec's own helpers and fixtures are `private` (`protected` in a base); one another spec
   reads is on `SpecMembersSpec`'s allowance with its reader as the reason (§1.4a).
 - [ ] A new or changed fixture takes the ids its inserts return (no contest 10, round 1) and its

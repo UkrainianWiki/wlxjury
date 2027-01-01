@@ -1,5 +1,5 @@
 # Disposable integration test image: Ubuntu 22.04's MariaDB 10.6 (production's
-# series), OpenJDK 17 for the packaged-release smoke test, Python 3, and the
+# series), OpenJDK 21 for the packaged-release smoke test, Python 3, and the
 # curl and unzip that wlxjury-release.sh uses, and monit for the syntax check of conf/monit.
 #
 #   docker build -f scripts/deployment/Dockerfile.test -t wlxjury-deployment-test:local scripts/deployment
@@ -11,7 +11,7 @@ ARG UBUNTU=22.04
 FROM ubuntu:${UBUNTU}
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 RUN apt-get update \
- && apt-get install -y --no-install-recommends mariadb-server mariadb-client openjdk-17-jre-headless python3 \
+ && apt-get install -y --no-install-recommends mariadb-server mariadb-client openjdk-21-jre-headless python3 \
     curl ca-certificates unzip monit \
  && rm -rf /var/lib/apt/lists/* /var/lib/mysql/*
 ENTRYPOINT ["python3"]

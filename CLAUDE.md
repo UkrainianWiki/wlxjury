@@ -123,14 +123,14 @@ Layout: `target/dep-sources/<org>/<artifact-name>-<version>/` — e.g.:
 
 If `target/dep-sources/` is empty or missing, run `sbt extractDepSources` once.
 
-ScalikeJDBC on GitHub: https://github.com/scalikejdbc/scalikejdbc — local jars: `~/.ivy2/cache/org.scalikejdbc/scalikejdbc_2.13/srcs/`. scalawiki is read at its pinned commit ([integrations](docs/integrations/practices.md) §2.2).
+ScalikeJDBC on GitHub: https://github.com/scalikejdbc/scalikejdbc — local jars: `~/.ivy2/cache/org.scalikejdbc/scalikejdbc_3/srcs/`. scalawiki is read at its pinned commit ([integrations](docs/integrations/practices.md) §2.2).
 
 ## Architecture
 
 ### Tech stack
 
-- **Java 17** baseline (`-release:17` / `--release 17`; no Java 11 support, [dependencies](docs/dependencies/practices.md) §1.2a)
-- **Play Framework 3.0** (Scala 2.13, Netty server — Pekko HTTP server disabled)
+- **Java 21** baseline (`-release:21` / `--release 21`; no older Java, [dependencies](docs/dependencies/practices.md) §1.2a)
+- **Play Framework 3.0** (Scala 3.9, the long-term-support line; `warts/` alone is Scala 2.13; Netty server — Pekko HTTP server disabled)
 - **ScalikeJDBC 4.3** with ORM (`CRUDMapper`) for database access
 - **MariaDB** with **Flyway** 13 (Community) migrations (`conf/db/migration/default/`, V files only), run by `db.Migrations` (the app at start, `SharedTestDb`, migration specs)
 - **Tapir 1.11** for the REST API, served under `/api` by Tapir's Play interpreter

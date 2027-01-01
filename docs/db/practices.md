@@ -5,7 +5,7 @@ an example in this repository. The counterpart of
 [secure-coding.md](../security/secure-coding.md) (whose §1 SQL and §13 logs this document
 extends, not replaces). Reviewers tick [review-checklist.md](review-checklist.md).
 
-Stack: Play 3, Scala 2.13, ScalikeJDBC 4.3, MariaDB 10.6 (production; 10.11 after the server
+Stack: Play 3, Scala 3.9, ScalikeJDBC 4.3, MariaDB 10.6 (production; 10.11 after the server
 move, `docs/plans/2026-10-19-mariadb-10.11.md`), Flyway 13 run by `db.Migrations`
 (`docs/plans/2026-11-03-flyway.md`), HikariCP in the app, DBCP in the tests.
 

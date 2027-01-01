@@ -132,7 +132,7 @@ lazy val remoteCacheOffSettings: Seq[Setting[_]] =
 // pull at that moment finds no jar or a truncated one. This push writes an entry only when its key has none, into a
 // staging folder in the cache folder, and renames the whole version folder into place (one rename on one file
 // system), so a pull finds no entry or a whole one, and an entry once written never changes. The layout is the one
-// sbt's pull reads: <org>/<module>_2.13/0.0.0-<key>/<module>_2.13-0.0.0-<key>-cached-<compile|test>.jar, with
+// sbt's pull reads: <org>/<module>_3/0.0.0-<key>/<module>_3-0.0.0-<key>-cached-<compile|test>.jar, with
 // its .sha1 and .md5, which Ivy checks.
 def remoteCachePush(config: Configuration): Setting[Task[Unit]] =
   config / pushRemoteCache := Def.taskDyn {
@@ -349,7 +349,7 @@ lazy val flow =
       scalaVersion := (LocalRootProject / scalaVersion).value,
       // a `match` that misses a case is an error here: RoundActions names every phase for every action, so a phase
       // added later does not compile until each action says what it is there
-      scalacOptions += "-Wconf:cat=other-match-analysis:error",
+      scalacOptions += "-Wconf:id=E029:error",
       libraryDependencies += "org.specs2" %% "specs2-core" % "4.20.9" % Test,
       Test / fork := true,
       Test / baseDirectory := (LocalRootProject / baseDirectory).value,
@@ -728,13 +728,13 @@ Universal / mappings := {
 Test / unmanagedSources += baseDirectory.value / "project" / "BuildIdentity.scala"
 
 // The docker-compose image (`sbt Docker/publishLocal`, docker-compose.yml): the ZIP's files under
-// /opt/docker on a Java 17 JRE, run as a non-root user. The base is pinned by digest, and that
+// /opt/docker on a Java 21 JRE, run as a non-root user. The base is pinned by digest, and that
 // digest is itself at least 14 days old (dependencies practices §1.1, §2.3): Temurin 17.0.20.1
 // (production's JRE) on Ubuntu 22.04, the build of 2026-10-17 (the tag is rebuilt for OS
 // updates; this digest is the one docker-library/repo-info recorded then). 17.0.21 (2026-10-22)
 // was 13 days old on 2026-11-04.
 Docker / packageName := "wlxjury"
-dockerBaseImage := "eclipse-temurin:17.0.20.1_1-jre-jammy@sha256:b3054a20e1a851574cdb1692dd0db5310c647e62214a2a7abecbec1b9e3ae8f1"
+dockerBaseImage := "eclipse-temurin:21.0.13.1_2-jre-jammy@sha256:c49679030e6d840bd2ec87f6f0fe4bef44f788db4b80128c2b09f71563aa1a7f"
 // The version tag, and `local`, the tag docker-compose.yml runs (it needn't change per release).
 dockerAliases := Seq(dockerAlias.value, dockerAlias.value.withTag(Some("local")))
 dockerExposedPorts := Seq(9000)
@@ -772,8 +772,8 @@ pipelineStages := Seq(digest)
 // for it. `sbt doc` still builds it locally.
 PlayKeys.includeDocumentationInBinary := false
 
-// Scala 3.9.0, the long-term-support line: the Scala 3 port (a draft), on scalawiki 0.8.0, the first
-// Scala 3 release. Under 2.13.18 a single Int literal passed to `Long*` (or another widening into
+// Scala 3.9.0, the long-term-support line: on scalawiki 0.8, its first Scala 3
+// line. Under 2.13.18 a single Int literal passed to `Long*` (or another widening into
 // numeric varargs) was miscompiled when a later parameter list's default argument was used, e.g.
 // createContests(10) with `(implicit session: DBSession = AutoSession)`; no such method takes a default
 // after numeric varargs (dependencies practices §1.2b; the test helpers take db.scalikejdbc.SessionOrAuto).
@@ -895,8 +895,9 @@ lazy val webLibraries: Seq[ModuleID] = Seq(
 
 // What the specs of every module are compiled against and run with.
 lazy val testLibraries: Seq[ModuleID] = Seq(
-  "org.scalikejdbc" %% "scalikejdbc-test" % ScalikejdbcVersion % Test,
   specs2 % Test,
+  // the mocks: specs2-mock has no Scala 3 build, and mockito-scala's own specs2 module turns any matcher into a value
+  "org.mockito" %% "mockito-scala" % "2.2.4" % Test,
   jdbc % Test,
   "com.dimafeng" %% "testcontainers-scala-mariadb" % TestcontainersScalaVersion % Test,
   "net.java.dev.jna" % "jna" % "5.19.1" % Test,
@@ -1028,7 +1029,7 @@ Test / fork := true
 // A private member of a test source that nothing reads is an error, not a warning: a spec's own helpers are
 // private (testing practices §1.4a, testkit.SpecMembersSpec), so scalac finds the dead ones. Test sources only:
 // the app's compile and the Gatling simulations' (which inherits Test's options) keep theirs.
-val testUnusedPrivates = Seq("-Wunused:privates", "-Wconf:cat=unused-privates:e")
+val testUnusedPrivates = Seq("-Wunused:privates", "-Wconf:id=E198:e")
 Test / scalacOptions ++= testUnusedPrivates
 Gatling / scalacOptions ~= (_.filterNot(testUnusedPrivates.contains))
 // Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec),
