@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** approved by the maintainer (2026-12-31) with all five decisions as recommended.
+**State:** done (#706, #707); approved by the maintainer (2026-12-31) with all five decisions as recommended.
 
 **Goal:** The Twirl pages, their controllers and their routes are an sbt module of their own, `web`. The root keeps the wiring, the configuration and the mount of the APIs.
 
