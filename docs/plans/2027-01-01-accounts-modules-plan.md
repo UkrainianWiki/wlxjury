@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**State:** draft; the decisions below are open.
+**State:** approved by the maintainer (2027-01-01) with all six decisions as recommended.
 
 **Goal:** An installation runs without passwords, without mail and without Google, by configuration alone, and says so truthfully. What does each of them is in a module that the rest of the application doesn't see: `accounts-password` and `accounts-email`.
 
@@ -33,7 +33,7 @@ Not tried: the full suite, the release, the browser specs, the pages with mail o
 - **The release doesn't get smaller:** both modules are in it, two jars more. Nimbus stays in `services`, since Wikimedia sign-in uses it, and `jakarta.mail` in `core`, which parses pasted addresses with it.
 - It is not yet the Toolforge mode (`wlxjury.auth.mode = wikimedia`, the design's §6, P4): people are still added by email too. That needs this, and is its own step.
 
-## Decisions (open)
+## Decisions (made 2027-01-01, each as recommended)
 
 1. **Three pull requests:** the interfaces, then the mail switch, then the two modules? *Recommended: yes.* The second changes behaviour and needs a careful review; the first and the third change none. Each is useful if the next never comes. The alternative is to stop after the second: everything an installation can do is there by then, and only the compiler's check is missing.
 2. **A switch for the whole installation, `wlxjury.auth.mail = on | off`, default on?** *Recommended: yes,* beside `wlxjury.auth.passwords`, with an unknown value refused at start. Not by contest: whether a mail server is there is a fact of the installation. The alternative, to take it from `play.mailer.host`, can't tell "no mail" from the default.
