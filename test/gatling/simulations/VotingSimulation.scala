@@ -1,13 +1,13 @@
 package gatling.simulations
 
-import gatling.setup.GatlingConfig
 import gatling.setup.GatlingTestFixture
+import gatling.setup.{GatlingConfig, StringParams}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 
 import scala.concurrent.duration._
 
-class VotingSimulation extends Simulation {
+class VotingSimulation extends Simulation with StringParams {
 
   private val baseUrl = GatlingTestFixture.baseUrl
   private val cfg = GatlingConfig

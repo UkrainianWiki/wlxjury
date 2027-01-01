@@ -1,6 +1,6 @@
 package gatling.simulations
 
-import gatling.setup.{GatlingConfig, GatlingTestFixture, HeapWatcher, TopNValid}
+import gatling.setup.{GatlingConfig, GatlingTestFixture, HeapWatcher, StringParams, TopNValid}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 import scalikejdbc._
@@ -29,7 +29,7 @@ import scala.util.Try
   * The heap after each GC is recorded per step (see [[HeapWatcher]]) and appended to
   * target/gatling/distribution-memory.txt.
   */
-class RoundDistributionSimulation extends Simulation {
+class RoundDistributionSimulation extends Simulation with StringParams {
 
   private val baseUrl = GatlingTestFixture.baseUrl
   private val cfg = GatlingConfig.Distribution
@@ -112,7 +112,7 @@ class RoundDistributionSimulation extends Simulation {
       .exec(http(title).post("/admin/rounds/save")
         .formParamSeq(form)
         .requestTimeout(timeout)
-        .check(status.is(303), header("Location").saveAs("location")))
+        .check(status.is(303), header(named("Location")).saveAs("location")))
       .exec { s =>
         val roundId = roundIdByName(roundName)
         val jobId = roundId.flatMap(latestJobId)

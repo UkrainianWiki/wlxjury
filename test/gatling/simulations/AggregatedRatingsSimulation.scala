@@ -1,6 +1,6 @@
 package gatling.simulations
 
-import gatling.setup.{GatlingConfig, GatlingTestFixture}
+import gatling.setup.{GatlingConfig, GatlingTestFixture, StringParams}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 
@@ -15,7 +15,7 @@ import scala.util.Random
   * Redirects are not followed and the check needs the page's own content, so a session
   * that lost its login can't "succeed" on the login page.
   */
-class AggregatedRatingsSimulation extends Simulation {
+class AggregatedRatingsSimulation extends Simulation with StringParams {
 
   private val baseUrl = GatlingTestFixture.baseUrl
   private val cfg = GatlingConfig.AggRatings

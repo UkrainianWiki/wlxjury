@@ -18,5 +18,10 @@ class StatementCaptureSpec extends Specification {
       (StatementCapture.isAppClass("db.scalikejdbc.TestDb") must beFalse) and
         (StatementCapture.isAppClass("scalikejdbc.DB") must beFalse)
     }
+    "be named by its class and method, a lambda by the method it is in" in {
+      def of(method: String) = StatementCapture.groupOf("db.scalikejdbc.VoteJdbc$", method)
+      (Seq("lockInRound", "lockInRound$$anonfun$1", "lockInRound$$anonfun$adapted$1",
+        "lockInRound$$anonfun$1$$anonfun$2", "$anonfun$lockInRound$1").map(of).distinct === Seq("VoteJdbc.lockInRound"))
+    }
   }
 }

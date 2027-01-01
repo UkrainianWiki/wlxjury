@@ -1,7 +1,7 @@
 package gatling.simulations
 
-import gatling.setup.TopNValid
 import gatling.setup.{GatlingConfig, GatlingTestFixture, HeapWatcher}
+import gatling.setup.{StringParams, TopNValid}
 import io.gatling.core.Predef._
 import io.gatling.core.structure.ChainBuilder
 import io.gatling.core.structure.ScenarioBuilder
@@ -38,7 +38,7 @@ import scala.util.{Random, Try}
   * target/gatling/concurrent-distribution.txt, with the heap after GC over the concurrent
   * phase.
   */
-class ConcurrentRoundCreationSimulation extends Simulation {
+class ConcurrentRoundCreationSimulation extends Simulation with StringParams {
 
   private val baseUrl = GatlingTestFixture.baseUrl
   private val cfg = GatlingConfig.Concurrent
