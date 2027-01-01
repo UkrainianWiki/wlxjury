@@ -639,6 +639,9 @@ lazy val root =
         (Test / unmanagedSources).value.filterNot(_.toPath.startsWith(simulations))
       },
       Gatling / javaOptions += "-Dconfig.file=test/resources/application.conf",
+      // No warm-up request: Gatling sends one to gatling.io at each start, over HTTPS, for which its Netty TLS library
+      // is older than the app's Netty; its failure could stop the run before the first request
+      Gatling / javaOptions += "-Dgatling.http.warmUpUrl=",
       // Forward -Dgatling.* overrides, the server image and -Dwlxjury.test.db-direct to Gatling JVM
       Gatling / javaOptions ++= sys.props.toSeq.collect {
         case (k, v) if k.startsWith("gatling.") || k == "wlxjury.test.mariadb-image" || k == "wlxjury.test.db-direct" =>
