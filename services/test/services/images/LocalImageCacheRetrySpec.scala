@@ -75,15 +75,16 @@ class LocalImageCacheRetrySpec extends Specification with LocalImageCacheFixture
     }
 
     "wait its retry unit for each second of the backoff after a 429 with no Retry-After" in {
-      // the backoff of attempt 1 is 2 s at production's second: well past the wait here
+      // the backoff of attempt 5 is 32 s or more at production's second: well past the wait here, which a busy computer
+      // doesn't use up
       withServer { n =>
         if (n == 1) HttpResponse(StatusCodes.TooManyRequests)
         else HttpResponse(entity = HttpEntity(ContentTypes.`application/octet-stream`, okBytes))
       } { port =>
         val result = Await.result(
-          mkService(mkTempDir(), serverPort = Some(port), retryUnit = Some(Instant))
-            .downloadWithRetry(s"http://localhost:$port/img", attempt = 1),
-          1.second
+          mkService(mkTempDir(), maxAttempts = 6, serverPort = Some(port), retryUnit = Some(Instant))
+            .downloadWithRetry(s"http://localhost:$port/img", attempt = 5),
+          10.seconds
         )
         result must beSome
       }

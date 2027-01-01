@@ -231,17 +231,33 @@ class CommonsFileCheckSpec extends ScopedDbSpec {
     }
 
     "ask about the files checked together in one request" in {
+      val first = stored("First")
       val images = (1 to 3).map(n => stored(s"File$n"))
-      setUp(images: _*)
-      val source = new FakeCommonsSource(images.map(FakeFile(_)))
+      setUp(first +: images: _*)
+      val started = new CountDownLatch(1)
+      val release = new CountDownLatch(1)
+      val source = new FakeCommonsSource((first +: images).map(FakeFile(_))) {
+        override def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[Page] = {
+          started.countDown()
+          release.await()
+          super.files(pageIds, info, text)
+        }
+      }
       val check = mkCheck(source)
 
       import scala.concurrent.ExecutionContext.Implicits.global
-      val results = await(Future.sequence(images.map(check.check(_))))
-      check.stop()
-
-      results === Seq.fill(3)(FileCheck.Unchanged)
-      source.detailCalls.get === 1
+      // the three wait together while the first file's request is held, however long it takes to ask for them: the
+      // batch window alone (20 ms) can end between two of them on a busy computer
+      try {
+        val before = check.check(first, within = 1.minute)
+        started.await(10, SECONDS) must beTrue
+        val together = images.map(check.check(_, within = 1.minute))
+        check.pendingCount === 3
+        release.countDown()
+        await(before) === FileCheck.Unchanged
+        await(Future.sequence(together)) === Seq.fill(3)(FileCheck.Unchanged)
+        source.detailCalls.get === 2
+      } finally check.stop()
     }
 
     "give the last answer within the cooldown, and ask again after it" in {

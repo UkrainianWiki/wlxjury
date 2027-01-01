@@ -335,21 +335,27 @@ class RoundCountsLockSpec extends DbSpec with SerialGroup {
           }
           // each vote's time, cast as the gallery casts it (rateIfOpen / rateCriterionIfOpen: the round shared first)
           val slowest = new AtomicLong()
+          val attempts = new AtomicInteger()
+          val giveUp = System.nanoTime() + 30.seconds.toNanos
           val voters = jurors.zip(criteriaVotes).zipWithIndex.map { case ((j, criteriaVote), i) =>
             Future {
               val rnd = new Random(1000 + i)
-              (1 to 40).foreach { _ =>
-                try {
-                  val t0 = System.nanoTime()
-                  val written =
-                    if (rnd.nextBoolean())
-                      VoteJdbc.rateIfOpen(f(0), j.getId, binary, rnd.nextInt(3) - 1, PageRates).isRight
-                    else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2),
-                      rnd.nextInt(11), Round.ratesById(10).id).isRight
-                  val ms = (System.nanoTime() - t0) / 1000000L
-                  slowest.accumulateAndGet(ms, (a: Long, b: Long) => math.max(a, b))
-                  if (written) votesCast.incrementAndGet() else failures.add("refused by the gate")
-                } catch { case e: Throwable => failures.add(s"${e.getClass.getSimpleName}: ${e.getMessage}") }
+              // 40 votes each, and on until the recompute has run a window beside them: on a busy computer its first
+              // turn can come after them all
+              Iterator.from(1).takeWhile(n => n <= 40 || (windows.get == 0 && System.nanoTime() < giveUp)).foreach {
+                _ =>
+                  attempts.incrementAndGet()
+                  try {
+                    val t0 = System.nanoTime()
+                    val written =
+                      if (rnd.nextBoolean())
+                        VoteJdbc.rateIfOpen(f(0), j.getId, binary, rnd.nextInt(3) - 1, PageRates).isRight
+                      else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2),
+                        rnd.nextInt(11), Round.ratesById(10).id).isRight
+                    val ms = (System.nanoTime() - t0) / 1000000L
+                    slowest.accumulateAndGet(ms, (a: Long, b: Long) => math.max(a, b))
+                    if (written) votesCast.incrementAndGet() else failures.add("refused by the gate")
+                  } catch { case e: Throwable => failures.add(s"${e.getClass.getSimpleName}: ${e.getMessage}") }
               }
             }
           }
@@ -363,7 +369,7 @@ class RoundCountsLockSpec extends DbSpec with SerialGroup {
           println(s"[RoundCountsLockSpec] votes ${votesCast.get}, recompute ticks during them $during, windows " +
             s"${windows.get}, rounds busy ${busyRounds.get}, slowest vote ${slowest.get} ms, server deadlocks " +
             s"$serverDeadlocks, failures ${failures.size}")
-          (failures.asScala.toList must beEmpty) and (votesCast.get === 800) and (during must be_>(0)) and
+          (failures.asScala.toList must beEmpty) and (votesCast.get === attempts.get) and (during must be_>(0)) and
             // the recompute made progress while the jurors voted, and no vote waited long for it: less than
             // production's gate wait (the tests' gate refuses one that waits its 1 s, a failure above)
             (windows.get must be_>(0)) and (slowest.get must beLessThan(Round.VoteGateWait.DefaultSeconds * 1000L)) and
