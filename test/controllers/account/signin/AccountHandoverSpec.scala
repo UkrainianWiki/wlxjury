@@ -284,7 +284,7 @@ class AccountHandoverSpec extends AppDbSpec with Results with FakeOAuth with Ser
       val tx = new HandedOverFirst(() => DB.localTx(implicit s => handOver(juror)), quietly = false)
       val accepting = new OAuthController(settings, new OAuthProviders(Seq(google, wikimedia)),
         app.injector.instanceOf[BlockingExecutionContext], app.injector.instanceOf[ControllerComponents],
-        ThemeCookies.default, PasswordUse.On, tx = tx)
+        ThemeCookies.default, PasswordUse.On, tx = tx, mail = new RecordingMail)
       val page = Session(OAuthController.offer(token, "n1").toMap)
       val flow = sessionOf(call(accepting.accept("wikimedia", Some("n1")), get("/oauth/wikimedia/accept", session = page)))
 

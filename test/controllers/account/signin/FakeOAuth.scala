@@ -7,8 +7,9 @@ import org.apache.pekko.stream.Materializer
 import play.api.mvc._
 import play.api.test._
 import play.api.{Application, Configuration}
+import services.SendMail
 import services.oauth._
-import testkit.{AccountTestSupport, AppDbSpecBase, Unique}
+import testkit.{AccountTestSupport, AppDbSpecBase, RecordingMail, Unique}
 
 import java.net.URI
 import scala.concurrent.Future
@@ -77,14 +78,14 @@ trait FakeOAuth extends AccountTestSupport { this: AppDbSpecBase =>
     controllerWith(new OAuthProviders(Seq(google, wikimedia)))
 
   protected def controllerWith(providers: OAuthProviders, offered: OAuthSettings = settings,
-      passwords: PasswordUse = PasswordUse.On)(
+      passwords: PasswordUse = PasswordUse.On, mail: SendMail = new RecordingMail)(
       implicit app: Application): OAuthController =
     new OAuthController(
       offered,
       providers,
       app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents],
-      ThemeCookies.default, passwords, tx = PoolTxRunner
+      ThemeCookies.default, passwords, tx = PoolTxRunner, mail = mail
     )
 
   protected def get(path: String, host: String = Host, session: Session = Session()) =

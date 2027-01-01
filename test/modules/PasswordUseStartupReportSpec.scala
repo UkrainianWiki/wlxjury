@@ -2,6 +2,7 @@ package modules
 
 import controllers.Secured
 import db.scalikejdbc.{
+  AccountTokenJdbc,
   ContestJuryJdbc,
   PasswordUse,
   PoolTxRunner,
@@ -16,8 +17,10 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.{Configuration, Mode}
 import scalikejdbc.DBSession
+import services.SendMail
 import services.oauth.{OAuthProviders, OAuthSettings}
 import testkit.{AppDbSpec, CleanTablesEachExample, LogCapture, SerialGroup, TestData, TestPasswords, Unique}
+import testkit.{RecordingMail, RecordingMailOff}
 
 import java.sql.SQLTransientConnectionException
 import scala.concurrent.Await
@@ -38,8 +41,9 @@ class PasswordUseStartupReportSpec extends AppDbSpec with SerialGroup with Clean
     "oauth.google.clientSecret" -> "google-secret",
     "oauth.google.hosts" -> Seq("jury.example.org"))))
 
-  private def report(passwords: PasswordUse, oauth: OAuthSettings, tx: TxRunner = PoolTxRunner): Seq[String] =
-    LogCapture.onThread.events("security.account")(new PasswordUseReport(passwords, oauth, tx).run())._2
+  private def report(passwords: PasswordUse, oauth: OAuthSettings, tx: TxRunner = PoolTxRunner,
+      mail: SendMail = new RecordingMail): Seq[String] =
+    LogCapture.onThread.events("security.account")(new PasswordUseReport(passwords, oauth, tx, mail).run())._2
       .map(e => LogCapture.leveled(e) + Option(e.getThrowableProxy).fold("")(_ => " and its exception"))
 
   private def member(contestId: Long): User = {
@@ -101,11 +105,29 @@ class PasswordUseStartupReportSpec extends AppDbSpec with SerialGroup with Clean
         Seq("WARN password_use_report_failed error=SQLTransientConnectionException")
     }
 
+    "say with one line more that no mail is sent, and how many mailed invitations still work" in {
+      val user = member(newContest().getId)
+      def invited(shared: Boolean = false, unsent: Boolean = false): Long = {
+        val contestId = newContest().getId
+        TestData.createLink(user.getId, AccountTokenJdbc.Invitation, user.email, Some(contestId), Some("jury"),
+          shared = shared, unsent = unsent): Unit
+        contestId
+      }
+      // two mailed; not counted: one shared, one never mailed, one revoked, and a link of another purpose
+      Seq(invited(), invited(), invited(shared = true), invited(unsent = true)): Unit
+      AccountTokenJdbc.revokeUnused(user.getId, Seq(AccountTokenJdbc.Invitation), Some(invited())): Unit
+      TestData.createLink(user.getId, AccountTokenJdbc.PasswordReset, user.email): Unit
+      val first = "INFO password_use installation=on contestsOff=0 accountsWithoutSignIn=1"
+      (report(PasswordUse.On, google, mail = new RecordingMailOff) ===
+        Seq(first, "INFO mail_use installation=off mailedInvitationsLive=2")) and
+        (report(PasswordUse.On, google) === Seq(first))
+    }
+
     "not be waited for by the start, and not be made by the tests' apps" in testDbApp { implicit app =>
       val lifecycle = new DefaultApplicationLifecycle
       val migrations = app.injector.instanceOf[DatabaseMigrations]
       def start(mode: Mode) = new PasswordUseStartupReport(migrations, PasswordUse.On, google, Unavailable,
-        app.environment.copy(mode = mode), lifecycle)
+        new RecordingMail, app.environment.copy(mode = mode), lifecycle)
       val ((none, some), lines) = LogCapture.everyThread.lines("security.account") {
         val none = start(Mode.Test).done
         val some = start(Mode.Prod).done

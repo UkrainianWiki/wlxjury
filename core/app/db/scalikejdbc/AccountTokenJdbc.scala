@@ -185,6 +185,14 @@ object AccountTokenJdbc {
               AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW(3)"""
         .map(extract).list.apply().groupBy(_.userId)
 
+  /** How many invitations that were mailed can still be accepted, in every contest (the start's line while mail is
+    * off).
+    */
+  def countLiveMailedInvitations()(implicit session: DBSession): Long =
+    sql"""SELECT COUNT(*) FROM account_token
+          WHERE purpose = $Invitation AND NOT shared AND NOT unsent
+            AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW(3)""".map(_.long(1)).single.apply().get
+
   /** The account's links, the latest first. */
   def findByUser(userId: Long)(implicit session: DBSession): Seq[AccountToken] =
     sql"SELECT $columns FROM account_token WHERE user_id = $userId ORDER BY id DESC".map(extract).list.apply()

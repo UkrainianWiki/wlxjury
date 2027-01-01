@@ -70,6 +70,9 @@ class UserController @Inject() (cc: ControllerComponents,
     extends SecuredController(cc)
     with I18nSupport {
 
+  /** Whether the installation sends mail: what the pages offer, and what a refused step says instead. */
+  private def mailOn: Boolean = userService.mailOn
+
   /** Links mailed while serving a request point at its host, if it is a configured one
     * ([[UserService.linkUrl]]).
     */
@@ -119,12 +122,16 @@ class UserController @Inject() (cc: ControllerComponents,
               if (oauthSettings.wikimediaConfigured) IdentityLinker.signInWithWikimedia(users, passwords)
               else Set.empty[Long]
             val passwordOff = members.values.filter(u => u.hasUsablePassword && !usable(u.getId)).map(_.getId).toSet
+            // without mail: who may need a link that this admin may not create, so their row says to ask root
+            val askRoot =
+              if (mailOn || AccountSearch.isRoot(user)) Set.empty[Long]
+              else candidates.map(_.getId).toSet -- shareable -- signInWithWikimedia -- user.id
             (contest, users, (invitations ++ passwordLinks).sortBy(-_.id), accounts, shareable, passwordShareable,
-              seriesAdmins, addFromSources, signInWithWikimedia, passwordOff)
+              seriesAdmins, addFromSources, signInWithWikimedia, passwordOff, askRoot)
           }
         }.fold(Redirect(routes.LoginController.index)) { // TODO message
           case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources,
-                signInWithWikimedia, passwordOff) =>
+                signInWithWikimedia, passwordOff, askRoot) =>
             Ok(
               views.html.users(user,
                 wikiAccountInfo(users),
@@ -136,6 +143,8 @@ class UserController @Inject() (cc: ControllerComponents,
                 passwordShareable = passwordShareable,
                 signInWithWikimedia = signInWithWikimedia,
                 passwordOff = passwordOff,
+                askRoot = askRoot,
+                mailOn = mailOn,
                 commonsLinks = commonsLinks,
                 seriesAdmins = seriesAdmins,
                 addFromSources = addFromSources))
@@ -268,7 +277,7 @@ class UserController @Inject() (cc: ControllerComponents,
         s"matches=${shown.size}")
     status(views.html.wikiConfirm(user, contest, wikiAccount, shown, role,
       typedName.map(n => ColumnLength.cut(n.trim, User.FullnameMaxLength)).filter(_.nonEmpty),
-      sendInvitation, tellOwner, picked, missing))
+      sendInvitation, tellOwner, picked, missing, mailOn))
   }
 
   /** The confirmation of an add by an unverified wiki account (accounts plan A-3, decision A2: any
@@ -358,6 +367,7 @@ class UserController @Inject() (cc: ControllerComponents,
           editUserForm.copy(data = Map("roles" -> "jury")),
           None,
           contests,
+          mailOn = mailOn,
           usersBar = Some(bar)))
     }
 
@@ -471,7 +481,7 @@ class UserController @Inject() (cc: ControllerComponents,
             Ok(views.html.editUser(user, editUserForm.fill(editedUser), pageContest,
               passwordLinks = links, mayShareLink = refusal.isEmpty,
               signsInWithWikimedia = wikimedia, maySetPassword = refusal.isEmpty,
-              passwordOff = refusal.contains(ShareLinkService.PasswordsOff),
+              passwordOff = refusal.contains(ShareLinkService.PasswordsOff), mailOn = mailOn,
               changes = changes,
               removeFrom = editedUser.contestId.filter(_ => editedUser.contestRole.nonEmpty)))
         }
@@ -570,13 +580,14 @@ class UserController @Inject() (cc: ControllerComponents,
     val linked = LinkedAccountsCard(identities, offered, linkNonce, usablePassword, user.isRoot)
     val confirmWith = offered.filter(p => identities.exists(_.provider == p))
     val confirm = Option.unless(usablePassword)(ConfirmIdentity(confirmWith,
-      linkFirst = Option.when(confirmWith.isEmpty && offered.nonEmpty)(ConfirmIdentity.linkFirst(user)), linkNonce,
+      linkFirst = Option.when(confirmWith.isEmpty && offered.nonEmpty)(ConfirmIdentity.linkFirst(user, mailOn)),
+      linkNonce,
       ProviderProof.valid(request.session, user)))
     // the session's changes on one session: the nonces, and the bar's flag gone once nothing is
     // left to see (dismissed in another tab, or past ShownDays)
     val withNonces = request.session + (ApiTokensCard.NonceKey -> nonce) + (OAuthController.LinkNonceKey -> linkNonce)
     status(views.html.editUser(user, userForm.getOrElse(editUserForm.fill(withTheme)), user.currentContest, card,
-      Some(linked), passwordOff = !passwordsAllowed, confirm = confirm,
+      Some(linked), passwordOff = !passwordsAllowed, mailOn = mailOn, confirm = confirm,
       returnTo = UserController.requestReturnTo(request), accountNotices = notices))
       .withSession(if (notices.isEmpty) withNonces - NoticeCookies.SessionKey else withNonces)
   }
@@ -693,7 +704,7 @@ class UserController @Inject() (cc: ControllerComponents,
         else {
           val contestId = Try(formWithErrors.data("contest").toLong).toOption
           BadRequest(views.html.editUser(user, formWithErrors, contestId = contestId, maySetPassword = maySetPassword,
-            passwordOff = passwordOff))
+            passwordOff = passwordOff, mailOn = mailOn))
         }
 
       /** A role that is not a contest role (root included: it is no role): refused before
@@ -723,7 +734,7 @@ class UserController @Inject() (cc: ControllerComponents,
               // no new account is made root, by anyone: root is given on Edit user, once its owner
               // has accepted the invitation (L2)
               rolesLogger.warn(s"refused root for a new account accountId=${user.getId}")
-              formErrors(bound.withGlobalError("root.new.account"))
+              formErrors(bound.withGlobalError(if (mailOn) "root.new.account" else "root.new.account.mail.off"))
             } else if (userId == 0) {
               if (user.isAdmin(formUser.contestId)) {
                 // an existing email joins the contest with its account, or is invited
@@ -924,8 +935,8 @@ class UserController @Inject() (cc: ControllerComponents,
       else {
         val kept = keepRootWas(form)
         BadRequest(views.html.editUser(user, emailWas.fold(kept)(was => kept.copy(data = kept.data + ("emailWas" -> was))),
-          contestId = editedUser.contestId, maySetPassword = maySetPassword, passwordOff = passwordOff, notice = notice,
-          wikiTaken = wikiTaken))
+          contestId = editedUser.contestId, maySetPassword = maySetPassword, passwordOff = passwordOff, mailOn = mailOn,
+          notice = notice, wikiTaken = wikiTaken))
       }
     def refused(field: Option[String], key: String, maySetPassword: => Boolean = passwordRefusal.isEmpty,
         notice: Option[String] = None, emailWas: Option[String] = None,
@@ -953,7 +964,8 @@ class UserController @Inject() (cc: ControllerComponents,
         refused(None, "password.set.no.login", maySetPassword = false, notice)
       case ShareLinkService.PasswordsOff =>
         // also where they went off since the form was read
-        refused(None, UserController.switchedOffKey(editedUser), maySetPassword = false, notice, passwordOff = true)
+        refused(None, UserController.switchedOffKey(editedUser, mailOn), maySetPassword = false, notice,
+          passwordOff = true)
       case ShareLinkService.InJoin => refused(None, "account.join.in.progress", maySetPassword = false, notice)
       case _                       => refused(None, "password.others.not.allowed", maySetPassword = false, notice)
     }
@@ -982,6 +994,11 @@ class UserController @Inject() (cc: ControllerComponents,
     } else if (setsOthersPassword && roleChanged) {
       // the role would be given as to a verified account: an admin whose password the setter chose
       refused(Some("password"), "password.set.role.separately")
+    } else if (own && emailChanged && !mailOn) {
+      // the page shows it read-only: only a form sent by hand, or opened before mail went off. No link could
+      // confirm the new address (it is an admin's or root's to change), so the stored one is shown again
+      badRequest(editUserForm.fill(formUser.copy(password = None, email = editedUser.emailLo))
+        .withError("email", "email.own.not.changed"))
     } else if (own && emailChanged && formUser.email.trim.isEmpty) {
       refused(Some("email"), "error.required")
     } else if (wikiChanged && newWiki.isLeft) {
@@ -1002,7 +1019,7 @@ class UserController @Inject() (cc: ControllerComponents,
       // L2: root only for an account whose holder proved its email (an invitation, a password link), or
       // its wiki account if it has no email, or that nobody has ever signed in to ([[User.rootUnproven]]);
       // checked again as root is written ([[User.setRootLocked]])
-      refused(Some("root"), UserController.rootUnprovenKey(editedUser))
+      refused(Some("root"), UserController.rootUnprovenKey(editedUser, mailOn))
     } else if (emailTaken) {
       refused(Some("email"), "error.email.already.exist")
     } else if (roleNeedsInvitation && (editedUser.emailLo.isEmpty || editedUser.isRoot)) {
@@ -1043,7 +1060,7 @@ class UserController @Inject() (cc: ControllerComponents,
           case Left(key) =>
             rolesLogger.warn(s"refused a root change accountId=${user.getId} targetId=$userId reason=$key")
             Some(refused(Some("root"),
-              if (key == "root.needs.verified.email") UserController.rootUnprovenKey(editedUser) else key))
+              if (key == "root.needs.verified.email") UserController.rootUnprovenKey(editedUser, mailOn) else key))
           case Right(changed) =>
             if (changed) rolesLogger.info(s"root_changed accountId=$userId root=$root byAccountId=${user.getId}")
             None
@@ -1135,7 +1152,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val page =
       if (own) ownProfile(ServiceUnavailable, user, userForm = Some(busy))
       else ServiceUnavailable(views.html.editUser(user, keepRootWas(busy), contestId = contestId,
-        maySetPassword = maySetPassword, passwordOff = passwordOff))
+        maySetPassword = maySetPassword, passwordOff = passwordOff, mailOn = mailOn))
     page.withHeaders(RETRY_AFTER -> "5")
   }
 
@@ -1301,6 +1318,8 @@ class UserController @Inject() (cc: ControllerComponents,
       (user.hasRole(User.ROOT_ROLE) || !protectedTarget) && updated.contestRole.exists(
         User.ACCESS_ROLES.contains) &&
       !(updated.emailVerified && usablePassword) && !invitationRefused
+    // while mail is off, as if it weren't ticked, whatever the form says
+    val sendInvitation = extras.sendInvitation && mailOn
     def outcome(sent: Boolean, text: => String = Messages("invitation.sent")) =
       if (sent) text else Messages("invitation.not.sent")
     // the account retired (A-4) after this save committed: no invitation, said rather than a 404
@@ -1314,24 +1333,26 @@ class UserController @Inject() (cc: ControllerComponents,
         else if (invitationRefused) notices += Messages("invitation.not.possible")
         else {
           notices += unlessRetired {
-            val sent = userService.invite(user, updated, contest, Some(role), mail = extras.sendInvitation, comment)
-            if (extras.sendInvitation) outcome(sent) else Messages("invitation.created.not.sent")
+            val sent = userService.invite(user, updated, contest, Some(role), mail = sendInvitation, comment)
+            if (sendInvitation) outcome(sent)
+            else Messages(if (mailOn) "invitation.created.not.sent" else "invitation.created.mail.off")
           }
         }
-      case None if extras.sendInvitation && !own =>
+      case None if sendInvitation && !own =>
         notices += (if (invitable)
                       unlessRetired(outcome(userService.invite(user, updated, contest, None, comment = comment),
                         tx.read(implicit s => userService.linkWordingOf(updated)).text("invitation.sent.role.given")))
                     else Messages("invitation.not.possible"))
       case None if emailChange.exists(_.changed) && invitable && !usablePassword =>
-        notices += Messages("invitation.not.mailed")
+        notices += Messages(if (mailOn) "invitation.not.mailed" else "invitation.not.mailed.mail.off")
       case None =>
     }
 
     // another account's password, last: refused meanwhile, that refusal is the response
     val passwordRefusedNow = setOthersPassword.flatMap(set => set(otherFieldsChanged).left.toOption)
     if (passwordRefusedNow.nonEmpty) return passwordRefusedNow.get
-    if (setOthersPassword.nonEmpty) notices += Messages("password.set.by.admin.done")
+    if (setOthersPassword.nonEmpty) notices +=
+      Messages(if (mailOn) "password.set.by.admin.done" else "password.set.by.admin.done.mail.off")
 
     val notice = notices.result().mkString(" ")
     // one's own profile with a notice (an email change's link sent) shows it there, still
@@ -1490,7 +1511,9 @@ class UserController @Inject() (cc: ControllerComponents,
       (if (noEmail > 0) Seq(messages("users.not.added.no.email", noEmail)) else Nil) ++
       (if (inJoin > 0) Seq(messages("users.not.added.joining", inJoin)) else Nil) ++
       (if (notSent > 0) Seq(messages("users.invitations.not.sent", notSent)) else Nil) ++
-      (if (notAsked > 0) Seq(messages("users.invitations.not.mailed", notAsked)) else Nil) ++
+      (if (notAsked > 0) Seq(
+         messages(if (mailOn) "users.invitations.not.mailed" else "users.invitations.not.mailed.mail.off", notAsked))
+       else Nil) ++
       (if (notPossible > 0) Seq(messages("users.invitations.not.possible", notPossible)) else Nil) ++
       (if (retired > 0) Seq(messages("users.invitations.account.retired", retired)) else Nil)).mkString(" ")
   }
@@ -1501,17 +1524,18 @@ class UserController @Inject() (cc: ControllerComponents,
         withContestId(user, contestIdParam) { contestId =>
           // after an import that didn't add every line (post/redirect/get): its result, once
           request.flash.get(UserController.ImportResultKey) match {
-            case None      => Ok(views.html.importUsers(user, importUsersForm, contestId))
+            case None      => Ok(views.html.importUsers(user, importUsersForm, contestId, mailOn = mailOn))
             case Some(key) =>
               val summary = request.flash.get("users-added")
               ImportResults.take(key, user.getId, contestId).fold {
                 // gone (a restart, or read already): how many lines it had, from the flash
                 val lost = request.flash.get(UserController.ImportResultCount).flatMap(_.toIntOption).getOrElse(0)
-                Ok(views.html.importUsers(user, importUsersForm, contestId, result = summary, lost = lost))
+                Ok(views.html.importUsers(user, importUsersForm, contestId, mailOn = mailOn, result = summary,
+                  lost = lost))
               } { r =>
                 Ok(views.html.importUsers(user,
                   importUsersForm.fill((r.problems.map(_.entryText).mkString("\n"), r.role, r.sendInvitation)),
-                  contestId, r.problems, summary, notListed = r.notListed))
+                  contestId, mailOn, r.problems, summary, notListed = r.notListed))
               }
           }
         }
@@ -1527,7 +1551,7 @@ class UserController @Inject() (cc: ControllerComponents,
             .fold(
               formWithErrors => // binding failure, you retrieve the form containing errors,
                 BadRequest(
-                  views.html.importUsers(user, formWithErrors, contestId)),
+                  views.html.importUsers(user, formWithErrors, contestId, mailOn = mailOn)),
               { case (formUsers, role, sendInvitation) =>
                 val contest = ContestJuryJdbc.findById(contestId)
                 // each person with the line (1-based) the admin typed them on
@@ -1626,7 +1650,8 @@ class UserController @Inject() (cc: ControllerComponents,
               greetingTemplateForm.fill(greeting),
               contestId,
               userService.variables(contest, user, recipient),
-              substitution
+              substitution,
+              mailOn = mailOn
             ))
         }).getOrElse(Redirect(routes.LoginController.index))
     }
@@ -1640,7 +1665,7 @@ class UserController @Inject() (cc: ControllerComponents,
             .fold(
               formWithErrors => // binding failure, you retrieve the form containing errors,
                 BadRequest(
-                  views.html.importUsers(user, importUsersForm, contestId)),
+                  views.html.importUsers(user, importUsersForm, contestId, mailOn = mailOn)),
               formGreeting => {
 
                 tx.autoCommit(implicit s => ContestJuryJdbc.updateGreeting(contestId, formGreeting))
@@ -1746,10 +1771,11 @@ class UserController @Inject() (cc: ControllerComponents,
         // sign-in methods, and root can try again.
         val (message, version) =
           if (found.emailLo.isEmpty) ("password.link.no.email", None)
+          else if (!mailOn) ("password.link.mail.off", None)
           else userService.sendPasswordLink(user, found) match {
             case Right(true)  => ("password.link.sent", unlinkIdentities(user, id))
             case Right(false) => ("password.link.not.sent", None)
-            case Left(_)      => (UserController.switchedOffKey(found), None)
+            case Left(_)      => (UserController.switchedOffKey(found, mailOn), None)
           }
         val result = Redirect(routes.UserController.editUser(id)).flashing("password-reset" -> Messages(message))
         // root's own account: this session keeps the new version, as an own unlink's does
@@ -1892,6 +1918,10 @@ class UserController @Inject() (cc: ControllerComponents,
       } match {
         case Some((_, _, true)) =>
           BadRequest(views.html.errorPage(Some(user), "error.title", "invitation.not.possible"))
+        // nothing made or revoked: the row has a link to share instead
+        case Some((_, _, false)) if !mailOn =>
+          Redirect(routes.UserController.users(Some(contestId)))
+            .flashing("users-added" -> Messages("invitation.mail.off"))
         case Some((account, contest, false)) =>
           val sent = userService.reinvite(user, account, contest)
           Redirect(routes.UserController.users(Some(contestId)))
@@ -1942,7 +1972,7 @@ class UserController @Inject() (cc: ControllerComponents,
       case Left(ShareLinkService.PasswordsOff) =>
         val target = tx.read(implicit s => User.findById(id))
         BadRequest(views.html.errorPage(Some(user), "error.title",
-          target.fold("password.switched.off")(UserController.switchedOffKey)))
+          target.fold("password.switched.off")(UserController.switchedOffKey(_, mailOn))))
       case Left(ShareLinkService.NoLogin) =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "share.link.no.login"))
       case Left(ShareLinkService.SignsInWithWikimedia) =>
@@ -1956,14 +1986,17 @@ object UserController {
   /** Why root isn't given to `account` ([[User.rootUnproven]]), and what to do first: without an email there is
     * nothing to send a link to.
     */
-  private def rootUnprovenKey(account: User): String =
-    if (account.emailLo.isEmpty) "root.needs.verified.email.no.email" else "root.needs.verified.email"
+  private def rootUnprovenKey(account: User, mailOn: Boolean): String =
+    if (!mailOn) "root.needs.verified.email.mail.off"
+    else if (account.emailLo.isEmpty) "root.needs.verified.email.no.email" else "root.needs.verified.email"
 
   /** Why another account gets no password, passwords switched off for it, and what to do instead: root, never invited
     * into a contest, signs in with a linked account.
     */
-  private def switchedOffKey(account: User): String =
-    if (account.isRoot) "password.switched.off.root" else "password.switched.off"
+  def switchedOffKey(account: User, mailOn: Boolean): String =
+    if (account.isRoot) "password.switched.off.root"
+    else if (mailOn) "password.switched.off"
+    else "password.switched.off.mail.off"
 
   /** Why one's own new password isn't taken, passwords switched off for the account. */
   private val OwnPasswordOff = "password.own.switched.off"

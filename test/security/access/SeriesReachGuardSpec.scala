@@ -178,10 +178,11 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/OAuthChooserController.scala" -> (1, "a log line"),
     "app/controllers/RoundController.scala" -> (1,
       "the actor: root's own jobs on the Rounds page (the all-rounds check, author normalization, first-upload backfill), read once"),
-    "app/controllers/UserController.scala" -> (9,
+    "app/controllers/UserController.scala" -> (10,
       "the Root field (root's own form); a root account is never invited; " +
         "the share-link pre-filter (ShareLinkService decides with isProtectedTarget); " +
-        "what a root account whose passwords are off is told, and its own card of linked accounts"),
+        "what a root account whose passwords are off is told, and its own card of linked accounts; " +
+        "the viewer: root isn't told to ask root for a link"),
     "app/services/UserService.scala" -> (7,
       "actors; a root account is never invited; placeholders; the add's own row lock"),
     "app/services/AccountJoin.scala" -> (2, "the actor"),

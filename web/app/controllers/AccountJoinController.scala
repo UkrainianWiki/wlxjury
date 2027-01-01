@@ -7,7 +7,7 @@ import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request,
 import scalikejdbc.DBSession
 import services.jobs.Job
 import services.jobs.{JobJdbc, JobScheduler}
-import services.{AccountJoin, AccountJoinHandler}
+import services.{AccountJoin, AccountJoinHandler, SendMail}
 import ua.org.wikimedia.wlx.jury.ContestJury
 
 import javax.inject.Inject
@@ -25,7 +25,7 @@ import javax.inject.Inject
   * two accounts". Nothing is mailed unless the performer ticks "Tell both owners by email".
   */
 class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blocking: BlockingExecutionContext,
-    tx: TxRunner)
+    tx: TxRunner, mail: SendMail)
     extends SecuredController(cc)
     with I18nSupport {
 
@@ -60,7 +60,8 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       (keptId, joinedId) match {
         case (Some(k), Some(j)) if k != j =>
           withAccounts(user, contestId, ids, Some(Some(k)))((_, _, _) => _ => ()) { (contest, accounts, _, _) =>
-            AccountJoin.start(user, contestId, k, j, one("signature").getOrElse(""), one("notify").contains("true"),
+            AccountJoin.start(user, contestId, k, j, one("signature").getOrElse(""),
+              one("notify").contains("true") && !mail.switchedOff,
               jobs) match {
               case AccountJoin.Started(job)        => Redirect(routes.AccountJoinController.job(job.id))
               case AccountJoin.Refused(p, changed) =>
@@ -189,7 +190,8 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       implicit request: Request[AnyContent]): Result = {
     val AccountJoinController.PageReads(verified, keepable, previews) = reads
     val result =
-      Ok(views.html.accountJoin(user, contest, accounts, keepable, verified, kept.filter(keepable), previews, message))
+      Ok(views.html.accountJoin(user, contest, accounts, keepable, verified, kept.filter(keepable), previews, message,
+        mailOn = !mail.switchedOff))
         .withHeaders(CACHE_CONTROL -> "no-store")
     if (message.nonEmpty) result.copy(header = result.header.copy(status = CONFLICT)) else result
   }

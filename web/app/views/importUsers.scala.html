@@ -2,6 +2,7 @@
         adminUser: db.scalikejdbc.User,
         importUserForm: Form[(String, String, Boolean)],
         contestId: Long,
+        mailOn: Boolean,
         problems: Seq[controllers.UserController.ImportProblem] = Nil,
         result: Option[String] = None,
         lost: Int = 0,
@@ -43,7 +44,7 @@
                     <p class="mb-1">@Messages("users.import.problems.correct")</p>
                 }
                 @if(problems.exists(_.reference.nonEmpty)) {
-                    <p class="mb-1">@Messages("users.import.problems.retry")</p>
+                    <p class="mb-1">@Messages(if (mailOn) "users.import.problems.retry" else "users.import.problems.retry.mail.off")</p>
                 }
             </div>
         }
@@ -82,8 +83,12 @@
                     Symbol("_help") -> Messages("coi.role.help"))
 
                 @* no mail unless ticked: the admin may share a link instead (users page) *@
+                @if(mailOn) {
                 @bs.checkbox(importUserForm("sendInvitation"), Symbol("_label") -> Messages("invitation.send.email"),
                     Symbol("_help") -> Messages("invitation.send.email.help"))
+                } else {
+                <p class="form-text" id="import-mail-off">@Messages("users.mail.off")</p>
+                }
 
                 <div class="form-actions">
                     @snippets.submit("import")

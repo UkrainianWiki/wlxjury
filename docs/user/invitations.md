@@ -176,6 +176,27 @@ person's email on their edit page and save first, then create the link. Saving a
 person out and unlinks their Google and Wikimedia accounts.
 -->
 
+<a id="a-no-email"></a>
+## When your site sends no email
+
+Some sites send no email at all. The users page then says so under the table, and nothing on it offers to
+send an email: no **Send an invitation email**, no envelope button, no **Tell its owner by email**.
+
+- People get in with a [link to share](#a-share-link) that you create and send to them yourself. Who may
+  create one, and for whom, is the same as on other sites.
+- If you can't create a link for somebody, for example because they are also in a contest you don't
+  administer, their row says to ask root. Someone who joined at once signs in as they do in their other
+  contest. Someone whose role waits for an invitation needs a link from root, even if they can sign in.
+- A link you share doesn't prove an email address, so a new person's address stays **unverified**, and a verified
+  one becomes unverified once its person uses such a link. They sign in as before, but can't link Google or Wikimedia
+  on their profile. If they have a password, a role in a contest where they have none waits for a link, unless
+  you [add them from another of your contests](people.md#a-add-from-contest).
+- People added see a notice in the tool when they next sign in. Nobody is told by email of an add, a
+  changed address or joined accounts: tell them yourself.
+- Your greeting isn't sent. Its page says so, and keeps what you save.
+- Nobody can change their own email address. You can change it for a person on their edit page, where
+  you may edit their account; otherwise root can.
+
 <a id="a-greeting"></a>
 ## The greeting
 

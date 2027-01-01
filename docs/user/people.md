@@ -51,6 +51,7 @@ contest](accounts.md#a-roles)).
   [set for them](signing-in.md#a-passwords) (for a new **Admin**, the link only); the envelope button next to
   them sends the invitation later. Tick
   it to mail the invitation (and, to someone who already has an account, the contest's greeting).
+  It isn't there if [your site sends no email](invitations.md#a-no-email).
 - A new email gets a new account, and an invitation by email if you ticked the box (see
   [Inviting people](invitations.md#a-invitations)).
 - An email whose account exists and whose owner has proved it (they accepted an invitation or a

@@ -7,8 +7,8 @@ import play.api.i18n.I18nSupport
 import play.api.mvc._
 import scalikejdbc.DBSession
 import services.AccountTokenService
-import services.LoginNames
 import services.oauth._
+import services.{LoginNames, SendMail}
 
 import javax.inject.Inject
 import scala.concurrent.Future
@@ -37,7 +37,8 @@ class OAuthController @Inject() (
     cc: ControllerComponents,
     val themeCookies: ThemeCookies,
     passwords: PasswordUse,
-    val tx: TxRunner
+    val tx: TxRunner,
+    mail: SendMail
 ) extends SecuredController(cc)
     with I18nSupport
     with LoginResults {
@@ -418,13 +419,14 @@ class OAuthController @Inject() (
       cause.fold("")(e =>
         s" detail=${Secured.logValue(e.getMessage)} cause=${Option(e.getCause).fold("none")(_.getClass.getName)}"))
     val session = request.session -- FlowKeys
+    val shownKey = refusalKey(messageKey, mailOn = !mail.switchedOff)
     (flowData.get(Mode), flowData.get(LinkUser).flatMap(_.toLongOption)) match {
       case (Some(LinkMode | ConfirmMode), Some(userId)) =>
-        Redirect(routes.UserController.editUser(userId)).withSession(session).flashing(FlashError -> messageKey)
+        Redirect(routes.UserController.editUser(userId)).withSession(session).flashing(FlashError -> shownKey)
       case _ =>
         Redirect(routes.LoginController.login(Secured.safeLocalPath(flowData.get(ReturnTo))))
           .withSession(session)
-          .flashing(FlashError -> messageKey)
+          .flashing(FlashError -> shownKey)
     }
   }
 }
@@ -437,6 +439,19 @@ object OAuthController {
   def linkRefusal(user: User): Option[(String, String)] =
     if (!user.mayTakeAccessRole) Some("oauth.link.unverified" -> "link_account_unverified")
     else None
+
+  /** The message of a refusal: one that names a mailed invitation has another while no mail is sent
+    * ([[services.UserService.mailOn]]).
+    */
+  def refusalKey(messageKey: String, mailOn: Boolean): String =
+    if (mailOn) messageKey
+    else messageKey match {
+      case "oauth.unverified"             => "oauth.unverified.mail.off"
+      case "oauth.link.unverified"        => "oauth.link.unverified.mail.off"
+      case "oauth.google.email.not.proof" => "oauth.google.email.not.proof.mail.off"
+      case "oauth.choose.proof.needed"    => "oauth.choose.proof.needed.mail.off"
+      case other                          => other
+    }
 
   /** The log's reason of an unlinking refused because the form didn't say that it was the last way in. */
   private val LastWayIn = "last_way_in"
@@ -488,6 +503,8 @@ object OAuthController {
     "oauth.failed", "oauth.cancelled", "oauth.busy", "oauth.no.account", "oauth.ambiguous", "oauth.unverified",
     "oauth.linked.other", "oauth.linked", "oauth.linked.wiki.set", "oauth.linked.wiki.taken", "oauth.unlinked",
     "oauth.link.unverified", "oauth.google.email.not.proof",
+    "oauth.unverified.mail.off", "oauth.link.unverified.mail.off", "oauth.google.email.not.proof.mail.off",
+    "oauth.choose.proof.needed.mail.off",
     "oauth.wiki.other.identity", "oauth.wiki.ask.organizer", "oauth.linked.wiki.other",
     "oauth.choose.expired", "oauth.choose.password.wrong", "oauth.choose.mail.sent", "oauth.choose.mail.not.sent",
     "oauth.choose.proof.needed", "oauth.choose.link.invalid", "oauth.unlinked.before", "oauth.choose.ask.organizer",

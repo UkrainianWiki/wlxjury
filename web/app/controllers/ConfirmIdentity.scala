@@ -16,6 +16,8 @@ final case class ConfirmIdentity(providers: Seq[String], linkFirst: Option[Strin
 object ConfirmIdentity {
 
   /** To link an account, or, where the account may not link one ([[OAuthController.linkRefusal]]), why. */
-  def linkFirst(user: User): String =
-    OAuthController.linkRefusal(user).fold("profile.confirm.link.first") { case (key, _) => key }
+  def linkFirst(user: User, mailOn: Boolean): String =
+    OAuthController.linkRefusal(user).fold("profile.confirm.link.first") { case (key, _) =>
+      OAuthController.refusalKey(key, mailOn)
+    }
 }

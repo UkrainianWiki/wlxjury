@@ -50,8 +50,10 @@ class AppModule(environment: Environment, configuration: Configuration)
     val oauth = new OAuthSettings(configuration)
     val passwords = PasswordUse.from(configuration, oauth.googleConfigured || oauth.wikimediaConfigured)
     bind(classOf[PasswordUse]).toInstance(passwords)
-    // what the account mails need of the application: how a mail goes out, and their links' pages
-    bind(classOf[SendMail]).to(classOf[SMTPOrWikiMail])
+    // what the account mails need of the application: how a mail goes out, if any does (wlxjury.auth.mail: an
+    // unknown value fails the start here), and their links' pages
+    if (SendMail.isOn(configuration)) bind(classOf[SendMail]).to(classOf[SMTPOrWikiMail])
+    else bind(classOf[SendMail]).toInstance(SendMail.Off)
     bind(classOf[AccountLinks]).to(classOf[RouteAccountLinks])
     bind(classOf[CommonsSource]).to(classOf[MwCommonsSource])
     bind(classOf[MonumentListSource]).to(classOf[MwMonumentListSource])

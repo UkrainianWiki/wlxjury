@@ -204,6 +204,7 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
     // the performer, or (a Retry after the performer lost the right) the user who retried
     val actor = finisher(p, st).getOrElse(return failed(st, JobError(PerformerKey, Seq(p.by.toString))))
     val by = actor.getId
+    val mailsOwners = p.mailOwners && mail.on
     val outcome = savepoint {
       val swept = remaining.foldLeft[Either[JobError, AccountJoinJdbc.Moved]](Right(AccountJoinJdbc.Moved())) {
         case (Right(acc), r) => moveChecked(r, p, existing(r)).map(acc + _)
@@ -228,9 +229,9 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
         }
         val links = AccountJoinJdbc.revokeLinks(Seq(p.keptId))
         AccountChangeJdbc.create(p.keptId, by, p.contestId, AccountChangeJdbc.AccountJoined,
-          mailSent = Some(p.mailOwners), comment = Some(s"#${p.joinedId}"))
+          mailSent = Some(mailsOwners), comment = Some(s"#${p.joinedId}"))
         AccountChangeJdbc.create(p.joinedId, by, p.contestId, AccountChangeJdbc.AccountJoined,
-          mailSent = Some(p.mailOwners), comment = Some(s"#${p.keptId}"))
+          mailSent = Some(mailsOwners), comment = Some(s"#${p.keptId}"))
         val requestId = AccountJoinJdbc.recordDone(p.keptId, p.joinedId, by, p.contestId)
         try {
           val retired = AccountRetirement.retireIn(actor, p.joinedId, p.contestId, Some(p.keptId), keepOrphans = true)
@@ -246,14 +247,15 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
         val done = st.copy(phase = Phase.Done, votes = st.votes + swept.votes, aside = st.aside + swept.aside,
           mergedVotes = st.mergedVotes + swept.mergedVotes, mergedAside = st.mergedAside + swept.mergedAside,
           roundUsers = st.roundUsers + swept.roundUser, comments = comments, memberships = memberships,
-          identities = identities, links = links, requestId = Some(requestId), finishedBy = Some(by))
+          identities = identities, links = links, requestId = Some(requestId), finishedBy = Some(by),
+          mailed = Some(mailsOwners))
         ctx.afterCommit {
           accountLogger.info(s"account_joined keptAccountId=${p.keptId} joinedAccountId=${p.joinedId} " +
             s"byAccountId=$by startedBy=${p.by} contestId=${p.contestId.getOrElse("none")} requestId=$requestId jobId=${job.id} " +
             s"votes=${done.votes} votesAside=${done.aside} merged=${done.mergedVotes + done.mergedAside} " +
             s"rounds=${done.roundUsers} memberships=$memberships comments=$comments identitiesUnlinked=$identities " +
             s"apiTokens=${done.apiTokens} links=$links")
-          if (p.mailOwners) mail.send(kept, retired.oldEmail, actor)
+          if (mailsOwners) mail.send(kept, retired.oldEmail, actor)
         }
         StepResult.Done(Json.toJsObject(done), progress(done, done.rounds.size + 2L))
     }
@@ -277,6 +279,8 @@ object AccountJoinHandler {
     * @param retriedBy     who last retried it (finishes it if the performer no longer may)
     * @param finishedBy    who it was finished for (the performer, or the user who retried)
     * @param abandonedBy   root, who abandoned it after a round step ([[AccountJoin.abandon]])
+    * @param mailed        whether its owners were to be mailed as it finished: asked for, and mail on then (None: a
+    *                      join finished before this was kept, mailed if asked for)
     */
   final case class JoinState(
       phase: String = Phase.Start,
@@ -296,7 +300,8 @@ object AccountJoinHandler {
       requestId: Option[Long] = None,
       retriedBy: Option[Long] = None,
       finishedBy: Option[Long] = None,
-      abandonedBy: Option[Long] = None
+      abandonedBy: Option[Long] = None,
+      mailed: Option[Boolean] = None
   )
 
   object JoinState {
@@ -333,6 +338,9 @@ object AccountJoinHandler {
 class AccountJoinMail @Inject() (userService: UserService, messagesApi: MessagesApi) {
 
   private val accountLogger = Logger("security.account")
+
+  /** Whether the installation sends mail ([[UserService.mailOn]]): a join started while it did mails nobody after. */
+  def on: Boolean = userService.mailOn
 
   /** Mails both owners; whether each mail went out (kept, joined). */
   def send(kept: User, joinedOldEmail: Option[String], by: User): (Boolean, Boolean) = {

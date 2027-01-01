@@ -287,7 +287,7 @@ class OwnAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
         implicit val flash: Flash = Flash()
         implicit val messages: Messages = messagesOf
         val html = views.html.users(admin, Seq(juror.copy(hasWikiEmail = true)),
-          userController(new RecordingMail).editUserForm, Some(contest)).body
+          userController(new RecordingMail).editUserForm, Some(contest), mailOn = true).body
 
         html must contain(s"User:A%26preload%3Dx%3Fy%23z_$n")
         html must contain(s"Special:EmailUser/A%26preload%3Dx%3Fy%23z_$n?")
@@ -310,7 +310,7 @@ class OwnAccountSpec extends ScopedAppDbSpec with AccountTestSupport {
         val links = new CommonsLinks(
           Configuration("wlxjury.commons.enableEmailPreload" -> "Commons:Other page/Text"))
         val html = views.html.users(admin, Seq(juror.copy(hasWikiEmail = false, accountValid = true)),
-          userController(new RecordingMail).editUserForm, Some(contest), commonsLinks = links).body
+          userController(new RecordingMail).editUserForm, Some(contest), mailOn = true, commonsLinks = links).body
 
         html must contain(
           s"User_talk:$link&amp;action=edit&amp;section=new&amp;preload=Commons%3AOther_page%2FText&amp;")

@@ -6,7 +6,8 @@
         verified: Set[Long],
         kept: Option[Long],
         previews: Seq[services.AccountJoin.Preview],
-        message: Option[String]
+        message: Option[String],
+        mailOn: Boolean
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* Joining accounts (the account join plan's J-2, AccountJoinController): the accounts, the kept
    account chosen by the performer (J2: none preselected; where only some have an email their owner
@@ -192,11 +193,13 @@
                         <input type="hidden" name="kept" value="@p.kept.id">
                         <input type="hidden" name="joined" value="@p.joined.id">
                         <input type="hidden" name="signature" value="@p.signature">
-                        @* never a mail nobody chose: unticked *@
+                        @* never a mail nobody chose: unticked; not offered while the installation sends none *@
+                        @if(mailOn) {
                         <div class="form-check mb-2">
                             <input class="form-check-input" type="checkbox" name="notify" value="true" id="join-notify-@p.joined.id">
                             <label class="form-check-label" for="join-notify-@p.joined.id">@Messages("account.join.notify")</label>
                         </div>
+                        }
                         <button type="submit" class="btn btn-danger btn-sm" @if(!p.mayStart) {disabled}>@Messages("account.join.start", p.joined.id.toString, p.kept.id.toString)</button>
                     </form>
                 </div>

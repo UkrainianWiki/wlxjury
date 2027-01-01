@@ -643,7 +643,7 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
             google.getId -> "jury", noRole.getId -> User.NO_ROLE, board.getId -> User.BOARD_ROLE, juror.getId -> "jury"),
           sendInvitation = true)
         (outcome.joined, outcome.invited, outcome.noPassword, outcome.noticed) === ((5, 0, 1, 4))
-        val message = outcome.message
+        val message = outcome.message(mailOn = true)
         message must contain("Joined the contest: 5.")
         message must contain("Of those who joined, without a way to sign in yet: 1. The role is theirs already; " +
           "the invitation only gives them a way to sign in.")
@@ -670,7 +670,7 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
         val quiet = AddFromContest.add(service, admin, source, contest, Seq(other.getId -> User.NO_ROLE),
           sendInvitation = true)
         (quiet.joined, quiet.noticed) === ((1, 0))
-        quiet.message must not(contain("will see a notice"))
+        quiet.message(mailOn = true) must not(contain("will see a notice"))
       }
     }
 
@@ -1089,7 +1089,7 @@ class AddFromContestSpec extends ScopedAppDbSpec with AccountTestSupport {
         val outcome =
           AddFromContest.add(retiring, admin, source, contest, Seq(gone.getId -> "jury"), sendInvitation = true)
         (outcome.joined, outcome.noPassword, outcome.skipped) === ((0, 0, Map(AddFromContest.Skip.Retired -> 1)))
-        outcome.message must contain("retired meanwhile: 1")
+        outcome.message(mailOn = true) must contain("retired meanwhile: 1")
       }
     }
 

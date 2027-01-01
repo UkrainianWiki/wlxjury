@@ -68,7 +68,8 @@ class LoginController @Inject() (
     */
   private def loginPage(form: Form[(String, String)], returnTo: Option[String], noAccounts: Boolean = false)(implicit
       request: RequestHeader): Html =
-    views.html.index(form, returnTo, noAccounts, oauthSettings.providersFor(request.host), passwords.installation)
+    views.html.index(form, returnTo, noAccounts, oauthSettings.providersFor(request.host), passwords.installation,
+      mailOn = admin.mailOn)
 
   def login(returnTo: Option[String] = None): Action[AnyContent] = Action { implicit request =>
     val safeReturnTo = Secured.safeLocalPath(returnTo)

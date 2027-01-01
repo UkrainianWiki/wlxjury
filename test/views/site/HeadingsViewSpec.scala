@@ -49,7 +49,7 @@ class HeadingsViewSpec extends AppSpec {
       // shared test database, so the example doesn't depend on a database spec having run before it
       SharedTestDb.initialized must beTrue
       val form = Form(tuple("userstoimport" -> text, "role" -> text, "sendInvitation" -> Forms.boolean))
-      h1s(contentAsString(views.html.importUsers(admin, form, 1L))) must_== Seq("h3" -> "import")
+      h1s(contentAsString(views.html.importUsers(admin, form, 1L, mailOn = true))) must_== Seq("h3" -> "import")
     }
 
     "have its title as its one h1: the error page's, with an h4's look, signed in or not" in {

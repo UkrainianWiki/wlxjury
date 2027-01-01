@@ -47,7 +47,8 @@ Your profile page is headed **Edit user**; open it from the person icon. There y
 password or email, type your **Current password** too. Where passwords are [switched
 off](signing-in.md#a-contest-passwords) for you, there is no password to change.
 
-A new email address takes effect once you follow the link sent to it.
+A new email address takes effect once you follow the link sent to it. On a site that sends no email you can't
+change it yourself: ask your contest's admin.
 
 Your **Wiki account** is shown, but you can't change it here: ask your contest's admin. Jurors and
 organizers don't see their role on this page: the contest's admins set it.

@@ -5,7 +5,8 @@
         sources: Seq[ContestJury],
         source: Option[ContestJury],
         role: Option[String],
-        rows: Seq[services.AddFromContest.Row]
+        rows: Seq[services.AddFromContest.Row],
+        mailOn: Boolean
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* "Add people from another of your contests" (services.AddFromContest): the admin picks one of
@@ -136,13 +137,17 @@
 
                         <p class="form-text">@Messages("coi.role.help")</p>
                         @* never a mail nobody chose: unticked; each person added sees a notice in the tool *@
+                        @if(mailOn) {
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="sendInvitation" value="true" id="add-from-send"
                                 aria-describedby="add-from-send-help">
                             <label class="form-check-label" for="add-from-send">@Messages("invitation.send.email")</label>
                             <div class="form-text" id="add-from-send-help">@Messages("invitation.send.email.help")</div>
                         </div>
-                        <p class="mt-2" id="add-from-notice">@Messages("users.add.from.notice.before")</p>
+                        } else {
+                        <p class="form-text" id="add-from-mail-off">@Messages("users.mail.off")</p>
+                        }
+                        <p class="mt-2" id="add-from-notice">@Messages(if (mailOn) "users.add.from.notice.before" else "users.add.from.notice.before.mail.off")</p>
 
                         <div class="form-actions">
                             <button type="submit" class="btn btn-primary" id="add-from-submit">@Messages("users.add.from.submit")</button>

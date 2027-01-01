@@ -37,6 +37,12 @@ class UserService @Inject() (val sendMail: SendMail,
 
   private val accountLogger = Logger("security.account")
 
+  /** Whether the installation sends mail (`wlxjury.auth.mail`, [[SendMail]]). Off, a mail asked for is treated as one
+    * not asked for, whatever a form says; what is nothing without its mail (sending an invitation again, a password
+    * link by mail, one's own new address) is refused before anything is written.
+    */
+  def mailOn: Boolean = !sendMail.switchedOff
+
   /** The setup token (P20, `wlxjury.setup.token`), if one of at least 32 characters is set. */
   def setupToken: Option[String] =
     configuration.getOptional[String]("wlxjury.setup.token").map(_.trim).filter(_.length >= 32)
@@ -208,7 +214,7 @@ class UserService @Inject() (val sendMail: SendMail,
       // leaves the row out) and no mail
       val outcome =
         if (role == User.NO_ROLE) SearchNotice.NoRole
-        else if (!tellOwner) SearchNotice.NotSent
+        else if (!tellOwner || !mailOn) SearchNotice.NotSent
         else addedNotice(creator, account, contest, role, outcomeKey)
       accountLogger.info(s"account_added_notice accountId=${account.getId} byAccountId=${creator.getId} " +
         s"contestId=$cId outcome=${outcome.key} inApp=${role != User.NO_ROLE}")
@@ -315,6 +321,7 @@ class UserService @Inject() (val sendMail: SendMail,
       keepLiveInvitation: Boolean = false,
       fromSource: Option[Long] = None)(implicit messages: Messages, linkHost: LinkHost): Option[Added] = {
     val access = User.ACCESS_ROLES.contains(role)
+    val sends = sendInvitation && mailOn
     contestId.fold[Option[Added]](Some(AlreadyMember(account))) { cId =>
       // matched by email: whoever can sign in owns the address (or nobody can); matched by
       // wiki account only: only a verified wiki account says who holds it (H1), whatever
@@ -391,14 +398,14 @@ class UserService @Inject() (val sendMail: SendMail,
                     // unless asked: the member's row offers to send it, or a link to share)
                     JoinedContest(member,
                       if (refused) Mail.NotPossible
-                      else if (sendInvitation)
+                      else if (sends)
                         retiredMeanwhile(
                           Mail.of(invite(creator, member, contest, None, comment = comment, from = mailFrom)))
                       else Mail.NotAsked)
                   else {
                     // a password to use as before, or a Google or Wikimedia sign-in (no password needed)
                     val password = if (provider) "password.provider" else "password.existing"
-                    for (c <- contest if sendInvitation && added && c.greeting.use && mayBeGreeted(role))
+                    for (c <- contest if sends && added && c.greeting.use && mayBeGreeted(role))
                       sendMail(creator, member, c, messages(password), from = mailFrom)
                     if (added) JoinedContest(member) else AlreadyMember(member)
                   }
@@ -416,9 +423,9 @@ class UserService @Inject() (val sendMail: SendMail,
                   try Invited(account,
                       retiredMeanwhile {
                         val sent =
-                          invite(creator, account, contest, Some(role), mail = sendInvitation, comment = comment,
+                          invite(creator, account, contest, Some(role), mail = sends, comment = comment,
                             from = mailFrom, keepLiveInvitation = keepLiveInvitation)
-                        if (sendInvitation) Mail.of(sent) else Mail.NotAsked
+                        if (sends) Mail.of(sent) else Mail.NotAsked
                       })
                   catch { case _: LiveInvitationKept => AlreadyInvited(account) }
                 case None =>
@@ -509,7 +516,7 @@ class UserService @Inject() (val sendMail: SendMail,
       createdUser.contestRole.exists(User.ACCESS_ROLES.contains)
     val mail =
       if (!needsInvitation) Mail.NotNeeded
-      else if (sendInvitation) retiredMeanwhile(Mail.of(invite(creator, createdUser, contestOpt, None)))
+      else if (sendInvitation && mailOn) retiredMeanwhile(Mail.of(invite(creator, createdUser, contestOpt, None)))
       else Mail.NotAsked
     NewAccount(createdUser, mail)
   }
@@ -556,6 +563,7 @@ class UserService @Inject() (val sendMail: SendMail,
   ): Boolean = {
     require(!account.isRoot, "a root account is never invited")
     require(account.emailLo.nonEmpty, "an invitation needs an email")
+    require(mailOn || !mail, "an invitation is mailed only while mail is on")
     val contestId = contestOpt.flatMap(_.id)
     // the invitation and its log entry together (#294): the entry is never missing; mailed or
     // not is set once the mail is out (until then NULL, shown as "not known").
@@ -652,6 +660,7 @@ class UserService @Inject() (val sendMail: SendMail,
   def sendPasswordLink(root: User, account: User)(implicit messages: Messages, linkHost: LinkHost = LinkHost.None)
       : Either[ShareLinkService.Refusal, Boolean] = {
     require(account.emailLo.nonEmpty, "a password link needs an email")
+    require(mailOn, "a password link is mailed only while mail is on")
     val made = tx.localTx { implicit s =>
       // the account's row, then its links' (secure-coding §14's order)
       User.lockRow(account.getId)
@@ -680,13 +689,13 @@ class UserService @Inject() (val sendMail: SendMail,
   /** Mails the account's verified address a short, single-use link that proves its holder is the
     * one choosing it in the OAuth account chooser ([[controllers.OAuthChooserController]]) for the
     * Wikimedia account `wikimediaName`; `path` makes the link's path of its token. False, sending
-    * nothing, without a verified address, within a minute of the previous one, or after
+    * nothing, while mail is off, without a verified address, within a minute of the previous one, or after
     * [[ChooseLinksPerDay]] in a day: checked and created under the account's row lock (F5), the account
     * still as `account` was read, its address verified ([[User.lockUnchanged]]).
     */
   def sendChooseLink(account: User, wikimediaName: String, path: String => String)(implicit messages: Messages,
       linkHost: LinkHost = LinkHost.None): Boolean =
-    if (!account.emailVerified || account.emailLo.isEmpty) false
+    if (!mailOn || !account.emailVerified || account.emailLo.isEmpty) false
     else {
       val created = tx.localTx { implicit session =>
         if (User.lockUnchanged(account).isEmpty ||
@@ -713,6 +722,7 @@ class UserService @Inject() (val sendMail: SendMail,
     */
   def requestEmailChange(owner: User, newEmail: String)(implicit messages: Messages,
       linkHost: LinkHost = LinkHost.None): Boolean = {
+    require(mailOn, "a new address is confirmed only while mail is on")
     val email = LoginText.email(newEmail)
     val requested = s"email_change_requested accountId=${owner.getId} byAccountId=${owner.getId}"
     // None: the account changed hands; Some(None): throttled
@@ -755,7 +765,7 @@ class UserService @Inject() (val sendMail: SendMail,
     * the new address masked, and whom to contact. Sent after the request's answer.
     */
   def notifyEmailChanged(account: User, oldEmail: String)(implicit messages: Messages): Unit =
-    if (LoginText.clean(oldEmail).nonEmpty && LoginText.email(oldEmail) != account.emailLo) {
+    if (mailOn && LoginText.clean(oldEmail).nonEmpty && LoginText.email(oldEmail) != account.emailLo) {
       val subject = messages("email.changed.subject")
       val body = messages("email.changed.body", UserService.maskEmail(account.emailLo))
       mailInBackground {
@@ -774,7 +784,7 @@ class UserService @Inject() (val sendMail: SendMail,
     * contact them if it is wrong; no link. Sent after the request's answer.
     */
   def notifyEmailChangedByAdmin(account: User, oldEmail: String, actor: User)(implicit messages: Messages): Unit =
-    if (LoginText.clean(oldEmail).nonEmpty && LoginText.email(oldEmail) != account.emailLo) {
+    if (mailOn && LoginText.clean(oldEmail).nonEmpty && LoginText.email(oldEmail) != account.emailLo) {
       val subject = messages("email.changed.subject")
       val newAddress = if (account.emailLo.isEmpty) messages("email.none") else UserService.maskEmail(account.emailLo)
       val body = messages("email.changed.by.admin.body", newAddress, actor.fullname, siteName)
@@ -796,8 +806,8 @@ class UserService @Inject() (val sendMail: SendMail,
     * and email-change links go (they were bound to the old address), and its Google and Wikimedia
     * identities are unlinked (they may have been linked by the old address), as an invitee's
     * fixed address did before. Logged in the account change log, with whether the former address
-    * gets a notice (only a verified one: [[notifyEmailChangedByAdmin]], sent by the caller after
-    * the commit). Refused, a message key, writing nothing, if another account has the address.
+    * gets a notice (only a verified one, while mail is on: [[notifyEmailChangedByAdmin]], sent by the
+    * caller after the commit). Refused, a message key, writing nothing, if another account has the address.
     */
   def changeEmailByAdmin(actor: User, accountId: Long, newEmail: String, contestId: Option[Long],
       comment: Option[String], expectedOld: Option[String] = None)(
@@ -810,7 +820,7 @@ class UserService @Inject() (val sendMail: SendMail,
       case Some(_) if email.nonEmpty && User.countByEmail(accountId, email) > 0 => Left("error.email.already.exist")
       case Some(account)                                                        =>
         val old = account.emailLo
-        val notifyFormer = old.nonEmpty && old != email && account.emailVerified
+        val notifyFormer = mailOn && old.nonEmpty && old != email && account.emailVerified
         val unlinked =
           if (old == email) 0
           else {
@@ -1027,7 +1037,7 @@ object UserService {
     /** None was needed: a role without access, root, or no email. */
     case object NotNeeded extends Mail
 
-    /** One was needed, but no mail was asked for ("Send an invitation email" unticked). */
+    /** One was needed, but no mail was asked for ("Send an invitation email" unticked), or mail is off. */
     case object NotAsked extends Mail
     case object Sent extends Mail
 
@@ -1078,7 +1088,7 @@ object UserService {
     /** Nothing given: no notice. */
     case object NotNeeded extends SearchNotice("not_needed")
 
-    /** "Tell its owner by email" unticked: the notice in the app only. */
+    /** "Tell its owner by email" unticked, or mail is off: the notice in the app only. */
     case object NotSent extends SearchNotice("not_sent")
     case object Sent extends SearchNotice("sent")
     case object Failed extends SearchNotice("failed")

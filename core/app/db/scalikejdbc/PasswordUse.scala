@@ -57,6 +57,9 @@ object PasswordUse {
 
   val Key = "wlxjury.auth.passwords"
 
+  /** The settings under `wlxjury.auth`: this one, and the mail's (`services.SendMail`). */
+  private val Keys = Seq("passwords", "mail")
+
   val On: PasswordUse = PasswordUse(installation = true)
   val Off: PasswordUse = PasswordUse(installation = false)
 
@@ -89,14 +92,13 @@ object PasswordUse {
   }
 
   /** `wlxjury.auth.passwords`, on when absent. Throws, failing the start, on a value other than `on` and `off`; on
-    * another key under `wlxjury.auth` (a misspelling that would silently leave passwords on); and on `off` while
-    * neither Google nor Wikimedia is configured (`providerConfigured`): nobody could sign in.
+    * an unknown key under `wlxjury.auth` ([[Keys]]: a misspelling would silently leave passwords or mail on); and on
+    * `off` while neither Google nor Wikimedia is configured (`providerConfigured`): nobody could sign in.
     */
   def from(configuration: Configuration, providerConfigured: Boolean): PasswordUse = {
-    val unknown = configuration.getOptional[Configuration]("wlxjury.auth").fold(Set.empty[String])(_.subKeys) -
-      "passwords"
+    val unknown = configuration.getOptional[Configuration]("wlxjury.auth").fold(Set.empty[String])(_.subKeys) -- Keys
     require(unknown.isEmpty,
-      s"Unknown setting under wlxjury.auth: ${unknown.toSeq.sorted.mkString(", ")} (the only one is $Key)")
+      s"Unknown setting under wlxjury.auth: ${unknown.toSeq.sorted.mkString(", ")} (known: ${Keys.map("wlxjury.auth." + _).mkString(", ")})")
     configuration.getOptional[String](Key) match {
       case None | Some("on") => On
       case Some("off")       =>
