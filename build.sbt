@@ -642,6 +642,10 @@ lazy val root =
         (Test / unmanagedSources).value.filterNot(_.toPath.startsWith(simulations))
       },
       Gatling / javaOptions += "-Dconfig.file=test/resources/application.conf",
+      // Gatling, on Scala 2.13, calls quicklens' 2.13 classes, which the _3 jar's of the same names would hide
+      // (NoSuchMethodError at the first request): the simulations run without the _3 jar, whose one user here,
+      // tapir's API docs, has its calls inlined
+      Gatling / fullClasspath := (Gatling / fullClasspath).value.filterNot(_.data.getName.startsWith("quicklens_3-")),
       // Forward -Dgatling.* overrides, the server image and -Dwlxjury.test.db-direct to Gatling JVM
       Gatling / javaOptions ++= sys.props.toSeq.collect {
         case (k, v) if k.startsWith("gatling.") || k == "wlxjury.test.mariadb-image" || k == "wlxjury.test.db-direct" =>
