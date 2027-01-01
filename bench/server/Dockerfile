@@ -1,5 +1,5 @@
 # The production server for benchmarks (docs/history/2026-10-07-prod-like-benchmark.md):
-# Ubuntu 22.04 with the Ubuntu packages of MariaDB 10.6 and OpenJDK 17, production's
+# Ubuntu 22.04 with the Ubuntu packages of MariaDB 10.6 and OpenJDK 21, production's
 # active /etc/mysql files, and the jury tool started as wlxjury.service starts it.
 # The server after the move to 24.04 (MariaDB 10.11) is Dockerfile.noble; it becomes the
 # default with the move (docs/plans/2026-10-19-mariadb-10.11.md).
@@ -16,11 +16,11 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # mariadb-server: production's exact build, 1:10.6.22-0ubuntu0.22.04.1. The archive now
 # serves 10.6.23, so the 10.6.22 debs come from Launchpad (installed over 10.6.23, which
 # pulls in the dependencies).
-# openjdk-17-jdk-headless: production's JRE plus jcmd (NMT summaries, as used on the server).
+# openjdk-21-jdk-headless: production's JRE plus jcmd (NMT summaries, as used on the server).
 ARG MARIADB_VERSION=10.6.22-0ubuntu0.22.04.1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      mariadb-server mariadb-client openjdk-17-jdk-headless procps tzdata ca-certificates curl \
+      mariadb-server mariadb-client openjdk-21-jdk-headless procps tzdata ca-certificates curl \
  && mkdir /tmp/debs && cd /tmp/debs \
  && for p in mariadb-server mariadb-server-10.6 mariadb-server-core-10.6 mariadb-client \
              mariadb-client-10.6 mariadb-client-core-10.6 mariadb-common libmariadb3; do \
